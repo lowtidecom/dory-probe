@@ -43,8 +43,19 @@
 #define PROBE_UART_INTERFACE uart1
 #define PROBE_UART_BAUDRATE 115200
 
+// Dory: the second target UART, CDC port 1 (dulse-design docs/141 §141.3).
+// UART0 on GP12/GP13: GP0/GP1 are out, GP1 being the target reset.
+#define PROBE_UART1_TX 12
+#define PROBE_UART1_RX 13
+#define PROBE_UART1_INTERFACE uart0
+#define PROBE_UART1_BAUDRATE 115200
+
 #define PROBE_USB_CONNECTED_LED 25
 
-#define PROBE_PRODUCT_STRING "Debugprobe on Pico (CMSIS-DAP)"
+#if defined(RASPBERRYPI_PICO2)
+#define PROBE_PRODUCT_STRING "Dory on Pico 2 (CMSIS-DAP)"
+#else
+#define PROBE_PRODUCT_STRING "Dory on Pico (CMSIS-DAP)"
+#endif
 
 #endif

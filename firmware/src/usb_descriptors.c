@@ -49,7 +49,8 @@ tusb_desc_device_t const desc_device =
 
     .idVendor           = 0x2E8A, // Pi
     .idProduct          = 0x000c, // CMSIS-DAP Debug Probe
-    .bcdDevice          = 0x0231, // Version 02.31
+    .bcdDevice          = 0x0d01, // Dory 0.1, on debugprobe 2.3.1. Not 0x0231: the interface
+                                  // layout differs, and Windows caches it by VID/PID/bcdDevice.
     .iManufacturer      = 0x01,
     .iProduct           = 0x02,
     .iSerialNumber      = 0x03,
@@ -72,6 +73,10 @@ enum
   ITF_NUM_PROBE, // Old versions of Keil MDK only look at interface 0
   ITF_NUM_CDC_COM,
   ITF_NUM_CDC_DATA,
+#if CFG_TUD_CDC > 1
+  ITF_NUM_CDC1_COM,
+  ITF_NUM_CDC1_DATA,
+#endif
   ITF_NUM_RESET,
   ITF_NUM_TOTAL
 };
@@ -81,12 +86,23 @@ enum
 #define CDC_DATA_IN_EP_NUM 0x83
 #define DAP_OUT_EP_NUM 0x04
 #define DAP_IN_EP_NUM 0x85
+#define CDC1_NOTIFICATION_EP_NUM 0x86
+#define CDC1_DATA_OUT_EP_NUM 0x07
+#define CDC1_DATA_IN_EP_NUM 0x87
 
 #if (PROBE_DEBUG_PROTOCOL == PROTO_DAP_V1)
-#define CONFIG_TOTAL_LEN  (TUD_CONFIG_DESC_LEN + TUD_CDC_DESC_LEN + TUD_HID_INOUT_DESC_LEN)
+#define PROBE_ITF_DESC_LEN TUD_HID_INOUT_DESC_LEN
 #else
-#define CONFIG_TOTAL_LEN  (TUD_CONFIG_DESC_LEN + TUD_CDC_DESC_LEN + TUD_VENDOR_DESC_LEN + TUD_RPI_RESET_DESC_LEN)
+#define PROBE_ITF_DESC_LEN TUD_VENDOR_DESC_LEN
 #endif
+/* Dory: the reset interface is in the descriptor for every protocol, so it is
+ * counted for every protocol (upstream left it out of the DAP v1 total). */
+#define CONFIG_TOTAL_LEN  (TUD_CONFIG_DESC_LEN + PROBE_ITF_DESC_LEN + CFG_TUD_CDC * TUD_CDC_DESC_LEN + TUD_RPI_RESET_DESC_LEN)
+/* Where each CDC function starts, and where its ACM functional descriptor's
+ * bmCapabilities byte is inside it: after the IAD (8), the control interface
+ * (9), the header (5), call management (5) and 3 bytes of the ACM descriptor. */
+#define CDC_DESC_OFFSET(n) (TUD_CONFIG_DESC_LEN + PROBE_ITF_DESC_LEN + (n) * TUD_CDC_DESC_LEN)
+#define CDC_ACM_CAPS_OFFSET (8 + 9 + 5 + 5 + 3)
 
 static uint8_t const desc_hid_report[] =
 {
@@ -115,9 +131,15 @@ uint8_t desc_configuration[] =
 #endif
   // Interface 1 + 2
   TUD_CDC_DESCRIPTOR(ITF_NUM_CDC_COM, 6, CDC_NOTIFICATION_EP_NUM, 64, CDC_DATA_OUT_EP_NUM, CDC_DATA_IN_EP_NUM, 64),
+#if CFG_TUD_CDC > 1
+  // Interface 3 + 4: Dory's second target UART
+  TUD_CDC_DESCRIPTOR(ITF_NUM_CDC1_COM, 8, CDC1_NOTIFICATION_EP_NUM, 64, CDC1_DATA_OUT_EP_NUM, CDC1_DATA_IN_EP_NUM, 64),
+#endif
   // Reset interface
   TUD_RPI_RESET_DESCRIPTOR(ITF_NUM_RESET, 7),
 };
+
+TU_VERIFY_STATIC(sizeof(desc_configuration) == CONFIG_TOTAL_LEN, "Incorrect configuration descriptor size");
 
 // Invoked when received GET CONFIGURATION DESCRIPTOR
 // Application return pointer to descriptor
@@ -125,8 +147,9 @@ uint8_t desc_configuration[] =
 uint8_t const * tud_descriptor_configuration_cb(uint8_t index)
 {
   (void) index; // for multiple configurations
-  /* Hack in CAP_BREAK support */
-  desc_configuration[CONFIG_TOTAL_LEN - TUD_RPI_RESET_DESC_LEN - TUD_CDC_DESC_LEN + 8 + 9 + 5 + 5 + 4 - 1] = 0x6;
+  /* Hack in CAP_BREAK support: line coding (0x2) plus send break (0x4), on every port */
+  for (int n = 0; n < CFG_TUD_CDC; n++)
+    desc_configuration[CDC_DESC_OFFSET(n) + CDC_ACM_CAPS_OFFSET] = 0x6;
   return desc_configuration;
 }
 
@@ -138,13 +161,14 @@ uint8_t const * tud_descriptor_configuration_cb(uint8_t index)
 char const* string_desc_arr [] =
 {
   (const char[]) { 0x09, 0x04 }, // 0: is supported language is English (0x0409)
-  "Raspberry Pi", // 1: Manufacturer
+  "Dulse", // 1: Manufacturer (Dory, on Raspberry Pi's debugprobe)
   PROBE_PRODUCT_STRING, // 2: Product
   usb_serial,     // 3: Serial, uses flash unique ID
   "CMSIS-DAP v1 Interface", // 4: Interface descriptor for HID transport
   "CMSIS-DAP v2 Interface", // 5: Interface descriptor for Bulk transport
-  "CDC-ACM UART Interface", // 6: Interface descriptor for CDC
+  "Dory UART0", // 6: Interface descriptor for CDC port 0
   "Reset", // 7: Interface descriptor for Reset
+  "Dory UART1", // 8: Interface descriptor for CDC port 1
 };
 
 static uint16_t _desc_str[32];

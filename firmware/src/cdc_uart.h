@@ -26,10 +26,21 @@
 #ifndef CDC_UART_H
 #define CDC_UART_H
 
+#include "probe_config.h"
+
+/* Dory: one CDC-ACM port per hardware UART the board config names.
+ * Port 0 is PROBE_UART_*, port 1 is PROBE_UART1_* when defined. */
+#ifdef PROBE_UART1_INTERFACE
+#define CDC_UART_PORTS 2
+#else
+#define CDC_UART_PORTS 1
+#endif
+
+/* ptr is the port number: (void *)0 or (void *)1. */
 void cdc_thread(void *ptr);
 void cdc_uart_init(void);
 bool cdc_task(void);
 
-extern TaskHandle_t uart_taskhandle;
+extern TaskHandle_t uart_taskhandle[CDC_UART_PORTS];
 
 #endif

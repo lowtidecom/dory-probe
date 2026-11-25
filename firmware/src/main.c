@@ -47,8 +47,9 @@
 #include "DAP.h"
 #include "hardware/structs/usb.h"
 
-// UART0 for debugprobe debug
-// UART1 for debugprobe to target device
+// UART1 for debugprobe to target device (CDC port 0).
+// Dory: UART0 is the second target port (CDC port 1) when the board config
+// defines PROBE_UART1_*; the probe's own debug printf then has no UART.
 
 static uint8_t TxDataBuffer[CFG_TUD_HID_EP_BUFSIZE];
 static uint8_t RxDataBuffer[CFG_TUD_HID_EP_BUFSIZE];
@@ -152,7 +153,9 @@ int main(void) {
     usb_serial_init();
     cdc_uart_init();
     tusb_init();
+#if CDC_UART_PORTS == 1
     stdio_uart_init();
+#endif
 
     DAP_Setup();
 
@@ -257,7 +260,8 @@ void tud_suspend_cb(bool remote_wakeup_en)
   probe_info("Suspended\n");
   /* Were we actually configured? If not, threads don't exist */
   if (was_configured) {
-	  vTaskSuspend(uart_taskhandle);
+    for (int i = 0; i < CDC_UART_PORTS; i++)
+      vTaskSuspend(uart_taskhandle[i]);
 	  vTaskSuspend(dap_taskhandle);
     if (autobaud_running)
       autobaud_wait_stop();
@@ -270,7 +274,8 @@ void tud_resume_cb(void)
 {
   probe_info("Resumed\n");
   if (was_configured) {
-    vTaskResume(uart_taskhandle);
+    for (int i = 0; i < CDC_UART_PORTS; i++)
+      vTaskResume(uart_taskhandle[i]);
     vTaskResume(dap_taskhandle);
     vTaskResume(autobaud_taskhandle);
   }
@@ -279,9 +284,11 @@ void tud_resume_cb(void)
 void tud_unmount_cb(void)
 {
   probe_info("Disconnected/reset\n");
-  vTaskSuspend(uart_taskhandle);
+  for (int i = 0; i < CDC_UART_PORTS; i++)
+    vTaskSuspend(uart_taskhandle[i]);
   vTaskSuspend(dap_taskhandle);
-  vTaskDelete(uart_taskhandle);
+  for (int i = 0; i < CDC_UART_PORTS; i++)
+    vTaskDelete(uart_taskhandle[i]);
   vTaskDelete(dap_taskhandle);
   if (autobaud_running)
     autobaud_wait_stop();
@@ -295,7 +302,10 @@ void tud_mount_cb(void)
   probe_info("Connected, Configured: %d\n", !!was_configured);
   if (!was_configured) {
     /* UART needs to preempt USB as if we don't, characters get lost */
-    xTaskCreate(cdc_thread, "UART", configMINIMAL_STACK_SIZE, NULL, UART_TASK_PRIO, &uart_taskhandle);
+    xTaskCreate(cdc_thread, "UART0", configMINIMAL_STACK_SIZE, (void *)0, UART_TASK_PRIO, &uart_taskhandle[0]);
+#if CDC_UART_PORTS > 1
+    xTaskCreate(cdc_thread, "UART1", configMINIMAL_STACK_SIZE, (void *)1, UART_TASK_PRIO, &uart_taskhandle[1]);
+#endif
     /* Lowest priority thread is debug - need to shuffle buffers before we can toggle swd... */
     xTaskCreate(dap_thread, "DAP", configMINIMAL_STACK_SIZE, NULL, DAP_TASK_PRIO, &dap_taskhandle);
     /* Autobaud detection using PIO as a frequency counter */
@@ -303,7 +313,8 @@ void tud_mount_cb(void)
 #if(configNUMBER_OF_CORES > 1)
     vTaskCoreAffinitySet(autobaud_taskhandle, (1 << 1));
     vTaskCoreAffinitySet(dap_taskhandle, (1 << 1));
-    vTaskCoreAffinitySet(uart_taskhandle, (1 << 0));
+    for (int i = 0; i < CDC_UART_PORTS; i++)
+      vTaskCoreAffinitySet(uart_taskhandle[i], (1 << 0));
 #endif
     was_configured = 1;
   }

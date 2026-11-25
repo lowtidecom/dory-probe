@@ -1,7 +1,8 @@
 cmake_minimum_required(VERSION 3.12)
 
-# build for the Raspberry Pi Debug Probe by default
-set(PICO_BOARD debug_probe CACHE STRING "Board type")
+# Dory: Pico 2 by default. The Raspberry Pi Debug Probe accessory (debug_probe) still builds,
+# but it has one UART connector, so it is not a Dory (docs/141: two USB-serial ports).
+set(PICO_BOARD pico2 CACHE STRING "Board type")
 
 set(CMAKE_BUILD_TYPE RelWithDebInfo)
 
@@ -67,7 +68,7 @@ target_compile_definitions (debugprobe PRIVATE
 
 if (NOT PICO_BOARD STREQUAL "debug_probe")
     set_target_properties(debugprobe PROPERTIES
-        OUTPUT_NAME "debugprobe_on_${PICO_BOARD}"
+        OUTPUT_NAME "dory_on_${PICO_BOARD}"
     )
 endif ()
 

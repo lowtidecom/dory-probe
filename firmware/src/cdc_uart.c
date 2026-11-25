@@ -23,6 +23,14 @@
  *
  */
 
+/*
+ * Dory: the bridge is per port. Port 0 is the debugprobe port (PROBE_UART_*,
+ * with autobaud, the LEDs and the optional flow-control and DTR pins). Port 1,
+ * when the board defines PROBE_UART1_*, is a second plain bridge on the other
+ * hardware UART, on its own CDC interface and its own task. Each port's state
+ * lives in a cdc_port_t so the two never share a buffer or a break timer.
+ */
+
 #include <pico/stdlib.h>
 #include "FreeRTOS.h"
 #include "task.h"
@@ -30,15 +38,36 @@
 #include "autobaud.h"
 
 #include "probe_config.h"
+#include "cdc_uart.h"
 
-TaskHandle_t uart_taskhandle;
-TickType_t last_wake, interval = 100;
-volatile TickType_t break_expiry;
-volatile bool timed_break;
+TaskHandle_t uart_taskhandle[CDC_UART_PORTS];
 
-/* Max 1 FIFO worth of data */
-static uint8_t tx_buf[32];
-static uint8_t rx_buf[32];
+typedef struct {
+    uart_inst_t *uart;
+    uint tx_pin;
+    uint rx_pin;
+    uint32_t default_baud;
+    TickType_t last_wake;
+    TickType_t interval;
+    volatile TickType_t break_expiry;
+    volatile bool timed_break;
+    int was_connected;
+    uint cdc_tx_oe;
+    /* Max 1 FIFO worth of data */
+    uint8_t tx_buf[32];
+    uint8_t rx_buf[32];
+} cdc_port_t;
+
+static cdc_port_t ports[CDC_UART_PORTS] = {
+    { .uart = PROBE_UART_INTERFACE, .tx_pin = PROBE_UART_TX, .rx_pin = PROBE_UART_RX,
+      .default_baud = PROBE_UART_BAUDRATE, .interval = 100 },
+#if CDC_UART_PORTS > 1
+    { .uart = PROBE_UART1_INTERFACE, .tx_pin = PROBE_UART1_TX, .rx_pin = PROBE_UART1_RX,
+      .default_baud = PROBE_UART1_BAUDRATE, .interval = 100 },
+#endif
+};
+
+/* The LEDs follow port 0 only. */
 // Actually s^-1 so 25ms
 #define DEBOUNCE_MS 40
 static uint debounce_ticks = 5;
@@ -54,11 +83,14 @@ static uint rx_led_debounce;
 static BaudInfo_t baud_info;
 
 void cdc_uart_init(void) {
-    gpio_set_function(PROBE_UART_TX, GPIO_FUNC_UART);
-    gpio_set_function(PROBE_UART_RX, GPIO_FUNC_UART);
-    gpio_set_pulls(PROBE_UART_TX, 1, 0);
-    gpio_set_pulls(PROBE_UART_RX, 1, 0);
-    uart_init(PROBE_UART_INTERFACE, PROBE_UART_BAUDRATE);
+    for (uint i = 0; i < CDC_UART_PORTS; i++) {
+        cdc_port_t *p = &ports[i];
+        gpio_set_function(p->tx_pin, GPIO_FUNC_UART);
+        gpio_set_function(p->rx_pin, GPIO_FUNC_UART);
+        gpio_set_pulls(p->tx_pin, 1, 0);
+        gpio_set_pulls(p->rx_pin, 1, 0);
+        uart_init(p->uart, p->default_baud);
+    }
 
 #ifdef PROBE_UART_TX_LED
     tx_led_debounce = 0;
@@ -95,124 +127,150 @@ void cdc_uart_init(void) {
 #endif
 }
 
-bool cdc_task(void)
+static bool cdc_port_task(uint8_t itf)
 {
-    static int was_connected = 0;
-    static uint cdc_tx_oe = 0;
+    cdc_port_t *p = &ports[itf];
     uint rx_len = 0;
     bool keep_alive = false;
+    bool leds = (itf == 0);
+    (void)leds;
 
     // Consume uart fifo regardless even if not connected
-    while(uart_is_readable(PROBE_UART_INTERFACE) && (rx_len < sizeof(rx_buf))) {
-        rx_buf[rx_len++] = uart_getc(PROBE_UART_INTERFACE);
+    while(uart_is_readable(p->uart) && (rx_len < sizeof(p->rx_buf))) {
+        p->rx_buf[rx_len++] = uart_getc(p->uart);
     }
 
-    if (tud_cdc_connected()) {
-        was_connected = 1;
+    if (tud_cdc_n_connected(itf)) {
+        p->was_connected = 1;
         int written = 0;
         /* Implicit overflow if we don't write all the bytes to the host.
          * Also throw away bytes if we can't write... */
         if (rx_len) {
 #ifdef PROBE_UART_RX_LED
-          gpio_put(PROBE_UART_RX_LED, 1);
-          rx_led_debounce = debounce_ticks;
+          if (leds) {
+            gpio_put(PROBE_UART_RX_LED, 1);
+            rx_led_debounce = debounce_ticks;
+          }
 #endif
-          written = MIN(tud_cdc_write_available(), rx_len);
+          written = MIN(tud_cdc_n_write_available(itf), rx_len);
           if (rx_len > written)
-              cdc_tx_oe++;
+              p->cdc_tx_oe++;
 
           if (written > 0) {
-            tud_cdc_write(rx_buf, written);
-            tud_cdc_write_flush();
+            tud_cdc_n_write(itf, p->rx_buf, written);
+            tud_cdc_n_write_flush(itf);
           }
         } else {
 #ifdef PROBE_UART_RX_LED
-          if (rx_led_debounce)
-            rx_led_debounce--;
-          else
-            gpio_put(PROBE_UART_RX_LED, 0);
+          if (leds) {
+            if (rx_led_debounce)
+              rx_led_debounce--;
+            else
+              gpio_put(PROBE_UART_RX_LED, 0);
+          }
 #endif
         }
 
       /* Reading from a firehose and writing to a FIFO. */
-      size_t watermark = MIN(tud_cdc_available(), sizeof(tx_buf));
+      size_t watermark = MIN(tud_cdc_n_available(itf), sizeof(p->tx_buf));
       if (watermark > 0) {
         size_t tx_len;
 #ifdef PROBE_UART_TX_LED
-        gpio_put(PROBE_UART_TX_LED, 1);
-        tx_led_debounce = debounce_ticks;
+        if (leds) {
+          gpio_put(PROBE_UART_TX_LED, 1);
+          tx_led_debounce = debounce_ticks;
+        }
 #endif
         /* Batch up to half a FIFO of data - don't clog up on RX */
         watermark = MIN(watermark, 16);
-        tx_len = tud_cdc_read(tx_buf, watermark);
-        uart_write_blocking(PROBE_UART_INTERFACE, tx_buf, tx_len);
+        tx_len = tud_cdc_n_read(itf, p->tx_buf, watermark);
+        uart_write_blocking(p->uart, p->tx_buf, tx_len);
       } else {
 #ifdef PROBE_UART_TX_LED
+        if (leds) {
           if (tx_led_debounce)
             tx_led_debounce--;
           else
             gpio_put(PROBE_UART_TX_LED, 0);
+        }
 #endif
       }
       /* Pending break handling */
-      if (timed_break) {
-        if (((int)break_expiry - (int)xTaskGetTickCount()) < 0) {
-          timed_break = false;
-          uart_set_break(PROBE_UART_INTERFACE, false);
+      if (p->timed_break) {
+        if (((int)p->break_expiry - (int)xTaskGetTickCount()) < 0) {
+          p->timed_break = false;
+          uart_set_break(p->uart, false);
 #ifdef PROBE_UART_TX_LED
-          tx_led_debounce = 0;
+          if (leds)
+            tx_led_debounce = 0;
 #endif
         } else {
           keep_alive = true;
         }
       }
-    } else if (was_connected) {
-      tud_cdc_write_clear();
-      uart_set_break(PROBE_UART_INTERFACE, false);
-      timed_break = false;
-      was_connected = 0;
+    } else if (p->was_connected) {
+      tud_cdc_n_write_clear(itf);
+      uart_set_break(p->uart, false);
+      p->timed_break = false;
+      p->was_connected = 0;
 #ifdef PROBE_UART_TX_LED
-      tx_led_debounce = 0;
+      if (leds)
+        tx_led_debounce = 0;
 #endif
-      cdc_tx_oe = 0;
+      p->cdc_tx_oe = 0;
     }
     return keep_alive;
 }
 
-void cdc_uart_set_baudrate(uint32_t baudrate) {
+/* The single-loop (THREADED == 0) path in main.c polls every port. */
+bool cdc_task(void)
+{
+    bool keep_alive = false;
+    for (uint8_t i = 0; i < CDC_UART_PORTS; i++)
+        keep_alive |= cdc_port_task(i);
+    return keep_alive;
+}
+
+static void cdc_uart_set_baudrate(uint8_t itf, uint32_t baudrate) {
+  cdc_port_t *p = &ports[itf];
   /* Set the tick thread interval to the amount of time it takes to
    * fill up half a FIFO. Millis is too coarse for integer divide.
    */
   uint32_t micros = (1000 * 1000 * 16 * 10) / MAX(baudrate, 1);
-  interval = MAX(1, micros / ((1000 * 1000) / configTICK_RATE_HZ));
-  debounce_ticks = MAX(1, configTICK_RATE_HZ / (interval * DEBOUNCE_MS));
-  probe_info("New baud rate %ld micros %ld interval %lu\n",
-              baudrate, micros, interval);
-  uart_deinit(PROBE_UART_INTERFACE);
-  tud_cdc_write_clear();
-  tud_cdc_read_flush();
+  p->interval = MAX(1, micros / ((1000 * 1000) / configTICK_RATE_HZ));
+  if (itf == 0)
+    debounce_ticks = MAX(1, configTICK_RATE_HZ / (p->interval * DEBOUNCE_MS));
+  probe_info("Port %u: new baud rate %ld micros %ld interval %lu\n",
+              itf, baudrate, micros, p->interval);
+  uart_deinit(p->uart);
+  tud_cdc_n_write_clear(itf);
+  tud_cdc_n_read_flush(itf);
 
-  uart_init(PROBE_UART_INTERFACE, baudrate);
+  uart_init(p->uart, baudrate);
 }
 
+/* ptr is the port number, cast: (void *)0 or (void *)1. */
 void cdc_thread(void *ptr)
 {
+  uint8_t itf = (uint8_t)(uintptr_t)ptr;
+  cdc_port_t *p = &ports[itf];
   BaseType_t delayed;
-  last_wake = xTaskGetTickCount();
+  p->last_wake = xTaskGetTickCount();
   bool keep_alive;
   /* Threaded with a polling interval that scales according to linerate */
   while (1) {
-    keep_alive = cdc_task();
+    keep_alive = cdc_port_task(itf);
     if (!keep_alive) {
-      delayed = xTaskDelayUntil(&last_wake, interval);
+      delayed = xTaskDelayUntil(&p->last_wake, p->interval);
       if (delayed == pdFALSE)
-        last_wake = xTaskGetTickCount();
-      if (autobaud_running) {
+        p->last_wake = xTaskGetTickCount();
+      /* Autobaud watches port 0's RX pin only. */
+      if (itf == 0 && autobaud_running) {
         // Receive baud information from autobaud thread
         if (xQueueReceive(baudQueue, &baud_info, 0) == pdTRUE) {
-          cdc_uart_set_baudrate(baud_info.baud);
+          cdc_uart_set_baudrate(0, baud_info.baud);
           // Assume 8N1
-          uart_set_format(PROBE_UART_INTERFACE, 8, 1, UART_PARITY_NONE);
+          uart_set_format(p->uart, 8, 1, UART_PARITY_NONE);
         }
       }
     }
@@ -221,22 +279,27 @@ void cdc_thread(void *ptr)
 
 void tud_cdc_line_coding_cb(uint8_t itf, cdc_line_coding_t const* line_coding)
 {
-  if (line_coding->bit_rate == MAGIC_BAUD) {
-    if (!autobaud_running)
-      autobaud_start();
+  if (itf >= CDC_UART_PORTS)
     return;
-  }
-  else if (autobaud_running) {
-    autobaud_wait_stop();
+  cdc_port_t *p = &ports[itf];
+  if (itf == 0) {
+    if (line_coding->bit_rate == MAGIC_BAUD) {
+      if (!autobaud_running)
+        autobaud_start();
+      return;
+    }
+    else if (autobaud_running) {
+      autobaud_wait_stop();
+    }
   }
   uart_parity_t parity;
   uint data_bits, stop_bits;
 
   /* Modifying state, so park the thread before changing it. */
-  if (tud_cdc_connected())
-    vTaskSuspend(uart_taskhandle);
+  if (tud_cdc_n_connected(itf))
+    vTaskSuspend(uart_taskhandle[itf]);
 
-  cdc_uart_set_baudrate(line_coding->bit_rate);
+  cdc_uart_set_baudrate(itf, line_coding->bit_rate);
 
   switch (line_coding->parity) {
   case CDC_LINE_CODING_PARITY_ODD:
@@ -281,63 +344,80 @@ void tud_cdc_line_coding_cb(uint8_t itf, cdc_line_coding_t const* line_coding)
   break;
   }
 
-  uart_set_format(PROBE_UART_INTERFACE, data_bits, stop_bits, parity);
+  uart_set_format(p->uart, data_bits, stop_bits, parity);
   /* Windows likes to arbitrarily set/get line coding after dtr/rts changes, so
    * don't resume if we shouldn't */
-  if(tud_cdc_connected())
-    vTaskResume(uart_taskhandle);
+  if(tud_cdc_n_connected(itf))
+    vTaskResume(uart_taskhandle[itf]);
 }
 
 void tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts)
 {
+  if (itf >= CDC_UART_PORTS)
+    return;
+  if (itf == 0) {
 #ifdef PROBE_UART_RTS
-  gpio_put(PROBE_UART_RTS, !rts);
+    gpio_put(PROBE_UART_RTS, !rts);
 #endif
 #ifdef PROBE_UART_DTR
-  gpio_put(PROBE_UART_DTR, !dtr);
+    gpio_put(PROBE_UART_DTR, !dtr);
 #endif
+  }
+  (void)rts;
 
   /* CDC drivers use linestate as a bodge to activate/deactivate the interface.
    * Resume our UART polling on activate, stop on deactivate */
   if (!dtr) {
-    vTaskSuspend(uart_taskhandle);
+    vTaskSuspend(uart_taskhandle[itf]);
+    if (itf == 0) {
 #ifdef PROBE_UART_RX_LED
-    gpio_put(PROBE_UART_RX_LED, 0);
-    rx_led_debounce = 0;
+      gpio_put(PROBE_UART_RX_LED, 0);
+      rx_led_debounce = 0;
 #endif
 #ifdef PROBE_UART_TX_LED
-    gpio_put(PROBE_UART_TX_LED, 0);
-    tx_led_debounce = 0;
+      gpio_put(PROBE_UART_TX_LED, 0);
+      tx_led_debounce = 0;
 #endif
+    }
   } else
-    vTaskResume(uart_taskhandle);
+    vTaskResume(uart_taskhandle[itf]);
 }
 
 void tud_cdc_send_break_cb(uint8_t itf, uint16_t wValue) {
+  if (itf >= CDC_UART_PORTS)
+    return;
+  cdc_port_t *p = &ports[itf];
+  bool leds = (itf == 0);
+  (void)leds;
   switch(wValue) {
     case 0:
-    uart_set_break(PROBE_UART_INTERFACE, false);
-    timed_break = false;
+    uart_set_break(p->uart, false);
+    p->timed_break = false;
 #ifdef PROBE_UART_TX_LED
-    tx_led_debounce = 0;
+    if (leds)
+      tx_led_debounce = 0;
 #endif
     break;
     case 0xffff:
-    uart_set_break(PROBE_UART_INTERFACE, true);
-    timed_break = false;
+    uart_set_break(p->uart, true);
+    p->timed_break = false;
 #ifdef PROBE_UART_TX_LED
-    gpio_put(PROBE_UART_TX_LED, 1);
-    tx_led_debounce = 1 << 30;
+    if (leds) {
+      gpio_put(PROBE_UART_TX_LED, 1);
+      tx_led_debounce = 1 << 30;
+    }
 #endif
     break;
     default:
-    uart_set_break(PROBE_UART_INTERFACE, true);
-    timed_break = true;
+    uart_set_break(p->uart, true);
+    p->timed_break = true;
 #ifdef PROBE_UART_TX_LED
-    gpio_put(PROBE_UART_TX_LED, 1);
-    tx_led_debounce = 1 << 30;
+    if (leds) {
+      gpio_put(PROBE_UART_TX_LED, 1);
+      tx_led_debounce = 1 << 30;
+    }
 #endif
-    break_expiry = xTaskGetTickCount() + (wValue * (configTICK_RATE_HZ / 1000));
+    p->break_expiry = xTaskGetTickCount() + (wValue * (configTICK_RATE_HZ / 1000));
     break;
   }
 }
