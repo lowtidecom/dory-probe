@@ -55,11 +55,13 @@ On this PC the WSL pico-sdk in `~/pico-sdk` is 1.5.1, too old (no RP2350, and th
 2. Host: timeouts on the USB bulk calls; CMSIS-DAP v1 (HID) transport if older probes are
    wanted; the ROM table walk after the AP scan; RISC-V debug module discovery (DTM over JTAG,
    `dmstatus`); multi-drop SWD (RP2040 and RP2350 need the dormant wake, not the JTAG-to-SWD switch).
-3. dulse side (Q8): the `[debug]` section in the protocols.toml files, starting with the F429
-   (IDCODEs and IR lengths are from memory in docs/141; read them off RM0090 and the part), the
-   board-file wiring keys, and `dulsec debug` linking this crate pinned by git commit.
+3. dulse side (Q8): built on dulse branch `dory-debug` (worktree C:/dwt/dulse-dory, not merged):
+   `[debug]` in protocols and board files, checked at load (E8200-E8206), `dulsec hw DIR debug
+   [--json]`, the STM32F429 and NUCLEO-F429ZI filled from RM0090 rev 22 and UM1974 rev 11
+   (dulse-bench G6200-G6202). Left: `dulsec debug scan`, linking this crate, which waits on
+   docs/141 Q11 (this repository has to be somewhere other checkouts of dulse can fetch it from).
 4. Firmware: JTAG on PIO; cJTAG; how the classic Pico's restriction is built (Q3).
-5. Q10, the USB VID/PID (docs/141 §141.9).
+5. Q10, the USB VID/PID (docs/141 §141.9): proposed 1209:0001 on the bench, NewAE 0x2B3E later.
 
 ## Things found on the way
 
