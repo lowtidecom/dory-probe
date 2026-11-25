@@ -2,6 +2,10 @@
  * Copyright (c) 2013-2022 ARM Limited. All rights reserved.
  * Copyright (c) 2022 Raspberry Pi Ltd
  *
+ * Modified for Dory (dulse-dory), 2026: SWJ_Sequence bit-bangs TMS on GPIO
+ * while JTAG is connected (the PIO SWD engine doesn't own the pins then), and
+ * defines jtag_gpio_active (src/jtag_gpio.h).
+ *
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the License); you may
@@ -34,6 +38,10 @@
 #define MAKE_KHZ(x) (CPU_CLOCK / (2000 * ((x) + 1)))
 volatile uint32_t cached_delay = 0;
 
+#if PROBE_JTAG
+volatile bool jtag_gpio_active = false;
+#endif
+
 // Generate SWJ Sequence
 //   count:  sequence bit count
 //   data:   pointer to sequence bit data
@@ -42,6 +50,29 @@ volatile uint32_t cached_delay = 0;
 void SWJ_Sequence (uint32_t count, const uint8_t *data) {
   uint32_t bits;
   uint32_t n;
+
+#if PROBE_JTAG
+  if (jtag_gpio_active) {
+    /* As ARM's SW_DP.c: TMS from the data, LSB first, one TCK cycle per bit */
+    uint32_t val = 0U;
+    for (n = 0U; count != 0U; count--, n--) {
+      if (n == 0U) {
+        val = *data++;
+        n = 8U;
+      }
+      if (val & 1U)
+        PIN_SWDIO_TMS_SET();
+      else
+        PIN_SWDIO_TMS_CLR();
+      PIN_SWCLK_TCK_CLR();
+      PIN_DELAY_SLOW(DAP_Data.clock_delay);
+      PIN_SWCLK_TCK_SET();
+      PIN_DELAY_SLOW(DAP_Data.clock_delay);
+      val >>= 1;
+    }
+    return;
+  }
+#endif
 
   if (DAP_Data.clock_delay != cached_delay) {
     probe_set_swclk_freq(MAKE_KHZ(DAP_Data.clock_delay));

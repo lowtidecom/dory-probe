@@ -36,6 +36,11 @@ void bi_decl_config()
     bi_decl(bi_1pin_with_name(PROBE_UART_RX, "PROBE UART RX"));
 #endif
 
+#if defined(PROBE_PIN_TDI) && defined(PROBE_PIN_TDO)
+    bi_decl(bi_1pin_with_name(PROBE_PIN_TDI, "PROBE JTAG TDI"));
+    bi_decl(bi_1pin_with_name(PROBE_PIN_TDO, "PROBE JTAG TDO"));
+#endif
+
 #ifdef PROBE_UART1_INTERFACE
     bi_decl(bi_program_feature("PROBE UART1 INTERFACE " STR(PROBE_UART1_INTERFACE)));
     bi_decl(bi_1pin_with_name(PROBE_UART1_TX, "PROBE UART1 TX"));

@@ -1,0 +1,92 @@
+/*
+ * Copyright (c) 2026 Dulse
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Licensed under the Apache License, Version 2.0 (the License); you may
+ * not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an AS IS BASIS, WITHOUT
+ * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/*
+ * Dory: JTAG on plain GPIO, for ARM's bit-banged JTAG_DP.c (dulse-design docs/141 §141.4, the
+ * P1 first step; PIO JTAG replaces it later, the way sw_dp_pio.c replaced SW_DP.c for SWD).
+ *
+ * TCK and TMS are the SWD pins (PROBE_PIN_SWCLK, PROBE_PIN_SWDIO), as on an ARM 10-pin or 20-pin
+ * header. TDI and TDO are PROBE_PIN_TDI and PROBE_PIN_TDO. While JTAG is connected the four pins
+ * are SIO GPIO, not PIO; DAP_Connect(SWD) gives SWCLK and SWDIO back to the PIO SWD engine and
+ * leaves TDI high-impedance.
+ */
+
+#ifndef JTAG_GPIO_H_
+#define JTAG_GPIO_H_
+
+#include <stdbool.h>
+#include "hardware/gpio.h"
+#include "probe_config.h"
+
+#if defined(PROBE_PIN_TDI) && defined(PROBE_PIN_TDO)
+#define PROBE_JTAG 1
+#else
+#define PROBE_JTAG 0
+#endif
+
+#if PROBE_JTAG
+
+extern volatile bool jtag_gpio_active;
+
+static inline void jtag_gpio_init(void)
+{
+#if defined(PROBE_PIN_RESET)
+    /* Same as the SWD side: pull up, input, to emulate an open-drain reset */
+    gpio_pull_up(PROBE_PIN_RESET);
+    gpio_init(PROBE_PIN_RESET);
+#endif
+    /* TCK, TMS, TDI: outputs, high (the CMSIS-DAP PORT_JTAG_SETUP contract) */
+    gpio_init(PROBE_PIN_SWCLK);
+    gpio_put(PROBE_PIN_SWCLK, 1);
+    gpio_set_dir(PROBE_PIN_SWCLK, GPIO_OUT);
+    gpio_init(PROBE_PIN_SWDIO);
+    gpio_put(PROBE_PIN_SWDIO, 1);
+    gpio_set_dir(PROBE_PIN_SWDIO, GPIO_OUT);
+    gpio_init(PROBE_PIN_TDI);
+    gpio_put(PROBE_PIN_TDI, 1);
+    gpio_set_dir(PROBE_PIN_TDI, GPIO_OUT);
+    /* TDO: input, pulled up, so an open chain reads all ones (no device) */
+    gpio_init(PROBE_PIN_TDO);
+    gpio_pull_up(PROBE_PIN_TDO);
+    jtag_gpio_active = true;
+}
+
+/* DAP interface says all pins have to be High-Z when disabled */
+static inline void jtag_gpio_deinit(void)
+{
+    if (!jtag_gpio_active)
+        return;
+#if defined(PROBE_PIN_RESET)
+    gpio_set_dir(PROBE_PIN_RESET, GPIO_IN);
+    gpio_deinit(PROBE_PIN_RESET);
+    gpio_disable_pulls(PROBE_PIN_RESET);
+#endif
+    gpio_deinit(PROBE_PIN_SWCLK);
+    gpio_deinit(PROBE_PIN_SWDIO);
+    gpio_deinit(PROBE_PIN_TDI);
+    gpio_deinit(PROBE_PIN_TDO);
+    gpio_disable_pulls(PROBE_PIN_SWCLK);
+    gpio_disable_pulls(PROBE_PIN_SWDIO);
+    gpio_disable_pulls(PROBE_PIN_TDI);
+    gpio_disable_pulls(PROBE_PIN_TDO);
+    jtag_gpio_active = false;
+}
+
+#endif /* PROBE_JTAG */
+
+#endif /* JTAG_GPIO_H_ */

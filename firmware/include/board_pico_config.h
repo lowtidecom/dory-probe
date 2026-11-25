@@ -34,6 +34,9 @@
 #define PROBE_PIN_OFFSET 2
 #define PROBE_PIN_SWCLK (PROBE_PIN_OFFSET + 0) // 2
 #define PROBE_PIN_SWDIO (PROBE_PIN_OFFSET + 1) // 3
+// Dory: JTAG (on GPIO, src/jtag_gpio.h). TCK and TMS are SWCLK (GP2) and SWDIO (GP3).
+#define PROBE_PIN_TDI 6
+#define PROBE_PIN_TDO 7
 // Target reset config
 #define PROBE_PIN_RESET 1
 

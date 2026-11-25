@@ -1,6 +1,10 @@
 /*
  * Copyright (c) 2013-2021 ARM Limited. All rights reserved.
  *
+ * Modified for Dory (dulse-dory), 2026: JTAG on GPIO (DAP_JTAG, PORT_JTAG_SETUP,
+ * the TCK/TMS/TDI/TDO pin functions) when the board defines PROBE_PIN_TDI and
+ * PROBE_PIN_TDO; see src/jtag_gpio.h.
+ *
  * SPDX-License-Identifier: Apache-2.0
  *
  * Licensed under the Apache License, Version 2.0 (the License); you may
@@ -49,6 +53,7 @@ This information includes:
 
 #include "cmsis_compiler.h"
 #include "probe_config.h"
+#include "jtag_gpio.h"
 #include "probe.h"
 
 /// Processor Clock of the Cortex-M MCU used in the Debug Unit.
@@ -71,7 +76,7 @@ This information includes:
 
 /// Indicate that JTAG communication mode is available at the Debug Port.
 /// This information is returned by the command \ref DAP_Info as part of <b>Capabilities</b>.
-#define DAP_JTAG                0               ///< JTAG Mode: 1 = available, 0 = not available.
+#define DAP_JTAG                PROBE_JTAG      ///< JTAG Mode: 1 = available, 0 = not available. Dory: on GPIO, src/jtag_gpio.h
 
 /// Configure maximum number of JTAG devices on the scan chain connected to the Debug Access Port.
 /// This setting impacts the RAM requirements of the Debug Unit. Valid range is 1 .. 255.
@@ -308,7 +313,10 @@ Configures the DAP Hardware I/O pins for JTAG mode:
  - TDO to input mode.
 */
 __STATIC_INLINE void PORT_JTAG_SETUP (void) {
-  ;
+#if PROBE_JTAG
+  probe_deinit();
+  jtag_gpio_init();
+#endif
 }
 
 /** Setup SWD I/O pins: SWCLK, SWDIO, and nRESET.
@@ -319,6 +327,9 @@ Configures the DAP Hardware I/O pins for Serial Wire Debug (SWD) mode:
 // hack - zap our "stop doing divides everywhere" cache
 extern volatile uint32_t cached_delay;
 __STATIC_INLINE void PORT_SWD_SETUP (void) {
+#if PROBE_JTAG
+  jtag_gpio_deinit();
+#endif
   probe_init();
   cached_delay = 0;
 }
@@ -328,6 +339,9 @@ Disables the DAP Hardware I/O pins which configures:
  - TCK/SWCLK, TMS/SWDIO, TDI, TDO, nTRST, nRESET to High-Z mode.
 */
 __STATIC_INLINE void PORT_OFF (void) {
+#if PROBE_JTAG
+  jtag_gpio_deinit();
+#endif
   probe_deinit();
 }
 
@@ -338,21 +352,29 @@ __STATIC_INLINE void PORT_OFF (void) {
 \return Current status of the SWCLK/TCK DAP hardware I/O pin.
 */
 __STATIC_FORCEINLINE uint32_t PIN_SWCLK_TCK_IN  (void) {
+#if PROBE_JTAG
+  return gpio_get(PROBE_PIN_SWCLK);
+#else
   return (0U);
+#endif
 }
 
 /** SWCLK/TCK I/O pin: Set Output to High.
 Set the SWCLK/TCK DAP hardware I/O pin to high level.
 */
 __STATIC_FORCEINLINE void     PIN_SWCLK_TCK_SET (void) {
-  ;
+#if PROBE_JTAG
+  gpio_put(PROBE_PIN_SWCLK, 1);
+#endif
 }
 
 /** SWCLK/TCK I/O pin: Set Output to Low.
 Set the SWCLK/TCK DAP hardware I/O pin to low level.
 */
 __STATIC_FORCEINLINE void     PIN_SWCLK_TCK_CLR (void) {
-  ;
+#if PROBE_JTAG
+  gpio_put(PROBE_PIN_SWCLK, 0);
+#endif
 }
 
 
@@ -362,21 +384,29 @@ __STATIC_FORCEINLINE void     PIN_SWCLK_TCK_CLR (void) {
 \return Current status of the SWDIO/TMS DAP hardware I/O pin.
 */
 __STATIC_FORCEINLINE uint32_t PIN_SWDIO_TMS_IN  (void) {
+#if PROBE_JTAG
+  return gpio_get(PROBE_PIN_SWDIO);
+#else
   return (0U);
+#endif
 }
 
 /** SWDIO/TMS I/O pin: Set Output to High.
 Set the SWDIO/TMS DAP hardware I/O pin to high level.
 */
 __STATIC_FORCEINLINE void     PIN_SWDIO_TMS_SET (void) {
-  ;
+#if PROBE_JTAG
+  gpio_put(PROBE_PIN_SWDIO, 1);
+#endif
 }
 
 /** SWDIO/TMS I/O pin: Set Output to Low.
 Set the SWDIO/TMS DAP hardware I/O pin to low level.
 */
 __STATIC_FORCEINLINE void     PIN_SWDIO_TMS_CLR (void) {
-  ;
+#if PROBE_JTAG
+  gpio_put(PROBE_PIN_SWDIO, 0);
+#endif
 }
 
 /** SWDIO I/O pin: Get Input (used in SWD mode only).
@@ -416,14 +446,22 @@ __STATIC_FORCEINLINE void     PIN_SWDIO_OUT_DISABLE (void) {
 \return Current status of the TDI DAP hardware I/O pin.
 */
 __STATIC_FORCEINLINE uint32_t PIN_TDI_IN  (void) {
+#if PROBE_JTAG
+  return gpio_get(PROBE_PIN_TDI);
+#else
   return (0U);
+#endif
 }
 
 /** TDI I/O pin: Set Output.
 \param bit Output value for the TDI DAP hardware I/O pin.
 */
 __STATIC_FORCEINLINE void     PIN_TDI_OUT (uint32_t bit) {
-  ;
+#if PROBE_JTAG
+  gpio_put(PROBE_PIN_TDI, bit & 1U);
+#else
+  (void) bit;
+#endif
 }
 
 
@@ -433,7 +471,11 @@ __STATIC_FORCEINLINE void     PIN_TDI_OUT (uint32_t bit) {
 \return Current status of the TDO DAP hardware I/O pin.
 */
 __STATIC_FORCEINLINE uint32_t PIN_TDO_IN  (void) {
+#if PROBE_JTAG
+  return gpio_get(PROBE_PIN_TDO);
+#else
   return (0U);
+#endif
 }
 
 
