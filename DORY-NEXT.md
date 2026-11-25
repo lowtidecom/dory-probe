@@ -1,0 +1,72 @@
+# Dory: state and what's next
+
+Design: dulse-design docs/141 (Q1-Q9 decided 2026-11-25; Q3's build question and Q10 open).
+Local repository only, not on GitHub.
+
+## State, 2026-11-25
+
+| Commit | What | Checked how |
+|---|---|---|
+| 7ce7fe7 | debugprobe 262f962 moved under `firmware/`, top-level README, LICENSE, NOTICE | upstream firmware builds for Pico and Pico 2 |
+| 59b450a | Second USB-serial port (uart0, GP12/GP13) on Pico and Pico 2 | builds; `scripts/check_usb_desc.py` on both ELFs |
+| aa4e000 | JTAG on GPIO through ARM's JTAG_DP.c | builds without warnings; JTAG functions in both images |
+| cb3d958 | `host/`: the `dory` crate, discovery with no model, fake probe | 16 tests on the fake; `dory list` enumerates on Windows |
+
+None of it has run on a board yet: no Pico has been flashed with Dory, and `dory scan` has only run
+against the fake.
+
+## Pins (Pico and Pico 2, `firmware/include/board_pico_config.h`)
+
+| GPIO | Use |
+|---|---|
+| GP1 | target nRESET (open drain, pulled up) |
+| GP2 | SWCLK / TCK |
+| GP3 | SWDIO / TMS |
+| GP4, GP5 | UART port 0 TX, RX (uart1, CDC "Dory UART0", autobaud) |
+| GP6 | TDI |
+| GP7 | TDO (pulled up) |
+| GP12, GP13 | UART port 1 TX, RX (uart0, CDC "Dory UART1") |
+| GP25 | USB connected LED |
+
+GP0 is unused: the probe's own debug printf (stdio on uart0) is off when port 1 exists.
+
+## Build
+
+```bash
+git submodule update --init --recursive      # FreeRTOS, with the RP2350 port nested
+scripts/build-firmware.sh                     # WSL: ~/dory/pico-sdk 2.3.x, out to ~/dory/build/{pico,pico2}
+python3 scripts/check_usb_desc.py ~/dory/build/pico2/dory_on_pico2.elf
+cd host && cargo test && cargo run -- scan --fake
+```
+
+On this PC the WSL pico-sdk in `~/pico-sdk` is 1.5.1, too old (no RP2350, and the firmware wants
+2.3.0 or newer); 2.3 is in `~/dory/pico-sdk`.
+
+## Next
+
+1. Bench: needs hardware. A Pico 2 and a classic Pico to flash as Dory, separate from the Pico
+   that is bench-d9f801's RP2350 debugprobe. Then, on a 3.3 V target:
+   - both CDC ports enumerate (Windows and Linux), carry data both ways, and BREAK works on each;
+   - `dory list`, then `dory scan` over SWD gives the same DPIDR and AP IDR that pyocd reads;
+   - `dory scan` over JTAG on an F4 gives two TAPs, and the IR split against the model (docs/141
+     §141.5 example);
+   - pyocd and OpenOCD still work through Dory's CMSIS-DAP (SWD and JTAG);
+   - the JTAG clock really is at or below what was asked (scope on TCK).
+2. Host: timeouts on the USB bulk calls; CMSIS-DAP v1 (HID) transport if older probes are
+   wanted; the ROM table walk after the AP scan; RISC-V debug module discovery (DTM over JTAG,
+   `dmstatus`); multi-drop SWD (RP2040 and RP2350 need the dormant wake, not the JTAG-to-SWD switch).
+3. dulse side (Q8): the `[debug]` section in the protocols.toml files, starting with the F429
+   (IDCODEs and IR lengths are from memory in docs/141; read them off RM0090 and the part), the
+   board-file wiring keys, and `dulsec debug` linking this crate pinned by git commit.
+4. Firmware: JTAG on PIO; cJTAG; how the classic Pico's restriction is built (Q3).
+5. Q10, the USB VID/PID (docs/141 §141.9).
+
+## Things found on the way
+
+- In the TinyUSB that pico-sdk 2.3 brings, `TUD_CDC_DESCRIPTOR` already sets bmCapabilities 0x06,
+  so debugprobe's run-time CAP_BREAK patch is now a no-op. The patch is kept, at a computed offset
+  per port, in case an older TinyUSB is used.
+- debugprobe's DAP v1 `CONFIG_TOTAL_LEN` left out the reset interface; Dory counts it for every
+  protocol and checks the size at compile time.
+- FreeRTOS's RP2350 port is in a nested submodule: `--recursive` is needed, or the Pico 2 build
+  fails with "does not contain a 'rp2350-arm-s' port".
