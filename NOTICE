@@ -1,0 +1,19 @@
+Dory (dulse-dory)
+
+The firmware in firmware/ is forked from Raspberry Pi's debugprobe
+(https://github.com/raspberrypi/debugprobe, commit 262f962, 2026-10-02).
+Each file keeps the copyright and licence header it came with:
+
+- MIT: the top-level debugprobe licence, firmware/LICENSE, Copyright (c) 2024
+  Raspberry Pi Ltd. It covers every debugprobe file unless the file says
+  otherwise, including the files with no header.
+- Apache-2.0: ARM's CMSIS-DAP and CMSIS-Core under firmware/CMSIS_DAP/,
+  firmware/include/DAP_config.h and firmware/src/sw_dp_pio.c. Copyright ARM
+  Limited, and Raspberry Pi Ltd for their changes. Files we change say so in
+  their header.
+- BSD-3-Clause: firmware/src/tusb_edpt_handler.c and .h,
+  firmware/src/probe_oen.pio, and the pico-sdk and FreeRTOS import .cmake files.
+- The FreeRTOS kernel (firmware/freertos, a submodule) is under its own MIT
+  licence.
+
+New code in this repository is under the Apache License 2.0 (LICENSE).
