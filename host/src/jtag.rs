@@ -1,0 +1,276 @@
+//! JTAG chain discovery over CMSIS-DAP JTAG_Sequence (IEEE 1149.1 TAP states).
+//!
+//! Order: everywhere in this crate a chain is listed in CMSIS-DAP device-index order, index 0 being
+//! the device nearest TDO. That is the order bits come out of TDO, and the order DAP_JTAG_Configure
+//! takes IR lengths in (DAP.c: `ir_before[n]` is the sum of the lengths below n, and those bits are
+//! shifted first, so they end up at the TDO end).
+//!
+//! What discovery can find: how many devices, each one's IDCODE (or that it powers up in BYPASS),
+//! and the total IR length. What it can't: how the total splits between devices. Every IR captures
+//! `...01` (1149.1 §7.1.1 d), so the capture pattern gives candidate splits, and when exactly one
+//! split fits it is reported as the guess. A chip model gives the real split (docs/141 §141.5).
+
+use crate::dap::{Dap, Error, JtagSeq, Transport};
+use serde::Serialize;
+
+/// Longest chain scanned: devices x 32 bits of IDCODE, and the IR fill.
+pub const MAX_DEVICES: usize = 16;
+const IR_FILL: usize = 256;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ScannedTap {
+    /// CMSIS-DAP device index, 0 = nearest TDO.
+    pub index: usize,
+    /// None: the device came up in BYPASS (no IDCODE instruction at reset).
+    #[serde(serialize_with = "crate::hex::opt_u32")]
+    pub idcode: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct IrScan {
+    /// Total IR bits on the chain.
+    pub total: usize,
+    /// The Capture-IR values as shifted out, TDO end first, LSB first.
+    pub capture: Vec<bool>,
+    /// Every split of `total` into one length per device that fits the `...01` capture rule,
+    /// in device-index order.
+    pub candidates: Vec<Vec<usize>>,
+}
+
+impl IrScan {
+    /// The split, when exactly one fits.
+    pub fn guess(&self) -> Option<&[usize]> {
+        if self.candidates.len() == 1 {
+            Some(&self.candidates[0])
+        } else {
+            None
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ChainScan {
+    pub taps: Vec<ScannedTap>,
+    pub ir: Option<IrScan>,
+    /// Set when TDO reads all zeros: a stuck or unpowered line, not an empty chain.
+    pub tdo_stuck_low: bool,
+}
+
+/// Shifting `n` bits in Shift-DR or Shift-IR: TMS low except on the last bit, which moves to
+/// Exit1. Built as 64-TCK sequences, since that is the most one DAP_JTAG_Sequence entry holds.
+fn shift_seqs(tdi: &[bool], capture: bool) -> Vec<JtagSeq> {
+    let n = tdi.len();
+    let mut out = vec![];
+    let mut i = 0;
+    while i < n {
+        let last_chunk_end = n - 1;
+        // bits i..end with TMS 0, the final bit alone with TMS 1
+        let end = if i < last_chunk_end { (i + 64).min(last_chunk_end) } else { n };
+        let tms = i == last_chunk_end;
+        let mut word = 0u64;
+        for (k, &b) in tdi[i..end].iter().enumerate() {
+            if b {
+                word |= 1 << k;
+            }
+        }
+        out.push(JtagSeq { tck: (end - i) as u8, tms, tdi: word, capture });
+        i = end;
+    }
+    out
+}
+
+/// Bits from a DAP_JTAG_Sequence response: each captured sequence's TDO is its own run of
+/// ceil(tck / 8) bytes.
+fn unpack(seqs: &[JtagSeq], bytes: &[u8]) -> Vec<bool> {
+    let mut bits = vec![];
+    let mut off = 0;
+    for s in seqs.iter().filter(|s| s.capture) {
+        let nbytes = (s.tck as usize).div_ceil(8);
+        for k in 0..s.tck as usize {
+            let byte = bytes.get(off + k / 8).copied().unwrap_or(0);
+            bits.push(byte >> (k % 8) & 1 != 0);
+        }
+        off += nbytes;
+    }
+    bits
+}
+
+/// Sends sequences in batches small enough for one 64-byte DAP packet.
+fn run<T: Transport>(dap: &mut Dap<T>, seqs: &[JtagSeq]) -> Result<Vec<bool>, Error> {
+    let mut bits = vec![];
+    let mut batch: Vec<JtagSeq> = vec![];
+    let mut len = 2;
+    for s in seqs {
+        let need = 1 + (s.tck as usize).div_ceil(8);
+        if len + need > 64 || batch.len() == 255 {
+            bits.extend(unpack(&batch, &dap.jtag_sequence(&batch)?));
+            batch.clear();
+            len = 2;
+        }
+        batch.push(*s);
+        len += need;
+    }
+    if !batch.is_empty() {
+        bits.extend(unpack(&batch, &dap.jtag_sequence(&batch)?));
+    }
+    Ok(bits)
+}
+
+/// Test-Logic-Reset (6 x TMS high), then Run-Test/Idle.
+pub fn reset_to_idle<T: Transport>(dap: &mut Dap<T>) -> Result<(), Error> {
+    run(dap, &[JtagSeq::tms(6, true), JtagSeq::tms(1, false)]).map(|_| ())
+}
+
+/// From Run-Test/Idle: shift `tdi` through DR (or IR) and come back to Run-Test/Idle, returning TDO.
+pub fn shift<T: Transport>(dap: &mut Dap<T>, ir: bool, tdi: &[bool]) -> Result<Vec<bool>, Error> {
+    let mut seqs = vec![JtagSeq::tms(1, true)]; // Select-DR-Scan
+    if ir {
+        seqs.push(JtagSeq::tms(1, true)); // Select-IR-Scan
+    }
+    seqs.push(JtagSeq::tms(2, false)); // Capture, then Shift
+    seqs.extend(shift_seqs(tdi, true)); // ends in Exit1
+    seqs.push(JtagSeq::tms(1, true)); // Update
+    seqs.push(JtagSeq::tms(1, false)); // Run-Test/Idle
+    run(dap, &seqs)
+}
+
+fn word(bits: &[bool]) -> u32 {
+    bits.iter().enumerate().fold(0, |w, (k, &b)| if b { w | 1 << k } else { w })
+}
+
+/// The DR after reset holds each device's IDCODE (LSB 1) or BYPASS (one 0 bit). Shifting ones in,
+/// the devices come out TDO end first, then the ones fed in, which read as IDCODE 0xFFFFFFFF.
+pub fn parse_idcodes(bits: &[bool]) -> (Vec<ScannedTap>, bool) {
+    if bits.iter().all(|&b| !b) {
+        return (vec![], true);
+    }
+    let mut taps = vec![];
+    let mut pos = 0;
+    while pos < bits.len() && taps.len() < MAX_DEVICES {
+        if !bits[pos] {
+            taps.push(ScannedTap { index: taps.len(), idcode: None });
+            pos += 1;
+            continue;
+        }
+        if pos + 32 > bits.len() {
+            break;
+        }
+        let id = word(&bits[pos..pos + 32]);
+        if id == 0xFFFF_FFFF {
+            break;
+        }
+        taps.push(ScannedTap { index: taps.len(), idcode: Some(id) });
+        pos += 32;
+    }
+    (taps, false)
+}
+
+/// Every way to cut the capture bits into `devices` lengths, each at least 2 and each starting
+/// with the 1149.1 `1, 0`.
+pub fn ir_candidates(capture: &[bool], devices: usize) -> Vec<Vec<usize>> {
+    fn go(c: &[bool], at: usize, left: usize, cur: &mut Vec<usize>, out: &mut Vec<Vec<usize>>) {
+        if left == 0 {
+            if at == c.len() {
+                out.push(cur.clone());
+            }
+            return;
+        }
+        if at + 2 > c.len() || !c[at] || c[at + 1] {
+            return;
+        }
+        let max_len = c.len() - at - 2 * (left - 1);
+        for len in 2..=max_len {
+            cur.push(len);
+            go(c, at + len, left - 1, cur, out);
+            cur.pop();
+        }
+    }
+    let mut out = vec![];
+    if devices > 0 {
+        go(capture, 0, devices, &mut vec![], &mut out);
+    }
+    out
+}
+
+/// IR fill: shift IR_FILL ones then IR_FILL zeros in one pass. The first `total` bits out are the
+/// captured IRs; the zeros reach TDO `total` bits after the IR_FILL-th bit.
+pub fn parse_ir(bits: &[bool], devices: usize) -> Option<IrScan> {
+    let first_zero = (IR_FILL..bits.len()).find(|&i| !bits[i])?;
+    let total = first_zero - IR_FILL;
+    if total == 0 {
+        return None;
+    }
+    let capture = bits[..total].to_vec();
+    let candidates = ir_candidates(&capture, devices);
+    Some(IrScan { total, capture, candidates })
+}
+
+/// The whole scan: reset, IDCODEs, IR length, back to Run-Test/Idle. The probe must already be
+/// connected in JTAG mode.
+pub fn scan_chain<T: Transport>(dap: &mut Dap<T>) -> Result<ChainScan, Error> {
+    reset_to_idle(dap)?;
+    let dr = shift(dap, false, &vec![true; 32 * MAX_DEVICES + 32])?;
+    let (taps, stuck) = parse_idcodes(&dr);
+    let ir = if taps.is_empty() {
+        None
+    } else {
+        reset_to_idle(dap)?;
+        let mut fill = vec![true; IR_FILL];
+        fill.extend(vec![false; IR_FILL]);
+        let bits = shift(dap, true, &fill)?;
+        parse_ir(&bits, taps.len())
+    };
+    reset_to_idle(dap)?;
+    Ok(ChainScan { taps, ir, tdo_stuck_low: stuck })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bits_of(v: u32, n: usize) -> Vec<bool> {
+        (0..n).map(|k| v >> k & 1 != 0).collect()
+    }
+
+    #[test]
+    fn shift_seqs_exit_on_last_bit() {
+        let s = shift_seqs(&vec![true; 130], true);
+        let total: usize = s.iter().map(|x| x.tck as usize).sum();
+        assert_eq!(total, 130);
+        assert!(s[..s.len() - 1].iter().all(|x| !x.tms));
+        assert_eq!(s.last().unwrap().tck, 1);
+        assert!(s.last().unwrap().tms);
+        assert!(s.iter().all(|x| x.tck <= 64));
+        let one = shift_seqs(&[false], true);
+        assert_eq!(one.len(), 1);
+        assert!(one[0].tms && one[0].tck == 1);
+    }
+
+    #[test]
+    fn idcodes_bypass_and_end() {
+        // device 0: IDCODE 0x4BA00477, device 1: BYPASS, then the fed ones
+        let mut b = bits_of(0x4BA0_0477, 32);
+        b.push(false);
+        b.extend(vec![true; 64]);
+        let (taps, stuck) = parse_idcodes(&b);
+        assert!(!stuck);
+        assert_eq!(taps, vec![ScannedTap { index: 0, idcode: Some(0x4BA0_0477) }, ScannedTap { index: 1, idcode: None }]);
+        assert_eq!(parse_idcodes(&vec![true; 96]).0, vec![]);
+        assert!(parse_idcodes(&vec![false; 96]).1);
+    }
+
+    #[test]
+    fn ir_split_unique_and_ambiguous() {
+        // two devices, IR 4 capturing 0b0001 and IR 5 capturing 0b00001: one split only
+        let mut c = bits_of(0b0001, 4);
+        c.extend(bits_of(0b00001, 5));
+        assert_eq!(ir_candidates(&c, 2), vec![vec![4, 5]]);
+        // a capture with a second "10" inside it: 0b0101 then 0b01: 4+2 and 2+... both fit
+        let mut c = bits_of(0b0101, 4);
+        c.extend(bits_of(0b01, 2));
+        let cands = ir_candidates(&c, 2);
+        assert!(cands.contains(&vec![4, 2]) && cands.contains(&vec![2, 4]), "{cands:?}");
+        // a capture that breaks the rule fits nothing
+        assert!(ir_candidates(&bits_of(0b11, 2), 1).is_empty());
+    }
+}

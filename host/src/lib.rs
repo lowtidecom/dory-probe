@@ -1,0 +1,146 @@
+//! Host side of Dory, the Dulse bring-up probe (dulse-design docs/141).
+//!
+//! What is here needs no chip model: CMSIS-DAP ([`dap`]), JTAG chain discovery ([`jtag`]), ADIv5
+//! over SWD ([`adi`]), and the types `dulsec` fills from a model ([`topology`]). A fake probe
+//! ([`fake`]) stands in for hardware in tests.
+
+pub mod adi;
+pub mod dap;
+pub mod fake;
+pub mod jtag;
+pub mod topology;
+#[cfg(not(target_family = "wasm"))]
+pub mod usb;
+
+use dap::{Capabilities, Dap, Error, Port, Transport};
+use serde::Serialize;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ProbeInfo {
+    pub vendor: String,
+    pub product: String,
+    pub serial: String,
+    pub firmware: String,
+    pub capabilities: Capabilities,
+}
+
+pub fn probe_info<T: Transport>(dap: &mut Dap<T>) -> Result<ProbeInfo, Error> {
+    Ok(ProbeInfo {
+        vendor: dap.info_string(dap::info::VENDOR)?,
+        product: dap.info_string(dap::info::PRODUCT)?,
+        serial: dap.info_string(dap::info::SERIAL)?,
+        firmware: dap.info_string(dap::info::FIRMWARE_VERSION)?,
+        capabilities: dap.capabilities()?,
+    })
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Scan {
+    pub probe: ProbeInfo,
+    /// None when the probe has no JTAG, or JTAG was skipped.
+    #[serde(serialize_with = "hex::outcome")]
+    pub jtag: Option<Result<jtag::ChainScan, String>>,
+    #[serde(serialize_with = "hex::outcome")]
+    pub swd: Option<Result<adi::SwdScan, String>>,
+}
+
+/// JSON for agents (docs/141 Q9): IDs as "0x4ba00477" strings, results as {"ok": ..} or
+/// {"error": ".."}.
+pub mod hex {
+    use serde::{Serialize, Serializer};
+
+    pub fn u32<S: Serializer>(v: &u32, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&format!("{v:#010x}"))
+    }
+
+    pub fn opt_u32<S: Serializer>(v: &Option<u32>, s: S) -> Result<S::Ok, S::Error> {
+        match v {
+            Some(v) => u32(v, s),
+            None => s.serialize_none(),
+        }
+    }
+
+    pub fn outcome<T: Serialize, S: Serializer>(v: &Option<Result<T, String>>, s: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        #[serde(rename_all = "lowercase")]
+        enum Outcome<'a, T> {
+            Ok(&'a T),
+            Error(&'a str),
+        }
+        match v {
+            None => s.serialize_none(),
+            Some(Ok(t)) => Outcome::Ok(t).serialize(s),
+            Some(Err(e)) => Outcome::<T>::Error(e).serialize(s),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ScanOptions {
+    pub jtag: bool,
+    pub swd: bool,
+    pub clock_hz: u32,
+}
+
+impl Default for ScanOptions {
+    fn default() -> Self {
+        ScanOptions { jtag: true, swd: true, clock_hz: 1_000_000 }
+    }
+}
+
+/// Discovery with no model: the probe, the JTAG chain, then the DP and APs over SWD. JTAG goes
+/// first because SWD is reached from JTAG by the switch sequence. Each half's failure is kept as
+/// that half's result, so a target that only does SWD still gets its SWD scan.
+pub fn scan<T: Transport>(dap: &mut Dap<T>, opts: ScanOptions) -> Result<Scan, Error> {
+    let probe = probe_info(dap)?;
+    let jtag = if opts.jtag && probe.capabilities.jtag {
+        Some(
+            (|| {
+                dap.connect(Port::Jtag)?;
+                dap.swj_clock(opts.clock_hz)?;
+                jtag::scan_chain(dap)
+            })()
+            .map_err(|e| e.to_string()),
+        )
+    } else {
+        None
+    };
+    let swd = if opts.swd && probe.capabilities.swd {
+        Some(
+            (|| {
+                dap.swj_clock(opts.clock_hz)?;
+                adi::scan_swd(dap)
+            })()
+            .map_err(|e| e.to_string()),
+        )
+    } else {
+        None
+    };
+    let _ = dap.disconnect();
+    Ok(Scan { probe, jtag, swd })
+}
+
+/// What discovery alone puts in a [`topology::Topology`]: IR lengths only where exactly one split
+/// fits the capture pattern.
+pub fn topology_from_scan(s: &Scan) -> topology::Topology {
+    let mut t = topology::Topology::default();
+    if let Some(Ok(c)) = &s.jtag {
+        let guess = c.ir.as_ref().and_then(|ir| ir.guess().map(|g| g.to_vec()));
+        for tap in &c.taps {
+            let ir_len = guess.as_ref().map(|g| g[tap.index]);
+            t.chain.push(topology::Tap {
+                idcode: tap.idcode,
+                ir_len,
+                ir_len_from: ir_len.map(|_| "discovery"),
+                what: None,
+            });
+        }
+    }
+    if let Some(Ok(w)) = &s.swd {
+        t.dpidr = Some(w.dpidr.raw);
+        for ap in &w.aps {
+            t.aps.push(topology::Ap { index: ap.index, kind: ap.kind.clone(), idr: Some(ap.idr), core: None, secure: None });
+        }
+    }
+    t
+}
