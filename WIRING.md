@@ -69,8 +69,8 @@ Hold BOOTSEL while plugging the Pico in, then copy the UF2 to the drive that app
 After the first flash, no button is needed (Windows, from the repository root):
 
 ```powershell
-scriptseflash.ps1 -Probe SERIAL            # running Dory -> BOOTSEL -> copy -> same serial back
-scriptseflash.ps1                          # the one Pico already in BOOTSEL mode
+scripts\reflash.ps1 -Probe SERIAL            # running Dory -> BOOTSEL -> copy -> same serial back
+scripts\reflash.ps1                          # the one Pico already in BOOTSEL mode
 ```
 
 `-Probe` uses `dory bootsel`, the pico-sdk reset interface (a class-type request: TinyUSB sends
