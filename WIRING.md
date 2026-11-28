@@ -65,3 +65,17 @@ Hold BOOTSEL while plugging the Pico in, then copy the UF2 to the drive that app
 - Pico (RP2040): `out/dory_on_pico.uf2`
 
 `out/` is not in git: `scripts/build-firmware.sh` builds both, then copy from `~/dory/build`.
+
+After the first flash, no button is needed (Windows, from the repository root):
+
+```powershell
+scriptseflash.ps1 -Probe SERIAL            # running Dory -> BOOTSEL -> copy -> same serial back
+scriptseflash.ps1                          # the one Pico already in BOOTSEL mode
+```
+
+`-Probe` uses `dory bootsel`, the pico-sdk reset interface (a class-type request: TinyUSB sends
+vendor-type ones elsewhere and stalls them). The script picks the UF2 by the boot ROM's chip,
+refuses an image for the other chip, refuses when more than one Pico is in BOOTSEL mode, and
+waits for the probe to come back. An image that never brings USB up still needs the button.
+Checked 2026-11-28 on one RP2350 board (serial D63AAE3CF3F431C4): first flash, then the
+round trip in 4 s, and the RP2040 image refused.

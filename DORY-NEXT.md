@@ -12,8 +12,12 @@ On GitHub: lowtidecom/dulse-dory (private), pushed 2026-11-28. Wiring: WIRING.md
 | aa4e000 | JTAG on GPIO through ARM's JTAG_DP.c | builds without warnings; JTAG functions in both images |
 | cb3d958 | `host/`: the `dory` crate, discovery with no model, fake probe | 16 tests on the fake; `dory list` enumerates on Windows |
 
-None of it has run on a board yet: no Pico has been flashed with Dory, and `dory scan` has only run
-against the fake.
+2026-11-28, first board (RP2350, serial D63AAE3CF3F431C4, on this PC): Dory enumerates as
+2E8A:000C with the CMSIS-DAP v2 interface, two COM ports (COM94, COM95) and the reset interface;
+`dory scan` talks CMSIS-DAP to it (capabilities swd + jtag; no target wired, so no TAP / no ACK);
+`dory bootsel` + `scripts/reflash.ps1` reflash it with no button. Not checked yet: a target, the
+UARTs carrying data, the classic Pico. debugprobe answers the DAP_Info strings empty, so `dory
+scan` fills product, serial and version from USB.
 
 ## Pins (Pico and Pico 2, `firmware/include/board_pico_config.h`)
 

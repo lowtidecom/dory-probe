@@ -2,7 +2,10 @@
 //!
 //!     dory list [--json]
 //!     dory scan [--probe SERIAL | --fake] [--jtag-only | --swd-only] [--khz N] [--json]
+//!     dory bootsel [--probe SERIAL] [--json]
 //!
+//! `bootsel` restarts a running Dory into its boot ROM (BOOTSEL mode, with its UF2 drive), so it can
+//! be reflashed without the button: scripts/reflash.ps1.
 //! `--fake` runs against the simulated probe and target in src/fake.rs.
 
 use dory::dap::Dap;
@@ -10,7 +13,8 @@ use dory::{fake, scan, topology_from_scan, Scan, ScanOptions};
 use std::process::exit;
 
 fn usage() -> ! {
-    eprintln!("usage: dory list [--json]\n       dory scan [--probe SERIAL | --fake] [--jtag-only | --swd-only] [--khz N] [--json]");
+    eprintln!("usage: dory list [--json]\n       dory scan [--probe SERIAL | --fake] [--jtag-only | --swd-only] [--khz N] [--json]
+       dory bootsel [--probe SERIAL] [--json]");
     exit(2)
 }
 
@@ -84,11 +88,15 @@ fn main() {
                         .map(|f| serde_json::json!({"vid": f.vendor_id, "pid": f.product_id, "product": f.product, "serial": f.serial}))
                         .collect();
                     println!("{}", serde_json::to_string(&v).unwrap());
-                } else if found.is_empty() {
-                    println!("no CMSIS-DAP probe attached");
                 } else {
+                    if found.is_empty() {
+                        println!("no CMSIS-DAP probe attached");
+                    }
                     for f in found {
                         println!("{:04x}:{:04x} {} {}", f.vendor_id, f.product_id, f.serial.as_deref().unwrap_or("(no serial)"), f.product);
+                    }
+                    for r in dory::usb::boot_roms().unwrap_or_default() {
+                        println!("{:04x}:{:04x} {} (boot ROM: a Pico in BOOTSEL mode)", r.vendor_id, r.product_id, r.serial.as_deref().unwrap_or("(no serial)"));
                     }
                 }
             }
@@ -112,7 +120,25 @@ fn main() {
                 scan(&mut Dap::new(fake::FakeProbe::stm32f4_like()), opts)
             } else {
                 match dory::usb::UsbProbe::open(value(&args, "--probe")) {
-                    Ok(p) => scan(&mut Dap::new(p), opts),
+                    Ok(p) => {
+                        // CMSIS-DAP lets a probe answer DAP_Info strings empty and leave them to USB (debugprobe
+                        // does): fill those from the USB descriptor
+                        let usb = p.found.clone();
+                        scan(&mut Dap::new(p), opts).map(|mut s| {
+                            let i = &mut s.probe;
+                            if i.product.is_empty() {
+                                i.product = usb.product.clone();
+                            }
+                            if i.serial.is_empty() {
+                                i.serial = usb.serial.clone().unwrap_or_default();
+                            }
+                            if i.firmware.is_empty() {
+                                let v = usb.device_version;
+                                i.firmware = format!("{:x}.{:02x} (USB bcdDevice)", v >> 8, v & 0xff);
+                            }
+                            s
+                        })
+                    }
                     Err(e) => Err(e),
                 }
             };
@@ -135,6 +161,29 @@ fn main() {
                 }
             }
         }
+        Some("bootsel") => match dory::usb::bootsel(value(&args, "--probe"), std::time::Duration::from_secs(10)) {
+            Ok((probe, rom)) => {
+                if json {
+                    println!("{}", serde_json::json!({"probe": probe.serial, "boot_rom": {"vid": rom.vendor_id, "pid": rom.product_id, "serial": rom.serial}}));
+                } else {
+                    println!(
+                        "{} is in BOOTSEL mode: boot ROM {:04x}:{:04x} {}",
+                        probe.serial.as_deref().unwrap_or("(no serial)"),
+                        rom.vendor_id,
+                        rom.product_id,
+                        rom.serial.as_deref().unwrap_or("(no serial)")
+                    );
+                }
+            }
+            Err(e) => {
+                if json {
+                    println!("{}", serde_json::json!({"error": e.to_string()}));
+                } else {
+                    eprintln!("dory: {e}");
+                }
+                exit(1)
+            }
+        },
         _ => usage(),
     }
 }

@@ -7,7 +7,8 @@
 
 use crate::dap::{Error, Transport};
 use futures_lite::future::block_on;
-use nusb::transfer::{Direction, EndpointType, RequestBuffer};
+use nusb::transfer::{Control, ControlType, Direction, EndpointType, Recipient, RequestBuffer};
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone)]
 pub struct Found {
@@ -15,6 +16,8 @@ pub struct Found {
     pub product_id: u16,
     pub product: String,
     pub serial: Option<String>,
+    /// bcdDevice
+    pub device_version: u16,
 }
 
 fn usb_err(e: impl std::fmt::Display) -> Error {
@@ -35,9 +38,88 @@ pub fn list() -> Result<Vec<Found>, Error> {
                 product_id: d.product_id(),
                 product,
                 serial: d.serial_number().map(str::to_string),
+                device_version: d.device_version(),
             })
         })
         .collect())
+}
+
+/// The probe with this serial, or the only CMSIS-DAP probe attached when `serial` is None.
+fn pick(serial: Option<&str>) -> Result<nusb::DeviceInfo, Error> {
+    let mut matches: Vec<nusb::DeviceInfo> = nusb::list_devices()
+        .map_err(usb_err)?
+        .filter(|d| d.product_string().is_some_and(|p| p.contains("CMSIS-DAP")))
+        .filter(|d| serial.is_none_or(|s| d.serial_number() == Some(s)))
+        .collect();
+    match matches.len() {
+        0 => Err(Error::Transport(match serial {
+            Some(s) => format!("no CMSIS-DAP probe with serial {s}"),
+            None => "no CMSIS-DAP probe attached".into(),
+        })),
+        1 => Ok(matches.remove(0)),
+        n => Err(Error::Transport(format!("{n} CMSIS-DAP probes attached: pick one with --probe SERIAL (dory list)"))),
+    }
+}
+
+fn found(info: &nusb::DeviceInfo) -> Found {
+    Found {
+        vendor_id: info.vendor_id(),
+        product_id: info.product_id(),
+        product: info.product_string().unwrap_or_default().to_string(),
+        serial: info.serial_number().map(str::to_string),
+        device_version: info.device_version(),
+    }
+}
+
+/// Raspberry Pi's boot ROM on USB: RP2040 is 2E8A:0003, RP2350 is 2E8A:000F.
+pub const BOOT_ROM_IDS: [(u16, u16); 2] = [(0x2E8A, 0x0003), (0x2E8A, 0x000F)];
+
+/// Every attached Raspberry Pi boot ROM (a Pico in BOOTSEL mode).
+pub fn boot_roms() -> Result<Vec<Found>, Error> {
+    Ok(nusb::list_devices().map_err(usb_err)?.filter(|d| BOOT_ROM_IDS.contains(&(d.vendor_id(), d.product_id()))).map(|d| found(&d)).collect())
+}
+
+/// Restart a running Dory into its boot ROM (BOOTSEL mode, with its UF2 drive) through the pico-sdk reset
+/// interface (vendor class, subclass 0x00, protocol 0x01; pico/usb_reset_interface.h, request 0x01, sent
+/// class-type to the interface: TinyUSB hands every vendor-type request to tud_vendor_control_xfer_cb,
+/// which stalls it, as picotool found;
+/// RESET_REQUEST_BOOTSEL, wValue 0 keeps both the drive and PICOBOOT). Returns the probe, and the boot ROM
+/// that appeared within `wait`. The probe resets inside the request, so the request itself may fail;
+/// the boot ROM appearing is what says it worked.
+pub fn bootsel(serial: Option<&str>, wait: Duration) -> Result<(Found, Found), Error> {
+    let before = boot_roms()?;
+    if !before.is_empty() {
+        return Err(Error::Transport(format!(
+            "{} Pico(s) already in BOOTSEL mode: with more than one, the new drive could not be told apart",
+            before.len()
+        )));
+    }
+    let info = pick(serial)?;
+    let probe = found(&info);
+    let dev = info.open().map_err(usb_err)?;
+    let cfg = dev.active_configuration().map_err(usb_err)?;
+    let n = cfg
+        .interface_alt_settings()
+        .find(|a| a.class() == 0xFF && a.subclass() == 0x00 && a.protocol() == 0x01 && a.num_endpoints() == 0)
+        .map(|a| a.interface_number())
+        .ok_or_else(|| Error::Transport("no reset interface on the probe (not a Dory or pico-sdk firmware?)".into()))?;
+    let iface = dev.claim_interface(n).map_err(usb_err)?;
+    let control = Control { control_type: ControlType::Class, recipient: Recipient::Interface, request: 0x01, value: 0, index: n as u16 };
+    let sent = iface.control_out_blocking(control, &[], Duration::from_millis(500));
+    if std::env::var_os("DORY_DEBUG").is_some() {
+        eprintln!("bootsel: interface {n}, control_out: {sent:?}");
+    }
+    drop(iface);
+    drop(dev);
+    let start = Instant::now();
+    while start.elapsed() < wait {
+        let roms = boot_roms()?;
+        if let Some(rom) = roms.into_iter().next() {
+            return Ok((probe, rom));
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    Err(Error::Transport(format!("sent the BOOTSEL request; no boot ROM appeared within {} s", wait.as_secs())))
 }
 
 pub struct UsbProbe {
@@ -50,25 +132,8 @@ pub struct UsbProbe {
 impl UsbProbe {
     /// Open the probe with this serial, or the only CMSIS-DAP probe attached when `serial` is None.
     pub fn open(serial: Option<&str>) -> Result<Self, Error> {
-        let mut matches: Vec<nusb::DeviceInfo> = nusb::list_devices()
-            .map_err(usb_err)?
-            .filter(|d| d.product_string().is_some_and(|p| p.contains("CMSIS-DAP")))
-            .filter(|d| serial.is_none_or(|s| d.serial_number() == Some(s)))
-            .collect();
-        let info = match matches.len() {
-            0 => return Err(Error::Transport(match serial {
-                Some(s) => format!("no CMSIS-DAP probe with serial {s}"),
-                None => "no CMSIS-DAP probe attached".into(),
-            })),
-            1 => matches.remove(0),
-            n => return Err(Error::Transport(format!("{n} CMSIS-DAP probes attached: pick one with --probe SERIAL (dory list)"))),
-        };
-        let found = Found {
-            vendor_id: info.vendor_id(),
-            product_id: info.product_id(),
-            product: info.product_string().unwrap_or_default().to_string(),
-            serial: info.serial_number().map(str::to_string),
-        };
+        let info = pick(serial)?;
+        let found = found(&info);
         let dev = info.open().map_err(usb_err)?;
         let cfg = dev.active_configuration().map_err(usb_err)?;
         // The CMSIS-DAP v2 interface: vendor class, one bulk OUT and one bulk IN endpoint.
