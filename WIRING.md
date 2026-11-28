@@ -1,0 +1,67 @@
+# Wiring a Dory to a target
+
+The same pins on the Pico and the Pico 2 (`firmware/include/board_pico_config.h`). Physical pin
+numbers are the Pico / Pico 2 header (pin 1 is GP0, top left with the USB connector up).
+
+| Dory GPIO | Pico pin | Signal | Target side |
+|---|---|---|---|
+| GP1 | 2 | nRESET (open drain, pulled up) | NRST |
+| GND | 3 | ground | GND (always wire this) |
+| GP2 | 4 | SWCLK / TCK | SWCLK, or TCK on JTAG |
+| GP3 | 5 | SWDIO / TMS | SWDIO, or TMS on JTAG |
+| GP4 | 6 | UART0 TX (USB port "Dory UART0") | target RX |
+| GP5 | 7 | UART0 RX | target TX |
+| GND | 8 | ground | |
+| GP6 | 9 | TDI (JTAG only) | TDI |
+| GP7 | 10 | TDO (JTAG only, pulled up) | TDO / SWO |
+| GP12 | 16 | UART1 TX (USB port "Dory UART1") | target RX |
+| GP13 | 17 | UART1 RX | target TX |
+| GND | 18 | ground | |
+
+Limits today:
+
+- 3.3 V only. The Pico's IO is not 5 V tolerant and Dory does not sense the target's voltage
+  (no VTref), so a 1.8 V target needs a level shifter.
+- Power the target from its own supply (its USB). Common ground is enough.
+- No nTRST: leave it pulled up on the target (STM32 has an internal pull-up on PB4).
+- SWD runs on PIO; JTAG is bit-banged on GPIO, so it is slower. cJTAG is not built yet.
+- The Pico 2 build drives GP25 as the LED. Do not flash it on a Pico 2 W, where GP25 belongs to
+  the wireless chip; the plain Pico 2 is the board this was built for.
+
+## Cortex 10-pin debug connector (0.05")
+
+Many Cortex-M boards have this header (ARM's Cortex Debug connector):
+
+| Pin | Signal | Dory |
+|---|---|---|
+| 1 | VTref | not connected (only check it is 3.3 V) |
+| 2 | SWDIO / TMS | GP3 |
+| 3, 5, 9 | GND | GND |
+| 4 | SWCLK / TCK | GP2 |
+| 6 | SWO / TDO | GP7 |
+| 8 | TDI | GP6 |
+| 10 | nRESET | GP1 |
+
+## NUCLEO-F429ZI (the first target: its `[debug]` model is filled in)
+
+The on-board ST-LINK shares the MCU's SWD lines. Take both CN4 jumpers off (UM1974 rev 11
+§7.3.3-7.3.4) so the ST-LINK lets go, then wire Dory to the MCU pins on the ST morpho headers:
+PA13 = SWDIO, PA14 = SWCLK, NRST, GND. For JTAG add PA15 = JTDI and PB3 = JTDO (TMS and TCK are
+PA13 and PA14; the JTAG pin assignment is RM0090's debug-port pin table, not yet re-read for
+this sheet). The board keeps its power from its ST-LINK USB.
+
+## Several probes at once
+
+Each Dory has its own USB serial number (the RP2040/RP2350 flash unique ID), and each gives two
+COM ports. `dory list` shows the serials; `dory scan --probe SERIAL` picks one. With more than one
+CMSIS-DAP probe attached (this PC also has a Microchip EDBG), `--probe` is required. Probes are
+independent, so one scan per probe can run at the same time.
+
+## Flash
+
+Hold BOOTSEL while plugging the Pico in, then copy the UF2 to the drive that appears:
+
+- Pico 2 (RP2350): `out/dory_on_pico2.uf2`
+- Pico (RP2040): `out/dory_on_pico.uf2`
+
+`out/` is not in git: `scripts/build-firmware.sh` builds both, then copy from `~/dory/build`.

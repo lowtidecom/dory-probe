@@ -1,7 +1,7 @@
 # Dory: state and what's next
 
 Design: dulse-design docs/141 (Q1-Q9 decided 2026-11-25; Q3's build question and Q10 open).
-Local repository only, not on GitHub.
+On GitHub: lowtidecom/dulse-dory (private), pushed 2026-11-28. Wiring: WIRING.md.
 
 ## State, 2026-11-25
 
@@ -60,7 +60,7 @@ On this PC the WSL pico-sdk in `~/pico-sdk` is 1.5.1, too old (no RP2350, and th
    [--json]`, the STM32F429 and NUCLEO-F429ZI filled from RM0090 rev 22 and UM1974 rev 11
    (dulse-bench G6200-G6202). Left: `dulsec debug scan`, linking this crate, which waits on
    docs/141 Q11 (this repository has to be somewhere other checkouts of dulse can fetch it from).
-   Owner 2026-11-28: not yet, stays local; don't push until asked.
+   Owner 2026-11-28 (later): pushed to lowtidecom/dulse-dory; dulse can now pin it by rev.
 4. Firmware: JTAG on PIO; cJTAG; how the classic Pico's restriction is built (Q3).
 5. Q10, the USB VID/PID (docs/141 §141.9): proposed 1209:0001 on the bench, NewAE 0x2B3E later.
 
