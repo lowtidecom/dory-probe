@@ -142,8 +142,12 @@ Not done or not checked yet:
 - dulse-design docs/144 (decided 2026-11-29): board checks through the debug port. Steps 1-3 built 2026-11-29
   (§144.11): `dory pins` (pull pass + walking test, 0.02 s / 3.6 s on the F429), `dory bs pins` (IDR against
   SAMPLE: 216 of 218 agree, the 2 are clocks), dulse `debug pins` and `debug survey`. Planted faults found (PE9-PE11, PF10 to GND), clean after; `--against`; `dory stub` (the
-  Dulse MDIO stub reads the PHY's ID); `dory bs learn --list` (98 of 99 input cells agree with ST's BSDL). Open: Q10
-  (EXTEST half), SPI NOR and I2C stubs (need parts wired).
+  Dulse MDIO stub reads the PHY's ID); `dory bs learn --list` (98 of 99 input cells agree with ST's BSDL); `dory bs
+  measure` (Q10: 97 of 99 pins' input, output and control cells agree, confirmed under EXTEST). `dory bs write-bsdl`
+  (2026-11-29) writes a BSDL from measure's map: on the F429, 97 pins, 291 measured cells, all the same as ST's file
+  (port, function, control cell, off value), 199 cells marked not measured; IDCODE 0x06419041, IR 5, 490 cells, all
+  measured. Opcodes still come from ST's file. Open: SPI NOR and I2C stubs (need parts wired); the IR's other
+  instructions and their register lengths (§144.8) aren't probed.
 
 1. Bench: needs hardware. A Pico 2 and a classic Pico to flash as Dory, separate from the Pico
    that is bench-d9f801's RP2350 debugprobe. Then, on a 3.3 V target:

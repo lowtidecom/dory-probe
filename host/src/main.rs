@@ -13,6 +13,7 @@
 //!     dory swo [--baud B] [--cpu-hz H] | swo off   (SWO, UART mode, to the Dory data port)
 //!     dory flash-f4 FILE ADDR   (STM32F4 bank 1: reads first, skips what is there, verifies)
 //!     dory bs length | sample [PIN..] | learn PIN.. | drive PIN=0|1.. --bsdl FILE [--index N --irs A,B] [--safe P,Q] [--allow P]
+//!     dory bs measure --list FILE --bsdl FILE [--out MAP.json] | write-bsdl --map MAP.json [--bsdl REF] [--entity NAME] --out F.bsd
 //! (all with [--probe SERIAL] [--khz N]; addresses in hex)
 //!     dory pads [--probe SERIAL]
 //!     dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]
@@ -29,7 +30,8 @@ fn usage() -> ! {
     eprintln!("usage: dory list [--json]\n       dory scan [--probe SERIAL | --fake] [--jtag-only | --swd-only] [--khz N] [--json]
        dory bootsel [--probe SERIAL] [--json]\n       dory info | pads | doctor [--probe SERIAL]\n       dory peek ADDR | poke ADDR VALUE | halt | go | run-ram FILE [--at ADDR]\n       dory watch ADDR... [--every-us N] [--seconds S] | capture ADDR [--count N]\n       dory profile [--seconds S] [--syms FILE] [--base ADDR] [--shift N] | faults [--seconds S]\n       dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]
        dory stub --image FILE [--no-reset] NAME[:ARG..]..
-       dory pins --list FILE [--skip PIN,..] [--no-walk] [--settle-us N] [--out FILE] [--against GOOD.json] [--json]");
+       dory pins --list FILE [--skip PIN,..] [--no-walk] [--settle-us N] [--out FILE] [--against GOOD.json] [--json]
+       dory bs write-bsdl --map MAP.json [--bsdl REF] [--entity NAME] --out F.bsd");
     exit(2)
 }
 
@@ -778,6 +780,59 @@ fn main() {
                 r.sectors_same, r.sectors_erase_only, r.sectors_programmed, r.sectors_program_only, r.bytes_written, r.blank_pages_left_out
             );
         }
+        // `dory bs write-bsdl --map M.json [--bsdl REF] [--entity NAME] --out F.bsd`: a BSDL written from `dory bs
+        // measure --out`'s map, with nothing in its boundary register that wasn't measured; opcodes (and package
+        // pins) from REF when given (src/bscan/measured.rs). No probe.
+        Some("bs") if args.get(1).map(String::as_str) == Some("write-bsdl") => {
+            use dory_probe::bscan::{bsdl::Bsdl, measured};
+            let read = |p: &str| {
+                std::fs::read_to_string(p).unwrap_or_else(|e| {
+                    eprintln!("dory: {p}: {e}");
+                    exit(1)
+                })
+            };
+            let map_path = value(&args, "--map").unwrap_or_else(|| usage());
+            let out = value(&args, "--out").unwrap_or_else(|| usage());
+            let map: measured::MeasuredMap = serde_json::from_str(&read(map_path)).unwrap_or_else(|e| {
+                eprintln!("dory: {map_path}: {e}");
+                exit(1)
+            });
+            let reference = value(&args, "--bsdl").map(|p| {
+                Bsdl::parse(&read(p)).unwrap_or_else(|e| {
+                    eprintln!("dory: {p}: {e}");
+                    exit(1)
+                })
+            });
+            let entity = value(&args, "--entity").map(str::to_string).unwrap_or_else(|| match &reference {
+                Some(r) => format!("{}_MEASURED", r.entity),
+                None => "MEASURED_PART".into(),
+            });
+            let name = std::path::Path::new(map_path).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let text = measured::write_bsdl(&map, reference.as_ref(), &entity, &format!("map {name}")).unwrap_or_else(|e| {
+                eprintln!("dory bs write-bsdl: {e}");
+                exit(1)
+            });
+            // the file must read back with the same cells
+            let back = Bsdl::parse(&text).unwrap_or_else(|e| {
+                eprintln!("dory bs write-bsdl: the written file doesn't parse: {e}");
+                exit(1)
+            });
+            let pins = map.pins.iter().filter(|p| back.pin(&p.pin) != Default::default()).count();
+            let cells = back.cells.iter().filter(|c| c.port.is_some() || c.function.is_control()).count();
+            std::fs::write(out, &text).unwrap_or_else(|e| {
+                eprintln!("dory: {out}: {e}");
+                exit(1)
+            });
+            println!(
+                "{out}: {} cells, {pins} of {} measured pins written ({cells} measured cells, {} not measured), IR {} bits, {} instructions{}",
+                back.boundary_length,
+                map.pins.len(),
+                back.boundary_length - cells,
+                back.instruction_length,
+                back.instructions.len(),
+                if reference.is_some() { " (opcodes from the reference BSDL)" } else { " (BYPASS only: no reference BSDL)" }
+            );
+        }
         Some("bs") => {
             use dory_probe::bscan::{bsdl::Bsdl, BsTap, ChainPos, Drive, DrivePolicy, SwjNrst};
             let sub = args.get(1).map(String::as_str).unwrap_or_else(|| usage());
@@ -910,6 +965,35 @@ fn main() {
                         eprintln!("dory: {path}: {e}");
                         exit(1)
                     });
+                    // what a BSDL needs that the chain itself gives, measured before anything else: this TAP's IDCODE and
+                    // IR length (and its IR capture) from the chain scan, the boundary register's length by shifting
+                    let chain = dory_probe::jtag::scan_chain(&mut dap).unwrap_or_else(|e| die(e));
+                    t.forget();
+                    let tap_idcode = chain.taps.get(index).and_then(|x| x.idcode);
+                    let (ir_length, ir_capture) = match &chain.ir {
+                        // the split: the one that fits the capture rule, or the --irs split if it is one of several that fit
+                        Some(ir) if chain.taps.len() == t.pos.ir_lens.len() => match ir.guess().map(|g| g.to_vec()).or_else(|| ir.candidates.iter().find(|c| **c == t.pos.ir_lens).cloned()) {
+                            Some(split) => {
+                                let off: usize = split[..index].iter().sum();
+                                let cap: String = ir.capture[off..off + split[index]].iter().rev().map(|&b| if b { '1' } else { '0' }).collect();
+                                (Some(split[index]), Some(cap))
+                            }
+                            None => (None, None),
+                        },
+                        _ => (None, None),
+                    };
+                    let measured_len = t.measure_length(&mut dap, 4096).unwrap_or_else(|e| bs_die(e));
+                    t.forget();
+                    println!(
+                        "measured from the chain: {} TAPs, this one's IDCODE {}, IR {} bits (capture {}), boundary register {} cells (the BSDL says IR {}, {} cells)",
+                        chain.taps.len(),
+                        tap_idcode.map(|v| format!("{v:#010x}")).unwrap_or("none".into()),
+                        ir_length.map(|v| v.to_string()).unwrap_or("?".into()),
+                        ir_capture.as_deref().unwrap_or("?"),
+                        measured_len.map(|v| v.to_string()).unwrap_or("?".into()),
+                        t.bsdl.instruction_length,
+                        t.bsdl.boundary_length
+                    );
                     dory_probe::cortexm::halt(&mut dap).unwrap_or_else(|e| die(e));
                     let t0 = std::time::Instant::now();
                     let classes = check(&list, &mut DapRunner { dap: &mut dap }, Settings { walk: false, ..Default::default() }).unwrap_or_else(|e| die(e));
@@ -927,14 +1011,7 @@ fn main() {
                     let noisy: Vec<usize> = (0..base[0].len()).filter(|&c| base.iter().any(|s| s[c] != base[0][c])).collect();
                     // the measured safe image: every pin an input, so each control cell captures its disabled value
                     let measured_safe = base[0].clone();
-                    #[derive(serde::Serialize, Clone)]
-                    struct Cells {
-                        pin: String,
-                        input: Vec<usize>,
-                        output: Vec<usize>,
-                        control: Vec<(usize, bool)>,
-                        extest: String,
-                    }
+                    use dory_probe::bscan::measured::{MeasuredMap, MeasuredPin as Cells};
                     let mut map: Vec<Cells> = vec![];
                     let clean = |v: Vec<usize>| -> Vec<usize> { v.into_iter().filter(|c| !noisy.contains(c)).collect() };
                     let mut fail = None;
@@ -1062,7 +1139,17 @@ fn main() {
                         println!("stopped: {s}");
                     }
                     if let Some(out) = value(&args, "--out") {
-                        std::fs::write(out, serde_json::to_string_pretty(&serde_json::json!({ "noisy": noisy, "safe_image_differs_at": diff, "pins": map })).unwrap()).unwrap_or_else(|e| {
+                        std::fs::write(out, serde_json::to_string_pretty(&MeasuredMap {
+                            noisy: noisy.clone(),
+                            safe_image_differs_at: diff.clone(),
+                            pins: map.clone(),
+                            boundary_length: measured_len,
+                            ir_length,
+                            ir_capture: ir_capture.clone(),
+                            idcode: tap_idcode.map(|v| format!("{v:#010x}")),
+                            safe_image: Some(measured_safe.iter().map(|&b| if b { '1' } else { '0' }).collect()),
+                        })
+                        .unwrap()).unwrap_or_else(|e| {
                             eprintln!("dory: {out}: {e}");
                             exit(1)
                         });

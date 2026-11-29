@@ -6,6 +6,7 @@
 //!   cells, the compliance pattern held through a [`Compliance`] hook.
 //! - [`DrivePolicy`]: EXTEST drives only what the board model says is safe (owner's Q7).
 //! - [`learn`]: which cells follow a pin the core drives, checked against the BSDL.
+//! - [`measured`]: a BSDL file written from `dory bs measure`'s cell map.
 //! - [`spi`]: an SPI master on four pins, as vector lists a probe-side engine runs in one go, and
 //!   SPI NOR commands on top.
 //!
@@ -15,6 +16,7 @@
 pub mod bsdl;
 pub mod engine_runner;
 pub mod learn;
+pub mod measured;
 pub mod spi;
 
 use crate::dap::{self, Dap, Transport};
