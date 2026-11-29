@@ -98,17 +98,31 @@ Measured:
 - SWO: `dory swo --baud B --cpu-hz H` sets up the target's ITM/TPIU/trace pin and switches the data port to SWO
   (pio1 receives on GP7, ITM port 0 decoded on the probe): 38 lines in 4 s at 1 Mbaud, consecutive.
 
+- Engine model (`host/src/engine_model.rs`, the firmware's semantics op for op, simulated time) and fake memory
+  (`fake_mem.rs`): `tests/engine_scripts.rs` checks the host's scripts in CI (reads of 1-65536 words exact, with
+  a broken-step control; watch change-only; DAPR; the profile histogram; BREAKIF/SKIPIF; malformed scripts).
+  Writing it found a firmware bug (DAPCHG with slot 0xFF indexed past the slot table), fixed.
+- Boundary-scan programs on the probe: engine op BSPROG runs a `bscan::spi::Program` locally (`EngineRunner`;
+  `ModelRunner` is the same algorithm in CI, where it reads the fake SPI NOR's ID and programs a page).
+  `dory bs toggle PB0` (1000 scans of the 491-bit chain DR, PB0's input cell kept): every kept bit as expected
+  both ways, the same bits from both runners. After two fixes (the engine tasks one priority up; JTAG_Sequence on
+  the SIO registers, since ARM's delay loop ran TCK at about a tenth of the clock asked): 1 MHz host 727 / probe
+  937 scans/s, 20 MHz host 1538 / probe 2574.
+
 Not done or not checked yet:
-- The engine has no test outside the bench: a Rust model of it run against the fake probe would let CI check
-  the scripts (next).
-- JTAG is still bit-banged (boundary scan works at 1 MHz; PIO would make it faster).
-- SPI flash over boundary scan has never seen a real flash, and the engine has no vector runner for it yet.
+- JTAG on PIO: the remaining limit for boundary scan (2574 scans/s at 20 MHz is about 1.3 Mbit/s of a possible
+  20). DAP_Transfer over JTAG still takes ARM's slow macro path.
+- SPI flash over boundary scan has never seen a real flash (no board has one wired); on the probe it would run
+  at about 1.3 kbit/s of SPI today.
 - RTT down direction; RTT or SWO while another debugger uses the CMSIS-DAP interface (they share SELECT/CSW).
-- flash-f4 bank 2 (its SNB numbering unchecked), and the flash planner from `flashplan.rs` is not yet what
-  flash-f4 uses (flash-f4 has its own per-sector compare; same result, two copies).
+- flash-f4 bank 2 (its SNB numbering unchecked), and flash-f4 has its own per-sector compare rather than
+  `flashplan.rs` (same result, two copies).
 - `dory doctor`'s swap and JTAG pin search only run when the expected pins fail, so their success path is
   untested on a miswired board. VTref on GP26 (Q6) is not wired.
 - The classic Pico (RP2040): every build is made for it and passes the descriptor check; nothing has run on one.
+- dulse side: `dulsec debug scan` doesn't use any of tonight's work yet (it scans; the doctor, watch, capture,
+  flash and boundary-scan commands are `dory` only, with the board's safe pins given by hand, not from the
+  board file).
 
 ## Next
 
