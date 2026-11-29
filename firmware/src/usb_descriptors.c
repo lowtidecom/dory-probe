@@ -49,7 +49,7 @@ tusb_desc_device_t const desc_device =
 
     .idVendor           = 0x2E8A, // Pi
     .idProduct          = 0x000c, // CMSIS-DAP Debug Probe
-    .bcdDevice          = 0x0d02, // Dory 0.2 (its own interface added), on debugprobe 2.3.1. Not 0x0231: the interface
+    .bcdDevice          = 0x0d03, // Dory 0.3 (a third CDC, Dory data), on debugprobe 2.3.1. Not 0x0231: the interface
                                   // layout differs, and Windows caches it by VID/PID/bcdDevice.
     .iManufacturer      = 0x01,
     .iProduct           = 0x02,
@@ -77,6 +77,8 @@ enum
   ITF_NUM_CDC1_COM,
   ITF_NUM_CDC1_DATA,
 #endif
+  ITF_NUM_CDC_DORY_COM, // Dory data: RTT from the target
+  ITF_NUM_CDC_DORY_DATA,
   ITF_NUM_RESET,
   ITF_NUM_DORY, // Dory's own interface (src/dory_engine.c)
   ITF_NUM_TOTAL
@@ -91,6 +93,9 @@ enum
 #define CDC1_DATA_OUT_EP_NUM 0x07
 #define CDC1_DATA_IN_EP_NUM 0x87
 #define DORY_OUT_EP_NUM 0x08
+#define CDCD_NOTIFICATION_EP_NUM 0x89
+#define CDCD_DATA_OUT_EP_NUM 0x0A
+#define CDCD_DATA_IN_EP_NUM 0x8A
 #define DORY_IN_EP_NUM 0x88
 
 #if (PROBE_DEBUG_PROTOCOL == PROTO_DAP_V1)
@@ -138,6 +143,8 @@ uint8_t desc_configuration[] =
   // Interface 3 + 4: Dory's second target UART
   TUD_CDC_DESCRIPTOR(ITF_NUM_CDC1_COM, 8, CDC1_NOTIFICATION_EP_NUM, 64, CDC1_DATA_OUT_EP_NUM, CDC1_DATA_IN_EP_NUM, 64),
 #endif
+  // Dory data: the target's RTT
+  TUD_CDC_DESCRIPTOR(ITF_NUM_CDC_DORY_COM, 10, CDCD_NOTIFICATION_EP_NUM, 64, CDCD_DATA_OUT_EP_NUM, CDCD_DATA_IN_EP_NUM, 64),
   // Reset interface
   TUD_RPI_RESET_DESCRIPTOR(ITF_NUM_RESET, 7),
   // Dory's own interface: vendor class, subclass 0x44 ('D'), protocol 0x01, so neither the CMSIS-DAP
@@ -178,6 +185,7 @@ char const* string_desc_arr [] =
   "Reset", // 7: Interface descriptor for Reset
   "Dory UART1", // 8: Interface descriptor for CDC port 1
   "Dory engine", // 9: Dory's own interface
+  "Dory data", // 10: the RTT port
 };
 
 static uint16_t _desc_str[32];

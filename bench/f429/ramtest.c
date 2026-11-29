@@ -6,6 +6,9 @@
  *   busy_a does three times busy_b's work, so PC sampling should find about 3:1 between them.
  *   counter counts passes; every 16 passes slow goes up by one and state becomes slow * 3, so a watch or a
  *   data watchpoint on state has a value to catch at a known rate.
+ *   RTT: a SEGGER RTT control block with one 256-byte up buffer; each time slow changes, "slow=N" goes into it,
+ *   for Dory's RTT port. The ID is built at run time: the image runs from RAM, and a literal "SEGGER RTT" in it
+ *   would be a second match for the search.
  *   fault_at: when the host sets it non-zero, the pass where slow reaches it runs an undefined instruction
  *   (UDF #0x42), a UsageFault that escalates to HardFault (UsageFault is not enabled): CFSR.UNDEFINSTR and
  *   HFSR.FORCED set, the stacked PC at the UDF.
@@ -16,6 +19,54 @@
 __attribute__((section(".data"))) volatile uint32_t counter = 0, slow = 0, state = 0, fault_at = 0;
 
 #define K 2000u
+
+typedef struct {
+    const char *name;
+    char *buf;
+    uint32_t size;
+    volatile uint32_t wr, rd;
+    uint32_t flags;
+} rtt_ring;
+
+typedef struct {
+    char id[16];
+    int32_t max_up, max_down;
+    rtt_ring up[1], down[1];
+} rtt_cb;
+
+__attribute__((section(".data"))) rtt_cb _SEGGER_RTT = {0};
+__attribute__((section(".data"))) char rtt_up[256] = {0};
+
+static void rtt_init(void)
+{
+    _SEGGER_RTT.max_up = 1;
+    _SEGGER_RTT.max_down = 1;
+    _SEGGER_RTT.up[0].buf = rtt_up;
+    _SEGGER_RTT.up[0].size = sizeof rtt_up;
+    const char a[] = {'S', 'E', 'G', 'G', 'E', 'R'}, b[] = {' ', 'R', 'T', 'T'};
+    for (int i = 0; i < 6; i++) _SEGGER_RTT.id[i] = a[i];
+    for (int i = 0; i < 4; i++) _SEGGER_RTT.id[6 + i] = b[i];
+}
+
+/* drops what doesn't fit, as SEGGER's default mode does */
+static void rtt_putc(char c)
+{
+    rtt_ring *r = &_SEGGER_RTT.up[0];
+    uint32_t next = (r->wr + 1) % r->size;
+    if (next == r->rd) return;
+    r->buf[r->wr] = c;
+    r->wr = next;
+}
+
+static void rtt_line(const char *s, uint32_t v)
+{
+    while (*s) rtt_putc(*s++);
+    char d[10];
+    int n = 0;
+    do { d[n++] = (char)('0' + v % 10); v /= 10; } while (v);
+    while (n) rtt_putc(d[--n]);
+    rtt_putc('\n');
+}
 
 __attribute__((noinline)) void busy_a(void)
 {
@@ -35,6 +86,7 @@ __attribute__((noinline)) void fault_here(void)
 void reset(void)
 {
     counter = slow = state = 0;
+    rtt_init();
     for (;;) {
         busy_a();
         busy_b();
@@ -42,6 +94,7 @@ void reset(void)
         if ((counter & 15) == 0) {
             slow++;
             state = slow * 3;
+            rtt_line("slow=", slow);
             if (fault_at && slow == fault_at) fault_here();
         }
     }

@@ -49,6 +49,13 @@
  *                read (the stacked frame at a halted core's SP, say)
  *
  * Every DAP command, here or from CMSIS-DAP on interface 0, runs under dap_wire (one at a time).
+ *
+ * RTT (docs/142 §142.5, Q5): while a terminal holds the "Dory data" CDC port open (DTR), a task connects over
+ * SWD by itself if nothing has, finds SEGGER RTT's control block ("SEGGER RTT" in its first 16 bytes) in target
+ * RAM, and copies up-buffer 0 to the port, polling every millisecond. Only the target-to-host direction so far.
+ * Its MEM-AP accesses set SELECT and CSW each time, so another debugger on the CMSIS-DAP interface at the same
+ * time may find them changed under it.
+ *   0x08 RTTCFG start u32, len u32: where to search (default 0x20000000, 192 KB)       -> 0x08
  */
 
 #include <string.h>
@@ -93,6 +100,7 @@ static uint8_t slot_buf[SLOTS][RBUF];
 static uint16_t slot_len[SLOTS];
 static uint32_t hist[HIST_MAX];
 static uint16_t hist_n;
+static uint32_t rtt_start = 0x20000000, rtt_len = 0x30000; /* where RTT is searched for */
 
 static inline uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 static inline uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
@@ -465,6 +473,13 @@ static void handle(const uint8_t *f, uint32_t n)
         out[0] = 0x07;
         send_frame(out, 1, NULL, 0);
         break;
+    case 0x08:
+        if (n < 9) return;
+        rtt_start = rd32(f + 1);
+        rtt_len = rd32(f + 5);
+        out[0] = 0x08;
+        send_frame(out, 1, NULL, 0);
+        break;
     case 0x05:
         if (n < 3 || f[1] >= 30) return;
         gpio_init(f[1]);
@@ -500,6 +515,129 @@ static void rx_task(void *arg)
     }
 }
 
+
+/* ---------------------------------------------------------------- RTT */
+
+static uint32_t rtt_cb, rtt_up_buf, rtt_up_size;
+static uint8_t rtt_req[64], rtt_resp[RBUF];
+
+/* A DAP command for the RTT task, which has its own buffers (the job may be running a script) */
+static uint16_t rtt_dap(const uint8_t *cmd, uint16_t n)
+{
+    memcpy(rtt_req, cmd, n);
+    xSemaphoreTake(dap_wire, portMAX_DELAY);
+    uint32_t r = DAP_ExecuteCommand(rtt_req, rtt_resp);
+    xSemaphoreGive(dap_wire);
+    return (uint16_t)(r & 0xFFFF);
+}
+
+/* SWD connect, line reset, DPIDR, sticky errors off, debug power up; true when the target answered */
+static bool rtt_connect(void)
+{
+    static const uint8_t c_connect[] = {0x02, 1};
+    static const uint8_t c_clock[] = {0x11, 0x00, 0x09, 0x3D, 0x00}; /* 4 MHz asked: 3.75 */
+    static const uint8_t c_ones[] = {0x12, 51, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+    static const uint8_t c_switch[] = {0x12, 16, 0x9E, 0xE7};
+    static const uint8_t c_idle[] = {0x12, 8, 0x00};
+    static const uint8_t c_up[] = {0x05, 0, 3, 0x02, 0x00, 0x1E, 0, 0, 0, 0x04, 0, 0, 0, 0x50};
+    if (DAP_Data.debug_port == DAP_PORT_SWD) return true;
+    rtt_dap(c_connect, sizeof c_connect);
+    rtt_dap(c_clock, sizeof c_clock);
+    rtt_dap(c_ones, sizeof c_ones);
+    rtt_dap(c_switch, sizeof c_switch);
+    rtt_dap(c_ones, sizeof c_ones);
+    rtt_dap(c_idle, sizeof c_idle);
+    uint16_t n = rtt_dap(c_up, sizeof c_up);
+    return n >= 7 && rtt_resp[2] == 1;
+}
+
+/* n words from addr (n <= 256, inside one 1 KB block) into rtt_resp + 4; true on an OK transfer */
+static bool rtt_read(uint32_t addr, uint16_t n)
+{
+    uint8_t c[24];
+    c[0] = 0x05; c[1] = 0; c[2] = 3;
+    c[3] = 0x08; wr32(c + 4, 0);           /* DP SELECT */
+    c[8] = 0x01; wr32(c + 9, 0x23000012);  /* CSW: word, increment */
+    c[13] = 0x05; wr32(c + 14, addr);      /* TAR */
+    if (rtt_dap(c, 18) < 3 || rtt_resp[2] != 1) return false;
+    c[0] = 0x06; c[1] = 0; wr16(c + 2, n); c[4] = 0x0F; /* TransferBlock, read DRW */
+    uint16_t r = rtt_dap(c, 5);
+    return r >= 4 && (rtt_resp[3] & 7) == 1;
+}
+
+static bool rtt_write(uint32_t addr, uint32_t v)
+{
+    uint8_t c[24];
+    c[0] = 0x05; c[1] = 0; c[2] = 4;
+    c[3] = 0x08; wr32(c + 4, 0);
+    c[8] = 0x01; wr32(c + 9, 0x23000002);
+    c[13] = 0x05; wr32(c + 14, addr);
+    c[18] = 0x0D; wr32(c + 19, v);
+    return rtt_dap(c, 23) >= 3 && rtt_resp[2] == 1;
+}
+
+static bool rtt_find(void)
+{
+    static const char id[] = "SEGGER RTT";
+    for (uint32_t a = rtt_start; a < rtt_start + rtt_len; a += 1024) {
+        if (!rtt_read(a, 256)) return false;
+        for (uint32_t k = 0; k + 16 <= 1024; k += 4)
+            if (memcmp(rtt_resp + 4 + k, id, 10) == 0) {
+                rtt_cb = a + k;
+                /* up buffer 0 at cb + 24: name, pBuffer, size, WrOff, RdOff, flags */
+                if (!rtt_read(rtt_cb + 24, 6)) return false;
+                rtt_up_buf = rd32(rtt_resp + 4 + 4);
+                rtt_up_size = rd32(rtt_resp + 4 + 8);
+                return rtt_up_size > 0 && rtt_up_size < 0x100000;
+            }
+    }
+    return false;
+}
+
+static void rtt_task(void *arg)
+{
+    (void)arg;
+    bool found = false;
+    static uint8_t chunk[1024];
+    for (;;) {
+        vTaskDelay(pdMS_TO_TICKS(1));
+        if (!tud_cdc_n_connected(DORY_DATA_CDC)) {
+            found = false;
+            continue;
+        }
+        if (!found) {
+            if (!rtt_connect() || !rtt_find()) {
+                vTaskDelay(pdMS_TO_TICKS(500));
+                continue;
+            }
+            found = true;
+        }
+        /* WrOff, RdOff of up buffer 0 */
+        if (!rtt_read(rtt_cb + 24 + 12, 2)) { found = false; continue; }
+        uint32_t wr = rd32(rtt_resp + 4), rd = rd32(rtt_resp + 8);
+        if (wr >= rtt_up_size || rd >= rtt_up_size) { found = false; continue; }
+        while (rd != wr) {
+            uint32_t end = wr > rd ? wr : rtt_up_size;
+            uint32_t n = end - rd;
+            uint32_t room = tud_cdc_n_write_available(DORY_DATA_CDC);
+            if (n > room) n = room;
+            if (n > sizeof chunk - 8) n = sizeof chunk - 8;
+            if (n == 0) break;
+            /* the words that cover [rd, rd + n), inside one 1 KB block */
+            uint32_t a = rtt_up_buf + rd, a0 = a & ~3u;
+            uint32_t to_block = 0x400 - (a0 & 0x3FF);
+            if (n > to_block - (a - a0)) n = to_block - (a - a0);
+            uint16_t words = (uint16_t)((a - a0 + n + 3) / 4);
+            if (!rtt_read(a0, words)) { found = false; break; }
+            memcpy(chunk, rtt_resp + 4 + (a - a0), n);
+            tud_cdc_n_write(DORY_DATA_CDC, chunk, n);
+            rd = (rd + n) % rtt_up_size;
+            if (!rtt_write(rtt_cb + 24 + 16, rd)) { found = false; break; }
+        }
+        tud_cdc_n_write_flush(DORY_DATA_CDC);
+    }
+}
+
 void dory_engine_init(void)
 {
     if (!dap_wire) dap_wire = xSemaphoreCreateMutex();
@@ -511,8 +649,11 @@ void dory_engine_start(void)
     TaskHandle_t rx_h;
     xTaskCreate(rx_task, "DORYRX", 512, NULL, tskIDLE_PRIORITY + 1, &rx_h);
     xTaskCreate(job, "DORYJOB", 512, NULL, tskIDLE_PRIORITY + 1, &job_task);
+    TaskHandle_t rtt_h;
+    xTaskCreate(rtt_task, "DORYRTT", 512, NULL, tskIDLE_PRIORITY + 1, &rtt_h);
 #if (configNUMBER_OF_CORES > 1)
     vTaskCoreAffinitySet(rx_h, (1 << 1));
     vTaskCoreAffinitySet(job_task, (1 << 1));
+    vTaskCoreAffinitySet(rtt_h, (1 << 1));
 #endif
 }

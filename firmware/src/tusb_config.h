@@ -65,11 +65,13 @@
 #define CFG_TUD_HID             1
 /* Dory: one CDC-ACM interface per target UART (src/cdc_uart.h). */
 #include "board_config.h"
+/* plus one more, "Dory data" (RTT from the target: src/dory_engine.c, docs/142 Q5), always the last */
 #ifdef PROBE_UART1_INTERFACE
-#define CFG_TUD_CDC             2
+#define CFG_TUD_CDC             3
 #else
-#define CFG_TUD_CDC             1
+#define CFG_TUD_CDC             2
 #endif
+#define DORY_DATA_CDC           (CFG_TUD_CDC - 1)
 #define CFG_TUD_MSC             0
 #define CFG_TUD_MIDI            0
 #define CFG_TUD_VENDOR          1
