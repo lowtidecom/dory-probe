@@ -110,13 +110,20 @@ Measured:
   937 scans/s, 20 MHz host 1538 / probe 2574.
 
 Not done or not checked yet:
-- JTAG_Sequence runs on PIO (pio1, `src/jtag_seq.pio`), correct to 18.75 MHz TCK on the F429 (37.5 fails; TDO's
-  synchroniser bypassed at the fast dividers). bs toggle: 2959 scans/s on the probe at 18.75 MHz against 1598
-  from the host. Each scan is nine short sequences with PIO setup each; one PIO run per DR scan in the engine's
-  bs_scan is the next step (the shift is 26 us of the 338). DAP_Transfer over JTAG still takes ARM's slow macro
-  path.
+- JTAG_Sequence runs on PIO (pio1, `src/jtag_seq.pio`, driven from `src/jtag_pio.c`), correct to 18.75 MHz TCK
+  on the F429 (37.5 fails; TDO's synchroniser bypassed at the fast dividers). The engine's DR scan is one PIO
+  set-up: TMS changes on SIO while the PIO waits for its next count, and the image goes in and out as words.
+  bs toggle (491-bit DR, every kept bit as expected, the same bits as the host runner):
+
+  | TCK | probe before | probe now | host-driven |
+  |---|---|---|---|
+  | 18.75 MHz | 2959 scans/s | 15795 (63 us a scan, the shift 26.5 of it) | 1792 |
+  | 9.375 MHz | | 11570 | 1576 |
+  | 1 MHz | | 1864 (the wire allows 2012) | 983 |
+
+  DAP_Transfer over JTAG still takes ARM's slow macro path.
 - SPI flash over boundary scan has never seen a real flash (no board has one wired); on the probe it would run
-  at about 1.3 kbit/s of SPI today.
+  at about 7.9 kbit/s of SPI today (two scans an SPI clock).
 - RTT down direction; RTT or SWO while another debugger uses the CMSIS-DAP interface (they share SELECT/CSW).
 - flash-f4 bank 2 (its SNB numbering unchecked). flash-f4 plans with `flashplan.rs` now (one copy of the rule):
   a blank sector is programmed without an erase (32 KB case: 0.31 s instead of 0.49 s).

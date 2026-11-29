@@ -23,6 +23,7 @@ add_executable(debugprobe
         src/cdc_uart.c
         src/get_serial.c
         src/sw_dp_pio.c
+        src/jtag_pio.c
         src/tusb_edpt_handler.c
         src/autobaud.c
         src/dory_engine.c

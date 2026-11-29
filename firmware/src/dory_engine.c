@@ -46,7 +46,7 @@
  *   0x0E UNTIL   us u32: leave the innermost loop once `us` have passed since the script started
  *   0x0F BSPROG  slot u8, len u16, program: a boundary-scan vector program (host bscan/spi.rs Program::encode,
  *                format 1: chain DR length, steps, start image, per step the bits to flip and the TDO bit to
- *                keep), one DR scan a step through local DAP_JTAG_Sequence commands, the TAP left in Idle.
+ *                keep), one DR scan a step, each on one PIO set-up (src/jtag_pio.c), the TAP left in Idle.
  *                Emits [count u16, the kept bits packed LSB first] as `slot`. The chain must already be in the
  *                instruction the program expects (EXTEST, set up by the host).
  *   0x0D DAPR    slot u8, len u16, at u16, roff u16, add u32, bytes: as DAP, with the u32 at byte `at` of the
@@ -82,6 +82,7 @@
 
 #include "probe_config.h"
 #include "dory_engine.h"
+#include "jtag_gpio.h"
 #include "swo_rx.pio.h"
 
 #define FRAME_MAX   20484
@@ -263,68 +264,34 @@ static uint32_t skip_ops(uint32_t pc, uint16_t n)
 /* ---------------------------------------------------------------- boundary-scan programs */
 
 #define BS_BITS 2048
-static uint8_t bs_img[BS_BITS / 8];
+/* words, for the PIO; the bit helpers see them as bytes (little-endian, the same bit order) */
+static uint32_t bs_img_w[BS_BITS / 32];
+#define bs_img ((uint8_t *)bs_img_w)
 
 static inline bool bit_get(const uint8_t *b, uint32_t i) { return (b[i >> 3] >> (i & 7)) & 1; }
 static inline void bit_flip(uint8_t *b, uint32_t i) { b[i >> 3] ^= (uint8_t)(1u << (i & 7)); }
 
-/* One DR scan of `len` bits from bs_img, from Run-Test/Idle back to it; the TDO bits into tdo (packed) */
-static bool bs_scan(uint32_t len, uint8_t *tdo)
+/* One DR scan of `len` bits from bs_img, from Run-Test/Idle back to it; the TDO bits into tdo (packed, word aligned).
+ * One PIO set-up for the whole scan (src/jtag_pio.c). false when JTAG isn't connected. */
+static bool bs_scan(uint32_t len, uint32_t *tdo)
 {
-    uint8_t *q = req;
-    uint32_t nseq = 0;
-    *q++ = 0x14;
-    uint8_t *count = q++;
-    *q++ = 0x40 | 1; *q++ = 0x00; nseq++;        /* TMS 1: Select-DR */
-    *q++ = 2; *q++ = 0x00; nseq++;               /* TMS 0 0: Capture, Shift */
-    uint32_t i = 0;
-    while (i < len) {
-        uint32_t k = len - i;
-        bool last = false;
-        if (k > 64) k = 64;
-        if (i + k == len) {
-            if (k == 1) last = true;
-            else k -= 1;                         /* the last bit goes out with TMS 1 on its own */
-        }
-        *q++ = (uint8_t)(0x80 | (last ? 0x40 : 0) | (k & 63));
-        for (uint32_t b = 0; b < (k + 7) / 8; b++) {
-            uint8_t v = 0;
-            for (uint32_t j = 0; j < 8 && b * 8 + j < k; j++)
-                if (bit_get(bs_img, i + b * 8 + j)) v |= (uint8_t)(1u << j);
-            *q++ = v;
-        }
-        nseq++;
-        i += k;
-    }
-    *q++ = 0x40 | 1; *q++ = 0x00; nseq++;        /* TMS 1: Update */
-    *q++ = 1; *q++ = 0x00; nseq++;               /* TMS 0: Run-Test/Idle */
-    *count = (uint8_t)nseq;
+#if PROBE_JTAG
+    if (!jtag_gpio_active) return false;
     xSemaphoreTake(dap_wire, portMAX_DELAY);
-    uint32_t r = DAP_ExecuteCommand(req, R);
+    dory_jtag_dr_scan(len, bs_img_w, tdo, DAP_Data.fast_clock ? 0U : DAP_Data.clock_delay);
     xSemaphoreGive(dap_wire);
-    if ((r & 0xFFFF) < 2 || R[1] != 0) return false;
-    /* the captured sequences' bytes, in order: put the bits back together */
-    const uint8_t *t = R + 2;
-    i = 0;
-    while (i < len) {
-        uint32_t k = len - i;
-        if (k > 64) k = 64;
-        if (i + k == len && k > 1) k -= 1;
-        for (uint32_t j = 0; j < k; j++) {
-            bool v = (t[j >> 3] >> (j & 7)) & 1;
-            if (v) tdo[(i + j) >> 3] |= (uint8_t)(1u << ((i + j) & 7));
-            else tdo[(i + j) >> 3] &= (uint8_t)~(1u << ((i + j) & 7));
-        }
-        t += (k + 7) / 8;
-        i += k;
-    }
     return true;
+#else
+    (void)len; (void)tdo;
+    return false;
+#endif
 }
 
 /* Run a format-1 program; the kept bits into out (count u16, then the bits). false when malformed */
 static bool bs_program(const uint8_t *p, uint32_t n, uint8_t *out, uint16_t *out_len)
 {
-    static uint8_t tdo[BS_BITS / 8];
+    static uint32_t tdo_w[BS_BITS / 32];
+    const uint8_t *tdo = (const uint8_t *)tdo_w;
     if (n < 7 || p[0] != 1) return false;
     uint32_t len = rd16(p + 1), steps = rd32(p + 3);
     if (len == 0 || len > BS_BITS) return false;
@@ -345,7 +312,7 @@ static bool bs_program(const uint8_t *p, uint32_t n, uint8_t *out, uint16_t *out
             bit_flip(bs_img, b);
         }
         if (h == 0x7F) continue;                 /* more flips for the same scan follow */
-        if (!bs_scan(len, tdo)) return false;
+        if (!bs_scan(len, tdo_w)) return false;
         if (h & 0x80) {
             if (pos + 2 > n) return false;
             uint32_t c = rd16(p + pos);
