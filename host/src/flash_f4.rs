@@ -1,10 +1,10 @@
 //! STM32F4 flash programming through Dory (dulse-design docs/142 §142.4), the bench path until generated flash
 //! algorithms exist (docs/141 §141.6):
 //!
-//! 1. Read what each touched sector holds now (the engine's fast read) and lay the image over it, so a partly
-//!    covered sector keeps the rest of its contents.
-//! 2. Skip each sector whose new contents equal the old; erase each that changes; program only the words that
-//!    aren't 0xFFFFFFFF after the erase.
+//! 1. Read what the touched sectors hold now (the engine's fast read).
+//! 2. Plan with flashplan.rs (a partly covered sector keeps the rest of its contents): skip a sector that already
+//!    holds its new contents, only erase one whose new contents are blank, program a blank one without erasing,
+//!    and leave out the 256-byte pages that are all 0xFF.
 //! 3. Program with a routine in target SRAM (flash/f4_prog.c) from two 16 KB buffers: while the core programs
 //!    one, the engine fills the other.
 //! 4. Read the sectors back and compare.
@@ -55,8 +55,10 @@ pub struct Report {
     pub sectors_same: Vec<u32>,
     pub sectors_erase_only: Vec<u32>,
     pub sectors_programmed: Vec<u32>,
-    pub words_written: usize,
-    pub words_skipped_ff: usize,
+    /// programmed without an erase: they were blank
+    pub sectors_program_only: Vec<u32>,
+    pub bytes_written: u64,
+    pub blank_pages_left_out: u32,
     pub read_s: f64,
     pub erase_s: f64,
     pub program_s: f64,
@@ -153,83 +155,70 @@ fn wait_prog<T: Transport>(dap: &mut Dap<T>) -> Result<(), Error> {
 
 /// Program `image` at `addr` (bank 1 only), reading first and skipping what is already there
 pub fn flash<T: Transport>(dap: &mut Dap<T>, d: &mut DoryIface, addr: u32, image: &[u8]) -> Result<Report, Error> {
+    use crate::flashplan::{self, Action, Current, Outside, Sector};
     let mut rep = Report::default();
     let end = addr + image.len() as u32;
-    let sectors: Vec<(u32, u32, u32)> = bank1().into_iter().filter(|(_, a, n)| *a < end && a + n > addr).collect();
-    if sectors.is_empty() || end > 0x0810_0000 || addr < 0x0800_0000 {
+    let touched: Vec<(u32, u32, u32)> = bank1().into_iter().filter(|(_, a, n)| *a < end && a + n > addr).collect();
+    if touched.is_empty() || end > 0x0810_0000 || addr < 0x0800_0000 {
         return Err(Error::Transport(format!("{addr:#010x}..{end:#010x} is not inside bank 1 (0x08000000-0x080FFFFF)")));
     }
+    let first = touched[0].1;
+    let span = touched.iter().map(|t| t.2).sum::<u32>();
     reset_halt(dap)?;
-    // 1. what is there now, and what each sector should hold
+    // 1. what is there now
     let t = Instant::now();
-    let mut plan = vec![];
-    for &(snb, a, n) in &sectors {
-        let mut s = Script::new();
-        engine::read_script(&mut s, 0, a, n / 4, false);
-        let mut old = vec![];
-        for r in crate::doctor::run_collect(d, &s.0)? {
-            old.extend(engine::block_words(&r)?);
-        }
-        let mut new = old.clone();
-        for (i, w) in new.iter_mut().enumerate() {
-            let wa = a + 4 * i as u32;
-            if wa >= addr && wa + 4 <= end {
-                let o = (wa - addr) as usize;
-                *w = u32::from_le_bytes([image[o], image[o + 1], image[o + 2], image[o + 3]]);
-            } else if wa < end && wa + 4 > addr {
-                // a word the image covers only in part
-                let mut b = w.to_le_bytes();
-                for (k, byte) in b.iter_mut().enumerate() {
-                    let ba = wa + k as u32;
-                    if ba >= addr && ba < end {
-                        *byte = image[(ba - addr) as usize];
-                    }
-                }
-                *w = u32::from_le_bytes(b);
-            }
-        }
-        plan.push((snb, a, old, new));
-    }
+    let old = read_bytes(d, first, span)?;
     rep.read_s = t.elapsed().as_secs_f64();
-    // 2. erase what changes
+    // 2. the plan, and each sector's new contents
+    let layout: Vec<Sector> = touched.iter().map(|&(_, a, n)| Sector { addr: a, size: n }).collect();
+    let plan = flashplan::plan(&layout, Current::Bytes(&old), addr, image, 256, Outside::Keep).map_err(|e| Error::Transport(format!("flash plan: {e:?}")))?;
+    let mut new = old.clone();
+    new[(addr - first) as usize..(end - first) as usize].copy_from_slice(image);
+    // erase what the plan erases
     let t = Instant::now();
     unlock(dap)?;
-    let mut to_program = vec![];
-    for (snb, a, old, new) in &plan {
-        if old == new {
-            rep.sectors_same.push(*snb);
-            continue;
+    let mut writes = vec![];
+    for (sp, &(snb, _, _)) in plan.sectors.iter().zip(&touched) {
+        match sp.action {
+            Action::Skip => rep.sectors_same.push(snb),
+            Action::EraseOnly => {
+                erase_sector(dap, snb)?;
+                rep.sectors_erase_only.push(snb);
+            }
+            Action::ProgramOnly => rep.sectors_program_only.push(snb),
+            Action::EraseProgram => {
+                erase_sector(dap, snb)?;
+                rep.sectors_programmed.push(snb);
+            }
         }
-        erase_sector(dap, *snb)?;
-        if new.iter().all(|w| *w == 0xFFFF_FFFF) {
-            rep.sectors_erase_only.push(*snb);
-        } else {
-            rep.sectors_programmed.push(*snb);
-            rep.words_written += new.iter().filter(|w| **w != 0xFFFF_FFFF).count();
-            rep.words_skipped_ff += new.iter().filter(|w| **w == 0xFFFF_FFFF).count();
-            to_program.push((*a, new.clone()));
-        }
+        rep.blank_pages_left_out += sp.blank_pages;
+        writes.extend(sp.writes.iter().copied());
     }
     rep.erase_s = t.elapsed().as_secs_f64();
-    // 3. program, double-buffered
+    // 3. program the plan's writes, double-buffered, in pieces of at most one buffer
     let t = Instant::now();
-    if !to_program.is_empty() {
+    let mut chunks = vec![];
+    for (a, n) in writes {
+        let mut off = a;
+        while off < a + n {
+            let len = (a + n - off).min(BUF_BYTES as u32);
+            let bytes = &new[(off - first) as usize..(off - first + len) as usize];
+            chunks.push((off, bytes.chunks(4).map(|c| {
+                let mut b = [0xFFu8; 4];
+                b[..c.len()].copy_from_slice(c);
+                u32::from_le_bytes(b)
+            }).collect::<Vec<u32>>()));
+            rep.bytes_written += len as u64;
+            off += len;
+        }
+    }
+    if !chunks.is_empty() {
         write_words(dap, routine::ORIGIN, &routine::CODE.chunks(4).map(|c| {
             let mut b = [0u8; 4];
             b[..c.len()].copy_from_slice(c);
             u32::from_le_bytes(b)
         }).collect::<Vec<_>>())?;
-        let mut chunks = vec![];
-        for (a, new) in &to_program {
-            for (k, c) in new.chunks(BUF_BYTES / 4).enumerate() {
-                chunks.push((a + (k * BUF_BYTES) as u32, c.to_vec()));
-            }
-        }
-        // chunks that are all 0xFF need nothing after the erase
-        chunks.retain(|(_, c)| c.iter().any(|w| *w != 0xFFFF_FFFF));
-        if let Some((_, c0)) = chunks.first() {
-            fill(dap, d, BUF[0], c0)?;
-        }
+        fill(dap, d, BUF[0], &chunks[0].1)?;
         for i in 0..chunks.len() {
             let (dst, c) = &chunks[i];
             start_prog(dap, *dst, BUF[i % 2], c.len() as u32)?;
@@ -242,18 +231,24 @@ pub fn flash<T: Transport>(dap: &mut Dap<T>, d: &mut DoryIface, addr: u32, image
     rep.program_s = t.elapsed().as_secs_f64();
     // 4. verify
     let t = Instant::now();
-    for (snb, a, _, new) in &plan {
-        let mut s = Script::new();
-        engine::read_script(&mut s, 0, *a, new.len() as u32, false);
-        let mut got = vec![];
-        for r in crate::doctor::run_collect(d, &s.0)? {
-            got.extend(engine::block_words(&r)?);
-        }
-        if &got != new {
-            let first = got.iter().zip(new).position(|(x, y)| x != y).unwrap_or(0);
-            return Err(Error::Transport(format!("verify: sector {snb} differs at {:#010x}", a + 4 * first as u32)));
-        }
+    let got = read_bytes(d, first, span)?;
+    if got != new {
+        let k = got.iter().zip(&new).position(|(x, y)| x != y).unwrap_or(0);
+        return Err(Error::Transport(format!("verify: {:#010x} reads {:#04x}, should be {:#04x}", first + k as u32, got[k], new[k])));
     }
     rep.verify_s = t.elapsed().as_secs_f64();
     Ok(rep)
+}
+
+/// `n` bytes from `addr` (both word aligned) through the engine's fast read
+fn read_bytes(d: &mut DoryIface, addr: u32, n: u32) -> Result<Vec<u8>, Error> {
+    let mut s = Script::new();
+    engine::read_script(&mut s, 0, addr, n / 4, false);
+    let mut out = vec![];
+    for r in crate::doctor::run_collect(d, &s.0)? {
+        for w in engine::block_words(&r)? {
+            out.extend(w.to_le_bytes());
+        }
+    }
+    Ok(out)
 }

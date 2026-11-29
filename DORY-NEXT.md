@@ -115,8 +115,8 @@ Not done or not checked yet:
 - SPI flash over boundary scan has never seen a real flash (no board has one wired); on the probe it would run
   at about 1.3 kbit/s of SPI today.
 - RTT down direction; RTT or SWO while another debugger uses the CMSIS-DAP interface (they share SELECT/CSW).
-- flash-f4 bank 2 (its SNB numbering unchecked), and flash-f4 has its own per-sector compare rather than
-  `flashplan.rs` (same result, two copies).
+- flash-f4 bank 2 (its SNB numbering unchecked). flash-f4 plans with `flashplan.rs` now (one copy of the rule):
+  a blank sector is programmed without an erase (32 KB case: 0.31 s instead of 0.49 s).
 - `dory doctor`'s swap and JTAG pin search only run when the expected pins fail, so their success path is
   untested on a miswired board. VTref on GP26 (Q6) is not wired.
 - The classic Pico (RP2040): every build is made for it and passes the descriptor check; nothing has run on one.

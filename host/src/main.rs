@@ -580,7 +580,10 @@ fn main() {
             let t = std::time::Instant::now();
             let r = dory::flash_f4::flash(&mut dap, &mut d, at, &image).unwrap_or_else(|e| die(e));
             println!("{} bytes at {at:#010x} in {:.2} s (read {:.2}, erase {:.2}, program {:.2}, verify {:.2})", image.len(), t.elapsed().as_secs_f64(), r.read_s, r.erase_s, r.program_s, r.verify_s);
-            println!("  sectors unchanged {:?}, erased only {:?}, programmed {:?}; {} words written, {} left at 0xFFFFFFFF", r.sectors_same, r.sectors_erase_only, r.sectors_programmed, r.words_written, r.words_skipped_ff);
+            println!(
+                "  sectors unchanged {:?}, erased only {:?}, erased and programmed {:?}, programmed without an erase (blank) {:?}; {} bytes written, {} blank 256-byte pages left out",
+                r.sectors_same, r.sectors_erase_only, r.sectors_programmed, r.sectors_program_only, r.bytes_written, r.blank_pages_left_out
+            );
         }
         Some("bs") => {
             use dory::bscan::{bsdl::Bsdl, BsTap, ChainPos, Drive, DrivePolicy, SwjNrst};
