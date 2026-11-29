@@ -27,7 +27,8 @@ use std::process::exit;
 
 fn usage() -> ! {
     eprintln!("usage: dory list [--json]\n       dory scan [--probe SERIAL | --fake] [--jtag-only | --swd-only] [--khz N] [--json]
-       dory bootsel [--probe SERIAL] [--json]\n       dory info | pads | doctor [--probe SERIAL]\n       dory peek ADDR | poke ADDR VALUE | halt | go | run-ram FILE [--at ADDR]\n       dory watch ADDR... [--every-us N] [--seconds S] | capture ADDR [--count N]\n       dory profile [--seconds S] [--syms FILE] [--base ADDR] [--shift N] | faults [--seconds S]\n       dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]");
+       dory bootsel [--probe SERIAL] [--json]\n       dory info | pads | doctor [--probe SERIAL]\n       dory peek ADDR | poke ADDR VALUE | halt | go | run-ram FILE [--at ADDR]\n       dory watch ADDR... [--every-us N] [--seconds S] | capture ADDR [--count N]\n       dory profile [--seconds S] [--syms FILE] [--base ADDR] [--shift N] | faults [--seconds S]\n       dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]
+       dory pins --list FILE [--skip PIN,..] [--no-walk] [--settle-us N] [--out FILE] [--json]");
     exit(2)
 }
 
@@ -37,6 +38,42 @@ fn flag(args: &[String], f: &str) -> bool {
 
 fn value<'a>(args: &'a [String], f: &str) -> Option<&'a str> {
     args.iter().position(|a| a == f).and_then(|i| args.get(i + 1)).map(String::as_str)
+}
+
+fn print_pins(r: &dory_probe::pins::Report, list: &dory_probe::pins::PinList, secs: f64) {
+    use dory_probe::pins::Class;
+    let skipped: Vec<String> = list.pins.iter().filter_map(|p| p.skip.as_ref().map(|w| format!("{} ({w})", p.name))).collect();
+    println!("{}: {} pins tested, {} skipped, {} driven by the walking test; the core left halted, registers put back ({secs:.2} s)", r.part, r.pins.len(), skipped.len(), r.driven);
+    for c in [Class::F, Class::H, Class::L, Class::A, Class::Odd] {
+        let names: Vec<String> = r.pins.iter().filter(|p| p.class == c).map(|p| format!("{}{}", p.name, if p.slow { "(slow)" } else { "" })).collect();
+        if !names.is_empty() {
+            let what = match c {
+                Class::F => "floating",
+                Class::H => "held high",
+                Class::L => "held low",
+                Class::A => "active",
+                Class::Odd => "odd",
+            };
+            println!("  {} {what:9} {:3}: {}", c.letter(), names.len(), names.join(" "));
+        }
+    }
+    if !skipped.is_empty() {
+        println!("  skipped: {}", skipped.join(", "));
+    }
+    if r.driven > 0 {
+        if r.shorts.is_empty() {
+            println!("shorts: none among the floating pins");
+        }
+        for g in &r.shorts {
+            println!("short: {}", g.join(" - "));
+        }
+        for (d, q, why) in &r.one_way {
+            println!("one way: {q} with {d} driven: {why}");
+        }
+    }
+    for f in &r.findings {
+        println!("finding: {}", f.text);
+    }
 }
 
 fn print_scan(s: &Scan) {
@@ -544,6 +581,50 @@ fn main() {
             }
             for (f, c) in &by_fn {
                 println!("  {:>5.1}%  {}", 100.0 * *c as f64 / total.max(1) as f64, if f.is_empty() { "(no symbol)" } else { f });
+            }
+        }
+        // `dory pins --list FILE`: the pull pass and the walking test (dulse-design docs/144); the list from
+        // `dulsec board pins`, or by hand
+        Some("pins") => {
+            let path = value(&args, "--list").unwrap_or_else(|| usage());
+            let text = std::fs::read_to_string(path).unwrap_or_else(|e| {
+                eprintln!("dory pins: {path}: {e}");
+                exit(1)
+            });
+            let mut list: dory_probe::pins::PinList = serde_json::from_str(&text).unwrap_or_else(|e| {
+                eprintln!("dory pins: {path}: {e}");
+                exit(1)
+            });
+            if let Some(sk) = value(&args, "--skip") {
+                for n in sk.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+                    match list.pins.iter_mut().find(|p| p.name.eq_ignore_ascii_case(n)) {
+                        Some(p) => p.skip = Some("--skip on the command line".into()),
+                        None => {
+                            eprintln!("dory pins: --skip {n}: no such pin in {path}");
+                            exit(1)
+                        }
+                    }
+                }
+            }
+            let mut set = dory_probe::pins::Settings { walk: !flag(&args, "--no-walk"), ..Default::default() };
+            if let Some(v) = value(&args, "--settle-us").and_then(|v| v.parse().ok()) {
+                set.settle_us = v;
+            }
+            let (mut dap, mut d) = connect(&args).unwrap_or_else(|e| die(e));
+            dory_probe::cortexm::halt(&mut dap).unwrap_or_else(|e| die(e));
+            let t = std::time::Instant::now();
+            let rep = dory_probe::pins::check(&list, &mut dory_probe::pins::EngineRunner { d: &mut d }, set).unwrap_or_else(|e| die(e));
+            let secs = t.elapsed().as_secs_f64();
+            if let Some(out) = value(&args, "--out") {
+                std::fs::write(out, serde_json::to_string_pretty(&rep).unwrap()).unwrap_or_else(|e| {
+                    eprintln!("dory pins: {out}: {e}");
+                    exit(1)
+                });
+            }
+            if flag(&args, "--json") {
+                println!("{}", serde_json::to_string_pretty(&rep).unwrap());
+            } else {
+                print_pins(&rep, &list, secs);
             }
         }
         Some("faults") => {
