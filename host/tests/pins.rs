@@ -44,6 +44,7 @@ fn pin(n: u8) -> Pin {
             pull_down: vec![op(MODER, field2(n, 0)), op(PUPDR, field2(n, 2))],
             drive_high: vec![op(ODR, b(1)), op(PUPDR, field2(n, 0)), op(MODER, field2(n, 1))],
             drive_low: vec![op(ODR, b(0)), op(PUPDR, field2(n, 0)), op(MODER, field2(n, 1))],
+            ..Default::default()
         },
         skip: None,
         never_drive: None,

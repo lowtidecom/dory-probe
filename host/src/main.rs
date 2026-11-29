@@ -891,6 +891,179 @@ fn main() {
                         println!("  {d}");
                     }
                 }
+                // `dory bs measure --list FILE`: the measured cell map (dulse-design docs/144 §144.8, Q10). For each
+                // pin the pull pass finds floating, by SAMPLE while the core drives it: the input cell (the pull up and
+                // down), the output cell (the output register's bit, the pin left an input) and the control cell (the
+                // pin switched between input and output at the level its pull already gives it, so nothing on the wire
+                // moves). Then under EXTEST each pin is driven by those cells alone, high then low, each for one scan of
+                // a program on the probe, and its input cell must follow; the first pin that doesn't, or any held
+                // pin's input cell changing, stops it. The map is compared with the BSDL last.
+                "measure" => {
+                    use dory_probe::bscan::learn::learn_pin;
+                    use dory_probe::pins::{check, hold_pulls, restore, save, Class, DapRunner, Hold, PinList, Settings};
+                    let path = value(&args, "--list").unwrap_or_else(|| usage());
+                    let list: PinList = serde_json::from_str(&std::fs::read_to_string(path).unwrap_or_else(|e| {
+                        eprintln!("dory: {path}: {e}");
+                        exit(1)
+                    }))
+                    .unwrap_or_else(|e| {
+                        eprintln!("dory: {path}: {e}");
+                        exit(1)
+                    });
+                    dory_probe::cortexm::halt(&mut dap).unwrap_or_else(|e| die(e));
+                    let t0 = std::time::Instant::now();
+                    let classes = check(&list, &mut DapRunner { dap: &mut dap }, Settings { walk: false, ..Default::default() }).unwrap_or_else(|e| die(e));
+                    let class_of = |n: &str| classes.pins.iter().find(|r| r.name == n).map(|r| r.class);
+                    let floating: Vec<&dory_probe::pins::Pin> = list.pins.iter().filter(|p| p.skip.is_none() && p.never_drive.is_none() && class_of(&p.name) == Some(Class::F) && !p.ops.level_high.is_empty()).collect();
+                    let watched: Vec<&dory_probe::pins::Pin> = list.pins.iter().filter(|p| p.skip.is_none() && matches!(class_of(&p.name), Some(Class::H) | Some(Class::L))).collect();
+                    if floating.is_empty() {
+                        eprintln!("dory bs measure: no floating pin has level_high/level_low ops in {path} (dulsec debug pins writes them)");
+                        exit(1)
+                    }
+                    let saved = save(&list, &mut DapRunner { dap: &mut dap }).unwrap_or_else(|e| die(e));
+                    hold_pulls(&list, &mut DapRunner { dap: &mut dap }, &saved, false).unwrap_or_else(|e| die(e));
+                    let mut hold = Hold::new(&list, &saved, false);
+                    let mut base = vec![];
+                    for _ in 0..16 {
+                        t.forget();
+                        base.push(t.sample(&mut dap).unwrap_or_else(|e| bs_die(e)).cells);
+                    }
+                    let noisy: Vec<usize> = (0..base[0].len()).filter(|&c| base.iter().any(|s| s[c] != base[0][c])).collect();
+                    // the measured safe image: every pin an input, so each control cell captures its disabled value
+                    let measured_safe = base[0].clone();
+                    #[derive(serde::Serialize, Clone)]
+                    struct Cells {
+                        pin: String,
+                        input: Vec<usize>,
+                        output: Vec<usize>,
+                        control: Vec<(usize, bool)>,
+                        extest: String,
+                    }
+                    let mut map: Vec<Cells> = vec![];
+                    let clean = |v: Vec<usize>| -> Vec<usize> { v.into_iter().filter(|c| !noisy.contains(c)).collect() };
+                    let mut fail = None;
+                    for p in &floating {
+                        let r = (|| -> Result<Cells, dory_probe::bscan::BsError> {
+                            let inp = learn_pin(&mut t, &mut dap, &p.name, |dap, l| hold.set(&mut DapRunner { dap }, if l { &p.ops.pull_up } else { &p.ops.pull_down }).map_err(Into::into))?;
+                            hold.set(&mut DapRunner { dap: &mut dap }, &p.ops.pull_down)?;
+                            let out = learn_pin(&mut t, &mut dap, &p.name, |dap, l| hold.set(&mut DapRunner { dap }, if l { &p.ops.level_high } else { &p.ops.level_low }).map_err(Into::into))?;
+                            hold.set(&mut DapRunner { dap: &mut dap }, &p.ops.level_low)?;
+                            // an input with its pull-down, or driven low: the wire stays at 0
+                            let ctl = learn_pin(&mut t, &mut dap, &p.name, |dap, l| hold.set(&mut DapRunner { dap }, if l { &p.ops.drive_low } else { &p.ops.pull_down }).map_err(Into::into))?;
+                            hold.set(&mut DapRunner { dap: &mut dap }, &p.ops.pull_down)?;
+                            let input = clean(inp.followed);
+                            let output: Vec<usize> = clean(out.followed).into_iter().filter(|c| !input.contains(c)).collect();
+                            // (cell, the value it holds with the output on)
+                            let control: Vec<(usize, bool)> = clean(ctl.followed)
+                                .into_iter()
+                                .map(|c| (c, true))
+                                .chain(clean(ctl.inverted).into_iter().map(|c| (c, false)))
+                                .filter(|(c, _)| !input.contains(c) && !output.contains(c))
+                                .collect();
+                            Ok(Cells { pin: p.name.clone(), input, output, control, extest: "not run".into() })
+                        })();
+                        match r {
+                            Ok(c) => map.push(c),
+                            Err(e) => {
+                                fail = Some(format!("{}: {e:?}", p.name));
+                                break;
+                            }
+                        }
+                    }
+                    let _ = restore(&list, &mut DapRunner { dap: &mut dap }, &saved);
+                    if let Some(e) = fail {
+                        eprintln!("dory bs measure: {e} (registers put back)");
+                        exit(1)
+                    }
+                    let learn_s = t0.elapsed().as_secs_f64();
+                    // EXTEST: each pin with exactly one cell of each kind, driven by them alone
+                    let mut nrst = SwjNrst::new("NRST");
+                    t.extest_begin(&mut dap, &mut nrst).unwrap_or_else(|e| bs_die(e));
+                    let latches = t.image().to_vec();
+                    let diff: Vec<usize> = (0..latches.len()).filter(|&i| !noisy.contains(&i) && latches[i] != measured_safe[i]).collect();
+                    let before = t.read(&mut dap).unwrap_or_else(|e| bs_die(e)).cells;
+                    let mut d = dory_probe::usb::DoryIface::open(value(&args, "--probe")).unwrap_or_else(|e| die(e));
+                    let off = t.pos.dr_offset();
+                    let mut stopped = None;
+                    let t1 = std::time::Instant::now();
+                    for c in map.iter_mut() {
+                        if c.input.len() != 1 || c.output.len() != 1 || c.control.len() != 1 {
+                            c.extest = "skipped: not exactly one cell of each kind".into();
+                            continue;
+                        }
+                        let (i, o, (k, on)) = (c.input[0], c.output[0], c.control[0]);
+                        let mut hi = latches.clone();
+                        hi[k] = on;
+                        hi[o] = true;
+                        let mut lo = hi.clone();
+                        lo[o] = false;
+                        // each drive lasts one scan: the next scan's update puts the safe image back, and its capture
+                        // (before that update) sees the pin as the drive left it
+                        let scans = vec![
+                            (t.pos.dr_bits(&latches), Some(i + off)),
+                            (t.pos.dr_bits(&hi), None),
+                            (t.pos.dr_bits(&latches), Some(i + off)),
+                            (t.pos.dr_bits(&lo), None),
+                            (t.pos.dr_bits(&latches), Some(i + off)),
+                        ];
+                        let prog = dory_probe::bscan::spi::Program::from_images(t.chain_image(), &scans).unwrap_or_else(|e| bs_die(e));
+                        use dory_probe::bscan::spi::Runner;
+                        let kept = dory_probe::bscan::engine_runner::EngineRunner { d: &mut d, runs: 0 }.run(&prog).unwrap_or_else(|e| bs_die(e));
+                        t.forget();
+                        let now = t.read(&mut dap).unwrap_or_else(|e| bs_die(e)).cells;
+                        let moved: Vec<String> = watched
+                            .iter()
+                            .filter_map(|w| {
+                                let ic = t.bsdl.pin(&w.name).input?;
+                                (now[ic] != before[ic]).then(|| w.name.clone())
+                            })
+                            .collect();
+                        if kept.len() < 3 || !kept[1] || kept[2] {
+                            c.extest = format!("FAILED: input cell read {kept:?} (want before, 1, 0)");
+                            stopped = Some(format!("{} didn't follow its cells under EXTEST", c.pin));
+                            break;
+                        }
+                        if !moved.is_empty() {
+                            c.extest = "drove, but held pins moved".into();
+                            stopped = Some(format!("after {}, held pins changed: {}", c.pin, moved.join(" ")));
+                            break;
+                        }
+                        c.extest = "drove high and low".into();
+                    }
+                    let extest_s = t1.elapsed().as_secs_f64();
+                    t.forget();
+                    t.extest_end(&mut dap, &mut nrst).unwrap_or_else(|e| bs_die(e));
+                    // against the BSDL
+                    let mut agree = 0;
+                    let mut differ = vec![];
+                    for c in &map {
+                        let b = t.bsdl.pin(&c.pin);
+                        let want_ctl = b.control.map(|r| (r.cell, !r.disable));
+                        let ok = b.input.is_some_and(|x| c.input == vec![x]) && b.output.is_some_and(|x| c.output == vec![x]) && want_ctl.is_some_and(|x| c.control == vec![x]);
+                        if ok {
+                            agree += 1;
+                        } else {
+                            differ.push(format!("{}: measured input {:?} output {:?} control {:?}; the BSDL {:?} {:?} {:?}", c.pin, c.input, c.output, c.control, b.input, b.output, want_ctl));
+                        }
+                    }
+                    let driven = map.iter().filter(|c| c.extest == "drove high and low").count();
+                    println!("{} floating pins: cells learned by SAMPLE in {learn_s:.1} s; under EXTEST {driven} driven high and low by their own cells in {extest_s:.1} s", map.len());
+                    println!("cells that moved with nothing driven: {noisy:?}");
+                    println!("the BSDL's safe image and the measured one (SAMPLE, every pin an input) differ at {} cell(s){}", diff.len(), if diff.is_empty() { String::new() } else { format!(": {:?}", &diff[..diff.len().min(16)]) });
+                    println!("against the BSDL: {agree} pins have the same input, output and control cell and enable value, {} differ", differ.len());
+                    for x in &differ {
+                        println!("  {x}");
+                    }
+                    if let Some(s) = &stopped {
+                        println!("stopped: {s}");
+                    }
+                    if let Some(out) = value(&args, "--out") {
+                        std::fs::write(out, serde_json::to_string_pretty(&serde_json::json!({ "noisy": noisy, "safe_image_differs_at": diff, "pins": map })).unwrap()).unwrap_or_else(|e| {
+                            eprintln!("dory: {out}: {e}");
+                            exit(1)
+                        });
+                    }
+                }
                 // `dory bs learn --list FILE`: every pin the pull pass finds floating (and the list lets be driven) driven
                 // by the core through the list's own ops while SAMPLE watches; the learned cells against the BSDL
                 // (dulse-design docs/144 §144.8: the input-cell half of a measured BSDL). `--out F` saves the map.
