@@ -35,9 +35,14 @@ pub struct Image {
 }
 
 impl Image {
-    fn words(&self) -> Result<Vec<u32>, Error> {
+    /// The image's bytes, in memory order
+    pub fn bytes_vec(&self) -> Result<Vec<u8>, Error> {
         let b: Result<Vec<u8>, _> = (0..self.bytes.len() / 2).map(|i| u8::from_str_radix(&self.bytes[2 * i..2 * i + 2], 16)).collect();
-        let b = b.map_err(|_| Error::Transport("the stub's bytes aren't hex".into()))?;
+        b.map_err(|_| Error::Transport("the stub's bytes aren't hex".into()))
+    }
+
+    fn words(&self) -> Result<Vec<u32>, Error> {
+        let b = self.bytes_vec()?;
         Ok(b.chunks(4).map(|c| {
             let mut w = [0u8; 4];
             w[..c.len()].copy_from_slice(c);

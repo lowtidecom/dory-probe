@@ -9,10 +9,12 @@ pub mod bscan;
 pub mod cortexm;
 pub mod dap;
 pub mod doctor;
+pub mod e200;
 pub mod engine;
 pub mod engine_model;
 pub mod fake;
 pub mod fake_bs;
+pub mod fake_e200;
 pub mod fake_mem;
 pub mod flash_f4;
 pub mod flashplan;
@@ -146,7 +148,7 @@ pub fn topology_from_scan(s: &Scan) -> topology::Topology {
                 idcode: tap.idcode,
                 ir_len,
                 ir_len_from: ir_len.map(|_| "discovery"),
-                what: None,
+                what: tap.idcode.and_then(jtag::known_part).map(str::to_string),
             });
         }
     }

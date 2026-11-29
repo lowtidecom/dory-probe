@@ -14,6 +14,7 @@
 //!     dory flash-f4 FILE ADDR   (STM32F4 bank 1: reads first, skips what is there, verifies)
 //!     dory bs length | sample [PIN..] | learn PIN.. | drive PIN=0|1.. --bsdl FILE [--index N --irs A,B] [--safe P,Q] [--allow P]
 //!     dory bs measure --list FILE --bsdl FILE [--out MAP.json] | write-bsdl --map MAP.json [--bsdl REF] [--entity NAME] --out F.bsd
+//!     dory e200 id | status | halt | go | step | regs | peek | poke | read | reset | run-ram | stub   (an e200 over JTAG + OnCE)
 //! (all with [--probe SERIAL] [--khz N]; addresses in hex)
 //!     dory pads [--probe SERIAL]
 //!     dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]
@@ -21,6 +22,8 @@
 //! `bootsel` restarts a running Dory into its boot ROM (BOOTSEL mode, with its UF2 drive), so it can
 //! be reflashed without the button: scripts/reflash.ps1.
 //! `--fake` runs against the simulated probe and target in src/fake.rs.
+
+mod e200_cli;
 
 use dory_probe::dap::Dap;
 use dory_probe::{fake, scan, topology_from_scan, Scan, ScanOptions};
@@ -31,7 +34,8 @@ fn usage() -> ! {
        dory bootsel [--probe SERIAL] [--json]\n       dory info | pads | doctor [--probe SERIAL]\n       dory peek ADDR | poke ADDR VALUE | halt | go | run-ram FILE [--at ADDR]\n       dory watch ADDR... [--every-us N] [--seconds S] | capture ADDR [--count N]\n       dory profile [--seconds S] [--syms FILE] [--base ADDR] [--shift N] | faults [--seconds S]\n       dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]
        dory stub --image FILE [--no-reset] NAME[:ARG..]..
        dory pins --list FILE [--skip PIN,..] [--no-walk] [--settle-us N] [--out FILE] [--against GOOD.json] [--json]
-       dory bs write-bsdl --map MAP.json [--bsdl REF] [--entity NAME] --out F.bsd");
+       dory bs write-bsdl --map MAP.json [--bsdl REF] [--entity NAME] --out F.bsd
+{}", e200_cli::USAGE);
     exit(2)
 }
 
@@ -98,7 +102,13 @@ fn print_scan(s: &Scan) {
             let ids: Vec<String> = c
                 .taps
                 .iter()
-                .map(|t| t.idcode.map(|i| format!("{i:#010x}")).unwrap_or_else(|| "BYPASS".into()))
+                .map(|t| match t.idcode {
+                    Some(i) => match dory_probe::jtag::known_part(i) {
+                        Some(n) => format!("{i:#010x} {n}"),
+                        None => format!("{i:#010x}"),
+                    },
+                    None => "BYPASS".into(),
+                })
                 .collect();
             println!("jtag: {} TAP(s), nearest TDO first: {}", c.taps.len(), ids.join(", "));
             match &c.ir {
@@ -1507,6 +1517,7 @@ fn main() {
                 }
             }
         }
+        Some("e200") => e200_cli::run(&args),
         Some("bootsel") => match dory_probe::usb::bootsel(value(&args, "--probe"), std::time::Duration::from_secs(10)) {
             Ok((probe, rom)) => {
                 if json {

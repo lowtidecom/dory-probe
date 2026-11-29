@@ -1,0 +1,343 @@
+//! `dory e200 ...`: an e200 core (MPC56xx) over JTAG and OnCE (dulse-design docs/141 P5). Each command
+//! attaches without a Test-Logic-Reset (so a halted core stays halted and keeps its state), does its work,
+//! and leaves the core as it found it unless the command is about changing that (halt, go, step, reset).
+//! A command that needs the core halted and finds it running halts it, and resumes it after.
+
+use dory_probe::dap::{Dap, Error, Port};
+use dory_probe::e200::{self, Once};
+use dory_probe::usb::UsbProbe;
+use std::process::exit;
+use std::time::{Duration, Instant};
+
+pub const USAGE: &str = "       dory e200 id | status | halt | go | step [N] | regs | set-pc ADDR | reset [--halt]
+       dory e200 peek ADDR [WORDS] | poke ADDR VALUE.. | read ADDR BYTES [--out FILE]
+       dory e200 run-ram FILE --at ADDR [--entry ADDR] [--stop ADDR] [--seconds S]
+       dory e200 stub --image FILE NAME[:ARG..]..
+         (all with [--probe SERIAL] [--khz N, default 1000] [--tlr] [--json])";
+
+fn flag(args: &[String], f: &str) -> bool {
+    args.iter().any(|a| a == f)
+}
+
+fn value<'a>(args: &'a [String], f: &str) -> Option<&'a str> {
+    args.iter().position(|a| a == f).and_then(|i| args.get(i + 1)).map(String::as_str)
+}
+
+fn num(s: &str) -> u32 {
+    let r = match s.strip_prefix("0x") {
+        Some(h) => u32::from_str_radix(h, 16),
+        None => u32::from_str_radix(s, 16),
+    };
+    r.unwrap_or_else(|_| {
+        eprintln!("dory e200: {s} is not a hex number");
+        exit(2)
+    })
+}
+
+fn die(e: Error) -> ! {
+    eprintln!("dory e200: {e}");
+    exit(1)
+}
+
+/// The positional words after the subcommand, without the options and their values
+fn positional(args: &[String]) -> Vec<String> {
+    let takes = ["--probe", "--khz", "--out", "--at", "--entry", "--stop", "--seconds", "--image"];
+    let mut v = vec![];
+    let mut i = 2;
+    while i < args.len() {
+        if takes.contains(&args[i].as_str()) {
+            i += 2;
+            continue;
+        }
+        if !args[i].starts_with("--") {
+            v.push(args[i].clone());
+        }
+        i += 1;
+    }
+    v
+}
+
+type O = Once<Dap<UsbProbe>>;
+
+/// JTAG at `--khz` (1 MHz default: the bench read 9 of 9 IDCODEs at 0.1-4 MHz), then the JTAGC's IDCODE and
+/// the OnCE TAP
+fn connect(args: &[String]) -> Result<(O, u32), Error> {
+    let serial = value(args, "--probe");
+    {
+        // a script left running by an earlier host would share the wire (as main.rs's connect)
+        let mut d = dory_probe::usb::DoryIface::open(serial)?;
+        d.request(&[0x02])?;
+        std::thread::sleep(Duration::from_millis(50));
+        while d.recv(Duration::from_millis(100)).is_ok() {}
+    }
+    let mut dap = Dap::new(UsbProbe::open(serial)?);
+    let _ = dap.disconnect();
+    dap.connect(Port::Jtag)?;
+    let khz: u32 = value(args, "--khz").and_then(|v| v.parse().ok()).unwrap_or(1000);
+    dap.swj_clock(khz * 1000)?;
+    if flag(args, "--tlr") {
+        dory_probe::jtag::reset_to_idle(&mut dap)?;
+    }
+    let id = e200::idcode(&mut dap)?;
+    let o = Once::attach(dap, false)?;
+    Ok((o, id))
+}
+
+fn finish(o: O) {
+    let mut o = o;
+    let r = o.park().and_then(|_| o.release().map(|_| ()));
+    if let Err(e) = r {
+        die(e)
+    }
+}
+
+/// Halt if running; true if this command did, so it resumes after
+fn ensure_halted(o: &mut O) -> bool {
+    if o.halted() {
+        return false;
+    }
+    o.halt().unwrap_or_else(|e| die(e));
+    true
+}
+
+fn done_with(mut o: O, was_running: bool) {
+    if was_running {
+        o.resume().unwrap_or_else(|e| die(e));
+        println!("(the core was running: halted for this and resumed)");
+    }
+    finish(o)
+}
+
+fn print_cpuscr(c: &e200::Cpuscr) {
+    println!(
+        "pc {:#010x}  ir {:#010x}  msr {:#010x}  ctl {:#010x}{}  wbbr {:#010x} {:#010x}",
+        c.pc,
+        c.ir,
+        c.msr,
+        c.ctl,
+        if c.ctl & e200::ctl::PCINV != 0 { " (PC/IR invalid)" } else { "" },
+        c.wbbr_lo,
+        c.wbbr_hi
+    );
+}
+
+pub fn run(args: &[String]) {
+    let json = flag(args, "--json");
+    let sub = args.get(1).map(String::as_str).unwrap_or("");
+    let pos = positional(args);
+    let (mut o, idcode) = connect(args).unwrap_or_else(|e| die(e));
+    match sub {
+        "id" => {
+            let core_id = o.read32(e200::rs::JTAG_ID).unwrap_or_else(|e| die(e));
+            let osr = o.status().unwrap_or_else(|e| die(e));
+            let was = ensure_halted(&mut o);
+            let m1 = o.read32_mem(e200::SIUL_MIDR1).unwrap_or_else(|e| die(e));
+            let m2 = o.read32_mem(e200::SIUL_MIDR2).unwrap_or_else(|e| die(e));
+            let pfcr0 = o.read32_mem(e200::PFLASH_PFCR0).unwrap_or_else(|e| die(e));
+            let m = e200::decode_midr(m1, m2);
+            if json {
+                let v = serde_json::json!({"idcode": format!("{idcode:#010x}"), "part": dory_probe::jtag::known_part(idcode), "once_jtag_id": format!("{core_id:#010x}"), "osr": format!("{:#05x}", osr.0), "midr": m, "pfcr0": format!("{pfcr0:#010x}")});
+                println!("{v}");
+            } else {
+                println!("JTAGC IDCODE {idcode:#010x} (PRN {}, design centre {:#x}, part {:#x}, manufacturer {:#x}){}", idcode >> 28, idcode >> 22 & 0x3F, idcode >> 12 & 0x3FF, idcode >> 1 & 0x7FF, dory_probe::jtag::known_part(idcode).map(|n| format!(": {n}")).unwrap_or_default());
+                println!("OnCE JTAG ID {core_id:#010x}, OSR {osr}");
+                println!("SIUL MIDR1 {m1:#010x} MIDR2 {m2:#010x}: {}, {}, {} KB flash{}, major mask {} minor mask {}", m.part, m.package, m.flash_kb, if m.data_flash { " + data flash" } else { "" }, m.major_mask, m.minor_mask);
+                println!("PFLASH PFCR0 {pfcr0:#010x}");
+            }
+            done_with(o, was);
+        }
+        "status" => {
+            let s = o.status().unwrap_or_else(|e| die(e));
+            println!("IDCODE {idcode:#010x}  OSR {s}");
+            if let Some(e) = o.entry {
+                print_cpuscr(&e);
+            }
+            finish(o);
+        }
+        "halt" => {
+            let e = o.halt().unwrap_or_else(|e| die(e));
+            print_cpuscr(&e);
+            finish(o);
+        }
+        "go" => {
+            if !o.halted() {
+                println!("already running");
+            } else {
+                o.resume().unwrap_or_else(|e| die(e));
+                let s = o.status().unwrap_or_else(|e| die(e));
+                println!("resumed (OSR {s})");
+            }
+            finish(o);
+        }
+        "step" => {
+            let n: usize = pos.first().and_then(|x| x.parse().ok()).unwrap_or(1);
+            ensure_halted(&mut o);
+            for _ in 0..n {
+                let c = o.step().unwrap_or_else(|e| die(e));
+                print_cpuscr(&c);
+            }
+            finish(o);
+        }
+        "set-pc" => {
+            let pc = num(pos.first().unwrap_or_else(|| usage()));
+            ensure_halted(&mut o);
+            o.set_pc(pc).unwrap_or_else(|e| die(e));
+            println!("pc {pc:#010x} (a no-op at pc - 4 runs first, then fetch resumes at pc)");
+            finish(o);
+        }
+        "regs" => {
+            let was = ensure_halted(&mut o);
+            let r = e200::read_core_regs(&mut o).unwrap_or_else(|e| die(e));
+            if json {
+                println!("{}", serde_json::to_string(&r).unwrap());
+            } else {
+                print_cpuscr(&r.cpuscr);
+                for row in 0..8 {
+                    let line: Vec<String> = (0..4).map(|c| format!("r{:<2} {:#010x}", row * 4 + c, r.gpr[row * 4 + c])).collect();
+                    println!("{}", line.join("  "));
+                }
+                println!("cr {:#010x}  lr {:#010x}  ctr {:#010x}  xer {:#010x}", r.cr, r.lr, r.ctr, r.xer);
+                println!("srr0 {:#010x}  srr1 {:#010x}  esr {:#010x}  pvr {:#010x}  svr {:#010x}", r.srr0, r.srr1, r.esr, r.pvr, r.svr);
+            }
+            done_with(o, was);
+        }
+        "peek" => {
+            let a = num(pos.first().unwrap_or_else(|| usage()));
+            let n: usize = pos.get(1).and_then(|x| x.parse().ok()).unwrap_or(1);
+            let was = ensure_halted(&mut o);
+            let w = o.read_words(a & !3, n).unwrap_or_else(|e| die(e));
+            for (i, x) in w.iter().enumerate() {
+                println!("{:#010x}: {x:#010x}", (a & !3) + 4 * i as u32);
+            }
+            done_with(o, was);
+        }
+        "poke" => {
+            let a = num(pos.first().unwrap_or_else(|| usage()));
+            let vals: Vec<u32> = pos[1..].iter().map(|x| num(x)).collect();
+            if vals.is_empty() {
+                usage()
+            }
+            let was = ensure_halted(&mut o);
+            o.write_words(a, &vals).unwrap_or_else(|e| die(e));
+            let back = o.read_words(a, vals.len()).unwrap_or_else(|e| die(e));
+            for (i, x) in back.iter().enumerate() {
+                println!("{:#010x}: {x:#010x}{}", a + 4 * i as u32, if *x != vals[i] { format!(" (wrote {:#010x})", vals[i]) } else { String::new() });
+            }
+            done_with(o, was);
+        }
+        "read" => {
+            let a = num(pos.first().unwrap_or_else(|| usage()));
+            let n: usize = pos.get(1).and_then(|x| x.parse().ok()).unwrap_or_else(|| usage());
+            let was = ensure_halted(&mut o);
+            let t = Instant::now();
+            let b = o.read_bytes(a, n).unwrap_or_else(|e| die(e));
+            let secs = t.elapsed().as_secs_f64();
+            match value(args, "--out") {
+                Some(f) => {
+                    std::fs::write(f, &b).unwrap_or_else(|e| {
+                        eprintln!("dory e200: {f}: {e}");
+                        exit(1)
+                    });
+                    println!("{n} bytes from {a:#010x} to {f} in {secs:.2} s ({:.0} B/s)", n as f64 / secs);
+                }
+                None => {
+                    for (i, c) in b.chunks(16).enumerate() {
+                        let hex: Vec<String> = c.iter().map(|x| format!("{x:02x}")).collect();
+                        println!("{:#010x}: {}", a + 16 * i as u32, hex.join(" "));
+                    }
+                }
+            }
+            done_with(o, was);
+        }
+        "reset" => {
+            if flag(args, "--halt") {
+                let e = o.reset_halt(Duration::from_millis(20)).unwrap_or_else(|e| die(e));
+                println!("reset into debug mode");
+                print_cpuscr(&e);
+            } else {
+                o.reset_run(Duration::from_millis(20)).unwrap_or_else(|e| die(e));
+                std::thread::sleep(Duration::from_millis(20));
+                let s = o.status().unwrap_or_else(|e| die(e));
+                println!("reset, running (OSR {s})");
+            }
+            finish(o);
+        }
+        "run-ram" => {
+            let path = pos.first().unwrap_or_else(|| usage());
+            let at = num(value(args, "--at").unwrap_or_else(|| usage()));
+            let entry = value(args, "--entry").map(num).unwrap_or(at);
+            let bytes = std::fs::read(path).unwrap_or_else(|e| {
+                eprintln!("dory e200: {path}: {e}");
+                exit(1)
+            });
+            let words: Vec<u32> = bytes.chunks(4).map(|c| {
+                let mut w = [0u8; 4];
+                w[..c.len()].copy_from_slice(c);
+                u32::from_be_bytes(w)
+            }).collect();
+            ensure_halted(&mut o);
+            let t = Instant::now();
+            o.write_words(at, &words).unwrap_or_else(|e| die(e));
+            let back = o.read_words(at, words.len()).unwrap_or_else(|e| die(e));
+            if back != words {
+                eprintln!("dory e200: {path} didn't read back at {at:#010x}");
+                exit(1)
+            }
+            println!("{} bytes at {at:#010x}, read back ({:.2} s)", bytes.len(), t.elapsed().as_secs_f64());
+            match value(args, "--stop") {
+                Some(s) => {
+                    let stop = num(s);
+                    let secs: f64 = value(args, "--seconds").and_then(|x| x.parse().ok()).unwrap_or(2.0);
+                    let h = o.run_until(entry, stop, Duration::from_secs_f64(secs)).unwrap_or_else(|e| die(e));
+                    println!("ran from {entry:#010x}, halted at the stop");
+                    print_cpuscr(&h);
+                }
+                None => {
+                    o.set_pc(entry).unwrap_or_else(|e| die(e));
+                    o.resume().unwrap_or_else(|e| die(e));
+                    println!("running from {entry:#010x}");
+                }
+            }
+            finish(o);
+        }
+        "stub" => {
+            let path = value(args, "--image").unwrap_or_else(|| usage());
+            let img: dory_probe::stub::Image = serde_json::from_str(&std::fs::read_to_string(path).unwrap_or_else(|e| {
+                eprintln!("dory e200 stub: {path}: {e}");
+                exit(1)
+            }))
+            .unwrap_or_else(|e| {
+                eprintln!("dory e200 stub: {path}: {e}");
+                exit(1)
+            });
+            ensure_halted(&mut o);
+            let t = Instant::now();
+            e200::load_stub(&mut o, &img).unwrap_or_else(|e| die(e));
+            println!("{}: {} bytes at {:#010x} ({} ms)", img.part, img.bytes.len() / 2, img.load, t.elapsed().as_millis());
+            for c in &pos {
+                let mut it = c.split(':');
+                let name = it.next().unwrap();
+                let a: Vec<u32> = it.map(|x| match x.strip_prefix("0x") {
+                    Some(h) => u32::from_str_radix(h, 16).unwrap_or_else(|_| usage()),
+                    None => x.parse().unwrap_or_else(|_| usage()),
+                }).collect();
+                let t = Instant::now();
+                match e200::call_stub(&mut o, &img, name, &a, Duration::from_secs(2)) {
+                    Ok(r) => println!("  {c} -> {r:#010x} ({r}) in {} ms", t.elapsed().as_millis()),
+                    Err(e) => {
+                        println!("  {c}: {e}");
+                        finish(o);
+                        exit(1)
+                    }
+                }
+            }
+            finish(o);
+        }
+        _ => usage(),
+    }
+}
+
+fn usage() -> ! {
+    eprintln!("usage:\n{USAGE}");
+    exit(2)
+}

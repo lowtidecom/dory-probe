@@ -58,7 +58,7 @@ pub struct ChainScan {
 
 /// Shifting `n` bits in Shift-DR or Shift-IR: TMS low except on the last bit, which moves to
 /// Exit1. Built as 64-TCK sequences, since that is the most one DAP_JTAG_Sequence entry holds.
-fn shift_seqs(tdi: &[bool], capture: bool) -> Vec<JtagSeq> {
+pub(crate) fn shift_seqs(tdi: &[bool], capture: bool) -> Vec<JtagSeq> {
     let n = tdi.len();
     let mut out = vec![];
     let mut i = 0;
@@ -96,7 +96,7 @@ fn unpack(seqs: &[JtagSeq], bytes: &[u8]) -> Vec<bool> {
 }
 
 /// Sends sequences in batches small enough for one 64-byte DAP packet.
-fn run<T: Transport>(dap: &mut Dap<T>, seqs: &[JtagSeq]) -> Result<Vec<bool>, Error> {
+pub(crate) fn run<T: Transport>(dap: &mut Dap<T>, seqs: &[JtagSeq]) -> Result<Vec<bool>, Error> {
     let mut bits = vec![];
     let mut batch: Vec<JtagSeq> = vec![];
     let mut len = 2;
@@ -136,6 +136,17 @@ pub fn shift<T: Transport>(dap: &mut Dap<T>, ir: bool, tdi: &[bool]) -> Result<V
 
 fn word(bits: &[bool]) -> u32 {
     bits.iter().enumerate().fold(0, |w, (k, &b)| if b { w | 1 << k } else { w })
+}
+
+/// Parts named from the IDCODE alone (version nibble ignored). Only what has been read on a bench is
+/// here, with where it was read.
+pub const KNOWN_IDCODES: &[(u32, &str)] = &[
+    // TRK-MPC560xB, 2026-11-29 (PRN 0, design centre 0x1A, part 0x244, Freescale); RM rev 2 Table 35-2
+    (0x06A4_401D, "MPC5606BK (e200z0h; `dory e200` debugs it over OnCE)"),
+];
+
+pub fn known_part(idcode: u32) -> Option<&'static str> {
+    KNOWN_IDCODES.iter().find(|k| k.0 & 0x0FFF_FFFF == idcode & 0x0FFF_FFFF).map(|k| k.1)
 }
 
 /// The DR after reset holds each device's IDCODE (LSB 1) or BYPASS (one 0 bit). Shifting ones in,

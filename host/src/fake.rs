@@ -24,7 +24,7 @@ pub struct FakeDp {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum TapState {
+pub(crate) enum TapState {
     Reset,
     Idle,
     SelectDr,
@@ -44,7 +44,7 @@ enum TapState {
 }
 
 impl TapState {
-    fn next(self, tms: bool) -> TapState {
+    pub(crate) fn next(self, tms: bool) -> TapState {
         use TapState::*;
         match (self, tms) {
             (Reset, true) => Reset,

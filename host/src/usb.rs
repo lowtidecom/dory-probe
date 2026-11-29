@@ -173,8 +173,17 @@ impl UsbProbe {
 
 impl Transport for UsbProbe {
     fn command(&mut self, request: &[u8]) -> Result<Vec<u8>, Error> {
+        // DORY_TRACE=1: every CMSIS-DAP request and response on stderr
+        let trace = std::env::var_os("DORY_TRACE").is_some();
+        if trace {
+            eprintln!("> {request:02x?}");
+        }
         block_on(self.iface.bulk_out(self.ep_out, request.to_vec())).into_result().map_err(usb_err)?;
-        block_on(self.iface.bulk_in(self.ep_in, RequestBuffer::new(512))).into_result().map_err(usb_err)
+        let r = block_on(self.iface.bulk_in(self.ep_in, RequestBuffer::new(512))).into_result().map_err(usb_err);
+        if trace {
+            eprintln!("< {r:02x?}");
+        }
+        r
     }
 }
 

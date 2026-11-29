@@ -44,6 +44,7 @@ pub const ID_CONNECT: u8 = 0x02;
 pub const ID_DISCONNECT: u8 = 0x03;
 pub const ID_TRANSFER_CONFIGURE: u8 = 0x04;
 pub const ID_TRANSFER: u8 = 0x05;
+pub const ID_SWJ_PINS: u8 = 0x10;
 pub const ID_SWJ_CLOCK: u8 = 0x11;
 pub const ID_SWJ_SEQUENCE: u8 = 0x12;
 pub const ID_JTAG_SEQUENCE: u8 = 0x14;
@@ -226,6 +227,21 @@ impl<T: Transport> Dap<T> {
         req.extend_from_slice(&wait_retry.to_le_bytes());
         req.extend_from_slice(&match_retry.to_le_bytes());
         self.run_status(&req).map(|_| ())
+    }
+
+    /// DAP_SWJ_Pins: drive the pins in `select` to their bits in `output` (bit 0 SWCLK/TCK, 1 SWDIO/TMS,
+    /// 2 TDI, 3 TDO, 5 nTRST, 7 nRESET), wait up to `wait_us` for them to read back, and return the pin
+    /// levels read after.
+    pub fn swj_pins(&mut self, output: u8, select: u8, wait_us: u32) -> Result<u8, Error> {
+        let mut req = vec![ID_SWJ_PINS, output, select];
+        req.extend_from_slice(&wait_us.to_le_bytes());
+        Ok(self.run(&req, 2)?[1])
+    }
+
+    /// nRESET low (`asserted`) or released (Dory drives it open drain); returns the pin's level after.
+    pub fn set_reset(&mut self, asserted: bool) -> Result<bool, Error> {
+        let pins = self.swj_pins(if asserted { 0 } else { 0x80 }, 0x80, 0)?;
+        Ok(pins & 0x80 != 0)
     }
 
     /// DAP_SWJ_Sequence: `bits` bits of `data`, LSB first, on SWDIO/TMS (1..=256 bits).

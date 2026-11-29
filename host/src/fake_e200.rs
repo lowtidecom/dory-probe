@@ -1,0 +1,552 @@
+//! A simulated MPC5606BK on a CMSIS-DAP probe, for the e200 tests: the JTAGC (IR 5, IDCODE 0x06A4401D,
+//! ACCESS_AUX_TAP_ONCE handing the TAP over, Pause-DR taking it back), the e200z0h OnCE (OCMD, OSR, OCR,
+//! DBCR0 with its EDM-first rule, DBSR, IAC1-4, CPUSCR with Go and Go+Exit), and just enough of a VLE core
+//! to run what the debugger injects and a two-instruction stub. Memory: flash at 0 (read only, a spin loop
+//! at the entry), 80 KB SRAM at 0x4000_0000 whose words fault until written once (ECC), and the SIUL MIDR
+//! and PFCR0 registers. Register values are this crate's guesses, not the silicon's, except PFCR0
+//! (0x18C780ED, read on the board 2026-09-23, flashwhisperer results/mpc5606b).
+//!
+//! What the fake assumes and the bench must confirm: the CPUSCR word order (WBBRlow at TDO), that a
+//! Test-Logic-Reset leaves a halted core halted, and the PC and CTL after a halt.
+
+use crate::dap::*;
+use crate::e200::{self, bits, ctl, dbcr0, ocr, osr, rs, value, Cpuscr};
+use crate::fake::TapState;
+use std::collections::{BTreeMap, BTreeSet};
+
+pub const IDCODE: u32 = 0x06A4_401D;
+/// The OnCE JTAG ID read on the board 2026-11-29
+pub const CORE_JTAG_ID: u32 = 0x07C1_C01D;
+pub const PVR: u32 = 0x8171_0000;
+pub const SVR: u32 = 0x0000_0000;
+pub const MIDR1: u32 = 0x5606_3400;
+pub const MIDR2: u32 = 0x3000_4210;
+pub const PFCR0: u32 = 0x18C7_80ED;
+pub const SRAM: u32 = 0x4000_0000;
+pub const SRAM_LEN: u32 = 0x1_4000;
+
+pub struct FakeE200 {
+    pub jtagc_capture: u32,
+    state: TapState,
+    once_owns: bool,
+    paused: bool,
+    jtagc_ir: u32,
+    ocmd: u16,
+    shift: Vec<bool>,
+    pub ocr: u32,
+    pub dbcr0: u32,
+    pub dbsr: u32,
+    pub iac: [u32; 4],
+    pub debug: bool,
+    pub err: bool,
+    cpuscr: Cpuscr,
+    pub gpr: [u32; 32],
+    pub sprs: BTreeMap<u32, u32>,
+    pub msr: u32,
+    pub cr: u32,
+    /// Where a running core is (it only ever spins)
+    pub run_pc: u32,
+    pub reset_pc: u32,
+    pub in_reset: bool,
+    pub reset_pulses: usize,
+    flash: BTreeMap<u32, u8>,
+    sram: BTreeMap<u32, u8>,
+    sram_ok: BTreeSet<u32>,
+    port: u8,
+    pub log: Vec<Vec<u8>>,
+}
+
+impl Default for FakeE200 {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FakeE200 {
+    pub fn new() -> Self {
+        let mut f = FakeE200 {
+            jtagc_capture: e200::JTAGC_IR_CAPTURE,
+            state: TapState::Reset,
+            once_owns: false,
+            paused: false,
+            jtagc_ir: e200::IR_IDCODE,
+            ocmd: 0x202,
+            shift: vec![],
+            ocr: 0,
+            dbcr0: 0,
+            dbsr: 0x1000_0000,
+            iac: [0; 4],
+            debug: false,
+            err: false,
+            cpuscr: Cpuscr::default(),
+            gpr: [0; 32],
+            sprs: BTreeMap::new(),
+            msr: 0x0000_0000,
+            cr: 0,
+            run_pc: 0x3000,
+            reset_pc: 0x3000,
+            in_reset: false,
+            reset_pulses: 0,
+            flash: BTreeMap::new(),
+            sram: BTreeMap::new(),
+            sram_ok: BTreeSet::new(),
+            port: 0,
+            log: vec![],
+        };
+        f.gpr[31] = 0x5A5A_5A5A;
+        f.sprs.insert(e200::spr::PVR, PVR);
+        f.sprs.insert(e200::spr::SVR, SVR);
+        // e_b . at the entry
+        f.poke_be(0x3000, &[0x78, 0, 0, 0]);
+        f
+    }
+
+    pub fn running(&self) -> bool {
+        !self.debug && !self.in_reset
+    }
+
+    /// Bytes into flash or SRAM (SRAM words written this way count as initialised)
+    pub fn poke_be(&mut self, addr: u32, b: &[u8]) {
+        for (i, &x) in b.iter().enumerate() {
+            let a = addr + i as u32;
+            if (SRAM..SRAM + SRAM_LEN).contains(&a) {
+                self.sram.insert(a, x);
+                self.sram_ok.insert(a & !3);
+            } else {
+                self.flash.insert(a, x);
+            }
+        }
+    }
+
+    fn load(&self, a: u32, n: u32) -> Option<u32> {
+        let periph = match a & !3 {
+            e200::SIUL_MIDR1 => Some(MIDR1),
+            e200::SIUL_MIDR2 => Some(MIDR2),
+            e200::PFLASH_PFCR0 => Some(PFCR0),
+            _ => None,
+        };
+        if let Some(w) = periph {
+            let sh = 8 * (4 - n - (a & 3));
+            return Some((w >> sh) & if n == 4 { u32::MAX } else { (1 << (8 * n)) - 1 });
+        }
+        let mut v = 0u32;
+        for i in 0..n {
+            let x = a + i;
+            let byte = if x < 0x0010_0000 {
+                *self.flash.get(&x).unwrap_or(&0xFF)
+            } else if (SRAM..SRAM + SRAM_LEN).contains(&x) {
+                if !self.sram_ok.contains(&(x & !3)) {
+                    return None;
+                }
+                *self.sram.get(&x).unwrap_or(&0)
+            } else {
+                return None;
+            };
+            v = v << 8 | byte as u32;
+        }
+        Some(v)
+    }
+
+    fn store(&mut self, a: u32, n: u32, v: u32) -> bool {
+        if !(SRAM..SRAM + SRAM_LEN).contains(&a) {
+            return false;
+        }
+        // a narrow store into a word never written is a read-modify-write of bad ECC
+        if n < 4 && !self.sram_ok.contains(&(a & !3)) {
+            return false;
+        }
+        for i in 0..n {
+            self.sram.insert(a + i, (v >> (8 * (n - 1 - i))) as u8);
+        }
+        self.sram_ok.insert(a & !3);
+        true
+    }
+
+    fn fetch(&self, pc: u32) -> u32 {
+        let hw = self.load(pc, 2).unwrap_or(0);
+        if matches!(hw >> 12, 1 | 3 | 5 | 7) {
+            self.load(pc, 4).unwrap_or(0)
+        } else {
+            hw << 16
+        }
+    }
+
+    fn reg16(x: u32) -> usize {
+        (if x < 8 { x } else { x + 16 }) as usize
+    }
+
+    /// One instruction at `pc` (`insn` left-justified if 16-bit). Some(next pc, result) or None: an
+    /// exception (the caller reports ERR). `spin` = the instruction branches to itself.
+    fn execute(&mut self, pc: u32, insn: u32, wbbr: u32, ffra: bool) -> Option<(u32, u32, bool)> {
+        let hw = insn >> 16;
+        if !matches!(hw >> 12, 1 | 3 | 5 | 7) {
+            return match hw {
+                0x0004 => Some((self.sprs.get(&e200::spr::LR).copied().unwrap_or(0), 0, false)),
+                0x4400 => Some((pc + 2, 0, false)),
+                h if h >> 8 == 0x04 => {
+                    let (rx, ry) = (Self::reg16(h & 0xF), Self::reg16(h >> 4 & 0xF));
+                    self.gpr[rx] = self.gpr[rx].wrapping_add(self.gpr[ry]);
+                    Some((pc + 2, self.gpr[rx], false))
+                }
+                _ => None,
+            };
+        }
+        let prim = insn >> 26;
+        let (rd, ra) = ((insn >> 21 & 31) as usize, (insn >> 16 & 31) as usize);
+        match prim {
+            6 if insn >> 12 & 0xF == 0xD => {
+                let imm = (insn & 0xFF) << (8 * (insn >> 8 & 3));
+                let src = if ffra { wbbr } else { self.gpr[rd] };
+                self.gpr[ra] = src | imm;
+                Some((pc + 4, self.gpr[ra], false))
+            }
+            20 | 21 | 22 | 23 | 12 | 13 => {
+                let d = insn as u16 as i16 as i32 as u32;
+                let base = if ffra { wbbr } else if ra == 0 { 0 } else { self.gpr[ra] };
+                let ea = base.wrapping_add(d);
+                let n = match prim {
+                    20 | 21 => 4,
+                    22 | 23 => 2,
+                    _ => 1,
+                };
+                if matches!(prim, 21 | 23 | 13) {
+                    let v = self.gpr[rd];
+                    self.store(ea, n, v).then_some((pc + 4, v, false))
+                } else {
+                    let v = self.load(ea, n)?;
+                    self.gpr[rd] = v;
+                    Some((pc + 4, v, false))
+                }
+            }
+            31 => {
+                let sprn = (insn >> 16 & 31) | (insn >> 11 & 31) << 5;
+                match insn >> 1 & 0x3FF {
+                    339 => {
+                        let v = self.sprs.get(&sprn).copied().unwrap_or(0);
+                        self.gpr[rd] = v;
+                        Some((pc + 4, v, false))
+                    }
+                    467 => {
+                        self.sprs.insert(sprn, self.gpr[rd]);
+                        Some((pc + 4, self.gpr[rd], false))
+                    }
+                    83 => {
+                        self.gpr[rd] = self.msr;
+                        Some((pc + 4, self.msr, false))
+                    }
+                    146 => {
+                        self.msr = self.gpr[rd];
+                        Some((pc + 4, self.msr, false))
+                    }
+                    19 => {
+                        self.gpr[rd] = self.cr;
+                        Some((pc + 4, self.cr, false))
+                    }
+                    144 => {
+                        self.cr = self.gpr[rd];
+                        Some((pc + 4, self.cr, false))
+                    }
+                    _ => None,
+                }
+            }
+            30 if insn & 0x03FF_FFFE == 0 => Some((pc, 0, true)),
+            _ => None,
+        }
+    }
+
+    fn enter_debug(&mut self, pc: u32) {
+        self.debug = true;
+        self.err = false;
+        self.cpuscr = Cpuscr { wbbr_lo: 0, wbbr_hi: 0, msr: self.msr, pc, ir: self.fetch(pc), ctl: 0 };
+    }
+
+    /// Go+Exit: the image's instruction first, then the program from its next PC, until a breakpoint
+    /// (debug mode) or a spin (left running)
+    fn run(&mut self, img: Cpuscr) {
+        self.debug = false;
+        self.msr = img.msr;
+        let Some((mut pc, _, _)) = self.execute(img.pc, img.ir, img.wbbr_lo, img.ctl & ctl::FFRA != 0) else {
+            self.run_pc = img.pc;
+            return;
+        };
+        for _ in 0..100_000 {
+            if self.ocr & ocr::DR != 0 {
+                return self.enter_debug(pc);
+            }
+            if self.dbcr0 & dbcr0::EDM != 0 {
+                for k in 0..4 {
+                    if self.dbcr0 & (dbcr0::IAC1 >> k) != 0 && self.iac[k] & !1 == pc {
+                        self.dbsr |= 0x0080_0000 >> k;
+                        return self.enter_debug(pc);
+                    }
+                }
+            }
+            let insn = self.fetch(pc);
+            if insn == 0 && self.ocr & ocr::FDB != 0 {
+                return self.enter_debug(pc);
+            }
+            match self.execute(pc, insn, 0, false) {
+                Some((_, _, true)) | None => break,
+                Some((n, _, false)) => pc = n,
+            }
+        }
+        self.run_pc = pc;
+    }
+
+    fn reg_len(rs: u16) -> usize {
+        match rs {
+            rs::CPUSCR => 192,
+            rs::JTAG_ID | rs::OCR | rs::DBSR | rs::DBCR0 | rs::DBCR1 | rs::DBCR2 | rs::IAC1..=rs::DAC2 => 32,
+            _ => 1,
+        }
+    }
+
+    fn reg_value(&self, rs: u16) -> u128 {
+        match rs {
+            rs::JTAG_ID => CORE_JTAG_ID as u128,
+            rs::OCR => self.ocr as u128,
+            rs::DBSR => self.dbsr as u128,
+            rs::DBCR0 => self.dbcr0 as u128,
+            rs::IAC1..=rs::IAC4 => self.iac[(rs - rs::IAC1) as usize] as u128,
+            _ => 0,
+        }
+    }
+
+    fn osr(&self) -> u16 {
+        let mut s = osr::FIXED | osr::MCLK;
+        if self.err {
+            s |= osr::ERR;
+        }
+        if self.in_reset {
+            s |= osr::RESET;
+        }
+        if self.debug {
+            s |= osr::DEBUG;
+        }
+        s
+    }
+
+    fn capture_dr(&mut self) {
+        self.paused = false;
+        self.shift = if !self.once_owns {
+            if self.jtagc_ir == e200::IR_IDCODE {
+                bits(IDCODE as u128, 32)
+            } else {
+                vec![false]
+            }
+        } else {
+            let rs = self.ocmd & 0x7F;
+            if rs == rs::CPUSCR {
+                self.cpuscr.to_bits()
+            } else {
+                bits(self.reg_value(rs), Self::reg_len(rs))
+            }
+        };
+    }
+
+    fn update_dr(&mut self) {
+        if self.once_owns {
+            let (read, go, ex, rs) = (self.ocmd & 0x200 != 0, self.ocmd & 0x100 != 0, self.ocmd & 0x80 != 0, self.ocmd & 0x7F);
+            let v = value(&self.shift) as u32;
+            if !read {
+                match rs {
+                    rs::CPUSCR if self.debug => self.cpuscr = Cpuscr::from_bits(&self.shift),
+                    rs::OCR => {
+                        self.ocr = v;
+                        if v & ocr::DR != 0 && self.running() {
+                            let pc = self.run_pc;
+                            self.enter_debug(pc);
+                        }
+                    }
+                    rs::DBSR => self.dbsr &= !v,
+                    rs::DBCR0 => {
+                        self.dbcr0 = if self.dbcr0 & dbcr0::EDM == 0 { (self.dbcr0 & !dbcr0::EDM) | (v & dbcr0::EDM) } else { v };
+                    }
+                    rs::IAC1..=rs::IAC4 => self.iac[(rs - rs::IAC1) as usize] = v,
+                    _ => {}
+                }
+            }
+            if go && self.debug && (rs == rs::CPUSCR || rs == rs::NONE) {
+                let img = self.cpuscr;
+                if ex {
+                    self.run(img);
+                } else {
+                    match self.execute(img.pc, img.ir, img.wbbr_lo, img.ctl & ctl::FFRA != 0) {
+                        Some((next, result, _)) => {
+                            self.enter_debug(next);
+                            self.cpuscr.wbbr_lo = result;
+                        }
+                        None => self.err = true,
+                    }
+                }
+            }
+        }
+        if self.paused {
+            self.once_owns = false;
+        }
+    }
+
+    fn tck(&mut self, tms: bool, tdi: bool) -> bool {
+        use TapState::*;
+        let mut tdo = true;
+        match self.state {
+            CaptureDr => self.capture_dr(),
+            CaptureIr => {
+                self.shift = if self.once_owns { bits(self.osr() as u128, e200::OCMD_LEN) } else { bits(self.jtagc_capture as u128, e200::JTAGC_IR_LEN) };
+            }
+            ShiftDr | ShiftIr => {
+                if !self.shift.is_empty() {
+                    tdo = self.shift.remove(0);
+                }
+                self.shift.push(tdi);
+            }
+            _ => {}
+        }
+        self.state = self.state.next(tms);
+        match self.state {
+            Reset => {
+                // the OnCE keeps the TAP (bench, 2026-11-29); its OCMD goes back to reading the JTAG ID
+                self.jtagc_ir = e200::IR_IDCODE;
+                self.ocmd = 0x202;
+                self.ocr = 0;
+                self.dbcr0 &= !dbcr0::EDM;
+            }
+            PauseDr => self.paused = true,
+            UpdateDr => self.update_dr(),
+            UpdateIr => {
+                let v = value(&self.shift) as u32;
+                if self.once_owns {
+                    self.ocmd = v as u16 & 0x3FF;
+                } else {
+                    self.jtagc_ir = v & 0x1F;
+                    if self.jtagc_ir == e200::IR_ACCESS_AUX_TAP_ONCE {
+                        self.once_owns = true;
+                    }
+                }
+            }
+            _ => {}
+        }
+        tdo
+    }
+
+    fn set_reset(&mut self, asserted: bool) {
+        if asserted && !self.in_reset {
+            self.in_reset = true;
+            self.debug = false;
+            self.err = false;
+            self.dbcr0 &= dbcr0::EDM;
+        } else if !asserted && self.in_reset {
+            self.in_reset = false;
+            self.reset_pulses += 1;
+            self.msr = 0;
+            if self.ocr & ocr::DR != 0 {
+                self.debug = true;
+                self.cpuscr = Cpuscr { pc: 0xFFFF_FFFC, ctl: ctl::PCINV, ..Default::default() };
+            } else {
+                self.run_pc = self.reset_pc;
+            }
+        }
+    }
+}
+
+impl Transport for FakeE200 {
+    fn command(&mut self, req: &[u8]) -> Result<Vec<u8>, Error> {
+        self.log.push(req.to_vec());
+        if req.len() > 64 {
+            return Err(Error::Transport(format!("request of {} bytes, the packet is 64", req.len())));
+        }
+        let id = req[0];
+        Ok(match id {
+            ID_INFO => match req[1] {
+                info::CAPABILITIES => vec![ID_INFO, 1, 0x03],
+                _ => vec![ID_INFO, 0],
+            },
+            ID_CONNECT => {
+                self.port = if req[1] == 2 { 2 } else { 1 };
+                vec![ID_CONNECT, self.port]
+            }
+            ID_DISCONNECT => vec![id, DAP_OK],
+            ID_TRANSFER_CONFIGURE | ID_SWJ_CLOCK | ID_JTAG_CONFIGURE => vec![id, DAP_OK],
+            ID_SWJ_PINS => {
+                if req[2] & 0x80 != 0 {
+                    self.set_reset(req[1] & 0x80 == 0);
+                }
+                vec![id, if self.in_reset { 0x00 } else { 0x80 }]
+            }
+            ID_SWJ_SEQUENCE => {
+                let bits = if req[1] == 0 { 256 } else { req[1] as usize };
+                for k in 0..bits {
+                    let tms = req[2 + k / 8] >> (k % 8) & 1 != 0;
+                    self.tck(tms, true);
+                }
+                vec![id, DAP_OK]
+            }
+            ID_JTAG_SEQUENCE => {
+                if self.port != 2 {
+                    return Ok(vec![id, DAP_ERROR]);
+                }
+                let n = req[1] as usize;
+                let mut i = 2;
+                let mut out = vec![id, DAP_OK];
+                for _ in 0..n {
+                    let info = req[i];
+                    i += 1;
+                    let tck = if info & 0x3F == 0 { 64 } else { (info & 0x3F) as usize };
+                    let tms = info & 0x40 != 0;
+                    let capture = info & 0x80 != 0;
+                    let nbytes = tck.div_ceil(8);
+                    let tdi = req[i..i + nbytes].to_vec();
+                    i += nbytes;
+                    let mut cap = vec![0u8; nbytes];
+                    for k in 0..tck {
+                        if self.tck(tms, tdi[k / 8] >> (k % 8) & 1 != 0) {
+                            cap[k / 8] |= 1 << (k % 8);
+                        }
+                    }
+                    if capture {
+                        out.extend(cap);
+                    }
+                }
+                out
+            }
+            _ => vec![0xFF],
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dap::Dap;
+
+    #[test]
+    fn jtagc_idcode_and_hand_over() {
+        let mut d = Dap::new(FakeE200::new());
+        d.connect(Port::Jtag).unwrap();
+        let s = crate::jtag::scan_chain(&mut d).unwrap();
+        assert_eq!(s.taps[0].idcode, Some(IDCODE));
+        assert_eq!(s.ir.unwrap().total, 5);
+        // after ACCESS_AUX_TAP_ONCE the IR is ten bits and captures the OSR
+        use crate::e200::{Jtag, Scan};
+        let r = d.scans(&[Scan::ir(0x11, 5), Scan::ir(0x211, 10)]).unwrap();
+        assert_eq!(value(&r[0]) as u32, e200::JTAGC_IR_CAPTURE);
+        assert_eq!(value(&r[1]) as u16 & 7, 1);
+        // a Pause-DR pass gives the TAP back: the IR is five bits again
+        d.pause_dr().unwrap();
+        let r = d.scans(&[Scan::ir(0x01, 5), Scan::dr(0, 32)]).unwrap();
+        assert_eq!(value(&r[0]) as u32, e200::JTAGC_IR_CAPTURE);
+        assert_eq!(value(&r[1]) as u32, IDCODE);
+    }
+
+    #[test]
+    fn dbcr0_first_write_sets_only_edm() {
+        let mut f = FakeE200::new();
+        f.once_owns = true;
+        f.ocmd = rs::DBCR0;
+        f.shift = bits(0xFFFF_FFFF, 32);
+        f.update_dr();
+        assert_eq!(f.dbcr0, dbcr0::EDM);
+        f.update_dr();
+        assert_eq!(f.dbcr0, 0xFFFF_FFFF);
+    }
+}
