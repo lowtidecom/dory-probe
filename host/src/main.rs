@@ -45,7 +45,7 @@ fn print_pins(r: &dory_probe::pins::Report, list: &dory_probe::pins::PinList, se
     let skipped: Vec<String> = list.pins.iter().filter_map(|p| p.skip.as_ref().map(|w| format!("{} ({w})", p.name))).collect();
     println!("{}: {} pins tested, {} skipped, {} driven by the walking test; the core left halted, registers put back ({secs:.2} s)", r.part, r.pins.len(), skipped.len(), r.driven);
     for c in [Class::F, Class::H, Class::L, Class::A, Class::Odd] {
-        let names: Vec<String> = r.pins.iter().filter(|p| p.class == c).map(|p| format!("{}{}", p.name, if p.slow { "(slow)" } else { "" })).collect();
+        let names: Vec<String> = r.pins.iter().filter(|p| p.class == c).map(|p| format!("{}{}", p.name, if p.slow { format!("(slow, {} ms)", p.settle_us / 1000) } else { String::new() })).collect();
         if !names.is_empty() {
             let what = match c {
                 Class::F => "floating",
@@ -734,6 +734,65 @@ fn main() {
                         for p in pins {
                             println!("{p} = {}", smp.pin(&t.bsdl, p).map(|v| v as u8).unwrap_or_else(|e| bs_die(e)));
                         }
+                    }
+                }
+                // `dory bs pins --list FILE`: the pin list's input bits (IDR) against boundary-scan SAMPLE, with every
+                // pin pulled up and then down (dulse-design docs/144 §144.9 step 1): the two must agree
+                "pins" => {
+                    use dory_probe::pins::{hold_pulls, inputs, restore, save, DapRunner, PinList};
+                    let path = value(&args, "--list").unwrap_or_else(|| usage());
+                    let list: PinList = serde_json::from_str(&std::fs::read_to_string(path).unwrap_or_else(|e| {
+                        eprintln!("dory: {path}: {e}");
+                        exit(1)
+                    }))
+                    .unwrap_or_else(|e| {
+                        eprintln!("dory: {path}: {e}");
+                        exit(1)
+                    });
+                    dory_probe::cortexm::halt(&mut dap).unwrap_or_else(|e| die(e));
+                    // over JTAG, the JTAG pins themselves must be in the list's skips (dulsec debug pins --skip)
+                    let saved = save(&list, &mut DapRunner { dap: &mut dap }).unwrap_or_else(|e| die(e));
+                    let mut agree = 0;
+                    let mut differ = vec![];
+                    let mut no_cell = vec![];
+                    for up in [true, false] {
+                        let step = (|| -> Result<_, String> {
+                            hold_pulls(&list, &mut DapRunner { dap: &mut dap }, &saved, up).map_err(|e| e.to_string())?;
+                            std::thread::sleep(std::time::Duration::from_millis(5));
+                            let idr = inputs(&list, &mut DapRunner { dap: &mut dap }).map_err(|e| e.to_string())?;
+                            // the transfers to the core's TAP left this one in BYPASS: select SAMPLE again
+                            t.forget();
+                            Ok((idr, t.sample(&mut dap).map_err(|e| format!("{e:?}"))?))
+                        })();
+                        let (idr, smp) = step.unwrap_or_else(|e| {
+                            let _ = restore(&list, &mut DapRunner { dap: &mut dap }, &saved);
+                            eprintln!("dory bs pins: {e} (registers put back as far as the wire allowed)");
+                            exit(1)
+                        });
+                        if flag(&args, "--cells") {
+                            let ones: Vec<String> = t.bsdl.cells.iter().filter(|c| smp.cells[c.num]).map(|c| format!("{}:{}:{:?}", c.num, c.port.clone().unwrap_or("*".into()), c.function)).collect();
+                            let idr1: Vec<&String> = idr.iter().filter(|(_, v)| *v).map(|(n, _)| n).collect();
+                            println!("pulled {}: SAMPLE cells at 1 ({}): {}", if up { "up" } else { "down" }, ones.len(), if up { "(not listed)".to_string() } else { ones.join(" ") });
+                            if !up {
+                                println!("  IDR at 1: {idr1:?}");
+                            }
+                        }
+                        for (name, v) in idr {
+                            match smp.pin(&t.bsdl, &name) {
+                                Ok(b) if b == v => agree += 1,
+                                Ok(b) => differ.push(format!("{name} pulled {}: IDR {} SAMPLE {}", if up { "up" } else { "down" }, v as u8, b as u8)),
+                                Err(_) => {
+                                    if up {
+                                        no_cell.push(name)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    restore(&list, &mut DapRunner { dap: &mut dap }, &saved).unwrap_or_else(|e| die(e));
+                    println!("{agree} pin readings agree between IDR and SAMPLE, {} differ ({} pins with no input cell in the BSDL{})", differ.len(), no_cell.len(), if no_cell.is_empty() { String::new() } else { format!(": {}", no_cell.join(" ")) });
+                    for d in &differ {
+                        println!("  {d}");
                     }
                 }
                 "learn" => {

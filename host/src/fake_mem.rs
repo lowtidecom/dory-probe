@@ -13,11 +13,15 @@ pub struct FakeMem {
     /// every DRW access, (address, written value or None for a read)
     pub log: Vec<(u32, Option<u32>)>,
     pub on_read: Option<Box<dyn FnMut(u32, &mut BTreeMap<u32, u32>)>>,
+    /// a word that reads as something other than memory (an unclocked register reading 0, say)
+    pub read_as: Option<Box<dyn FnMut(u32, &BTreeMap<u32, u32>) -> Option<u32>>>,
+    /// false: the write is dropped
+    pub write_ok: Option<Box<dyn FnMut(u32, &BTreeMap<u32, u32>) -> bool>>,
 }
 
 impl Default for FakeMem {
     fn default() -> Self {
-        FakeMem { mem: BTreeMap::new(), csw: 0, tar: 0, log: vec![], on_read: None }
+        FakeMem { mem: BTreeMap::new(), csw: 0, tar: 0, log: vec![], on_read: None, read_as: None, write_ok: None }
     }
 }
 
@@ -35,14 +39,19 @@ impl FakeMem {
         self.log.push((a, write));
         let v = match write {
             Some(v) => {
-                self.mem.insert(a, v);
+                if self.write_ok.as_mut().is_none_or(|f| f(a, &self.mem)) {
+                    self.mem.insert(a, v);
+                }
                 v
             }
             None => {
                 if let Some(f) = self.on_read.as_mut() {
                     f(a, &mut self.mem);
                 }
-                *self.mem.get(&a).unwrap_or(&0)
+                match self.read_as.as_mut().and_then(|f| f(a, &self.mem)) {
+                    Some(v) => v,
+                    None => *self.mem.get(&a).unwrap_or(&0),
+                }
             }
         };
         if (self.csw >> 4) & 3 == 1 {

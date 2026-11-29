@@ -88,6 +88,10 @@ fn board(nets: Vec<(Vec<u8>, Option<Ext>)>, start: &[(u32, u32)]) -> (FakeMem, R
         }
         mem.insert(IDR, v);
     }));
+    // the port unclocked (RCC_EN bit 0 clear): its registers read 0 and ignore writes, as the F429's GPIOA did
+    let gpio = |a: u32| (MODER..=ODR).contains(&a);
+    m.read_as = Some(Box::new(move |a, mem: &BTreeMap<u32, u32>| if gpio(a) && mem.get(&RCC_EN).copied().unwrap_or(0) & 1 == 0 { Some(0) } else { None }));
+    m.write_ok = Some(Box::new(move |a, mem: &BTreeMap<u32, u32>| !gpio(a) || mem.get(&RCC_EN).copied().unwrap_or(0) & 1 != 0));
     (m, idr_reads)
 }
 

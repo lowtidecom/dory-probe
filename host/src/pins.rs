@@ -304,6 +304,103 @@ impl<T: Transport> Runner for ModelRunner<T> {
     }
 }
 
+/// The steps as plain DAP_Transfer commands from the host, for a probe with no engine (or a Dory on JTAG): one USB
+/// round trip per 64-byte packet, so far slower than [`EngineRunner`]
+pub struct DapRunner<'a, T: Transport> {
+    pub dap: &'a mut crate::dap::Dap<T>,
+}
+
+impl<T: Transport> Runner for DapRunner<'_, T> {
+    fn run(&mut self, steps: &[Step]) -> Result<Vec<Vec<u32>>, Error> {
+        // 64-byte packets: a request of 3 + 5 per write, or 3 + 6 per read (TAR, then DRW), and 3 + 4 per read back
+        const WRITES: usize = 6;
+        const READS: usize = 10;
+        let sel = [Access::DpWrite(crate::adi::DP_SELECT, 0), Access::ApWrite(0x0, CSW_WORD)];
+        self.dap.transfer(&sel)?;
+        let mut res = vec![];
+        let mut i = 0;
+        while i < steps.len() {
+            match &steps[i] {
+                Step::Write(..) => {
+                    let mut acc = vec![];
+                    while let Some(Step::Write(a, v)) = steps.get(i) {
+                        if acc.len() / 2 == WRITES {
+                            break;
+                        }
+                        acc.push(Access::ApWrite(0x4, *a));
+                        acc.push(Access::ApWrite(0xC, *v));
+                        i += 1;
+                    }
+                    self.dap.transfer(&acc)?;
+                    continue;
+                }
+                Step::Delay(us) => std::thread::sleep(std::time::Duration::from_micros(*us as u64)),
+                Step::Sample(addrs, times) => {
+                    let all: Vec<u32> = (0..*times).flat_map(|_| addrs.iter().copied()).collect();
+                    let mut words = vec![];
+                    for c in all.chunks(READS) {
+                        let acc: Vec<Access> = c.iter().flat_map(|&a| [Access::ApWrite(0x4, a), Access::ApRead(0xC)]).collect();
+                        words.extend(self.dap.transfer(&acc)?);
+                    }
+                    res.push(words);
+                }
+            }
+            i += 1;
+        }
+        Ok(res)
+    }
+}
+
+/// The registers as found, to put back with [`restore`]
+pub struct Saved(BTreeMap<u32, u32>, Vec<u32>);
+
+/// Read the setup registers, write the setup (the ports' clocks on), then read every pin register. In that order
+/// because an unclocked port reads 0: on the F429 a save before the clock enable read GPIOA's MODER as 0, and
+/// writing that back turned the JTAG pins (PA15, PB3) into inputs.
+pub fn save(list: &PinList, runner: &mut dyn Runner) -> Result<Saved, Error> {
+    let mut setup_regs = vec![];
+    for o in &list.setup {
+        if !setup_regs.contains(&o.addr) {
+            setup_regs.push(o.addr);
+        }
+    }
+    let mut map: BTreeMap<u32, u32> = setup_regs.iter().copied().zip(runner.run(&[Step::Sample(setup_regs.clone(), 1)])?.remove(0)).collect();
+    let mut setup = Regs { order: setup_regs.clone(), cur: map.clone(), hw: map.clone() };
+    setup.apply(&list.setup);
+    let mut steps = vec![];
+    setup.flush(&mut steps);
+    steps.push(Step::Sample(list.registers.clone(), 1));
+    let v = runner.run(&steps)?.remove(0);
+    map.extend(list.registers.iter().copied().zip(v));
+    Ok(Saved(map, setup_regs))
+}
+
+/// Every tested pin pulled up (or down); [`save`] wrote the setup
+pub fn hold_pulls(list: &PinList, runner: &mut dyn Runner, saved: &Saved, up: bool) -> Result<(), Error> {
+    let mut steps = vec![];
+    let mut regs = Regs { order: list.registers.clone(), cur: saved.0.clone(), hw: BTreeMap::new() };
+    for p in list.pins.iter().filter(|p| p.skip.is_none()) {
+        regs.apply(if up { &p.ops.pull_up } else { &p.ops.pull_down });
+    }
+    regs.flush(&mut steps);
+    runner.run(&steps)?;
+    Ok(())
+}
+
+/// Each tested pin's input bit now
+pub fn inputs(list: &PinList, runner: &mut dyn Runner) -> Result<Vec<(String, bool)>, Error> {
+    let reads = list.reads();
+    let w = runner.run(&[Step::Sample(reads.clone(), 1)])?.remove(0);
+    Ok(list.pins.iter().filter(|p| p.skip.is_none()).map(|p| (p.name.clone(), bit(&w, &reads, p, 0))).collect())
+}
+
+/// Everything back as [`save`] found it, the setup registers last
+pub fn restore(list: &PinList, runner: &mut dyn Runner, saved: &Saved) -> Result<(), Error> {
+    let steps: Vec<Step> = list.registers.iter().chain(&saved.1).map(|&a| Step::Write(a, saved.0[&a])).collect();
+    runner.run(&steps)?;
+    Ok(())
+}
+
 // ------------------------------------------------------------------ the check
 
 #[derive(Debug, Clone, Copy)]
@@ -359,6 +456,8 @@ pub struct PinResult {
     pub class: Class,
     /// read differently straight after the pull changed than after the settle (a slow net)
     pub slow: bool,
+    /// the settle its class needed (the first pass's, or one ten or a hundred times it)
+    pub settle_us: u32,
     /// the ones read under the pull-up and under the pull-down, of 1 + samples each
     pub up_ones: u32,
     pub down_ones: u32,
@@ -422,80 +521,45 @@ pub fn check(list: &PinList, runner: &mut dyn Runner, set: Settings) -> Result<R
     list.check().map_err(Error::Transport)?;
     let tested: Vec<&Pin> = list.pins.iter().filter(|p| p.skip.is_none()).collect();
     let reads = list.reads();
-    let setup_regs: Vec<u32> = {
-        let mut v = vec![];
-        for o in &list.setup {
-            if !v.contains(&o.addr) {
-                v.push(o.addr);
-            }
-        }
-        v
-    };
-    // what the registers hold now: put back at the end
-    let all: Vec<u32> = setup_regs.iter().chain(&list.registers).copied().collect();
-    let saved = runner.run(&[Step::Sample(all.clone(), 1)])?.remove(0);
-    let saved: BTreeMap<u32, u32> = all.iter().copied().zip(saved).collect();
-    let result = run_passes(list, &tested, &reads, &setup_regs, &saved, runner, set);
-    let mut back = vec![];
-    for &a in list.registers.iter().chain(&setup_regs) {
-        back.push(Step::Write(a, saved[&a]));
-    }
-    let restored = runner.run(&back);
+    let saved = save(list, runner)?;
+    let result = run_passes(list, &tested, &reads, &saved.0, runner, set);
+    let restored = restore(list, runner, &saved);
     let r = result?;
     restored?;
     Ok(r)
 }
 
-fn run_passes(list: &PinList, tested: &[&Pin], reads: &[u32], setup_regs: &[u32], saved: &BTreeMap<u32, u32>, runner: &mut dyn Runner, set: Settings) -> Result<Report, Error> {
-    // the setup registers, then the pull pass
-    let mut steps = vec![];
-    let mut setup = Regs { order: setup_regs.to_vec(), cur: saved.clone(), hw: saved.clone() };
-    setup.apply(&list.setup);
-    setup.flush(&mut steps);
+fn run_passes(list: &PinList, tested: &[&Pin], reads: &[u32], saved: &BTreeMap<u32, u32>, runner: &mut dyn Runner, set: Settings) -> Result<Report, Error> {
+    // the pull pass (save left the setup written), again at ten times the settle for any pin still moving or held,
+    // until their classes stop changing: a net with a lot of capacitance on it takes milliseconds to follow a 40 k
+    // pull (PA3 and PA6 on the NUCLEO-F429ZI: held at 5 ms, floating at 50)
     let mut regs = Regs { order: list.registers.clone(), cur: saved.clone(), hw: saved.clone() };
-    for up in [true, false] {
-        for p in tested {
-            regs.apply(if up { &p.ops.pull_up } else { &p.ops.pull_down });
+    const MAX_SETTLE_US: u32 = 500_000;
+    let mut settle = set.settle_us;
+    let mut pins = pull_pass(list, tested, reads, &mut regs, runner, settle, set.samples)?;
+    while settle < MAX_SETTLE_US {
+        // held pins too: a net that hasn't moved at all in the settle reads steady at its old level, like a held one
+        let unsure: Vec<usize> = (0..pins.len()).filter(|&i| pins[i].slow || matches!(pins[i].class, Class::Odd | Class::H | Class::L)).collect();
+        if unsure.is_empty() {
+            break;
         }
-        regs.flush(&mut steps);
-        steps.push(Step::Sample(reads.to_vec(), 1));
-        steps.push(Step::Delay(set.settle_us));
-        steps.push(Step::Sample(reads.to_vec(), set.samples.max(1)));
-    }
-    let r = runner.run(&steps)?;
-    let n = set.samples.max(1) as usize;
-    let mut pins = vec![];
-    for p in tested {
-        let up_early = bit(&r[0], reads, p, 0);
-        let up: Vec<bool> = (0..n).map(|s| bit(&r[1], reads, p, s)).collect();
-        let down_early = bit(&r[2], reads, p, 0);
-        let down: Vec<bool> = (0..n).map(|s| bit(&r[3], reads, p, s)).collect();
-        let steady = |v: &[bool]| v.iter().all(|&b| b == v[0]);
-        let flips = |v: &[bool]| v.windows(2).filter(|w| w[0] != w[1]).count();
-        let class = if flips(&up) + flips(&down) >= 2 || (!steady(&up) && !steady(&down)) {
-            Class::A
-        } else if !steady(&up) || !steady(&down) {
-            Class::Odd
-        } else {
-            match (up[0], down[0]) {
-                (true, false) => Class::F,
-                (true, true) => Class::H,
-                (false, false) => Class::L,
-                (false, true) => Class::Odd,
+        let next = settle.saturating_mul(10).min(MAX_SETTLE_US);
+        let again = pull_pass(list, tested, reads, &mut regs, runner, next, set.samples)?;
+        let mut changed = false;
+        for &i in &unsure {
+            if again[i].class != pins[i].class {
+                changed = true;
+                pins[i] = PinResult { settle_us: next, ..again[i].clone() };
+            } else {
+                pins[i].slow |= again[i].slow;
             }
-        };
-        let slow = class != Class::A && (up_early != up[n - 1] || down_early != down[n - 1]);
-        let count = |e: bool, v: &[bool]| e as u32 + v.iter().filter(|&&b| b).count() as u32;
-        pins.push(PinResult {
-            name: p.name.clone(),
-            class,
-            slow,
-            up_ones: count(up_early, &up),
-            down_ones: count(down_early, &down),
-            walk: "not floating",
-            label: p.label.clone(),
-        });
+        }
+        settle = next;
+        if !changed {
+            break;
+        }
     }
+    let base_settle = pins.iter().map(|p| p.settle_us).max().unwrap_or(set.settle_us);
     // the walking test
     let mut shorts: Vec<Vec<String>> = vec![];
     let mut one_way = vec![];
@@ -520,7 +584,7 @@ fn run_passes(list: &PinList, tested: &[&Pin], reads: &[u32], setup_regs: &[u32]
                 regs.apply(if high { &p.ops.pull_down } else { &p.ops.pull_up });
             }
             regs.flush(&mut steps);
-            steps.push(Step::Delay(set.settle_us));
+            steps.push(Step::Delay(base_settle));
             for &d in &drive {
                 let p = tested[d];
                 steps.push(Step::Sample(reads.to_vec(), 1));
@@ -530,7 +594,7 @@ fn run_passes(list: &PinList, tested: &[&Pin], reads: &[u32], setup_regs: &[u32]
                 steps.push(Step::Sample(reads.to_vec(), 1));
                 regs.apply(if high { &p.ops.pull_down } else { &p.ops.pull_up });
                 regs.flush(&mut steps);
-                steps.push(Step::Delay(set.release_us));
+                steps.push(Step::Delay(if pins[d].slow { set.release_us.max(pins[d].settle_us) } else { set.release_us }));
             }
             let r = runner.run(&steps)?;
             for (k, &d) in drive.iter().enumerate() {
@@ -631,4 +695,53 @@ fn run_passes(list: &PinList, tested: &[&Pin], reads: &[u32], setup_regs: &[u32]
         }
     }
     Ok(Report { part: list.part.clone(), pins, shorts, one_way, findings, driven: driven_n })
+}
+
+fn pull_pass(_list: &PinList, tested: &[&Pin], reads: &[u32], regs: &mut Regs, runner: &mut dyn Runner, settle_us: u32, samples: u32) -> Result<Vec<PinResult>, Error> {
+    let mut steps = vec![];
+    for up in [true, false] {
+        for p in tested {
+            regs.apply(if up { &p.ops.pull_up } else { &p.ops.pull_down });
+        }
+        regs.flush(&mut steps);
+        steps.push(Step::Sample(reads.to_vec(), 1));
+        steps.push(Step::Delay(settle_us));
+        steps.push(Step::Sample(reads.to_vec(), samples.max(1)));
+    }
+    let r = runner.run(&steps)?;
+    let n = samples.max(1) as usize;
+    let mut pins = vec![];
+    for p in tested {
+        let up_early = bit(&r[0], reads, p, 0);
+        let up: Vec<bool> = (0..n).map(|s| bit(&r[1], reads, p, s)).collect();
+        let down_early = bit(&r[2], reads, p, 0);
+        let down: Vec<bool> = (0..n).map(|s| bit(&r[3], reads, p, s)).collect();
+        let steady = |v: &[bool]| v.iter().all(|&b| b == v[0]);
+        let flips = |v: &[bool]| v.windows(2).filter(|w| w[0] != w[1]).count();
+        let class = if flips(&up) + flips(&down) >= 2 || (!steady(&up) && !steady(&down)) {
+            Class::A
+        } else if !steady(&up) || !steady(&down) {
+            Class::Odd
+        } else {
+            match (up[0], down[0]) {
+                (true, false) => Class::F,
+                (true, true) => Class::H,
+                (false, false) => Class::L,
+                (false, true) => Class::Odd,
+            }
+        };
+        let slow = class != Class::A && (up_early != up[n - 1] || down_early != down[n - 1]);
+        let count = |e: bool, v: &[bool]| e as u32 + v.iter().filter(|&&b| b).count() as u32;
+        pins.push(PinResult {
+            name: p.name.clone(),
+            class,
+            slow,
+            settle_us,
+            up_ones: count(up_early, &up),
+            down_ones: count(down_early, &down),
+            walk: "not floating",
+            label: p.label.clone(),
+        });
+    }
+    Ok(pins)
 }
