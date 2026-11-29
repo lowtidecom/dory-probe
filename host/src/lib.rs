@@ -19,6 +19,7 @@ pub mod flashplan;
 pub mod jtag;
 pub mod live;
 pub mod pins;
+pub mod stub;
 pub mod topology;
 #[cfg(not(target_family = "wasm"))]
 pub mod usb;

@@ -28,6 +28,7 @@ use std::process::exit;
 fn usage() -> ! {
     eprintln!("usage: dory list [--json]\n       dory scan [--probe SERIAL | --fake] [--jtag-only | --swd-only] [--khz N] [--json]
        dory bootsel [--probe SERIAL] [--json]\n       dory info | pads | doctor [--probe SERIAL]\n       dory peek ADDR | poke ADDR VALUE | halt | go | run-ram FILE [--at ADDR]\n       dory watch ADDR... [--every-us N] [--seconds S] | capture ADDR [--count N]\n       dory profile [--seconds S] [--syms FILE] [--base ADDR] [--shift N] | faults [--seconds S]\n       dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]
+       dory stub --image FILE [--no-reset] NAME[:ARG..]..
        dory pins --list FILE [--skip PIN,..] [--no-walk] [--settle-us N] [--out FILE] [--against GOOD.json] [--json]");
     exit(2)
 }
@@ -581,6 +582,60 @@ fn main() {
             }
             for (f, c) in &by_fn {
                 println!("  {:>5.1}%  {}", 100.0 * *c as f64 / total.max(1) as f64, if f.is_empty() { "(no symbol)" } else { f });
+            }
+        }
+        // `dory stub --image FILE [--no-reset] CALL..`: a placed stub (`dulsec debug stub`) loaded into RAM and its
+        // exports called in order, each CALL `NAME[:ARG[:ARG..]]` (hex or decimal), r0 printed (dulse-design docs/144)
+        Some("stub") => {
+            let path = value(&args, "--image").unwrap_or_else(|| usage());
+            let img: dory_probe::stub::Image = serde_json::from_str(&std::fs::read_to_string(path).unwrap_or_else(|e| {
+                eprintln!("dory stub: {path}: {e}");
+                exit(1)
+            }))
+            .unwrap_or_else(|e| {
+                eprintln!("dory stub: {path}: {e}");
+                exit(1)
+            });
+            let calls: Vec<&String> = args[1..].iter().filter(|a| !a.starts_with("--")).filter(|a| {
+                let i = args.iter().position(|x| x == *a).unwrap();
+                !matches!(args[i - 1].as_str(), "--image" | "--probe" | "--khz")
+            }).collect();
+            let (mut dap, _d) = connect(&args).unwrap_or_else(|e| die(e));
+            // the exports' `requires` are reset states, unless the stub says otherwise
+            if !flag(&args, "--no-reset") {
+                dory_probe::cortexm::reset_halt(&mut dap).unwrap_or_else(|e| die(e));
+            } else {
+                dory_probe::cortexm::halt(&mut dap).unwrap_or_else(|e| die(e));
+            }
+            let t = std::time::Instant::now();
+            dory_probe::stub::load(&mut dap, &img).unwrap_or_else(|e| die(e));
+            println!("{}: {} bytes at {:#010x} ({} ms)", img.part, img.bytes.len() / 2, img.load, t.elapsed().as_millis());
+            for c in calls {
+                let mut it = c.split(':');
+                let name = it.next().unwrap();
+                let a: Vec<u32> = it.map(|x| {
+                    let r = match x.strip_prefix("0x") {
+                        Some(h) => u32::from_str_radix(h, 16),
+                        None => x.parse(),
+                    };
+                    r.unwrap_or_else(|_| {
+                        eprintln!("dory stub: {c}: {x} is not a number");
+                        exit(2)
+                    })
+                }).collect();
+                if let Some(f) = img.functions.get(name) {
+                    if !f.requires.is_empty() {
+                        println!("  {name} requires {}", f.requires);
+                    }
+                }
+                let t = std::time::Instant::now();
+                match dory_probe::stub::call(&mut dap, &img, name, &a, std::time::Duration::from_secs(5)) {
+                    Ok(r) => println!("{c} = {r:#010x} ({r}) in {:.1} ms", t.elapsed().as_secs_f64() * 1e3),
+                    Err(e) => {
+                        eprintln!("{c}: {e}");
+                        exit(1)
+                    }
+                }
             }
         }
         // `dory pins --list FILE`: the pull pass and the walking test (dulse-design docs/144); the list from
