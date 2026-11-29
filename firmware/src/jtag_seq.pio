@@ -1,0 +1,31 @@
+; SPDX-License-Identifier: Apache-2.0
+; JTAG_Sequence's shift on PIO, for Dory (src/jtag_gpio.h, dulse-design docs/142 N1). TCK is side-set, TDI the
+; out pin, TDO the in pin; TMS is held on SIO by the caller. The cycle is ARM's JTAG_CYCLE_TDIO: TDI out with TCK
+; low, then TDO sampled as TCK rises. 4 PIO cycles a bit (2 low, 2 high): TCK = PIO clock / 4.
+; The TX FIFO gets the bit count minus one, then the TDI bits in words (LSB first); the RX FIFO gives
+; floor(n / 32) + 1 words: every full word, then the rest (the last one empty when n is a multiple of 32).
+
+.program jtag_seq
+.side_set 1 opt
+.wrap_target
+    pull            side 1      ; the count (TCK idles high)
+    out x, 32                   ; empties the OSR, so the first `out pins` autopulls TDI
+bit:
+    out pins, 1     side 0 [1]  ; TDI, TCK low
+    in pins, 1      side 1      ; TDO as TCK rises
+    jmp x-- bit     side 1
+    push            side 1      ; the rest of the bits
+.wrap
+
+% c-sdk {
+static inline void jtag_seq_program_init(PIO pio, uint sm, uint offset, uint tck, uint tdi, uint tdo)
+{
+    pio_sm_config c = jtag_seq_program_get_default_config(offset);
+    sm_config_set_sideset_pins(&c, tck);
+    sm_config_set_out_pins(&c, tdi, 1);
+    sm_config_set_in_pins(&c, tdo);
+    sm_config_set_out_shift(&c, true, true, 32);  /* right, autopull at 32 */
+    sm_config_set_in_shift(&c, true, true, 32);   /* right, autopush at 32 */
+    pio_sm_init(pio, sm, offset, &c);
+}
+%}
