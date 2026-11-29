@@ -21,8 +21,8 @@
 //! be reflashed without the button: scripts/reflash.ps1.
 //! `--fake` runs against the simulated probe and target in src/fake.rs.
 
-use dory::dap::Dap;
-use dory::{fake, scan, topology_from_scan, Scan, ScanOptions};
+use dory_probe::dap::Dap;
+use dory_probe::{fake, scan, topology_from_scan, Scan, ScanOptions};
 use std::process::exit;
 
 fn usage() -> ! {
@@ -94,19 +94,19 @@ fn hex(s: &str) -> u32 {
 }
 
 /// CMSIS-DAP connected over SWD (powered up) and Dory's interface open, at `--khz` (default 18750)
-fn connect(args: &[String]) -> Result<(Dap<dory::usb::UsbProbe>, dory::usb::DoryIface), dory::dap::Error> {
+fn connect(args: &[String]) -> Result<(Dap<dory_probe::usb::UsbProbe>, dory_probe::usb::DoryIface), dory_probe::dap::Error> {
     let serial = value(args, "--probe");
     let khz: u32 = value(args, "--khz").map(|k| k.parse().unwrap_or_else(|_| usage())).unwrap_or(18750);
-    let mut d = dory::usb::DoryIface::open(serial)?;
+    let mut d = dory_probe::usb::DoryIface::open(serial)?;
     // a script left running by an earlier host (killed, say) would share the wire with this one
     d.request(&[0x02])?;
     std::thread::sleep(std::time::Duration::from_millis(50));
     while d.recv(std::time::Duration::from_millis(100)).is_ok() {}
-    let sys = dory::doctor::clk_sys(&mut d)?;
-    dory::doctor::insync(&mut d, dory::doctor::DEFAULT_MAP.1, dory::doctor::actual_swclk(sys, khz * 1000) > 20_000_000)?;
-    let mut dap = Dap::new(dory::usb::UsbProbe::open(serial)?);
+    let sys = dory_probe::doctor::clk_sys(&mut d)?;
+    dory_probe::doctor::insync(&mut d, dory_probe::doctor::DEFAULT_MAP.1, dory_probe::doctor::actual_swclk(sys, khz * 1000) > 20_000_000)?;
+    let mut dap = Dap::new(dory_probe::usb::UsbProbe::open(serial)?);
     dap.swj_clock(khz * 1000)?;
-    dory::adi::scan_swd(&mut dap)?;
+    dory_probe::adi::scan_swd(&mut dap)?;
     Ok((dap, d))
 }
 
@@ -124,32 +124,32 @@ fn syms(path: &str) -> Vec<(String, u32)> {
     v
 }
 
-fn die(e: dory::dap::Error) -> ! {
+fn die(e: dory_probe::dap::Error) -> ! {
     eprintln!("dory: {e}");
     exit(1)
 }
 
 /// JTAG at 1 MHz with the chain's IR lengths configured (CMSIS-DAP device 0 = the DP) and the debug domain
 /// powered, so DAP_Transfer reaches the MEM-AP through the JTAG-DP while the boundary-scan TAP sits beside it
-fn connect_jtag(args: &[String], irs: &[u8]) -> Result<Dap<dory::usb::UsbProbe>, dory::dap::Error> {
+fn connect_jtag(args: &[String], irs: &[u8]) -> Result<Dap<dory_probe::usb::UsbProbe>, dory_probe::dap::Error> {
     let serial = value(args, "--probe");
     {
-        let mut d = dory::usb::DoryIface::open(serial)?;
+        let mut d = dory_probe::usb::DoryIface::open(serial)?;
         d.request(&[0x02])?;
         std::thread::sleep(std::time::Duration::from_millis(50));
         while d.recv(std::time::Duration::from_millis(100)).is_ok() {}
     }
-    let mut dap = Dap::new(dory::usb::UsbProbe::open(serial)?);
+    let mut dap = Dap::new(dory_probe::usb::UsbProbe::open(serial)?);
     let _ = dap.disconnect();
-    dap.connect(dory::dap::Port::Jtag)?;
+    dap.connect(dory_probe::dap::Port::Jtag)?;
     let khz: u32 = value(args, "--khz").and_then(|v| v.parse().ok()).unwrap_or(1000);
     dap.swj_clock(khz * 1000)?;
     dap.jtag_from_swd()?;
     // the switch ends in Test-Logic-Reset; DAP_Transfer starts from Run-Test/Idle
-    dory::jtag::reset_to_idle(&mut dap)?;
+    dory_probe::jtag::reset_to_idle(&mut dap)?;
     dap.jtag_configure(irs)?;
     dap.transfer_configure(0, 64, 0)?;
-    dap.transfer(&[dory::dap::Access::DpWrite(dory::adi::DP_CTRL_STAT, dory::adi::CDBGPWRUPREQ | dory::adi::CSYSPWRUPREQ | 0x32)])?;
+    dap.transfer(&[dory_probe::dap::Access::DpWrite(dory_probe::adi::DP_CTRL_STAT, dory_probe::adi::CDBGPWRUPREQ | dory_probe::adi::CSYSPWRUPREQ | 0x32)])?;
     Ok(dap)
 }
 
@@ -168,7 +168,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let json = flag(&args, "--json");
     match args.first().map(String::as_str) {
-        Some("list") => match dory::usb::list() {
+        Some("list") => match dory_probe::usb::list() {
             Ok(found) => {
                 if json {
                     let v: Vec<_> = found
@@ -183,7 +183,7 @@ fn main() {
                     for f in found {
                         println!("{:04x}:{:04x} {} {}", f.vendor_id, f.product_id, f.serial.as_deref().unwrap_or("(no serial)"), f.product);
                     }
-                    for r in dory::usb::boot_roms().unwrap_or_default() {
+                    for r in dory_probe::usb::boot_roms().unwrap_or_default() {
                         println!("{:04x}:{:04x} {} (boot ROM: a Pico in BOOTSEL mode)", r.vendor_id, r.product_id, r.serial.as_deref().unwrap_or("(no serial)"));
                     }
                 }
@@ -207,11 +207,11 @@ fn main() {
             let result = if flag(&args, "--fake") {
                 scan(&mut Dap::new(fake::FakeProbe::stm32f4_like()), opts)
             } else {
-                match dory::usb::UsbProbe::open(value(&args, "--probe")) {
+                match dory_probe::usb::UsbProbe::open(value(&args, "--probe")) {
                     Ok(p) => {
                         let usb = p.found.clone();
                         scan(&mut Dap::new(p), opts).map(|mut s| {
-                            dory::usb::fill_from_usb(&mut s.probe, &usb);
+                            dory_probe::usb::fill_from_usb(&mut s.probe, &usb);
                             s
                         })
                     }
@@ -238,13 +238,13 @@ fn main() {
             }
         }
         Some("doctor") => {
-            use dory::doctor::*;
+            use dory_probe::doctor::*;
             let serial = value(&args, "--probe");
             let addr = value(&args, "--addr").map(|a| u32::from_str_radix(a.trim_start_matches("0x"), 16).unwrap_or_else(|_| usage())).unwrap_or(0x0800_0000);
             let reads: u32 = value(&args, "--reads").and_then(|r| r.parse().ok()).unwrap_or(50);
-            let r = (|| -> Result<(), dory::dap::Error> {
-                let mut d = dory::usb::DoryIface::open(serial)?;
-                let mut dap = Dap::new(dory::usb::UsbProbe::open(serial)?);
+            let r = (|| -> Result<(), dory_probe::dap::Error> {
+                let mut d = dory_probe::usb::DoryIface::open(serial)?;
+                let mut dap = Dap::new(dory_probe::usb::UsbProbe::open(serial)?);
                 let _ = dap.disconnect();
                 // --map SWCLK,SWDIO,TDI,TDO: the pins the board is said to be wired to (default Dory's 2,3,6,7); a
                 // wrong map is how the swap and pin searches are checked on a correctly wired bench
@@ -373,7 +373,7 @@ fn main() {
                 Ok(())
             })();
             // whatever happened, the probe ends on its own pins (a --map run, or a search, moved them)
-            if let Ok(mut d) = dory::usb::DoryIface::open(serial) {
+            if let Ok(mut d) = dory_probe::usb::DoryIface::open(serial) {
                 let (c, io, i, o) = DEFAULT_MAP;
                 let _ = pinmap(&mut d, c, io, i, o);
             }
@@ -385,20 +385,20 @@ fn main() {
         Some("peek") => {
             let a = hex(args.get(1).map(String::as_str).unwrap_or_else(|| usage()));
             let (mut dap, _) = connect(&args).unwrap_or_else(|e| die(e));
-            println!("{a:#010x}: {:#010x}", dory::cortexm::read32(&mut dap, a).unwrap_or_else(|e| die(e)));
+            println!("{a:#010x}: {:#010x}", dory_probe::cortexm::read32(&mut dap, a).unwrap_or_else(|e| die(e)));
         }
         Some("poke") => {
             let a = hex(args.get(1).map(String::as_str).unwrap_or_else(|| usage()));
             let v = hex(args.get(2).map(String::as_str).unwrap_or_else(|| usage()));
             let (mut dap, _) = connect(&args).unwrap_or_else(|e| die(e));
-            dory::cortexm::write32(&mut dap, a, v).unwrap_or_else(|e| die(e));
+            dory_probe::cortexm::write32(&mut dap, a, v).unwrap_or_else(|e| die(e));
         }
         Some("halt") | Some("go") => {
             let (mut dap, _) = connect(&args).unwrap_or_else(|e| die(e));
-            let r = if args[0] == "halt" { dory::cortexm::halt(&mut dap) } else { dory::cortexm::resume(&mut dap) };
+            let r = if args[0] == "halt" { dory_probe::cortexm::halt(&mut dap) } else { dory_probe::cortexm::resume(&mut dap) };
             r.unwrap_or_else(|e| die(e));
             if args[0] == "halt" {
-                println!("halted at pc {:#010x}", dory::cortexm::read_reg(&mut dap, dory::cortexm::REG_PC).unwrap_or_else(|e| die(e)));
+                println!("halted at pc {:#010x}", dory_probe::cortexm::read_reg(&mut dap, dory_probe::cortexm::REG_PC).unwrap_or_else(|e| die(e)));
             }
         }
         Some("run-ram") => {
@@ -411,9 +411,9 @@ fn main() {
             let (mut dap, _) = connect(&args).unwrap_or_else(|e| die(e));
             // from a reset: whatever ran before may have set up the MPU, interrupts or clocks
             if !flag(&args, "--no-reset") {
-                dory::cortexm::reset_halt(&mut dap).unwrap_or_else(|e| die(e));
+                dory_probe::cortexm::reset_halt(&mut dap).unwrap_or_else(|e| die(e));
             }
-            dory::cortexm::load_and_run(&mut dap, at, &image).unwrap_or_else(|e| die(e));
+            dory_probe::cortexm::load_and_run(&mut dap, at, &image).unwrap_or_else(|e| die(e));
             println!("{} bytes at {at:#010x}, running (VTOR, SP and PC from its vector table)", image.len());
         }
         Some("watch") => {
@@ -424,13 +424,13 @@ fn main() {
             let every: u32 = value(&args, "--every-us").and_then(|v| v.parse().ok()).unwrap_or(1000);
             let secs: f64 = value(&args, "--seconds").and_then(|v| v.parse().ok()).unwrap_or(2.0);
             let (_dap, mut d) = connect(&args).unwrap_or_else(|e| die(e));
-            let s = dory::live::watch_script(&addrs, every, secs);
+            let s = dory_probe::live::watch_script(&addrs, every, secs);
             let mut t0 = None;
             let mut changes = 0;
-            let done = dory::live::run(&mut d, &s, std::time::Duration::from_secs_f64(secs + 5.0), |ev| {
-                if let dory::engine::Event::Record { ts_us, data, .. } = ev {
+            let done = dory_probe::live::run(&mut d, &s, std::time::Duration::from_secs_f64(secs + 5.0), |ev| {
+                if let dory_probe::engine::Event::Record { ts_us, data, .. } = ev {
                     let t = *t0.get_or_insert(*ts_us);
-                    match dory::engine::transfer_words(data) {
+                    match dory_probe::engine::transfer_words(data) {
                         Ok(w) => {
                             changes += 1;
                             println!("{:>10.6} s  {}", ts_us.wrapping_sub(t) as f64 / 1e6, addrs.iter().zip(&w).map(|(a, v)| format!("[{a:#010x}] = {v:#010x}")).collect::<Vec<_>>().join("  "));
@@ -440,7 +440,7 @@ fn main() {
                 }
                 true
             }).unwrap_or_else(|e| die(e));
-            if let dory::engine::Event::Done { iterations, us, .. } = done {
+            if let dory_probe::engine::Event::Done { iterations, us, .. } = done {
                 eprintln!("{changes} change(s) in {iterations} reads over {:.3} s ({:.0} reads/s)", us as f64 / 1e6, iterations as f64 / (us as f64 / 1e6));
             }
         }
@@ -448,16 +448,16 @@ fn main() {
             let a = hex(args.get(1).map(String::as_str).unwrap_or_else(|| usage()));
             let count: u32 = value(&args, "--count").and_then(|v| v.parse().ok()).unwrap_or(10);
             let (mut dap, mut d) = connect(&args).unwrap_or_else(|e| die(e));
-            dory::live::arm_write_watch(&mut dap, a).unwrap_or_else(|e| die(e));
+            dory_probe::live::arm_write_watch(&mut dap, a).unwrap_or_else(|e| die(e));
             // --host: the same capture driven from the host over CMSIS-DAP, for comparison
             if flag(&args, "--host") {
-                use dory::cortexm::*;
+                use dory_probe::cortexm::*;
                 let t0 = std::time::Instant::now();
                 let mut times = vec![];
                 for _ in 0..count {
                     while read32(&mut dap, DHCSR).unwrap_or_else(|e| die(e)) & S_HALT == 0 {}
                     let mut regs = vec![];
-                    for (r, _) in dory::live::CAPTURE_REGS {
+                    for (r, _) in dory_probe::live::CAPTURE_REGS {
                         regs.push(read_reg(&mut dap, r).unwrap_or_else(|e| die(e)));
                     }
                     let v = read32(&mut dap, a).unwrap_or_else(|e| die(e));
@@ -466,32 +466,32 @@ fn main() {
                     times.push(t0.elapsed().as_micros() as u64);
                     println!("hit: pc={:#010x} [{a:#010x}] = {v:#010x}", regs[0]);
                 }
-                let _ = dory::live::disarm_watch(&mut dap);
+                let _ = dory_probe::live::disarm_watch(&mut dap);
                 let mut gaps: Vec<u64> = times.windows(2).map(|w| w[1] - w[0]).collect();
                 gaps.sort();
                 eprintln!("host-driven: {count} hit(s); median gap between hits {} us", gaps.get(gaps.len() / 2).copied().unwrap_or(0));
                 return;
             }
-            let s = dory::live::capture_script(a, count, 5_000_000);
+            let s = dory_probe::live::capture_script(a, count, 5_000_000);
             let mut last = None;
             let mut gaps = vec![];
-            let done = dory::live::run(&mut d, &s, std::time::Duration::from_secs(10), |ev| {
-                if let dory::engine::Event::Record { ts_us, data, .. } = ev {
-                    if let Ok(w) = dory::engine::transfer_words(data) {
+            let done = dory_probe::live::run(&mut d, &s, std::time::Duration::from_secs(10), |ev| {
+                if let dory_probe::engine::Event::Record { ts_us, data, .. } = ev {
+                    if let Ok(w) = dory_probe::engine::transfer_words(data) {
                         if let Some(l) = last {
                             gaps.push(ts_us.wrapping_sub(l));
                         }
                         last = Some(*ts_us);
-                        let regs: Vec<String> = dory::live::CAPTURE_REGS.iter().zip(&w).map(|((_, n), v)| format!("{n}={v:#010x}")).collect();
-                        println!("hit at {ts_us} us: {}  [{a:#010x}] = {:#010x}", regs.join(" "), w.get(dory::live::CAPTURE_REGS.len()).copied().unwrap_or(0));
+                        let regs: Vec<String> = dory_probe::live::CAPTURE_REGS.iter().zip(&w).map(|((_, n), v)| format!("{n}={v:#010x}")).collect();
+                        println!("hit at {ts_us} us: {}  [{a:#010x}] = {:#010x}", regs.join(" "), w.get(dory_probe::live::CAPTURE_REGS.len()).copied().unwrap_or(0));
                     }
                 }
                 true
             }).unwrap_or_else(|e| die(e));
-            let _ = dory::live::disarm_watch(&mut dap);
-            let _ = dory::cortexm::resume(&mut dap);
-            if let dory::engine::Event::Done { reason, iterations, us } = done {
-                eprintln!("{} hit(s) in {:.3} s ({}); median gap between hits {} us", iterations, us as f64 / 1e6, dory::engine::done_reason(reason), {
+            let _ = dory_probe::live::disarm_watch(&mut dap);
+            let _ = dory_probe::cortexm::resume(&mut dap);
+            if let dory_probe::engine::Event::Done { reason, iterations, us } = done {
+                eprintln!("{} hit(s) in {:.3} s ({}); median gap between hits {} us", iterations, us as f64 / 1e6, dory_probe::engine::done_reason(reason), {
                     gaps.sort();
                     gaps.get(gaps.len() / 2).copied().unwrap_or(0)
                 });
@@ -503,26 +503,26 @@ fn main() {
             let shift: u8 = value(&args, "--shift").and_then(|v| v.parse().ok()).unwrap_or(2);
             let buckets: u16 = 256;
             let (mut dap, mut d) = connect(&args).unwrap_or_else(|e| die(e));
-            let demcr = dory::cortexm::read32(&mut dap, dory::cortexm::DEMCR).unwrap_or_else(|e| die(e));
-            dory::cortexm::write32(&mut dap, dory::cortexm::DEMCR, demcr | dory::cortexm::DEMCR_TRCENA).unwrap_or_else(|e| die(e));
+            let demcr = dory_probe::cortexm::read32(&mut dap, dory_probe::cortexm::DEMCR).unwrap_or_else(|e| die(e));
+            dory_probe::cortexm::write32(&mut dap, dory_probe::cortexm::DEMCR, demcr | dory_probe::cortexm::DEMCR_TRCENA).unwrap_or_else(|e| die(e));
             // calibrate: how many rounds of 200 samples in `secs`
             let per = 200;
-            let probe = dory::live::profile_script(20, per, base, shift, buckets);
+            let probe = dory_probe::live::profile_script(20, per, base, shift, buckets);
             let mut us = 1;
-            if let Ok(dory::engine::Event::Done { us: u, .. }) = dory::live::run(&mut d, &probe, std::time::Duration::from_secs(10), |_| true) {
+            if let Ok(dory_probe::engine::Event::Done { us: u, .. }) = dory_probe::live::run(&mut d, &probe, std::time::Duration::from_secs(10), |_| true) {
                 us = u.max(1);
             }
             let rounds = ((secs * 1e6) / (us as f64 / 20.0)).max(1.0) as u32;
-            let s = dory::live::profile_script(rounds, per, base, shift, buckets);
+            let s = dory_probe::live::profile_script(rounds, per, base, shift, buckets);
             let mut hist = vec![];
-            let done = dory::live::run(&mut d, &s, std::time::Duration::from_secs_f64(secs * 3.0 + 10.0), |ev| {
-                if let dory::engine::Event::Record { data, .. } = ev {
+            let done = dory_probe::live::run(&mut d, &s, std::time::Duration::from_secs_f64(secs * 3.0 + 10.0), |ev| {
+                if let dory_probe::engine::Event::Record { data, .. } = ev {
                     hist = data.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
                 }
                 true
             }).unwrap_or_else(|e| die(e));
             let total: u64 = hist.iter().map(|&c| c as u64).sum();
-            if let dory::engine::Event::Done { us, .. } = done {
+            if let dory_probe::engine::Event::Done { us, .. } = done {
                 eprintln!("{total} PC samples in {:.3} s ({:.0} samples/s)", us as f64 / 1e6, total as f64 / (us as f64 / 1e6));
             }
             let sy = value(&args, "--syms").map(syms);
@@ -549,14 +549,14 @@ fn main() {
         Some("faults") => {
             let secs: f64 = value(&args, "--seconds").and_then(|v| v.parse().ok()).unwrap_or(10.0);
             let (mut dap, mut d) = connect(&args).unwrap_or_else(|e| die(e));
-            let demcr = dory::cortexm::read32(&mut dap, dory::cortexm::DEMCR).unwrap_or_else(|e| die(e));
-            dory::cortexm::write32(&mut dap, dory::cortexm::DEMCR, demcr | dory::cortexm::VC_HARDERR | dory::cortexm::DEMCR_TRCENA).unwrap_or_else(|e| die(e));
-            let s = dory::live::fault_script((secs * 1e6) as u32);
+            let demcr = dory_probe::cortexm::read32(&mut dap, dory_probe::cortexm::DEMCR).unwrap_or_else(|e| die(e));
+            dory_probe::cortexm::write32(&mut dap, dory_probe::cortexm::DEMCR, demcr | dory_probe::cortexm::VC_HARDERR | dory_probe::cortexm::DEMCR_TRCENA).unwrap_or_else(|e| die(e));
+            let s = dory_probe::live::fault_script((secs * 1e6) as u32);
             let mut regs = vec![];
             let mut frame = vec![];
-            let done = dory::live::run(&mut d, &s, std::time::Duration::from_secs_f64(secs + 5.0), |ev| {
-                if let dory::engine::Event::Record { slot, data, .. } = ev {
-                    if let Ok(w) = dory::engine::transfer_words(data) {
+            let done = dory_probe::live::run(&mut d, &s, std::time::Duration::from_secs_f64(secs + 5.0), |ev| {
+                if let dory_probe::engine::Event::Record { slot, data, .. } = ev {
+                    if let Ok(w) = dory_probe::engine::transfer_words(data) {
                         if *slot == 0 {
                             regs = w;
                         } else {
@@ -567,10 +567,10 @@ fn main() {
                 true
             }).unwrap_or_else(|e| die(e));
             match done {
-                dory::engine::Event::Done { reason: 3, .. } => println!("no HardFault in {secs} s"),
+                dory_probe::engine::Event::Done { reason: 3, .. } => println!("no HardFault in {secs} s"),
                 _ if regs.len() >= 5 && frame.len() >= 8 => {
                     println!("HardFault caught (the core is halted at the handler's first instruction):");
-                    println!("  CFSR  {:#010x} {}", regs[0], dory::cortexm::cfsr_names(regs[0]).join(" "));
+                    println!("  CFSR  {:#010x} {}", regs[0], dory_probe::cortexm::cfsr_names(regs[0]).join(" "));
                     println!("  HFSR  {:#010x}{}{}", regs[1], if regs[1] & (1 << 30) != 0 { " FORCED" } else { "" }, if regs[1] & (1 << 1) != 0 { " VECTTBL" } else { "" });
                     let valid = |bit: u32, v: u32| if regs[0] & (1 << bit) != 0 { format!("{v:#010x}") } else { "(not valid: MMARVALID/BFARVALID clear)".into() };
                     println!("  MMFAR {}  BFAR {}", valid(7, regs[2]), valid(15, regs[3]));
@@ -583,7 +583,7 @@ fn main() {
                 }
                 other => println!("ended without a full record: {other:?}"),
             }
-            let _ = dory::cortexm::write32(&mut dap, dory::cortexm::DEMCR, demcr);
+            let _ = dory_probe::cortexm::write32(&mut dap, dory_probe::cortexm::DEMCR, demcr);
         }
         Some("flash-f4") => {
             let f = args.get(1).unwrap_or_else(|| usage());
@@ -594,7 +594,7 @@ fn main() {
             });
             let (mut dap, mut d) = connect(&args).unwrap_or_else(|e| die(e));
             let t = std::time::Instant::now();
-            let r = dory::flash_f4::flash(&mut dap, &mut d, at, &image).unwrap_or_else(|e| die(e));
+            let r = dory_probe::flash_f4::flash(&mut dap, &mut d, at, &image).unwrap_or_else(|e| die(e));
             println!("{} bytes at {at:#010x} in {:.2} s (read {:.2}, erase {:.2}, program {:.2}, verify {:.2})", image.len(), t.elapsed().as_secs_f64(), r.read_s, r.erase_s, r.program_s, r.verify_s);
             println!(
                 "  sectors unchanged {:?}, erased only {:?}, erased and programmed {:?}, programmed without an erase (blank) {:?}; {} bytes written, {} blank 256-byte pages left out",
@@ -602,7 +602,7 @@ fn main() {
             );
         }
         Some("bs") => {
-            use dory::bscan::{bsdl::Bsdl, BsTap, ChainPos, Drive, DrivePolicy, SwjNrst};
+            use dory_probe::bscan::{bsdl::Bsdl, BsTap, ChainPos, Drive, DrivePolicy, SwjNrst};
             let sub = args.get(1).map(String::as_str).unwrap_or_else(|| usage());
             let bsdl_path = value(&args, "--bsdl").unwrap_or_else(|| {
                 eprintln!("dory bs: --bsdl FILE (the part's BSDL)");
@@ -630,7 +630,7 @@ fn main() {
                 exit(1)
             });
             let pins: Vec<&str> = args[2..].iter().take_while(|a| !a.starts_with("--")).map(String::as_str).collect();
-            let bs_die = |e: dory::bscan::BsError| -> ! {
+            let bs_die = |e: dory_probe::bscan::BsError| -> ! {
                 eprintln!("dory: {e:?}");
                 exit(1)
             };
@@ -657,26 +657,26 @@ fn main() {
                 }
                 "learn" => {
                     // the core halted, so only these writes move the pins
-                    dory::cortexm::halt(&mut dap).unwrap_or_else(|e| die(e));
+                    dory_probe::cortexm::halt(&mut dap).unwrap_or_else(|e| die(e));
                     let mut learned = vec![];
                     for p in &pins {
                         let (base, port, n) = stm32f4_port(p).unwrap_or_else(|| {
                             eprintln!("dory bs learn: {p} is not an STM32F4 GPIO name");
                             exit(2)
                         });
-                        let en = dory::cortexm::read32(&mut dap, 0x4002_3830).unwrap_or_else(|e| die(e));
-                        dory::cortexm::write32(&mut dap, 0x4002_3830, en | (1 << port)).unwrap_or_else(|e| die(e));
-                        let moder = dory::cortexm::read32(&mut dap, base).unwrap_or_else(|e| die(e));
-                        dory::cortexm::write32(&mut dap, base, (moder & !(3 << (2 * n))) | (1 << (2 * n))).unwrap_or_else(|e| die(e));
-                        let l = dory::bscan::learn::learn_pin(&mut t, &mut dap, p, |dap, level| {
+                        let en = dory_probe::cortexm::read32(&mut dap, 0x4002_3830).unwrap_or_else(|e| die(e));
+                        dory_probe::cortexm::write32(&mut dap, 0x4002_3830, en | (1 << port)).unwrap_or_else(|e| die(e));
+                        let moder = dory_probe::cortexm::read32(&mut dap, base).unwrap_or_else(|e| die(e));
+                        dory_probe::cortexm::write32(&mut dap, base, (moder & !(3 << (2 * n))) | (1 << (2 * n))).unwrap_or_else(|e| die(e));
+                        let l = dory_probe::bscan::learn::learn_pin(&mut t, &mut dap, p, |dap, level| {
                             // BSRR: set in bits 15:0, reset in 31:16
-                            dory::cortexm::write32(dap, base + 0x18, if level { 1 << n } else { 1 << (n + 16) }).map_err(Into::into)
+                            dory_probe::cortexm::write32(dap, base + 0x18, if level { 1 << n } else { 1 << (n + 16) }).map_err(Into::into)
                         })
                         .unwrap_or_else(|e| bs_die(e));
-                        dory::cortexm::write32(&mut dap, base, moder).unwrap_or_else(|e| die(e));
+                        dory_probe::cortexm::write32(&mut dap, base, moder).unwrap_or_else(|e| die(e));
                         learned.push(l);
                     }
-                    for c in dory::bscan::learn::compare(&t.bsdl, &learned) {
+                    for c in dory_probe::bscan::learn::compare(&t.bsdl, &learned) {
                         println!("{c:?}");
                     }
                 }
@@ -714,22 +714,22 @@ fn main() {
                         exit(2)
                     }) + t.pos.dr_offset();
                     let mut lo = t.image().to_vec();
-                    dory::bscan::set_pin(&t.bsdl, &mut lo, pin, Drive::Low).unwrap_or_else(|e| bs_die(e));
+                    dory_probe::bscan::set_pin(&t.bsdl, &mut lo, pin, Drive::Low).unwrap_or_else(|e| bs_die(e));
                     let mut hi = lo.clone();
-                    dory::bscan::set_pin(&t.bsdl, &mut hi, pin, Drive::High).unwrap_or_else(|e| bs_die(e));
+                    dory_probe::bscan::set_pin(&t.bsdl, &mut hi, pin, Drive::High).unwrap_or_else(|e| bs_die(e));
                     for w in t.warnings.iter() {
                         eprintln!("warning: {w}");
                     }
                     let start = t.chain_image();
                     let imgs: Vec<(Vec<bool>, Option<usize>)> = (0..scans).map(|k| (t.pos.dr_bits(if k % 2 == 0 { &hi } else { &lo }), Some(input))).collect();
-                    let prog = dory::bscan::spi::Program::from_images(start, &imgs).unwrap_or_else(|e| bs_die(e));
-                    use dory::bscan::spi::Runner;
+                    let prog = dory_probe::bscan::spi::Program::from_images(start, &imgs).unwrap_or_else(|e| bs_die(e));
+                    use dory_probe::bscan::spi::Runner;
                     let t0 = std::time::Instant::now();
-                    let host = dory::bscan::spi::HostRunner::new(&mut dap).run(&prog).unwrap_or_else(|e| bs_die(e));
+                    let host = dory_probe::bscan::spi::HostRunner::new(&mut dap).run(&prog).unwrap_or_else(|e| bs_die(e));
                     let host_s = t0.elapsed().as_secs_f64();
-                    let mut d = dory::usb::DoryIface::open(value(&args, "--probe")).unwrap_or_else(|e| die(e));
+                    let mut d = dory_probe::usb::DoryIface::open(value(&args, "--probe")).unwrap_or_else(|e| die(e));
                     let t1 = std::time::Instant::now();
-                    let probe = dory::bscan::engine_runner::EngineRunner { d: &mut d, runs: 0 }.run(&prog).unwrap_or_else(|e| bs_die(e));
+                    let probe = dory_probe::bscan::engine_runner::EngineRunner { d: &mut d, runs: 0 }.run(&prog).unwrap_or_else(|e| bs_die(e));
                     let probe_s = t1.elapsed().as_secs_f64();
                     t.forget();
                     t.extest_end(&mut dap, &mut nrst).unwrap_or_else(|e| bs_die(e));
@@ -757,8 +757,8 @@ fn main() {
                 println!("the Dory data port carries RTT again");
                 return;
             }
-            use dory::cortexm::{read32, write32, DEMCR, DEMCR_TRCENA};
-            let w = |dap: &mut Dap<dory::usb::UsbProbe>, a: u32, v: u32| write32(dap, a, v).unwrap_or_else(|e| die(e));
+            use dory_probe::cortexm::{read32, write32, DEMCR, DEMCR_TRCENA};
+            let w = |dap: &mut Dap<dory_probe::usb::UsbProbe>, a: u32, v: u32| write32(dap, a, v).unwrap_or_else(|e| die(e));
             let demcr = read32(&mut dap, DEMCR).unwrap_or_else(|e| die(e));
             w(&mut dap, DEMCR, demcr | DEMCR_TRCENA);
             let dbg = read32(&mut dap, 0xE004_2004).unwrap_or_else(|e| die(e));
@@ -775,7 +775,7 @@ fn main() {
             println!("SWO at {baud} baud ({} Hz core / {}): ITM port 0's text is on the Dory data port", cpu, cpu / baud);
         }
         Some("info") => {
-            let r = dory::usb::DoryIface::open(value(&args, "--probe")).and_then(|mut d| d.request(&[0x00]));
+            let r = dory_probe::usb::DoryIface::open(value(&args, "--probe")).and_then(|mut d| d.request(&[0x00]));
             match r {
                 Ok(f) if f.len() >= 7 => {
                     println!(
@@ -803,10 +803,10 @@ fn main() {
         // Each debug pin with Dory's pull-up, then its pull-down: a pin that follows Dory's pull has nothing
         // holding it; one that stays is held by the target (docs/142 §142.3 step 1)
         Some("pads") => {
-            let r = dory::usb::DoryIface::open(value(&args, "--probe")).and_then(|mut d| {
+            let r = dory_probe::usb::DoryIface::open(value(&args, "--probe")).and_then(|mut d| {
                 // GP8 and GP9: nothing of Dory's on them, the control (a pin nothing holds must follow both pulls)
                 let mask: u32 = (1 << 1) | (1 << 2) | (1 << 3) | (1 << 6) | (1 << 7) | (1 << 8) | (1 << 9);
-                let mut pads = |pull: u8| -> Result<u32, dory::dap::Error> {
+                let mut pads = |pull: u8| -> Result<u32, dory_probe::dap::Error> {
                     let mut req = vec![0x03];
                     req.extend(mask.to_le_bytes());
                     req.push(pull);
@@ -864,39 +864,39 @@ fn main() {
             let serial = value(&args, "--probe");
             let t0 = std::time::Instant::now();
             let actual_hz = std::cell::Cell::new(0u32);
-            let r = (|| -> Result<Vec<u8>, dory::dap::Error> {
+            let r = (|| -> Result<Vec<u8>, dory_probe::dap::Error> {
                 // above 20 MHz the sample point needs the input synchroniser out of the way (dory doctor step 6)
                 {
-                    let mut d = dory::usb::DoryIface::open(serial)?;
-                    let sys = dory::doctor::clk_sys(&mut d)?;
-                    dory::doctor::insync(&mut d, dory::doctor::DEFAULT_MAP.1, dory::doctor::actual_swclk(sys, khz * 1000) > 20_000_000)?;
+                    let mut d = dory_probe::usb::DoryIface::open(serial)?;
+                    let sys = dory_probe::doctor::clk_sys(&mut d)?;
+                    dory_probe::doctor::insync(&mut d, dory_probe::doctor::DEFAULT_MAP.1, dory_probe::doctor::actual_swclk(sys, khz * 1000) > 20_000_000)?;
                 }
                 // connect and power up through CMSIS-DAP, as `dory scan` does
-                let mut dap = Dap::new(dory::usb::UsbProbe::open(serial)?);
+                let mut dap = Dap::new(dory_probe::usb::UsbProbe::open(serial)?);
                 dap.swj_clock(khz * 1000)?;
-                dory::adi::scan_swd(&mut dap)?;
+                dory_probe::adi::scan_swd(&mut dap)?;
                 drop(dap);
-                let mut d = dory::usb::DoryIface::open(serial)?;
-                if let Ok(sys) = dory::doctor::clk_sys(&mut d) {
-                    actual_hz.set(dory::doctor::actual_swclk(sys, khz * 1000));
+                let mut d = dory_probe::usb::DoryIface::open(serial)?;
+                if let Ok(sys) = dory_probe::doctor::clk_sys(&mut d) {
+                    actual_hz.set(dory_probe::doctor::actual_swclk(sys, khz * 1000));
                 }
-                let mut s = dory::engine::Script::new();
-                dory::engine::read_script(&mut s, 0, addr, bytes.div_ceil(4), false);
+                let mut s = dory_probe::engine::Script::new();
+                dory_probe::engine::read_script(&mut s, 0, addr, bytes.div_ceil(4), false);
                 let f = d.request(&[&[0x01u8][..], &s.0].concat())?;
                 if f.get(1) != Some(&0) {
-                    return Err(dory::dap::Error::Transport(format!("script refused: {f:02x?}")));
+                    return Err(dory_probe::dap::Error::Transport(format!("script refused: {f:02x?}")));
                 }
                 let mut out = vec![];
                 loop {
-                    match dory::engine::decode(&d.recv(std::time::Duration::from_secs(10))?) {
-                        Some(dory::engine::Event::Record { data, .. }) => {
-                            for w in dory::engine::block_words(&data)? {
+                    match dory_probe::engine::decode(&d.recv(std::time::Duration::from_secs(10))?) {
+                        Some(dory_probe::engine::Event::Record { data, .. }) => {
+                            for w in dory_probe::engine::block_words(&data)? {
                                 out.extend(w.to_le_bytes());
                             }
                         }
-                        Some(dory::engine::Event::Done { reason, .. }) => {
+                        Some(dory_probe::engine::Event::Done { reason, .. }) => {
                             if reason != 0 {
-                                return Err(dory::dap::Error::Transport(format!("script ended: {}", dory::engine::done_reason(reason))));
+                                return Err(dory_probe::dap::Error::Transport(format!("script ended: {}", dory_probe::engine::done_reason(reason))));
                             }
                             break;
                         }
@@ -927,7 +927,7 @@ fn main() {
                 }
             }
         }
-        Some("bootsel") => match dory::usb::bootsel(value(&args, "--probe"), std::time::Duration::from_secs(10)) {
+        Some("bootsel") => match dory_probe::usb::bootsel(value(&args, "--probe"), std::time::Duration::from_secs(10)) {
             Ok((probe, rom)) => {
                 if json {
                     println!("{}", serde_json::json!({"probe": probe.serial, "boot_rom": {"vid": rom.vendor_id, "pid": rom.product_id, "serial": rom.serial}}));

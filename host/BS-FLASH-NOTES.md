@@ -14,7 +14,7 @@ Host-side boundary scan (dulse-design docs/142 §142.6) and the read-before-writ
 - `src/flashplan.rs`: `plan()` and `crc32()`, pure functions, plus `stm32f4_bank1()` (4x16K, 64K, 7x128K at 0x08000000) and `uniform()`.
 - `tests/bscan.rs`, `tests/flashplan.rs`, and `tests/data/dory_t8.bsd`, a made-up part I wrote by hand so CI tests the parser without ST's file.
 
-The ST test reads `C:\dev\dulselang\dulse-dory\bsdl\st\STM32F42x_43x_LQFP144.bsd` from that absolute path and skips (prints, passes) when it isn't there. It checks 490 cells, the opcodes, PC13 469/470/471 with disable 1, PB14 238/239/240, and that the IDCODE pattern matches 0x06419041 (the bench chain's BS TAP). Nothing from ST's file is in git.
+The ST test reads `bsdl/st/STM32F42x_43x_LQFP144.bsd` at the top of the repository and skips (prints, passes) when it isn't there. It checks 490 cells, the opcodes, PC13 469/470/471 with disable 1, PB14 238/239/240, and that the IDCODE pattern matches 0x06419041 (the bench chain's BS TAP). Nothing from ST's file is in git.
 
 Every feature has a test that fails when the feature is broken. I checked that by breaking each one by hand (SPI capture timing, the policy, the allow list, blank page skip, length offset, the learn rule, compliance hold, output enable) and watching tests fail.
 

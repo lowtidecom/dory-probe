@@ -2,7 +2,7 @@
  * Copyright (c) 2013-2022 ARM Limited. All rights reserved.
  * Copyright (c) 2022 Raspberry Pi Ltd
  *
- * Modified for Dory (dulse-dory), 2026: SWJ_Sequence bit-bangs TMS on GPIO
+ * Modified for Dory (dory-probe), 2026: SWJ_Sequence bit-bangs TMS on GPIO
  * while JTAG is connected (the PIO SWD engine doesn't own the pins then), and
  * defines jtag_gpio_active (src/jtag_gpio.h).
  *

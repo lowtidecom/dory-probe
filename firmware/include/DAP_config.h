@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2013-2021 ARM Limited. All rights reserved.
  *
- * Modified for Dory (dulse-dory), 2026: JTAG on GPIO (DAP_JTAG, PORT_JTAG_SETUP,
+ * Modified for Dory (dory-probe), 2026: JTAG on GPIO (DAP_JTAG, PORT_JTAG_SETUP,
  * the TCK/TMS/TDI/TDO pin functions) when the board defines PROBE_PIN_TDI and
  * PROBE_PIN_TDO; see src/jtag_gpio.h.
  *

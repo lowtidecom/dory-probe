@@ -1,7 +1,7 @@
 # Dory: state and what's next
 
 Design: dulse-design docs/141 (Q1-Q9 decided 2026-11-25; Q3's build question and Q10 open).
-On GitHub: lowtidecom/dulse-dory (private), pushed 2026-11-28. Wiring: WIRING.md.
+On GitHub: lowtidecom/dory-probe (private; lowtidecom/dulse-dory until 2026-11-29, which GitHub redirects), pushed 2026-11-28. Wiring: WIRING.md.
 
 ## State, 2026-11-25
 
@@ -51,7 +51,7 @@ On this PC the WSL pico-sdk in `~/pico-sdk` is 1.5.1, too old (no RP2350, and th
 Bench: Pico 2 serial D63AAE3CF3F431C4 (RP2350 rev A2, clk_sys 150 MHz) on the NUCLEO-F429ZI with GND, SWD,
 JTAG (PA15/PB3) and NRST. Every number below is from that bench.
 
-Built (dulse-dory master, pushed):
+Built (dory-probe master, pushed):
 - **Dory 0.2 interface** (firmware `src/dory_engine.c`, bcdDevice 0x0d02): vendor class 0xFF/0x44/0x01 with its
   own WinUSB GUID; a script engine whose step is a CMSIS-DAP command run on the probe, with loops (LOOP/END,
   UNTIL a time, BREAKIF), WAITDAP, change-only emits (DAPCHG), DAPIDX (a TAR stepping by the loop pass), DAPR

@@ -1,16 +1,16 @@
 //! Boundary scan against the fake chain in src/fake_bs.rs: a DORY_T8 (tests/data/dory_t8.bsd, a
 //! made-up part) between two plain TAPs, so every scan goes through BYPASS on both sides.
 
-use dory::bscan::bsdl::{Bsdl, CellFunction, Disabled};
-use dory::bscan::learn::{compare, learn_pin, Verdict};
-use dory::bscan::spi::{BsSpi, HostRunner, Program, SpiNor, SpiPins};
-use dory::bscan::{BsError, BsTap, ChainPos, DrivePolicy, Drive, HeldElsewhere, SwjNrst};
-use dory::dap::{Dap, Port};
-use dory::fake::FakeTap;
-use dory::fake_bs::{ChainDevice, FakeBsDevice, FakeBsProbe, FakeSpiNor, FlashWiring, PlainTap};
+use dory_probe::bscan::bsdl::{Bsdl, CellFunction, Disabled};
+use dory_probe::bscan::learn::{compare, learn_pin, Verdict};
+use dory_probe::bscan::spi::{BsSpi, HostRunner, Program, SpiNor, SpiPins};
+use dory_probe::bscan::{BsError, BsTap, ChainPos, DrivePolicy, Drive, HeldElsewhere, SwjNrst};
+use dory_probe::dap::{Dap, Port};
+use dory_probe::fake::FakeTap;
+use dory_probe::fake_bs::{ChainDevice, FakeBsDevice, FakeBsProbe, FakeSpiNor, FlashWiring, PlainTap};
 
 const T8: &str = include_str!("data/dory_t8.bsd");
-const ST_LQFP144: &str = r"C:\dev\dulselang\dulse-dory\bsdl\st\STM32F42x_43x_LQFP144.bsd";
+const ST_LQFP144: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../bsdl/st/STM32F42x_43x_LQFP144.bsd");
 
 fn t8() -> Bsdl {
     Bsdl::parse(T8).unwrap()
@@ -312,7 +312,7 @@ fn learning_survives_other_jtag_traffic_between_samples() {
     let l = learn_pin(&mut t, &mut dap, "P2", |dap, level| {
         dap.transport.bs(0).core_set("P2", Some(level));
         // what a DAP_Transfer through another TAP leaves behind: every IR in BYPASS
-        dory::jtag::shift(dap, true, &vec![true; ir_total])?;
+        dory_probe::jtag::shift(dap, true, &vec![true; ir_total])?;
         Ok(())
     })
     .unwrap();
@@ -437,7 +437,7 @@ fn program_bytes_round_trip() {
 /// the JEDEC ID, and a page programmed and read back
 #[test]
 fn the_engine_runner_matches_the_host_runner_on_spi_nor() {
-    use dory::bscan::engine_runner::ModelRunner;
+    use dory_probe::bscan::engine_runner::ModelRunner;
     let mut dap = with_flash("P3", "P2");
     let mut t = tap(spi_policy());
     let mut nrst = SwjNrst::new("RSTN");

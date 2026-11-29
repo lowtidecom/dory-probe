@@ -2,9 +2,9 @@
 //! semantics op for op) against fake memory (fake_mem.rs). Each test checks a result that a broken script or a
 //! broken op would change.
 
-use dory::engine::{self, block_words, transfer_words, Event, Script, NO_EMIT};
-use dory::engine_model::{script_ok, Model};
-use dory::fake_mem::FakeMem;
+use dory_probe::engine::{self, block_words, transfer_words, Event, Script, NO_EMIT};
+use dory_probe::engine_model::{script_ok, Model};
+use dory_probe::fake_mem::FakeMem;
 
 fn records(ev: &[Event]) -> Vec<(u8, Vec<u8>)> {
     ev.iter().filter_map(|e| if let Event::Record { slot, data, .. } = e { Some((*slot, data.clone())) } else { None }).collect()
@@ -70,7 +70,7 @@ fn watch_sends_only_changes() {
         }
     }));
     let mut m = Model::new(mem);
-    let s = dory::live::watch_script(&[0x2000_0010, 0x2000_0014], 10, 0.0003); // 300 us at 10 us each
+    let s = dory_probe::live::watch_script(&[0x2000_0010, 0x2000_0014], 10, 0.0003); // 300 us at 10 us each
     let ev = m.run(&s.0, None);
     let vals: Vec<Vec<u32>> = records(&ev).iter().map(|(_, d)| transfer_words(d).unwrap()).collect();
     assert!(vals.len() >= 5, "{vals:?}");
@@ -93,17 +93,17 @@ fn dapr_follows_a_pointer_just_read() {
     }
     let mut s = Script::new();
     s.dap(NO_EMIT, &engine::transfer(&[
-        dory::dap::Access::DpWrite(dory::adi::DP_SELECT, 0),
-        dory::dap::Access::ApWrite(0x0, engine::CSW_WORD),
-        dory::dap::Access::ApWrite(0x4, 0x2000_0100),
-        dory::dap::Access::ApRead(0xC),
+        dory_probe::dap::Access::DpWrite(dory_probe::adi::DP_SELECT, 0),
+        dory_probe::dap::Access::ApWrite(0x0, engine::CSW_WORD),
+        dory_probe::dap::Access::ApWrite(0x4, 0x2000_0100),
+        dory_probe::dap::Access::ApRead(0xC),
     ]));
     let mut frame = vec![
-        dory::dap::Access::DpWrite(dory::adi::DP_SELECT, 0),
-        dory::dap::Access::ApWrite(0x0, engine::CSW_WORD_INC),
-        dory::dap::Access::ApWrite(0x4, 0),
+        dory_probe::dap::Access::DpWrite(dory_probe::adi::DP_SELECT, 0),
+        dory_probe::dap::Access::ApWrite(0x0, engine::CSW_WORD_INC),
+        dory_probe::dap::Access::ApWrite(0x4, 0),
     ];
-    frame.extend((0..8).map(|_| dory::dap::Access::ApRead(0xC)));
+    frame.extend((0..8).map(|_| dory_probe::dap::Access::ApRead(0xC)));
     s.dap_ptr(1, &engine::transfer(&frame), 14, 3, 0);
     let mut m = Model::new(mem);
     let recs = records(&m.run(&s.0, None));
@@ -122,7 +122,7 @@ fn the_profile_histogram_counts_every_sample() {
         }
     }));
     let mut m = Model::new(mem);
-    let s = dory::live::profile_script(10, 40, 0, 4, 64);
+    let s = dory_probe::live::profile_script(10, 40, 0, 4, 64);
     let recs = records(&m.run(&s.0, None));
     let hist: Vec<u32> = recs.last().unwrap().1.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
     assert_eq!(hist.iter().sum::<u32>(), 400);
@@ -138,10 +138,10 @@ fn breakif_leaves_the_loop_and_skipif_skips() {
         m.insert(a, n);
     }));
     let read = engine::transfer(&[
-        dory::dap::Access::DpWrite(dory::adi::DP_SELECT, 0),
-        dory::dap::Access::ApWrite(0x0, engine::CSW_WORD),
-        dory::dap::Access::ApWrite(0x4, 0x2000_0000),
-        dory::dap::Access::ApRead(0xC),
+        dory_probe::dap::Access::DpWrite(dory_probe::adi::DP_SELECT, 0),
+        dory_probe::dap::Access::ApWrite(0x0, engine::CSW_WORD),
+        dory_probe::dap::Access::ApWrite(0x4, 0x2000_0000),
+        dory_probe::dap::Access::ApRead(0xC),
     ]);
     // loop forever: read; emit only odd values (skip the EMIT when bit 0 is 0); stop at 9
     let mut s = Script::new();

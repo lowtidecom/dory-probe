@@ -1,9 +1,9 @@
 //! Discovery against the fake probe (src/fake.rs), which runs the 1149.1 TAP state machine bit by
 //! bit and refuses any request over 64 bytes.
 
-use dory::dap::Dap;
-use dory::fake::{FakeDp, FakeProbe, FakeTap};
-use dory::{scan, topology_from_scan, ScanOptions};
+use dory_probe::dap::Dap;
+use dory_probe::fake::{FakeDp, FakeProbe, FakeTap};
+use dory_probe::{scan, topology_from_scan, ScanOptions};
 
 fn tap(ir_len: usize, ir_capture: u64, idcode: Option<u32>) -> FakeTap {
     FakeTap { ir_len, ir_capture, idcode, idcode_opcode: 1 }
@@ -81,7 +81,7 @@ fn long_chain_needs_many_packets() {
     assert_eq!(c.taps.len(), 10);
     assert_eq!(c.taps[9].idcode, Some(0x0100_9001));
     assert_eq!(c.ir.unwrap().guess(), Some(&[5usize; 10][..]));
-    let jtag_requests = dap.transport.log.iter().filter(|r| r[0] == dory::dap::ID_JTAG_SEQUENCE).count();
+    let jtag_requests = dap.transport.log.iter().filter(|r| r[0] == dory_probe::dap::ID_JTAG_SEQUENCE).count();
     // A 64-TCK sequence is 9 bytes, so 6 fit a packet: the 544-bit DR shift and the 512-bit IR
     // shift need at least 2 packets each.
     assert!(jtag_requests >= 4, "{jtag_requests}");

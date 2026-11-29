@@ -1,6 +1,6 @@
 //! The read-before-write planner (src/flashplan.rs) on the STM32F4's layout and a small-page one.
 
-use dory::flashplan::{crc32, plan, sector_crcs, stm32f4_bank1, uniform, Action, Current, Outside, PlanError};
+use dory_probe::flashplan::{crc32, plan, sector_crcs, stm32f4_bank1, uniform, Action, Current, Outside, PlanError};
 
 const F4: u32 = 0x0800_0000;
 
@@ -110,7 +110,7 @@ fn planner_errors() {
     assert!(matches!(plan(&l, Current::Bytes(&now[..10]), 0x100, &[0; 4], 64, Outside::Erased), Err(PlanError::Current(_))));
     assert!(matches!(plan(&l, Current::Crc(&[0]), 0x100, &[0; 4], 64, Outside::Erased), Err(PlanError::Current(_))));
     assert!(matches!(plan(&l, Current::Bytes(&now), 0x100, &[0; 4], 100, Outside::Erased), Err(PlanError::Layout(_))));
-    let gap = vec![dory::flashplan::Sector { addr: 0, size: 256 }, dory::flashplan::Sector { addr: 512, size: 256 }];
+    let gap = vec![dory_probe::flashplan::Sector { addr: 0, size: 256 }, dory_probe::flashplan::Sector { addr: 512, size: 256 }];
     assert!(matches!(plan(&gap, Current::Crc(&[0, 0]), 0, &[0; 4], 64, Outside::Erased), Err(PlanError::Layout(_))));
 }
 

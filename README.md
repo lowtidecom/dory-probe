@@ -11,7 +11,7 @@ algorithms) comes from the Dulse chip models, through `dulsec`, which depends on
 | Directory | What's in it |
 |---|---|
 | `firmware/` | The probe firmware, forked from Raspberry Pi's [debugprobe](https://github.com/raspberrypi/debugprobe) |
-| `host/` | The `dory` Rust crate and the `dory` command |
+| `host/` | The `dory-probe` Rust crate (`dory_probe` in code) and the `dory` command |
 | `board/` | The carrier board (not started) |
 
 State and what's next: [DORY-NEXT.md](DORY-NEXT.md). Wiring: [WIRING.md](WIRING.md). The probe's own

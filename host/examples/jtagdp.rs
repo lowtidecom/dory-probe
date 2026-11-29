@@ -6,18 +6,18 @@
 //!
 //! IR lengths are in CMSIS-DAP order (0 nearest TDO); the DP is device 0.
 
-use dory::adi::*;
-use dory::dap::{Access, Dap, Port};
+use dory_probe::adi::*;
+use dory_probe::dap::{Access, Dap, Port};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let serial = a.first().ok_or("usage: jtagdp SERIAL IR0,IR1,.. [ADDR ..]")?;
     let irs: Vec<u8> = a.get(1).ok_or("IR lengths")?.split(',').map(|s| s.parse()).collect::<Result<_, _>>()?;
     let addrs: Vec<u32> = a[2..].iter().map(|s| u32::from_str_radix(s.trim_start_matches("0x"), 16)).collect::<Result<_, _>>()?;
-    let mut dap = Dap::new(dory::usb::UsbProbe::open(Some(serial))?);
+    let mut dap = Dap::new(dory_probe::usb::UsbProbe::open(Some(serial))?);
     dap.connect(Port::Jtag)?;
     dap.swj_clock(1_000_000)?;
-    dory::jtag::reset_to_idle(&mut dap)?;
+    dory_probe::jtag::reset_to_idle(&mut dap)?;
     dap.jtag_configure(&irs)?;
     dap.transfer_configure(0, 64, 0)?;
     let dpidr = dap.transfer(&[Access::DpRead(DP_DPIDR)])?[0];

@@ -1,4 +1,4 @@
-Dory (dulse-dory)
+Dory (dory-probe)
 
 The firmware in firmware/ is forked from Raspberry Pi's debugprobe
 (https://github.com/raspberrypi/debugprobe, commit 262f962, 2026-10-02).

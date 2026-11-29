@@ -1,5 +1,5 @@
 [package]
-name = "dory"
+name = "dory-probe"
 version = "0.1.0"
 edition = "2021"
 description = "Host side of Dory, the Dulse bring-up probe: CMSIS-DAP, discovery, sessions (dulse-design docs/141)"
