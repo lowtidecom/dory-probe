@@ -265,6 +265,16 @@ fn main() {
                     }
                 }
                 padcfg(&mut d, &[c, io], 1, false, true)?; // back to the reset default (4 mA, slow)
+                // 6. the sample point: with the input synchroniser bypassed, SWDIO is sampled 2 clk_sys cycles
+                // later (13 ns at 150 MHz), which is margin a slow target's output needs at a fast clock
+                println!("6. sample point at {:.3} MHz: SWDIO sampled 2 clk_sys cycles later (input synchroniser bypassed):", hz as f64 / 1e6);
+                insync(&mut d, io, true)?;
+                let p = sweep_point(&mut dap, &mut d, hz, addr, words, reads, &refw)?;
+                println!("   {:>3} failed, {:>5} wrong words{}", p.failed, p.wrong_words, p.first_error.as_ref().map(|e| format!("  ({e})")).unwrap_or_default());
+                if p.failed == 0 && p.wrong_words == 0 && first_bad.is_some() {
+                    println!("   clean: the limit was the sample point, not the wire; `dory read` bypasses the synchroniser above 20 MHz");
+                }
+                insync(&mut d, io, false)?;
                 Ok(())
             })();
             if let Err(e) = r {
@@ -363,6 +373,12 @@ fn main() {
             let t0 = std::time::Instant::now();
             let actual_hz = std::cell::Cell::new(0u32);
             let r = (|| -> Result<Vec<u8>, dory::dap::Error> {
+                // above 20 MHz the sample point needs the input synchroniser out of the way (dory doctor step 6)
+                {
+                    let mut d = dory::usb::DoryIface::open(serial)?;
+                    let sys = dory::doctor::clk_sys(&mut d)?;
+                    dory::doctor::insync(&mut d, dory::doctor::DEFAULT_MAP.1, dory::doctor::actual_swclk(sys, khz * 1000) > 20_000_000)?;
+                }
                 // connect and power up through CMSIS-DAP, as `dory scan` does
                 let mut dap = Dap::new(dory::usb::UsbProbe::open(serial)?);
                 dap.swj_clock(khz * 1000)?;

@@ -18,6 +18,9 @@
  *   0x05 PINDRIVE pin u8, mode u8 (0 input, 1 low, 2 high)                       -> 0x05
  *   0x06 PINMAP swclk u8, swdio u8, tdi u8, tdo u8 (0xFF: keep)   -> 0x06 status (0 set, 1 a port is connected)
  *        the debug pins for the next connect; refused while SWD or JTAG is connected
+ *   0x07 INSYNC pin u8, bypass u8: the PIO's 2-cycle input synchroniser on that pin off (1) or on (0). Off,
+ *        the PIO samples the pin as it is now, not two clk_sys cycles ago: a later sample point, which is
+ *        what a fast SWCLK on a slow target needs (docs/142 3.3 step 5)                -> 0x07
  * Probe to host, while a script runs:
  *   0x10 RECORD ts_us u32, slot u8, len u16, data      (an emitted response or histogram)
  *   0x11 DONE reason u8 (0 end, 1 stopped, 2 bad op, 3 wait timeout), iterations u32, us u32
@@ -53,6 +56,7 @@
 #include "hardware/structs/sysinfo.h"
 #include "hardware/sync.h"
 #include "hardware/clocks.h"
+#include "hardware/pio.h"
 #include "DAP.h"
 
 #include "probe_config.h"
@@ -424,6 +428,13 @@ static void handle(const uint8_t *f, uint32_t n)
         send_frame(out, 2, NULL, 0);
         break;
     }
+    case 0x07:
+        if (n < 3 || f[1] >= 30) return;
+        if (f[2]) hw_set_bits(&pio0->input_sync_bypass, 1u << f[1]);
+        else hw_clear_bits(&pio0->input_sync_bypass, 1u << f[1]);
+        out[0] = 0x07;
+        send_frame(out, 1, NULL, 0);
+        break;
     case 0x05:
         if (n < 3 || f[1] >= 30) return;
         gpio_init(f[1]);

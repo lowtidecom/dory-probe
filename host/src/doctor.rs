@@ -209,6 +209,12 @@ pub fn padcfg(d: &mut DoryIface, pins: &[u8], drive: u8, fast: bool, schmitt: bo
     Ok(())
 }
 
+/// The PIO's input synchroniser on `pin`: bypassed (sample now) or not (sample 2 clk_sys cycles late)
+pub fn insync(d: &mut DoryIface, pin: u8, bypass: bool) -> Result<(), Error> {
+    d.request(&[0x07, pin, bypass as u8])?;
+    Ok(())
+}
+
 /// A slow reference read of `words` words at `addr`
 pub fn reference(dap: &mut Dap<UsbProbe>, d: &mut DoryIface, addr: u32, words: u32) -> Result<Vec<u32>, Error> {
     dap.swj_clock(500_000)?;
