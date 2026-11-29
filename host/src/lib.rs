@@ -5,12 +5,15 @@
 //! ([`fake`]) stands in for hardware in tests.
 
 pub mod adi;
+pub mod bscan;
 pub mod cortexm;
 pub mod dap;
 pub mod doctor;
 pub mod engine;
 pub mod fake;
+pub mod fake_bs;
 pub mod flash_f4;
+pub mod flashplan;
 pub mod jtag;
 pub mod live;
 pub mod topology;
