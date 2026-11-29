@@ -1,0 +1,90 @@
+-- DORY_T8: a made-up part for Dory's own tests. Not a real device. Written by hand for the
+-- boundary-scan code in host/src/bscan; the fake device in host/src/fake_bs.rs is built from it.
+--
+-- Pins P0-P4 and D(0), D(1) have an input cell, a tri-state output and an active-low enable
+-- (disable value 1). P5's enable is active high (disable value 0, weak pull-up when off). P6
+-- is one bidirectional BC_7 cell. P7 is a two-state output with no enable. IN0 is input only.
+
+entity DORY_T8 is
+
+  generic (PHYSICAL_PIN_MAP : string := "QFN24");
+
+  port (
+    TCK, TMS, TDI   : in      bit;
+    TDO             : out     bit;
+    RSTN            : in      bit;
+    IN0             : in      bit;
+    P0, P1, P2, P3  : inout   bit;
+    P4, P5, P6      : inout   bit;
+    P7              : out     bit;
+    D               : inout   bit_vector(0 to 1);
+    VDD, GND        : linkage bit
+  );
+
+  use STD_1149_1_2001.all;
+
+  attribute COMPONENT_CONFORMANCE of DORY_T8 : entity is "STD_1149_1_2001";
+  attribute PIN_MAP of DORY_T8 : entity is PHYSICAL_PIN_MAP;
+
+  constant QFN24 : PIN_MAP_STRING :=
+    "TCK:1, TMS:2, TDI:3, TDO:4, RSTN:5, IN0:6, " &
+    "P0:7, P1:8, P2:9, P3:10, P4:11, P5:12, P6:13, P7:14, " &
+    "D:(15, 16), VDD:(17, 24), GND:18";
+
+  attribute TAP_SCAN_IN    of TDI : signal is true;
+  attribute TAP_SCAN_MODE  of TMS : signal is true;
+  attribute TAP_SCAN_OUT   of TDO : signal is true;
+  attribute TAP_SCAN_CLOCK of TCK : signal is (20.0e6, BOTH);
+
+  -- the part only answers to boundary scan while RSTN is held low
+  attribute COMPLIANCE_PATTERNS of DORY_T8 : entity is "(RSTN) (0)";
+
+  attribute INSTRUCTION_LENGTH of DORY_T8 : entity is 4;
+  attribute INSTRUCTION_OPCODE of DORY_T8 : entity is
+    "EXTEST (0000), SAMPLE (0010), PRELOAD (0010), IDCODE (0001), " &
+    "CLAMP (0100), HIGHZ (0101), BYPASS (1111, 1110)";
+  attribute INSTRUCTION_CAPTURE of DORY_T8 : entity is "XX01";
+
+  attribute IDCODE_REGISTER of DORY_T8 : entity is
+    "0011" &               -- version
+    "1101000011000101" &   -- part
+    "00001111110" &        -- manufacturer (made up)
+    "1";
+
+  attribute REGISTER_ACCESS of DORY_T8 : entity is
+    "BOUNDARY (EXTEST, SAMPLE, PRELOAD), BYPASS (CLAMP, HIGHZ, BYPASS), DEVICE_ID (IDCODE)";
+
+  attribute BOUNDARY_LENGTH of DORY_T8 : entity is 29;
+  attribute BOUNDARY_REGISTER of DORY_T8 : entity is
+  -- cell (type, port, function, safe [, ccell, disable, result])
+    " 0 (BC_1, *,    internal, 0), " &
+    " 1 (BC_4, IN0,  input,    X), " &
+    " 2 (BC_1, P7,   output2,  0), " &
+    " 3 (BC_4, P0,   input,    X), " &
+    " 4 (BC_1, P0,   output3,  X, 5, 1, Z), " &
+    " 5 (BC_1, *,    control,  1), " &
+    " 6 (BC_4, P1,   input,    X), " &
+    " 7 (BC_1, P1,   output3,  X, 8, 1, Z), " &
+    " 8 (BC_1, *,    control,  1), " &
+    " 9 (BC_4, P2,   input,    X), " &
+    "10 (BC_1, P2,   output3,  X, 11, 1, Z), " &
+    "11 (BC_1, *,    control,  1), " &
+    "12 (BC_4, P3,   input,    X), " &
+    "13 (BC_1, P3,   output3,  X, 14, 1, Z), " &
+    "14 (BC_1, *,    control,  1), " &
+    "15 (BC_4, P4,   input,    X), " &
+    "16 (BC_1, P4,   output3,  X, 17, 1, Z), " &
+    "17 (BC_1, *,    control,  1), " &
+    "18 (BC_4, P5,   input,    X), " &
+    "19 (BC_1, P5,   output3,  X, 20, 0, WEAK1), " &
+    "20 (BC_1, *,    controlr, 0), " &
+    "21 (BC_7, P6,   bidir,    X, 22, 1, Z), " &
+    "22 (BC_1, *,    control,  1), " &
+    "23 (BC_4, D(0), input,    X), " &
+    "24 (BC_1, D(0), output3,  X, 25, 1, Z), " &
+    "25 (BC_1, *,    control,  1), " &
+    "26 (BC_4, D(1), input,    X), " &
+    "27 (BC_1, D(1), output3,  X, 28, 1, Z), " &
+    "28 (BC_1, *,    control,  1)";
+
+end DORY_T8;

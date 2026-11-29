@@ -5,8 +5,11 @@
 //! ([`fake`]) stands in for hardware in tests.
 
 pub mod adi;
+pub mod bscan;
 pub mod dap;
 pub mod fake;
+pub mod fake_bs;
+pub mod flashplan;
 pub mod jtag;
 pub mod topology;
 #[cfg(not(target_family = "wasm"))]
