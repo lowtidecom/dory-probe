@@ -117,8 +117,11 @@ Not done or not checked yet:
 - RTT down direction; RTT or SWO while another debugger uses the CMSIS-DAP interface (they share SELECT/CSW).
 - flash-f4 bank 2 (its SNB numbering unchecked). flash-f4 plans with `flashplan.rs` now (one copy of the rule):
   a blank sector is programmed without an erase (32 KB case: 0.31 s instead of 0.49 s).
-- `dory doctor`'s swap and JTAG pin search only run when the expected pins fail, so their success path is
-  untested on a miswired board. VTref on GP26 (Q6) is not wired.
+- `dory doctor --map` tells it the board is wired another way, which is how its searches were checked on the
+  correctly wired bench: told SWCLK/SWDIO and TDI/TDO were swapped (`--map 3,2,7,6`), it reports "SWCLK and SWDIO
+  are swapped" and finds the JTAG chain on GP2/3/6/7; told TCK/TDI were swapped (`--map 6,3,2,7`), the 23-way
+  search finds the same. The probe ends on its own pins afterwards (it didn't, at first). Not checked on a board
+  that is really miswired. VTref on GP26 (Q6) is not wired.
 - The classic Pico (RP2040): every build is made for it and passes the descriptor check; nothing has run on one.
 - dulse side: `dulsec debug scan` doesn't use any of tonight's work yet (it scans; the doctor, watch, capture,
   flash and boundary-scan commands are `dory` only, with the board's safe pins given by hand, not from the

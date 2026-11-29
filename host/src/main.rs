@@ -4,7 +4,7 @@
 //!     dory scan [--probe SERIAL | --fake] [--jtag-only | --swd-only] [--khz N] [--json]
 //!     dory bootsel [--probe SERIAL] [--json]
 //!     dory info [--probe SERIAL]
-//!     dory doctor [--probe SERIAL] [--addr ADDR] [--reads N]
+//!     dory doctor [--probe SERIAL] [--addr ADDR] [--reads N] [--map SWCLK,SWDIO,TDI,TDO]
 //!     dory peek ADDR | poke ADDR VALUE | halt | go | run-ram FILE [--at ADDR]
 //!     dory watch ADDR... [--every-us N] [--seconds S]
 //!     dory capture ADDR [--count N]
@@ -246,7 +246,18 @@ fn main() {
                 let mut d = dory::usb::DoryIface::open(serial)?;
                 let mut dap = Dap::new(dory::usb::UsbProbe::open(serial)?);
                 let _ = dap.disconnect();
-                let (c, io, i, o) = DEFAULT_MAP;
+                // --map SWCLK,SWDIO,TDI,TDO: the pins the board is said to be wired to (default Dory's 2,3,6,7); a
+                // wrong map is how the swap and pin searches are checked on a correctly wired bench
+                let (c, io, i, o) = match value(&args, "--map") {
+                    Some(m) => {
+                        let v: Vec<u8> = m.split(',').map(|x| x.parse().unwrap_or_else(|_| usage())).collect();
+                        if v.len() != 4 {
+                            usage();
+                        }
+                        (v[0], v[1], v[2], v[3])
+                    }
+                    None => DEFAULT_MAP,
+                };
                 pinmap(&mut d, c, io, i, o)?;
                 // 1. the pins
                 println!("1. pins, each pulled up then down by Dory and released:");
@@ -361,6 +372,11 @@ fn main() {
                 insync(&mut d, io, false)?;
                 Ok(())
             })();
+            // whatever happened, the probe ends on its own pins (a --map run, or a search, moved them)
+            if let Ok(mut d) = dory::usb::DoryIface::open(serial) {
+                let (c, io, i, o) = DEFAULT_MAP;
+                let _ = pinmap(&mut d, c, io, i, o);
+            }
             if let Err(e) = r {
                 eprintln!("dory: {e}");
                 exit(1)
