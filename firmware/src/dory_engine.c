@@ -201,6 +201,8 @@ static bool script_ok(void)
         if (!n) return false;
         if (script[pc] == 0x01 || script[pc] == 0x02) {
             if (script[pc + 1] != 0xFF && script[pc + 1] >= SLOTS) return false;
+            /* DAPCHG compares against its slot's last response: it needs a slot (engine_model.rs found this) */
+            if (script[pc] == 0x02 && script[pc + 1] == 0xFF) return false;
             if (rd16(script + pc + 2) > RBUF) return false;
         }
         if (script[pc] == 0x06 && rd16(script + pc + 1) > RBUF) return false;
