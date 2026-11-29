@@ -13,6 +13,7 @@
 //! which is also the order the bits are shifted in and come out.
 
 pub mod bsdl;
+pub mod engine_runner;
 pub mod learn;
 pub mod spi;
 

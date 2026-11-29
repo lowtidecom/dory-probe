@@ -57,6 +57,12 @@ pub fn op_len(p: &[u8]) -> usize {
             }
             12 + rd16(&p[2..]) as usize
         }
+        OP_BSPROG => {
+            if p.len() < 4 {
+                return 0;
+            }
+            4 + rd16(&p[2..]) as usize
+        }
         _ => return 0,
     };
     if n <= p.len() {
@@ -81,7 +87,7 @@ pub fn script_ok(s: &[u8]) -> bool {
             OP_DAPCHG if s[pc + 1] == NO_EMIT => return false,
             OP_WAITDAP if rd16(&s[pc + 1..]) as usize > RBUF => return false,
             OP_DAPIDX | OP_DAPR if !slot_ok(s[pc + 1]) || rd16(&s[pc + 2..]) as usize > RBUF || rd16(&s[pc + 4..]) as usize + 4 > rd16(&s[pc + 2..]) as usize => return false,
-            OP_HISTOUT | OP_EMIT if !slot_ok(s[pc + 1]) => return false,
+            OP_HISTOUT | OP_EMIT | OP_BSPROG if !slot_ok(s[pc + 1]) => return false,
             OP_HIST if rd16(&s[pc + 8..]) == 0 || rd16(&s[pc + 8..]) as usize > HIST_MAX => return false,
             OP_LOOP => {
                 depth += 1;
@@ -265,6 +271,18 @@ impl<T: Transport> Model<T> {
                         emit(p[1], &r, self.now);
                     }
                 }
+                OP_BSPROG => match bs_program(&mut |c: &[u8]| self.dap(c), &p[4..4 + rd16(&p[2..]) as usize]) {
+                    Some(out) => {
+                        r = out;
+                        if p[1] != NO_EMIT {
+                            emit(p[1], &r, self.now);
+                        }
+                    }
+                    None => {
+                        reason = 2;
+                        next = s.len();
+                    }
+                },
                 _ => {
                     reason = 2;
                     next = s.len();
@@ -275,4 +293,114 @@ impl<T: Transport> Model<T> {
         ev.push(Event::Done { reason, iterations, us: self.now - t0 });
         ev
     }
+}
+
+/// The DAP_JTAG_Sequence for one DR scan of `img` from Run-Test/Idle back to it, as the firmware's bs_scan builds it:
+/// Select-DR, Capture and Shift, the bits in chunks of up to 64 with TDO kept and the last bit alone with TMS 1,
+/// then Update and Idle
+pub fn bs_scan_cmd(img: &[bool]) -> Vec<u8> {
+    let mut q = vec![0x14, 0, 0x41, 0x00, 0x02, 0x00];
+    let (len, mut i) = (img.len(), 0);
+    while i < len {
+        let mut k = (len - i).min(64);
+        let mut last = false;
+        if i + k == len {
+            if k == 1 {
+                last = true;
+            } else {
+                k -= 1;
+            }
+        }
+        q.push(0x80 | if last { 0x40 } else { 0 } | (k & 63) as u8);
+        for b in 0..k.div_ceil(8) {
+            let mut v = 0u8;
+            for j in 0..8 {
+                if b * 8 + j < k && img[i + b * 8 + j] {
+                    v |= 1 << j;
+                }
+            }
+            q.push(v);
+        }
+        i += k;
+    }
+    q.extend([0x41, 0x00, 0x01, 0x00]);
+    let nseq = 4 + {
+        let mut c = 0;
+        let mut i = 0;
+        while i < len {
+            let mut k = (len - i).min(64);
+            if i + k == len && k > 1 {
+                k -= 1;
+            }
+            c += 1;
+            i += k;
+        }
+        c
+    };
+    q[1] = nseq as u8;
+    q
+}
+
+/// The TDO bits of a bs_scan_cmd response
+pub fn bs_scan_tdo(resp: &[u8], len: usize) -> Option<Vec<bool>> {
+    if resp.len() < 2 || resp[0] != 0x14 || resp[1] != 0 {
+        return None;
+    }
+    let (mut t, mut i, mut out) = (2usize, 0usize, vec![false; len]);
+    while i < len {
+        let mut k = (len - i).min(64);
+        if i + k == len && k > 1 {
+            k -= 1;
+        }
+        for (j, o) in out[i..i + k].iter_mut().enumerate() {
+            *o = (*resp.get(t + j / 8)? >> (j % 8)) & 1 != 0;
+        }
+        t += k.div_ceil(8);
+        i += k;
+    }
+    Some(out)
+}
+
+/// A format-1 program run as the firmware's bs_program runs it; [count u16, kept bits packed]
+pub fn bs_program(dap: &mut dyn FnMut(&[u8]) -> Vec<u8>, p: &[u8]) -> Option<Vec<u8>> {
+    if p.len() < 7 || p[0] != 1 {
+        return None;
+    }
+    let (len, steps) = (rd16(&p[1..]) as usize, rd32(&p[3..]));
+    if len == 0 || len > 2048 {
+        return None;
+    }
+    let mut pos = 7;
+    let nb = len.div_ceil(8);
+    let mut img: Vec<bool> = (0..len).map(|i| p.get(pos + i / 8).is_some_and(|b| (b >> (i % 8)) & 1 != 0)).collect();
+    pos += nb;
+    let mut kept: Vec<bool> = vec![];
+    for _ in 0..steps {
+        let h = *p.get(pos)?;
+        pos += 1;
+        let flips = if h == 0x7F { 126 } else { (h & 0x7F) as usize };
+        for _ in 0..flips {
+            let b = rd16(p.get(pos..pos + 2)?) as usize;
+            pos += 2;
+            *img.get_mut(b)? ^= true;
+        }
+        if h == 0x7F {
+            continue;
+        }
+        let tdo = bs_scan_tdo(&dap(&bs_scan_cmd(&img)), len)?;
+        if h & 0x80 != 0 {
+            let c = rd16(p.get(pos..pos + 2)?) as usize;
+            pos += 2;
+            kept.push(*tdo.get(c)?);
+        }
+    }
+    let mut out = (kept.len() as u16).to_le_bytes().to_vec();
+    let mut packed = vec![0u8; kept.len().div_ceil(8)];
+    for (i, &b) in kept.iter().enumerate() {
+        if b {
+            packed[i / 8] |= 1 << (i % 8);
+        }
+    }
+    out.extend(packed);
+    Some(out)
 }

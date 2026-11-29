@@ -142,7 +142,8 @@ fn connect_jtag(args: &[String], irs: &[u8]) -> Result<Dap<dory::usb::UsbProbe>,
     let mut dap = Dap::new(dory::usb::UsbProbe::open(serial)?);
     let _ = dap.disconnect();
     dap.connect(dory::dap::Port::Jtag)?;
-    dap.swj_clock(1_000_000)?;
+    let khz: u32 = value(args, "--khz").and_then(|v| v.parse().ok()).unwrap_or(1000);
+    dap.swj_clock(khz * 1000)?;
     dap.jtag_from_swd()?;
     // the switch ends in Test-Logic-Reset; DAP_Transfer starts from Run-Test/Idle
     dory::jtag::reset_to_idle(&mut dap)?;
@@ -680,6 +681,46 @@ fn main() {
                     for (n, d) in &want {
                         println!("{n}: driven {}, reads back {}", matches!(d, Drive::High) as u8, back.pin(&t.bsdl, n).map(|v| v as u8).unwrap_or_else(|e| bs_die(e)));
                     }
+                }
+                // a program that toggles PIN every scan and keeps its input cell, run from the host and on the
+                // probe: the kept bits must be the drive pattern one scan late (a scan's capture sees the pins as
+                // the scan before it left them), the same both ways
+                "toggle" => {
+                    let pin = *pins.first().unwrap_or_else(|| usage());
+                    let scans: usize = value(&args, "--scans").and_then(|v| v.parse().ok()).unwrap_or(1000);
+                    let mut nrst = SwjNrst::new("NRST");
+                    t.extest_begin(&mut dap, &mut nrst).unwrap_or_else(|e| bs_die(e));
+                    let input = t.cells_of(pin).unwrap_or_else(|e| bs_die(e)).input.unwrap_or_else(|| {
+                        eprintln!("dory bs toggle: {pin} has no input cell");
+                        exit(2)
+                    }) + t.pos.dr_offset();
+                    let mut lo = t.image().to_vec();
+                    dory::bscan::set_pin(&t.bsdl, &mut lo, pin, Drive::Low).unwrap_or_else(|e| bs_die(e));
+                    let mut hi = lo.clone();
+                    dory::bscan::set_pin(&t.bsdl, &mut hi, pin, Drive::High).unwrap_or_else(|e| bs_die(e));
+                    for w in t.warnings.iter() {
+                        eprintln!("warning: {w}");
+                    }
+                    let start = t.chain_image();
+                    let imgs: Vec<(Vec<bool>, Option<usize>)> = (0..scans).map(|k| (t.pos.dr_bits(if k % 2 == 0 { &hi } else { &lo }), Some(input))).collect();
+                    let prog = dory::bscan::spi::Program::from_images(start, &imgs).unwrap_or_else(|e| bs_die(e));
+                    use dory::bscan::spi::Runner;
+                    let t0 = std::time::Instant::now();
+                    let host = dory::bscan::spi::HostRunner::new(&mut dap).run(&prog).unwrap_or_else(|e| bs_die(e));
+                    let host_s = t0.elapsed().as_secs_f64();
+                    let mut d = dory::usb::DoryIface::open(value(&args, "--probe")).unwrap_or_else(|e| die(e));
+                    let t1 = std::time::Instant::now();
+                    let probe = dory::bscan::engine_runner::EngineRunner { d: &mut d, runs: 0 }.run(&prog).unwrap_or_else(|e| bs_die(e));
+                    let probe_s = t1.elapsed().as_secs_f64();
+                    t.forget();
+                    t.extest_end(&mut dap, &mut nrst).unwrap_or_else(|e| bs_die(e));
+                    // scan k drives hi when k is even; its capture sees scan k-1's level
+                    let want: Vec<bool> = (0..scans).map(|k| k > 0 && (k - 1) % 2 == 0).collect();
+                    let agree = |v: &[bool]| v.iter().zip(&want).skip(1).filter(|(a, b)| a == b).count();
+                    println!("{scans} scans of {} bits toggling {pin}:", prog.length);
+                    println!("  host-driven: {:.3} s ({:.0} scans/s), {} of {} kept bits as expected", host_s, scans as f64 / host_s, agree(&host), scans - 1);
+                    println!("  on the probe: {:.3} s ({:.0} scans/s), {} of {} kept bits as expected", probe_s, scans as f64 / probe_s, agree(&probe), scans - 1);
+                    println!("  the two runners {}", if host == probe { "kept the same bits" } else { "differ" });
                 }
                 _ => usage(),
             }

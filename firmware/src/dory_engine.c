@@ -44,6 +44,11 @@
  *                from 0) added to the u32 at byte `at` of the command (a TAR stepping 1 KB a pass, say); the
  *                script itself is not changed, so an outer loop runs it the same way each time
  *   0x0E UNTIL   us u32: leave the innermost loop once `us` have passed since the script started
+ *   0x0F BSPROG  slot u8, len u16, program: a boundary-scan vector program (host bscan/spi.rs Program::encode,
+ *                format 1: chain DR length, steps, start image, per step the bits to flip and the TDO bit to
+ *                keep), one DR scan a step through local DAP_JTAG_Sequence commands, the TAP left in Idle.
+ *                Emits [count u16, the kept bits packed LSB first] as `slot`. The chain must already be in the
+ *                instruction the program expects (EXTEST, set up by the host).
  *   0x0D DAPR    slot u8, len u16, at u16, roff u16, add u32, bytes: as DAP, with the u32 at byte `at` of the
  *                command replaced by (R word at roff) + add, R being the last response: follow a pointer just
  *                read (the stacked frame at a halted core's SP, say)
@@ -187,6 +192,7 @@ static uint32_t op_len(const uint8_t *p, uint32_t left)
     case 0x0C: if (left < 10) return 0; n = 10 + rd16(p + 2); break;
     case 0x0D: if (left < 12) return 0; n = 12 + rd16(p + 2); break;
     case 0x0E: n = 5; break;
+    case 0x0F: if (left < 4) return 0; n = 4 + rd16(p + 2); break;
     default: return 0;
     }
     return n <= left ? n : 0;
@@ -206,6 +212,7 @@ static bool script_ok(void)
             if (rd16(script + pc + 2) > RBUF) return false;
         }
         if (script[pc] == 0x06 && rd16(script + pc + 1) > RBUF) return false;
+        if (script[pc] == 0x0F && script[pc + 1] != 0xFF && script[pc + 1] >= SLOTS) return false;
         if (script[pc] == 0x0D) {
             if (script[pc + 1] != 0xFF && script[pc + 1] >= SLOTS) return false;
             if (rd16(script + pc + 2) > RBUF || (uint32_t)rd16(script + pc + 4) + 4 > rd16(script + pc + 2)) return false;
@@ -250,6 +257,107 @@ static uint32_t skip_ops(uint32_t pc, uint16_t n)
         if (op == 0x04) return pc - 1; /* never leave the level */
     }
     return pc;
+}
+
+
+/* ---------------------------------------------------------------- boundary-scan programs */
+
+#define BS_BITS 2048
+static uint8_t bs_img[BS_BITS / 8];
+
+static inline bool bit_get(const uint8_t *b, uint32_t i) { return (b[i >> 3] >> (i & 7)) & 1; }
+static inline void bit_flip(uint8_t *b, uint32_t i) { b[i >> 3] ^= (uint8_t)(1u << (i & 7)); }
+
+/* One DR scan of `len` bits from bs_img, from Run-Test/Idle back to it; the TDO bits into tdo (packed) */
+static bool bs_scan(uint32_t len, uint8_t *tdo)
+{
+    uint8_t *q = req;
+    uint32_t nseq = 0;
+    *q++ = 0x14;
+    uint8_t *count = q++;
+    *q++ = 0x40 | 1; *q++ = 0x00; nseq++;        /* TMS 1: Select-DR */
+    *q++ = 2; *q++ = 0x00; nseq++;               /* TMS 0 0: Capture, Shift */
+    uint32_t i = 0;
+    while (i < len) {
+        uint32_t k = len - i;
+        bool last = false;
+        if (k > 64) k = 64;
+        if (i + k == len) {
+            if (k == 1) last = true;
+            else k -= 1;                         /* the last bit goes out with TMS 1 on its own */
+        }
+        *q++ = (uint8_t)(0x80 | (last ? 0x40 : 0) | (k & 63));
+        for (uint32_t b = 0; b < (k + 7) / 8; b++) {
+            uint8_t v = 0;
+            for (uint32_t j = 0; j < 8 && b * 8 + j < k; j++)
+                if (bit_get(bs_img, i + b * 8 + j)) v |= (uint8_t)(1u << j);
+            *q++ = v;
+        }
+        nseq++;
+        i += k;
+    }
+    *q++ = 0x40 | 1; *q++ = 0x00; nseq++;        /* TMS 1: Update */
+    *q++ = 1; *q++ = 0x00; nseq++;               /* TMS 0: Run-Test/Idle */
+    *count = (uint8_t)nseq;
+    xSemaphoreTake(dap_wire, portMAX_DELAY);
+    uint32_t r = DAP_ExecuteCommand(req, R);
+    xSemaphoreGive(dap_wire);
+    if ((r & 0xFFFF) < 2 || R[1] != 0) return false;
+    /* the captured sequences' bytes, in order: put the bits back together */
+    const uint8_t *t = R + 2;
+    i = 0;
+    while (i < len) {
+        uint32_t k = len - i;
+        if (k > 64) k = 64;
+        if (i + k == len && k > 1) k -= 1;
+        for (uint32_t j = 0; j < k; j++) {
+            bool v = (t[j >> 3] >> (j & 7)) & 1;
+            if (v) tdo[(i + j) >> 3] |= (uint8_t)(1u << ((i + j) & 7));
+            else tdo[(i + j) >> 3] &= (uint8_t)~(1u << ((i + j) & 7));
+        }
+        t += (k + 7) / 8;
+        i += k;
+    }
+    return true;
+}
+
+/* Run a format-1 program; the kept bits into out (count u16, then the bits). false when malformed */
+static bool bs_program(const uint8_t *p, uint32_t n, uint8_t *out, uint16_t *out_len)
+{
+    static uint8_t tdo[BS_BITS / 8];
+    if (n < 7 || p[0] != 1) return false;
+    uint32_t len = rd16(p + 1), steps = rd32(p + 3);
+    if (len == 0 || len > BS_BITS) return false;
+    uint32_t pos = 7, kept = 0, img_bytes = (len + 7) / 8;
+    if (pos + img_bytes > n) return false;
+    memcpy(bs_img, p + pos, img_bytes);
+    pos += img_bytes;
+    memset(out, 0, 2 + (RBUF - 2));
+    for (uint32_t s = 0; s < steps; s++) {
+        if (pos >= n) return false;
+        uint8_t h = p[pos++];
+        uint32_t flips = (h == 0x7F) ? 126 : (h & 0x7F);
+        if (pos + 2 * flips > n) return false;
+        for (uint32_t f = 0; f < flips; f++) {
+            uint32_t b = rd16(p + pos);
+            pos += 2;
+            if (b >= len) return false;
+            bit_flip(bs_img, b);
+        }
+        if (h == 0x7F) continue;                 /* more flips for the same scan follow */
+        if (!bs_scan(len, tdo)) return false;
+        if (h & 0x80) {
+            if (pos + 2 > n) return false;
+            uint32_t c = rd16(p + pos);
+            pos += 2;
+            if (c >= len || kept >= (RBUF - 2) * 8) return false;
+            if (bit_get(tdo, c)) out[2 + (kept >> 3)] |= (uint8_t)(1u << (kept & 7));
+            kept++;
+        }
+    }
+    wr16(out, (uint16_t)kept);
+    *out_len = (uint16_t)(2 + (kept + 7) / 8);
+    return true;
 }
 
 static void job(void *arg)
@@ -364,6 +472,15 @@ static void job(void *arg)
                     sp--;
                 }
                 break;
+            case 0x0F: {
+                static uint8_t bsout[RBUF];
+                uint16_t ol = 0;
+                if (!bs_program(p + 4, rd16(p + 2), bsout, &ol)) { reason = 2; next = script_len; break; }
+                memcpy(R, bsout, ol);
+                R_len = ol;
+                if (p[1] != 0xFF) emit(p[1], R, R_len);
+                break;
+            }
             case 0x0B:
                 if ((R_word(rd16(p + 1)) & rd32(p + 3)) == rd32(p + 7)) next = skip_ops(next, rd16(p + 11));
                 break;
@@ -724,8 +841,11 @@ void dory_engine_init(void)
 void dory_engine_start(void)
 {
     TaskHandle_t rx_h;
-    xTaskCreate(rx_task, "DORYRX", 512, NULL, tskIDLE_PRIORITY + 1, &rx_h);
-    xTaskCreate(job, "DORYJOB", 512, NULL, tskIDLE_PRIORITY + 1, &job_task);
+    /* a running script gets core 1 ahead of the tasks that share it (CMSIS-DAP, autobaud, RTT): at their
+     * priority it had a round-robin share, and ran a boundary-scan program 1.8x slower than the host did over
+     * USB. The receive task is as high, so a STOP still gets in; it sleeps when there is nothing to read. */
+    xTaskCreate(rx_task, "DORYRX", 512, NULL, tskIDLE_PRIORITY + 2, &rx_h);
+    xTaskCreate(job, "DORYJOB", 512, NULL, tskIDLE_PRIORITY + 2, &job_task);
     TaskHandle_t rtt_h;
     xTaskCreate(rtt_task, "DORYRTT", 512, NULL, tskIDLE_PRIORITY + 1, &rtt_h);
 #if (configNUMBER_OF_CORES > 1)

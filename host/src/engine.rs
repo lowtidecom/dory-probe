@@ -19,6 +19,7 @@ pub const OP_SKIPIF: u8 = 0x0B;
 pub const OP_DAPIDX: u8 = 0x0C;
 pub const OP_DAPR: u8 = 0x0D;
 pub const OP_UNTIL: u8 = 0x0E;
+pub const OP_BSPROG: u8 = 0x0F;
 
 /// The slot value that means "don't emit"
 pub const NO_EMIT: u8 = 0xFF;
@@ -71,6 +72,14 @@ impl Script {
     pub fn until_us(&mut self, us: u32) -> &mut Self {
         self.0.push(OP_UNTIL);
         self.0.extend(us.to_le_bytes());
+        self
+    }
+    /// A boundary-scan vector program (bscan::spi::Program::encode), run on the probe; the kept TDO bits are
+    /// emitted as `slot` ([count u16, bits packed LSB first])
+    pub fn bs_program(&mut self, slot: u8, encoded: &[u8]) -> &mut Self {
+        self.0.extend([OP_BSPROG, slot]);
+        self.0.extend((encoded.len() as u16).to_le_bytes());
+        self.0.extend_from_slice(encoded);
         self
     }
     /// `count` 0: until STOP or a BREAKIF

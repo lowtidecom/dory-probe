@@ -432,3 +432,29 @@ fn program_bytes_round_trip() {
     assert_eq!(Program::decode(&big.encode()).unwrap(), big);
     assert!(Program::decode(&bytes[..bytes.len() - 1]).is_err());
 }
+
+/// The probe's vector runner (the firmware's BSPROG, as engine_model.rs runs it) gives what the host runner gives:
+/// the JEDEC ID, and a page programmed and read back
+#[test]
+fn the_engine_runner_matches_the_host_runner_on_spi_nor() {
+    use dory::bscan::engine_runner::ModelRunner;
+    let mut dap = with_flash("P3", "P2");
+    let mut t = tap(spi_policy());
+    let mut nrst = SwjNrst::new("RSTN");
+    t.extest_begin(&mut dap, &mut nrst).unwrap();
+    let page: Vec<u8> = (0..256u32).map(|k| (k * 11 + 5) as u8).collect();
+    {
+        let bus = BsSpi::new(&mut t, SpiPins::new("P0", "P1", "P2", "P3"), ModelRunner { dap: &mut dap }).unwrap();
+        let mut f = SpiNor::new(bus);
+        f.read_chunk = 64;
+        assert_eq!(f.probe().unwrap(), JEDEC);
+        f.sector_erase(0x2000).unwrap();
+        f.page_program(0x2000, &page).unwrap();
+        assert_eq!(f.read(0x2000, 256).unwrap(), page);
+    }
+    // the host runner reads the same page the engine runner wrote
+    let bus = BsSpi::new(&mut t, SpiPins::new("P0", "P1", "P2", "P3"), HostRunner::new(&mut dap)).unwrap();
+    let mut f = SpiNor::new(bus);
+    f.read_chunk = 64;
+    assert_eq!(f.read(0x2000, 256).unwrap(), page);
+}
