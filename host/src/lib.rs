@@ -10,6 +10,7 @@ pub mod dap;
 pub mod doctor;
 pub mod engine;
 pub mod fake;
+pub mod flash_f4;
 pub mod jtag;
 pub mod live;
 pub mod topology;

@@ -10,6 +10,7 @@
 //!     dory capture ADDR [--count N]
 //!     dory profile [--seconds S] [--syms FILE] [--base ADDR] [--shift N]
 //!     dory faults [--seconds S]
+//!     dory flash-f4 FILE ADDR   (STM32F4 bank 1: reads first, skips what is there, verifies)
 //! (all with [--probe SERIAL] [--khz N]; addresses in hex)
 //!     dory pads [--probe SERIAL]
 //!     dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]
@@ -530,6 +531,19 @@ fn main() {
                 other => println!("ended without a full record: {other:?}"),
             }
             let _ = dory::cortexm::write32(&mut dap, dory::cortexm::DEMCR, demcr);
+        }
+        Some("flash-f4") => {
+            let f = args.get(1).unwrap_or_else(|| usage());
+            let at = hex(args.get(2).map(String::as_str).unwrap_or_else(|| usage()));
+            let image = std::fs::read(f).unwrap_or_else(|e| {
+                eprintln!("dory: {f}: {e}");
+                exit(1)
+            });
+            let (mut dap, mut d) = connect(&args).unwrap_or_else(|e| die(e));
+            let t = std::time::Instant::now();
+            let r = dory::flash_f4::flash(&mut dap, &mut d, at, &image).unwrap_or_else(|e| die(e));
+            println!("{} bytes at {at:#010x} in {:.2} s (read {:.2}, erase {:.2}, program {:.2}, verify {:.2})", image.len(), t.elapsed().as_secs_f64(), r.read_s, r.erase_s, r.program_s, r.verify_s);
+            println!("  sectors unchanged {:?}, erased only {:?}, programmed {:?}; {} words written, {} left at 0xFFFFFFFF", r.sectors_same, r.sectors_erase_only, r.sectors_programmed, r.words_written, r.words_skipped_ff);
         }
         Some("info") => {
             let r = dory::usb::DoryIface::open(value(&args, "--probe")).and_then(|mut d| d.request(&[0x00]));

@@ -68,8 +68,8 @@
 #include "probe_config.h"
 #include "dory_engine.h"
 
-#define FRAME_MAX   4100
-#define SCRIPT_MAX  4096
+#define FRAME_MAX   20484
+#define SCRIPT_MAX  20480
 #define RBUF        1040
 #define SLOTS       8
 #define HIST_MAX    1024
