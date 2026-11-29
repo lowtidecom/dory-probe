@@ -3,6 +3,9 @@
 //!     dory list [--json]
 //!     dory scan [--probe SERIAL | --fake] [--jtag-only | --swd-only] [--khz N] [--json]
 //!     dory bootsel [--probe SERIAL] [--json]
+//!     dory info [--probe SERIAL]
+//!     dory pads [--probe SERIAL]
+//!     dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]
 //!
 //! `bootsel` restarts a running Dory into its boot ROM (BOOTSEL mode, with its UF2 drive), so it can
 //! be reflashed without the button: scripts/reflash.ps1.
@@ -14,7 +17,7 @@ use std::process::exit;
 
 fn usage() -> ! {
     eprintln!("usage: dory list [--json]\n       dory scan [--probe SERIAL | --fake] [--jtag-only | --swd-only] [--khz N] [--json]
-       dory bootsel [--probe SERIAL] [--json]");
+       dory bootsel [--probe SERIAL] [--json]\n       dory info | pads [--probe SERIAL]\n       dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]");
     exit(2)
 }
 
@@ -145,6 +148,149 @@ fn main() {
                     } else {
                         eprintln!("dory: {e}");
                     }
+                    exit(1)
+                }
+            }
+        }
+        Some("info") => {
+            let r = dory::usb::DoryIface::open(value(&args, "--probe")).and_then(|mut d| d.request(&[0x00]));
+            match r {
+                Ok(f) if f.len() >= 7 => {
+                    println!(
+                        "Dory engine v{}: script up to {} bytes, {} slots, {} byte response buffer",
+                        f[1],
+                        u16::from_le_bytes([f[2], f[3]]),
+                        f[4],
+                        u16::from_le_bytes([f[5], f[6]])
+                    );
+                    if f.len() >= 11 {
+                        let id = u32::from_le_bytes([f[7], f[8], f[9], f[10]]);
+                        println!("chip: SYSINFO CHIP_ID {id:#010x} (part {:#06x}, revision {})", (id >> 12) & 0xFFFF, id >> 28);
+                    }
+                }
+                Ok(f) => {
+                    eprintln!("dory: short INFO reply {f:02x?}");
+                    exit(1)
+                }
+                Err(e) => {
+                    eprintln!("dory: {e}");
+                    exit(1)
+                }
+            }
+        }
+        // Each debug pin with Dory's pull-up, then its pull-down: a pin that follows Dory's pull has nothing
+        // holding it; one that stays is held by the target (docs/142 §142.3 step 1)
+        Some("pads") => {
+            let r = dory::usb::DoryIface::open(value(&args, "--probe")).and_then(|mut d| {
+                // GP8 and GP9: nothing of Dory's on them, the control (a pin nothing holds must follow both pulls)
+                let mask: u32 = (1 << 1) | (1 << 2) | (1 << 3) | (1 << 6) | (1 << 7) | (1 << 8) | (1 << 9);
+                let mut pads = |pull: u8| -> Result<u32, dory::dap::Error> {
+                    let mut req = vec![0x03];
+                    req.extend(mask.to_le_bytes());
+                    req.push(pull);
+                    req.extend(200u16.to_le_bytes());
+                    let f = d.request(&req)?;
+                    Ok(u32::from_le_bytes([f[1], f[2], f[3], f[4]]))
+                };
+                // Pull up, release and read; pull down, release and read. A pin nothing holds keeps the level
+                // it was left at (its own capacitance); a pin the target holds goes back to the target's level.
+                // Released, not fighting: the target's pulls (STM32 about 40 kOhm) and Dory's (about 50) are too
+                // close for a tug of war to read cleanly.
+                pads(1)?;
+                let after_up = pads(0)?;
+                pads(2)?;
+                let after_down = pads(0)?;
+                Ok((after_up, after_down))
+            });
+            match r {
+                Ok((after_up, after_down)) => {
+                    let mut held = 0;
+                    for (pin, name) in [(1, "nRESET"), (2, "SWCLK/TCK"), (3, "SWDIO/TMS"), (6, "TDI"), (7, "TDO"), (8, "(control)"), (9, "(control)")] {
+                        let (u, d) = ((after_up >> pin) & 1, (after_down >> pin) & 1);
+                        let what = match (u, d) {
+                            (1, 0) => "keeps what Dory left: nothing holds it (unconnected, or the target unpowered)",
+                            (1, 1) => "the target holds it high",
+                            (0, 0) => "the target holds it low",
+                            _ => "goes opposite to what Dory left: oscillating or noisy",
+                        };
+                        if pin < 8 && u == d {
+                            held += 1;
+                        }
+                        println!("GP{pin:<2} {name:10} after pull-up {u}, after pull-down {d}: {what}");
+                    }
+                    println!(
+                        "{}",
+                        if held == 0 {
+                            "nothing holds any debug pin: check the target's power and GND before anything else"
+                        } else {
+                            "an STM32 in its reset state holds SWDIO/TMS and TDI high, SWCLK/TCK low, and NRST high"
+                        }
+                    );
+                }
+                Err(e) => {
+                    eprintln!("dory: {e}");
+                    exit(1)
+                }
+            }
+        }
+        // A fast read through the engine: SWD connect, then block reads of up to 254 words, split at 1 KB
+        Some("read") => {
+            let parse = |s: &str| u32::from_str_radix(s.trim_start_matches("0x"), 16).unwrap_or_else(|_| usage());
+            let addr = parse(args.get(1).map(String::as_str).unwrap_or_else(|| usage()));
+            let bytes: u32 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or_else(|| usage());
+            let khz: u32 = value(&args, "--khz").map(|k| k.parse().unwrap_or_else(|_| usage())).unwrap_or(4000);
+            let serial = value(&args, "--probe");
+            let t0 = std::time::Instant::now();
+            let r = (|| -> Result<Vec<u8>, dory::dap::Error> {
+                // connect and power up through CMSIS-DAP, as `dory scan` does
+                let mut dap = Dap::new(dory::usb::UsbProbe::open(serial)?);
+                dap.swj_clock(khz * 1000)?;
+                dory::adi::scan_swd(&mut dap)?;
+                drop(dap);
+                let mut d = dory::usb::DoryIface::open(serial)?;
+                let mut s = dory::engine::Script::new();
+                dory::engine::read_script(&mut s, 0, addr, bytes.div_ceil(4), false);
+                let f = d.request(&[&[0x01u8][..], &s.0].concat())?;
+                if f.get(1) != Some(&0) {
+                    return Err(dory::dap::Error::Transport(format!("script refused: {f:02x?}")));
+                }
+                let mut out = vec![];
+                loop {
+                    match dory::engine::decode(&d.recv(std::time::Duration::from_secs(10))?) {
+                        Some(dory::engine::Event::Record { data, .. }) => {
+                            for w in dory::engine::block_words(&data)? {
+                                out.extend(w.to_le_bytes());
+                            }
+                        }
+                        Some(dory::engine::Event::Done { reason, .. }) => {
+                            if reason != 0 {
+                                return Err(dory::dap::Error::Transport(format!("script ended: {}", dory::engine::done_reason(reason))));
+                            }
+                            break;
+                        }
+                        None => {}
+                    }
+                }
+                out.truncate(bytes as usize);
+                Ok(out)
+            })();
+            match r {
+                Ok(data) => {
+                    let secs = t0.elapsed().as_secs_f64();
+                    eprintln!("read {} bytes at {:#010x} in {:.3} s ({:.0} KB/s, SWD {} kHz)", data.len(), addr, secs, data.len() as f64 / 1024.0 / secs, khz);
+                    if let Some(f) = value(&args, "--out") {
+                        std::fs::write(f, &data).unwrap_or_else(|e| {
+                            eprintln!("dory: {f}: {e}");
+                            exit(1)
+                        });
+                    } else {
+                        for (i, c) in data.chunks(16).enumerate() {
+                            println!("{:08x}: {}", addr as usize + i * 16, c.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" "));
+                        }
+                    }
+                }
+                Err(e) => {
+                    eprintln!("dory: {e}");
                     exit(1)
                 }
             }

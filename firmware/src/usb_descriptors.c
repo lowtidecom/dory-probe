@@ -49,7 +49,7 @@ tusb_desc_device_t const desc_device =
 
     .idVendor           = 0x2E8A, // Pi
     .idProduct          = 0x000c, // CMSIS-DAP Debug Probe
-    .bcdDevice          = 0x0d01, // Dory 0.1, on debugprobe 2.3.1. Not 0x0231: the interface
+    .bcdDevice          = 0x0d02, // Dory 0.2 (its own interface added), on debugprobe 2.3.1. Not 0x0231: the interface
                                   // layout differs, and Windows caches it by VID/PID/bcdDevice.
     .iManufacturer      = 0x01,
     .iProduct           = 0x02,
@@ -78,6 +78,7 @@ enum
   ITF_NUM_CDC1_DATA,
 #endif
   ITF_NUM_RESET,
+  ITF_NUM_DORY, // Dory's own interface (src/dory_engine.c)
   ITF_NUM_TOTAL
 };
 
@@ -89,6 +90,8 @@ enum
 #define CDC1_NOTIFICATION_EP_NUM 0x86
 #define CDC1_DATA_OUT_EP_NUM 0x07
 #define CDC1_DATA_IN_EP_NUM 0x87
+#define DORY_OUT_EP_NUM 0x08
+#define DORY_IN_EP_NUM 0x88
 
 #if (PROBE_DEBUG_PROTOCOL == PROTO_DAP_V1)
 #define PROBE_ITF_DESC_LEN TUD_HID_INOUT_DESC_LEN
@@ -97,7 +100,7 @@ enum
 #endif
 /* Dory: the reset interface is in the descriptor for every protocol, so it is
  * counted for every protocol (upstream left it out of the DAP v1 total). */
-#define CONFIG_TOTAL_LEN  (TUD_CONFIG_DESC_LEN + PROBE_ITF_DESC_LEN + CFG_TUD_CDC * TUD_CDC_DESC_LEN + TUD_RPI_RESET_DESC_LEN)
+#define CONFIG_TOTAL_LEN  (TUD_CONFIG_DESC_LEN + PROBE_ITF_DESC_LEN + CFG_TUD_CDC * TUD_CDC_DESC_LEN + TUD_RPI_RESET_DESC_LEN + TUD_VENDOR_DESC_LEN)
 /* Where each CDC function starts, and where its ACM functional descriptor's
  * bmCapabilities byte is inside it: after the IAD (8), the control interface
  * (9), the header (5), call management (5) and 3 bytes of the ACM descriptor. */
@@ -137,6 +140,11 @@ uint8_t desc_configuration[] =
 #endif
   // Reset interface
   TUD_RPI_RESET_DESCRIPTOR(ITF_NUM_RESET, 7),
+  // Dory's own interface: vendor class, subclass 0x44 ('D'), protocol 0x01, so neither the CMSIS-DAP
+  // driver (subclass 0, protocol 0) nor the reset driver (0, 1) claims it; TinyUSB's vendor class does
+  9, TUSB_DESC_INTERFACE, ITF_NUM_DORY, 0, 2, TUSB_CLASS_VENDOR_SPECIFIC, 0x44, 0x01, 9,
+  7, TUSB_DESC_ENDPOINT, DORY_OUT_EP_NUM, TUSB_XFER_BULK, U16_TO_U8S_LE(64), 0,
+  7, TUSB_DESC_ENDPOINT, DORY_IN_EP_NUM, TUSB_XFER_BULK, U16_TO_U8S_LE(64), 0,
 };
 
 TU_VERIFY_STATIC(sizeof(desc_configuration) == CONFIG_TOTAL_LEN, "Incorrect configuration descriptor size");
@@ -169,6 +177,7 @@ char const* string_desc_arr [] =
   "Dory UART0", // 6: Interface descriptor for CDC port 0
   "Reset", // 7: Interface descriptor for Reset
   "Dory UART1", // 8: Interface descriptor for CDC port 1
+  "Dory engine", // 9: Dory's own interface
 };
 
 static uint16_t _desc_str[32];
@@ -228,7 +237,7 @@ https://developers.google.com/web/fundamentals/native-hardware/build-for-webusb/
 (Section Microsoft OS compatibility descriptors)
 */
 #define MS_OS_FEATURE_DESC_LEN 0xA0
-#define MS_OS_20_DESC_LEN  (0x0A + 0x08 + MS_OS_FEATURE_DESC_LEN + RPI_RESET_MS_OS_20_DESC_LEN)
+#define MS_OS_20_DESC_LEN  (0x0A + 0x08 + MS_OS_FEATURE_DESC_LEN + RPI_RESET_MS_OS_20_DESC_LEN + MS_OS_FEATURE_DESC_LEN)
 
 #define BOS_TOTAL_LEN      (TUD_BOS_DESC_LEN + TUD_BOS_MICROSOFT_OS_DESC_LEN)
 
@@ -268,7 +277,20 @@ uint8_t const desc_ms_os_20[] =
   'A', 0x00, 'A', 0x00, '3', 0x00, '6', 0x00, '-', 0x00, '1', 0x00, 'A', 0x00, 'A', 0x00, 'E', 0x00, '4', 0x00,
   '6', 0x00, '4', 0x00, '6', 0x00, '3', 0x00, '7', 0x00, '7', 0x00, '6', 0x00, '}', 0x00, 0x00, 0x00, 0x00, 0x00,
 
-  RPI_RESET_MS_OS_20_DESCRIPTOR(ITF_NUM_RESET)
+  RPI_RESET_MS_OS_20_DESCRIPTOR(ITF_NUM_RESET),
+  // Dory's interface: WinUSB, with its own DeviceInterfaceGUID {D02A0001-1142-4C0D-8B1A-D0E5E0F00142}
+  U16_TO_U8S_LE(0x0008), U16_TO_U8S_LE(MS_OS_20_SUBSET_HEADER_FUNCTION), ITF_NUM_DORY, 0, U16_TO_U8S_LE(MS_OS_FEATURE_DESC_LEN),
+  U16_TO_U8S_LE(0x0014), U16_TO_U8S_LE(MS_OS_20_FEATURE_COMPATBLE_ID), 'W', 'I', 'N', 'U', 'S', 'B', 0x00, 0x00,
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+  U16_TO_U8S_LE(MS_OS_FEATURE_DESC_LEN-0x08-0x14), U16_TO_U8S_LE(MS_OS_20_FEATURE_REG_PROPERTY),
+  U16_TO_U8S_LE(0x0007), U16_TO_U8S_LE(0x002A),
+  'D', 0x00, 'e', 0x00, 'v', 0x00, 'i', 0x00, 'c', 0x00, 'e', 0x00, 'I', 0x00, 'n', 0x00, 't', 0x00, 'e', 0x00,
+  'r', 0x00, 'f', 0x00, 'a', 0x00, 'c', 0x00, 'e', 0x00, 'G', 0x00, 'U', 0x00, 'I', 0x00, 'D', 0x00, 's', 0x00, 0x00, 0x00,
+  U16_TO_U8S_LE(0x0050),
+  '{', 0x00, 'D', 0x00, '0', 0x00, '2', 0x00, 'A', 0x00, '0', 0x00, '0', 0x00, '0', 0x00, '1', 0x00, '-', 0x00,
+  '1', 0x00, '1', 0x00, '4', 0x00, '2', 0x00, '-', 0x00, '4', 0x00, 'C', 0x00, '0', 0x00, 'D', 0x00, '-', 0x00,
+  '8', 0x00, 'B', 0x00, '1', 0x00, 'A', 0x00, '-', 0x00, 'D', 0x00, '0', 0x00, 'E', 0x00, '5', 0x00, 'E', 0x00,
+  '0', 0x00, 'F', 0x00, '0', 0x00, '0', 0x00, '1', 0x00, '4', 0x00, '2', 0x00, '}', 0x00, 0x00, 0x00, 0x00, 0x00,
 };
 
 TU_VERIFY_STATIC(sizeof(desc_ms_os_20) == MS_OS_20_DESC_LEN, "Incorrect size");

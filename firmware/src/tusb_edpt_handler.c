@@ -5,6 +5,7 @@
  */
 
 #include "tusb_edpt_handler.h"
+#include "dory_engine.h"
 #include "DAP.h"
 #include "semphr.h"
 
@@ -246,7 +247,10 @@ void dap_thread(void *ptr)
 			}
 			xSemaphoreGive(edpt_spoon);
 
+			/* Dory: the wire is shared with the script engine (src/dory_engine.c) */
+			xSemaphoreTake(dap_wire, portMAX_DELAY);
 			resp_len = DAP_ExecuteCommand(RD_SLOT_PTR(USBRequestBuffer), WR_SLOT_PTR(USBResponseBuffer)) & 0xffff;
+			xSemaphoreGive(dap_wire);
 			USBRequestBuffer.rptr++;
 			probe_info("%lu %lu DAP resp %s len %u\n",
 					   USBResponseBuffer.wptr, USBResponseBuffer.rptr,

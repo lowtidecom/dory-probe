@@ -44,6 +44,7 @@
 #include "autobaud.h"
 #include "get_serial.h"
 #include "tusb_edpt_handler.h"
+#include "dory_engine.h"
 #include "DAP.h"
 #include "hardware/structs/usb.h"
 
@@ -158,6 +159,7 @@ int main(void) {
 #endif
 
     DAP_Setup();
+    dory_engine_init();
 
     probe_info("Welcome to debugprobe!\n");
 
@@ -172,6 +174,7 @@ int main(void) {
         vTaskCoreAffinitySet(mon_taskhandle, (1 << 0));
 #endif
 #endif
+        dory_engine_start();
         vTaskStartScheduler();
     }
 

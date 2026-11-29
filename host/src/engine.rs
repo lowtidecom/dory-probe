@@ -1,0 +1,253 @@
+//! Scripts for Dory's on-probe engine (firmware src/dory_engine.c, dulse-design docs/142 §142.2). A script is a
+//! list of ops whose basic step is a CMSIS-DAP command run on the probe; the host builds it, sends it once, and
+//! gets back records. This file builds scripts and DAP command bytes, and decodes what comes back. The op
+//! numbers and layouts are the firmware's (its header comment is the reference).
+
+use crate::dap::{Access, Error};
+
+pub const OP_DAP: u8 = 0x01;
+pub const OP_DAPCHG: u8 = 0x02;
+pub const OP_LOOP: u8 = 0x03;
+pub const OP_END: u8 = 0x04;
+pub const OP_DELAY: u8 = 0x05;
+pub const OP_WAITDAP: u8 = 0x06;
+pub const OP_HIST: u8 = 0x07;
+pub const OP_HISTOUT: u8 = 0x08;
+pub const OP_BREAKIF: u8 = 0x09;
+pub const OP_EMIT: u8 = 0x0A;
+pub const OP_SKIPIF: u8 = 0x0B;
+
+/// The slot value that means "don't emit"
+pub const NO_EMIT: u8 = 0xFF;
+/// The engine's response buffer: a DAP_TransferBlock of at most this many words fits
+pub const MAX_BLOCK_WORDS: usize = 256;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Script(pub Vec<u8>);
+
+impl Script {
+    pub fn new() -> Self {
+        Script(vec![])
+    }
+    fn dap_op(&mut self, op: u8, slot: u8, cmd: &[u8]) -> &mut Self {
+        self.0.extend([op, slot]);
+        self.0.extend((cmd.len() as u16).to_le_bytes());
+        self.0.extend_from_slice(cmd);
+        self
+    }
+    /// Run a DAP command; emit its response as `slot` (or NO_EMIT)
+    pub fn dap(&mut self, slot: u8, cmd: &[u8]) -> &mut Self {
+        self.dap_op(OP_DAP, slot, cmd)
+    }
+    /// Run a DAP command; emit its response only when it differs from the slot's last one
+    pub fn dap_changed(&mut self, slot: u8, cmd: &[u8]) -> &mut Self {
+        self.dap_op(OP_DAPCHG, slot, cmd)
+    }
+    /// `count` 0: until STOP or a BREAKIF
+    pub fn repeat(&mut self, count: u32) -> &mut Self {
+        self.0.push(OP_LOOP);
+        self.0.extend(count.to_le_bytes());
+        self
+    }
+    pub fn end(&mut self) -> &mut Self {
+        self.0.push(OP_END);
+        self
+    }
+    pub fn delay_us(&mut self, us: u32) -> &mut Self {
+        self.0.push(OP_DELAY);
+        self.0.extend(us.to_le_bytes());
+        self
+    }
+    /// Run `cmd` until the response word at `off` masked is `val`; the script ends if `timeout_us` passes
+    pub fn wait(&mut self, cmd: &[u8], off: u16, mask: u32, val: u32, timeout_us: u32) -> &mut Self {
+        self.0.push(OP_WAITDAP);
+        self.0.extend((cmd.len() as u16).to_le_bytes());
+        self.0.extend_from_slice(cmd);
+        self.0.extend(off.to_le_bytes());
+        self.0.extend(mask.to_le_bytes());
+        self.0.extend(val.to_le_bytes());
+        self.0.extend(timeout_us.to_le_bytes());
+        self
+    }
+    pub fn hist(&mut self, off: u16, base: u32, shift: u8, buckets: u16) -> &mut Self {
+        self.0.push(OP_HIST);
+        self.0.extend(off.to_le_bytes());
+        self.0.extend(base.to_le_bytes());
+        self.0.push(shift);
+        self.0.extend(buckets.to_le_bytes());
+        self
+    }
+    pub fn hist_out(&mut self, slot: u8) -> &mut Self {
+        self.0.extend([OP_HISTOUT, slot]);
+        self
+    }
+    pub fn break_if(&mut self, off: u16, mask: u32, val: u32) -> &mut Self {
+        self.0.push(OP_BREAKIF);
+        self.0.extend(off.to_le_bytes());
+        self.0.extend(mask.to_le_bytes());
+        self.0.extend(val.to_le_bytes());
+        self
+    }
+    pub fn emit(&mut self, slot: u8) -> &mut Self {
+        self.0.extend([OP_EMIT, slot]);
+        self
+    }
+    /// Skip the next `n` ops at this level when the response word at `off` masked is `val`
+    pub fn skip_if(&mut self, off: u16, mask: u32, val: u32, n: u16) -> &mut Self {
+        self.0.push(OP_SKIPIF);
+        self.0.extend(off.to_le_bytes());
+        self.0.extend(mask.to_le_bytes());
+        self.0.extend(val.to_le_bytes());
+        self.0.extend(n.to_le_bytes());
+        self
+    }
+}
+
+/// DAP_Transfer (0x05) on DAP index 0: the request bytes
+pub fn transfer(accesses: &[Access]) -> Vec<u8> {
+    let mut req = vec![0x05, 0, accesses.len() as u8];
+    for a in accesses {
+        req.push(a.request_byte());
+        if let Access::DpWrite(_, v) | Access::ApWrite(_, v) = a {
+            req.extend_from_slice(&v.to_le_bytes());
+        }
+    }
+    req
+}
+
+/// DAP_TransferBlock (0x06) reading `count` words from AP register `reg`
+pub fn block_read(reg: u8, count: u16) -> Vec<u8> {
+    let r = Access::ApRead(reg).request_byte();
+    let mut v = vec![0x06, 0];
+    v.extend(count.to_le_bytes());
+    v.push(r);
+    v
+}
+
+/// The data words of a DAP_Transfer response ([0x05, count, status, data..]), or the failed status
+pub fn transfer_words(resp: &[u8]) -> Result<Vec<u32>, Error> {
+    if resp.len() < 3 || resp[0] != 0x05 {
+        return Err(Error::Transport(format!("not a DAP_Transfer response: {resp:02x?}")));
+    }
+    if resp[2] != 1 {
+        return Err(Error::Transport(format!("transfer stopped after {} request(s): ack {:#04x}", resp[1], resp[2])));
+    }
+    Ok(resp[3..].chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
+}
+
+/// The data words of a DAP_TransferBlock response ([0x06, count u16, status, data..])
+pub fn block_words(resp: &[u8]) -> Result<Vec<u32>, Error> {
+    if resp.len() < 4 || resp[0] != 0x06 {
+        return Err(Error::Transport(format!("not a DAP_TransferBlock response: {resp:02x?}")));
+    }
+    if resp[3] & 0x07 != 1 {
+        return Err(Error::Transport(format!("block stopped after {} word(s): ack {:#04x}", u16::from_le_bytes([resp[1], resp[2]]), resp[3])));
+    }
+    Ok(resp[4..].chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect())
+}
+
+/// MEM-AP CSW for 32-bit accesses with single auto-increment, privileged data (HPROT)
+pub const CSW_WORD_INC: u32 = 0x2300_0012;
+pub const CSW_WORD: u32 = 0x2300_0002;
+
+/// A script that reads `words` words from `addr` through AP 0 (bank 0 selected), split at the MEM-AP's 1 KB
+/// auto-increment boundary and the engine's block size; each piece emitted as slot `slot`
+pub fn read_script(script: &mut Script, slot: u8, addr: u32, words: u32, changed_only: bool) {
+    script.dap(NO_EMIT, &transfer(&[Access::DpWrite(crate::adi::DP_SELECT, 0), Access::ApWrite(0x0, CSW_WORD_INC)]));
+    let mut a = addr;
+    let end = addr + words * 4;
+    while a < end {
+        let to_wrap = (0x400 - (a & 0x3FF)) / 4;
+        let n = to_wrap.min((end - a) / 4).min(MAX_BLOCK_WORDS as u32 - 2);
+        let mut cmd = transfer(&[Access::ApWrite(0x4, a)]);
+        script.dap(NO_EMIT, &cmd);
+        cmd = block_read(0xC, n as u16);
+        if changed_only {
+            script.dap_changed(slot, &cmd);
+        } else {
+            script.dap(slot, &cmd);
+        }
+        a += n * 4;
+    }
+}
+
+/// What the probe sends while a script runs
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Event {
+    Record { ts_us: u32, slot: u8, data: Vec<u8> },
+    Done { reason: u8, iterations: u32, us: u32 },
+}
+
+pub fn decode(frame: &[u8]) -> Option<Event> {
+    match frame.first()? {
+        0x10 if frame.len() >= 8 => {
+            let n = u16::from_le_bytes([frame[6], frame[7]]) as usize;
+            Some(Event::Record { ts_us: u32::from_le_bytes([frame[1], frame[2], frame[3], frame[4]]), slot: frame[5], data: frame[8..(8 + n).min(frame.len())].to_vec() })
+        }
+        0x11 if frame.len() >= 10 => Some(Event::Done {
+            reason: frame[1],
+            iterations: u32::from_le_bytes([frame[2], frame[3], frame[4], frame[5]]),
+            us: u32::from_le_bytes([frame[6], frame[7], frame[8], frame[9]]),
+        }),
+        _ => None,
+    }
+}
+
+pub fn done_reason(r: u8) -> &'static str {
+    match r {
+        0 => "end",
+        1 => "stopped",
+        2 => "bad op",
+        3 => "wait timed out",
+        _ => "?",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The DAP commands of a script made only of DAP and DAPCHG ops
+    fn dap_cmds(s: &Script) -> Vec<Vec<u8>> {
+        let (b, mut pc, mut out) = (&s.0, 0, vec![]);
+        while pc < b.len() {
+            assert!(b[pc] == OP_DAP || b[pc] == OP_DAPCHG);
+            let n = u16::from_le_bytes([b[pc + 2], b[pc + 3]]) as usize;
+            out.push(b[pc + 4..pc + 4 + n].to_vec());
+            pc += 4 + n;
+        }
+        out
+    }
+
+    #[test]
+    fn a_read_splits_at_the_1k_boundary() {
+        let mut s = Script::new();
+        // 0x200003F8: two words before the 1 KB boundary, then six after it
+        read_script(&mut s, 0, 0x2000_03F8, 8, false);
+        let cmds = dap_cmds(&s);
+        // SELECT+CSW, then (TAR, block) twice
+        assert_eq!(cmds.len(), 5);
+        let tar = |c: &Vec<u8>| u32::from_le_bytes([c[4], c[5], c[6], c[7]]);
+        assert_eq!((tar(&cmds[1]), tar(&cmds[3])), (0x2000_03F8, 0x2000_0400));
+        let count = |c: &Vec<u8>| u16::from_le_bytes([c[2], c[3]]);
+        assert_eq!((count(&cmds[2]), count(&cmds[4])), (2, 6));
+    }
+
+    #[test]
+    fn a_long_read_stays_within_the_engine_buffer() {
+        let mut s = Script::new();
+        read_script(&mut s, 0, 0x0800_0000, 1024, true);
+        let cmds = dap_cmds(&s);
+        assert!(cmds.iter().filter(|c| c[0] == 0x06).all(|c| (u16::from_le_bytes([c[2], c[3]]) as usize) <= MAX_BLOCK_WORDS - 2));
+        let total: u32 = cmds.iter().filter(|c| c[0] == 0x06).map(|c| u16::from_le_bytes([c[2], c[3]]) as u32).sum();
+        assert_eq!(total, 1024);
+    }
+
+    #[test]
+    fn events_decode() {
+        let f = [0x10, 1, 0, 0, 0, 3, 2, 0, 0xAA, 0xBB];
+        assert_eq!(decode(&f), Some(Event::Record { ts_us: 1, slot: 3, data: vec![0xAA, 0xBB] }));
+        let d = [0x11, 1, 5, 0, 0, 0, 9, 0, 0, 0];
+        assert_eq!(decode(&d), Some(Event::Done { reason: 1, iterations: 5, us: 9 }));
+    }
+}

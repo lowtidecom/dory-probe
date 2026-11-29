@@ -154,7 +154,9 @@ impl UsbProbe {
         // The CMSIS-DAP v2 interface: vendor class, one bulk OUT and one bulk IN endpoint.
         let mut pick = None;
         for alt in cfg.interface_alt_settings() {
-            if alt.class() != 0xFF {
+            // CMSIS-DAP v2 is vendor class, subclass 0, protocol 0; Dory's own interface (0x44, 0x01) and
+            // the reset interface (0, 1) are not it
+            if alt.class() != 0xFF || alt.subclass() != 0 || alt.protocol() != 0 {
                 continue;
             }
             let bulk = |dir| alt.endpoints().find(|e| e.transfer_type() == EndpointType::Bulk && e.direction() == dir).map(|e| e.address());
@@ -174,4 +176,103 @@ impl Transport for UsbProbe {
         block_on(self.iface.bulk_out(self.ep_out, request.to_vec())).into_result().map_err(usb_err)?;
         block_on(self.iface.bulk_in(self.ep_in, RequestBuffer::new(512))).into_result().map_err(usb_err)
     }
+}
+
+/// Dory's own interface (firmware src/dory_engine.c, dulse-design docs/142): vendor class, subclass 0x44,
+/// protocol 0x01, two bulk endpoints, frames of a u16 length then the payload.
+pub struct DoryIface {
+    iface: nusb::Interface,
+    ep_out: u8,
+    ep_in: u8,
+    rx: Vec<u8>,
+    pub found: Found,
+}
+
+impl DoryIface {
+    pub fn open(serial: Option<&str>) -> Result<Self, Error> {
+        let info = pick(serial)?;
+        let found = found(&info);
+        let dev = info.open().map_err(usb_err)?;
+        let cfg = dev.active_configuration().map_err(usb_err)?;
+        let mut pick = None;
+        for alt in cfg.interface_alt_settings() {
+            if alt.class() == 0xFF && alt.subclass() == 0x44 && alt.protocol() == 0x01 {
+                let bulk = |dir| alt.endpoints().find(|e| e.transfer_type() == EndpointType::Bulk && e.direction() == dir).map(|e| e.address());
+                if let (Some(o), Some(i)) = (bulk(Direction::Out), bulk(Direction::In)) {
+                    pick = Some((alt.interface_number(), o, i));
+                }
+            }
+        }
+        let (n, ep_out, ep_in) = pick.ok_or_else(|| Error::Transport("no Dory interface on the probe (firmware before Dory 0.2, or not a Dory)".into()))?;
+        let iface = dev.claim_interface(n).map_err(usb_err)?;
+        Ok(DoryIface { iface, ep_out, ep_in, rx: vec![], found })
+    }
+
+    pub fn send(&mut self, payload: &[u8]) -> Result<(), Error> {
+        let mut f = (payload.len() as u16).to_le_bytes().to_vec();
+        f.extend_from_slice(payload);
+        block_on(self.iface.bulk_out(self.ep_out, f)).into_result().map_err(usb_err)?;
+        Ok(())
+    }
+
+    /// The next frame from the probe, waiting at most `timeout`
+    pub fn recv(&mut self, timeout: Duration) -> Result<Vec<u8>, Error> {
+        let start = Instant::now();
+        loop {
+            if self.rx.len() >= 2 {
+                let n = u16::from_le_bytes([self.rx[0], self.rx[1]]) as usize;
+                if self.rx.len() >= n + 2 {
+                    let f = self.rx[2..n + 2].to_vec();
+                    self.rx.drain(..n + 2);
+                    return Ok(f);
+                }
+            }
+            let left = timeout.checked_sub(start.elapsed()).ok_or_else(|| Error::Transport("timed out waiting for the Dory interface".into()))?;
+            let fut = self.iface.bulk_in(self.ep_in, RequestBuffer::new(4096));
+            match block_on(futures_lite::future::or(async { Some(fut.await) }, async {
+                async_io_sleep(left).await;
+                None
+            })) {
+                Some(c) => self.rx.extend(c.into_result().map_err(usb_err)?),
+                None => return Err(Error::Transport("timed out waiting for the Dory interface".into())),
+            }
+        }
+    }
+
+    /// Send a command and wait for the frame that answers it (its first byte is the command's)
+    pub fn request(&mut self, payload: &[u8]) -> Result<Vec<u8>, Error> {
+        self.send(payload)?;
+        loop {
+            let f = self.recv(Duration::from_secs(2))?;
+            if f.first() == payload.first() {
+                return Ok(f);
+            }
+        }
+    }
+}
+
+/// A timer future with no runtime: a thread sleeps, then wakes the task
+async fn async_io_sleep(d: Duration) {
+    use std::sync::{Arc, Mutex};
+    use std::task::Poll;
+    let state: Arc<Mutex<(bool, Option<std::task::Waker>)>> = Arc::new(Mutex::new((false, None)));
+    let s2 = state.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(d);
+        let mut g = s2.lock().unwrap();
+        g.0 = true;
+        if let Some(w) = g.1.take() {
+            w.wake();
+        }
+    });
+    std::future::poll_fn(|cx| {
+        let mut g = state.lock().unwrap();
+        if g.0 {
+            Poll::Ready(())
+        } else {
+            g.1 = Some(cx.waker().clone());
+            Poll::Pending
+        }
+    })
+    .await
 }

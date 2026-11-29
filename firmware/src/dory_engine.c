@@ -1,0 +1,431 @@
+/* SPDX-License-Identifier: Apache-2.0
+ *
+ * Dory's own interface (dulse-design docs/142 §142.2, Q4): a vendor-class USB interface (class 0xFF,
+ * subclass 0x44, protocol 0x01) beside the standard CMSIS-DAP one, and a small script engine behind it.
+ *
+ * A script's basic step is a CMSIS-DAP command run here on the probe (DAP_ExecuteCommand), so the engine
+ * reaches every wire the DAP code does with no USB round trip per command. Around that: loops, delays,
+ * waits on a value, "emit only if changed", histograms, timestamps. Scatter reads, change-only reads,
+ * live watch, capture-and-continue, PC sampling and fault capture are all scripts the host builds.
+ *
+ * Framing, both ways: u16 length (little-endian) then that many payload bytes. Host to probe:
+ *   0x00 INFO                                         -> 0x00 ver u8, max_script u16, slots u8, rbuf u16, chip_id u32
+ *   0x01 RUN script...                                -> 0x01 status u8 (0 started, 1 busy, 2 bad script)
+ *   0x02 STOP                                         -> 0x02
+ *   0x03 PADS mask u32, pull u8 (0 none 1 up 2 down), settle_us u16
+ *                                                     -> 0x03 levels u32 (GPIO 0-31 inputs)
+ *   0x04 PADCFG pin u8, drive u8 (0-3: 2/4/8/12 mA), slew_fast u8, schmitt u8   -> 0x04
+ *   0x05 PINDRIVE pin u8, mode u8 (0 input, 1 low, 2 high)                       -> 0x05
+ * Probe to host, while a script runs:
+ *   0x10 RECORD ts_us u32, slot u8, len u16, data      (an emitted response or histogram)
+ *   0x11 DONE reason u8 (0 end, 1 stopped, 2 bad op, 3 wait timeout), iterations u32, us u32
+ *
+ * Script ops (pc moves forward; LOOP/END nest up to 4 deep):
+ *   0x01 DAP     slot u8, len u16, bytes   run; R = response; emit R as `slot` unless slot = 0xFF
+ *   0x02 DAPCHG  slot u8, len u16, bytes   run; emit R only when it differs from slot's last one
+ *   0x03 LOOP    count u32 (0 = until STOP or BREAKIF)
+ *   0x04 END
+ *   0x05 DELAY   us u32
+ *   0x06 WAITDAP len u16, bytes, off u16, mask u32, val u32, timeout_us u32
+ *                run until (R[off..off+4] & mask) == val; on timeout the script ends (DONE 3)
+ *   0x07 HIST    off u16, base u32, shift u8, buckets u16: count ((R word - base) >> shift), last = other
+ *   0x08 HISTOUT slot u8: emit the histogram (u32 counts) and clear it
+ *   0x09 BREAKIF off u16, mask u32, val u32: leave the innermost loop when (R word & mask) == val
+ *   0x0A EMIT    slot u8: emit R
+ *   0x0B SKIPIF  off u16, mask u32, val u32, n u16: skip the next n ops at this loop level when true
+ *
+ * Every DAP command, here or from CMSIS-DAP on interface 0, runs under dap_wire (one at a time).
+ */
+
+#include <string.h>
+#include "FreeRTOS.h"
+#include "task.h"
+#include "semphr.h"
+#include "tusb.h"
+#include "pico/stdlib.h"
+#include "hardware/gpio.h"
+#include "hardware/structs/padsbank0.h"
+#include "hardware/structs/sysinfo.h"
+#include "hardware/sync.h"
+#include "DAP.h"
+#include "dory_engine.h"
+
+#define FRAME_MAX   4100
+#define SCRIPT_MAX  4096
+#define RBUF        1040
+#define SLOTS       8
+#define HIST_MAX    1024
+#define DEPTH       4
+
+SemaphoreHandle_t dap_wire;
+static SemaphoreHandle_t tx_lock; /* one frame at a time: replies (rx task) and records (job) */
+
+static uint8_t rx[FRAME_MAX];
+static uint32_t rx_have;
+static uint8_t script[SCRIPT_MAX];
+static uint32_t script_len;
+static volatile bool running, stop_req;
+static TaskHandle_t job_task;
+
+static uint8_t req[RBUF], R[RBUF];
+static uint16_t R_len;
+static uint8_t slot_buf[SLOTS][RBUF];
+static uint16_t slot_len[SLOTS];
+static uint32_t hist[HIST_MAX];
+static uint16_t hist_n;
+
+static inline uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
+static inline uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
+static inline void wr16(uint8_t *p, uint16_t v) { p[0] = v; p[1] = v >> 8; }
+static inline void wr32(uint8_t *p, uint32_t v) { p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24; }
+
+/* Write all of buf, waiting for room; gives up if USB goes away */
+static void tx_all(const uint8_t *buf, uint32_t n)
+{
+    while (n) {
+        if (!tud_vendor_mounted()) return;
+        uint32_t k = tud_vendor_write(buf, n);
+        if (k == 0) {
+            tud_vendor_write_flush();
+            vTaskDelay(1);
+            continue;
+        }
+        buf += k;
+        n -= k;
+    }
+}
+
+static void send_frame(const uint8_t *hdr, uint32_t hn, const uint8_t *body, uint32_t bn)
+{
+    uint8_t len[2];
+    wr16(len, (uint16_t)(hn + bn));
+    xSemaphoreTake(tx_lock, portMAX_DELAY);
+    tx_all(len, 2);
+    tx_all(hdr, hn);
+    if (bn) tx_all(body, bn);
+    tud_vendor_write_flush();
+    xSemaphoreGive(tx_lock);
+}
+
+static void emit(uint8_t slot, const uint8_t *data, uint16_t n)
+{
+    uint8_t h[8];
+    h[0] = 0x10;
+    wr32(h + 1, time_us_32());
+    h[5] = slot;
+    wr16(h + 6, n);
+    send_frame(h, 8, data, n);
+}
+
+static uint16_t dap_run(const uint8_t *cmd, uint16_t n)
+{
+    if (n > RBUF) n = RBUF;
+    memset(req, 0, 4);
+    memcpy(req, cmd, n);
+    xSemaphoreTake(dap_wire, portMAX_DELAY);
+    uint32_t r = DAP_ExecuteCommand(req, R);
+    xSemaphoreGive(dap_wire);
+    R_len = (uint16_t)(r & 0xFFFF);
+    if (R_len > RBUF) R_len = RBUF;
+    return R_len;
+}
+
+static uint32_t R_word(uint16_t off)
+{
+    if ((uint32_t)off + 4 > R_len) return 0;
+    return rd32(R + off);
+}
+
+/* Length of the op at p (0 when malformed or past the end) */
+static uint32_t op_len(const uint8_t *p, uint32_t left)
+{
+    if (left < 1) return 0;
+    uint32_t n;
+    switch (p[0]) {
+    case 0x01: case 0x02: if (left < 4) return 0; n = 4 + rd16(p + 2); break;
+    case 0x03: n = 5; break;
+    case 0x04: n = 1; break;
+    case 0x05: n = 5; break;
+    case 0x06: if (left < 3) return 0; n = 3 + rd16(p + 1) + 2 + 4 + 4 + 4; break;
+    case 0x07: n = 1 + 2 + 4 + 1 + 2; break;
+    case 0x08: case 0x0A: n = 2; break;
+    case 0x09: n = 1 + 2 + 4 + 4; break;
+    case 0x0B: n = 1 + 2 + 4 + 4 + 2; break;
+    default: return 0;
+    }
+    return n <= left ? n : 0;
+}
+
+static bool script_ok(void)
+{
+    uint32_t pc = 0;
+    int depth = 0;
+    while (pc < script_len) {
+        uint32_t n = op_len(script + pc, script_len - pc);
+        if (!n) return false;
+        if (script[pc] == 0x01 || script[pc] == 0x02) {
+            if (script[pc + 1] != 0xFF && script[pc + 1] >= SLOTS) return false;
+            if (rd16(script + pc + 2) > RBUF) return false;
+        }
+        if (script[pc] == 0x06 && rd16(script + pc + 1) > RBUF) return false;
+        if ((script[pc] == 0x08 || script[pc] == 0x0A) && script[pc + 1] >= SLOTS && script[pc + 1] != 0xFF) return false;
+        if (script[pc] == 0x07 && (rd16(script + pc + 8) == 0 || rd16(script + pc + 8) > HIST_MAX)) return false;
+        if (script[pc] == 0x03 && ++depth > DEPTH) return false;
+        if (script[pc] == 0x04 && --depth < 0) return false;
+        pc += n;
+    }
+    return depth == 0;
+}
+
+/* pc of the op after the END matching the LOOP body that starts at `from` */
+static uint32_t skip_to_end(uint32_t from)
+{
+    int depth = 0;
+    uint32_t pc = from;
+    while (pc < script_len) {
+        uint8_t op = script[pc];
+        pc += op_len(script + pc, script_len - pc);
+        if (op == 0x03) depth++;
+        if (op == 0x04) {
+            if (depth == 0) return pc;
+            depth--;
+        }
+    }
+    return script_len;
+}
+
+/* The op after the next n ops at this level (a LOOP counts as one, with its body) */
+static uint32_t skip_ops(uint32_t pc, uint16_t n)
+{
+    while (n-- && pc < script_len) {
+        uint8_t op = script[pc];
+        pc += op_len(script + pc, script_len - pc);
+        if (op == 0x03) pc = skip_to_end(pc);
+        if (op == 0x04) return pc - 1; /* never leave the level */
+    }
+    return pc;
+}
+
+static void job(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        uint32_t t0 = time_us_32(), iterations = 0, pc = 0;
+        uint32_t loop_pc[DEPTH], loop_left[DEPTH];
+        int sp = 0;
+        uint8_t reason = 0;
+        memset(slot_len, 0xFF, sizeof slot_len); /* 0xFFFF: nothing yet, so the first DAPCHG emits */
+        while (pc < script_len) {
+            if (stop_req) { reason = 1; break; }
+            const uint8_t *p = script + pc;
+            uint32_t n = op_len(p, script_len - pc);
+            uint32_t next = pc + n;
+            switch (p[0]) {
+            case 0x01: case 0x02: {
+                uint8_t slot = p[1];
+                dap_run(p + 4, rd16(p + 2));
+                if (p[0] == 0x01) {
+                    if (slot != 0xFF) emit(slot, R, R_len);
+                } else if (slot_len[slot] != R_len || memcmp(slot_buf[slot], R, R_len) != 0) {
+                    memcpy(slot_buf[slot], R, R_len);
+                    slot_len[slot] = R_len;
+                    emit(slot, R, R_len);
+                }
+                break;
+            }
+            case 0x03:
+                loop_pc[sp] = next;
+                loop_left[sp] = rd32(p + 1);
+                sp++;
+                break;
+            case 0x04:
+                iterations++;
+                if (loop_left[sp - 1] == 0 || --loop_left[sp - 1] > 0) next = loop_pc[sp - 1];
+                else sp--;
+                if ((iterations & 0xFF) == 0) taskYIELD();
+                break;
+            case 0x05: {
+                uint32_t us = rd32(p + 1);
+                if (us >= 2000) vTaskDelay(pdMS_TO_TICKS(us / 1000));
+                else busy_wait_us_32(us);
+                break;
+            }
+            case 0x06: {
+                uint16_t cl = rd16(p + 1);
+                const uint8_t *q = p + 3 + cl;
+                uint16_t off = rd16(q);
+                uint32_t mask = rd32(q + 2), val = rd32(q + 6), tmo = rd32(q + 10), w0 = time_us_32();
+                for (;;) {
+                    dap_run(p + 3, cl);
+                    if ((R_word(off) & mask) == val) break;
+                    if (stop_req) { reason = 1; next = script_len; break; }
+                    if (time_us_32() - w0 > tmo) { reason = 3; next = script_len; break; }
+                }
+                break;
+            }
+            case 0x07: {
+                uint32_t base = rd32(p + 3);
+                uint8_t shift = p[7];
+                uint16_t buckets = rd16(p + 8);
+                hist_n = buckets;
+                uint32_t b = (R_word(rd16(p + 1)) - base) >> shift;
+                if (b >= (uint32_t)buckets - 1) b = buckets - 1;
+                hist[b]++;
+                break;
+            }
+            case 0x08:
+                emit(p[1], (const uint8_t *)hist, hist_n * 4);
+                memset(hist, 0, sizeof hist);
+                break;
+            case 0x09:
+                if ((R_word(rd16(p + 1)) & rd32(p + 3)) == rd32(p + 7) && sp > 0) {
+                    next = skip_to_end(loop_pc[sp - 1]);
+                    sp--;
+                }
+                break;
+            case 0x0A:
+                emit(p[1], R, R_len);
+                break;
+            case 0x0B:
+                if ((R_word(rd16(p + 1)) & rd32(p + 3)) == rd32(p + 7)) next = skip_ops(next, rd16(p + 11));
+                break;
+            default:
+                reason = 2;
+                next = script_len;
+            }
+            pc = next;
+        }
+        uint8_t d[10];
+        d[0] = 0x11;
+        d[1] = reason;
+        wr32(d + 2, iterations);
+        wr32(d + 6, time_us_32() - t0);
+        send_frame(d, 10, NULL, 0);
+        running = false;
+    }
+}
+
+/* Pin levels with a pull applied (docs/142 §142.3 step 1). RP2350 erratum E9: with the input buffer on, a
+ * pad's pull-down can't hold an undriven pin low (it settles near 2.2 V and reads 1). So the pull settles with
+ * the input buffer off, and the input goes on just for the read. */
+static void pads(const uint8_t *p, uint8_t *out)
+{
+    uint32_t mask = rd32(p), levels;
+    uint8_t pull = p[4];
+    uint16_t settle = rd16(p + 5);
+    for (uint pin = 0; pin < 30; pin++) {
+        if (!(mask & (1u << pin))) continue;
+        gpio_set_input_enabled(pin, false);
+#if PICO_RP2350
+        hw_clear_bits(&pads_bank0_hw->io[pin], PADS_BANK0_GPIO0_ISO_BITS);
+#endif
+        gpio_set_pulls(pin, pull == 1, pull == 2);
+    }
+    busy_wait_us_32(settle);
+    uint32_t save = save_and_disable_interrupts();
+    for (uint pin = 0; pin < 30; pin++)
+        if (mask & (1u << pin)) gpio_set_input_enabled(pin, true);
+    busy_wait_at_least_cycles(30);
+    levels = gpio_get_all();
+    restore_interrupts(save);
+    out[0] = 0x03;
+    wr32(out + 1, levels);
+}
+
+static void handle(const uint8_t *f, uint32_t n)
+{
+    uint8_t out[16];
+    if (n < 1) return;
+    switch (f[0]) {
+    case 0x00:
+        out[0] = 0x00;
+        out[1] = 1;
+        wr16(out + 2, SCRIPT_MAX);
+        out[4] = SLOTS;
+        wr16(out + 5, RBUF);
+        wr32(out + 7, sysinfo_hw->chip_id); /* revision in bits 31:28 */
+        send_frame(out, 11, NULL, 0);
+        break;
+    case 0x01:
+        out[0] = 0x01;
+        if (running) { out[1] = 1; send_frame(out, 2, NULL, 0); break; }
+        if (n - 1 > SCRIPT_MAX) { out[1] = 2; send_frame(out, 2, NULL, 0); break; }
+        memcpy(script, f + 1, n - 1);
+        script_len = n - 1;
+        if (!script_ok()) { out[1] = 2; send_frame(out, 2, NULL, 0); break; }
+        out[1] = 0;
+        send_frame(out, 2, NULL, 0);
+        stop_req = false;
+        running = true;
+        xTaskNotifyGive(job_task);
+        break;
+    case 0x02:
+        stop_req = true;
+        out[0] = 0x02;
+        send_frame(out, 1, NULL, 0);
+        break;
+    case 0x03:
+        if (n < 8) return;
+        pads(f + 1, out);
+        send_frame(out, 5, NULL, 0);
+        break;
+    case 0x04:
+        if (n < 5 || f[1] >= 30) return;
+        gpio_set_drive_strength(f[1], (enum gpio_drive_strength)(f[2] & 3));
+        gpio_set_slew_rate(f[1], f[3] ? GPIO_SLEW_RATE_FAST : GPIO_SLEW_RATE_SLOW);
+        gpio_set_input_hysteresis_enabled(f[1], f[4] != 0);
+        out[0] = 0x04;
+        send_frame(out, 1, NULL, 0);
+        break;
+    case 0x05:
+        if (n < 3 || f[1] >= 30) return;
+        gpio_init(f[1]);
+#if PICO_RP2350
+        hw_clear_bits(&pads_bank0_hw->io[f[1]], PADS_BANK0_GPIO0_ISO_BITS);
+#endif
+        if (f[2] == 0) gpio_set_dir(f[1], GPIO_IN);
+        else { gpio_put(f[1], f[2] == 2); gpio_set_dir(f[1], GPIO_OUT); }
+        out[0] = 0x05;
+        send_frame(out, 1, NULL, 0);
+        break;
+    }
+}
+
+static void rx_task(void *arg)
+{
+    (void)arg;
+    for (;;) {
+        if (!tud_vendor_mounted() || !tud_vendor_available()) {
+            vTaskDelay(1);
+            continue;
+        }
+        uint32_t k = tud_vendor_read(rx + rx_have, FRAME_MAX - rx_have);
+        rx_have += k;
+        while (rx_have >= 2) {
+            uint32_t len = rd16(rx);
+            if (len + 2 > FRAME_MAX) { rx_have = 0; break; } /* lost sync: drop */
+            if (rx_have < len + 2) break;
+            handle(rx + 2, len);
+            memmove(rx, rx + 2 + len, rx_have - 2 - len);
+            rx_have -= 2 + len;
+        }
+    }
+}
+
+void dory_engine_init(void)
+{
+    if (!dap_wire) dap_wire = xSemaphoreCreateMutex();
+    if (!tx_lock) tx_lock = xSemaphoreCreateMutex();
+}
+
+void dory_engine_start(void)
+{
+    TaskHandle_t rx_h;
+    xTaskCreate(rx_task, "DORYRX", 512, NULL, tskIDLE_PRIORITY + 1, &rx_h);
+    xTaskCreate(job, "DORYJOB", 512, NULL, tskIDLE_PRIORITY + 1, &job_task);
+#if (configNUMBER_OF_CORES > 1)
+    vTaskCoreAffinitySet(rx_h, (1 << 1));
+    vTaskCoreAffinitySet(job_task, (1 << 1));
+#endif
+}

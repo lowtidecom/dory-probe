@@ -6,6 +6,7 @@
 
 pub mod adi;
 pub mod dap;
+pub mod engine;
 pub mod fake;
 pub mod jtag;
 pub mod topology;
