@@ -10,6 +10,7 @@
 //!     dory capture ADDR [--count N]
 //!     dory profile [--seconds S] [--syms FILE] [--base ADDR] [--shift N]
 //!     dory faults [--seconds S]
+//!     dory swo [--baud B] [--cpu-hz H] | swo off   (SWO, UART mode, to the Dory data port)
 //!     dory flash-f4 FILE ADDR   (STM32F4 bank 1: reads first, skips what is there, verifies)
 //!     dory bs length | sample [PIN..] | learn PIN.. | drive PIN=0|1.. --bsdl FILE [--index N --irs A,B] [--safe P,Q] [--allow P]
 //! (all with [--probe SERIAL] [--khz N]; addresses in hex)
@@ -682,6 +683,36 @@ fn main() {
                 }
                 _ => usage(),
             }
+        }
+        // SWO in UART mode on the target's trace pin (TDO's, PB3 on an STM32F4), to the Dory data port:
+        // TRCENA, the trace pin on (DBGMCU_CR TRACE_IOEN, async), the TPIU in NRZ at cpu_hz / baud, the ITM
+        // unlocked and on with stimulus port 0 (Armv7-M C1.10, the Cortex-M4 TRM's TPIU, RM0090 §38.16.3)
+        Some("swo") => {
+            let off = args.get(1).map(String::as_str) == Some("off");
+            let baud: u32 = value(&args, "--baud").and_then(|v| v.parse().ok()).unwrap_or(1_000_000);
+            let cpu: u32 = value(&args, "--cpu-hz").and_then(|v| v.parse().ok()).unwrap_or(16_000_000);
+            let (mut dap, mut d) = connect(&args).unwrap_or_else(|e| die(e));
+            if off {
+                d.request(&[&[0x09u8][..], &0u32.to_le_bytes()].concat()).unwrap_or_else(|e| die(e));
+                println!("the Dory data port carries RTT again");
+                return;
+            }
+            use dory::cortexm::{read32, write32, DEMCR, DEMCR_TRCENA};
+            let w = |dap: &mut Dap<dory::usb::UsbProbe>, a: u32, v: u32| write32(dap, a, v).unwrap_or_else(|e| die(e));
+            let demcr = read32(&mut dap, DEMCR).unwrap_or_else(|e| die(e));
+            w(&mut dap, DEMCR, demcr | DEMCR_TRCENA);
+            let dbg = read32(&mut dap, 0xE004_2004).unwrap_or_else(|e| die(e));
+            w(&mut dap, 0xE004_2004, (dbg & !(3 << 6)) | (1 << 5)); // TRACE_IOEN, TRACE_MODE async
+            w(&mut dap, 0xE004_0004, 1); // TPI_CSPSR: port size 1
+            w(&mut dap, 0xE004_00F0, 2); // TPI_SPPR: NRZ (UART)
+            w(&mut dap, 0xE004_0010, (cpu / baud).saturating_sub(1)); // TPI_ACPR
+            w(&mut dap, 0xE004_0304, 0x100); // TPI_FFCR: formatter off
+            w(&mut dap, 0xE000_0FB0, 0xC5AC_CE55); // ITM_LAR
+            w(&mut dap, 0xE000_0E80, 0x0001_0005); // ITM_TCR: TraceBusID 1, SYNCENA, ITMENA
+            w(&mut dap, 0xE000_0E40, 0); // ITM_TPR
+            w(&mut dap, 0xE000_0E00, 1); // ITM_TER: port 0
+            d.request(&[&[0x09u8][..], &baud.to_le_bytes()].concat()).unwrap_or_else(|e| die(e));
+            println!("SWO at {baud} baud ({} Hz core / {}): ITM port 0's text is on the Dory data port", cpu, cpu / baud);
         }
         Some("info") => {
             let r = dory::usb::DoryIface::open(value(&args, "--probe")).and_then(|mut d| d.request(&[0x00]));

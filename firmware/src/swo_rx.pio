@@ -1,0 +1,36 @@
+; SPDX-License-Identifier: Apache-2.0
+; SWO in UART (NRZ) mode, for Dory (src/dory_engine.c, dulse-design docs/142 3.5): 8 data bits, LSB first,
+; idle high. 8 PIO cycles a bit: the clock divider is clk_sys / (8 * baud). A byte with a bad stop bit is
+; dropped.
+
+.program swo_rx
+.wrap_target
+idle:
+    wait 0 pin 0            ; the start bit's falling edge
+    set x, 7        [10]    ; to the middle of the first data bit: 1.5 bits after the edge (12 cycles)
+bit:
+    in pins, 1              ; sample
+    jmp x-- bit     [6]     ; 8 cycles a bit
+    jmp pin stop            ; stop bit high: a good byte
+    wait 1 pin 0            ; a framing error or a break: wait for idle, keep nothing
+    jmp idle
+stop:
+    push                    ; the byte, in bits 31:24
+.wrap
+
+% c-sdk {
+static inline void swo_rx_init(PIO pio, uint sm, uint offset, uint pin, uint32_t baud)
+{
+    pio_sm_set_consecutive_pindirs(pio, sm, pin, 1, false);
+    gpio_pull_up(pin);
+    pio_sm_config c = swo_rx_program_get_default_config(offset);
+    sm_config_set_in_pins(&c, pin);
+    sm_config_set_jmp_pin(&c, pin);
+    sm_config_set_in_shift(&c, true, false, 32);
+    sm_config_set_fifo_join(&c, PIO_FIFO_JOIN_RX);
+    float div = (float)clock_get_hz(clk_sys) / (8.0f * (float)baud);
+    sm_config_set_clkdiv(&c, div);
+    pio_sm_init(pio, sm, offset, &c);
+    pio_sm_set_enabled(pio, sm, true);
+}
+%}

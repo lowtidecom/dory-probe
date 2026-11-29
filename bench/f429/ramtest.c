@@ -9,6 +9,7 @@
  *   RTT: a SEGGER RTT control block with one 256-byte up buffer; each time slow changes, "slow=N" goes into it,
  *   for Dory's RTT port. The ID is built at run time: the image runs from RAM, and a literal "SEGGER RTT" in it
  *   would be a second match for the search.
+ *   SWO: the same lines go to ITM stimulus port 0 when a debugger has enabled the ITM and the port (`dory swo`).
  *   fault_at: when the host sets it non-zero, the pass where slow reaches it runs an undefined instruction
  *   (UDF #0x42), a UsageFault that escalates to HardFault (UsageFault is not enabled): CFSR.UNDEFINSTR and
  *   HFSR.FORCED set, the stacked PC at the UDF.
@@ -48,9 +49,23 @@ static void rtt_init(void)
     for (int i = 0; i < 4; i++) _SEGGER_RTT.id[6 + i] = b[i];
 }
 
+#define ITM_PORT0 (*(volatile uint32_t *)0xE0000000)
+#define ITM_TER (*(volatile uint32_t *)0xE0000E00)
+#define ITM_TCR (*(volatile uint32_t *)0xE0000E80)
+
+/* only when the debugger turned the ITM and port 0 on, so it never waits on a port nobody reads */
+static void itm_putc(char c)
+{
+    if ((ITM_TCR & 1) && (ITM_TER & 1)) {
+        while (ITM_PORT0 == 0) { }
+        *(volatile uint8_t *)0xE0000000 = (uint8_t)c;
+    }
+}
+
 /* drops what doesn't fit, as SEGGER's default mode does */
 static void rtt_putc(char c)
 {
+    itm_putc(c);
     rtt_ring *r = &_SEGGER_RTT.up[0];
     uint32_t next = (r->wr + 1) % r->size;
     if (next == r->rd) return;

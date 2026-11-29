@@ -56,6 +56,9 @@
  * Its MEM-AP accesses set SELECT and CSW each time, so another debugger on the CMSIS-DAP interface at the same
  * time may find them changed under it.
  *   0x08 RTTCFG start u32, len u32: where to search (default 0x20000000, 192 KB)       -> 0x08
+ *   0x09 SWO baud u32: the data port carries SWO instead of RTT (UART mode, on the TDO pin, received by
+ *        pio1), ITM stimulus port 0's bytes decoded on the probe; baud 0 goes back to RTT  -> 0x09
+ *        (the target's ITM, TPIU and trace pin are the host's to set up: `dory swo`)
  */
 
 #include <string.h>
@@ -74,6 +77,7 @@
 
 #include "probe_config.h"
 #include "dory_engine.h"
+#include "swo_rx.pio.h"
 
 #define FRAME_MAX   20484
 #define SCRIPT_MAX  20480
@@ -101,6 +105,7 @@ static uint16_t slot_len[SLOTS];
 static uint32_t hist[HIST_MAX];
 static uint16_t hist_n;
 static uint32_t rtt_start = 0x20000000, rtt_len = 0x30000; /* where RTT is searched for */
+static volatile uint32_t swo_baud, swo_baud_set;            /* 0: the data port carries RTT */
 
 static inline uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
 static inline uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24); }
@@ -473,6 +478,12 @@ static void handle(const uint8_t *f, uint32_t n)
         out[0] = 0x07;
         send_frame(out, 1, NULL, 0);
         break;
+    case 0x09:
+        if (n < 5) return;
+        swo_baud = rd32(f + 1);
+        out[0] = 0x09;
+        send_frame(out, 1, NULL, 0);
+        break;
     case 0x08:
         if (n < 9) return;
         rtt_start = rd32(f + 1);
@@ -594,12 +605,76 @@ static bool rtt_find(void)
     return false;
 }
 
+
+/* ---------------------------------------------------------------- SWO */
+
+#define SWO_PIO pio1
+static int swo_sm = -1;
+static uint swo_offset;
+
+static void swo_start(uint32_t baud)
+{
+    if (swo_sm < 0) {
+        swo_sm = pio_claim_unused_sm(SWO_PIO, true);
+        swo_offset = pio_add_program(SWO_PIO, &swo_rx_program);
+    }
+    pio_sm_set_enabled(SWO_PIO, swo_sm, false);
+    pio_sm_clear_fifos(SWO_PIO, swo_sm);
+    if (baud) {
+        /* the PIO reads the pad's input: on, and (RP2350) out of isolation, which nothing has done for this
+         * pin in SWD mode */
+        gpio_set_input_enabled(dory_pin_tdo, true);
+#if PICO_RP2350
+        hw_clear_bits(&pads_bank0_hw->io[dory_pin_tdo], PADS_BANK0_GPIO0_ISO_BITS);
+#endif
+        swo_rx_init(SWO_PIO, swo_sm, swo_offset, dory_pin_tdo, baud);
+    }
+}
+
+/* ITM packets (Armv7-M D4.2): a source packet's header has bits 1:0 = payload size (1, 2, 4 bytes) and bit 2 =
+ * 0 for a software stimulus port, its number in bits 7:3; a header with bits 1:0 = 0 is a protocol packet (sync
+ * 0x00, overflow 0x70, timestamps whose following bytes have bit 7 set). Port 0's payload bytes are the text. */
+static void swo_poll(void)
+{
+    static uint8_t left, port_text, in_ts;
+    static uint8_t out[64];
+    uint32_t n = 0;
+    while (!pio_sm_is_rx_fifo_empty(SWO_PIO, swo_sm) && n < sizeof out) {
+        uint8_t b = (uint8_t)(pio_sm_get(SWO_PIO, swo_sm) >> 24);
+        if (left) {
+            if (port_text) out[n++] = b;
+            left--;
+        } else if (in_ts) {
+            in_ts = (b & 0x80) != 0;
+        } else if (b & 3) {
+            left = (b & 3) == 3 ? 4 : (b & 3);
+            port_text = !(b & 4) && (b >> 3) == 0;
+        } else if ((b & 0x0F) == 0 && (b & 0x80)) {
+            in_ts = 1; /* a timestamp: continuation bytes follow while bit 7 is set */
+        }
+    }
+    if (n && tud_cdc_n_connected(DORY_DATA_CDC)) {
+        tud_cdc_n_write(DORY_DATA_CDC, out, n);
+        tud_cdc_n_write_flush(DORY_DATA_CDC);
+    }
+}
+
 static void rtt_task(void *arg)
 {
     (void)arg;
     bool found = false;
     static uint8_t chunk[1024];
     for (;;) {
+        if (swo_baud != swo_baud_set) {
+            swo_baud_set = swo_baud;
+            swo_start(swo_baud_set);
+        }
+        if (swo_baud_set) {
+            /* the RX FIFO holds 8 bytes: poll without sleeping, yielding to the other tasks */
+            swo_poll();
+            taskYIELD();
+            continue;
+        }
         vTaskDelay(pdMS_TO_TICKS(1));
         if (!tud_cdc_n_connected(DORY_DATA_CDC)) {
             found = false;
