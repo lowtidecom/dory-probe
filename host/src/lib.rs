@@ -5,11 +5,13 @@
 //! ([`fake`]) stands in for hardware in tests.
 
 pub mod adi;
+pub mod cortexm;
 pub mod dap;
 pub mod doctor;
 pub mod engine;
 pub mod fake;
 pub mod jtag;
+pub mod live;
 pub mod topology;
 #[cfg(not(target_family = "wasm"))]
 pub mod usb;

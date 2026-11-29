@@ -17,6 +17,8 @@ pub const OP_BREAKIF: u8 = 0x09;
 pub const OP_EMIT: u8 = 0x0A;
 pub const OP_SKIPIF: u8 = 0x0B;
 pub const OP_DAPIDX: u8 = 0x0C;
+pub const OP_DAPR: u8 = 0x0D;
+pub const OP_UNTIL: u8 = 0x0E;
 
 /// The slot value that means "don't emit"
 pub const NO_EMIT: u8 = 0xFF;
@@ -52,6 +54,23 @@ impl Script {
         self.0.extend(at.to_le_bytes());
         self.0.extend(inc.to_le_bytes());
         self.0.extend_from_slice(cmd);
+        self
+    }
+    /// As `dap`, with the u32 at byte `at` of the command replaced by (the last response's word at `roff`) +
+    /// `add`: follow a pointer just read
+    pub fn dap_ptr(&mut self, slot: u8, cmd: &[u8], at: u16, roff: u16, add: u32) -> &mut Self {
+        self.0.extend([OP_DAPR, slot]);
+        self.0.extend((cmd.len() as u16).to_le_bytes());
+        self.0.extend(at.to_le_bytes());
+        self.0.extend(roff.to_le_bytes());
+        self.0.extend(add.to_le_bytes());
+        self.0.extend_from_slice(cmd);
+        self
+    }
+    /// Leave the innermost loop once `us` have passed since the script started
+    pub fn until_us(&mut self, us: u32) -> &mut Self {
+        self.0.push(OP_UNTIL);
+        self.0.extend(us.to_le_bytes());
         self
     }
     /// `count` 0: until STOP or a BREAKIF

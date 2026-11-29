@@ -5,6 +5,12 @@
 //!     dory bootsel [--probe SERIAL] [--json]
 //!     dory info [--probe SERIAL]
 //!     dory doctor [--probe SERIAL] [--addr ADDR] [--reads N]
+//!     dory peek ADDR | poke ADDR VALUE | halt | go | run-ram FILE [--at ADDR]
+//!     dory watch ADDR... [--every-us N] [--seconds S]
+//!     dory capture ADDR [--count N]
+//!     dory profile [--seconds S] [--syms FILE] [--base ADDR] [--shift N]
+//!     dory faults [--seconds S]
+//! (all with [--probe SERIAL] [--khz N]; addresses in hex)
 //!     dory pads [--probe SERIAL]
 //!     dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]
 //!
@@ -18,7 +24,7 @@ use std::process::exit;
 
 fn usage() -> ! {
     eprintln!("usage: dory list [--json]\n       dory scan [--probe SERIAL | --fake] [--jtag-only | --swd-only] [--khz N] [--json]
-       dory bootsel [--probe SERIAL] [--json]\n       dory info | pads | doctor [--probe SERIAL]\n       dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]");
+       dory bootsel [--probe SERIAL] [--json]\n       dory info | pads | doctor [--probe SERIAL]\n       dory peek ADDR | poke ADDR VALUE | halt | go | run-ram FILE [--at ADDR]\n       dory watch ADDR... [--every-us N] [--seconds S] | capture ADDR [--count N]\n       dory profile [--seconds S] [--syms FILE] [--base ADDR] [--shift N] | faults [--seconds S]\n       dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]");
     exit(2)
 }
 
@@ -78,6 +84,46 @@ fn print_scan(s: &Scan) {
             }
         }
     }
+}
+
+fn hex(s: &str) -> u32 {
+    u32::from_str_radix(s.trim_start_matches("0x"), 16).unwrap_or_else(|_| usage())
+}
+
+/// CMSIS-DAP connected over SWD (powered up) and Dory's interface open, at `--khz` (default 18750)
+fn connect(args: &[String]) -> Result<(Dap<dory::usb::UsbProbe>, dory::usb::DoryIface), dory::dap::Error> {
+    let serial = value(args, "--probe");
+    let khz: u32 = value(args, "--khz").map(|k| k.parse().unwrap_or_else(|_| usage())).unwrap_or(18750);
+    let mut d = dory::usb::DoryIface::open(serial)?;
+    // a script left running by an earlier host (killed, say) would share the wire with this one
+    d.request(&[0x02])?;
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    while d.recv(std::time::Duration::from_millis(100)).is_ok() {}
+    let sys = dory::doctor::clk_sys(&mut d)?;
+    dory::doctor::insync(&mut d, dory::doctor::DEFAULT_MAP.1, dory::doctor::actual_swclk(sys, khz * 1000) > 20_000_000)?;
+    let mut dap = Dap::new(dory::usb::UsbProbe::open(serial)?);
+    dap.swj_clock(khz * 1000)?;
+    dory::adi::scan_swd(&mut dap)?;
+    Ok((dap, d))
+}
+
+/// name -> address, from a file of "name 0xaddr" lines (bench/f429/build.sh writes one)
+fn syms(path: &str) -> Vec<(String, u32)> {
+    let text = std::fs::read_to_string(path).unwrap_or_else(|e| {
+        eprintln!("dory: {path}: {e}");
+        exit(1)
+    });
+    let mut v: Vec<(String, u32)> = text.lines().filter_map(|l| {
+        let mut it = l.split_whitespace();
+        Some((it.next()?.to_string(), u32::from_str_radix(it.next()?.trim_start_matches("0x"), 16).ok()?))
+    }).collect();
+    v.sort_by_key(|x| x.1);
+    v
+}
+
+fn die(e: dory::dap::Error) -> ! {
+    eprintln!("dory: {e}");
+    exit(1)
 }
 
 fn main() {
@@ -281,6 +327,209 @@ fn main() {
                 eprintln!("dory: {e}");
                 exit(1)
             }
+        }
+        Some("peek") => {
+            let a = hex(args.get(1).map(String::as_str).unwrap_or_else(|| usage()));
+            let (mut dap, _) = connect(&args).unwrap_or_else(|e| die(e));
+            println!("{a:#010x}: {:#010x}", dory::cortexm::read32(&mut dap, a).unwrap_or_else(|e| die(e)));
+        }
+        Some("poke") => {
+            let a = hex(args.get(1).map(String::as_str).unwrap_or_else(|| usage()));
+            let v = hex(args.get(2).map(String::as_str).unwrap_or_else(|| usage()));
+            let (mut dap, _) = connect(&args).unwrap_or_else(|e| die(e));
+            dory::cortexm::write32(&mut dap, a, v).unwrap_or_else(|e| die(e));
+        }
+        Some("halt") | Some("go") => {
+            let (mut dap, _) = connect(&args).unwrap_or_else(|e| die(e));
+            let r = if args[0] == "halt" { dory::cortexm::halt(&mut dap) } else { dory::cortexm::resume(&mut dap) };
+            r.unwrap_or_else(|e| die(e));
+            if args[0] == "halt" {
+                println!("halted at pc {:#010x}", dory::cortexm::read_reg(&mut dap, dory::cortexm::REG_PC).unwrap_or_else(|e| die(e)));
+            }
+        }
+        Some("run-ram") => {
+            let f = args.get(1).unwrap_or_else(|| usage());
+            let at = value(&args, "--at").map(hex).unwrap_or(0x2000_0000);
+            let image = std::fs::read(f).unwrap_or_else(|e| {
+                eprintln!("dory: {f}: {e}");
+                exit(1)
+            });
+            let (mut dap, _) = connect(&args).unwrap_or_else(|e| die(e));
+            // from a reset: whatever ran before may have set up the MPU, interrupts or clocks
+            if !flag(&args, "--no-reset") {
+                dory::cortexm::reset_halt(&mut dap).unwrap_or_else(|e| die(e));
+            }
+            dory::cortexm::load_and_run(&mut dap, at, &image).unwrap_or_else(|e| die(e));
+            println!("{} bytes at {at:#010x}, running (VTOR, SP and PC from its vector table)", image.len());
+        }
+        Some("watch") => {
+            let addrs: Vec<u32> = args[1..].iter().take_while(|a| !a.starts_with("--")).map(|a| hex(a)).collect();
+            if addrs.is_empty() {
+                usage();
+            }
+            let every: u32 = value(&args, "--every-us").and_then(|v| v.parse().ok()).unwrap_or(1000);
+            let secs: f64 = value(&args, "--seconds").and_then(|v| v.parse().ok()).unwrap_or(2.0);
+            let (_dap, mut d) = connect(&args).unwrap_or_else(|e| die(e));
+            let s = dory::live::watch_script(&addrs, every, secs);
+            let mut t0 = None;
+            let mut changes = 0;
+            let done = dory::live::run(&mut d, &s, std::time::Duration::from_secs_f64(secs + 5.0), |ev| {
+                if let dory::engine::Event::Record { ts_us, data, .. } = ev {
+                    let t = *t0.get_or_insert(*ts_us);
+                    match dory::engine::transfer_words(data) {
+                        Ok(w) => {
+                            changes += 1;
+                            println!("{:>10.6} s  {}", ts_us.wrapping_sub(t) as f64 / 1e6, addrs.iter().zip(&w).map(|(a, v)| format!("[{a:#010x}] = {v:#010x}")).collect::<Vec<_>>().join("  "));
+                        }
+                        Err(e) => println!("read failed: {e}"),
+                    }
+                }
+                true
+            }).unwrap_or_else(|e| die(e));
+            if let dory::engine::Event::Done { iterations, us, .. } = done {
+                eprintln!("{changes} change(s) in {iterations} reads over {:.3} s ({:.0} reads/s)", us as f64 / 1e6, iterations as f64 / (us as f64 / 1e6));
+            }
+        }
+        Some("capture") => {
+            let a = hex(args.get(1).map(String::as_str).unwrap_or_else(|| usage()));
+            let count: u32 = value(&args, "--count").and_then(|v| v.parse().ok()).unwrap_or(10);
+            let (mut dap, mut d) = connect(&args).unwrap_or_else(|e| die(e));
+            dory::live::arm_write_watch(&mut dap, a).unwrap_or_else(|e| die(e));
+            // --host: the same capture driven from the host over CMSIS-DAP, for comparison
+            if flag(&args, "--host") {
+                use dory::cortexm::*;
+                let t0 = std::time::Instant::now();
+                let mut times = vec![];
+                for _ in 0..count {
+                    while read32(&mut dap, DHCSR).unwrap_or_else(|e| die(e)) & S_HALT == 0 {}
+                    let mut regs = vec![];
+                    for (r, _) in dory::live::CAPTURE_REGS {
+                        regs.push(read_reg(&mut dap, r).unwrap_or_else(|e| die(e)));
+                    }
+                    let v = read32(&mut dap, a).unwrap_or_else(|e| die(e));
+                    write32(&mut dap, DFSR, 0x1F).unwrap_or_else(|e| die(e));
+                    resume(&mut dap).unwrap_or_else(|e| die(e));
+                    times.push(t0.elapsed().as_micros() as u64);
+                    println!("hit: pc={:#010x} [{a:#010x}] = {v:#010x}", regs[0]);
+                }
+                let _ = dory::live::disarm_watch(&mut dap);
+                let mut gaps: Vec<u64> = times.windows(2).map(|w| w[1] - w[0]).collect();
+                gaps.sort();
+                eprintln!("host-driven: {count} hit(s); median gap between hits {} us", gaps.get(gaps.len() / 2).copied().unwrap_or(0));
+                return;
+            }
+            let s = dory::live::capture_script(a, count, 5_000_000);
+            let mut last = None;
+            let mut gaps = vec![];
+            let done = dory::live::run(&mut d, &s, std::time::Duration::from_secs(10), |ev| {
+                if let dory::engine::Event::Record { ts_us, data, .. } = ev {
+                    if let Ok(w) = dory::engine::transfer_words(data) {
+                        if let Some(l) = last {
+                            gaps.push(ts_us.wrapping_sub(l));
+                        }
+                        last = Some(*ts_us);
+                        let regs: Vec<String> = dory::live::CAPTURE_REGS.iter().zip(&w).map(|((_, n), v)| format!("{n}={v:#010x}")).collect();
+                        println!("hit at {ts_us} us: {}  [{a:#010x}] = {:#010x}", regs.join(" "), w.get(dory::live::CAPTURE_REGS.len()).copied().unwrap_or(0));
+                    }
+                }
+                true
+            }).unwrap_or_else(|e| die(e));
+            let _ = dory::live::disarm_watch(&mut dap);
+            let _ = dory::cortexm::resume(&mut dap);
+            if let dory::engine::Event::Done { reason, iterations, us } = done {
+                eprintln!("{} hit(s) in {:.3} s ({}); median gap between hits {} us", iterations, us as f64 / 1e6, dory::engine::done_reason(reason), {
+                    gaps.sort();
+                    gaps.get(gaps.len() / 2).copied().unwrap_or(0)
+                });
+            }
+        }
+        Some("profile") => {
+            let secs: f64 = value(&args, "--seconds").and_then(|v| v.parse().ok()).unwrap_or(1.0);
+            let base = value(&args, "--base").map(hex).unwrap_or(0x2000_0000);
+            let shift: u8 = value(&args, "--shift").and_then(|v| v.parse().ok()).unwrap_or(2);
+            let buckets: u16 = 256;
+            let (mut dap, mut d) = connect(&args).unwrap_or_else(|e| die(e));
+            let demcr = dory::cortexm::read32(&mut dap, dory::cortexm::DEMCR).unwrap_or_else(|e| die(e));
+            dory::cortexm::write32(&mut dap, dory::cortexm::DEMCR, demcr | dory::cortexm::DEMCR_TRCENA).unwrap_or_else(|e| die(e));
+            // calibrate: how many rounds of 200 samples in `secs`
+            let per = 200;
+            let probe = dory::live::profile_script(20, per, base, shift, buckets);
+            let mut us = 1;
+            if let Ok(dory::engine::Event::Done { us: u, .. }) = dory::live::run(&mut d, &probe, std::time::Duration::from_secs(10), |_| true) {
+                us = u.max(1);
+            }
+            let rounds = ((secs * 1e6) / (us as f64 / 20.0)).max(1.0) as u32;
+            let s = dory::live::profile_script(rounds, per, base, shift, buckets);
+            let mut hist = vec![];
+            let done = dory::live::run(&mut d, &s, std::time::Duration::from_secs_f64(secs * 3.0 + 10.0), |ev| {
+                if let dory::engine::Event::Record { data, .. } = ev {
+                    hist = data.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+                }
+                true
+            }).unwrap_or_else(|e| die(e));
+            let total: u64 = hist.iter().map(|&c| c as u64).sum();
+            if let dory::engine::Event::Done { us, .. } = done {
+                eprintln!("{total} PC samples in {:.3} s ({:.0} samples/s)", us as f64 / 1e6, total as f64 / (us as f64 / 1e6));
+            }
+            let sy = value(&args, "--syms").map(syms);
+            let name = |addr: u32| -> String {
+                sy.as_ref().and_then(|v| v.iter().rev().find(|(_, a)| *a <= addr).map(|(n, a)| format!("{n}+{:#x}", addr - a))).unwrap_or_default()
+            };
+            let mut by_fn: std::collections::BTreeMap<String, u64> = Default::default();
+            for (i, &c) in hist.iter().enumerate() {
+                if c == 0 {
+                    continue;
+                }
+                let addr = base + ((i as u32) << shift);
+                if i == hist.len() - 1 {
+                    println!("  outside {base:#010x}..: {c}");
+                    continue;
+                }
+                let n = name(addr);
+                *by_fn.entry(n.split('+').next().unwrap_or("").to_string()).or_default() += c as u64;
+            }
+            for (f, c) in &by_fn {
+                println!("  {:>5.1}%  {}", 100.0 * *c as f64 / total.max(1) as f64, if f.is_empty() { "(no symbol)" } else { f });
+            }
+        }
+        Some("faults") => {
+            let secs: f64 = value(&args, "--seconds").and_then(|v| v.parse().ok()).unwrap_or(10.0);
+            let (mut dap, mut d) = connect(&args).unwrap_or_else(|e| die(e));
+            let demcr = dory::cortexm::read32(&mut dap, dory::cortexm::DEMCR).unwrap_or_else(|e| die(e));
+            dory::cortexm::write32(&mut dap, dory::cortexm::DEMCR, demcr | dory::cortexm::VC_HARDERR | dory::cortexm::DEMCR_TRCENA).unwrap_or_else(|e| die(e));
+            let s = dory::live::fault_script((secs * 1e6) as u32);
+            let mut regs = vec![];
+            let mut frame = vec![];
+            let done = dory::live::run(&mut d, &s, std::time::Duration::from_secs_f64(secs + 5.0), |ev| {
+                if let dory::engine::Event::Record { slot, data, .. } = ev {
+                    if let Ok(w) = dory::engine::transfer_words(data) {
+                        if *slot == 0 {
+                            regs = w;
+                        } else {
+                            frame = w;
+                        }
+                    }
+                }
+                true
+            }).unwrap_or_else(|e| die(e));
+            match done {
+                dory::engine::Event::Done { reason: 3, .. } => println!("no HardFault in {secs} s"),
+                _ if regs.len() >= 5 && frame.len() >= 8 => {
+                    println!("HardFault caught (the core is halted at the handler's first instruction):");
+                    println!("  CFSR  {:#010x} {}", regs[0], dory::cortexm::cfsr_names(regs[0]).join(" "));
+                    println!("  HFSR  {:#010x}{}{}", regs[1], if regs[1] & (1 << 30) != 0 { " FORCED" } else { "" }, if regs[1] & (1 << 1) != 0 { " VECTTBL" } else { "" });
+                    let valid = |bit: u32, v: u32| if regs[0] & (1 << bit) != 0 { format!("{v:#010x}") } else { "(not valid: MMARVALID/BFARVALID clear)".into() };
+                    println!("  MMFAR {}  BFAR {}", valid(7, regs[2]), valid(15, regs[3]));
+                    println!("  stacked at sp {:#010x}: r0 {:#010x} r1 {:#010x} r2 {:#010x} r3 {:#010x} r12 {:#010x} lr {:#010x} pc {:#010x} xpsr {:#010x}", regs[4], frame[0], frame[1], frame[2], frame[3], frame[4], frame[5], frame[6], frame[7]);
+                    if let Some(sy) = value(&args, "--syms").map(syms) {
+                        if let Some((n, a)) = sy.iter().rev().find(|(_, a)| *a <= frame[6]) {
+                            println!("  the faulting pc is {n}+{:#x}", frame[6] - a);
+                        }
+                    }
+                }
+                other => println!("ended without a full record: {other:?}"),
+            }
+            let _ = dory::cortexm::write32(&mut dap, dory::cortexm::DEMCR, demcr);
         }
         Some("info") => {
             let r = dory::usb::DoryIface::open(value(&args, "--probe")).and_then(|mut d| d.request(&[0x00]));
