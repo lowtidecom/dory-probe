@@ -53,6 +53,10 @@ pub struct ApFound {
 pub fn ap_kind(idr: u32) -> String {
     let class = (idr >> 13) & 0xF;
     let ty = idr & 0xF;
+    if idr == 0 {
+        // nothing there: an AP index with no AP reads IDR as 0 (class 0, type 0 alone would look like a JTAG-AP)
+        return "none".into();
+    }
     match (class, ty) {
         (0x8, 0x1) => "AHB3-AP".into(),
         (0x8, 0x2) => "APB2/3-AP".into(),
@@ -125,5 +129,7 @@ mod tests {
         assert_eq!(ap_kind(0x2477_0011), "AHB3-AP");
         // class 0, type 0
         assert_eq!(ap_kind(0x0476_0010), "JTAG-AP");
+        // an index with no AP
+        assert_eq!(ap_kind(0), "none");
     }
 }

@@ -47,8 +47,9 @@ Many Cortex-M boards have this header (ARM's Cortex Debug connector):
 The on-board ST-LINK shares the MCU's SWD lines. Take both CN4 jumpers off (UM1974 rev 11
 §7.3.3-7.3.4) so the ST-LINK lets go, then wire Dory to the MCU pins on the ST morpho headers:
 PA13 = SWDIO, PA14 = SWCLK, NRST, GND. For JTAG add PA15 = JTDI and PB3 = JTDO (TMS and TCK are
-PA13 and PA14; the JTAG pin assignment is RM0090's debug-port pin table, not yet re-read for
-this sheet). The board keeps its power from its ST-LINK USB.
+PA13 and PA14). The board keeps its power from its ST-LINK USB (CN1), which needs no host:
+nothing answers while it is unpowered. Worked on the bench 2026-11-28 with exactly these wires:
+SWD and JTAG both, and NRST resets the chip.
 
 ## Several probes at once
 

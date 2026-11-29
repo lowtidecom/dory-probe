@@ -74,6 +74,16 @@ On this PC the WSL pico-sdk in `~/pico-sdk` is 1.5.1, too old (no RP2350, and th
    ACK: the three agreeing is what put the fault on the target side.
    The F429 model has no `[core] cpuid`: 0x410FC241 is the reading its core errata (752770,
    838869: r0p0/r0p1) need.
+   JTAG, same board (PA15 TDI, PB3 TDO added): `dory scan --jtag-only` finds 0x4BA00477 then
+   0x06419041 (nearest TDO first), IR capture 9 bits with the one split [4, 5], 10/10 at 1 MHz
+   and 5/5 at 4 MHz; `dulsec debug scan` with the board's wire set to jtag matches the model
+   (RM0090 Figure 487's order and §38.5's IR lengths, now seen on silicon). Through the JTAG-DP
+   (`cargo run --example jtagdp -- SERIAL 4,5 E0042000 E000ED00`): debug power-up acked, AP0
+   AHB3-AP, DBGMCU_IDCODE and CPUID read as over SWD; DPIDR reads 0 (the Cortex-M4's JTAG-DP
+   identifies itself through the TAP IDCODE). pyOCD over JTAG fails ("Unexpected ACK 0"); it
+   seems to set up a one-TAP chain, which this two-TAP chain doesn't fit. Not looked into.
+   The first JTAG scan of the session found nothing; every one after found the chain (the
+   wiring was probably still going on).
    Fetching the private repo: Windows git has credentials; WSL does not, so the first WSL fetch
    of a new pin runs with `CARGO_NET_GIT_FETCH_WITH_CLI=true GIT_CONFIG_COUNT=1
    GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0="/mnt/c/Program\ Files/Git/mingw64/bin/git-credential-manager.exe"`
