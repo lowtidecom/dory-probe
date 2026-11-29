@@ -28,7 +28,7 @@ use std::process::exit;
 fn usage() -> ! {
     eprintln!("usage: dory list [--json]\n       dory scan [--probe SERIAL | --fake] [--jtag-only | --swd-only] [--khz N] [--json]
        dory bootsel [--probe SERIAL] [--json]\n       dory info | pads | doctor [--probe SERIAL]\n       dory peek ADDR | poke ADDR VALUE | halt | go | run-ram FILE [--at ADDR]\n       dory watch ADDR... [--every-us N] [--seconds S] | capture ADDR [--count N]\n       dory profile [--seconds S] [--syms FILE] [--base ADDR] [--shift N] | faults [--seconds S]\n       dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]
-       dory pins --list FILE [--skip PIN,..] [--no-walk] [--settle-us N] [--out FILE] [--json]");
+       dory pins --list FILE [--skip PIN,..] [--no-walk] [--settle-us N] [--out FILE] [--against GOOD.json] [--json]");
     exit(2)
 }
 
@@ -625,6 +625,47 @@ fn main() {
                 println!("{}", serde_json::to_string_pretty(&rep).unwrap());
             } else {
                 print_pins(&rep, &list, secs);
+            }
+            // `--against GOOD.json`: what differs from a saved run (--out) of a board known to be good (docs/144 §144.3)
+            if let Some(g) = value(&args, "--against") {
+                let good: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(g).unwrap_or_else(|e| {
+                    eprintln!("dory pins: {g}: {e}");
+                    exit(1)
+                }))
+                .unwrap_or_else(|e| {
+                    eprintln!("dory pins: {g}: {e}");
+                    exit(1)
+                });
+                let now = serde_json::to_value(&rep).unwrap();
+                let classes = |v: &serde_json::Value| -> std::collections::BTreeMap<String, String> {
+                    v["pins"].as_array().into_iter().flatten().map(|p| (p["name"].as_str().unwrap_or("").to_string(), p["class"].as_str().unwrap_or("").to_string())).collect()
+                };
+                let shorts = |v: &serde_json::Value| -> Vec<Vec<String>> { serde_json::from_value(v["shorts"].clone()).unwrap_or_default() };
+                let (cg, cn) = (classes(&good), classes(&now));
+                let mut n = 0;
+                println!("against {g}:");
+                for (pin, c) in &cn {
+                    match cg.get(pin) {
+                        Some(o) if o != c => {
+                            println!("  {pin}: {o} on the good board, {c} here");
+                            n += 1;
+                        }
+                        None => println!("  {pin}: not in the good board's run"),
+                        _ => {}
+                    }
+                }
+                let (sg, sn) = (shorts(&good), shorts(&now));
+                for s in sn.iter().filter(|s| !sg.contains(s)) {
+                    println!("  short {} here, not on the good board", s.join(" - "));
+                    n += 1;
+                }
+                for s in sg.iter().filter(|s| !sn.contains(s)) {
+                    println!("  {} joined on the good board, not here: open?", s.join(" - "));
+                    n += 1;
+                }
+                if n == 0 {
+                    println!("  no differences");
+                }
             }
         }
         Some("faults") => {
