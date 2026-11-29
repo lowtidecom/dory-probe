@@ -139,6 +139,9 @@ Not done or not checked yet:
 
 ## Next
 
+- dulse-design docs/144 (proposal 2026-11-29, Q1-Q9 open): pin classes, the walking short test and RAM stubs
+  through the debug port, `dory pins` first.
+
 1. Bench: needs hardware. A Pico 2 and a classic Pico to flash as Dory, separate from the Pico
    that is bench-d9f801's RP2350 debugprobe. Then, on a 3.3 V target:
    - both CDC ports enumerate (Windows and Linux), carry data both ways, and BREAK works on each;
