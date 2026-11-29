@@ -16,6 +16,7 @@ pub const OP_HISTOUT: u8 = 0x08;
 pub const OP_BREAKIF: u8 = 0x09;
 pub const OP_EMIT: u8 = 0x0A;
 pub const OP_SKIPIF: u8 = 0x0B;
+pub const OP_DAPINC: u8 = 0x0C;
 
 /// The slot value that means "don't emit"
 pub const NO_EMIT: u8 = 0xFF;
@@ -42,6 +43,15 @@ impl Script {
     /// Run a DAP command; emit its response only when it differs from the slot's last one
     pub fn dap_changed(&mut self, slot: u8, cmd: &[u8]) -> &mut Self {
         self.dap_op(OP_DAPCHG, slot, cmd)
+    }
+    /// As `dap`, then add `inc` to the u32 at byte `at` of the command (for a TAR that steps round a loop)
+    pub fn dap_inc(&mut self, slot: u8, cmd: &[u8], at: u16, inc: u32) -> &mut Self {
+        self.0.extend([OP_DAPINC, slot]);
+        self.0.extend((cmd.len() as u16).to_le_bytes());
+        self.0.extend(at.to_le_bytes());
+        self.0.extend(inc.to_le_bytes());
+        self.0.extend_from_slice(cmd);
+        self
     }
     /// `count` 0: until STOP or a BREAKIF
     pub fn repeat(&mut self, count: u32) -> &mut Self {
@@ -150,24 +160,41 @@ pub fn block_words(resp: &[u8]) -> Result<Vec<u32>, Error> {
 pub const CSW_WORD_INC: u32 = 0x2300_0012;
 pub const CSW_WORD: u32 = 0x2300_0002;
 
-/// A script that reads `words` words from `addr` through AP 0 (bank 0 selected), split at the MEM-AP's 1 KB
-/// auto-increment boundary and the engine's block size; each piece emitted as slot `slot`
+/// A script that reads `words` words from `addr` through AP 0 (bank 0 selected), each piece emitted as slot
+/// `slot`: the part before the first 1 KB boundary, then whole kilobytes in a loop (TAR stepped by the engine,
+/// so the script stays small whatever the length), then the rest. 1 KB is the MEM-AP's auto-increment span and
+/// the engine's block size.
 pub fn read_script(script: &mut Script, slot: u8, addr: u32, words: u32, changed_only: bool) {
     script.dap(NO_EMIT, &transfer(&[Access::DpWrite(crate::adi::DP_SELECT, 0), Access::ApWrite(0x0, CSW_WORD_INC)]));
-    let mut a = addr;
-    let end = addr + words * 4;
-    while a < end {
-        let to_wrap = (0x400 - (a & 0x3FF)) / 4;
-        let n = to_wrap.min((end - a) / 4).min(MAX_BLOCK_WORDS as u32 - 2);
-        let mut cmd = transfer(&[Access::ApWrite(0x4, a)]);
-        script.dap(NO_EMIT, &cmd);
-        cmd = block_read(0xC, n as u16);
+    let block = |script: &mut Script, n: u32| {
+        let cmd = block_read(0xC, n as u16);
         if changed_only {
             script.dap_changed(slot, &cmd);
         } else {
             script.dap(slot, &cmd);
         }
-        a += n * 4;
+    };
+    let end = addr + words * 4;
+    let mut a = addr;
+    // up to the first 1 KB boundary
+    let head = ((0x400 - (a & 0x3FF)) & 0x3FF).min(end - a) / 4;
+    if head > 0 {
+        script.dap(NO_EMIT, &transfer(&[Access::ApWrite(0x4, a)]));
+        block(script, head);
+        a += head * 4;
+    }
+    let kbs = (end - a) / 0x400;
+    if kbs > 0 {
+        script.repeat(kbs);
+        // the TAR value is at byte 4 of [0x05, 0, 1, request, value]
+        script.dap_inc(NO_EMIT, &transfer(&[Access::ApWrite(0x4, a)]), 4, 0x400);
+        block(script, 256);
+        script.end();
+        a += kbs * 0x400;
+    }
+    if a < end {
+        script.dap(NO_EMIT, &transfer(&[Access::ApWrite(0x4, a)]));
+        block(script, (end - a) / 4);
     }
 }
 
@@ -207,40 +234,89 @@ pub fn done_reason(r: u8) -> &'static str {
 mod tests {
     use super::*;
 
-    /// The DAP commands of a script made only of DAP and DAPCHG ops
+    /// The DAP commands a script runs, loops unrolled, DAPINC applied
     fn dap_cmds(s: &Script) -> Vec<Vec<u8>> {
-        let (b, mut pc, mut out) = (&s.0, 0, vec![]);
-        while pc < b.len() {
-            assert!(b[pc] == OP_DAP || b[pc] == OP_DAPCHG);
-            let n = u16::from_le_bytes([b[pc + 2], b[pc + 3]]) as usize;
-            out.push(b[pc + 4..pc + 4 + n].to_vec());
-            pc += 4 + n;
+        fn run(b: &mut Vec<u8>, mut pc: usize, end: usize, out: &mut Vec<Vec<u8>>) -> usize {
+            while pc < end {
+                match b[pc] {
+                    OP_DAP | OP_DAPCHG => {
+                        let n = u16::from_le_bytes([b[pc + 2], b[pc + 3]]) as usize;
+                        out.push(b[pc + 4..pc + 4 + n].to_vec());
+                        pc += 4 + n;
+                    }
+                    OP_DAPINC => {
+                        let n = u16::from_le_bytes([b[pc + 2], b[pc + 3]]) as usize;
+                        let at = u16::from_le_bytes([b[pc + 4], b[pc + 5]]) as usize;
+                        let inc = u32::from_le_bytes([b[pc + 6], b[pc + 7], b[pc + 8], b[pc + 9]]);
+                        out.push(b[pc + 10..pc + 10 + n].to_vec());
+                        let v = u32::from_le_bytes([b[pc + 10 + at], b[pc + 11 + at], b[pc + 12 + at], b[pc + 13 + at]]) + inc;
+                        b[pc + 10 + at..pc + 14 + at].copy_from_slice(&v.to_le_bytes());
+                        pc += 10 + n;
+                    }
+                    OP_LOOP => {
+                        let count = u32::from_le_bytes([b[pc + 1], b[pc + 2], b[pc + 3], b[pc + 4]]);
+                        let body = pc + 5;
+                        let mut after = body;
+                        for _ in 0..count {
+                            after = run(b, body, end, out);
+                        }
+                        pc = after;
+                    }
+                    OP_END => return pc + 1,
+                    op => panic!("op {op:#x} in a read script"),
+                }
+            }
+            pc
         }
+        let mut b = s.0.clone();
+        let mut out = vec![];
+        let n = b.len();
+        run(&mut b, 0, n, &mut out);
         out
     }
 
-    #[test]
-    fn a_read_splits_at_the_1k_boundary() {
+    fn tar(c: &[u8]) -> u32 {
+        u32::from_le_bytes([c[4], c[5], c[6], c[7]])
+    }
+    fn count(c: &[u8]) -> u32 {
+        u16::from_le_bytes([c[2], c[3]]) as u32
+    }
+
+    /// Every word from addr to addr + 4*words read once, in order, no block past a 1 KB boundary
+    fn check_read(addr: u32, words: u32) {
         let mut s = Script::new();
-        // 0x200003F8: two words before the 1 KB boundary, then six after it
-        read_script(&mut s, 0, 0x2000_03F8, 8, false);
+        read_script(&mut s, 0, addr, words, false);
         let cmds = dap_cmds(&s);
-        // SELECT+CSW, then (TAR, block) twice
-        assert_eq!(cmds.len(), 5);
-        let tar = |c: &Vec<u8>| u32::from_le_bytes([c[4], c[5], c[6], c[7]]);
-        assert_eq!((tar(&cmds[1]), tar(&cmds[3])), (0x2000_03F8, 0x2000_0400));
-        let count = |c: &Vec<u8>| u16::from_le_bytes([c[2], c[3]]);
-        assert_eq!((count(&cmds[2]), count(&cmds[4])), (2, 6));
+        let mut next = addr;
+        let mut tar_now = None;
+        for c in &cmds[1..] {
+            if c[0] == 0x05 {
+                tar_now = Some(tar(c));
+            } else {
+                let t = tar_now.take().expect("a TAR write before each block");
+                assert_eq!(t, next, "the block starts where the last ended");
+                assert!(count(c) as usize <= MAX_BLOCK_WORDS);
+                assert!((t & 0x3FF) + count(c) * 4 <= 0x400, "block at {t:#x} crosses 1 KB");
+                next = t + count(c) * 4;
+            }
+        }
+        assert_eq!(next, addr + words * 4);
     }
 
     #[test]
-    fn a_long_read_stays_within_the_engine_buffer() {
+    fn reads_cover_every_word_and_stay_inside_1k_blocks() {
+        check_read(0x2000_03F8, 8);
+        check_read(0x0800_0000, 65536);
+        check_read(0x0800_0004, 300);
+        check_read(0x2000_0000, 1);
+        check_read(0x2000_0100, 64);
+    }
+
+    #[test]
+    fn a_long_read_is_a_small_script() {
         let mut s = Script::new();
-        read_script(&mut s, 0, 0x0800_0000, 1024, true);
-        let cmds = dap_cmds(&s);
-        assert!(cmds.iter().filter(|c| c[0] == 0x06).all(|c| (u16::from_le_bytes([c[2], c[3]]) as usize) <= MAX_BLOCK_WORDS - 2));
-        let total: u32 = cmds.iter().filter(|c| c[0] == 0x06).map(|c| u16::from_le_bytes([c[2], c[3]]) as u32).sum();
-        assert_eq!(total, 1024);
+        read_script(&mut s, 0, 0x0800_0000, 262144 / 4, false);
+        assert!(s.0.len() < 100, "{} bytes", s.0.len());
     }
 
     #[test]

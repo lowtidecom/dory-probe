@@ -33,6 +33,8 @@
  *   0x09 BREAKIF off u16, mask u32, val u32: leave the innermost loop when (R word & mask) == val
  *   0x0A EMIT    slot u8: emit R
  *   0x0B SKIPIF  off u16, mask u32, val u32, n u16: skip the next n ops at this loop level when true
+ *   0x0C DAPINC  slot u8, len u16, at u16, inc u32, bytes: as DAP, then adds inc to the u32 at byte `at` of
+ *                its own command (a TAR that steps 1 KB each time round a loop, say)
  *
  * Every DAP command, here or from CMSIS-DAP on interface 0, runs under dap_wire (one at a time).
  */
@@ -151,6 +153,7 @@ static uint32_t op_len(const uint8_t *p, uint32_t left)
     case 0x08: case 0x0A: n = 2; break;
     case 0x09: n = 1 + 2 + 4 + 4; break;
     case 0x0B: n = 1 + 2 + 4 + 4 + 2; break;
+    case 0x0C: if (left < 10) return 0; n = 10 + rd16(p + 2); break;
     default: return 0;
     }
     return n <= left ? n : 0;
@@ -168,6 +171,10 @@ static bool script_ok(void)
             if (rd16(script + pc + 2) > RBUF) return false;
         }
         if (script[pc] == 0x06 && rd16(script + pc + 1) > RBUF) return false;
+        if (script[pc] == 0x0C) {
+            if (script[pc + 1] != 0xFF && script[pc + 1] >= SLOTS) return false;
+            if (rd16(script + pc + 2) > RBUF || (uint32_t)rd16(script + pc + 4) + 4 > rd16(script + pc + 2)) return false;
+        }
         if ((script[pc] == 0x08 || script[pc] == 0x0A) && script[pc + 1] >= SLOTS && script[pc + 1] != 0xFF) return false;
         if (script[pc] == 0x07 && (rd16(script + pc + 8) == 0 || rd16(script + pc + 8) > HIST_MAX)) return false;
         if (script[pc] == 0x03 && ++depth > DEPTH) return false;
@@ -287,6 +294,14 @@ static void job(void *arg)
             case 0x0A:
                 emit(p[1], R, R_len);
                 break;
+            case 0x0C: {
+                uint8_t *q = script + pc;
+                uint16_t cl = rd16(q + 2), at = rd16(q + 4);
+                dap_run(q + 10, cl);
+                if (q[1] != 0xFF) emit(q[1], R, R_len);
+                wr32(q + 10 + at, rd32(q + 10 + at) + rd32(q + 6));
+                break;
+            }
             case 0x0B:
                 if ((R_word(rd16(p + 1)) & rd32(p + 3)) == rd32(p + 7)) next = skip_ops(next, rd16(p + 11));
                 break;

@@ -183,10 +183,14 @@ impl Transport for UsbProbe {
 pub struct DoryIface {
     iface: nusb::Interface,
     ep_out: u8,
-    ep_in: u8,
+    /// IN transfers kept in flight, so the probe never waits on the host to ask for more
+    queue: nusb::transfer::Queue<RequestBuffer>,
     rx: Vec<u8>,
     pub found: Found,
 }
+
+const IN_FLIGHT: usize = 8;
+const IN_SIZE: usize = 4096;
 
 impl DoryIface {
     pub fn open(serial: Option<&str>) -> Result<Self, Error> {
@@ -205,7 +209,11 @@ impl DoryIface {
         }
         let (n, ep_out, ep_in) = pick.ok_or_else(|| Error::Transport("no Dory interface on the probe (firmware before Dory 0.2, or not a Dory)".into()))?;
         let iface = dev.claim_interface(n).map_err(usb_err)?;
-        Ok(DoryIface { iface, ep_out, ep_in, rx: vec![], found })
+        let mut queue = iface.bulk_in_queue(ep_in);
+        for _ in 0..IN_FLIGHT {
+            queue.submit(RequestBuffer::new(IN_SIZE));
+        }
+        Ok(DoryIface { iface, ep_out, queue, rx: vec![], found })
     }
 
     pub fn send(&mut self, payload: &[u8]) -> Result<(), Error> {
@@ -228,12 +236,16 @@ impl DoryIface {
                 }
             }
             let left = timeout.checked_sub(start.elapsed()).ok_or_else(|| Error::Transport("timed out waiting for the Dory interface".into()))?;
-            let fut = self.iface.bulk_in(self.ep_in, RequestBuffer::new(4096));
-            match block_on(futures_lite::future::or(async { Some(fut.await) }, async {
+            let queue = &mut self.queue;
+            match block_on(futures_lite::future::or(async { Some(queue.next_complete().await) }, async {
                 async_io_sleep(left).await;
                 None
             })) {
-                Some(c) => self.rx.extend(c.into_result().map_err(usb_err)?),
+                Some(c) => {
+                    let data = c.into_result().map_err(usb_err)?;
+                    self.rx.extend_from_slice(&data);
+                    self.queue.submit(RequestBuffer::reuse(data, IN_SIZE));
+                }
                 None => return Err(Error::Transport("timed out waiting for the Dory interface".into())),
             }
         }
