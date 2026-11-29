@@ -46,6 +46,43 @@ cd host && cargo test && cargo run -- scan --fake
 On this PC the WSL pico-sdk in `~/pico-sdk` is 1.5.1, too old (no RP2350, and the firmware wants
 2.3.0 or newer); 2.3 is in `~/dory/pico-sdk`.
 
+## Overnight 2026-11-28/29 (dulse-design docs/142, owner away, decisions in §142.8)
+
+Bench: Pico 2 serial D63AAE3CF3F431C4 (RP2350 rev A2, clk_sys 150 MHz) on the NUCLEO-F429ZI with GND, SWD,
+JTAG (PA15/PB3) and NRST. Every number below is from that bench.
+
+Built (dulse-dory master, pushed):
+- **Dory 0.2 interface** (firmware `src/dory_engine.c`, bcdDevice 0x0d02): vendor class 0xFF/0x44/0x01 with its
+  own WinUSB GUID; a script engine whose step is a CMSIS-DAP command run on the probe, with loops (LOOP/END,
+  UNTIL a time, BREAKIF), WAITDAP, change-only emits (DAPCHG), DAPIDX (a TAR stepping by the loop pass), DAPR
+  (patch a command with a word just read), HIST/HISTOUT. Every DAP command from either interface runs under one
+  mutex. Op list and frame format: the header comment of `dory_engine.c`.
+- **Pins**: PADS (pull, release, read; RP2350-E9 needs the input buffer off while the pull settles), PADCFG,
+  PINDRIVE, PINMAP (debug pins move at run time), INSYNC (PIO input synchroniser bypass per pin).
+- **Host** (`host/`): `usb.rs` DoryIface (IN queue of 8), `engine.rs`, `doctor.rs`, `cortexm.rs`, `live.rs`;
+  commands `info pads doctor read peek poke halt go run-ram watch capture profile faults`.
+
+Measured:
+- `dory pads` on the F429 in reset: TMS, TDI, NRST held high, TCK held low, TDO and two unconnected control
+  pins floating. Before the E9 workaround every pin read high under the pull-down, the controls too.
+- `dory doctor`: SWD and JTAG found on the expected pins (the 23-way JTAG pin search and the SWD swap only run
+  when the expected pins fail, so their success path is untested on a miswired board). 1 KB read 50 times
+  clean at every SWCLK step up to 18.75 MHz; 37.5 MHz fails at connect (ACK 0x03) at every pad setting and is
+  clean with SWDIO's input synchroniser bypassed (sample 13 ns later).
+- SWCLK steps are clk_sys / 4n: 37.5, 18.75, 12.5, 9.375 MHz. A request of "20 MHz" runs 18.75.
+- `dory read` (256 KB of the F429's flash, connect included, identical to pyOCD's read every time): 0.987 MHz
+  51 KB/s, 3.75 MHz 114, 9.375 MHz 224, 18.75 MHz 337, 37.5 MHz 437 KB/s; 2 MB in 4.73 s. pyOCD at 10 MHz:
+  3.2 s for 256 KB. Above 18.75 MHz the probe's per-transfer CPU work, not the wire, is the limit.
+- `bench/f429/ramtest.c` run from SRAM (`dory run-ram`, which resets first: the flash firmware's MPU made SRAM
+  execute-never, IACCVIOL): `watch` 9,822 two-word reads/s of the running core; `profile` 85,098 PC samples/s,
+  busy_a 76.5% / busy_b 23.5% (built for 3:1); `capture` on a DWT write watchpoint stretches the program's
+  102.4 ms period to 103.1 ms (host-driven: 107.0 ms); `faults` caught the UDF as UNDEFINSTR + FORCED with the
+  stacked pc at fault_here+0x0.
+
+Not done or not checked yet: the engine has no test outside the bench (a Rust model of it, run against the
+fake probe, would let CI check scripts); JTAG is still bit-banged; boundary scan (session B is writing the host
+code, branch `bs-host`); flash programming; RTT/SWO; the third serial port (Q5); VTref on GP26 (Q6, not wired).
+
 ## Next
 
 1. Bench: needs hardware. A Pico 2 and a classic Pico to flash as Dory, separate from the Pico
