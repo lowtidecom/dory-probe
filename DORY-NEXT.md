@@ -79,9 +79,36 @@ Measured:
   102.4 ms period to 103.1 ms (host-driven: 107.0 ms); `faults` caught the UDF as UNDEFINSTR + FORCED with the
   stacked pc at fault_here+0x0.
 
-Not done or not checked yet: the engine has no test outside the bench (a Rust model of it, run against the
-fake probe, would let CI check scripts); JTAG is still bit-banged; boundary scan (session B is writing the host
-code, branch `bs-host`); flash programming; RTT/SWO; the third serial port (Q5); VTref on GP26 (Q6, not wired).
+- `dory flash-f4` (bank 1; reads first, skips unchanged sectors, erase-only blank ones, double-buffered SRAM
+  routine `host/flash/f4_prog.c`, verify): 32 KB at 0x08008000 new 0.83 s; the same again 0.22 s (both skipped);
+  16 bytes changed in sector 3 0.57 s (only sector 3); sector 3 blank 0.42 s (erase only). pyOCD read back the
+  image each time. 512 KB at 0x08000000: 9.68 s (read 1.51, erase 4.09, program 2.54, verify 1.51), the same
+  again 3.03 s; pyOCD's own F429 load reports 44.56 kB/s (about 11.8 s, no pre-read or verify). The board's
+  firmware is gone (Q1: nothing on it mattered); the SRAM tests reset-halt first.
+- Boundary scan (session dory-bs-host wrote `host/src/bscan/`, `flashplan.rs`, `fake_bs.rs` against fakes;
+  merged): `dory bs length` measures 490 cells (BSDL 490); `bs learn` drives each GPIO from the halted core
+  through the JTAG-DP and SAMPLEs: PB0, PB7, PB14, PC13, PD8, PG13 each agree with ST's BSDL (input cell, plus
+  its output cell); `bs drive` (EXTEST, NRST held low for the compliance pattern) drives the three LEDs 1-0-1 and
+  0-1-0 and reads each back; PC13 refused under the LED board model, driven with `--allow PC13`, and allowed with
+  a warning with no board model (Q7). Three bench fixes, each with its reason in the commit: learn reloads SAMPLE
+  after each drive (regression test on the fake), 7 samples not 3 (PA1 carries a free-running clock), NRST waits
+  for its level (the reset net's capacitor). ST's BSDL files are in `bsdl/` (gitignored: ST's copyright).
+- RTT: a third USB-serial port, "Dory data" (bcdDevice 0x0d03): with a terminal open the probe connects over
+  SWD itself, finds the control block in RAM and copies up-buffer 0 out; 49 lines in 5 s, consecutive.
+- SWO: `dory swo --baud B --cpu-hz H` sets up the target's ITM/TPIU/trace pin and switches the data port to SWO
+  (pio1 receives on GP7, ITM port 0 decoded on the probe): 38 lines in 4 s at 1 Mbaud, consecutive.
+
+Not done or not checked yet:
+- The engine has no test outside the bench: a Rust model of it run against the fake probe would let CI check
+  the scripts (next).
+- JTAG is still bit-banged (boundary scan works at 1 MHz; PIO would make it faster).
+- SPI flash over boundary scan has never seen a real flash, and the engine has no vector runner for it yet.
+- RTT down direction; RTT or SWO while another debugger uses the CMSIS-DAP interface (they share SELECT/CSW).
+- flash-f4 bank 2 (its SNB numbering unchecked), and the flash planner from `flashplan.rs` is not yet what
+  flash-f4 uses (flash-f4 has its own per-sector compare; same result, two copies).
+- `dory doctor`'s swap and JTAG pin search only run when the expected pins fail, so their success path is
+  untested on a miswired board. VTref on GP26 (Q6) is not wired.
+- The classic Pico (RP2040): every build is made for it and passes the descriptor check; nothing has run on one.
 
 ## Next
 
