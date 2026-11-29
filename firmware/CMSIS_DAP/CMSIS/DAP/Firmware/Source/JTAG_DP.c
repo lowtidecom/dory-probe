@@ -85,6 +85,14 @@ void JTAG_Sequence (uint32_t info, const uint8_t *tdi, uint8_t *tdo) {
   if (n == 0U) {
     n = 64U;
   }
+#ifdef DORY_JTAG_SEQUENCE_FAST
+  /* Modified for Dory (dulse-dory), 2026: the same cycle as JTAG_CYCLE_TDIO, on the SIO registers directly,
+   * with a half period of clock_delay CPU cycles (none at the fast clock). The macro path's delay loop takes
+   * several cycles a pass against the 1 it is counted as, so its TCK ran about a tenth of the clock asked. */
+  dory_jtag_sequence_fast(n, (info & JTAG_SEQUENCE_TMS) != 0U, tdi, (info & JTAG_SEQUENCE_TDO) ? tdo : NULL,
+                          DAP_Data.fast_clock ? 0U : DAP_Data.clock_delay);
+  return;
+#endif
 
   if (info & JTAG_SEQUENCE_TMS) {
     PIN_TMS_SET();

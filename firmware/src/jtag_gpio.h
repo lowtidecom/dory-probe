@@ -31,6 +31,8 @@
 
 #include <stdbool.h>
 #include "hardware/gpio.h"
+#include "hardware/sync.h"
+#include "hardware/structs/sio.h"
 #include "probe_config.h"
 
 #if defined(PROBE_PIN_TDI) && defined(PROBE_PIN_TDO)
@@ -64,6 +66,32 @@ static inline void jtag_gpio_init(void)
     gpio_init(PROBE_PIN_TDO);
     gpio_pull_up(PROBE_PIN_TDO);
     jtag_gpio_active = true;
+}
+
+/* JTAG_Sequence's bit loop on the SIO registers (CMSIS JTAG_DP.c calls this): TDI out, TCK low, wait, sample
+ * TDO, TCK high, wait. `half` is CPU cycles a half period. tdo NULL: nothing kept. */
+#define DORY_JTAG_SEQUENCE_FAST 1
+static inline void dory_jtag_sequence_fast(uint32_t n, bool tms, const uint8_t *tdi, uint8_t *tdo, uint32_t half)
+{
+    const uint32_t mtck = 1u << PROBE_PIN_SWCLK, mtdi = 1u << PROBE_PIN_TDI, mtms = 1u << PROBE_PIN_SWDIO;
+    const uint tdo_pin = PROBE_PIN_TDO;
+    if (tms) sio_hw->gpio_set = mtms;
+    else sio_hw->gpio_clr = mtms;
+    uint8_t o = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        if ((tdi[i >> 3] >> (i & 7)) & 1) sio_hw->gpio_set = mtdi;
+        else sio_hw->gpio_clr = mtdi;
+        sio_hw->gpio_clr = mtck;
+        busy_wait_at_least_cycles(half + 2);
+        uint32_t b = (sio_hw->gpio_in >> tdo_pin) & 1u;
+        sio_hw->gpio_set = mtck;
+        busy_wait_at_least_cycles(half + 2);
+        o |= (uint8_t)(b << (i & 7));
+        if ((i & 7) == 7 || i == n - 1) {
+            if (tdo) tdo[i >> 3] = o;
+            o = 0;
+        }
+    }
 }
 
 /* DAP interface says all pins have to be High-Z when disabled */
