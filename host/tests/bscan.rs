@@ -302,6 +302,23 @@ fn learned_map_agrees_with_the_bsdl() {
     assert_eq!(compare(&t.bsdl, &[l])[0].verdict, Verdict::NotSeen);
 }
 
+/// On the bench the core drives the pin through the JTAG-DP on the same chain, and each DAP transfer loads BYPASS
+/// into the other TAPs' IRs; learning must load SAMPLE again for every sample, not trust the one it loaded first
+#[test]
+fn learning_survives_other_jtag_traffic_between_samples() {
+    let mut dap = chain();
+    let mut t = tap(DrivePolicy::default());
+    let ir_total: usize = t.pos.ir_lens.iter().sum();
+    let l = learn_pin(&mut t, &mut dap, "P2", |dap, level| {
+        dap.transport.bs(0).core_set("P2", Some(level));
+        // what a DAP_Transfer through another TAP leaves behind: every IR in BYPASS
+        dory::jtag::shift(dap, true, &vec![true; ir_total])?;
+        Ok(())
+    })
+    .unwrap();
+    assert_eq!(compare(&t.bsdl, &[l])[0].verdict, Verdict::Agrees);
+}
+
 #[test]
 fn learned_map_catches_a_wrong_bsdl() {
     let mut dap = chain();

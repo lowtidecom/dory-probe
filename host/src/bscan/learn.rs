@@ -25,20 +25,25 @@ pub struct Learned {
 }
 
 /// Learns one pin. `drive(dap, level)` makes the core drive the pin at `level`; it is called with
-/// false, true, false.
+/// false, true, false, true, false, true, false. Seven samples, so a cell on a free-running clock (the
+/// NUCLEO-F429ZI's PA1 carries the Ethernet PHY's reference clock) fits the pattern by chance 1 time in 128,
+/// not 1 in 8 as with three.
 pub fn learn_pin<T, F>(tap: &mut BsTap, dap: &mut Dap<T>, pin: &str, mut drive: F) -> Result<Learned, BsError>
 where
     T: Transport,
     F: FnMut(&mut Dap<T>, bool) -> Result<(), BsError>,
 {
+    const LEVELS: [bool; 7] = [false, true, false, true, false, true, false];
     let mut s = vec![];
-    for level in [false, true, false] {
+    for level in LEVELS {
         drive(dap, level)?;
+        // the drive may have gone through another TAP on the chain (the core's JTAG-DP, on the bench)
+        tap.forget();
         s.push(tap.sample(dap)?.cells);
     }
     let n = s[0].len();
-    let followed = (0..n).filter(|&c| !s[0][c] && s[1][c] && !s[2][c]).collect();
-    let inverted = (0..n).filter(|&c| s[0][c] && !s[1][c] && s[2][c]).collect();
+    let followed = (0..n).filter(|&c| LEVELS.iter().zip(&s).all(|(l, smp)| smp[c] == *l)).collect();
+    let inverted = (0..n).filter(|&c| LEVELS.iter().zip(&s).all(|(l, smp)| smp[c] != *l)).collect();
     Ok(Learned { pin: pin.to_string(), followed, inverted })
 }
 

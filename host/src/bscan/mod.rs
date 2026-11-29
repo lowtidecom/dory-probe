@@ -229,10 +229,13 @@ impl SwjNrst {
         SwjNrst { port: port.to_string() }
     }
 
-    /// DAP_SWJ_Pins on nRESET only, no wait. Built here because `Dap` doesn't have it yet.
+    /// DAP_SWJ_Pins on nRESET only, waiting up to 10 ms for the pin to read the level set: a reset net has a
+    /// capacitor on it (the NUCLEO-F429ZI's does), so it reads the old level for microseconds after the drive.
+    /// Built here because `Dap` doesn't have it yet.
     pub fn set<T: Transport>(dap: &mut Dap<T>, high: bool) -> Result<u8, BsError> {
         let out = if high { PIN_NRESET } else { 0 };
-        let req = [ID_SWJ_PINS, out, PIN_NRESET, 0, 0, 0, 0];
+        let w = 10_000u32.to_le_bytes();
+        let req = [ID_SWJ_PINS, out, PIN_NRESET, w[0], w[1], w[2], w[3]];
         let r = dap.transport.command(&req)?;
         if r.len() < 2 || r[0] != ID_SWJ_PINS {
             return Err(dap::Error::Malformed { command: ID_SWJ_PINS, response: r }.into());
@@ -382,6 +385,12 @@ impl BsTap {
     /// The instruction last loaded, by name.
     pub fn instruction(&self) -> Option<&str> {
         self.instruction.as_deref()
+    }
+
+    /// Other JTAG traffic went through the chain (a DAP transfer through another TAP loads BYPASS here):
+    /// the next scan loads its instruction again
+    pub fn forget(&mut self) {
+        self.instruction = None;
     }
 
     /// Loads an instruction into this TAP (the rest BYPASS) and checks this TAP's IR capture.

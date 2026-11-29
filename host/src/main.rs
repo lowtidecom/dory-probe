@@ -11,6 +11,7 @@
 //!     dory profile [--seconds S] [--syms FILE] [--base ADDR] [--shift N]
 //!     dory faults [--seconds S]
 //!     dory flash-f4 FILE ADDR   (STM32F4 bank 1: reads first, skips what is there, verifies)
+//!     dory bs length | sample [PIN..] | learn PIN.. | drive PIN=0|1.. --bsdl FILE [--index N --irs A,B] [--safe P,Q] [--allow P]
 //! (all with [--probe SERIAL] [--khz N]; addresses in hex)
 //!     dory pads [--probe SERIAL]
 //!     dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]
@@ -125,6 +126,40 @@ fn syms(path: &str) -> Vec<(String, u32)> {
 fn die(e: dory::dap::Error) -> ! {
     eprintln!("dory: {e}");
     exit(1)
+}
+
+/// JTAG at 1 MHz with the chain's IR lengths configured (CMSIS-DAP device 0 = the DP) and the debug domain
+/// powered, so DAP_Transfer reaches the MEM-AP through the JTAG-DP while the boundary-scan TAP sits beside it
+fn connect_jtag(args: &[String], irs: &[u8]) -> Result<Dap<dory::usb::UsbProbe>, dory::dap::Error> {
+    let serial = value(args, "--probe");
+    {
+        let mut d = dory::usb::DoryIface::open(serial)?;
+        d.request(&[0x02])?;
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        while d.recv(std::time::Duration::from_millis(100)).is_ok() {}
+    }
+    let mut dap = Dap::new(dory::usb::UsbProbe::open(serial)?);
+    let _ = dap.disconnect();
+    dap.connect(dory::dap::Port::Jtag)?;
+    dap.swj_clock(1_000_000)?;
+    dap.jtag_from_swd()?;
+    // the switch ends in Test-Logic-Reset; DAP_Transfer starts from Run-Test/Idle
+    dory::jtag::reset_to_idle(&mut dap)?;
+    dap.jtag_configure(irs)?;
+    dap.transfer_configure(0, 64, 0)?;
+    dap.transfer(&[dory::dap::Access::DpWrite(dory::adi::DP_CTRL_STAT, dory::adi::CDBGPWRUPREQ | dory::adi::CSYSPWRUPREQ | 0x32)])?;
+    Ok(dap)
+}
+
+/// GPIOx base for "PB7" style names on an STM32F4 (RM0090 §2.3: GPIOA 0x40020000, 0x400 apart)
+fn stm32f4_port(pin: &str) -> Option<(u32, u32, u32)> {
+    let b = pin.as_bytes();
+    if b.len() < 3 || b[0] != b'P' || !(b'A'..=b'K').contains(&b[1]) {
+        return None;
+    }
+    let n: u32 = pin[2..].parse().ok()?;
+    let port = (b[1] - b'A') as u32;
+    Some((0x4002_0000 + 0x400 * port, port, n))
 }
 
 fn main() {
@@ -544,6 +579,109 @@ fn main() {
             let r = dory::flash_f4::flash(&mut dap, &mut d, at, &image).unwrap_or_else(|e| die(e));
             println!("{} bytes at {at:#010x} in {:.2} s (read {:.2}, erase {:.2}, program {:.2}, verify {:.2})", image.len(), t.elapsed().as_secs_f64(), r.read_s, r.erase_s, r.program_s, r.verify_s);
             println!("  sectors unchanged {:?}, erased only {:?}, programmed {:?}; {} words written, {} left at 0xFFFFFFFF", r.sectors_same, r.sectors_erase_only, r.sectors_programmed, r.words_written, r.words_skipped_ff);
+        }
+        Some("bs") => {
+            use dory::bscan::{bsdl::Bsdl, BsTap, ChainPos, Drive, DrivePolicy, SwjNrst};
+            let sub = args.get(1).map(String::as_str).unwrap_or_else(|| usage());
+            let bsdl_path = value(&args, "--bsdl").unwrap_or_else(|| {
+                eprintln!("dory bs: --bsdl FILE (the part's BSDL)");
+                exit(2)
+            });
+            let bsdl = Bsdl::parse(&std::fs::read_to_string(bsdl_path).unwrap_or_else(|e| {
+                eprintln!("dory: {bsdl_path}: {e}");
+                exit(1)
+            }))
+            .unwrap_or_else(|e| {
+                eprintln!("dory: {bsdl_path}: {e:?}");
+                exit(1)
+            });
+            let index: usize = value(&args, "--index").and_then(|v| v.parse().ok()).unwrap_or(1);
+            let irs: Vec<u8> = value(&args, "--irs").map(|v| v.split(',').map(|x| x.parse().unwrap_or_else(|_| usage())).collect()).unwrap_or(vec![4, 5]);
+            let policy = match value(&args, "--safe") {
+                Some(p) => DrivePolicy::board(&p.split(',').collect::<Vec<_>>()),
+                None => DrivePolicy::default(),
+            };
+            let allow: Vec<String> = value(&args, "--allow").map(|v| v.split(',').map(str::to_string).collect()).unwrap_or_default();
+            let policy = policy.allowing(&allow.iter().map(String::as_str).collect::<Vec<_>>());
+            let mut dap = connect_jtag(&args, &irs).unwrap_or_else(|e| die(e));
+            let mut t = BsTap::new(bsdl, ChainPos { index, ir_lens: irs.iter().map(|&x| x as usize).collect() }, policy).unwrap_or_else(|e| {
+                eprintln!("dory: {e:?}");
+                exit(1)
+            });
+            let pins: Vec<&str> = args[2..].iter().take_while(|a| !a.starts_with("--")).map(String::as_str).collect();
+            let bs_die = |e: dory::bscan::BsError| -> ! {
+                eprintln!("dory: {e:?}");
+                exit(1)
+            };
+            match sub {
+                "length" => {
+                    let n = t.check_length(&mut dap).unwrap_or_else(|e| bs_die(e));
+                    println!("boundary register: {n} cells, measured by shifting (the BSDL says {})", t.bsdl.boundary_length);
+                }
+                "sample" => {
+                    let smp = t.sample(&mut dap).unwrap_or_else(|e| bs_die(e));
+                    let all = smp.pins(&t.bsdl);
+                    if pins.is_empty() {
+                        let high = all.values().filter(|v| **v).count();
+                        println!("{} pins sampled, {high} high", all.len());
+                        for (p, v) in &all {
+                            print!("{p}={} ", *v as u8);
+                        }
+                        println!();
+                    } else {
+                        for p in pins {
+                            println!("{p} = {}", smp.pin(&t.bsdl, p).map(|v| v as u8).unwrap_or_else(|e| bs_die(e)));
+                        }
+                    }
+                }
+                "learn" => {
+                    // the core halted, so only these writes move the pins
+                    dory::cortexm::halt(&mut dap).unwrap_or_else(|e| die(e));
+                    let mut learned = vec![];
+                    for p in &pins {
+                        let (base, port, n) = stm32f4_port(p).unwrap_or_else(|| {
+                            eprintln!("dory bs learn: {p} is not an STM32F4 GPIO name");
+                            exit(2)
+                        });
+                        let en = dory::cortexm::read32(&mut dap, 0x4002_3830).unwrap_or_else(|e| die(e));
+                        dory::cortexm::write32(&mut dap, 0x4002_3830, en | (1 << port)).unwrap_or_else(|e| die(e));
+                        let moder = dory::cortexm::read32(&mut dap, base).unwrap_or_else(|e| die(e));
+                        dory::cortexm::write32(&mut dap, base, (moder & !(3 << (2 * n))) | (1 << (2 * n))).unwrap_or_else(|e| die(e));
+                        let l = dory::bscan::learn::learn_pin(&mut t, &mut dap, p, |dap, level| {
+                            // BSRR: set in bits 15:0, reset in 31:16
+                            dory::cortexm::write32(dap, base + 0x18, if level { 1 << n } else { 1 << (n + 16) }).map_err(Into::into)
+                        })
+                        .unwrap_or_else(|e| bs_die(e));
+                        dory::cortexm::write32(&mut dap, base, moder).unwrap_or_else(|e| die(e));
+                        learned.push(l);
+                    }
+                    for c in dory::bscan::learn::compare(&t.bsdl, &learned) {
+                        println!("{c:?}");
+                    }
+                }
+                "drive" => {
+                    let mut want = vec![];
+                    for p in &pins {
+                        let (name, v) = p.split_once('=').unwrap_or_else(|| usage());
+                        want.push((name.to_string(), if v == "1" { Drive::High } else { Drive::Low }));
+                    }
+                    let mut nrst = SwjNrst::new("NRST");
+                    t.extest_begin(&mut dap, &mut nrst).unwrap_or_else(|e| bs_die(e));
+                    let refs: Vec<(&str, Drive)> = want.iter().map(|(n, d)| (n.as_str(), *d)).collect();
+                    let r = t.drive(&mut dap, &refs);
+                    let back = t.read(&mut dap);
+                    t.extest_end(&mut dap, &mut nrst).unwrap_or_else(|e| bs_die(e));
+                    let _ = r.unwrap_or_else(|e| bs_die(e));
+                    let back = back.unwrap_or_else(|e| bs_die(e));
+                    for w in &t.warnings {
+                        eprintln!("warning: {w}");
+                    }
+                    for (n, d) in &want {
+                        println!("{n}: driven {}, reads back {}", matches!(d, Drive::High) as u8, back.pin(&t.bsdl, n).map(|v| v as u8).unwrap_or_else(|e| bs_die(e)));
+                    }
+                }
+                _ => usage(),
+            }
         }
         Some("info") => {
             let r = dory::usb::DoryIface::open(value(&args, "--probe")).and_then(|mut d| d.request(&[0x00]));
