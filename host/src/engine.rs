@@ -16,7 +16,7 @@ pub const OP_HISTOUT: u8 = 0x08;
 pub const OP_BREAKIF: u8 = 0x09;
 pub const OP_EMIT: u8 = 0x0A;
 pub const OP_SKIPIF: u8 = 0x0B;
-pub const OP_DAPINC: u8 = 0x0C;
+pub const OP_DAPIDX: u8 = 0x0C;
 
 /// The slot value that means "don't emit"
 pub const NO_EMIT: u8 = 0xFF;
@@ -44,9 +44,10 @@ impl Script {
     pub fn dap_changed(&mut self, slot: u8, cmd: &[u8]) -> &mut Self {
         self.dap_op(OP_DAPCHG, slot, cmd)
     }
-    /// As `dap`, then add `inc` to the u32 at byte `at` of the command (for a TAR that steps round a loop)
-    pub fn dap_inc(&mut self, slot: u8, cmd: &[u8], at: u16, inc: u32) -> &mut Self {
-        self.0.extend([OP_DAPINC, slot]);
+    /// As `dap`, with `inc` times the innermost loop's pass (from 0) added to the u32 at byte `at` of the
+    /// command: a TAR that steps round a loop, and starts again when an outer loop comes back round
+    pub fn dap_idx(&mut self, slot: u8, cmd: &[u8], at: u16, inc: u32) -> &mut Self {
+        self.0.extend([OP_DAPIDX, slot]);
         self.0.extend((cmd.len() as u16).to_le_bytes());
         self.0.extend(at.to_le_bytes());
         self.0.extend(inc.to_le_bytes());
@@ -187,7 +188,7 @@ pub fn read_script(script: &mut Script, slot: u8, addr: u32, words: u32, changed
     if kbs > 0 {
         script.repeat(kbs);
         // the TAR value is at byte 4 of [0x05, 0, 1, request, value]
-        script.dap_inc(NO_EMIT, &transfer(&[Access::ApWrite(0x4, a)]), 4, 0x400);
+        script.dap_idx(NO_EMIT, &transfer(&[Access::ApWrite(0x4, a)]), 4, 0x400);
         block(script, 256);
         script.end();
         a += kbs * 0x400;
@@ -234,9 +235,9 @@ pub fn done_reason(r: u8) -> &'static str {
 mod tests {
     use super::*;
 
-    /// The DAP commands a script runs, loops unrolled, DAPINC applied
+    /// The DAP commands a script runs, loops unrolled, DAPIDX applied with the innermost loop's pass
     fn dap_cmds(s: &Script) -> Vec<Vec<u8>> {
-        fn run(b: &mut Vec<u8>, mut pc: usize, end: usize, out: &mut Vec<Vec<u8>>) -> usize {
+        fn run(b: &[u8], mut pc: usize, end: usize, pass: u32, out: &mut Vec<Vec<u8>>) -> usize {
             while pc < end {
                 match b[pc] {
                     OP_DAP | OP_DAPCHG => {
@@ -244,21 +245,22 @@ mod tests {
                         out.push(b[pc + 4..pc + 4 + n].to_vec());
                         pc += 4 + n;
                     }
-                    OP_DAPINC => {
+                    OP_DAPIDX => {
                         let n = u16::from_le_bytes([b[pc + 2], b[pc + 3]]) as usize;
                         let at = u16::from_le_bytes([b[pc + 4], b[pc + 5]]) as usize;
                         let inc = u32::from_le_bytes([b[pc + 6], b[pc + 7], b[pc + 8], b[pc + 9]]);
-                        out.push(b[pc + 10..pc + 10 + n].to_vec());
-                        let v = u32::from_le_bytes([b[pc + 10 + at], b[pc + 11 + at], b[pc + 12 + at], b[pc + 13 + at]]) + inc;
-                        b[pc + 10 + at..pc + 14 + at].copy_from_slice(&v.to_le_bytes());
+                        let mut c = b[pc + 10..pc + 10 + n].to_vec();
+                        let v = u32::from_le_bytes([c[at], c[at + 1], c[at + 2], c[at + 3]]) + inc * pass;
+                        c[at..at + 4].copy_from_slice(&v.to_le_bytes());
+                        out.push(c);
                         pc += 10 + n;
                     }
                     OP_LOOP => {
                         let count = u32::from_le_bytes([b[pc + 1], b[pc + 2], b[pc + 3], b[pc + 4]]);
                         let body = pc + 5;
                         let mut after = body;
-                        for _ in 0..count {
-                            after = run(b, body, end, out);
+                        for i in 0..count {
+                            after = run(b, body, end, i, out);
                         }
                         pc = after;
                     }
@@ -268,10 +270,8 @@ mod tests {
             }
             pc
         }
-        let mut b = s.0.clone();
         let mut out = vec![];
-        let n = b.len();
-        run(&mut b, 0, n, &mut out);
+        run(&s.0, 0, s.0.len(), 0, &mut out);
         out
     }
 
@@ -310,6 +310,21 @@ mod tests {
         check_read(0x0800_0004, 300);
         check_read(0x2000_0000, 1);
         check_read(0x2000_0100, 64);
+    }
+
+    #[test]
+    fn a_repeated_read_reads_the_same_addresses_each_pass() {
+        let mut once = Script::new();
+        read_script(&mut once, 0, 0x0800_0000, 1024, false);
+        let mut twice = Script::new();
+        twice.repeat(2);
+        read_script(&mut twice, 0, 0x0800_0000, 1024, false);
+        twice.end();
+        let a = dap_cmds(&once);
+        let b = dap_cmds(&twice);
+        assert_eq!(b.len(), 2 * a.len());
+        assert_eq!(&b[..a.len()], &a[..]);
+        assert_eq!(&b[a.len()..], &a[..]);
     }
 
     #[test]

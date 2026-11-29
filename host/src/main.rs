@@ -4,6 +4,7 @@
 //!     dory scan [--probe SERIAL | --fake] [--jtag-only | --swd-only] [--khz N] [--json]
 //!     dory bootsel [--probe SERIAL] [--json]
 //!     dory info [--probe SERIAL]
+//!     dory doctor [--probe SERIAL] [--addr ADDR] [--reads N]
 //!     dory pads [--probe SERIAL]
 //!     dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]
 //!
@@ -17,7 +18,7 @@ use std::process::exit;
 
 fn usage() -> ! {
     eprintln!("usage: dory list [--json]\n       dory scan [--probe SERIAL | --fake] [--jtag-only | --swd-only] [--khz N] [--json]
-       dory bootsel [--probe SERIAL] [--json]\n       dory info | pads [--probe SERIAL]\n       dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]");
+       dory bootsel [--probe SERIAL] [--json]\n       dory info | pads | doctor [--probe SERIAL]\n       dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]");
     exit(2)
 }
 
@@ -152,6 +153,125 @@ fn main() {
                 }
             }
         }
+        Some("doctor") => {
+            use dory::doctor::*;
+            let serial = value(&args, "--probe");
+            let addr = value(&args, "--addr").map(|a| u32::from_str_radix(a.trim_start_matches("0x"), 16).unwrap_or_else(|_| usage())).unwrap_or(0x0800_0000);
+            let reads: u32 = value(&args, "--reads").and_then(|r| r.parse().ok()).unwrap_or(50);
+            let r = (|| -> Result<(), dory::dap::Error> {
+                let mut d = dory::usb::DoryIface::open(serial)?;
+                let mut dap = Dap::new(dory::usb::UsbProbe::open(serial)?);
+                let _ = dap.disconnect();
+                let (c, io, i, o) = DEFAULT_MAP;
+                pinmap(&mut d, c, io, i, o)?;
+                // 1. the pins
+                println!("1. pins, each pulled up then down by Dory and released:");
+                let all: Vec<u8> = PINS.iter().map(|p| p.0).chain(CONTROLS).collect();
+                let states = pin_states(&mut d, &all)?;
+                for (p, st) in &states {
+                    let name = PINS.iter().find(|x| x.0 == *p).map(|x| x.1).unwrap_or("(control, nothing of Dory's)");
+                    println!("   GP{p:<2} {name:28} {}", st.words());
+                }
+                let held = states.iter().filter(|(p, s)| PINS.iter().any(|x| x.0 == *p) && *s != PinState::Floating).count();
+                if held == 0 {
+                    println!("   nothing holds any debug pin: the target is unpowered or not connected; check its power and GND first");
+                }
+                if states.iter().any(|(p, s)| CONTROLS.contains(p) && *s != PinState::Floating) {
+                    println!("   a control pin is held: the readback can't be trusted on this Pico");
+                }
+                // 2. SWD, then swapped
+                println!("2. SWD at 100 kHz:");
+                let swd = match try_swd(&mut dap, 100_000) {
+                    Ok(id) => {
+                        println!("   DPIDR {id:#010x} on SWCLK GP{c}, SWDIO GP{io}");
+                        true
+                    }
+                    Err(e) => {
+                        println!("   no answer on SWCLK GP{c}, SWDIO GP{io} ({e}); trying them swapped");
+                        pinmap(&mut d, io, c, 0xFF, 0xFF)?;
+                        let swapped = try_swd(&mut dap, 100_000);
+                        pinmap(&mut d, c, io, 0xFF, 0xFF)?;
+                        match swapped {
+                            Ok(id) => println!("   SWCLK and SWDIO are swapped: DPIDR {id:#010x} with SWCLK on GP{io} and SWDIO on GP{c}; swap the two wires"),
+                            Err(_) => println!("   no answer swapped either: check power, GND, and that no other debugger drives the lines"),
+                        }
+                        false
+                    }
+                };
+                // 3. JTAG, then every assignment of the four pins
+                println!("3. JTAG at 100 kHz:");
+                let taps = try_jtag(&mut dap, 100_000)?;
+                if !taps.is_empty() {
+                    println!("   {} TAP(s): {}", taps.len(), taps.iter().map(|t| t.map(|i| format!("{i:#010x}")).unwrap_or("BYPASS".into())).collect::<Vec<_>>().join(", "));
+                } else {
+                    println!("   no TAP on TCK GP{c}, TMS GP{io}, TDI GP{i}, TDO GP{o}; trying the other 23 assignments of those pins");
+                    let pins = [c, io, i, o];
+                    let mut found = None;
+                    for a in 0..4 {
+                        for b in 0..4 {
+                            for x in 0..4 {
+                                for y in 0..4 {
+                                    let m = [pins[a], pins[b], pins[x], pins[y]];
+                                    if [a, b, x, y].iter().collect::<std::collections::BTreeSet<_>>().len() < 4 || m == pins {
+                                        continue;
+                                    }
+                                    pinmap(&mut d, m[0], m[1], m[2], m[3])?;
+                                    if let Ok(t) = try_jtag(&mut dap, 100_000) {
+                                        if !t.is_empty() && found.is_none() {
+                                            found = Some((m, t));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    pinmap(&mut d, c, io, i, o)?;
+                    match found {
+                        Some((m, t)) => println!("   a chain answers with TCK on GP{}, TMS on GP{}, TDI on GP{}, TDO on GP{} ({} TAP(s)): rewire to the expected pins", m[0], m[1], m[2], m[3], t.len()),
+                        None => println!("   no assignment answers: JTAG may not be wired, or the target is SWD only"),
+                    }
+                }
+                if !swd {
+                    return Ok(());
+                }
+                // 4. speed sweep
+                println!("4. reads of 1 KB at {addr:#010x}, {reads} times at each clock (errors: failed transfers / wrong words):");
+                let words = 256;
+                let refw = reference(&mut dap, &mut d, addr, words)?;
+                let sys = clk_sys(&mut d)?;
+                println!("   (the probe's SWCLK is {:.1} MHz / 4n for a whole n: those are the steps)", sys as f64 / 1e6);
+                let (mut best, mut first_bad) = (0u32, None);
+                for n in [38u32, 16, 8, 6, 5, 4, 3, 2, 1] {
+                    let hz = sys / (4 * n);
+                    let p = sweep_point(&mut dap, &mut d, hz, addr, words, reads, &refw)?;
+                    let ok = p.failed == 0 && p.wrong_words == 0;
+                    println!("   {:>8.3} MHz: {:>3} failed, {:>5} wrong words{}", hz as f64 / 1e6, p.failed, p.wrong_words, p.first_error.as_ref().map(|e| format!("  ({e})")).unwrap_or_default());
+                    if ok {
+                        best = hz;
+                    } else {
+                        first_bad = Some(hz);
+                        break;
+                    }
+                }
+                println!("   fastest clean clock: {:.3} MHz{}", best as f64 / 1e6, if first_bad.is_none() { " (the probe's top step)" } else { "" });
+                // 5. pad settings at the first clock that failed (or the fastest one)
+                let hz = first_bad.unwrap_or(best);
+                println!("5. pad settings on SWCLK and SWDIO at {:.3} MHz:", hz as f64 / 1e6);
+                for (drive, ma) in [(0u8, 2), (1, 4), (2, 8), (3, 12)] {
+                    for fast in [false, true] {
+                        padcfg(&mut d, &[c, io], drive, fast, true)?;
+                        let p = sweep_point(&mut dap, &mut d, hz, addr, words, reads.min(20), &refw)?;
+                        println!("   {:>2} mA, {} slew: {:>3} failed, {:>5} wrong words", ma, if fast { "fast" } else { "slow" }, p.failed, p.wrong_words);
+                    }
+                }
+                padcfg(&mut d, &[c, io], 1, false, true)?; // back to the reset default (4 mA, slow)
+                Ok(())
+            })();
+            if let Err(e) = r {
+                eprintln!("dory: {e}");
+                exit(1)
+            }
+        }
         Some("info") => {
             let r = dory::usb::DoryIface::open(value(&args, "--probe")).and_then(|mut d| d.request(&[0x00]));
             match r {
@@ -241,6 +361,7 @@ fn main() {
             let khz: u32 = value(&args, "--khz").map(|k| k.parse().unwrap_or_else(|_| usage())).unwrap_or(4000);
             let serial = value(&args, "--probe");
             let t0 = std::time::Instant::now();
+            let actual_hz = std::cell::Cell::new(0u32);
             let r = (|| -> Result<Vec<u8>, dory::dap::Error> {
                 // connect and power up through CMSIS-DAP, as `dory scan` does
                 let mut dap = Dap::new(dory::usb::UsbProbe::open(serial)?);
@@ -248,6 +369,9 @@ fn main() {
                 dory::adi::scan_swd(&mut dap)?;
                 drop(dap);
                 let mut d = dory::usb::DoryIface::open(serial)?;
+                if let Ok(sys) = dory::doctor::clk_sys(&mut d) {
+                    actual_hz.set(dory::doctor::actual_swclk(sys, khz * 1000));
+                }
                 let mut s = dory::engine::Script::new();
                 dory::engine::read_script(&mut s, 0, addr, bytes.div_ceil(4), false);
                 let f = d.request(&[&[0x01u8][..], &s.0].concat())?;
@@ -277,7 +401,7 @@ fn main() {
             match r {
                 Ok(data) => {
                     let secs = t0.elapsed().as_secs_f64();
-                    eprintln!("read {} bytes at {:#010x} in {:.3} s ({:.0} KB/s, SWD {} kHz)", data.len(), addr, secs, data.len() as f64 / 1024.0 / secs, khz);
+                    eprintln!("read {} bytes at {:#010x} in {:.3} s ({:.0} KB/s, SWD {:.3} MHz asked {} kHz)", data.len(), addr, secs, data.len() as f64 / 1024.0 / secs, actual_hz.get() as f64 / 1e6, khz);
                     if let Some(f) = value(&args, "--out") {
                         std::fs::write(f, &data).unwrap_or_else(|e| {
                             eprintln!("dory: {f}: {e}");

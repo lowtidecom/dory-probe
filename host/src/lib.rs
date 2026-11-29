@@ -6,6 +6,7 @@
 
 pub mod adi;
 pub mod dap;
+pub mod doctor;
 pub mod engine;
 pub mod fake;
 pub mod jtag;
@@ -99,6 +100,8 @@ pub fn scan<T: Transport>(dap: &mut Dap<T>, opts: ScanOptions) -> Result<Scan, E
             (|| {
                 dap.connect(Port::Jtag)?;
                 dap.swj_clock(opts.clock_hz)?;
+                // a part left in SWD by an earlier session answers JTAG only after the switch
+                dap.jtag_from_swd()?;
                 jtag::scan_chain(dap)
             })()
             .map_err(|e| e.to_string()),

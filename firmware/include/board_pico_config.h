@@ -32,11 +32,22 @@
 // PIO config
 #define PROBE_SM 0
 #define PROBE_PIN_OFFSET 2
-#define PROBE_PIN_SWCLK (PROBE_PIN_OFFSET + 0) // 2
-#define PROBE_PIN_SWDIO (PROBE_PIN_OFFSET + 1) // 3
-// Dory: JTAG (on GPIO, src/jtag_gpio.h). TCK and TMS are SWCLK (GP2) and SWDIO (GP3).
-#define PROBE_PIN_TDI 6
-#define PROBE_PIN_TDO 7
+// Dory: the debug pins can move at run time (dory_engine.c PINMAP, docs/142 3.2: finding swapped wires),
+// so the code reads them from variables; the defaults are the pins the board is wired for, and the binary
+// info (probe_config.c) shows those.
+#define PROBE_PIN_SWCLK_DEFAULT 2
+#define PROBE_PIN_SWDIO_DEFAULT 3
+#define PROBE_PIN_TDI_DEFAULT 6
+#define PROBE_PIN_TDO_DEFAULT 7
+#ifndef __ASSEMBLER__
+#include <stdint.h>
+extern volatile uint8_t dory_pin_swclk, dory_pin_swdio, dory_pin_tdi, dory_pin_tdo;
+#endif
+#define PROBE_PIN_SWCLK (dory_pin_swclk)
+#define PROBE_PIN_SWDIO (dory_pin_swdio)
+// JTAG (on GPIO, src/jtag_gpio.h). TCK and TMS are SWCLK and SWDIO.
+#define PROBE_PIN_TDI (dory_pin_tdi)
+#define PROBE_PIN_TDO (dory_pin_tdo)
 // Target reset config
 #define PROBE_PIN_RESET 1
 

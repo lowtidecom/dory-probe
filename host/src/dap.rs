@@ -236,6 +236,14 @@ impl<T: Transport> Dap<T> {
         self.run_status(&req).map(|_| ())
     }
 
+    /// The SWD-to-JTAG switch (ADIv5 §B5.2.1): 51 ones (a line reset), 0xE73C, then 8 ones (Test-Logic-Reset).
+    /// A part whose SWJ-DP was left in SWD (by an SWD session, say) answers JTAG only after this.
+    pub fn jtag_from_swd(&mut self) -> Result<(), Error> {
+        self.swj_sequence(51, &[0xFF; 7])?;
+        self.swj_sequence(16, &[0x3C, 0xE7])?;
+        self.swj_sequence(8, &[0xFF])
+    }
+
     /// The SWD line reset and JTAG-to-SWD switch (ADIv5 §B5.2.2): 51 ones, 0xE79E, 51 ones, then
     /// idle low.
     pub fn swd_line_reset_from_jtag(&mut self) -> Result<(), Error> {

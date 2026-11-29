@@ -9,13 +9,15 @@
  * live watch, capture-and-continue, PC sampling and fault capture are all scripts the host builds.
  *
  * Framing, both ways: u16 length (little-endian) then that many payload bytes. Host to probe:
- *   0x00 INFO                                         -> 0x00 ver u8, max_script u16, slots u8, rbuf u16, chip_id u32
+ *   0x00 INFO                                         -> 0x00 ver u8, max_script u16, slots u8, rbuf u16, chip_id u32, clk_sys_hz u32
  *   0x01 RUN script...                                -> 0x01 status u8 (0 started, 1 busy, 2 bad script)
  *   0x02 STOP                                         -> 0x02
  *   0x03 PADS mask u32, pull u8 (0 none 1 up 2 down), settle_us u16
  *                                                     -> 0x03 levels u32 (GPIO 0-31 inputs)
  *   0x04 PADCFG pin u8, drive u8 (0-3: 2/4/8/12 mA), slew_fast u8, schmitt u8   -> 0x04
  *   0x05 PINDRIVE pin u8, mode u8 (0 input, 1 low, 2 high)                       -> 0x05
+ *   0x06 PINMAP swclk u8, swdio u8, tdi u8, tdo u8 (0xFF: keep)   -> 0x06 status (0 set, 1 a port is connected)
+ *        the debug pins for the next connect; refused while SWD or JTAG is connected
  * Probe to host, while a script runs:
  *   0x10 RECORD ts_us u32, slot u8, len u16, data      (an emitted response or histogram)
  *   0x11 DONE reason u8 (0 end, 1 stopped, 2 bad op, 3 wait timeout), iterations u32, us u32
@@ -33,8 +35,9 @@
  *   0x09 BREAKIF off u16, mask u32, val u32: leave the innermost loop when (R word & mask) == val
  *   0x0A EMIT    slot u8: emit R
  *   0x0B SKIPIF  off u16, mask u32, val u32, n u16: skip the next n ops at this loop level when true
- *   0x0C DAPINC  slot u8, len u16, at u16, inc u32, bytes: as DAP, then adds inc to the u32 at byte `at` of
- *                its own command (a TAR that steps 1 KB each time round a loop, say)
+ *   0x0C DAPIDX  slot u8, len u16, at u16, inc u32, bytes: as DAP, with inc x (the innermost loop's pass,
+ *                from 0) added to the u32 at byte `at` of the command (a TAR stepping 1 KB a pass, say); the
+ *                script itself is not changed, so an outer loop runs it the same way each time
  *
  * Every DAP command, here or from CMSIS-DAP on interface 0, runs under dap_wire (one at a time).
  */
@@ -49,7 +52,10 @@
 #include "hardware/structs/padsbank0.h"
 #include "hardware/structs/sysinfo.h"
 #include "hardware/sync.h"
+#include "hardware/clocks.h"
 #include "DAP.h"
+
+#include "probe_config.h"
 #include "dory_engine.h"
 
 #define FRAME_MAX   4100
@@ -60,6 +66,8 @@
 #define DEPTH       4
 
 SemaphoreHandle_t dap_wire;
+volatile uint8_t dory_pin_swclk = PROBE_PIN_SWCLK_DEFAULT, dory_pin_swdio = PROBE_PIN_SWDIO_DEFAULT,
+                 dory_pin_tdi = PROBE_PIN_TDI_DEFAULT, dory_pin_tdo = PROBE_PIN_TDO_DEFAULT;
 static SemaphoreHandle_t tx_lock; /* one frame at a time: replies (rx task) and records (job) */
 
 static uint8_t rx[FRAME_MAX];
@@ -219,7 +227,7 @@ static void job(void *arg)
     for (;;) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         uint32_t t0 = time_us_32(), iterations = 0, pc = 0;
-        uint32_t loop_pc[DEPTH], loop_left[DEPTH];
+        uint32_t loop_pc[DEPTH], loop_left[DEPTH], loop_i[DEPTH];
         int sp = 0;
         uint8_t reason = 0;
         memset(slot_len, 0xFF, sizeof slot_len); /* 0xFFFF: nothing yet, so the first DAPCHG emits */
@@ -244,12 +252,15 @@ static void job(void *arg)
             case 0x03:
                 loop_pc[sp] = next;
                 loop_left[sp] = rd32(p + 1);
+                loop_i[sp] = 0;
                 sp++;
                 break;
             case 0x04:
                 iterations++;
-                if (loop_left[sp - 1] == 0 || --loop_left[sp - 1] > 0) next = loop_pc[sp - 1];
-                else sp--;
+                if (loop_left[sp - 1] == 0 || --loop_left[sp - 1] > 0) {
+                    next = loop_pc[sp - 1];
+                    loop_i[sp - 1]++;
+                } else sp--;
                 if ((iterations & 0xFF) == 0) taskYIELD();
                 break;
             case 0x05: {
@@ -295,11 +306,13 @@ static void job(void *arg)
                 emit(p[1], R, R_len);
                 break;
             case 0x0C: {
-                uint8_t *q = script + pc;
+                static uint8_t cmd[RBUF];
+                const uint8_t *q = script + pc;
                 uint16_t cl = rd16(q + 2), at = rd16(q + 4);
-                dap_run(q + 10, cl);
+                memcpy(cmd, q + 10, cl);
+                wr32(cmd + at, rd32(cmd + at) + rd32(q + 6) * (sp > 0 ? loop_i[sp - 1] : 0));
+                dap_run(cmd, cl);
                 if (q[1] != 0xFF) emit(q[1], R, R_len);
-                wr32(q + 10 + at, rd32(q + 10 + at) + rd32(q + 6));
                 break;
             }
             case 0x0B:
@@ -350,7 +363,7 @@ static void pads(const uint8_t *p, uint8_t *out)
 
 static void handle(const uint8_t *f, uint32_t n)
 {
-    uint8_t out[16];
+    uint8_t out[20];
     if (n < 1) return;
     switch (f[0]) {
     case 0x00:
@@ -360,7 +373,8 @@ static void handle(const uint8_t *f, uint32_t n)
         out[4] = SLOTS;
         wr16(out + 5, RBUF);
         wr32(out + 7, sysinfo_hw->chip_id); /* revision in bits 31:28 */
-        send_frame(out, 11, NULL, 0);
+        wr32(out + 11, clock_get_hz(clk_sys)); /* SWCLK is clk_sys / (4 n), probe.c */
+        send_frame(out, 15, NULL, 0);
         break;
     case 0x01:
         out[0] = 0x01;
@@ -393,6 +407,23 @@ static void handle(const uint8_t *f, uint32_t n)
         out[0] = 0x04;
         send_frame(out, 1, NULL, 0);
         break;
+    case 0x06: {
+        if (n < 5) return;
+        out[0] = 0x06;
+        xSemaphoreTake(dap_wire, portMAX_DELAY);
+        if (DAP_Data.debug_port != DAP_PORT_DISABLED) {
+            out[1] = 1;
+        } else {
+            if (f[1] < 30) dory_pin_swclk = f[1];
+            if (f[2] < 30) dory_pin_swdio = f[2];
+            if (f[3] < 30) dory_pin_tdi = f[3];
+            if (f[4] < 30) dory_pin_tdo = f[4];
+            out[1] = 0;
+        }
+        xSemaphoreGive(dap_wire);
+        send_frame(out, 2, NULL, 0);
+        break;
+    }
     case 0x05:
         if (n < 3 || f[1] >= 30) return;
         gpio_init(f[1]);

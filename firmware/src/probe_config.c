@@ -14,11 +14,11 @@ void bi_decl_config()
 #endif
 
 #ifdef PROBE_PIN_SWCLK
-    bi_decl(bi_1pin_with_name(PROBE_PIN_SWCLK, "PROBE SWCLK"));
+    bi_decl(bi_1pin_with_name(PROBE_PIN_SWCLK_DEFAULT, "PROBE SWCLK"));
 #endif
 
 #ifdef PROBE_PIN_SWDIO
-    bi_decl(bi_1pin_with_name(PROBE_PIN_SWDIO, "PROBE SWDIO"));
+    bi_decl(bi_1pin_with_name(PROBE_PIN_SWDIO_DEFAULT, "PROBE SWDIO"));
 #endif
 
 #ifdef PROBE_PIN_SWDI
@@ -37,8 +37,8 @@ void bi_decl_config()
 #endif
 
 #if defined(PROBE_PIN_TDI) && defined(PROBE_PIN_TDO)
-    bi_decl(bi_1pin_with_name(PROBE_PIN_TDI, "PROBE JTAG TDI"));
-    bi_decl(bi_1pin_with_name(PROBE_PIN_TDO, "PROBE JTAG TDO"));
+    bi_decl(bi_1pin_with_name(PROBE_PIN_TDI_DEFAULT, "PROBE JTAG TDI"));
+    bi_decl(bi_1pin_with_name(PROBE_PIN_TDO_DEFAULT, "PROBE JTAG TDO"));
 #endif
 
 #ifdef PROBE_UART1_INTERFACE
