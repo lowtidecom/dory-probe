@@ -65,11 +65,6 @@ pub struct PinOps {
     pub pull_down: Vec<FieldOp>,
     pub drive_high: Vec<FieldOp>,
     pub drive_low: Vec<FieldOp>,
-    /// the output level alone, leaving the pin an input (the output register's bit): for learning the output cell
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub level_high: Vec<FieldOp>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub level_low: Vec<FieldOp>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -134,8 +129,8 @@ impl PinList {
             if p.bit > 31 {
                 return Err(format!("{}: bit {} is not in a 32-bit register", p.name, p.bit));
             }
-            for (what, ops) in [("pull_up", &p.ops.pull_up), ("pull_down", &p.ops.pull_down), ("drive_high", &p.ops.drive_high), ("drive_low", &p.ops.drive_low), ("level_high", &p.ops.level_high), ("level_low", &p.ops.level_low)] {
-                if ops.is_empty() && p.skip.is_none() && !what.starts_with("level") {
+            for (what, ops) in [("pull_up", &p.ops.pull_up), ("pull_down", &p.ops.pull_down), ("drive_high", &p.ops.drive_high), ("drive_low", &p.ops.drive_low)] {
+                if ops.is_empty() && p.skip.is_none() {
                     return Err(format!("{}: no {what} ops", p.name));
                 }
                 for o in ops {
