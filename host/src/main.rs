@@ -891,6 +891,86 @@ fn main() {
                         println!("  {d}");
                     }
                 }
+                // `dory bs learn --list FILE`: every pin the pull pass finds floating (and the list lets be driven) driven
+                // by the core through the list's own ops while SAMPLE watches; the learned cells against the BSDL
+                // (dulse-design docs/144 §144.8: the input-cell half of a measured BSDL). `--out F` saves the map.
+                "learn" if value(&args, "--list").is_some() => {
+                    use dory_probe::pins::{check, hold_pulls, restore, save, Class, DapRunner, Hold, PinList, Settings};
+                    let path = value(&args, "--list").unwrap();
+                    let list: PinList = serde_json::from_str(&std::fs::read_to_string(path).unwrap_or_else(|e| {
+                        eprintln!("dory: {path}: {e}");
+                        exit(1)
+                    }))
+                    .unwrap_or_else(|e| {
+                        eprintln!("dory: {path}: {e}");
+                        exit(1)
+                    });
+                    dory_probe::cortexm::halt(&mut dap).unwrap_or_else(|e| die(e));
+                    let t0 = std::time::Instant::now();
+                    let classes = check(&list, &mut DapRunner { dap: &mut dap }, Settings { walk: false, ..Default::default() }).unwrap_or_else(|e| die(e));
+                    let floating: Vec<&dory_probe::pins::Pin> = list.pins.iter().filter(|p| p.skip.is_none() && p.never_drive.is_none() && classes.pins.iter().any(|r| r.name == p.name && r.class == Class::F)).collect();
+                    let saved = save(&list, &mut DapRunner { dap: &mut dap }).unwrap_or_else(|e| die(e));
+                    hold_pulls(&list, &mut DapRunner { dap: &mut dap }, &saved, false).unwrap_or_else(|e| die(e));
+                    let mut hold = Hold::new(&list, &saved, false);
+                    // cells that change with nothing driven (a clock on the pin: PA1, PH0 on the Nucleo) are left out
+                    // of every pin's learned cells; found by sampling, not from the BSDL
+                    let mut base = vec![];
+                    for _ in 0..16 {
+                        t.forget();
+                        base.push(t.sample(&mut dap).unwrap_or_else(|e| bs_die(e)).cells);
+                    }
+                    let noisy: Vec<usize> = (0..base[0].len()).filter(|&c| base.iter().any(|s| s[c] != base[0][c])).collect();
+                    let mut learned = vec![];
+                    let mut err = None;
+                    for p in &floating {
+                        let r = dory_probe::bscan::learn::learn_pin(&mut t, &mut dap, &p.name, |dap, level| {
+                            hold.set(&mut DapRunner { dap }, if level { &p.ops.drive_high } else { &p.ops.drive_low }).map_err(Into::into)
+                        });
+                        let back = hold.set(&mut DapRunner { dap: &mut dap }, &p.ops.pull_down);
+                        match (r, back) {
+                            (Ok(mut l), Ok(())) => {
+                                l.followed.retain(|c| !noisy.contains(c));
+                                l.inverted.retain(|c| !noisy.contains(c));
+                                learned.push(l)
+                            }
+                            (Err(e), _) => {
+                                err = Some(format!("{e:?}"));
+                                break;
+                            }
+                            (_, Err(e)) => {
+                                err = Some(e.to_string());
+                                break;
+                            }
+                        }
+                    }
+                    let _ = restore(&list, &mut DapRunner { dap: &mut dap }, &saved);
+                    if let Some(e) = err {
+                        eprintln!("dory bs learn: {e} (registers put back)");
+                        exit(1)
+                    }
+                    let checks = dory_probe::bscan::learn::compare(&t.bsdl, &learned);
+                    let count = |v: dory_probe::bscan::learn::Verdict| checks.iter().filter(|c| c.verdict == v).count();
+                    use dory_probe::bscan::learn::Verdict;
+                    println!(
+                        "{} floating pins driven by the core while SAMPLE watched ({:.1} s): {} agree with the BSDL, {} disagree, {} not seen, {} with no input cell in the BSDL",
+                        learned.len(),
+                        t0.elapsed().as_secs_f64(),
+                        count(Verdict::Agrees),
+                        count(Verdict::Disagrees),
+                        count(Verdict::NotSeen),
+                        count(Verdict::NotInBsdl)
+                    );
+                    println!("  cells left out as changing with nothing driven: {noisy:?}");
+                    for c in checks.iter().filter(|c| c.verdict != Verdict::Agrees) {
+                        println!("  {c:?}");
+                    }
+                    if let Some(out) = value(&args, "--out") {
+                        std::fs::write(out, serde_json::to_string_pretty(&serde_json::json!({ "noisy": noisy, "learned": learned, "checks": checks })).unwrap()).unwrap_or_else(|e| {
+                            eprintln!("dory: {out}: {e}");
+                            exit(1)
+                        });
+                    }
+                }
                 "learn" => {
                     // the core halted, so only these writes move the pins
                     dory_probe::cortexm::halt(&mut dap).unwrap_or_else(|e| die(e));

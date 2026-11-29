@@ -47,6 +47,8 @@ All take `--probe SERIAL` (from `dory list`) when more than one probe is attache
 | `dory bs length / sample / learn / drive / toggle --bsdl F` | Boundary scan: register length, pin states, the cell map learned through the core, EXTEST (with `--safe` pins from the board and `--allow`), and a program run both from the host and on the probe |
 | `dory pins --list F [--skip ..] [--no-walk] [--out F] [--against GOOD]` | Each pin pulled up, then down: floating, held high, held low or active; then each floating pin driven in turn to find shorts. `--against` lists what differs from a saved run of a good board. The list comes from `dulsec debug pins` (dulse-design docs/144) |
 | `dory bs pins --list F --bsdl B` | The same pulls, the CPU's input register against boundary-scan SAMPLE |
+| `dory bs learn --list F --bsdl B [--out F]` | Every floating pin driven by the core while SAMPLE watches: the input cells learned, cells that move on their own left out, the map against the BSDL |
+| `dory stub --image F [--no-reset] NAME[:ARG..]..` | A stub from `dulsec debug stub` loaded into RAM (after a reset) and its exports called in order, r0 printed |
 | `dory bootsel` | The probe into BOOTSEL mode for reflashing (`scripts/reflash.ps1` does the whole reflash) |
 
 ## Building the firmware

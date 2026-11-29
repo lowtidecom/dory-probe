@@ -387,6 +387,32 @@ pub fn hold_pulls(list: &PinList, runner: &mut dyn Runner, saved: &Saved, up: bo
     Ok(())
 }
 
+/// Pins held in states one at a time after [`hold_pulls`], for work outside the check (the boundary-scan learn)
+pub struct Hold {
+    regs: Regs,
+}
+
+impl Hold {
+    /// The registers as [`hold_pulls`] left them, every tested pin pulled `up` (or down)
+    pub fn new(list: &PinList, saved: &Saved, up: bool) -> Hold {
+        let mut regs = Regs { order: list.registers.clone(), cur: saved.0.clone(), hw: BTreeMap::new() };
+        for p in list.pins.iter().filter(|p| p.skip.is_none()) {
+            regs.apply(if up { &p.ops.pull_up } else { &p.ops.pull_down });
+        }
+        regs.hw = regs.cur.clone();
+        Hold { regs }
+    }
+
+    /// Apply one pin's ops (its `drive_high`, say) and write what changed
+    pub fn set(&mut self, runner: &mut dyn Runner, ops: &[FieldOp]) -> Result<(), Error> {
+        self.regs.apply(ops);
+        let mut steps = vec![];
+        self.regs.flush(&mut steps);
+        runner.run(&steps)?;
+        Ok(())
+    }
+}
+
 /// Each tested pin's input bit now
 pub fn inputs(list: &PinList, runner: &mut dyn Runner) -> Result<Vec<(String, bool)>, Error> {
     let reads = list.reads();
