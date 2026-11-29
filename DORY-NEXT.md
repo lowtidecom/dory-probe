@@ -62,9 +62,25 @@ On this PC the WSL pico-sdk in `~/pico-sdk` is 1.5.1, too old (no RP2350, and th
 3. dulse side (Q8): built on dulse branch `dory-debug` (worktree C:/dwt/dulse-dory, not merged):
    `[debug]` in protocols and board files, checked at load (E8200-E8206), `dulsec hw DIR debug
    [--json]`, the STM32F429 and NUCLEO-F429ZI filled from RM0090 rev 22 and UM1974 rev 11
-   (dulse-bench G6200-G6202). Left: `dulsec debug scan`, linking this crate, which waits on
-   docs/141 Q11 (this repository has to be somewhere other checkouts of dulse can fetch it from).
-   Owner 2026-11-28 (later): pushed to lowtidecom/dulse-dory; dulse can now pin it by rev.
+   (dulse-bench G6200-G6202). 2026-11-28: `dulsec debug scan DIR [--probe S | --fake] [--json]`
+   links this crate (pinned at 5c7343b) and checks the scan, on the board's wire, against the
+   part's `[debug]` (E8207-E8211). On the fake it matches the F429; on the real Dory with nothing
+   wired it says E8211.
+   FIRST TARGET, 2026-11-28: NUCLEO-F429ZI on SWD (GND, PA13, PA14, NRST; CN4 off). `dulsec debug
+   scan` matches: DPIDR 0x2BA01477, AP0 AHB3-AP. Through Dory, pyOCD reads DBGMCU_IDCODE
+   0x20036419 (DEV_ID 0x419, REV_ID 0x2003) and CPUID 0x410FC241 (Cortex-M4 r0p1), and a pin-only
+   reset (reset_type=hw, halted at the vector) puts RCC_AHB1ENR back to 0x00100000, so nRESET
+   on GP1 works. Before the board was powered, Dory, upstream debugprobe and pyOCD all said No
+   ACK: the three agreeing is what put the fault on the target side.
+   The F429 model has no `[core] cpuid`: 0x410FC241 is the reading its core errata (752770,
+   838869: r0p0/r0p1) need.
+   Fetching the private repo: Windows git has credentials; WSL does not, so the first WSL fetch
+   of a new pin runs with `CARGO_NET_GIT_FETCH_WITH_CLI=true GIT_CONFIG_COUNT=1
+   GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0="/mnt/c/Program\ Files/Git/mingw64/bin/git-credential-manager.exe"`
+   (nothing written to git config); after that the pin is in ~/.cargo/git and builds offline.
+   The remote suite servers and bench clones have no GitHub access for it: open (dulse
+   `dory-debug` merge needs one of a deploy key, the repo public, or the remote script shipping
+   ~/.cargo/git).
 4. Firmware: JTAG on PIO; cJTAG; how the classic Pico's restriction is built (Q3).
 5. Q10, the USB VID/PID (docs/141 §141.9): proposed 1209:0001 on the bench, NewAE 0x2B3E later.
 
