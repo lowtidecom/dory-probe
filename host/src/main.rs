@@ -121,21 +121,9 @@ fn main() {
             } else {
                 match dory::usb::UsbProbe::open(value(&args, "--probe")) {
                     Ok(p) => {
-                        // CMSIS-DAP lets a probe answer DAP_Info strings empty and leave them to USB (debugprobe
-                        // does): fill those from the USB descriptor
                         let usb = p.found.clone();
                         scan(&mut Dap::new(p), opts).map(|mut s| {
-                            let i = &mut s.probe;
-                            if i.product.is_empty() {
-                                i.product = usb.product.clone();
-                            }
-                            if i.serial.is_empty() {
-                                i.serial = usb.serial.clone().unwrap_or_default();
-                            }
-                            if i.firmware.is_empty() {
-                                let v = usb.device_version;
-                                i.firmware = format!("{:x}.{:02x} (USB bcdDevice)", v >> 8, v & 0xff);
-                            }
+                            dory::usb::fill_from_usb(&mut s.probe, &usb);
                             s
                         })
                     }
