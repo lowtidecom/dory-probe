@@ -110,8 +110,11 @@ Measured:
   937 scans/s, 20 MHz host 1538 / probe 2574.
 
 Not done or not checked yet:
-- JTAG on PIO: the remaining limit for boundary scan (2574 scans/s at 20 MHz is about 1.3 Mbit/s of a possible
-  20). DAP_Transfer over JTAG still takes ARM's slow macro path.
+- JTAG_Sequence runs on PIO (pio1, `src/jtag_seq.pio`), correct to 18.75 MHz TCK on the F429 (37.5 fails; TDO's
+  synchroniser bypassed at the fast dividers). bs toggle: 2959 scans/s on the probe at 18.75 MHz against 1598
+  from the host. Each scan is nine short sequences with PIO setup each; one PIO run per DR scan in the engine's
+  bs_scan is the next step (the shift is 26 us of the 338). DAP_Transfer over JTAG still takes ARM's slow macro
+  path.
 - SPI flash over boundary scan has never seen a real flash (no board has one wired); on the probe it would run
   at about 1.3 kbit/s of SPI today.
 - RTT down direction; RTT or SWO while another debugger uses the CMSIS-DAP interface (they share SELECT/CSW).
