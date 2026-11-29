@@ -139,8 +139,10 @@ Not done or not checked yet:
 
 ## Next
 
-- dulse-design docs/144 (decided 2026-11-29, all as proposed): pin classes, the walking short test and RAM stubs
-  through the debug port. Order in §144.9, `dory pins` first; planted faults on the bench need the owner (Q7).
+- dulse-design docs/144 (decided 2026-11-29): board checks through the debug port. Steps 1-3 built 2026-11-29
+  (§144.11): `dory pins` (pull pass + walking test, 0.02 s / 3.6 s on the F429), `dory bs pins` (IDR against
+  SAMPLE: 216 of 218 agree, the 2 are clocks), dulse `debug pins` and `debug survey`. Next: the planted-fault
+  rounds (owner, Q7), then stubs (§144.6), the known-good diff, the measured BSDL.
 
 1. Bench: needs hardware. A Pico 2 and a classic Pico to flash as Dory, separate from the Pico
    that is bench-d9f801's RP2350 debugprobe. Then, on a 3.3 V target:
