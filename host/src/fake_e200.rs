@@ -49,6 +49,9 @@ pub struct FakeE200 {
     pub reset_pc: u32,
     pub in_reset: bool,
     pub reset_pulses: usize,
+    /// SWT_CR (reset value read on the board after a reset into debug: WEN, SLK set) and the unlock key state
+    pub swt_cr: u32,
+    swt_keys: u8,
     flash: BTreeMap<u32, u8>,
     sram: BTreeMap<u32, u8>,
     sram_ok: BTreeSet<u32>,
@@ -87,6 +90,8 @@ impl FakeE200 {
             reset_pc: 0x3000,
             in_reset: false,
             reset_pulses: 0,
+            swt_cr: 0x8000_011B,
+            swt_keys: 0,
             flash: BTreeMap::new(),
             sram: BTreeMap::new(),
             sram_ok: BTreeSet::new(),
@@ -123,6 +128,7 @@ impl FakeE200 {
             e200::SIUL_MIDR1 => Some(MIDR1),
             e200::SIUL_MIDR2 => Some(MIDR2),
             e200::PFLASH_PFCR0 => Some(PFCR0),
+            e200::SWT_CR => Some(self.swt_cr),
             _ => None,
         };
         if let Some(w) = periph {
@@ -148,6 +154,21 @@ impl FakeE200 {
     }
 
     fn store(&mut self, a: u32, n: u32, v: u32) -> bool {
+        if a == e200::SWT_SR && n == 4 {
+            self.swt_keys = match (self.swt_keys, v) {
+                (_, 0xC520) => 1,
+                (1, 0xD928) => 2,
+                _ => 0,
+            };
+            return true;
+        }
+        if a == e200::SWT_CR && n == 4 {
+            // soft locked until the two keys (a write while locked is ignored, as the RM's SLK)
+            if self.swt_cr & e200::SWT_CR_SLK == 0 || self.swt_keys == 2 {
+                self.swt_cr = v;
+            }
+            return true;
+        }
         if !(SRAM..SRAM + SRAM_LEN).contains(&a) {
             return false;
         }
@@ -257,7 +278,7 @@ impl FakeE200 {
     fn enter_debug(&mut self, pc: u32) {
         self.debug = true;
         self.err = false;
-        self.cpuscr = Cpuscr { wbbr_lo: 0, wbbr_hi: 0, msr: self.msr, pc, ir: self.fetch(pc), ctl: 0 };
+        self.cpuscr = Cpuscr { wbbr_lo: 0, wbbr_hi: 0, msr: self.msr, pc, ir: self.fetch(pc), ctl: ctl::IRSTAT8 };
     }
 
     /// Go+Exit: the image's instruction first, then the program from its next PC, until a breakpoint
@@ -265,7 +286,7 @@ impl FakeE200 {
     fn run(&mut self, img: Cpuscr) {
         self.debug = false;
         self.msr = img.msr;
-        let Some((mut pc, _, _)) = self.execute(img.pc, img.ir, img.wbbr_lo, img.ctl & ctl::FFRA != 0) else {
+        let Some((mut pc, _, _)) = (img.ctl & ctl::IRSTAT8 != 0).then(|| self.execute(img.pc, img.ir, img.wbbr_lo, img.ctl & ctl::FFRA != 0)).flatten() else {
             self.run_pc = img.pc;
             return;
         };
@@ -371,7 +392,8 @@ impl FakeE200 {
                 if ex {
                     self.run(img);
                 } else {
-                    match self.execute(img.pc, img.ir, img.wbbr_lo, img.ctl & ctl::FFRA != 0) {
+                    // the z0h reads IR as Book E (which it hasn't) unless IRSTAT8 says VLE
+                    match (img.ctl & ctl::IRSTAT8 != 0).then(|| self.execute(img.pc, img.ir, img.wbbr_lo, img.ctl & ctl::FFRA != 0)).flatten() {
                         Some((next, result, _)) => {
                             self.enter_debug(next);
                             self.cpuscr.wbbr_lo = result;

@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 pub const USAGE: &str = "       dory e200 id | status | halt | go | step [N] | regs | set-pc ADDR | reset [--halt]
        dory e200 peek ADDR [WORDS] | poke ADDR VALUE.. | read ADDR BYTES [--out FILE]
-       dory e200 run-ram FILE --at ADDR [--entry ADDR] [--stop ADDR] [--seconds S]
+       dory e200 run-ram FILE --at ADDR [--entry ADDR] [--stop ADDR] [--seconds S] [--swt-off]
        dory e200 stub --image FILE NAME[:ARG..]..
          (all with [--probe SERIAL] [--khz N, default 1000] [--tlr] [--json])";
 
@@ -276,6 +276,10 @@ pub fn run(args: &[String]) {
                 u32::from_be_bytes(w)
             }).collect();
             ensure_halted(&mut o);
+            if flag(args, "--swt-off") {
+                let cr = e200::swt_off(&mut o).unwrap_or_else(|e| die(e));
+                println!("SWT off (SWT_CR {cr:#010x})");
+            }
             let t = Instant::now();
             o.write_words(at, &words).unwrap_or_else(|e| die(e));
             let back = o.read_words(at, words.len()).unwrap_or_else(|e| die(e));

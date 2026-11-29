@@ -51,6 +51,9 @@ All take `--probe SERIAL` (from `dory list`) when more than one probe is attache
 | `dory bs measure --list F --bsdl B [--out M.json]` | Each floating pin's input, output and control cells learned by SAMPLE while the core drives it, then each pin driven by its own cells under EXTEST for one scan high and one low; the map against the BSDL. The map also records what the chain gives: IDCODE, IR length and capture, the boundary register's length, the safe image |
 | `dory bs write-bsdl --map M.json [--bsdl REF] [--entity NAME] --out F.bsd` | A BSDL file from that map, no probe needed: measured cells only (the rest marked "not measured"), opcodes from REF when given (BYPASS only without), each fact's source in the header; read back through the parser before it's written |
 | `dory stub --image F [--no-reset] NAME[:ARG..]..` | A stub from `dulsec debug stub` loaded into RAM (after a reset) and its exports called in order, r0 printed |
+| `dory e200 id / status / halt / go / step [N] / regs / set-pc / reset [--halt]` | An e200 (MPC56xx) over JTAG and OnCE: the JTAGC's IDCODE, the OnCE ID and status, SIUL MIDR1/2 and PFCR0; run control; GPRs and SPRs. Works on the MPC5606BK (TRK-MPC560xB); a command that needs a halt and finds the core running halts it and resumes after |
+| `dory e200 peek / poke / read ADDR ..` | Memory through the core (VLE `e_lwz`/`e_stw` through the CPU scan register: the e200z0h has no Nexus read/write block) |
+| `dory e200 run-ram FILE --at ADDR [--stop ADDR] [--swt-off]`, `dory e200 stub --image F NAME[:ARG..]..` | A raw image into SRAM and run (or run until IAC1 at `--stop`); a stub's exports called with EABI arguments in r3-r10, r3 printed. `--swt-off` turns off the watchdog a reset into debug leaves on |
 | `dory bootsel` | The probe into BOOTSEL mode for reflashing (`scripts/reflash.ps1` does the whole reflash) |
 
 ## Building the firmware

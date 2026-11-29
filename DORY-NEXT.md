@@ -137,6 +137,31 @@ Not done or not checked yet:
   flash and boundary-scan commands are `dory` only, with the board's safe pins given by hand, not from the
   board file).
 
+## e200 over OnCE (docs/141 P5, 2026-11-29, branch mpc-c-once)
+
+MPC5606BK (0N13E) on the TRK-MPC560xB, Dory 1C3EB85637B5D9F5 on JP7 (wiring: dulse-bench briefs/mpc5606bk.md).
+`host/src/e200.rs` + `fake_e200.rs`, `dory e200 ...`. On the board: IDCODE 0x06A4401D, OnCE JTAG ID 0x07C1C01D,
+PVR 0x817F0000, PFCR0 0x18C780ED (the value flashwhisperer measured), halt / step / resume / reset into debug
+(stops at the BAM's first instruction 0xFFFFC000), GPRs and SPRs, memory by VLE stuffing, a stub in SRAM called
+(`bench/mpc5606bk/`), a free-running SRAM loop. Found on the way:
+
+- The JTAGC captures 0b00001 at Capture-IR, not RM rev 2's 0b10101.
+- Test-Logic-Reset doesn't take the TAP back from the OnCE (no JCOMP on this part); only a DR scan through
+  Pause-DR does. A session that leaves the OnCE selected hides the JTAGC from `dory scan`. `dory e200` hands back.
+- CTL[IRSTAT8] (VLE) must be set in every CPUSCR image the debugger writes, though AN4365 calls it reserved on the
+  z0: clear, the z0h decodes IR as Book E and takes an exception.
+- After a reset into debug the SWT is on and frozen while halted; a program left running is reset a few ms in
+  (RGM_DES F_SWT). `run-ram --swt-off`.
+- MIDR1 0x56007400, MIDR2 0x00004200 (PARTNUM 0x5600 'B', PKG 0b11101, flash size 0, EE 0): unlike the RM's
+  field text for this part. Left to the model work (dulse-bench MPC5606BK-NEXT.md).
+- J17 is at FAB: every reset enters the BAM (halted PC 0xFFFFCxxx).
+- The probe's CMSIS-DAP side once stopped answering mid-session; after a power cycle on another USB port it hasn't
+  recurred. Watch for it: `DORY_TRACE=1` logs every CMSIS-DAP request.
+
+Speed: about 12 ms a stub call and 30 ms for a 20-byte load at 1 MHz TCK; each word is two 192-bit scans.
+Not done: breakpoints and watchpoints as commands (IAC/DAC are there), flash programming (needs the owner's OK),
+level shifters on JP7.
+
 ## Next
 
 - dulse-design docs/144 (decided 2026-11-29): board checks through the debug port. Steps 1-3 built 2026-11-29

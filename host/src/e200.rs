@@ -98,6 +98,10 @@ pub mod ctl {
     pub const PCINV: u32 = 0x0000_0800;
     pub const FFRA: u32 = 0x0000_0400;
     pub const IRSTAT: u32 = 0x0000_03FF;
+    /// IRSTAT8: IR holds a VLE instruction. AN4365 §2.6.2 calls it reserved on the e200z0; on the MPC5606BK it
+    /// reads 1 at every debug entry, and an injected e_ori with it clear raised an exception (bench,
+    /// 2026-11-29): the z0h decodes IR as Book E unless it is set. Every image here carries it.
+    pub const IRSTAT8: u32 = 0x0000_0002;
 }
 
 /// MSR bits cleared while the debugger runs its own instructions
@@ -301,7 +305,7 @@ impl Cpuscr {
             }
             c.pc = self.pc.wrapping_sub(4 * ofst);
             c.ir = vle::NOP;
-            c.ctl &= ctl::INTERNAL;
+            c.ctl = (c.ctl & ctl::INTERNAL) | ctl::IRSTAT8;
         } else {
             // the IAC status bits would hit the same breakpoint again before an instruction ran
             c.ctl &= !(ctl::FFRA | ctl::PCOFST | 0x0000_00F0);
@@ -311,7 +315,7 @@ impl Cpuscr {
 
     /// An image that starts the program at `pc`: a no-op at pc - 4, so the fetch after it is `pc`
     pub fn jump_image(&self, pc: u32) -> Cpuscr {
-        Cpuscr { wbbr_lo: 0, wbbr_hi: 0, msr: self.msr, pc: pc.wrapping_sub(4), ir: vle::NOP, ctl: 0 }
+        Cpuscr { wbbr_lo: 0, wbbr_hi: 0, msr: self.msr, pc: pc.wrapping_sub(4), ir: vle::NOP, ctl: ctl::IRSTAT8 }
     }
 }
 
@@ -512,7 +516,7 @@ impl<J: Jtag> Once<J> {
 
     fn base_image(&self, e: &Cpuscr) -> Cpuscr {
         let pc = if e.ctl & ctl::PCINV != 0 { self.safe_pc } else { e.pc };
-        Cpuscr { wbbr_lo: 0, wbbr_hi: 0, msr: e.msr & !(MSR_EE | MSR_CE), pc, ir: vle::NOP, ctl: 0 }
+        Cpuscr { wbbr_lo: 0, wbbr_hi: 0, msr: e.msr & !(MSR_EE | MSR_CE), pc, ir: vle::NOP, ctl: ctl::IRSTAT8 }
     }
 
     /// The scans that run one instruction of the debugger's own (Go, no exit) and read back the scan
@@ -861,6 +865,31 @@ pub fn decode_midr(midr1: u32, midr2: u32) -> Midr {
     }
 }
 
+/// MPC560xB software watchdog (RM chapter SWT; base 0xFFF3_8000): CR at +0, SR (the service and unlock keys) at +0x10
+pub const SWT_CR: u32 = 0xFFF3_8000;
+pub const SWT_SR: u32 = 0xFFF3_8010;
+pub const SWT_CR_WEN: u32 = 0x0000_0001;
+pub const SWT_CR_SLK: u32 = 0x0000_0010;
+
+/// Turn the SWT off, as the BAM does at boot. After a reset into debug the core stops before the BAM runs,
+/// so the SWT is still on: it is frozen while the core is halted (CR.FRZ), and resets the part (RGM_DES.F_SWT)
+/// a few ms after the core runs (bench, 2026-11-29). The soft lock is opened with 0xC520, 0xD928 into SR.
+/// Returns CR after.
+pub fn swt_off<J: Jtag>(o: &mut Once<J>) -> Result<u32, Error> {
+    let cr = o.read32_mem(SWT_CR)?;
+    if cr & SWT_CR_WEN == 0 {
+        return Ok(cr);
+    }
+    o.write_words(SWT_SR, &[0xC520])?;
+    o.write_words(SWT_SR, &[0xD928])?;
+    o.write_words(SWT_CR, &[cr & !(SWT_CR_WEN | SWT_CR_SLK)])?;
+    let after = o.read32_mem(SWT_CR)?;
+    if after & SWT_CR_WEN != 0 {
+        return Err(err(format!("the SWT stayed on (CR {cr:#010x} -> {after:#010x}): hard locked?")));
+    }
+    Ok(after)
+}
+
 /// Load a stub image (dory stub's format; `bytes` in memory order, so big-endian words here), zero its
 /// uninitialised data, and read it back. 32-bit stores only: they also give the SRAM valid ECC.
 pub fn load_stub<J: Jtag>(o: &mut Once<J>, img: &crate::stub::Image) -> Result<(), Error> {
@@ -942,7 +971,7 @@ mod tests {
     fn resume_image_backs_up_the_pc() {
         let e = Cpuscr { pc: 0x1010, ir: 0x1234_5678, ctl: 0xABCD_0000 | 1 << 12 | 0x80, ..Default::default() };
         let r = e.resume_image().unwrap();
-        assert_eq!((r.pc, r.ir, r.ctl), (0x100C, vle::NOP, 0xABCD_0000));
+        assert_eq!((r.pc, r.ir, r.ctl), (0x100C, vle::NOP, 0xABCD_0002));
         let plain = Cpuscr { pc: 0x1010, ir: 7, ctl: 0x80 | 0x400, ..Default::default() };
         let r = plain.resume_image().unwrap();
         assert_eq!((r.pc, r.ir, r.ctl), (0x1010, 7, 0));
@@ -1054,6 +1083,19 @@ mod tests {
         let r = o.run_until(0x3000, 0x4000_0000, Duration::from_millis(20));
         assert!(format!("{r:?}").contains("no stop"), "{r:?}");
         assert!(o.halted());
+    }
+
+    #[test]
+    fn swt_off_needs_the_keys() {
+        let mut o = once();
+        o.halt().unwrap();
+        // without the keys a write to the soft-locked CR does nothing
+        o.write32_mem(SWT_CR, 0x8000_010A).unwrap();
+        assert_eq!(o.read32_mem(SWT_CR).unwrap(), 0x8000_011B);
+        assert_eq!(swt_off(&mut o).unwrap(), 0x8000_010A);
+        assert_eq!(o.j.transport.swt_cr & SWT_CR_WEN, 0);
+        // already off: left alone
+        assert_eq!(swt_off(&mut o).unwrap(), 0x8000_010A);
     }
 
     #[test]
