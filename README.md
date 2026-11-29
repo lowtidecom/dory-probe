@@ -14,7 +14,38 @@ algorithms) comes from the Dulse chip models, through `dulsec`, which depends on
 | `host/` | The `dory` Rust crate and the `dory` command |
 | `board/` | The carrier board (not started) |
 
-State and what's next: [DORY-NEXT.md](DORY-NEXT.md).
+State and what's next: [DORY-NEXT.md](DORY-NEXT.md). Wiring: [WIRING.md](WIRING.md). The probe's own
+interface and its script engine are described at the top of `firmware/src/dory_engine.c`; the second
+design note is dulse-design docs/142.
+
+## USB
+
+Each Dory shows up as CMSIS-DAP v2 (pyOCD, OpenOCD and probe-rs use it as they would any probe), three
+USB-serial ports (Dory UART0 on GP4/GP5, Dory UART1 on GP12/GP13, and Dory data, which carries the
+target's RTT or SWO), the pico-sdk reset interface, and Dory's own interface for the commands below.
+
+## Commands
+
+All take `--probe SERIAL` (from `dory list`) when more than one probe is attached, and most take
+`--khz N` for the debug clock. Addresses are hex.
+
+| Command | What it does |
+|---|---|
+| `dory list`, `dory info` | Probes attached; the firmware, the probe chip and its clock |
+| `dory pads` | Each debug pin pulled up, then down, then released and read: held by the target, or not |
+| `dory doctor [--map ..]` | Pins, SWD (and swapped), JTAG (and every pin arrangement), a speed sweep with error counts at each real clock step, pad settings, the sample point |
+| `dory scan` | The JTAG chain (IDCODEs, the IR split) and the SWD DP and APs |
+| `dory read ADDR BYTES [--out F]` | A fast read through the probe's engine (437 KB/s at 37.5 MHz on an F429) |
+| `dory peek`, `poke`, `halt`, `go` | One word, the core |
+| `dory run-ram FILE [--at ADDR]` | Reset, load an image into RAM, run it from its vector table |
+| `dory watch ADDR.. [--every-us N] [--seconds S]` | Words read on the probe while the core runs; only changes come back |
+| `dory capture ADDR [--count N] [--host]` | A DWT write watchpoint; on each hit the probe reads PC, LR, r0-r3 and the word, and resumes |
+| `dory profile [--seconds S] [--syms F]` | PC sampling (DWT_PCSR) into a histogram on the probe; by function with a symbol file |
+| `dory faults [--seconds S] [--syms F]` | A HardFault caught: CFSR/HFSR decoded, the stacked frame, the faulting function |
+| `dory flash-f4 FILE ADDR` | STM32F4 bank 1: reads first, skips unchanged sectors, erases only what changes, verifies |
+| `dory swo [--baud B --cpu-hz H]`, `dory swo off` | SWO (UART mode) to the Dory data port, ITM port 0 decoded on the probe; off returns it to RTT |
+| `dory bs length / sample / learn / drive / toggle --bsdl F` | Boundary scan: register length, pin states, the cell map learned through the core, EXTEST (with `--safe` pins from the board and `--allow`), and a program run both from the host and on the probe |
+| `dory bootsel` | The probe into BOOTSEL mode for reflashing (`scripts/reflash.ps1` does the whole reflash) |
 
 ## Building the firmware
 
