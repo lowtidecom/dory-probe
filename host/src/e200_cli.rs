@@ -11,13 +11,13 @@ use std::process::exit;
 use std::time::{Duration, Instant};
 
 pub const USAGE: &str = "       dory e200 id | status | halt | go | step [N] | regs | set-pc ADDR | reset [--halt]
-       dory e200 peek ADDR [WORDS] | poke ADDR VALUE.. | read ADDR BYTES [--out FILE]
+       dory e200 peek ADDR [WORDS] | poke ADDR VALUE.. | read ADDR BYTES [--out FILE] | load FILE --at ADDR
        dory e200 run-ram FILE --at ADDR [--entry ADDR] [--stop ADDR] [--seconds S] [--swt-off]
        dory e200 stub --image FILE NAME[:ARG..]..
          (all with [--probe SERIAL] [--khz N, default 1000] [--tlr] [--slow: no engine] [--json])
        dory flash-mpc56 info | write FILE --at ADDR | verify FILE --at ADDR | erase cflash|dflash N..
          (write and erase reset into debug first and leave the core halted there, SWT off; [--no-reset] keeps
-          the core where it is; never the shadow sector or TestFlash)";
+          the core where it is; --khz defaults to 4000 here; never the shadow sector or TestFlash)";
 
 fn flag(args: &[String], f: &str) -> bool {
     args.iter().any(|a| a == f)
@@ -87,6 +87,9 @@ fn connect(args: &[String]) -> Result<(O, u32), Error> {
 
 fn finish(o: O) {
     let mut o = o;
+    if o.redone > 0 {
+        eprintln!("({} words went the slow way: the fast path saw a late or failed instruction)", o.redone);
+    }
     let r = o.park().and_then(|_| o.release().map(|_| ()));
     if let Err(e) = r {
         die(e)
@@ -264,6 +267,33 @@ pub fn run(args: &[String]) {
             }
             finish(o);
         }
+        "load" => {
+            let path = pos.first().unwrap_or_else(|| usage());
+            let at = num(value(args, "--at").unwrap_or_else(|| usage()));
+            let bytes = std::fs::read(path).unwrap_or_else(|e| {
+                eprintln!("dory e200: {path}: {e}");
+                exit(1)
+            });
+            let words: Vec<u32> = bytes.chunks(4).map(|c| {
+                let mut w = [0u8; 4];
+                w[..c.len()].copy_from_slice(c);
+                u32::from_be_bytes(w)
+            }).collect();
+            let was = ensure_halted(&mut o);
+            let t = Instant::now();
+            o.write_words(at, &words).unwrap_or_else(|e| die(e));
+            let ws = t.elapsed().as_secs_f64();
+            let t = Instant::now();
+            let back = o.read_words(at, words.len()).unwrap_or_else(|e| die(e));
+            let rs = t.elapsed().as_secs_f64();
+            if back != words {
+                let k = back.iter().zip(&words).position(|(a, b)| a != b).unwrap_or(0);
+                eprintln!("dory e200: {:#010x} reads {:#010x}, wrote {:#010x}", at + 4 * k as u32, back[k], words[k]);
+                exit(1)
+            }
+            println!("{} bytes at {at:#010x}: written in {ws:.2} s ({:.0} B/s), read back in {rs:.2} s ({:.0} B/s), same", bytes.len(), bytes.len() as f64 / ws, bytes.len() as f64 / rs);
+            done_with(o, was);
+        }
         "run-ram" => {
             let path = pos.first().unwrap_or_else(|| usage());
             let at = num(value(args, "--at").unwrap_or_else(|| usage()));
@@ -351,6 +381,12 @@ fn usage() -> ! {
 /// `dory flash-mpc56 ...` (flash_mpc56.rs)
 pub fn run_flash(args: &[String]) {
     use dory_probe::flash_mpc56 as fm;
+    // 4 MHz TCK unless asked: every MB read and written on the TRK board at 4 MHz came back right; 12 MHz lost bits
+    let mut owned = args.to_vec();
+    if value(args, "--khz").is_none() {
+        owned.extend(["--khz".to_string(), "4000".to_string()]);
+    }
+    let args = &owned[..];
     let json = flag(args, "--json");
     let sub = args.get(1).map(String::as_str).unwrap_or("");
     let pos = positional(args);

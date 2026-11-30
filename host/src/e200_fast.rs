@@ -2,17 +2,25 @@
 //! and run by Dory's script engine on the probe (firmware src/dory_engine.c), so a block costs a few USB
 //! round trips, not two per word.
 //!
+//! The scans are built as one stream of TCKs and cut into sequences wherever TMS changes, with no visit to
+//! Run-Test/Idle between scans (Update-xR goes straight to Select-DR-Scan), because on the probe each
+//! sequence costs about 7.7 us whatever its length (bench, 2026-11-29: 17 KB/s at 4 MHz with 22 sequences a
+//! word). The stream can be cut into commands at any sequence: the TAP waits in Update-xR between them.
+//!
 //! Reads use one constant injected image, `e_lwzu r31,4(r30)` with r30 the address less 4, so the probe
 //! repeats a single command in a loop and the host sends almost nothing. Each word is a Go scan of the
 //! image (192 bits in), the OSR captured at the next IR scan (DEBUG set, ERR clear: the load ran), and a
 //! 33-bit read of the CPU scan register for WBBRlow (a read OCMD's Update-DR writes nothing, so the rest
-//! of the register needn't be shifted). Writes are `e_ori r31,r31,0` with FFRA (WBBRlow = the data) then
-//! `e_stwu r31,4(r30)`, every instruction's OSR captured by the scan after it.
+//! of the register needn't be shifted).
 //!
-//! A word whose OSR is wrong (late, or an exception) and everything after it in that command are redone
-//! with the one-word-at-a-time path in e200.rs, which reports the address of a real bus error.
+//! Writes load up to 29 words into r3-r31 (`e_ori rN,rN,0` with FFRA: WBBRlow is the data), the address
+//! into r2 the same way, then store them all with one `e_stmw`: 31 instructions for 29 words. Every
+//! instruction's OSR is captured by the IR scan after it.
 //!
-//! r30 and r31 are the debugger's: saved before and put back when the core runs again, as e200.rs does
+//! A word whose OSR is wrong (late, or an exception) is redone with the one-word-at-a-time path in e200.rs,
+//! which reports the address of a real bus error.
+//!
+//! The GPRs used are the debugger's: saved before and put back when the core runs again, as e200.rs does
 //! for r31.
 
 use crate::dap::{Dap, Error, Transport};
@@ -21,93 +29,150 @@ use crate::e200::{bits, ctl, osr, rs, vle, Jtag, Once, Scan, BULK_CMD_MAX, OCMD_
 /// Below this many words the per-word path is as quick
 pub const MIN_WORDS: usize = 8;
 
-/// e_lwzu r31,4(r30) and e_stwu r31,4(r30) (mwasmeppc -proc zen -vle, read back from the .o)
+/// e_lwzu r31,4(r30), e_stwu r31,4(r30) and e_stmw r3,0(r2) (mwasmeppc -proc zen -vle, read back from the .o)
 pub const E_LWZU_R31_4_R30: u32 = 0x1BFE_0204;
 pub const E_STWU_R31_4_R30: u32 = 0x1BFE_0604;
+pub const E_STMW_R3_0_R2: u32 = 0x1862_0900;
+
+pub fn e_stmw_r2(rs: u32) -> u32 {
+    0x1802_0900 | (rs & 31) << 21
+}
 
 /// The engine's script buffer (firmware SCRIPT_MAX 20480) less room for one more op
 const SCRIPT_ROOM: usize = 20_000;
 
-/// One DAP_JTAG_Sequence command being built: (TCKs, TMS, TDI bits LSB first, capture)
-#[derive(Default, Clone)]
-pub struct Cmd {
-    seqs: Vec<(u8, bool, u64, bool)>,
+/// One DAP_JTAG_Sequence entry; `want` marks the TCKs whose TDO the caller asked for
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Seq {
+    pub tck: u8,
+    pub tms: bool,
+    pub tdi: u64,
+    pub want: u64,
 }
 
-impl Cmd {
-    fn push(&mut self, tck: u8, tms: bool, tdi: u64, cap: bool) {
-        self.seqs.push((tck, tms, tdi, cap));
+impl Seq {
+    fn bytes(&self) -> usize {
+        1 + (self.tck as usize).div_ceil(8)
+    }
+}
+
+/// TCKs as (TMS, TDI, wanted)
+#[derive(Default, Clone)]
+pub struct Stream {
+    bits: Vec<(bool, bool, bool)>,
+}
+
+impl Stream {
+    fn bit(&mut self, tms: bool, tdi: bool, want: bool) {
+        self.bits.push((tms, tdi, want));
     }
 
-    pub fn len(&self) -> usize {
-        2 + self.seqs.iter().map(|s| 1 + (s.0 as usize).div_ceil(8)).sum::<usize>()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.seqs.is_empty()
-    }
-
-    pub fn count(&self) -> usize {
-        self.seqs.len()
-    }
-
-    /// The command bytes, as Dap::jtag_sequence encodes them
-    pub fn bytes(&self) -> Vec<u8> {
-        let mut v = vec![crate::dap::ID_JTAG_SEQUENCE, self.seqs.len() as u8];
-        for &(tck, tms, tdi, cap) in &self.seqs {
-            v.push((tck % 64) | if tms { 0x40 } else { 0 } | if cap { 0x80 } else { 0 });
-            v.extend_from_slice(&tdi.to_le_bytes()[..(tck as usize).div_ceil(8)]);
+    /// An IR scan (the 10-bit OCMD) from Run-Test/Idle or an Update state, ending in Update-IR; `want` keeps
+    /// the OSR's low nine bits
+    pub fn ir(&mut self, ocmd: u16, want: bool) {
+        self.bit(true, false, false); // Select-DR
+        self.bit(true, false, false); // Select-IR
+        self.bit(false, false, false); // Capture-IR
+        self.bit(false, false, false); // Shift-IR
+        for k in 0..9 {
+            self.bit(false, ocmd >> k & 1 != 0, want);
         }
-        v
+        self.bit(true, ocmd >> 9 & 1 != 0, false); // the tenth bit, to Exit1-IR
+        self.bit(true, false, false); // Update-IR
     }
 
-    /// An IR scan from Run-Test/Idle back to it (10-bit OCMD); `cap` keeps the OSR's low nine bits
-    pub fn ir(&mut self, ocmd: u16, cap: bool) {
-        self.push(2, true, 0, false); // Select-DR, Select-IR
-        self.push(2, false, 0, false); // Capture-IR, Shift-IR
-        self.push(9, false, (ocmd & 0x1FF) as u64, cap);
-        self.push(2, true, (ocmd >> 9 & 1) as u64, false); // the last bit to Exit1, then Update-IR
-        self.push(1, false, 0, false); // Run-Test/Idle
-    }
-
-    /// A DR scan of `b` (at least two bits), nothing captured
-    pub fn dr(&mut self, b: &[bool]) {
-        self.push(1, true, 0, false);
-        self.push(2, false, 0, false);
-        let body = &b[..b.len() - 1];
-        for c in body.chunks(64) {
-            let w = c.iter().enumerate().fold(0u64, |w, (k, &x)| if x { w | 1 << k } else { w });
-            self.push(c.len() as u8, false, w, false);
+    /// A DR scan of `b` (LSB first), ending in Update-DR; the first `want` bits out are kept
+    pub fn dr(&mut self, b: &[bool], want: usize) {
+        self.bit(true, false, false);
+        self.bit(false, false, false);
+        self.bit(false, false, false);
+        for (k, &x) in b.iter().enumerate() {
+            self.bit(k + 1 == b.len(), x, k < want);
         }
-        self.push(2, true, b[b.len() - 1] as u64, false);
-        self.push(1, false, 0, false);
+        self.bit(true, false, false);
     }
 
-    /// 33 bits of DR out, the first 32 captured (WBBRlow of the CPU scan register)
-    pub fn dr_read32(&mut self) {
-        self.push(1, true, 0, false);
-        self.push(2, false, 0, false);
-        self.push(32, false, 0, true);
-        self.push(2, true, 0, false);
-        self.push(1, false, 0, false);
+    /// Back to Run-Test/Idle (from an Update state)
+    pub fn idle(&mut self) {
+        self.bit(false, false, false);
     }
+
+    /// Runs of equal TMS, at most 64 TCKs each
+    pub fn seqs(&self) -> Vec<Seq> {
+        let mut out: Vec<Seq> = vec![];
+        for &(tms, tdi, want) in &self.bits {
+            match out.last_mut() {
+                Some(s) if s.tms == tms && s.tck < 64 => {
+                    if tdi {
+                        s.tdi |= 1 << s.tck;
+                    }
+                    if want {
+                        s.want |= 1 << s.tck;
+                    }
+                    s.tck += 1;
+                }
+                _ => out.push(Seq { tck: 1, tms, tdi: tdi as u64, want: want as u64 }),
+            }
+        }
+        out
+    }
+}
+
+/// The command bytes for `seqs` (as Dap::jtag_sequence encodes them; a sequence with a wanted bit is captured)
+pub fn cmd_bytes(seqs: &[Seq]) -> Vec<u8> {
+    let mut v = vec![crate::dap::ID_JTAG_SEQUENCE, seqs.len() as u8];
+    for s in seqs {
+        v.push((s.tck % 64) | if s.tms { 0x40 } else { 0 } | if s.want != 0 { 0x80 } else { 0 });
+        v.extend_from_slice(&s.tdi.to_le_bytes()[..(s.tck as usize).div_ceil(8)]);
+    }
+    v
+}
+
+/// `seqs` cut into commands that fit the engine (bytes and the 255-entry count)
+pub fn commands(seqs: &[Seq]) -> Vec<Vec<Seq>> {
+    let mut out = vec![];
+    let mut cur: Vec<Seq> = vec![];
+    let mut len = 2;
+    for s in seqs {
+        if len + s.bytes() > BULK_CMD_MAX || cur.len() == 255 {
+            out.push(std::mem::take(&mut cur));
+            len = 2;
+        }
+        len += s.bytes();
+        cur.push(*s);
+    }
+    if !cur.is_empty() {
+        out.push(cur);
+    }
+    out
+}
+
+/// The wanted TDO bits of one command's response, in stream order
+pub fn wanted(seqs: &[Seq], resp: &[u8]) -> Result<Vec<bool>, Error> {
+    if resp.len() < 2 || resp[0] != crate::dap::ID_JTAG_SEQUENCE || resp[1] != 0 {
+        return Err(Error::Transport(format!("DAP_JTAG_Sequence in a script answered {:02x?}", &resp[..resp.len().min(8)])));
+    }
+    let mut at = 2;
+    let mut out = vec![];
+    for s in seqs.iter().filter(|s| s.want != 0) {
+        let n = (s.tck as usize).div_ceil(8);
+        let b = resp.get(at..at + n).ok_or_else(|| Error::Transport("a short DAP_JTAG_Sequence response".into()))?;
+        for k in 0..s.tck as usize {
+            if s.want >> k & 1 != 0 {
+                out.push(b[k / 8] >> (k % 8) & 1 != 0);
+            }
+        }
+        at += n;
+    }
+    Ok(out)
+}
+
+fn word(b: &[bool]) -> u32 {
+    b.iter().enumerate().fold(0, |w, (k, &x)| if x { w | 1 << k } else { w })
 }
 
 fn osr_ok(v: u16) -> bool {
     v & osr::FIXED_MASK == osr::FIXED && v & osr::DEBUG != 0 && v & osr::ERR == 0
-}
-
-fn status_ok(r: &[u8]) -> Result<&[u8], Error> {
-    if r.len() < 2 || r[0] != crate::dap::ID_JTAG_SEQUENCE || r[1] != 0 {
-        return Err(Error::Transport(format!("DAP_JTAG_Sequence in a script answered {:02x?}", &r[..r.len().min(8)])));
-    }
-    Ok(&r[2..])
-}
-
-/// How many words fit one command, given the bytes and sequences one word costs
-fn per_cmd(word: &Cmd, extra: &Cmd) -> usize {
-    let (b, s) = (word.len() - 2, word.count());
-    ((BULK_CMD_MAX - 2 - (extra.len() - 2)) / b).min((255 - extra.count()) / s).max(1)
 }
 
 impl<J: Jtag> Once<J> {
@@ -129,15 +194,24 @@ pub fn write_words<J: Jtag>(o: &mut Once<J>, addr: u32, words: &[u32]) -> Option
     Some(write_fast(o, addr, words))
 }
 
-fn read_cmd(img: &[bool], k: usize) -> Cmd {
-    let mut c = Cmd::default();
+fn read_stream(img: &[bool], k: usize) -> Stream {
+    let mut s = Stream::default();
     for _ in 0..k {
-        c.ir(OCMD_GO | rs::CPUSCR, false);
-        c.dr(img);
-        c.ir(OCMD_READ | rs::CPUSCR, true);
-        c.dr_read32();
+        s.ir(OCMD_GO | rs::CPUSCR, false);
+        s.dr(img, 0);
+        s.ir(OCMD_READ | rs::CPUSCR, true);
+        s.dr(&[false; 33], 32);
     }
-    c
+    s
+}
+
+/// Words a read command carries: as many as still make one command
+fn read_per_cmd(img: &[bool]) -> usize {
+    let mut k = 1;
+    while commands(&read_stream(img, k + 1).seqs()).len() == 1 {
+        k += 1;
+    }
+    k
 }
 
 /// The words from `addr`, as many as the fast path got right before the first bad OSR, and whether it stopped
@@ -148,28 +222,34 @@ fn read_run<J: Jtag>(o: &mut Once<J>, addr: u32, n: usize) -> Result<(Vec<u32>, 
     let mut img = o.base_image(&e);
     img.ir = E_LWZU_R31_4_R30;
     let ib = img.to_bits();
-    let per = per_cmd(&read_cmd(&ib, 1), &Cmd::default());
+    let per = read_per_cmd(&ib);
     let (full, rem) = (n / per, n % per);
+    let full_seqs = read_stream(&ib, per).seqs();
+    let rem_seqs = read_stream(&ib, rem).seqs();
+    let mut idle = Stream::default();
+    idle.idle();
+    let idle_seqs = idle.seqs();
     let mut cmds = vec![];
     if full > 0 {
-        cmds.push((read_cmd(&ib, per).bytes(), full as u32));
+        cmds.push((cmd_bytes(&full_seqs), full as u32));
     }
     if rem > 0 {
-        cmds.push((read_cmd(&ib, rem).bytes(), 1));
+        cmds.push((cmd_bytes(&rem_seqs), 1));
     }
+    cmds.push((cmd_bytes(&idle_seqs), 1));
     let resps = o.j.bulk(&cmds).ok_or_else(|| Error::Transport("the probe lost its engine".into()))??;
     let mut out = Vec::with_capacity(n);
-    for r in &resps {
-        let d = status_ok(r)?;
-        for w in d.chunks(6) {
-            if w.len() < 6 || out.len() == n {
+    for (i, r) in resps.iter().enumerate() {
+        let layout = if i < full { &full_seqs } else if i == full && rem > 0 { &rem_seqs } else { &idle_seqs };
+        let b = wanted(layout, r)?;
+        for w in b.chunks(41) {
+            if w.len() < 41 {
                 break;
             }
-            let s = u16::from_le_bytes([w[0], w[1]]) & 0x1FF;
-            if !osr_ok(s) {
+            if !osr_ok(word(&w[..9]) as u16) {
                 return Ok((out, true));
             }
-            out.push(u32::from_le_bytes([w[2], w[3], w[4], w[5]]));
+            out.push(word(&w[9..]));
         }
     }
     let short = out.len() < n;
@@ -190,6 +270,7 @@ fn read_fast<J: Jtag>(o: &mut Once<J>, addr: u32, n: usize) -> Result<Vec<u32>, 
             // the word the fast path couldn't vouch for, alone (a real bus error is reported from here)
             let a = addr.wrapping_add(4 * out.len() as u32);
             out.push(o.read_words_slow(a, 1)?[0]);
+            o.redone += 1;
             redone += 1;
             if redone > 64 {
                 return Err(Error::Transport(format!("fast read from {addr:#010x}: more than 64 words needed redoing")));
@@ -199,62 +280,70 @@ fn read_fast<J: Jtag>(o: &mut Once<J>, addr: u32, n: usize) -> Result<Vec<u32>, 
     Ok(out)
 }
 
-fn write_cmd(e: &crate::e200::Cpuscr, o_img: impl Fn(u32) -> Vec<bool>, stwu: &[bool], words: &[u32], last: bool) -> Cmd {
-    let _ = e;
-    let mut c = Cmd::default();
-    for &w in words {
-        c.ir(OCMD_GO | rs::CPUSCR, true);
-        c.dr(&o_img(w));
-        c.ir(OCMD_GO | rs::CPUSCR, true);
-        c.dr(stwu);
-    }
-    if last {
-        c.ir(OCMD_READ | rs::NONE, true);
-    }
-    c
-}
+/// Words a write group holds: r3-r31
+const GROUP: usize = 29;
+/// TCKs in Run-Test/Idle after each e_stmw
+const STMW_DWELL: usize = 32;
 
 fn write_fast<J: Jtag>(o: &mut Once<J>, addr: u32, words: &[u32]) -> Result<(), Error> {
     if addr & 3 != 0 {
         return Err(Error::Transport(format!("{addr:#010x} isn't word aligned")));
     }
     let e = o.need_halt()?;
-    o.save_gpr(31)?;
-    o.scratch_gpr(30, addr.wrapping_sub(4))?;
+    let used = 32 - GROUP.min(words.len()) as u32;
+    for n in [2].into_iter().chain(used..32) {
+        o.save_gpr(n)?;
+    }
     let base = o.base_image(&e);
-    let ori = |w: u32| {
+    let ori = |n: u32, w: u32| {
         let mut c = base;
-        c.ir = vle::e_ori(31, 31);
+        c.ir = vle::e_ori(n, n);
         c.wbbr_lo = w;
         c.ctl |= ctl::FFRA;
         c.to_bits()
     };
-    let mut st = base;
-    st.ir = E_STWU_R31_4_R30;
-    let stb = st.to_bits();
-    let mut tail = Cmd::default();
-    tail.ir(OCMD_READ | rs::NONE, true);
-    let per = per_cmd(&write_cmd(&e, ori, &stb, &[0], false), &tail);
-    let chunks: Vec<&[u32]> = words.chunks(per).collect();
-    let cmds: Vec<(Vec<u8>, u32)> = chunks.iter().enumerate().map(|(i, c)| (write_cmd(&e, ori, &stb, c, i + 1 == chunks.len()).bytes(), 1)).collect();
-    let resps = o.j.bulk(&cmds).ok_or_else(|| Error::Transport("the probe lost its engine".into()))??;
-    // OSRs in order: before word 0's e_ori, after it, after its e_stwu (= before word 1's e_ori), ...
-    let mut osrs = vec![];
-    for r in &resps {
-        for c in status_ok(r)?.chunks(2) {
-            if c.len() == 2 {
-                osrs.push(u16::from_le_bytes([c[0], c[1]]) & 0x1FF);
-            }
+    let mut s = Stream::default();
+    let mut insns = 0;
+    for (g, chunk) in words.chunks(GROUP).enumerate() {
+        let first = 32 - chunk.len() as u32;
+        for (j, &w) in chunk.iter().enumerate() {
+            s.ir(OCMD_GO | rs::CPUSCR, true);
+            s.dr(&ori(first + j as u32, w), 0);
         }
+        s.ir(OCMD_GO | rs::CPUSCR, true);
+        s.dr(&ori(2, addr.wrapping_add((4 * GROUP * g) as u32)), 0);
+        let mut st = base;
+        st.ir = e_stmw_r2(first);
+        s.ir(OCMD_GO | rs::CPUSCR, true);
+        s.dr(&st.to_bits(), 0);
+        // e_stmw is 29 bus writes: at 8 MHz TCK the next OSR came before it finished (bench, 2026-11-29),
+        // so the TAP waits in Run-Test/Idle a while
+        for _ in 0..STMW_DWELL {
+            s.idle();
+        }
+        insns += chunk.len() + 2;
     }
-    if osrs.len() != 2 * words.len() + 1 {
-        return Err(Error::Transport(format!("fast write: {} OSRs back for {} words", osrs.len(), words.len())));
+    s.ir(OCMD_READ | rs::NONE, true);
+    s.idle();
+    let parts = commands(&s.seqs());
+    let cmds: Vec<(Vec<u8>, u32)> = parts.iter().map(|p| (cmd_bytes(p), 1)).collect();
+    let resps = o.j.bulk(&cmds).ok_or_else(|| Error::Transport("the probe lost its engine".into()))??;
+    let mut all = vec![];
+    for (p, r) in parts.iter().zip(&resps) {
+        all.extend(wanted(p, r)?);
+    }
+    // OSRs in order: before the first instruction, then after each one
+    let osrs: Vec<u16> = all.chunks(9).map(|c| word(c) as u16).collect();
+    if osrs.len() != insns + 1 {
+        return Err(Error::Transport(format!("fast write: {} OSRs back for {insns} instructions", osrs.len())));
     }
     if let Some(k) = osrs.iter().skip(1).position(|&s| !osr_ok(s)) {
-        // instruction k failed (even: an e_ori, odd: an e_stwu) in word k / 2: redo from that word
-        let i = k / 2;
-        let a = addr.wrapping_add(4 * i as u32);
-        return o.write_words_slow(a, &words[i..]);
+        // instruction k of the stream failed: redo its whole group word by word (a store fault is reported
+        // with its address from there)
+        let g = k / (GROUP + 2);
+        o.redone += (words.len() - GROUP * g) as u32;
+        let a = addr.wrapping_add((4 * GROUP * g) as u32);
+        return o.write_words_slow(a, &words[GROUP * g..]);
     }
     Ok(())
 }
@@ -390,14 +479,29 @@ mod tests {
         let o = fast_once();
         let e = crate::e200::Cpuscr::default();
         let ib = o.base_image(&e).to_bits();
-        let per = per_cmd(&read_cmd(&ib, 1), &Cmd::default());
-        let c = read_cmd(&ib, per);
-        assert!(c.len() <= BULK_CMD_MAX && c.count() <= 255, "{} bytes {} seqs", c.len(), c.count());
-        assert!(per >= 10, "{per} words a command");
-        // a command's bytes are what Dap::jtag_sequence would send for the same sequences
-        let mut one = Cmd::default();
+        let per = read_per_cmd(&ib);
+        let seqs = read_stream(&ib, per).seqs();
+        let c = cmd_bytes(&seqs);
+        assert!(c.len() <= BULK_CMD_MAX && seqs.len() <= 255, "{} bytes {} seqs", c.len(), seqs.len());
+        assert!(per >= 18, "{per} words a command");
+        // eleven sequences a word: TMS runs merged, no Run-Test/Idle between scans
+        assert_eq!(read_stream(&ib, 2).seqs().len() - read_stream(&ib, 1).seqs().len(), 11);
+        // an IR scan from Idle: TMS 1,1 then 0 x 11 (Capture, Shift, nine bits) then 1,1
+        let mut one = Stream::default();
         one.ir(0x211, true);
-        assert_eq!(one.bytes()[..4], [crate::dap::ID_JTAG_SEQUENCE, 5, 0x42, 0x00]);
+        let s = one.seqs();
+        assert_eq!(s.iter().map(|q| (q.tck, q.tms)).collect::<Vec<_>>(), vec![(2, true), (11, false), (2, true)]);
+        assert_eq!((s[1].tdi, s[1].want), (0x211 << 2 & 0x7FF, 0x1FF << 2));
+    }
+
+    #[test]
+    fn a_stream_cut_anywhere_still_scans_the_same() {
+        // the long write stream split into several commands: the fake TAP sees the same TCKs
+        let mut o = fast_once();
+        o.halt().unwrap();
+        let w: Vec<u32> = (0..100u32).collect();
+        o.write_words(0x4000_4000, &w).unwrap();
+        assert_eq!(o.read_words_slow(0x4000_4000, 100).unwrap(), w);
     }
 
     #[test]

@@ -413,6 +413,8 @@ pub struct Once<J: Jtag> {
     pub timeout: Duration,
     /// The OSR from the last IR scan
     pub last_osr: Osr,
+    /// Words the fast path (e200_fast.rs) handed back to the one-at-a-time path: late or failed OSRs
+    pub redone: u32,
 }
 
 impl<J: Jtag> Once<J> {
@@ -433,7 +435,7 @@ impl<J: Jtag> Once<J> {
             }
             return Err(err(format!("the JTAGC's IR captured {cap:#07b}, not 0bxxx01: not a JTAGC, or no target")));
         }
-        let mut o = Once { j, entry: None, saved: vec![], safe_pc: 0, exec_pc: None, timeout: Duration::from_millis(500), last_osr: Osr(0) };
+        let mut o = Once { j, entry: None, saved: vec![], safe_pc: 0, exec_pc: None, timeout: Duration::from_millis(500), last_osr: Osr(0), redone: 0 };
         let s = o.status()?;
         if !s.valid() {
             return Err(err(format!("OnCE status {s} hasn't its fixed 0b001: the OnCE TAP didn't answer")));

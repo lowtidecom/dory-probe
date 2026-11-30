@@ -294,6 +294,17 @@ impl FakeE200 {
                         self.gpr[ra] = ea;
                         Some((pc + 4, v, false))
                     }
+                    0x09 => {
+                        // e_stmw rS,D8(rA): rS..r31 to consecutive words (rA not updated)
+                        for (k, r) in (rd..32).enumerate() {
+                            let v = self.gpr[r];
+                            if !self.store(ea.wrapping_add(4 * k as u32), 4, v) {
+                                return None;
+                            }
+                        }
+                        self.last_ea = Some((ea, true));
+                        Some((pc + 4, 0, false))
+                    }
                     _ => None,
                 }
             }
@@ -313,6 +324,14 @@ impl FakeE200 {
                 if insn >> 11 & 1 != 0 {
                     self.set_cr0(v);
                 }
+                Some((pc + 4, v, false))
+            }
+            29 if insn & 1 == 1 => {
+                // e_rlwinm rA,rS,SH,MB,ME
+                let (sh, mb, me) = (insn >> 11 & 31, insn >> 6 & 31, insn >> 1 & 31);
+                let mask = if mb <= me { (u32::MAX >> mb) & (u32::MAX << (31 - me)) } else { (u32::MAX >> mb) | (u32::MAX << (31 - me)) };
+                let v = self.gpr[rd].rotate_left(sh) & mask;
+                self.gpr[ra] = v;
                 Some((pc + 4, v, false))
             }
             28 if insn >> 15 & 1 == 0 => {
@@ -399,11 +418,12 @@ impl FakeE200 {
                         self.cr = self.gpr[rd];
                         Some((pc + 4, self.cr, false))
                     }
-                    28 | 444 | 476 => {
-                        // and, or, nand (rS in bits 6-10, rA 11-15, rB 16-20)
+                    28 | 316 | 444 | 476 => {
+                        // and, xor, or, nand (rS in bits 6-10, rA 11-15, rB 16-20)
                         let (a, b) = (self.gpr[rd], self.gpr[(insn >> 11 & 31) as usize]);
                         let v = match insn >> 1 & 0x3FF {
                             28 => a & b,
+                            316 => a ^ b,
                             444 => a | b,
                             _ => !(a & b),
                         };

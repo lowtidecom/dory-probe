@@ -63,12 +63,28 @@ pub const BUF: u32 = 0x4000_1000;
 pub const BUF_BYTES: usize = 32 * 1024;
 
 /// flash/mpc56_prog.s, assembled (mwasmeppc -proc zen -big -vle) and read back from the object file:
-/// `prog` at +0, `stop` (se_illegal) at +0x64
-pub const PROG_CODE: [u32; 26] = [
+/// `prog` at +0, `stop` (se_illegal) at +0x64, `sum` at +0x68
+pub const PROG_CODE: [u32; 36] = [
     0x70E0_0010, 0x7100_0011, 0x7180_0000, 0x7006_9800, 0x7A12_0050, 0x5125_0000, 0x5145_0004, 0x7D2B_53B9, 0x7A12_0030, 0x54E3_0000, 0x5524_0000, 0x5544_0004, 0x5503_0000,
     0x5163_0000, 0x1960_C904, 0x7A12_FFF8, 0x1960_C902, 0x54E3_0000, 0x5583_0000, 0x7A12_0014, 0x1884_8008, 0x18A5_8008, 0x18C6_84FF, 0x79FF_FFB0, 0x0163_0004, 0x0000_4400,
+    0x70A0_0000, 0x7004_9800, 0x7A12_001C, 0x50C3_0000, 0x74A5_083F, 0x7CA5_3278, 0x1863_8004, 0x1884_84FF, 0x79FF_FFE4, 0x0153_0004,
 ];
 pub const PROG_STOP: u32 = 0x64;
+pub const PROG_SUM: u32 = 0x68;
+
+/// What `sum` computes: c = rotl(c, 1) ^ w over the words, from 0
+pub fn checksum(words: &[u32]) -> u32 {
+    words.iter().fold(0u32, |c, &w| c.rotate_left(1) ^ w)
+}
+
+/// The target's checksum of `n` words at `addr`, by the routine (loaded at ROUTINE)
+fn target_sum<J: Jtag>(o: &mut Once<J>, addr: u32, n: u32) -> Result<u32, Error> {
+    o.write_gpr(3, addr)?;
+    o.write_gpr(4, n)?;
+    o.write_spr(e200::spr::LR, ROUTINE + PROG_STOP)?;
+    o.run_until(ROUTINE + PROG_SUM, ROUTINE + PROG_STOP, Duration::from_secs(5))?;
+    o.read_gpr(3)
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum Lock {
@@ -344,13 +360,32 @@ pub fn program<J: Jtag>(o: &mut Once<J>, m: &Module, addr: u32, bytes: &[u8]) ->
     }
     let (mut load_s, mut run_s) = (0.0, 0.0);
     for (k, chunk) in bytes.chunks(BUF_BYTES).enumerate() {
-        if chunk.iter().all(|&b| b == 0xFF) {
+        // only the span from the first to the last double word that isn't blank goes over JTAG
+        let dws: Vec<&[u8]> = chunk.chunks(8).collect();
+        let Some(lo) = dws.iter().position(|d| d.iter().any(|&b| b != 0xFF)) else {
             continue;
-        }
-        let dst = addr + (k * BUF_BYTES) as u32;
+        };
+        let hi = dws.iter().rposition(|d| d.iter().any(|&b| b != 0xFF)).unwrap() + 1;
+        let chunk = &chunk[8 * lo..8 * hi];
+        let dst = addr + (k * BUF_BYTES) as u32 + 8 * lo as u32;
         let words: Vec<u32> = chunk.chunks(4).map(|c| u32::from_be_bytes([c[0], c[1], c[2], c[3]])).collect();
+        // the buffer is checked on the target before a byte of it goes into flash: the OSR checks say each
+        // store ran, not that its data crossed the wire intact
         let t = Instant::now();
-        o.write_words(BUF, &words)?;
+        let want = checksum(&words);
+        let mut tries = 0;
+        loop {
+            o.write_words(BUF, &words)?;
+            let got = target_sum(o, BUF, words.len() as u32)?;
+            if got == want {
+                break;
+            }
+            tries += 1;
+            if tries == 3 {
+                return Err(err(format!("the SRAM buffer for {dst:#010x} checked {got:#010x}, not {want:#010x}, three times: the JTAG link is losing bits (a lower --khz?)")));
+            }
+            o.redone += words.len() as u32;
+        }
         load_s += t.elapsed().as_secs_f64();
         idle(o, m)?;
         o.write_gpr(3, m.regs)?;
@@ -585,11 +620,30 @@ mod tests {
         crate::e200::swt_off(&mut o).unwrap();
         prepare(&mut o).unwrap();
         load_routine(&mut o).unwrap();
-        // sector 3 still locked: the first double word fails, and where is reported
+        // sector 3 (0x10000) still locked: its first double word fails, and where is reported (sector 2's
+        // last 16 bytes are blank, so nothing is programmed there)
         let m = cflash();
-        let r = program(&mut o, &m, 0x0001_0000, &[0u8; 64]);
+        let mut img = vec![0xFFu8; 64];
+        img[16..].fill(0);
+        let r = program(&mut o, &m, 0x0000_FFF0, &img);
         let msg = format!("{r:?}");
-        assert!(msg.contains("failed at 0x00010000") && msg.contains("8 double words left"), "{msg}");
+        // the blank lead-in isn't sent: the first double word programmed is at 0x10000
+        assert!(msg.contains("failed at 0x00010000") && msg.contains("6 double words left"), "{msg}");
+    }
+
+    #[test]
+    fn the_target_checksum_matches_the_hosts() {
+        let mut o = fast();
+        crate::e200::swt_off(&mut o).unwrap();
+        prepare(&mut o).unwrap();
+        load_routine(&mut o).unwrap();
+        let w: Vec<u32> = (0..500u32).map(|i| i.wrapping_mul(0x0101_0F0F) ^ 0xA5A5_0000).collect();
+        o.write_words(BUF, &w).unwrap();
+        assert_eq!(target_sum(&mut o, BUF, 500).unwrap(), checksum(&w));
+        // one bit different anywhere changes it
+        let mut w2 = w.clone();
+        w2[321] ^= 0x0000_0100;
+        assert_ne!(checksum(&w2), checksum(&w));
     }
 
     #[test]

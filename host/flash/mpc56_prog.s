@@ -49,3 +49,22 @@ done:
 stop:
     se_illegal
     se_nop
+
+# sum: r3 = address (word aligned), r4 = words. Returns r3 = c, where c = rotl(c, 1) ^ word over the words
+# from c = 0: the host checks a buffer it loaded over JTAG before programming it (a bit lost on the wire
+# isn't seen by the OSR checks; bench 2026-11-29 at 12 MHz TCK). Returns to LR like prog.
+    .globl  sum
+sum:
+    e_li    r5, 0
+sloop:
+    e_cmp16i r4, 0
+    e_beq   sdone
+    e_lwz   r6, 0(r3)
+    e_rlwinm r5, r5, 1, 0, 31
+    xor     r5, r5, r6
+    e_addi  r3, r3, 4
+    e_addi  r4, r4, -1
+    e_b     sloop
+sdone:
+    se_mr   r3, r5
+    se_blr
