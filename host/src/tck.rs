@@ -20,6 +20,27 @@ use crate::dap::{Dap, Error, Transport};
 use crate::jtag;
 use serde::Serialize;
 
+/// A command's clock: a fixed one, or `auto` (tck_cache.rs: the cached pick, checked, else a sweep)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Khz {
+    Fixed(u32),
+    Auto,
+}
+
+/// The JTAG and e200 commands' clock when `--khz` isn't given. The owner (2026-11-30): 1 MHz, because other
+/// boards differ. The cached auto is built to be left on at the bench; flipping this one constant to
+/// `Khz::Auto` makes it the default (a question in the session E OUTBOX).
+pub const JTAG_DEFAULT: Khz = Khz::Fixed(1000);
+
+/// `--khz` as given: a number, `auto`, or the default
+pub fn parse_khz(v: Option<&str>, default: Khz) -> Option<Khz> {
+    match v {
+        None => Some(default),
+        Some("auto") => Some(Khz::Auto),
+        Some(k) => k.parse().ok().map(Khz::Fixed),
+    }
+}
+
 /// The speeds tried, in kHz asked. On a 150 MHz Pico 2 these run at 250, 500, 987, 1974 kHz, 2.88, 3.75,
 /// 4.69, 5.36, 7.5, 9.38, 12.5, 18.75 and 37.5 MHz (each a different divider).
 pub const STEPS_KHZ: [u32; 13] = [250, 500, 1000, 2000, 3000, 4000, 5000, 6000, 8000, 10000, 15000, 20000, 40000];
@@ -226,7 +247,12 @@ pub fn pattern_outcome(check: &'static str, wrote: &[u32], got: Result<Vec<u32>,
 /// (an Arm chain: nothing to keep). `clk_sys` is the probe's, for the real clock. Leaves the clock at the
 /// chosen speed (or the slowest step if nothing was clean).
 pub fn sweep_jtag_chain<T: Transport>(dap: &mut Dap<T>, clk_sys: u32, steps: &[u32], repeats: u32, bits: usize) -> Result<Sweep, Error> {
-    dap.swj_clock(steps[0] * 1000)?;
+    sweep_jtag_chain_from(dap, clk_sys, steps[0], steps, repeats, bits)
+}
+
+/// As [`sweep_jtag_chain`], the reference (IDCODEs, the TAP count) read at `slow_khz`, not the first step
+pub fn sweep_jtag_chain_from<T: Transport>(dap: &mut Dap<T>, clk_sys: u32, slow_khz: u32, steps: &[u32], repeats: u32, bits: usize) -> Result<Sweep, Error> {
+    dap.swj_clock(slow_khz * 1000)?;
     jtag::reset_to_idle(dap)?;
     let want: Vec<Option<u32>> = jtag::scan_chain(dap)?.taps.iter().map(|t| t.idcode).collect();
     let expect = bypass_loopback(dap, bits, 1, None)?.delay;
@@ -249,8 +275,13 @@ pub fn sweep_jtag_chain<T: Transport>(dap: &mut Dap<T>, clk_sys: u32, steps: &[u
 /// with 16 patterns; with `ram`, also `words` words written to target RAM and read back (saved and put
 /// back after; the core is not halted, so pick RAM nothing else writes). Leaves the clock at the chosen speed.
 pub fn sweep_swd<T: Transport>(dap: &mut Dap<T>, clk_sys: u32, steps: &[u32], repeats: u32, ram: Option<(u32, usize)>) -> Result<Sweep, Error> {
+    sweep_swd_from(dap, clk_sys, steps[0], steps, repeats, ram)
+}
+
+/// As [`sweep_swd`], the reference read at `slow_khz`
+pub fn sweep_swd_from<T: Transport>(dap: &mut Dap<T>, clk_sys: u32, slow_khz: u32, steps: &[u32], repeats: u32, ram: Option<(u32, usize)>) -> Result<Sweep, Error> {
     use crate::dap::Access;
-    dap.swj_clock(steps[0] * 1000)?;
+    dap.swj_clock(slow_khz * 1000)?;
     let dpidr = crate::adi::scan_swd(dap)?.dpidr.raw;
     let saved = match ram {
         Some((a, n)) => Some(crate::cortexm::read_words(dap, a, n)?),
@@ -294,7 +325,7 @@ pub fn sweep_swd<T: Transport>(dap: &mut Dap<T>, clk_sys: u32, steps: &[u32], re
         }
         v
     });
-    dap.swj_clock(steps[0] * 1000)?;
+    dap.swj_clock(slow_khz * 1000)?;
     crate::adi::scan_swd(dap)?;
     if let (Some((a, _)), Some(w)) = (ram, saved) {
         crate::cortexm::write_words(dap, a, &w)?;

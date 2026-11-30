@@ -32,6 +32,7 @@ pub mod romtable;
 pub mod runctl;
 pub mod stub;
 pub mod tck;
+pub mod tck_cache;
 pub mod topology;
 #[cfg(not(target_family = "wasm"))]
 pub mod usb;

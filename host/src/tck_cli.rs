@@ -10,11 +10,41 @@ use dory_probe::usb::{DoryIface, UsbProbe};
 use std::process::exit;
 use std::time::Duration;
 
-pub const USAGE: &str = "       dory tck-scan [--swd [--ram ADDR:WORDS]] [--ram ADDR:WORDS (e200)] [--repeats N] [--bits N] [--probe SERIAL] [--json]
+pub const USAGE: &str = "       dory tck-cache [clear]   (what --khz auto has kept for this probe: in its RAM, or a host file
+          with older firmware; clear forgets it)
+       dory tck-scan [--swd [--ram ADDR:WORDS]] [--ram ADDR:WORDS (e200)] [--repeats N] [--bits N] [--probe SERIAL] [--json]
          (sweeps the clock up from 250 kHz, stops at the first speed a check fails at, picks half the highest
           clean one. JTAG: BYPASS loopback + IDCODE, and on an e200 SRAM words through the OnCE (saved and put
           back). SWD: DPIDR + the MEM-AP's TAR written and read back, target RAM with --ram. `--khz auto` on a
-          command runs the same sweep; nothing uses it unless asked: the default clock stays 1 MHz)";
+          command reuses the clock found for the same target ID after a quick check at it (--rescan: sweep
+          again), and says which; nothing uses it unless asked: the default clock stays 1 MHz)";
+
+/// What `--khz auto` used: a line on stderr, or with `--json` a JSON line {"tck": ...} on stderr
+pub fn report(c: &dory_probe::tck_cache::Choice, json: bool) {
+    if json {
+        eprintln!("{}", serde_json::json!({ "tck": c }));
+    } else {
+        eprintln!("{}", c.line());
+    }
+}
+
+/// `dory tck-cache [clear]`
+pub fn run_cache(args: &[String]) {
+    use dory_probe::tck_cache::{describe, Where};
+    let mut d = DoryIface::open(value(args, "--probe")).unwrap_or_else(|e| die(e));
+    let mut w = Where::for_probe(&mut d).unwrap_or_else(|e| die(e));
+    if args.get(1).map(String::as_str) == Some("clear") {
+        w.clear(Some(&mut d)).unwrap_or_else(|e| die(e));
+        println!("cleared ({})", w.name());
+        return;
+    }
+    let b = w.get(Some(&mut d)).unwrap_or_else(|e| die(e));
+    if flag(args, "--json") {
+        println!("{}", serde_json::json!({"store": w.name(), "record": b.as_deref().map(|x| x.iter().map(|v| format!("{v:02x}")).collect::<String>()), "text": describe(b.as_deref())}));
+    } else {
+        println!("{} ({})", describe(b.as_deref()), w.name());
+    }
+}
 
 fn flag(args: &[String], f: &str) -> bool {
     args.iter().any(|a| a == f)
@@ -72,7 +102,10 @@ pub fn run(args: &[String]) {
     let _ = dap.disconnect();
     let (s, what) = if flag(args, "--swd") {
         dap.connect(Port::Swd).unwrap_or_else(|e| die(e));
+        let mut w = dory_probe::tck_cache::Where::for_probe(&mut iface).unwrap_or_else(|e| die(e));
+        let id = dory_probe::tck_cache::SwdTarget { dap: &mut dap, clk_sys: sys, dory: None }.id().unwrap_or_else(|e| die(e));
         let s = tck::sweep_swd(&mut dap, sys, &tck::STEPS_KHZ, repeats, ram(args)).unwrap_or_else(|e| die(e));
+        let _ = dory_probe::tck_cache::store_sweep(&mut w, Some(&mut iface), dory_probe::tck_cache::Kind::Swd, &id, &s);
         let _ = dap.disconnect();
         (s, "SWD (DPIDR, TAR patterns".to_string() + if ram(args).is_some() { ", RAM)" } else { ")" })
     } else {
@@ -85,14 +118,23 @@ pub fn run(args: &[String]) {
             die("TDO reads all zeros: the board is unpowered, or TDO isn't connected");
         }
         if chain.taps.iter().any(|t| t.idcode.is_some_and(dory_probe::jtag::is_e200)) {
+            let jtagc = chain.taps.iter().find_map(|t| t.idcode).unwrap_or(0);
             let j = EngineJtag { dap, runner: iface, off: false };
             let o = Once::attach(j, false).unwrap_or_else(|e| die(e));
             let r = ram(args).unwrap_or(dbg::TCK_RAM);
-            let (s, o) = dbg::tck_sweep(o, sys, &tck::STEPS_KHZ, repeats, bits, r).unwrap_or_else(|e| die(e));
+            let mut t = dbg::E200Target { o: Some(o), clk_sys: sys };
+            let id = t.id(jtagc).unwrap_or_else(|e| die(e));
+            let mut o = t.o.take().unwrap();
+            let mut w = dory_probe::tck_cache::Where::for_probe(&mut o.j.runner).unwrap_or_else(|e| die(e));
+            let (s, mut o) = dbg::tck_sweep(o, sys, &tck::STEPS_KHZ, repeats, bits, r).unwrap_or_else(|e| die(e));
+            let _ = dory_probe::tck_cache::store_sweep(&mut w, Some(&mut o.j.runner), dory_probe::tck_cache::Kind::E200, &id, &s);
             let _ = o.release();
             (s, format!("JTAG, e200 (BYPASS {bits} bits, IDCODE, SRAM {} words at {:#010x})", r.1, r.0))
         } else {
+            let mut w = dory_probe::tck_cache::Where::for_probe(&mut iface).unwrap_or_else(|e| die(e));
+            let id = dory_probe::tck_cache::JtagChain { dap: &mut dap, clk_sys: sys, dory: None }.id().unwrap_or_else(|e| die(e));
             let s = tck::sweep_jtag_chain(&mut dap, sys, &tck::STEPS_KHZ, repeats, bits).unwrap_or_else(|e| die(e));
+            let _ = dory_probe::tck_cache::store_sweep(&mut w, Some(&mut iface), dory_probe::tck_cache::Kind::ArmJtag, &id, &s);
             let _ = dap.disconnect();
             (s, format!("JTAG, {} TAP(s) (BYPASS {bits} bits, IDCODE; no target-side check)", chain.taps.len()))
         }

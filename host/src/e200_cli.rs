@@ -7,6 +7,7 @@ use dory_probe::dap::{Dap, Error, Port};
 use dory_probe::e200::{self, Once};
 use dory_probe::e200_debug as dbg;
 use dory_probe::e200_fast::EngineJtag;
+use dory_probe::tck::Khz;
 use dory_probe::usb::{DoryIface, UsbProbe};
 use std::process::exit;
 use std::time::{Duration, Instant};
@@ -82,14 +83,15 @@ fn connect(args: &[String]) -> Result<(O, u32), Error> {
     let mut j = engine(args)?;
     let id = e200::idcode(&mut j)?;
     let mut o = Once::attach(j, false)?;
-    if value(args, "--khz") == Some("auto") {
+    if khz_mode(args) == Khz::Auto {
+        // the clock found before for this target, checked, or a sweep (tck_cache.rs)
         let sys = dory_probe::doctor::clk_sys(&mut o.j.runner)?;
-        let (s, back) = dbg::tck_sweep(o, sys, &dory_probe::tck::STEPS_KHZ, 3, 8192, dbg::TCK_RAM)?;
-        o = back;
-        eprintln!("TCK auto: {}", s.summary());
-        if s.chosen_khz.is_none() {
-            return Err(Error::Transport("--khz auto: no clean speed, not even 250 kHz".into()));
-        }
+        let mut w = dory_probe::tck_cache::Where::for_probe(&mut o.j.runner)?;
+        let mut t = dbg::E200Target { o: Some(o), clk_sys: sys };
+        let tid = t.id(id)?;
+        let c = dory_probe::tck_cache::choose(&mut t, &mut w, dory_probe::tck_cache::Kind::E200, &tid, flag(args, "--rescan"))?;
+        crate::tck_cli::report(&c, flag(args, "--json"));
+        o = t.o.take().unwrap();
     }
     Ok((o, id))
 }
@@ -105,16 +107,21 @@ fn engine(args: &[String]) -> Result<EngineJtag<UsbProbe, DoryIface>, Error> {
     let mut dap = Dap::new(UsbProbe::open(serial)?);
     let _ = dap.disconnect();
     dap.connect(Port::Jtag)?;
-    // auto: start at 1 MHz; connect() sweeps once the OnCE is attached
-    let khz: u32 = match value(args, "--khz") {
-        None | Some("auto") => 1000,
-        Some(k) => k.parse().unwrap_or_else(|_| usage()),
+    // auto: start at 1 MHz; connect() picks the clock once the OnCE is attached
+    let khz: u32 = match khz_mode(args) {
+        Khz::Fixed(k) => k,
+        Khz::Auto => 1000,
     };
     dap.swj_clock(khz * 1000)?;
     if flag(args, "--tlr") {
         dory_probe::jtag::reset_to_idle(&mut dap)?;
     }
     Ok(EngineJtag { dap, runner: iface, off: flag(args, "--slow") })
+}
+
+/// `--khz N`, `--khz auto`, or the JTAG default (dory_probe::tck::JTAG_DEFAULT)
+fn khz_mode(args: &[String]) -> Khz {
+    dory_probe::tck::parse_khz(value(args, "--khz"), dory_probe::tck::JTAG_DEFAULT).unwrap_or_else(|| usage())
 }
 
 fn finish(o: O) {

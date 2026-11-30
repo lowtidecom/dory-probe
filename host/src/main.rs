@@ -166,9 +166,12 @@ fn connect(args: &[String]) -> Result<(Dap<dory_probe::usb::UsbProbe>, dory_prob
     dap.swj_clock(khz * 1000)?;
     dory_probe::adi::scan_swd(&mut dap)?;
     if auto {
-        // dory tck-scan --swd: DPIDR and TAR patterns; leaves the clock at its pick
-        let s = dory_probe::tck::sweep_swd(&mut dap, sys, &dory_probe::tck::STEPS_KHZ, 3, None)?;
-        eprintln!("SWCLK auto: {}", s.summary());
+        // the clock found before for this target (DPIDR, AP IDRs), checked, or a sweep (tck_cache.rs)
+        let mut w = dory_probe::tck_cache::Where::for_probe(&mut d)?;
+        let mut t = dory_probe::tck_cache::SwdTarget { dap: &mut dap, clk_sys: sys, dory: Some(&mut d) };
+        let id = t.id()?;
+        let c = dory_probe::tck_cache::choose(&mut t, &mut w, dory_probe::tck_cache::Kind::Swd, &id, flag(args, "--rescan"))?;
+        tck_cli::report(&c, flag(args, "--json"));
     }
     Ok((dap, d))
 }
@@ -197,26 +200,26 @@ fn die(e: dory_probe::dap::Error) -> ! {
 /// Refuses an e200 TAP (an MPC56xx) before any transfer: see [`dory_probe::jtag::refuse_e200`].
 fn connect_jtag(args: &[String], irs: &[u8]) -> Result<Dap<dory_probe::usb::UsbProbe>, dory_probe::dap::Error> {
     let serial = value(args, "--probe");
-    {
-        let mut d = dory_probe::usb::DoryIface::open(serial)?;
-        d.request(&[0x02])?;
-        std::thread::sleep(std::time::Duration::from_millis(50));
-        while d.recv(std::time::Duration::from_millis(100)).is_ok() {}
-    }
+    let mut d = dory_probe::usb::DoryIface::open(serial)?;
+    d.request(&[0x02])?;
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    while d.recv(std::time::Duration::from_millis(100)).is_ok() {}
     let mut dap = Dap::new(dory_probe::usb::UsbProbe::open(serial)?);
-    let mut khz: u32 = value(args, "--khz").and_then(|v| v.parse().ok()).unwrap_or(1000);
-    if value(args, "--khz") == Some("auto") {
-        // dory tck-scan: BYPASS loopback and IDCODEs on the chain, before anything is configured
-        let sys = {
-            let mut d = dory_probe::usb::DoryIface::open(serial)?;
-            dory_probe::doctor::clk_sys(&mut d)?
-        };
-        dap.connect(dory_probe::dap::Port::Jtag)?;
-        dap.jtag_from_swd()?;
-        let s = dory_probe::tck::sweep_jtag_chain(&mut dap, sys, &dory_probe::tck::STEPS_KHZ, 3, 8192)?;
-        eprintln!("TCK auto: {}", s.summary());
-        khz = s.chosen_khz.ok_or_else(|| dory_probe::dap::Error::Transport("--khz auto: no clean speed".into()))?;
-    }
+    let khz = match dory_probe::tck::parse_khz(value(args, "--khz"), dory_probe::tck::JTAG_DEFAULT).unwrap_or_else(|| usage()) {
+        dory_probe::tck::Khz::Fixed(k) => k,
+        dory_probe::tck::Khz::Auto => {
+            // the clock found before for this chain (IDCODEs, IR total), checked, or a sweep (tck_cache.rs)
+            let sys = dory_probe::doctor::clk_sys(&mut d)?;
+            dap.connect(dory_probe::dap::Port::Jtag)?;
+            dap.jtag_from_swd()?;
+            let mut w = dory_probe::tck_cache::Where::for_probe(&mut d)?;
+            let mut t = dory_probe::tck_cache::JtagChain { dap: &mut dap, clk_sys: sys, dory: Some(&mut d) };
+            let id = t.id()?;
+            let c = dory_probe::tck_cache::choose(&mut t, &mut w, dory_probe::tck_cache::Kind::ArmJtag, &id, flag(args, "--rescan"))?;
+            tck_cli::report(&c, flag(args, "--json"));
+            c.khz
+        }
+    };
     dory_probe::jtag::connect_arm(&mut dap, khz, irs)?;
     Ok(dap)
 }
@@ -1541,6 +1544,7 @@ fn main() {
         Some("e200") => e200_cli::run(&args),
         Some("flash-mpc56") => e200_cli::run_flash(&args),
         Some("tck-scan") => tck_cli::run(&args),
+        Some("tck-cache") => tck_cli::run_cache(&args),
         Some(c) if arm_cli::COMMANDS.contains(&c) => arm_cli::run(&args),
         Some("bootsel") => match dory_probe::usb::bootsel(value(&args, "--probe"), std::time::Duration::from_secs(10)) {
             Ok((probe, rom)) => {

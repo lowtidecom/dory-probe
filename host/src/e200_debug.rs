@@ -357,15 +357,28 @@ pub const TCK_RAM: (u32, usize) = (0x4000_0000, 256);
 /// (resumed after if it was running) and the SRAM put back as it was. The clock is left at the chosen
 /// speed (the slowest step if nothing was clean).
 pub fn tck_sweep<T: Transport, R: crate::e200_fast::Runner<T>>(
-    mut o: Once<crate::e200_fast::EngineJtag<T, R>>,
+    o: Once<crate::e200_fast::EngineJtag<T, R>>,
     clk_sys: u32,
     steps: &[u32],
     repeats: u32,
     bits: usize,
     ram: (u32, usize),
 ) -> Result<(crate::tck::Sweep, Once<crate::e200_fast::EngineJtag<T, R>>), Error> {
+    tck_sweep_from(o, clk_sys, steps[0], steps, repeats, bits, ram)
+}
+
+/// As [`tck_sweep`], the references (IDCODE, TAP count, the SRAM's words) read at `slow_khz`
+pub fn tck_sweep_from<T: Transport, R: crate::e200_fast::Runner<T>>(
+    mut o: Once<crate::e200_fast::EngineJtag<T, R>>,
+    clk_sys: u32,
+    slow_khz: u32,
+    steps: &[u32],
+    repeats: u32,
+    bits: usize,
+    ram: (u32, usize),
+) -> Result<(crate::tck::Sweep, Once<crate::e200_fast::EngineJtag<T, R>>), Error> {
     use crate::tck::{self, Outcome};
-    let slow = steps[0] * 1000;
+    let slow = slow_khz * 1000;
     let was_running = !o.halted();
     if was_running {
         o.halt()?;
@@ -451,6 +464,56 @@ pub fn tck_sweep<T: Transport, R: crate::e200_fast::Runner<T>>(
         o.resume()?;
     }
     Ok((s, o))
+}
+
+/// A runner that may be Dory's interface (where `--khz auto` keeps its record)
+pub trait MaybeDory {
+    fn dory(&mut self) -> Option<&mut crate::usb::DoryIface> {
+        None
+    }
+}
+impl MaybeDory for crate::usb::DoryIface {
+    fn dory(&mut self) -> Option<&mut crate::usb::DoryIface> {
+        Some(self)
+    }
+}
+impl MaybeDory for crate::e200_fast::ModelRunner {}
+
+/// `--khz auto` on an e200 (tck_cache.rs): the ID is the JTAGC's IDCODE and the OnCE's JTAG ID; the quick check
+/// is one step of [`tck_sweep`] at the cached clock (BYPASS 1024 bits, IDCODE, 32 SRAM words read and then
+/// written, the references read at 250 kHz), the full one the whole sweep
+pub struct E200Target<T: Transport, R: crate::e200_fast::Runner<T>> {
+    pub o: Option<Once<crate::e200_fast::EngineJtag<T, R>>>,
+    pub clk_sys: u32,
+}
+
+impl<T: Transport, R: crate::e200_fast::Runner<T>> E200Target<T, R> {
+    pub fn id(&mut self, jtagc_idcode: u32) -> Result<String, Error> {
+        let o = self.o.as_mut().ok_or_else(|| err("no OnCE"))?;
+        Ok(format!("e200 {jtagc_idcode:08x} once {:08x}", o.read32(rs::JTAG_ID)?))
+    }
+    fn run(&mut self, slow: u32, steps: &[u32], repeats: u32, bits: usize, ram: (u32, usize)) -> Result<crate::tck::Sweep, Error> {
+        let o = self.o.take().ok_or_else(|| err("the OnCE was lost in an earlier sweep"))?;
+        let (s, o) = tck_sweep_from(o, self.clk_sys, slow, steps, repeats, bits, ram)?;
+        self.o = Some(o);
+        Ok(s)
+    }
+}
+
+impl<T: Transport, R: crate::e200_fast::Runner<T> + MaybeDory> crate::tck_cache::Prober for E200Target<T, R> {
+    fn quick(&mut self, khz: u32) -> Result<crate::tck::Point, Error> {
+        let s = self.run(crate::tck_cache::CHECK_SLOW_KHZ, &[khz], 1, 1024, (TCK_RAM.0, 32))?;
+        Ok(s.points[0].clone())
+    }
+    fn full(&mut self) -> Result<crate::tck::Sweep, Error> {
+        self.run(crate::tck::STEPS_KHZ[0], &crate::tck::STEPS_KHZ, 3, 8192, TCK_RAM)
+    }
+    fn set_khz(&mut self, khz: u32) -> Result<(), Error> {
+        self.o.as_mut().ok_or_else(|| err("no OnCE"))?.j.dap.swj_clock(khz * 1000)
+    }
+    fn dory(&mut self) -> Option<&mut crate::usb::DoryIface> {
+        self.o.as_mut()?.j.runner.dory()
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -765,6 +828,28 @@ mod tests {
         assert!(o.halted());
         assert_eq!(o.entry.unwrap().pc, pc0, "the PC moved during the sweep");
         assert_eq!(o.read_gpr(3).unwrap(), 0x1111_2222, "r3 clobbered");
+    }
+
+    #[test]
+    fn auto_tck_on_the_fake_e200_scans_once_then_reuses() {
+        use crate::e200_fast::{EngineJtag, ModelRunner};
+        use crate::tck_cache::{choose, Kind, MemStore, Where};
+        let mut f = FakeE200::new();
+        f.max_request = 1040;
+        f.poke_be(0x4000_0000, &[0u8; 1024]);
+        let mut dap = Dap::new(f);
+        dap.connect(crate::dap::Port::Jtag).unwrap();
+        let o = Once::attach(EngineJtag { dap, runner: ModelRunner, off: false }, true).unwrap();
+        let mut t = E200Target { o: Some(o), clk_sys: 150_000_000 };
+        let id = t.id(0x06A4_401D).unwrap();
+        assert!(id.starts_with("e200 06a4401d once "), "{id}");
+        let mut st = Where::Mem(MemStore::default());
+        let c = choose(&mut t, &mut st, Kind::E200, &id, false).unwrap();
+        assert_eq!(c.source, "scanned");
+        let c = choose(&mut t, &mut st, Kind::E200, &id, false).unwrap();
+        assert_eq!(c.source, "cached", "{c:?}");
+        assert!(c.check.as_deref().unwrap().contains("sram"), "{c:?}");
+        assert_eq!(t.o.as_ref().unwrap().j.dap.hz, c.khz * 1000, "left at the clock chosen");
     }
 
     #[test]
