@@ -159,8 +159,58 @@ PVR 0x817F0000, PFCR0 0x18C780ED (the value flashwhisperer measured), halt / ste
   recurred. Watch for it: `DORY_TRACE=1` logs every CMSIS-DAP request.
 
 Speed: about 12 ms a stub call and 30 ms for a 20-byte load at 1 MHz TCK; each word is two 192-bit scans.
-Not done: breakpoints and watchpoints as commands (IAC/DAC are there), flash programming (needs the owner's OK),
-level shifters on JP7.
+Not done then: breakpoints and watchpoints as commands, flash programming (both done by session E, next
+paragraph), level shifters on JP7 (still open).
+
+2026-11-29/30 (session E, branch mpc-e-flash): debug and programming on the e200 brought to the Arm side's
+standard. Block reads and writes go through the engine (25.6 KB/s read, 20 KB/s write at 4 MHz TCK, from
+3.4-4.7 KB/s; 32.6/22.5 KB/s at 8 MHz; 12 MHz loses bits). `dory e200 doctor` checks a JTAG-only e200 chain
+(the OnCE holding the TAP after a TLR, Capture-IR 0b00001, IDCODE at 1/4/8 MHz, OSR and nRESET, the PC's
+region, SWT, RGM, flash locks, PFCR/ERR006620, the engine against the plain path). Breakpoints (IAC1-4) and
+watchpoints (DAC1-2) as commands, kept across commands; `wait`, `faults`, and `profile`/`sample`/`capture`
+by halting. `dory flash-mpc56` programs CFlash and DFlash: passwords for the touched sectors only, TSLK kept,
+an SRAM routine (330 KB/s), buffers checksummed on the target, plan and check by target CRC-32 (1 MB in 5 s);
+the shadow sector and TestFlash refused in code. 128 KB into a blank sector 8.4 s; erase 0.21-0.55 s a
+sector. Backup and restore on the board: dulse-bench `results/mpc5606bk-flash-2026-11/` (the board ended as it
+started, sha256s there). Found: ~7.7 us a JTAG sequence on the probe (G6772), OSR checks don't cover data
+(G6770), the first IAC stop on a branch (G6771), the shadow sector erased (G6773). Open: Q1-Q4 in that
+branch's OUTBOX.md, PIO JTAG, a data-pattern speed check in doctor (G6781).
+
+## Board checks and boundary scan on the MPC5606BK (docs/144 on e200, 2026-11-29, branch mpc-f-bscan)
+
+`dory bs e200 list | ir | survey | pulls-off | pins | measure | write-bsdl | diff` (src/bscan/e200.rs, siul.rs,
+bscan_e200_cli.rs; fake in bscan/fake_mpc.rs). One TAP: core memory through the OnCE, boundary scan through the
+JTAGC, the TAP moved by ACCESS_AUX_TAP_ONCE and Pause-DR, never TLR; only RM Table 35-3's instructions. Every run
+resets into debug, turns the SIUL clock on (frozen after a reset into debug, it drops writes silently), and ends
+with IDCODE loaded and the part reset to run. Board file: bench/mpc5606bk/trk-pins.csv.
+
+On the TRK-MPC560xB: IR 5, capture 00001; IDCODE 32, SAMPLE/PRELOAD, SAMPLE and EXTEST 288, BYPASS 1. No NXP BSDL
+fits (the MPC5604B's are 236 cells). Pull pass 117 pads in 2 s, walking test 73 driven in 3 s, no shorts,
+repeatable. measure: 96 pads mapped, 81 confirmed under EXTEST (free headers, LEDs, keys), each a bidir cell with
+its control below it; written as a 288-cell BSDL (bench/mpc5606bk/results-2026-11-29). GPDI against SAMPLE
+162/162. SAMPLE turns the pulls off: a pulled-up floating pad holds 10 ms or more, gone by 3 s. Board stub
+(bench/mpc5606bk/stub_board): LEDs, keys, ADC_0 on the pot and light sensor, 11 ms a call.
+
+Open: guard the Arm `dory bs` path against the e200 (it would load the factory code 01010); PB6/PB7/PD2-PD11 read
+0 under both pulls; Dulse-written stubs wait for VLE codegen (V6-V8) and PowerPC relocations in stubimg.rs.
+
+## Cortex-M, 2026-11-29/30 (branch f429-arm-next)
+
+Same bench (Dory D63AAE3CF3F431C4, NUCLEO-F429ZI). New: USB bulk timeouts and a stale-answer drain at open; `dory rom`
+(the ROM table walked); run control (`bp`, `wp`, `step`, `cont`, `why`, `regs`, `reset --halt/--pin`); `dory bs ir`
+(§144.8: every documented instruction's register length on both TAPs, all as documented); `dory check` (§144.7, a
+board's status with no test); flash-f4 bank 2 (SNB 16-27, checked) and `dory ob` (read only); `dory reboot` (refused
+by today's firmware).
+
+- The JTAG clock is at or below what was asked: the F429 timed TDI with TIM2 (bench/f429/tckmeter.c) from 100 kHz
+  to 37.5 MHz, exactly clk_sys / (4 div). No scope needed.
+- pyOCD over JTAG: its one-TAP default was the cause, and `scripts/pyocd_jtag_chain.py` gets round it. JTAG
+  transfers run at about a third of SWD's speed (DAP_Transfer isn't on PIO).
+- 1 MB of bank 2 in 16.9 s from scratch, 4.2 s when unchanged; a 128 KB sector erases in 0.89 s.
+- Watch out: DAP_Delay(0) hangs the probe for a minute or more (DAP.c), and unread answers carry over between hosts.
+
+Not done: OpenOCD (not installed), the firmware fixes in Q2, a gdbserver (pyOCD's works through Dory), SPI NOR/I2C
+stubs, RISC-V.
 
 ## Next
 
