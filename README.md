@@ -56,9 +56,10 @@ Note OpenOCD's JTAG reads stay at about 17.5 KiB/s from 4 to 20 MHz, so the cloc
 All take `--probe SERIAL` (from `dory list`) when more than one probe is attached, and most take
 `--khz N` for the debug clock. Addresses are hex.
 
-How the clock is chosen: each command has a fixed default (1 MHz for JTAG and the e200, 4 MHz for SWD),
-because other boards differ and a wrong clock can lose bits without any error. `--khz auto` finds one
-instead, in a few seconds at most: a binary search over 13 steps from 250 kHz with cheap checks (a BYPASS
+How the clock is chosen: `--khz auto` is the default for JTAG, the e200 and SWD (`--khz N` is a fixed clock;
+`dory read` and doctor's step 7 keep a fixed 4 MHz; `dory bs` on an e200 chain, where the search needs the
+OnCE, runs at 1 MHz and says so). A wrong clock can lose bits without any error, and boards differ, so auto
+finds one per target, in a few seconds at most: a binary search over 13 steps from 250 kHz with cheap checks (a BYPASS
 loopback and the IDCODEs over JTAG, the DPIDR over SWD), the full checks at the highest cheap-clean step and,
 if they fail there, a second binary search below it, then the fastest step at or below half the highest
 step the full checks pass, checked once more. `--khz auto-thorough` (and `dory tck-scan --thorough`) sweeps
@@ -70,8 +71,13 @@ The clock the probe runs is never above the one asked (the F429 timed it), and b
 MPC5606BK the BYPASS loopback and IDCODE stay clean at 12.5 MHz where the OnCE's loads already go wrong
 above the core clock (9.4 MHz TCK on its 8 MHz crystal), so on an e200 it is the SRAM check that sets the
 limit, and the pick is also held to half the core clock read from ME_GS and the FMPLL (the crystal taken as
-8 MHz, `DORY_FXOSC_HZ` otherwise). Measured: `--khz auto` searches in 0.1-0.3 s on the F429 (JTAG chain or
-SWD) and 1.2 s on the MPC5606BK, against 0.5-0.9 s and 18.8 s for the sweep.
+8 MHz, `DORY_FXOSC_HZ` otherwise; `dory e200 clocks` measures it). Measured: `--khz auto` searches in 0.1-0.3 s on the F429 (JTAG chain or
+SWD) and 1.2 s on the MPC5606BK, against 0.5-0.9 s and 18.8 s for the sweep. Every command prints the
+clock it used (`TCK 4000 kHz (cached in probe RAM, ...)`, or `{"tck": ...}` with `--json`). When the check
+halted a running core (the e200's SRAM check does, for about 250 ms), it adds
+`NOTE: Core halted for check, specify connect frequency with --khz to avoid this` (`halted_core` in the
+JSON). The probe keeps one record: on a board used over both SWD and JTAG, switching between them searches
+again (0.1 s on the F429).
 
 Wire errors: a DAP_Transfer that ends in a parity error, an ACK that isn't one, or no ACK once the link has
 worked (not the target's WAIT or FAULT) halves the clock, sets the SWD port up again, resyncs the line and
@@ -117,6 +123,7 @@ sweeps and doctor's measuring steps turn this off: there the errors are the meas
 | `dory e200 id / status / halt / go / step [N] / regs / set-pc / reset [--halt]` | An e200 (MPC56xx) over JTAG and OnCE: the JTAGC's IDCODE, the OnCE ID and status, SIUL MIDR1/2 and PFCR0; run control; GPRs and SPRs. Works on the MPC5606BK (TRK-MPC560xB); a command that needs a halt and finds the core running halts it and resumes after |
 | `dory e200 peek / poke / read ADDR .. / load FILE --at ADDR` | Memory through the core (VLE loads and stores through the CPU scan register: the e200z0h has no Nexus read/write block). Blocks go through Dory's script engine: 1 MB of CFlash at 4 MHz in 27.7 s (37.8 KB/s); 1 KB SRAM write-and-read at 1, 4 and 8 MHz: 8.3/11.5, 15.3/32.6 and 17.7/41.1 KB/s on the MPC5606BK. After each injected instruction the TAP spends 2 TCKs in Run-Test/Idle: with none, the OnCE sometimes lost the instruction (one word per USB trip: 3.4-4.7 KB/s, `--slow`) |
 | `dory e200 trace FILE --at ADDR --steps N [--fill A:B].. [--window A:B].. [--spr ..] --out F.json` | A program in SRAM stepped one instruction at a time after a reset into debug (SWT off, fills zeroed, image read back), PC, MSR, r0-r31, CR, SPRs and memory windows recorded after each step into JSON (`dory-e200-trace/1`), up to a branch to itself or an exception; the part is reset running after. The oracle for dulse's VLE simulator. About 15 ms a step at 4 MHz (12 SPRs, 8 window words) through the engine, 39 ms with `--slow` |
+| `dory e200 clocks [--seconds S]` | The MPC5606BK's clock: the source and the core clock from ME_GS and FMPLL_CR, the system clock measured with the STM over S seconds (1 by default; the core halted meanwhile, then left as found, the STM put back), and the crystal that implies against the 8 MHz taken, with the `DORY_FXOSC_HZ` to set when they disagree. On the TRK-MPC5606B: 7.9994 MHz, agrees |
 | `dory e200 doctor` | A JTAG-only e200 chain checked in order: the TAP (and the OnCE still holding it, which a Test-Logic-Reset doesn't undo), Capture-IR, IDCODE at 1/4/8 MHz, the OnCE ID and OSR, nRESET, then halted a moment: the PC's region (BAM ROM means J17 at FAB), the SWT, RGM's reset flags, the flash controllers, PFCR0/1 (ERR006620), the engine path against the plain one, and the speed `--khz auto` would pick |
 | `dory tck-scan [--swd] [--ram ADDR:WORDS] [--thorough [--repeats N]]` | The clock search above on its own (`--thorough`: the sweep): a table of every point run (asked and real clock, each check), the highest clean speed, the pick and the time taken |
 | `--khz auto` again, `--rescan`, `dory tck-cache [clear]` | `--khz auto` keeps its pick with the target's ID (IDCODEs and IR lengths, or DPIDR and AP IDRs, or an e200's two IDs); the next run with the same ID checks that clock once (about 250 ms on the MPC5606BK, 55 ms on the F429 over SWD) instead of searching, and says so (`TCK 4000 kHz (cached in probe RAM, ID matched, check ok in 256 ms)`), with why it was held lower when it was (`held from 6000 kHz to half the core clock, ...`). The record is in the probe's RAM (unplugging forgets it), or a host file with firmware older than engine version 2 |

@@ -581,10 +581,11 @@ pub fn measure_clocks<J: crate::e200::Jtag>(o: &mut Once<J>, idcode: u32, secs: 
             let dt = (tb - ta).as_secs_f64();
             Ok(((b.wrapping_sub(a) as f64 / dt) as u32, dt))
         })();
+        // STM_CR first: a timer that was off stops before its count goes back (the other order left it 0.7 ms on)
+        o.write_words(STM_CR, &[stm_cr])?;
         if stm_cr & 1 == 0 {
             o.write_words(STM_CNT, &[stm_cnt])?;
         }
-        o.write_words(STM_CR, &[stm_cr])?;
         let (hz, dt) = measured?;
         let regs = sysclk_hz(gs, cr, fxosc);
         let (idf, odf, ndiv) = ((cr >> 26 & 0xF) + 1, 2u32 << (cr >> 24 & 0x3), cr >> 16 & 0x7F);

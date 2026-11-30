@@ -30,7 +30,7 @@ pub const USAGE: &str = "       dory bs list --target mpc5606b --board BOARD.csv
        dory bs write-bsdl --map MAP.json [--bsdl REF] [--entity NAME] --out F.bsd     (no probe)
        dory bs diff --bsdl MEASURED.bsd --ref REF.bsd [--all]                         (no probe)
          the cell map: --bsdl FILE or --map MAP.json (--bsdl needed on the stm32f4: its opcodes)
-         adapter: picked from the IDCODEs, or --target stm32f4|mpc5606b; [--probe SERIAL] [--khz N|auto [--rescan], default 1000]";
+         adapter: picked from the IDCODEs, or --target stm32f4|mpc5606b; [--probe SERIAL] [--khz N|auto [--rescan]: auto by default, 1 MHz on an e200 chain]";
 
 fn flag(args: &[String], f: &str) -> bool {
     args.iter().any(|a| a == f)
