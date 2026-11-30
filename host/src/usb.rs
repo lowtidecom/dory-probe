@@ -203,6 +203,11 @@ pub struct UsbProbe {
     iface: nusb::Interface,
     ep_out: u8,
     ep_in: u8,
+    /// The IN endpoint's reads, through a queue so that a read given up on is left pending and taken by the next
+    /// read, never cancelled. G6920 (2026-11-30): on the ASMedia ASM3042 controller (behind a VIA VL817 hub), a
+    /// cancelled IN read on this interface, once the Dory interface had been used, left the probe's OUT endpoint
+    /// taking nothing more, for that process and sometimes the next; the Intel controller didn't show it
+    inq: nusb::transfer::Queue<RequestBuffer>,
     pub found: Found,
     /// How long one bulk transfer may take before the command fails
     pub timeout: Duration,
@@ -245,13 +250,16 @@ impl UsbProbe {
         }
         let (n, ep_out, ep_in) = pick.ok_or_else(|| Error::Transport("no CMSIS-DAP v2 (bulk) interface on the probe".into()))?;
         let iface = dev.claim_interface(n).map_err(usb_err)?;
-        let mut p = UsbProbe { iface, ep_out, ep_in, found, timeout: default_timeout() };
+        let inq = iface.bulk_in_queue(ep_in);
+        let mut p = UsbProbe { iface, ep_out, ep_in, inq, found, timeout: default_timeout() };
         if let Err(e) = p.sync() {
             // a transfer cancelled on the host can leave the endpoints' data toggles out of step, and then nothing
             // more gets through either way: CLEAR_FEATURE(ENDPOINT_HALT) on both resets the toggles, then try again
             if std::env::var_os("DORY_DEBUG").is_some() {
                 eprintln!("usb: sync failed ({e}); clearing both endpoints' halt and trying again");
             }
+            // a read left pending by the failed sync goes too: the pipe reset would cancel it anyway
+            p.inq = p.iface.bulk_in_queue(p.ep_in);
             p.iface.clear_halt(p.ep_in).map_err(usb_err)?;
             p.iface.clear_halt(p.ep_out).map_err(usb_err)?;
             p.sync()?;
@@ -267,6 +275,15 @@ impl UsbProbe {
     ///
     /// Not a delay of 0: ARM's DAP.c (debugprobe's too) counts PIN_DELAY_SLOW down with `--count`, so 0 wraps to
     /// 2^32 loops and the probe answers nothing for a minute or more. That's what the first version of this did.
+    /// One IN read: the one left pending by an earlier read that gave up, or a new one. None when nothing came
+    /// within `d`; the read then stays pending (G6920: never cancelled)
+    fn read_in(&mut self, d: Duration) -> Option<Result<Vec<u8>, nusb::transfer::TransferError>> {
+        if self.inq.pending() == 0 {
+            self.inq.submit(RequestBuffer::new(512));
+        }
+        with_timeout(self.inq.next_complete(), d).map(|c| c.into_result())
+    }
+
     pub fn sync(&mut self) -> Result<usize, Error> {
         let mut stale = 0;
         let r = self.command(&[0x09, 0x01, 0x00])?;
@@ -277,15 +294,15 @@ impl UsbProbe {
                 return Err(Error::Transport("the probe's CMSIS-DAP answers never came back in step (64 stale answers dropped)".into()));
             }
             let ms = self.timeout.as_millis();
-            last = with_timeout(self.iface.bulk_in(self.ep_in, RequestBuffer::new(512)), self.timeout)
+            last = self
+                .read_in(self.timeout)
                 .ok_or_else(|| Error::Transport(format!("no answer from the probe within {ms} ms (DORY_USB_TIMEOUT_MS)")))?
-                .into_result()
                 .map_err(usb_err)?;
         }
         // a stale answer can be a DAP_Delay's too (an earlier sync's): whatever else turns up in the next 10 ms is
         // stale as well, and the last of them was this request's
-        while let Some(c) = with_timeout(self.iface.bulk_in(self.ep_in, RequestBuffer::new(512)), Duration::from_millis(10)) {
-            c.into_result().map_err(usb_err)?;
+        while let Some(c) = self.read_in(Duration::from_millis(10)) {
+            c.map_err(usb_err)?;
             stale += 1;
             if stale > 64 {
                 return Err(Error::Transport("the probe's CMSIS-DAP answers never came back in step (64 stale answers dropped)".into()));
@@ -312,9 +329,10 @@ impl Transport for UsbProbe {
             .into_result()
             .map_err(usb_err)?;
         let ms = self.timeout.as_millis();
-        let r = with_timeout(self.iface.bulk_in(self.ep_in, RequestBuffer::new(512)), self.timeout)
+        let r = self
+            .read_in(self.timeout)
             .ok_or_else(|| Error::Transport(format!("no answer from the probe within {ms} ms (DORY_USB_TIMEOUT_MS)")))
-            .and_then(|c| c.into_result().map_err(usb_err));
+            .and_then(|c| c.map_err(usb_err));
         if trace {
             eprintln!("< {r:02x?}");
         }
