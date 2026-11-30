@@ -2,8 +2,12 @@
 //! their product string, as pyocd and OpenOCD do, then the vendor-class interface with two bulk
 //! endpoints.
 //!
-//! Not yet run against a probe: the bulk calls have no timeout (nusb 0.1 has none), so a probe that
-//! stops answering hangs the call.
+//! Every bulk call has a timeout (nusb 0.1 has none of its own): the transfer future races a timer
+//! ([`timer`]), and a transfer that loses is dropped, which cancels it. A probe that stops answering
+//! gives an error after [`UsbProbe::timeout`] (default 5 s, `DORY_USB_TIMEOUT_MS` to change it)
+//! instead of hanging the command. A late answer to a cancelled request could still arrive and be
+//! read as the next one's; [`crate::dap::Dap`] checks each answer's command byte, so that shows up
+//! as an error, not as a wrong value.
 
 use crate::dap::{Error, Transport};
 use futures_lite::future::block_on;
@@ -142,6 +146,22 @@ pub struct UsbProbe {
     ep_out: u8,
     ep_in: u8,
     pub found: Found,
+    /// How long one bulk transfer may take before the command fails
+    pub timeout: Duration,
+}
+
+/// `DORY_USB_TIMEOUT_MS`, or 5 s: longer than any one CMSIS-DAP command takes (a DAP_Transfer's WAIT retries,
+/// DAP_Delay's 65 ms, DAP_SWJ_Pins' wait)
+pub fn default_timeout() -> Duration {
+    std::env::var("DORY_USB_TIMEOUT_MS").ok().and_then(|v| v.parse().ok()).map(Duration::from_millis).unwrap_or(Duration::from_secs(5))
+}
+
+/// `fut`'s output, or None after `d`: the future is dropped then, which cancels an nusb transfer
+pub fn with_timeout<F: std::future::Future>(fut: F, d: Duration) -> Option<F::Output> {
+    block_on(futures_lite::future::or(async { Some(fut.await) }, async {
+        timer::sleep(d).await;
+        None
+    }))
 }
 
 impl UsbProbe {
@@ -167,7 +187,7 @@ impl UsbProbe {
         }
         let (n, ep_out, ep_in) = pick.ok_or_else(|| Error::Transport("no CMSIS-DAP v2 (bulk) interface on the probe".into()))?;
         let iface = dev.claim_interface(n).map_err(usb_err)?;
-        Ok(UsbProbe { iface, ep_out, ep_in, found })
+        Ok(UsbProbe { iface, ep_out, ep_in, found, timeout: default_timeout() })
     }
 }
 
@@ -178,8 +198,16 @@ impl Transport for UsbProbe {
         if trace {
             eprintln!("> {request:02x?}");
         }
-        block_on(self.iface.bulk_out(self.ep_out, request.to_vec())).into_result().map_err(usb_err)?;
-        let r = block_on(self.iface.bulk_in(self.ep_in, RequestBuffer::new(512))).into_result().map_err(usb_err);
+        let ms = self.timeout.as_millis();
+        let late = |what: &str| Error::Transport(format!("the probe didn't take the {what} within {ms} ms (DORY_USB_TIMEOUT_MS)"));
+        with_timeout(self.iface.bulk_out(self.ep_out, request.to_vec()), self.timeout)
+            .ok_or_else(|| late("request"))?
+            .into_result()
+            .map_err(usb_err)?;
+        let ms = self.timeout.as_millis();
+        let r = with_timeout(self.iface.bulk_in(self.ep_in, RequestBuffer::new(512)), self.timeout)
+            .ok_or_else(|| Error::Transport(format!("no answer from the probe within {ms} ms (DORY_USB_TIMEOUT_MS)")))
+            .and_then(|c| c.into_result().map_err(usb_err));
         if trace {
             eprintln!("< {r:02x?}");
         }
@@ -228,7 +256,10 @@ impl DoryIface {
     pub fn send(&mut self, payload: &[u8]) -> Result<(), Error> {
         let mut f = (payload.len() as u16).to_le_bytes().to_vec();
         f.extend_from_slice(payload);
-        block_on(self.iface.bulk_out(self.ep_out, f)).into_result().map_err(usb_err)?;
+        with_timeout(self.iface.bulk_out(self.ep_out, f), default_timeout())
+            .ok_or_else(|| Error::Transport("the probe didn't take a frame on the Dory interface (DORY_USB_TIMEOUT_MS)".into()))?
+            .into_result()
+            .map_err(usb_err)?;
         Ok(())
     }
 
@@ -246,10 +277,7 @@ impl DoryIface {
             }
             let left = timeout.checked_sub(start.elapsed()).ok_or_else(|| Error::Transport("timed out waiting for the Dory interface".into()))?;
             let queue = &mut self.queue;
-            match block_on(futures_lite::future::or(async { Some(queue.next_complete().await) }, async {
-                async_io_sleep(left).await;
-                None
-            })) {
+            match with_timeout(queue.next_complete(), left) {
                 Some(c) => {
                     let data = c.into_result().map_err(usb_err)?;
                     self.rx.extend_from_slice(&data);
@@ -272,28 +300,117 @@ impl DoryIface {
     }
 }
 
-/// A timer future with no runtime: a thread sleeps, then wakes the task
-async fn async_io_sleep(d: Duration) {
-    use std::sync::{Arc, Mutex};
-    use std::task::Poll;
-    let state: Arc<Mutex<(bool, Option<std::task::Waker>)>> = Arc::new(Mutex::new((false, None)));
-    let s2 = state.clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(d);
-        let mut g = s2.lock().unwrap();
-        g.0 = true;
-        if let Some(w) = g.1.take() {
-            w.wake();
+/// One timer thread for every timeout: a sleep registers its deadline and waker, the thread wakes it when the
+/// deadline passes. (Before, each sleep spawned a thread of its own, which every bulk call would have paid for.)
+pub mod timer {
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+    use std::sync::{Condvar, Mutex, OnceLock};
+    use std::task::{Poll, Waker};
+    use std::time::{Duration, Instant};
+
+    struct Entry(Instant, u64, Waker);
+    impl PartialEq for Entry {
+        fn eq(&self, o: &Self) -> bool {
+            (self.0, self.1) == (o.0, o.1)
         }
-    });
-    std::future::poll_fn(|cx| {
-        let mut g = state.lock().unwrap();
-        if g.0 {
-            Poll::Ready(())
-        } else {
-            g.1 = Some(cx.waker().clone());
+    }
+    impl Eq for Entry {}
+    impl PartialOrd for Entry {
+        fn partial_cmp(&self, o: &Self) -> Option<std::cmp::Ordering> {
+            Some(self.cmp(o))
+        }
+    }
+    impl Ord for Entry {
+        fn cmp(&self, o: &Self) -> std::cmp::Ordering {
+            (self.0, self.1).cmp(&(o.0, o.1))
+        }
+    }
+
+    struct Timer {
+        heap: Mutex<(BinaryHeap<Reverse<Entry>>, u64)>,
+        cv: Condvar,
+    }
+
+    fn timer() -> &'static Timer {
+        static T: OnceLock<&'static Timer> = OnceLock::new();
+        T.get_or_init(|| {
+            let t: &'static Timer = Box::leak(Box::new(Timer { heap: Mutex::new((BinaryHeap::new(), 0)), cv: Condvar::new() }));
+            std::thread::Builder::new()
+                .name("dory-timer".into())
+                .spawn(move || {
+                    let mut g = t.heap.lock().unwrap();
+                    loop {
+                        let now = Instant::now();
+                        while g.0.peek().is_some_and(|e| e.0 .0 <= now) {
+                            g.0.pop().unwrap().0 .2.wake();
+                        }
+                        g = match g.0.peek().map(|e| e.0 .0) {
+                            Some(at) => t.cv.wait_timeout(g, at - now).unwrap().0,
+                            None => t.cv.wait(g).unwrap(),
+                        };
+                    }
+                })
+                .expect("timer thread");
+            t
+        })
+    }
+
+    /// Ready once `d` has passed, under any executor (futures_lite's block_on here). A sleep that is dropped
+    /// early leaves its entry until the deadline, when waking it does nothing.
+    pub async fn sleep(d: Duration) {
+        let at = Instant::now() + d;
+        let mut registered = false;
+        std::future::poll_fn(|cx| {
+            if Instant::now() >= at {
+                return Poll::Ready(());
+            }
+            if !registered {
+                let t = timer();
+                let mut g = t.heap.lock().unwrap();
+                g.1 += 1;
+                let id = g.1;
+                let earliest = g.0.peek().is_none_or(|e| at < e.0 .0);
+                g.0.push(Reverse(Entry(at, id, cx.waker().clone())));
+                if earliest {
+                    t.cv.notify_one();
+                }
+                registered = true;
+            }
             Poll::Pending
+        })
+        .await
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+        use futures_lite::future::block_on;
+
+        #[test]
+        fn sleeps_about_as_long_as_asked() {
+            let t = Instant::now();
+            block_on(sleep(Duration::from_millis(30)));
+            let e = t.elapsed();
+            assert!(e >= Duration::from_millis(30) && e < Duration::from_millis(500), "{e:?}");
         }
-    })
-    .await
+
+        #[test]
+        fn a_short_sleep_after_a_long_one_is_not_held_up() {
+            // the long one registers first; the thread must wake for the shorter deadline pushed after it
+            let _long = std::thread::spawn(|| block_on(sleep(Duration::from_secs(3))));
+            std::thread::sleep(Duration::from_millis(20));
+            let t = Instant::now();
+            block_on(sleep(Duration::from_millis(20)));
+            assert!(t.elapsed() < Duration::from_millis(1000), "{:?}", t.elapsed());
+        }
+
+        #[test]
+        fn the_timeout_wins_over_a_future_that_never_ends() {
+            let t = Instant::now();
+            assert!(crate::usb::with_timeout(std::future::pending::<()>(), Duration::from_millis(40)).is_none());
+            assert!(t.elapsed() < Duration::from_millis(1000));
+            assert_eq!(crate::usb::with_timeout(async { 7 }, Duration::from_secs(5)), Some(7));
+        }
+    }
 }

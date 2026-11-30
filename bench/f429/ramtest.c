@@ -100,6 +100,11 @@ __attribute__((noinline)) void fault_here(void)
 
 void reset(void)
 {
+#ifdef FLASH_IMAGE
+    /* ramtest_flash.ld: nothing loads RAM, so every variable starts as zero here */
+    extern uint32_t _sdata, _edata;
+    for (volatile uint32_t *p = &_sdata; p < &_edata; p++) *p = 0;
+#endif
     counter = slow = state = 0;
     rtt_init();
     for (;;) {

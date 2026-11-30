@@ -17,11 +17,13 @@ pub struct FakeMem {
     pub read_as: Option<Box<dyn FnMut(u32, &BTreeMap<u32, u32>) -> Option<u32>>>,
     /// false: the write is dropped
     pub write_ok: Option<Box<dyn FnMut(u32, &BTreeMap<u32, u32>) -> bool>>,
+    /// What an AP read of register 0x8 gives: the MEM-AP's BASE (bank 0xF; banks aren't modelled)
+    pub base: u32,
 }
 
 impl Default for FakeMem {
     fn default() -> Self {
-        FakeMem { mem: BTreeMap::new(), csw: 0, tar: 0, log: vec![], on_read: None, read_as: None, write_ok: None }
+        FakeMem { mem: BTreeMap::new(), csw: 0, tar: 0, log: vec![], on_read: None, read_as: None, write_ok: None, base: 0xFFFF_FFFF }
     }
 }
 
@@ -74,6 +76,7 @@ impl FakeMem {
                 None
             }
             (true, true, 0x4) => Some(self.tar),
+            (true, true, 0x8) => Some(self.base),
             (true, false, 0xC) => {
                 self.drw(Some(value));
                 None

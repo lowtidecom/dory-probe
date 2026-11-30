@@ -1,3 +1,6 @@
 ramtest.elf
 ramtest.bin
 ramtest.syms
+ramtest_flash.elf
+ramtest_flash.bin
+ramtest_flash.syms

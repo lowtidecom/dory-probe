@@ -6,6 +6,7 @@
 
 pub mod adi;
 pub mod bscan;
+pub mod check;
 pub mod cortexm;
 pub mod dap;
 pub mod doctor;
@@ -14,13 +15,17 @@ pub mod engine;
 pub mod engine_model;
 pub mod fake;
 pub mod fake_bs;
+pub mod fake_core;
 pub mod fake_e200;
 pub mod fake_mem;
 pub mod flash_f4;
 pub mod flashplan;
 pub mod jtag;
+pub mod jtag_ir;
 pub mod live;
 pub mod pins;
+pub mod romtable;
+pub mod runctl;
 pub mod stub;
 pub mod topology;
 #[cfg(not(target_family = "wasm"))]
