@@ -521,7 +521,8 @@ impl<T: Transport, R: crate::e200_fast::Runner<T> + MaybeDory> crate::tck_cache:
         Ok(s.points[0].clone())
     }
     fn fast(&mut self) -> Result<crate::tck::Sweep, Error> {
-        self.run(crate::tck::STEPS_KHZ[0], &crate::tck::STEPS_KHZ, crate::tck::Plan::Search, 8192, TCK_RAM)
+        // 64 SRAM words a full point, not the sweep's 256: the search runs 5 or 6 of them (2026-11-30)
+        self.run(crate::tck::STEPS_KHZ[0], &crate::tck::STEPS_KHZ, crate::tck::Plan::Search, 8192, (TCK_RAM.0, 64))
     }
     fn full(&mut self) -> Result<crate::tck::Sweep, Error> {
         self.run(crate::tck::STEPS_KHZ[0], &crate::tck::STEPS_KHZ, crate::tck::Plan::Sweep { repeats: 3 }, 8192, TCK_RAM)

@@ -499,4 +499,25 @@ mod tests {
         f.clear().unwrap();
         assert_eq!(f.get().unwrap(), None);
     }
+
+    #[test]
+    fn a_noted_step_down_lowers_the_cached_clock_once() {
+        let mut st = Where::Mem(MemStore::default());
+        let mut p = Fake { clean_to: 8000, quick_calls: vec![], full_calls: 0, at: 0 };
+        let id = format!("swd step-test {}", std::process::id());
+        assert_eq!(choose(&mut p, &mut st, Kind::Swd, &id, false, false).unwrap().khz, 4000);
+        // a session at 4000 kHz hit wire errors and stepped down to 2000
+        note_step(&crate::dap::StepNote { serial: "X".into(), kind: Kind::Swd as u8, id: id.clone() }, 2000);
+        let c = choose(&mut p, &mut st, Kind::Swd, &id, false, false).unwrap();
+        assert_eq!((c.source, c.khz, c.lowered_from), ("cached", 2000, Some(4000)));
+        assert!(c.line().contains("lowered from 4000 kHz after wire errors"), "{}", c.line());
+        assert_eq!(p.quick_calls.last(), Some(&2000));
+        // the note is used up; the lower clock stays cached
+        let c = choose(&mut p, &mut st, Kind::Swd, &id, false, false).unwrap();
+        assert_eq!((c.khz, c.lowered_from), (2000, None));
+        // a note for another target leaves this one alone
+        note_step(&crate::dap::StepNote { serial: "X".into(), kind: Kind::Swd as u8, id: format!("{id} other") }, 250);
+        assert_eq!(choose(&mut p, &mut st, Kind::Swd, &id, false, false).unwrap().khz, 2000);
+        let _ = take_step(Kind::Swd as u8, id_hash(&format!("{id} other")));
+    }
 }

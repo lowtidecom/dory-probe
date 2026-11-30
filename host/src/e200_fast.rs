@@ -65,6 +65,10 @@ impl Seq {
 /// The least time between the Update-DR that starts an injected instruction and the Capture-IR of the OSR
 /// after it
 pub const EXEC_NS: u64 = 2000;
+/// [`EXEC_NS`], or `DORY_EXEC_NS` for a measurement (session E's dwell sweep, Q6); never below 1 TCK
+pub fn exec_ns() -> u64 {
+    std::env::var("DORY_EXEC_NS").ok().and_then(|v| v.parse().ok()).unwrap_or(EXEC_NS)
+}
 /// The same after an `e_stmw` of 29 words (32 TCK at 8 MHz was the least that worked, 2026-11-29)
 pub const STMW_NS: u64 = 4000;
 
@@ -248,7 +252,7 @@ fn read_run<J: Jtag>(o: &mut Once<J>, addr: u32, n: usize) -> Result<(Vec<u32>, 
     let mut img = o.base_image(&e);
     img.ir = E_LWZU_R31_4_R30;
     let ib = img.to_bits();
-    let dwell = dwell_tcks(o.j.tck_hz(), EXEC_NS);
+    let dwell = dwell_tcks(o.j.tck_hz(), exec_ns());
     let per = read_per_cmd(&ib, dwell);
     let (full, rem) = (n / per, n % per);
     let full_seqs = read_stream(&ib, per, dwell).seqs();
@@ -331,7 +335,7 @@ fn write_fast<J: Jtag>(o: &mut Once<J>, addr: u32, words: &[u32]) -> Result<(), 
     };
     let mut s = Stream::default();
     let mut insns = 0;
-    let dwell = dwell_tcks(o.j.tck_hz(), EXEC_NS);
+    let dwell = dwell_tcks(o.j.tck_hz(), exec_ns());
     for (g, chunk) in words.chunks(GROUP).enumerate() {
         let first = 32 - chunk.len() as u32;
         for (j, &w) in chunk.iter().enumerate() {

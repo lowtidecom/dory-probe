@@ -184,11 +184,16 @@ pub fn sweep(steps: &[u32], repeats: u32, actual: impl Fn(u32) -> u32, mut at: i
 /// 1. The slowest step must pass the cheap checks, or nothing is chosen.
 /// 2. A binary search over `steps` for the highest step whose cheap checks pass. This takes a speed that
 ///    passes to mean every slower one would, which is true of a wire: it only gets worse with speed.
-/// 3. The pick is the fastest step at half that or less, as the sweep picks; the full checks run there once.
-/// 4. If they fail, the limit is taken to be the step below the one that failed, and the pick is halved again
-///    (up to four times): the e200's OnCE loses stores at speeds its BYPASS and IDCODE pass (G6785).
+/// 3. The full checks at that step. If they fail, a second binary search, full checks, below it: the e200's
+///    OnCE loses SRAM words at speeds its BYPASS and IDCODE pass (G6785), and the pick has to be half of the
+///    speed the full checks pass at, not of the cheap one (on the MPC5606BK, half of 12.5 MHz was 71% of the
+///    SRAM path's 7.5 MHz limit, 2026-11-30).
+/// 4. The pick is the fastest step at half that or less, as the sweep picks; the full checks run there once.
+/// 5. If they fail, the limit is taken to be the step below the pick, and the pick is halved again (up to four
+///    times).
 ///
-/// About log2(13) + 1 = 5 points, against the sweep's 13 x 3. Every point is kept in `points`, in the order run.
+/// About 5 cheap points and 2 full ones where both kinds of check agree; 5 cheap and 5 or 6 full where they
+/// don't. The sweep runs 13 x 3. Every point is kept in `points`, in the order run.
 pub fn search(steps: &[u32], actual: impl Fn(u32) -> u32, mut at: impl FnMut(u32, bool) -> Vec<Outcome>) -> Sweep {
     let mut points: Vec<Point> = vec![];
     let mut probe = |i: usize, full: bool, points: &mut Vec<Point>| -> bool {
@@ -214,7 +219,21 @@ pub fn search(steps: &[u32], actual: impl Fn(u32) -> u32, mut at: impl FnMut(u32
             hi = mid;
         }
     }
+    // the full checks' limit: at the cheap one, or a binary search below it (the slowest step taken as clean:
+    // the pick's own full check below says otherwise if it isn't)
     let mut highest = lo;
+    if !probe(highest, true, &mut points) {
+        let (mut flo, mut fhi) = (0usize, highest);
+        while flo + 1 < fhi {
+            let mid = (flo + fhi) / 2;
+            if probe(mid, true, &mut points) {
+                flo = mid;
+            } else {
+                fhi = mid;
+            }
+        }
+        highest = flo;
+    }
     for _ in 0..4 {
         let h = actual(steps[highest]);
         let c = (0..steps.len()).filter(|&i| actual(steps[i]) <= h / 2).last().unwrap_or(0);
@@ -561,7 +580,7 @@ mod tests {
             let se = search(&STEPS_KHZ, actual, |k, _| check(k));
             assert_eq!(se.chosen_khz, sw.chosen_khz, "clean to {clean_to}");
             assert_eq!(se.highest_clean_khz, sw.highest_clean_khz, "clean to {clean_to}");
-            assert!(se.points.len() <= 6, "clean to {clean_to}: {} points", se.points.len());
+            assert!(se.points.len() <= 7, "clean to {clean_to}: {} points (the sweep: 13 x 3)", se.points.len());
         }
         // nothing clean
         let se = search(&STEPS_KHZ, actual, |_, _| vec![Outcome::bad("bypass", "")]);
@@ -577,11 +596,13 @@ mod tests {
             let stores = !full || k <= 5000;
             vec![if cheap && stores { Outcome::ok("x", "") } else { Outcome::bad(if cheap { "sram" } else { "bypass" }, "") }]
         });
-        // cheap limit 20000, pick 10000 fails full; limit 8000, pick 4000 passes
-        assert_eq!(s.chosen_khz, Some(4000), "{:?}", s.points.iter().map(|p| (p.asked_khz, p.clean)).collect::<Vec<_>>());
-        assert_eq!(s.highest_clean_khz, Some(8000));
-        let fulls: Vec<u32> = s.points.iter().filter(|p| p.outcomes.iter().any(|o| o.check == "sram")).map(|p| p.asked_khz).collect();
-        assert_eq!(fulls, vec![10000]);
+        // cheap limit 20000, which fails full; the full search below finds 5000; half is 2500, so 2000: the
+        // sweep's pick, from its own limit
+        assert_eq!(s.chosen_khz, Some(2000), "{:?}", s.points.iter().map(|p| (p.asked_khz, p.clean)).collect::<Vec<_>>());
+        assert_eq!(s.highest_clean_khz, Some(5000));
+        let sw = sweep(&STEPS_KHZ, 1, actual, |k| vec![if k <= 5000 { Outcome::ok("x", "") } else { Outcome::bad("sram", "") }]);
+        assert_eq!((s.chosen_khz, s.highest_clean_khz), (sw.chosen_khz, sw.highest_clean_khz));
+        assert!(s.points.len() <= 12, "{} points", s.points.len());
     }
 
     #[test]
@@ -590,9 +611,9 @@ mod tests {
         d.connect(crate::dap::Port::Jtag).unwrap();
         d.transport.flip_tdo_above_hz = Some((4_000_000, 97));
         let s = jtag_chain_plan(&mut d, 150_000_000, STEPS_KHZ[0], &STEPS_KHZ, Plan::Search, 4096).unwrap();
-        let sw = sweep_jtag_chain(&mut d, 150_000_000, &STEPS_KHZ, 1, 4096).unwrap();
+        let sw = sweep_jtag_chain(&mut d, 150_000_000, &STEPS_KHZ, 3, 4096).unwrap();
         assert_eq!(s.chosen_khz, sw.chosen_khz);
-        assert!(s.points.len() < sw.points.len());
+        assert!(s.points.len() <= 7, "{} points", s.points.len());
         assert!(d.wire_retry, "the step-down is back on after the search");
     }
 }
