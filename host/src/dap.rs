@@ -21,6 +21,8 @@ pub enum Error {
     Transfer { done: u8, ack: Ack },
     /// The probe doesn't support what was asked (e.g. JTAG on an SWD-only probe).
     Unsupported(String),
+    /// Wire errors (parity, a garbled ACK) went on after the clock was halved twice (Dap::transfer)
+    Wire(String),
 }
 
 impl fmt::Display for Error {
@@ -33,6 +35,7 @@ impl fmt::Display for Error {
             Error::Status { command } => write!(f, "probe returned DAP_ERROR for command {command:#04x}"),
             Error::Transfer { done, ack } => write!(f, "transfer stopped after {done} request(s): {ack}"),
             Error::Unsupported(s) => write!(f, "unsupported: {s}"),
+            Error::Wire(s) => write!(f, "wire errors: {s}"),
         }
     }
 }
@@ -106,6 +109,48 @@ impl Ack {
     pub fn ok(self) -> bool {
         self.0 == 0x01
     }
+
+    /// An error of the wire, not an answer of the target: a parity or protocol error (bit 3), or an ACK that
+    /// is none of OK, WAIT, FAULT and "nothing answered". "Nothing answered" (0x07) counts too once the link
+    /// has worked in this session (`linked`): before that it's how a scan finds no SWD target.
+    pub fn wire_error(self, linked: bool) -> bool {
+        self.0 & 0x08 != 0 || !matches!(self.0 & 0x07, 0x01 | 0x02 | 0x04 | 0x07) || (linked && self.0 & 0x07 == 0x07)
+    }
+}
+
+/// Whether a DAP_Transfer can run again from its start without changing what it does: every access to a
+/// MEM-AP's DRW (AP address 0xC) comes after a TAR write (AP 0x4) in the same batch, so an auto-increment that
+/// happened before the error is undone by the TAR write. DP accesses and the other AP registers are plain
+/// writes and reads. (A retried write writes the same values again.)
+pub fn retry_safe(accesses: &[Access]) -> bool {
+    let mut tar = false;
+    for a in accesses {
+        match a {
+            Access::ApWrite(0x4, _) => tar = true,
+            Access::ApWrite(0xC, _) | Access::ApRead(0xC) if !tar => return false,
+            _ => {}
+        }
+    }
+    true
+}
+
+/// What the step-down did in this session, for doctor and `--json`
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct WireLog {
+    /// Transfers that ended in a wire error (each retry that failed counts again)
+    pub errors: u32,
+    /// Each step down: (Hz before, Hz after)
+    pub steps: Vec<(u32, u32)>,
+    /// The last wire error's ACK, as text
+    pub last: Option<String>,
+}
+
+/// Where a step-down is noted so the next `--khz auto` starts from it (tck_cache.rs reads it)
+#[derive(Debug, Clone)]
+pub struct StepNote {
+    pub serial: String,
+    pub kind: u8,
+    pub id: String,
 }
 
 impl fmt::Display for Ack {
@@ -156,11 +201,23 @@ pub struct Dap<T: Transport> {
     pub transport: T,
     /// The last DAP_SWJ_Clock asked, in Hz (0: not set by this host). The clock run is at or below it.
     pub hz: u32,
+    /// Halve the clock and retry on a wire error (on by default; the speed sweeps turn it off, because there
+    /// the errors are the measurement)
+    pub wire_retry: bool,
+    pub wire: WireLog,
+    /// Where to note a step-down for the TCK cache (set by `--khz auto`)
+    pub step_note: Option<StepNote>,
+    port: Option<Port>,
+    /// A transfer has gone through whole in this session
+    linked: bool,
 }
+
+/// The lowest clock a step-down goes to
+pub const WIRE_FLOOR_HZ: u32 = 100_000;
 
 impl<T: Transport> Dap<T> {
     pub fn new(transport: T) -> Self {
-        Dap { transport, hz: 0 }
+        Dap { transport, hz: 0, wire_retry: true, wire: WireLog::default(), step_note: None, port: None, linked: false }
     }
 
     fn run(&mut self, request: &[u8], min_len: usize) -> Result<Vec<u8>, Error> {
@@ -210,6 +267,8 @@ impl<T: Transport> Dap<T> {
         if r[1] != want {
             return Err(Error::Unsupported(format!("probe would not connect {port:?} (answered port {})", r[1])));
         }
+        self.port = Some(port);
+        self.linked = false;
         Ok(())
     }
 
@@ -299,7 +358,67 @@ impl<T: Transport> Dap<T> {
     }
 
     /// DAP_Transfer on DAP index 0. Returns the value of each read, in order.
+    ///
+    /// On a wire error ([`Ack::wire_error`]: parity, a garbled ACK; not the target's WAIT or FAULT) the clock is
+    /// halved, the line resynced, and the transfer run again if [`retry_safe`]; clean, the session carries on at
+    /// the lower clock (a line on stderr says so, and `--khz auto`'s record is lowered). Errors after a second
+    /// halving end in [`Error::Wire`]. Off with `wire_retry` false, or when this host never set the clock.
     pub fn transfer(&mut self, accesses: &[Access]) -> Result<Vec<u32>, Error> {
+        let mut r = self.transfer_once(accesses);
+        let mut halvings = 0;
+        loop {
+            let ack = match &r {
+                Err(Error::Transfer { ack, .. }) if self.wire_retry && self.hz > 0 && ack.wire_error(self.linked) => *ack,
+                _ => break,
+            };
+            self.wire.errors += 1;
+            self.wire.last = Some(ack.to_string());
+            let from = self.hz;
+            if halvings == 2 || from / 2 < WIRE_FLOOR_HZ {
+                return Err(Error::Wire(format!(
+                    "{ack} at {}, after {halvings} halving(s) of the clock: the wiring or the target's debug clock can't carry it",
+                    show_hz(from)
+                )));
+            }
+            halvings += 1;
+            let to = from / 2;
+            self.swj_clock(to)?;
+            self.wire.steps.push((from, to));
+            if let Some(n) = &self.step_note {
+                crate::tck_cache::note_step(n, to / 1000);
+            }
+            let safe = retry_safe(accesses);
+            eprintln!(
+                "dory: wire error at {} ({ack}): clock halved to {}{}",
+                show_hz(from),
+                show_hz(to),
+                if safe { ", transfer retried" } else { "; this transfer can't be retried (DRW without its TAR write)" }
+            );
+            self.resync()?;
+            if !safe {
+                return r;
+            }
+            r = self.transfer_once(accesses);
+        }
+        if r.is_ok() {
+            self.linked = true;
+        }
+        r
+    }
+
+    /// After a wire error: SWD gets a line reset and a DPIDR read (the protocol's way back into step), both
+    /// clear the sticky error flags through ABORT. Errors here are the retry's to find.
+    fn resync(&mut self) -> Result<(), Error> {
+        if self.port == Some(Port::Swd) {
+            self.swj_sequence(51, &[0xFF; 7])?;
+            self.swj_sequence(8, &[0x00])?;
+            let _ = self.transfer_once(&[Access::DpRead(0x0)]);
+        }
+        let _ = self.transfer_once(&[Access::DpWrite(0x0, 0x1E)]);
+        Ok(())
+    }
+
+    fn transfer_once(&mut self, accesses: &[Access]) -> Result<Vec<u32>, Error> {
         let mut req = vec![ID_TRANSFER, 0, accesses.len() as u8];
         for a in accesses {
             req.push(a.request_byte());
@@ -319,6 +438,10 @@ impl<T: Transport> Dap<T> {
         }
         Ok((0..reads).map(|i| u32::from_le_bytes(r[3 + 4 * i..7 + 4 * i].try_into().unwrap())).collect())
     }
+}
+
+fn show_hz(hz: u32) -> String {
+    if hz >= 1_000_000 { format!("{:.3} MHz", hz as f64 / 1e6) } else { format!("{} kHz", hz / 1000) }
 }
 
 /// One DAP_JTAG_Sequence entry: up to 64 TCK cycles with TMS held, TDI from `tdi` LSB first.
@@ -360,5 +483,93 @@ mod tests {
     fn ack_display() {
         assert_eq!(Ack(0x01).to_string(), "OK (0x01)");
         assert_eq!(Ack(0x0A).to_string(), "WAIT (0x0a), protocol error");
+    }
+
+    use crate::fake::FakeProbe;
+
+    fn swd_fake(parity_above: u32) -> Dap<FakeProbe> {
+        let mut f = FakeProbe::stm32f4_like();
+        f.parity_above_hz = Some(parity_above);
+        let mut d = Dap::new(f);
+        d.connect(Port::Swd).unwrap();
+        d
+    }
+
+    #[test]
+    fn what_counts_as_a_wire_error() {
+        assert!(Ack(0x09).wire_error(false), "parity");
+        assert!(Ack(0x03).wire_error(false), "an ACK that isn't one");
+        assert!(!Ack(0x02).wire_error(true) && !Ack(0x04).wire_error(true), "WAIT and FAULT are the target's");
+        assert!(!Ack(0x07).wire_error(false), "nothing answering, before the link worked: a scan finding no SWD target");
+        assert!(Ack(0x07).wire_error(true), "nothing answering after it worked");
+        assert!(!Ack(0x11).wire_error(true), "a value mismatch is the target's");
+    }
+
+    #[test]
+    fn retry_safe_needs_the_tar_write_before_drw() {
+        assert!(retry_safe(&[Access::DpRead(0), Access::DpWrite(0x8, 0)]));
+        assert!(retry_safe(&[Access::ApWrite(0x4, 0x2000_0000), Access::ApRead(0xC), Access::ApRead(0xC)]));
+        assert!(!retry_safe(&[Access::ApRead(0xC)]), "DRW with auto-increment and no TAR: a retry reads the next word");
+        assert!(!retry_safe(&[Access::ApRead(0xC), Access::ApWrite(0x4, 0)]));
+    }
+
+    #[test]
+    fn a_parity_error_halves_the_clock_and_the_transfer_goes_through() {
+        // errors above 10 MHz, asked 18.75: one halving to 9.375 MHz is clean
+        let mut d = swd_fake(10_000_000);
+        d.swj_clock(18_750_000).unwrap();
+        let v = d.transfer(&[Access::DpRead(0x0)]).unwrap();
+        assert_eq!(v, vec![0x2BA0_1477]);
+        assert_eq!(d.hz, 9_375_000);
+        assert_eq!(d.wire.errors, 1);
+        assert_eq!(d.wire.steps, vec![(18_750_000, 9_375_000)]);
+        assert!(d.wire.last.as_deref().unwrap().contains("protocol error"));
+        // and it carries on at the lower clock
+        d.transfer(&[Access::DpRead(0x0)]).unwrap();
+        assert_eq!((d.hz, d.wire.errors), (9_375_000, 1));
+    }
+
+    #[test]
+    fn errors_after_two_halvings_stop_with_a_clear_error() {
+        let mut d = swd_fake(1_000_000);
+        d.swj_clock(8_000_000).unwrap();
+        let e = d.transfer(&[Access::DpRead(0x0)]).unwrap_err();
+        assert!(matches!(e, Error::Wire(_)), "{e}");
+        assert!(e.to_string().contains("after 2 halving(s)"), "{e}");
+        assert_eq!(d.wire.steps, vec![(8_000_000, 4_000_000), (4_000_000, 2_000_000)]);
+        assert_eq!(d.wire.errors, 3);
+    }
+
+    #[test]
+    fn no_retry_when_off_or_when_the_batch_cant_rerun() {
+        let mut d = swd_fake(1_000_000);
+        d.swj_clock(8_000_000).unwrap();
+        d.wire_retry = false;
+        assert!(matches!(d.transfer(&[Access::DpRead(0x0)]), Err(Error::Transfer { .. })));
+        assert_eq!((d.hz, d.wire.errors), (8_000_000, 0));
+        // a DRW read with no TAR write in the batch: the clock steps down, the error comes back
+        d.wire_retry = true;
+        d.parity_free_below(4_000_001);
+        assert!(matches!(d.transfer(&[Access::ApRead(0xC)]), Err(Error::Transfer { .. })));
+        assert_eq!(d.hz, 4_000_000);
+        // the next transfer, at the lower clock, is clean
+        d.transfer(&[Access::DpRead(0x0)]).unwrap();
+    }
+
+    #[test]
+    fn a_scan_finding_no_swd_target_doesnt_step_down() {
+        let mut f = FakeProbe::stm32f4_like();
+        f.dp = None;
+        let mut d = Dap::new(f);
+        d.connect(Port::Swd).unwrap();
+        d.swj_clock(4_000_000).unwrap();
+        assert!(matches!(d.transfer(&[Access::DpRead(0x0)]), Err(Error::Transfer { ack: Ack(0x07), .. })));
+        assert_eq!((d.hz, d.wire.errors), (4_000_000, 0));
+    }
+
+    impl Dap<FakeProbe> {
+        fn parity_free_below(&mut self, hz: u32) {
+            self.transport.parity_above_hz = Some(hz);
+        }
     }
 }

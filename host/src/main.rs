@@ -149,11 +149,16 @@ fn hex(s: &str) -> u32 {
     u32::from_str_radix(s.trim_start_matches("0x"), 16).unwrap_or_else(|_| usage())
 }
 
-/// CMSIS-DAP connected over SWD (powered up) and Dory's interface open, at `--khz` (default 18750)
+/// CMSIS-DAP connected over SWD (powered up) and Dory's interface open, at `--khz` (default tck::SWD_DEFAULT)
 fn connect(args: &[String]) -> Result<(Dap<dory_probe::usb::UsbProbe>, dory_probe::usb::DoryIface), dory_probe::dap::Error> {
+    use dory_probe::tck::Khz;
     let serial = value(args, "--probe");
-    let auto = value(args, "--khz") == Some("auto");
-    let khz: u32 = if auto { 1000 } else { value(args, "--khz").map(|k| k.parse().unwrap_or_else(|_| usage())).unwrap_or(18750) };
+    let mode = dory_probe::tck::parse_khz(value(args, "--khz"), dory_probe::tck::SWD_DEFAULT).unwrap_or_else(|| usage());
+    let auto = mode.is_auto();
+    let khz: u32 = match mode {
+        Khz::Fixed(k) => k,
+        _ => dory_probe::tck::START_KHZ,
+    };
     let mut d = dory_probe::usb::DoryIface::open(serial)?;
     // a script left running by an earlier host (killed, say) would share the wire with this one
     d.request(&[0x02])?;
@@ -169,8 +174,9 @@ fn connect(args: &[String]) -> Result<(Dap<dory_probe::usb::UsbProbe>, dory_prob
         let mut w = dory_probe::tck_cache::Where::for_probe(&mut d)?;
         let mut t = dory_probe::tck_cache::SwdTarget { dap: &mut dap, clk_sys: sys, dory: Some(&mut d) };
         let id = t.id()?;
-        let c = dory_probe::tck_cache::choose(&mut t, &mut w, dory_probe::tck_cache::Kind::Swd, &id, flag(args, "--rescan"))?;
+        let c = dory_probe::tck_cache::choose(&mut t, &mut w, dory_probe::tck_cache::Kind::Swd, &id, flag(args, "--rescan"), mode == Khz::AutoThorough)?;
         tck_cli::report(&c, flag(args, "--json"));
+        dap.step_note = Some(dory_probe::dap::StepNote { serial: dap.transport.found.serial.clone().unwrap_or_default(), kind: dory_probe::tck_cache::Kind::Swd as u8, id });
     }
     Ok((dap, d))
 }
@@ -276,16 +282,20 @@ fn main() {
             if let Some(k) = value(&args, "--khz") {
                 opts.clock_hz = k.parse::<u32>().unwrap_or_else(|_| usage()) * 1000;
             }
+            let mut wire = dory_probe::dap::WireLog::default();
             let result = if flag(&args, "--fake") {
                 scan(&mut Dap::new(fake::FakeProbe::stm32f4_like()), opts)
             } else {
                 match dory_probe::usb::UsbProbe::open(value(&args, "--probe")) {
                     Ok(p) => {
                         let usb = p.found.clone();
-                        scan(&mut Dap::new(p), opts).map(|mut s| {
+                        let mut dap = Dap::new(p);
+                        let r = scan(&mut dap, opts).map(|mut s| {
                             dory_probe::usb::fill_from_usb(&mut s.probe, &usb);
                             s
-                        })
+                        });
+                        wire = dap.wire.clone();
+                        r
                     }
                     Err(e) => Err(e),
                 }
@@ -293,7 +303,7 @@ fn main() {
             match result {
                 Ok(s) => {
                     if json {
-                        let out = serde_json::json!({"scan": s, "topology": topology_from_scan(&s)});
+                        let out = serde_json::json!({"scan": s, "topology": topology_from_scan(&s), "wire": wire});
                         println!("{}", serde_json::to_string(&out).unwrap());
                     } else {
                         print_scan(&s);
@@ -318,6 +328,8 @@ fn main() {
                 let mut d = dory_probe::usb::DoryIface::open(serial)?;
                 let mut dap = Dap::new(dory_probe::usb::UsbProbe::open(serial)?);
                 let _ = dap.disconnect();
+                // steps 1-6 measure errors: the wire-error step-down (dap.rs) stays off until step 7
+                dap.wire_retry = false;
                 // --map SWCLK,SWDIO,TDI,TDO: the pins the board is said to be wired to (default Dory's 2,3,6,7); a
                 // wrong map is how the swap and pin searches are checked on a correctly wired bench
                 let (c, io, i, o) = match value(&args, "--map") {
@@ -442,6 +454,41 @@ fn main() {
                     println!("   clean: the limit was the sample point, not the wire; `dory read` bypasses the synchroniser above 20 MHz");
                 }
                 insync(&mut d, io, false)?;
+                // 7. what a command at the default clock would see: the same reads with the step-down on
+                let khz = match dory_probe::tck::parse_khz(value(&args, "--khz"), dory_probe::tck::SWD_DEFAULT) {
+                    Some(dory_probe::tck::Khz::Fixed(k)) => k,
+                    _ => match dory_probe::tck::SWD_DEFAULT {
+                        dory_probe::tck::Khz::Fixed(k) => k,
+                        _ => 4000,
+                    },
+                };
+                println!("7. wire errors at {khz} kHz asked ({:.3} MHz run), the step-down on as a command has it:", actual_swclk(sys, khz * 1000) as f64 / 1e6);
+                dap.wire_retry = true;
+                dap.wire = Default::default();
+                dap.swj_clock(khz * 1000)?;
+                let mut wrong = 0;
+                let mut failed = None;
+                for _ in 0..reads {
+                    match dory_probe::cortexm::read_words(&mut dap, addr, words as usize) {
+                        Ok(w) => wrong += w.iter().zip(&refw).filter(|(a, b)| a != b).count(),
+                        Err(e) => {
+                            failed = Some(e);
+                            break;
+                        }
+                    }
+                }
+                let w = &dap.wire;
+                println!(
+                    "   {} wire error(s){}; {} step(s) down{}; {wrong} wrong words{}",
+                    w.errors,
+                    w.last.as_ref().map(|l| format!(" (last: {l})")).unwrap_or_default(),
+                    w.steps.len(),
+                    if w.steps.is_empty() { String::new() } else { format!(", now {:.3} MHz asked", dap.hz as f64 / 1e6) },
+                    failed.map(|e| format!("; stopped: {e}")).unwrap_or_default()
+                );
+                if flag(&args, "--json") {
+                    println!("{}", serde_json::json!({"wire": w, "khz_asked": khz, "hz_now": dap.hz}));
+                }
                 Ok(())
             })();
             // whatever happened, the probe ends on its own pins (a --map run, or a search, moved them)

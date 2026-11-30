@@ -369,11 +369,25 @@ pub fn tck_sweep<T: Transport, R: crate::e200_fast::Runner<T>>(
 
 /// As [`tck_sweep`], the references (IDCODE, TAP count, the SRAM's words) read at `slow_khz`
 pub fn tck_sweep_from<T: Transport, R: crate::e200_fast::Runner<T>>(
-    mut o: Once<crate::e200_fast::EngineJtag<T, R>>,
+    o: Once<crate::e200_fast::EngineJtag<T, R>>,
     clk_sys: u32,
     slow_khz: u32,
     steps: &[u32],
     repeats: u32,
+    bits: usize,
+    ram: (u32, usize),
+) -> Result<(crate::tck::Sweep, Once<crate::e200_fast::EngineJtag<T, R>>), Error> {
+    tck_plan(o, clk_sys, slow_khz, steps, crate::tck::Plan::Sweep { repeats }, bits, ram)
+}
+
+/// The e200's checks under either plan (tck::run): the cheap ones are BYPASS (1024 bits) and IDCODE, with no
+/// SRAM access; the full ones add the SRAM read and the SRAM write-and-read
+pub fn tck_plan<T: Transport, R: crate::e200_fast::Runner<T>>(
+    mut o: Once<crate::e200_fast::EngineJtag<T, R>>,
+    clk_sys: u32,
+    slow_khz: u32,
+    steps: &[u32],
+    plan: crate::tck::Plan,
     bits: usize,
     ram: (u32, usize),
 ) -> Result<(crate::tck::Sweep, Once<crate::e200_fast::EngineJtag<T, R>>), Error> {
@@ -404,7 +418,7 @@ pub fn tck_sweep_from<T: Transport, R: crate::e200_fast::Runner<T>>(
     let mut state = Some(Once::attach(j, false)?);
     let mut broken: Option<Error> = None;
     let mut seed = 2u32;
-    let s = tck::sweep(steps, repeats, |k| tck::jtag_actual_hz(clk_sys, k * 1000), |k| {
+    let s = tck::run(steps, plan, |k| tck::jtag_actual_hz(clk_sys, k * 1000), |k, full| {
         seed += 1;
         let Some(o) = state.take() else {
             return vec![Outcome::bad("attach", "the OnCE was lost at an earlier step")];
@@ -415,17 +429,18 @@ pub fn tck_sweep_from<T: Transport, R: crate::e200_fast::Runner<T>>(
             o.park()?;
             let mut j = o.release()?;
             j.dap.swj_clock(k * 1000)?;
-            v.push(tck::bypass_outcome(tck::bypass_loopback(&mut j.dap, bits, seed, expect), expect));
+            let n = if full { bits } else { bits.min(1024) };
+            v.push(tck::bypass_outcome(tck::bypass_loopback(&mut j.dap, n, seed, expect), expect));
             v.push(tck::idcode_outcome(e200::idcode(&mut j).map(|i| vec![Some(i)]), &want));
             j.dap.swj_clock(slow)?;
             let mut o = Once::attach(j, false)?;
-            if v.iter().all(|x| x.ok) {
+            if full && v.iter().all(|x| x.ok) {
                 o.j.dap.swj_clock(k * 1000)?;
                 let got = o.read_words(ram.0, ram.1);
                 o.j.dap.swj_clock(slow)?;
                 v.push(tck::pattern_outcome("sram-read", &reference, got));
             }
-            if v.iter().all(|x| x.ok) {
+            if full && v.iter().all(|x| x.ok) {
                 let w = tck::pattern_words(ram.1, seed);
                 o.j.dap.swj_clock(k * 1000)?;
                 let got = o.write_words(ram.0, &w).and_then(|_| o.read_words(ram.0, ram.1));
@@ -492,9 +507,9 @@ impl<T: Transport, R: crate::e200_fast::Runner<T>> E200Target<T, R> {
         let o = self.o.as_mut().ok_or_else(|| err("no OnCE"))?;
         Ok(format!("e200 {jtagc_idcode:08x} once {:08x}", o.read32(rs::JTAG_ID)?))
     }
-    fn run(&mut self, slow: u32, steps: &[u32], repeats: u32, bits: usize, ram: (u32, usize)) -> Result<crate::tck::Sweep, Error> {
+    fn run(&mut self, slow: u32, steps: &[u32], plan: crate::tck::Plan, bits: usize, ram: (u32, usize)) -> Result<crate::tck::Sweep, Error> {
         let o = self.o.take().ok_or_else(|| err("the OnCE was lost in an earlier sweep"))?;
-        let (s, o) = tck_sweep_from(o, self.clk_sys, slow, steps, repeats, bits, ram)?;
+        let (s, o) = tck_plan(o, self.clk_sys, slow, steps, plan, bits, ram)?;
         self.o = Some(o);
         Ok(s)
     }
@@ -502,11 +517,14 @@ impl<T: Transport, R: crate::e200_fast::Runner<T>> E200Target<T, R> {
 
 impl<T: Transport, R: crate::e200_fast::Runner<T> + MaybeDory> crate::tck_cache::Prober for E200Target<T, R> {
     fn quick(&mut self, khz: u32) -> Result<crate::tck::Point, Error> {
-        let s = self.run(crate::tck_cache::CHECK_SLOW_KHZ, &[khz], 1, 1024, (TCK_RAM.0, 32))?;
+        let s = self.run(crate::tck_cache::CHECK_SLOW_KHZ, &[khz], crate::tck::Plan::Sweep { repeats: 1 }, 1024, (TCK_RAM.0, 32))?;
         Ok(s.points[0].clone())
     }
+    fn fast(&mut self) -> Result<crate::tck::Sweep, Error> {
+        self.run(crate::tck::STEPS_KHZ[0], &crate::tck::STEPS_KHZ, crate::tck::Plan::Search, 8192, TCK_RAM)
+    }
     fn full(&mut self) -> Result<crate::tck::Sweep, Error> {
-        self.run(crate::tck::STEPS_KHZ[0], &crate::tck::STEPS_KHZ, 3, 8192, TCK_RAM)
+        self.run(crate::tck::STEPS_KHZ[0], &crate::tck::STEPS_KHZ, crate::tck::Plan::Sweep { repeats: 3 }, 8192, TCK_RAM)
     }
     fn set_khz(&mut self, khz: u32) -> Result<(), Error> {
         self.o.as_mut().ok_or_else(|| err("no OnCE"))?.j.dap.swj_clock(khz * 1000)
@@ -844,9 +862,9 @@ mod tests {
         let id = t.id(0x06A4_401D).unwrap();
         assert!(id.starts_with("e200 06a4401d once "), "{id}");
         let mut st = Where::Mem(MemStore::default());
-        let c = choose(&mut t, &mut st, Kind::E200, &id, false).unwrap();
+        let c = choose(&mut t, &mut st, Kind::E200, &id, false, false).unwrap();
         assert_eq!(c.source, "scanned");
-        let c = choose(&mut t, &mut st, Kind::E200, &id, false).unwrap();
+        let c = choose(&mut t, &mut st, Kind::E200, &id, false, false).unwrap();
         assert_eq!(c.source, "cached", "{c:?}");
         assert!(c.check.as_deref().unwrap().contains("sram"), "{c:?}");
         assert_eq!(t.o.as_ref().unwrap().j.dap.hz, c.khz * 1000, "left at the clock chosen");

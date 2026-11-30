@@ -164,9 +164,39 @@ pub fn engine_version(d: &mut DoryIface) -> Result<u8, Error> {
     Ok(*f.get(1).unwrap_or(&0))
 }
 
-/// What a target's speed finder offers: one quick check at a clock, the full sweep, and setting the clock
+/// A wire-error step-down (dap.rs) noted for the next `--khz auto` on the same target: a small file in the
+/// host's temp directory, keyed by the kind and the ID hash, holding the clock stepped down to (kHz). `choose`
+/// lowers the cached record to it and removes the note. The record itself may be in the probe, which the
+/// session that stepped down can't reach while it holds the CMSIS-DAP side; so the note waits on the host.
+fn step_path(kind: u8, id: u64) -> PathBuf {
+    std::env::temp_dir().join("dory-tck").join(format!("step-{kind}-{id:016x}.txt"))
+}
+
+pub fn note_step(n: &crate::dap::StepNote, khz: u32) {
+    let p = step_path(n.kind, id_hash(&n.id));
+    if let Some(d) = p.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    let _ = std::fs::write(&p, format!("{khz} {}", now_s()));
+}
+
+fn take_step(kind: u8, id: u64) -> Option<u32> {
+    let p = step_path(kind, id);
+    let t = std::fs::read_to_string(&p).ok()?;
+    let _ = std::fs::remove_file(&p);
+    let mut it = t.split_whitespace();
+    let khz: u32 = it.next()?.parse().ok()?;
+    let at: u64 = it.next()?.parse().ok()?;
+    (now_s().saturating_sub(at) <= FILE_MAX_AGE.as_secs()).then_some(khz)
+}
+
+/// What a target's speed finder offers: one quick check at a clock, the fast search and the full sweep, and
+/// setting the clock
 pub trait Prober {
     fn quick(&mut self, khz: u32) -> Result<Point, Error>;
+    /// The fast search (`--khz auto`): cheap checks in a binary search, full checks at the pick (tck::search)
+    fn fast(&mut self) -> Result<Sweep, Error>;
+    /// The full sweep (`--khz auto-thorough`, `dory tck-scan --thorough`)
     fn full(&mut self) -> Result<Sweep, Error>;
     fn set_khz(&mut self, khz: u32) -> Result<(), Error>;
     /// The Dory interface, for a record kept in the probe
@@ -190,15 +220,26 @@ pub struct Choice {
     pub check_ms: Option<f64>,
     pub scan_ms: Option<f64>,
     pub highest_clean_khz: Option<u32>,
+    /// "search" (the fast one) or "sweep" (thorough), when one ran
+    pub plan: Option<&'static str>,
+    /// The cached clock before a step-down noted by an earlier session lowered it
+    pub lowered_from: Option<u32>,
 }
 
 impl Choice {
     pub fn line(&self) -> String {
         match self.source {
-            "cached" => format!("TCK {} kHz (cached in {}, ID matched, check ok in {:.0} ms)", self.khz, self.store, self.check_ms.unwrap_or(0.0)),
-            _ => format!(
-                "TCK {} kHz (scanned in {:.1} s: {}; highest clean {} kHz; kept in {})",
+            "cached" => format!(
+                "TCK {} kHz (cached in {}, ID matched{}, check ok in {:.0} ms)",
                 self.khz,
+                self.store,
+                self.lowered_from.map(|k| format!(", lowered from {k} kHz after wire errors")).unwrap_or_default(),
+                self.check_ms.unwrap_or(0.0)
+            ),
+            _ => format!(
+                "TCK {} kHz ({} in {:.1} s: {}; highest clean {} kHz; kept in {})",
+                self.khz,
+                if self.plan == Some("sweep") { "swept" } else { "searched" },
                 self.scan_ms.unwrap_or(0.0) / 1000.0,
                 self.why.as_deref().unwrap_or(""),
                 self.highest_clean_khz.unwrap_or(0),
@@ -210,15 +251,26 @@ impl Choice {
 
 /// The clock for a target `id` of `kind`: the cached one if the record matches and the quick check passes
 /// at it, else a full sweep (whose pick is then stored). The prober is left at the clock chosen.
-pub fn choose(p: &mut dyn Prober, store: &mut Where, kind: Kind, id: &str, rescan: bool) -> Result<Choice, Error> {
+///
+/// `thorough`: when a scan is needed, the full sweep ([`Prober::full`]) instead of the fast search.
+pub fn choose(p: &mut dyn Prober, store: &mut Where, kind: Kind, id: &str, rescan: bool, thorough: bool) -> Result<Choice, Error> {
     let h = id_hash(id);
     let mut why = if rescan { "--rescan".to_string() } else { "nothing cached".to_string() };
     let mut check = None;
+    let mut lowered_from = None;
     if !rescan {
-        if let Some(r) = store.get(p.dory())?.as_deref().and_then(Record::from_bytes) {
+        if let Some(mut r) = store.get(p.dory())?.as_deref().and_then(Record::from_bytes) {
             if r.kind != kind as u8 || r.id != h {
                 why = "the target's ID differs from the cached one's".into();
             } else {
+                if let Some(k) = take_step(kind as u8, h) {
+                    if k < r.khz {
+                        lowered_from = Some(r.khz);
+                        r.khz = k;
+                        r.at_s = now_s();
+                        store.set(p.dory(), &r.to_bytes())?;
+                    }
+                }
                 let t = Instant::now();
                 let pt = p.quick(r.khz)?;
                 let ms = t.elapsed().as_secs_f64() * 1000.0;
@@ -235,6 +287,8 @@ pub fn choose(p: &mut dyn Prober, store: &mut Where, kind: Kind, id: &str, resca
                         check_ms: Some(ms),
                         scan_ms: None,
                         highest_clean_khz: Some(r.highest_khz),
+                        plan: None,
+                        lowered_from,
                     });
                 }
                 let bad = pt.outcomes.iter().find(|o| !o.ok).map(|o| format!("{}: {}", o.check, o.detail)).unwrap_or_default();
@@ -244,12 +298,24 @@ pub fn choose(p: &mut dyn Prober, store: &mut Where, kind: Kind, id: &str, resca
         }
     }
     let t = Instant::now();
-    let s = p.full()?;
+    let s = if thorough { p.full()? } else { p.fast()? };
     let ms = t.elapsed().as_secs_f64() * 1000.0;
     let khz = s.chosen_khz.ok_or_else(|| Error::Transport(format!("--khz auto: {}", s.summary())))?;
     store.set(p.dory(), &Record { kind: kind as u8, id: h, khz, highest_khz: s.highest_clean_khz.unwrap_or(khz), at_s: now_s() }.to_bytes())?;
     p.set_khz(khz)?;
-    Ok(Choice { khz, source: "scanned", why: Some(why), id: id.into(), store: store.name(), check, check_ms: None, scan_ms: Some(ms), highest_clean_khz: s.highest_clean_khz })
+    Ok(Choice {
+        khz,
+        source: "scanned",
+        why: Some(why),
+        id: id.into(),
+        store: store.name(),
+        check,
+        check_ms: None,
+        scan_ms: Some(ms),
+        highest_clean_khz: s.highest_clean_khz,
+        plan: Some(if thorough { "sweep" } else { "search" }),
+        lowered_from,
+    })
 }
 
 /// Keep a sweep's pick for a target (what `dory tck-scan` found, for a later `--khz auto`)
@@ -300,6 +366,9 @@ impl<T: crate::dap::Transport> Prober for JtagChain<'_, T> {
         let s = crate::tck::sweep_jtag_chain_from(self.dap, self.clk_sys, CHECK_SLOW_KHZ, &[khz], 1, 1024)?;
         Ok(s.points[0].clone())
     }
+    fn fast(&mut self) -> Result<Sweep, Error> {
+        crate::tck::jtag_chain_plan(self.dap, self.clk_sys, crate::tck::STEPS_KHZ[0], &crate::tck::STEPS_KHZ, crate::tck::Plan::Search, 8192)
+    }
     fn full(&mut self) -> Result<Sweep, Error> {
         crate::tck::sweep_jtag_chain(self.dap, self.clk_sys, &crate::tck::STEPS_KHZ, 3, 8192)
     }
@@ -332,6 +401,9 @@ impl<T: crate::dap::Transport> Prober for SwdTarget<'_, T> {
         let s = crate::tck::sweep_swd_from(self.dap, self.clk_sys, CHECK_SLOW_KHZ, &[khz], 1, None)?;
         Ok(s.points[0].clone())
     }
+    fn fast(&mut self) -> Result<Sweep, Error> {
+        crate::tck::swd_plan(self.dap, self.clk_sys, crate::tck::STEPS_KHZ[0], &crate::tck::STEPS_KHZ, crate::tck::Plan::Search, None)
+    }
     fn full(&mut self) -> Result<Sweep, Error> {
         crate::tck::sweep_swd(self.dap, self.clk_sys, &crate::tck::STEPS_KHZ, 3, None)
     }
@@ -359,6 +431,9 @@ mod tests {
             let ok = khz <= self.clean_to;
             Ok(Point { asked_khz: khz, actual_hz: khz * 1000, clean: ok, outcomes: vec![if ok { Outcome::ok("bypass", "") } else { Outcome::bad("bypass", "lost bits") }] })
         }
+        fn fast(&mut self) -> Result<Sweep, Error> {
+            self.full()
+        }
         fn full(&mut self) -> Result<Sweep, Error> {
             self.full_calls += 1;
             let c = self.clean_to;
@@ -384,32 +459,32 @@ mod tests {
     fn scan_once_then_reuse_while_the_id_matches_and_the_check_passes() {
         let mut st = Where::Mem(MemStore::default());
         let mut p = Fake { clean_to: 8000, quick_calls: vec![], full_calls: 0, at: 0 };
-        let c = choose(&mut p, &mut st, Kind::E200, "e200 06a4401d", false).unwrap();
+        let c = choose(&mut p, &mut st, Kind::E200, "e200 06a4401d", false, true).unwrap();
         assert_eq!((c.source, c.khz, p.full_calls, p.at), ("scanned", 4000, 1, 4000));
         assert_eq!(c.why.as_deref(), Some("nothing cached"));
         // again: cached, one quick check at 4000, no sweep
-        let c = choose(&mut p, &mut st, Kind::E200, "e200 06a4401d", false).unwrap();
+        let c = choose(&mut p, &mut st, Kind::E200, "e200 06a4401d", false, true).unwrap();
         assert_eq!((c.source, c.khz, p.full_calls), ("cached", 4000, 1));
         assert_eq!(p.quick_calls, vec![4000]);
         assert!(c.line().starts_with("TCK 4000 kHz (cached in memory, ID matched, check ok"), "{}", c.line());
         // another board: a sweep
-        let c = choose(&mut p, &mut st, Kind::E200, "e200 06a4401e", false).unwrap();
+        let c = choose(&mut p, &mut st, Kind::E200, "e200 06a4401e", false, true).unwrap();
         assert_eq!((c.source, p.full_calls), ("scanned", 2));
         assert!(c.why.unwrap().contains("ID differs"));
         // the same ID text on another kind of target is another target
-        let c = choose(&mut p, &mut st, Kind::Swd, "e200 06a4401e", false).unwrap();
+        let c = choose(&mut p, &mut st, Kind::Swd, "e200 06a4401e", false, true).unwrap();
         assert_eq!((c.source, p.full_calls), ("scanned", 3));
         // the wiring got worse: the check fails at the cached clock, so it sweeps and picks lower
         p.clean_to = 3000;
-        let c = choose(&mut p, &mut st, Kind::Swd, "e200 06a4401e", false).unwrap();
+        let c = choose(&mut p, &mut st, Kind::Swd, "e200 06a4401e", false, true).unwrap();
         assert_eq!((c.source, c.khz, p.full_calls), ("scanned", 1000, 4));
         assert!(c.why.as_deref().unwrap().contains("check failed at the cached 4000 kHz"), "{:?}", c.why);
         // --rescan sweeps whatever is cached
-        let c = choose(&mut p, &mut st, Kind::Swd, "e200 06a4401e", true).unwrap();
+        let c = choose(&mut p, &mut st, Kind::Swd, "e200 06a4401e", true, true).unwrap();
         assert_eq!((c.source, c.why.as_deref(), p.full_calls), ("scanned", Some("--rescan"), 5));
         // cleared: a sweep
         st.clear(None).unwrap();
-        assert_eq!(choose(&mut p, &mut st, Kind::Swd, "e200 06a4401e", false).unwrap().source, "scanned");
+        assert_eq!(choose(&mut p, &mut st, Kind::Swd, "e200 06a4401e", false, true).unwrap().source, "scanned");
     }
 
     #[test]

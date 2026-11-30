@@ -20,11 +20,28 @@ use crate::dap::{Dap, Error, Transport};
 use crate::jtag;
 use serde::Serialize;
 
-/// A command's clock: a fixed one, or `auto` (tck_cache.rs: the cached pick, checked, else a sweep)
+/// A command's clock: a fixed one, or `auto` (tck_cache.rs: the cached pick, checked, else a search). `auto`
+/// searches fast (a binary search with cheap checks, then one full check at the pick: [`search`]);
+/// `auto-thorough` runs the full upward sweep with repeats ([`sweep`]) when nothing usable is cached.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Khz {
     Fixed(u32),
     Auto,
+    AutoThorough,
+}
+
+impl Khz {
+    pub fn is_auto(self) -> bool {
+        matches!(self, Khz::Auto | Khz::AutoThorough)
+    }
+}
+
+/// How a speed is searched for: the full sweep (every step upward, `repeats` times each, every check), or the
+/// fast search (cheap checks in a binary search, the full checks only at the pick)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Plan {
+    Sweep { repeats: u32 },
+    Search,
 }
 
 /// The JTAG and e200 commands' clock when `--khz` isn't given. The owner (2026-11-30): 1 MHz, because other
@@ -32,11 +49,20 @@ pub enum Khz {
 /// `Khz::Auto` makes it the default (a question in the session E OUTBOX).
 pub const JTAG_DEFAULT: Khz = Khz::Fixed(1000);
 
+/// The SWD commands' clock when `--khz` isn't given (the ones that connect through main.rs's `connect`). It was
+/// a fixed 18.75 MHz; the owner (2026-11-30, Q1): fast and clean, found by `auto`, with a modest fixed clock
+/// when auto is off. 4 MHz until the default flips to `Khz::Auto` with JTAG's (session E OUTBOX).
+pub const SWD_DEFAULT: Khz = Khz::Fixed(4000);
+
+/// The clock a JTAG connect starts at before `auto` has picked one
+pub const START_KHZ: u32 = 1000;
+
 /// `--khz` as given: a number, `auto`, or the default
 pub fn parse_khz(v: Option<&str>, default: Khz) -> Option<Khz> {
     match v {
         None => Some(default),
         Some("auto") => Some(Khz::Auto),
+        Some("auto-thorough") => Some(Khz::AutoThorough),
         Some(k) => k.parse().ok().map(Khz::Fixed),
     }
 }
@@ -152,6 +178,66 @@ pub fn sweep(steps: &[u32], repeats: u32, actual: impl Fn(u32) -> u32, mut at: i
     Sweep { points, repeats: repeats.max(1), highest_clean_khz, highest_clean_hz, chosen_khz: chosen, chosen_hz: chosen.map(&actual) }
 }
 
+/// The fast search (`--khz auto`): `at(khz, full)` sets the clock and runs the checks once, the cheap ones only
+/// when `full` is false (BYPASS and IDCODE; DPIDR on SWD), all of them when true.
+///
+/// 1. The slowest step must pass the cheap checks, or nothing is chosen.
+/// 2. A binary search over `steps` for the highest step whose cheap checks pass. This takes a speed that
+///    passes to mean every slower one would, which is true of a wire: it only gets worse with speed.
+/// 3. The pick is the fastest step at half that or less, as the sweep picks; the full checks run there once.
+/// 4. If they fail, the limit is taken to be the step below the one that failed, and the pick is halved again
+///    (up to four times): the e200's OnCE loses stores at speeds its BYPASS and IDCODE pass (G6785).
+///
+/// About log2(13) + 1 = 5 points, against the sweep's 13 x 3. Every point is kept in `points`, in the order run.
+pub fn search(steps: &[u32], actual: impl Fn(u32) -> u32, mut at: impl FnMut(u32, bool) -> Vec<Outcome>) -> Sweep {
+    let mut points: Vec<Point> = vec![];
+    let mut probe = |i: usize, full: bool, points: &mut Vec<Point>| -> bool {
+        let k = steps[i];
+        let o = at(k, full);
+        if std::env::var_os("DORY_TRACE").is_some() {
+            eprintln!("tck {k} kHz ({}): {o:?}", if full { "full" } else { "cheap" });
+        }
+        let clean = o.iter().all(|x| x.ok);
+        points.push(Point { asked_khz: k, actual_hz: actual(k), clean, outcomes: o });
+        clean
+    };
+    let none = |points: Vec<Point>| Sweep { points, repeats: 1, highest_clean_khz: None, highest_clean_hz: None, chosen_khz: None, chosen_hz: None };
+    if steps.is_empty() || !probe(0, false, &mut points) {
+        return none(points);
+    }
+    let (mut lo, mut hi) = (0usize, steps.len());
+    while lo + 1 < hi {
+        let mid = (lo + hi) / 2;
+        if probe(mid, false, &mut points) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let mut highest = lo;
+    for _ in 0..4 {
+        let h = actual(steps[highest]);
+        let c = (0..steps.len()).filter(|&i| actual(steps[i]) <= h / 2).last().unwrap_or(0);
+        if probe(c, true, &mut points) {
+            let (hk, ck) = (steps[highest], steps[c]);
+            return Sweep { points, repeats: 1, highest_clean_khz: Some(hk), highest_clean_hz: Some(actual(hk)), chosen_khz: Some(ck), chosen_hz: Some(actual(ck)) };
+        }
+        if c == 0 {
+            break;
+        }
+        highest = c - 1;
+    }
+    none(points)
+}
+
+/// [`sweep`] or [`search`], as `plan` says; `at(khz, full)` as for [`search`] (the sweep always asks full)
+pub fn run(steps: &[u32], plan: Plan, actual: impl Fn(u32) -> u32, mut at: impl FnMut(u32, bool) -> Vec<Outcome>) -> Sweep {
+    match plan {
+        Plan::Sweep { repeats } => sweep(steps, repeats, actual, |k| at(k, true)),
+        Plan::Search => search(steps, actual, at),
+    }
+}
+
 /// A pseudo-random bit pattern (xorshift32), the same for the same seed
 pub fn pattern(n: usize, seed: u32) -> Vec<bool> {
     let mut x = seed | 1;
@@ -252,17 +338,31 @@ pub fn sweep_jtag_chain<T: Transport>(dap: &mut Dap<T>, clk_sys: u32, steps: &[u
 
 /// As [`sweep_jtag_chain`], the reference (IDCODEs, the TAP count) read at `slow_khz`, not the first step
 pub fn sweep_jtag_chain_from<T: Transport>(dap: &mut Dap<T>, clk_sys: u32, slow_khz: u32, steps: &[u32], repeats: u32, bits: usize) -> Result<Sweep, Error> {
+    jtag_chain_plan(dap, clk_sys, slow_khz, steps, Plan::Sweep { repeats }, bits)
+}
+
+/// The JTAG chain's checks under either plan; the cheap ones are the same two, with 1024 bits through BYPASS.
+/// The wire-error step-down (dap.rs) is off while it runs: a sweep is the one place errors are the answer.
+pub fn jtag_chain_plan<T: Transport>(dap: &mut Dap<T>, clk_sys: u32, slow_khz: u32, steps: &[u32], plan: Plan, bits: usize) -> Result<Sweep, Error> {
+    let was = std::mem::replace(&mut dap.wire_retry, false);
+    let r = jtag_chain_plan_inner(dap, clk_sys, slow_khz, steps, plan, bits);
+    dap.wire_retry = was;
+    r
+}
+
+fn jtag_chain_plan_inner<T: Transport>(dap: &mut Dap<T>, clk_sys: u32, slow_khz: u32, steps: &[u32], plan: Plan, bits: usize) -> Result<Sweep, Error> {
     dap.swj_clock(slow_khz * 1000)?;
     jtag::reset_to_idle(dap)?;
     let want: Vec<Option<u32>> = jtag::scan_chain(dap)?.taps.iter().map(|t| t.idcode).collect();
     let expect = bypass_loopback(dap, bits, 1, None)?.delay;
     let mut seed = 2;
-    let s = sweep(steps, repeats, |k| jtag_actual_hz(clk_sys, k * 1000), |k| {
+    let s = run(steps, plan, |k| jtag_actual_hz(clk_sys, k * 1000), |k, full| {
         seed += 1;
         if let Err(e) = dap.swj_clock(k * 1000) {
             return vec![Outcome::bad("clock", e.to_string())];
         }
-        let b = bypass_outcome(bypass_loopback(dap, bits, seed, expect), expect);
+        let n = if full { bits } else { bits.min(1024) };
+        let b = bypass_outcome(bypass_loopback(dap, n, seed, expect), expect);
         let i = idcode_outcome(jtag::scan_chain(dap).map(|c| c.taps.iter().map(|t| t.idcode).collect()), &want);
         vec![b, i]
     });
@@ -280,6 +380,18 @@ pub fn sweep_swd<T: Transport>(dap: &mut Dap<T>, clk_sys: u32, steps: &[u32], re
 
 /// As [`sweep_swd`], the reference read at `slow_khz`
 pub fn sweep_swd_from<T: Transport>(dap: &mut Dap<T>, clk_sys: u32, slow_khz: u32, steps: &[u32], repeats: u32, ram: Option<(u32, usize)>) -> Result<Sweep, Error> {
+    swd_plan(dap, clk_sys, slow_khz, steps, Plan::Sweep { repeats }, ram)
+}
+
+/// SWD's checks under either plan; the cheap one is the DPIDR alone. The step-down is off while it runs.
+pub fn swd_plan<T: Transport>(dap: &mut Dap<T>, clk_sys: u32, slow_khz: u32, steps: &[u32], plan: Plan, ram: Option<(u32, usize)>) -> Result<Sweep, Error> {
+    let was = std::mem::replace(&mut dap.wire_retry, false);
+    let r = swd_plan_inner(dap, clk_sys, slow_khz, steps, plan, ram);
+    dap.wire_retry = was;
+    r
+}
+
+fn swd_plan_inner<T: Transport>(dap: &mut Dap<T>, clk_sys: u32, slow_khz: u32, steps: &[u32], plan: Plan, ram: Option<(u32, usize)>) -> Result<Sweep, Error> {
     use crate::dap::Access;
     dap.swj_clock(slow_khz * 1000)?;
     let dpidr = crate::adi::scan_swd(dap)?.dpidr.raw;
@@ -288,7 +400,7 @@ pub fn sweep_swd_from<T: Transport>(dap: &mut Dap<T>, clk_sys: u32, slow_khz: u3
         None => None,
     };
     let mut seed = 2;
-    let s = sweep(steps, repeats, |k| crate::doctor::actual_swclk(clk_sys, k * 1000), |k| {
+    let s = run(steps, plan, |k| crate::doctor::actual_swclk(clk_sys, k * 1000), |k, full| {
         seed += 1;
         if let Err(e) = dap.swj_clock(k * 1000) {
             return vec![Outcome::bad("clock", e.to_string())];
@@ -301,6 +413,9 @@ pub fn sweep_swd_from<T: Transport>(dap: &mut Dap<T>, clk_sys: u32, slow_khz: u3
                 v.push(Outcome::bad("dpidr", e.to_string()));
                 return v;
             }
+        }
+        if !full {
+            return v;
         }
         // four patterns a DAP_Transfer: 32 bytes asked, 19 answered. The probe's packet is 64 bytes, and one
         // transfer of all 16 (104 bytes) left today's firmware's CMSIS-DAP side hung until a reflash (G6787)
@@ -435,5 +550,49 @@ mod tests {
         assert_eq!(s.chosen_khz, Some(2000));
         let bad = s.points.last().unwrap();
         assert!(!bad.clean && bad.outcomes.iter().any(|o| o.check == "bypass" && !o.ok), "{bad:?}");
+    }
+
+    #[test]
+    fn the_search_picks_as_the_sweep_does_in_fewer_points() {
+        let actual = |k: u32| k * 1000;
+        for clean_to in [250u32, 1000, 4000, 8000, 15000, 40000] {
+            let check = |k: u32| vec![if k <= clean_to { Outcome::ok("bypass", "") } else { Outcome::bad("bypass", "") }];
+            let sw = sweep(&STEPS_KHZ, 1, actual, check);
+            let se = search(&STEPS_KHZ, actual, |k, _| check(k));
+            assert_eq!(se.chosen_khz, sw.chosen_khz, "clean to {clean_to}");
+            assert_eq!(se.highest_clean_khz, sw.highest_clean_khz, "clean to {clean_to}");
+            assert!(se.points.len() <= 6, "clean to {clean_to}: {} points", se.points.len());
+        }
+        // nothing clean
+        let se = search(&STEPS_KHZ, actual, |_, _| vec![Outcome::bad("bypass", "")]);
+        assert_eq!((se.chosen_khz, se.points.len()), (None, 1));
+    }
+
+    #[test]
+    fn a_full_check_failing_at_the_pick_lowers_the_limit_and_halves_again() {
+        // the e200 case (G6785): BYPASS and IDCODE clean to 20 MHz, the SRAM stores only to 5 MHz
+        let actual = |k: u32| k * 1000;
+        let s = search(&STEPS_KHZ, actual, |k, full| {
+            let cheap = k <= 20000;
+            let stores = !full || k <= 5000;
+            vec![if cheap && stores { Outcome::ok("x", "") } else { Outcome::bad(if cheap { "sram" } else { "bypass" }, "") }]
+        });
+        // cheap limit 20000, pick 10000 fails full; limit 8000, pick 4000 passes
+        assert_eq!(s.chosen_khz, Some(4000), "{:?}", s.points.iter().map(|p| (p.asked_khz, p.clean)).collect::<Vec<_>>());
+        assert_eq!(s.highest_clean_khz, Some(8000));
+        let fulls: Vec<u32> = s.points.iter().filter(|p| p.outcomes.iter().any(|o| o.check == "sram")).map(|p| p.asked_khz).collect();
+        assert_eq!(fulls, vec![10000]);
+    }
+
+    #[test]
+    fn the_search_runs_on_the_fake_chain_and_swd() {
+        let mut d = Dap::new(crate::fake::FakeProbe::stm32f4_like());
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        d.transport.flip_tdo_above_hz = Some((4_000_000, 97));
+        let s = jtag_chain_plan(&mut d, 150_000_000, STEPS_KHZ[0], &STEPS_KHZ, Plan::Search, 4096).unwrap();
+        let sw = sweep_jtag_chain(&mut d, 150_000_000, &STEPS_KHZ, 1, 4096).unwrap();
+        assert_eq!(s.chosen_khz, sw.chosen_khz);
+        assert!(s.points.len() < sw.points.len());
+        assert!(d.wire_retry, "the step-down is back on after the search");
     }
 }
