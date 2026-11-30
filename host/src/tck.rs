@@ -1,0 +1,385 @@
+//! Choosing the debug clock (`--khz auto`, `dory tck-scan`): sweep the clock upward, run checks at each
+//! speed a few times, take the highest speed where every check passed at it and at every speed below it,
+//! and use about half of that. Nothing here is turned on by default: the default stays 1 MHz.
+//!
+//! How lost bits show up, by check:
+//! - BYPASS loopback (JTAG, any chain): every TAP's IR is filled with ones (BYPASS), and a long
+//!   pseudo-random pattern goes through DR. A TAP in BYPASS is one flip-flop, so TDO is the pattern delayed by
+//!   the number of TAPs; any bit that doesn't come back is a bit lost on TDI, TCK or TDO. Needs nothing on
+//!   the target, and doesn't change it (BYPASS is the one instruction every TAP has, and it does nothing).
+//! - IDCODE: the chain's IDCODEs at this speed against the ones read at the slowest.
+//! - A target pattern: words written and read back through the debug logic (the e200's SRAM through the
+//!   OnCE, saved and restored around it; an Arm MEM-AP's TAR register; target RAM with `--ram`). This is the
+//!   only check that covers the core side: on the MPC5606BK the loss at 9.4 MHz was a stored word, not a
+//!   shift (see the session E OUTBOX, G6785).
+//!
+//! The clock the probe runs is never above the one asked (the F429 timed it, DORY-NEXT): [`jtag_actual_hz`]
+//! gives it for JTAG, [`crate::doctor::actual_swclk`] for SWD.
+
+use crate::dap::{Dap, Error, Transport};
+use crate::jtag;
+use serde::Serialize;
+
+/// The speeds tried, in kHz asked. On a 150 MHz Pico 2 these run at 250, 500, 987, 1974 kHz, 2.88, 3.75,
+/// 4.69, 5.36, 7.5, 9.38, 12.5, 18.75 and 37.5 MHz (each a different divider).
+pub const STEPS_KHZ: [u32; 13] = [250, 500, 1000, 2000, 3000, 4000, 5000, 6000, 8000, 10000, 15000, 20000, 40000];
+
+/// The JTAG TCK the probe runs for a request of `hz`: DAP.c's clock_delay (half a period in CPU cycles,
+/// less one), then jtag_pio.c's PIO divider (4 PIO cycles a bit)
+pub fn jtag_actual_hz(clk_sys: u32, hz: u32) -> u32 {
+    let half_max = clk_sys / 2; // MAX_SWJ_CLOCK(0): the fast clock, divider 1
+    let div = if hz >= half_max {
+        1
+    } else {
+        let delay = half_max.div_ceil(hz.max(1));
+        let delay = if delay > 1 { delay - 1 } else { 1 };
+        ((delay + 2) / 2).clamp(1, 65535)
+    };
+    clk_sys / (4 * div)
+}
+
+/// One check's outcome at one speed
+#[derive(Debug, Clone, Serialize)]
+pub struct Outcome {
+    pub check: &'static str,
+    pub ok: bool,
+    pub detail: String,
+}
+
+impl Outcome {
+    pub fn ok(check: &'static str, detail: impl Into<String>) -> Self {
+        Outcome { check, ok: true, detail: detail.into() }
+    }
+    pub fn bad(check: &'static str, detail: impl Into<String>) -> Self {
+        Outcome { check, ok: false, detail: detail.into() }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Point {
+    pub asked_khz: u32,
+    pub actual_hz: u32,
+    pub clean: bool,
+    /// Every check of every repeat, in order (a failed repeat stops the point)
+    pub outcomes: Vec<Outcome>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Sweep {
+    pub points: Vec<Point>,
+    pub repeats: u32,
+    /// The highest speed clean at it and at every speed below it
+    pub highest_clean_khz: Option<u32>,
+    pub highest_clean_hz: Option<u32>,
+    /// The fastest step whose real clock is at most half of the highest clean one's (the slowest step if
+    /// none is); None when even the slowest step failed
+    pub chosen_khz: Option<u32>,
+    pub chosen_hz: Option<u32>,
+}
+
+impl Sweep {
+    /// One line for a person: what was clean and what was picked
+    pub fn summary(&self) -> String {
+        let f = |hz: u32| if hz >= 1_000_000 { format!("{:.2} MHz", hz as f64 / 1e6) } else { format!("{} kHz", hz / 1000) };
+        match (self.highest_clean_hz, self.chosen_khz, self.chosen_hz) {
+            (Some(h), Some(k), Some(c)) => {
+                let failed = self.points.iter().find(|p| !p.clean);
+                let why = failed.map(|p| {
+                    let o = p.outcomes.iter().find(|o| !o.ok).map(|o| format!("{}: {}", o.check, o.detail)).unwrap_or_default();
+                    format!("; {} failed ({o})", f(p.actual_hz))
+                });
+                format!("highest clean {} over {} repeats{}; chose --khz {k} ({}, half or less)", f(h), self.repeats, why.unwrap_or_else(|| " (every step)".into()), f(c))
+            }
+            _ => {
+                let o = self.points.first().and_then(|p| p.outcomes.iter().find(|o| !o.ok)).map(|o| format!("{}: {}", o.check, o.detail)).unwrap_or_default();
+                format!("not clean even at the slowest step ({o})")
+            }
+        }
+    }
+}
+
+/// Sweep `steps` upward: `at(khz)` sets the clock and runs every check once; each step runs `repeats`
+/// times and the sweep stops at the first step with a failure. `actual(khz)` is the clock that request
+/// really gives (for reporting and for halving).
+pub fn sweep(steps: &[u32], repeats: u32, actual: impl Fn(u32) -> u32, mut at: impl FnMut(u32) -> Vec<Outcome>) -> Sweep {
+    let mut points = vec![];
+    for &k in steps {
+        let mut p = Point { asked_khz: k, actual_hz: actual(k), clean: true, outcomes: vec![] };
+        for _ in 0..repeats.max(1) {
+            let o = at(k);
+            let bad = o.iter().any(|x| !x.ok);
+            p.outcomes.extend(o);
+            if bad {
+                p.clean = false;
+                break;
+            }
+        }
+        let clean = p.clean;
+        points.push(p);
+        if !clean {
+            break;
+        }
+    }
+    let best = points.iter().take_while(|p| p.clean).last();
+    let (highest_clean_khz, highest_clean_hz) = (best.map(|p| p.asked_khz), best.map(|p| p.actual_hz));
+    let chosen = highest_clean_hz.map(|h| {
+        steps.iter().copied().filter(|&k| actual(k) <= h / 2).last().unwrap_or(steps[0])
+    });
+    Sweep { points, repeats: repeats.max(1), highest_clean_khz, highest_clean_hz, chosen_khz: chosen, chosen_hz: chosen.map(&actual) }
+}
+
+/// A pseudo-random bit pattern (xorshift32), the same for the same seed
+pub fn pattern(n: usize, seed: u32) -> Vec<bool> {
+    let mut x = seed | 1;
+    (0..n).map(|_| {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        x & 1 != 0
+    }).collect()
+}
+
+/// Pseudo-random words (the same generator)
+pub fn pattern_words(n: usize, seed: u32) -> Vec<u32> {
+    let mut x = seed | 1;
+    (0..n).map(|_| {
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        x
+    }).collect()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Loop {
+    /// TDO's delay against TDI in bits: the number of TAPs in BYPASS (None: no delay up to 32 matched)
+    pub delay: Option<usize>,
+    /// Bits that came back wrong at that delay
+    pub errors: usize,
+    pub bits: usize,
+}
+
+/// The BYPASS loopback, from Run-Test/Idle and back to it (no Test-Logic-Reset, so an e200's OnCE and a
+/// halted core keep their state): `ir_bits` ones into the IR of the whole chain (more than its total IR
+/// length), then `n` pattern bits and 32 zeros through DR, TDO kept. `expect` is the delay to score against
+/// (from a run at a slow clock); without it the delay with the fewest errors is used.
+pub fn bypass_loopback<T: Transport>(dap: &mut Dap<T>, n: usize, seed: u32, expect: Option<usize>) -> Result<Loop, Error> {
+    jtag::shift(dap, true, &vec![true; 128])?;
+    let p = pattern(n, seed);
+    let mut tdi = p.clone();
+    tdi.extend([false; 32]);
+    let tdo = jtag::shift(dap, false, &tdi)?;
+    let errs = |d: usize| (0..n).filter(|&i| tdo.get(i + d) != Some(&p[i])).count();
+    let (delay, errors) = match expect {
+        Some(d) => (Some(d), errs(d)),
+        None => {
+            let (d, e) = (0..=32).map(|d| (d, errs(d))).min_by_key(|x| x.1).unwrap();
+            // a delay that matches less than 90% of the bits is no delay at all (TDO stuck, say)
+            if e * 10 > n { (None, e) } else { (Some(d), e) }
+        }
+    };
+    Ok(Loop { delay, errors, bits: n })
+}
+
+/// The BYPASS check as an [`Outcome`]
+pub fn bypass_outcome(r: Result<Loop, Error>, expect: Option<usize>) -> Outcome {
+    match r {
+        Ok(l) if l.delay.is_some() && l.errors == 0 && (expect.is_none() || l.delay == expect) => {
+            Outcome::ok("bypass", format!("{} bits back, {} TAP(s) in BYPASS", l.bits, l.delay.unwrap()))
+        }
+        Ok(l) => match l.delay {
+            None => Outcome::bad("bypass", format!("TDO isn't TDI delayed ({} of {} bits wrong at best)", l.errors, l.bits)),
+            Some(d) => Outcome::bad("bypass", format!("{} of {} bits wrong at a delay of {d}", l.errors, l.bits)),
+        },
+        Err(e) => Outcome::bad("bypass", e.to_string()),
+    }
+}
+
+/// IDCODEs at this speed against `want` (read at the slowest)
+pub fn idcode_outcome(got: Result<Vec<Option<u32>>, Error>, want: &[Option<u32>]) -> Outcome {
+    let show = |v: &[Option<u32>]| v.iter().map(|i| i.map(|x| format!("{x:#010x}")).unwrap_or_else(|| "BYPASS".into())).collect::<Vec<_>>().join(" ");
+    match got {
+        Ok(g) if g == want => Outcome::ok("idcode", show(&g)),
+        Ok(g) => Outcome::bad("idcode", format!("read {}, not {}", show(&g), show(want))),
+        Err(e) => Outcome::bad("idcode", e.to_string()),
+    }
+}
+
+/// Words written and read back: how many came back wrong
+pub fn pattern_outcome(check: &'static str, wrote: &[u32], got: Result<Vec<u32>, Error>) -> Outcome {
+    match got {
+        Ok(g) => {
+            let wrong: Vec<usize> = (0..wrote.len()).filter(|&i| g.get(i) != Some(&wrote[i])).collect();
+            match wrong.first() {
+                None => Outcome::ok(check, format!("{} words back", wrote.len())),
+                Some(&i) => Outcome::bad(check, format!("{} of {} words wrong (word {i}: {:#010x}, wrote {:#010x})", wrong.len(), wrote.len(), g.get(i).copied().unwrap_or(0), wrote[i])),
+            }
+        }
+        Err(e) => Outcome::bad(check, e.to_string()),
+    }
+}
+
+/// A JTAG chain with no target-side check: BYPASS loopback and IDCODEs. Starts with a Test-Logic-Reset
+/// (an Arm chain: nothing to keep). `clk_sys` is the probe's, for the real clock. Leaves the clock at the
+/// chosen speed (or the slowest step if nothing was clean).
+pub fn sweep_jtag_chain<T: Transport>(dap: &mut Dap<T>, clk_sys: u32, steps: &[u32], repeats: u32, bits: usize) -> Result<Sweep, Error> {
+    dap.swj_clock(steps[0] * 1000)?;
+    jtag::reset_to_idle(dap)?;
+    let want: Vec<Option<u32>> = jtag::scan_chain(dap)?.taps.iter().map(|t| t.idcode).collect();
+    let expect = bypass_loopback(dap, bits, 1, None)?.delay;
+    let mut seed = 2;
+    let s = sweep(steps, repeats, |k| jtag_actual_hz(clk_sys, k * 1000), |k| {
+        seed += 1;
+        if let Err(e) = dap.swj_clock(k * 1000) {
+            return vec![Outcome::bad("clock", e.to_string())];
+        }
+        let b = bypass_outcome(bypass_loopback(dap, bits, seed, expect), expect);
+        let i = idcode_outcome(jtag::scan_chain(dap).map(|c| c.taps.iter().map(|t| t.idcode).collect()), &want);
+        vec![b, i]
+    });
+    dap.swj_clock(s.chosen_khz.unwrap_or(steps[0]) * 1000)?;
+    jtag::reset_to_idle(dap)?;
+    Ok(s)
+}
+
+/// SWD: the DPIDR (a line reset and a read, which has parity) and the MEM-AP's TAR written and read back
+/// with 16 patterns; with `ram`, also `words` words written to target RAM and read back (saved and put
+/// back after; the core is not halted, so pick RAM nothing else writes). Leaves the clock at the chosen speed.
+pub fn sweep_swd<T: Transport>(dap: &mut Dap<T>, clk_sys: u32, steps: &[u32], repeats: u32, ram: Option<(u32, usize)>) -> Result<Sweep, Error> {
+    use crate::dap::Access;
+    dap.swj_clock(steps[0] * 1000)?;
+    let dpidr = crate::adi::scan_swd(dap)?.dpidr.raw;
+    let saved = match ram {
+        Some((a, n)) => Some(crate::cortexm::read_words(dap, a, n)?),
+        None => None,
+    };
+    let mut seed = 2;
+    let s = sweep(steps, repeats, |k| crate::doctor::actual_swclk(clk_sys, k * 1000), |k| {
+        seed += 1;
+        if let Err(e) = dap.swj_clock(k * 1000) {
+            return vec![Outcome::bad("clock", e.to_string())];
+        }
+        let mut v = vec![];
+        match crate::adi::scan_swd(dap) {
+            Ok(s) if s.dpidr.raw == dpidr => v.push(Outcome::ok("dpidr", format!("{dpidr:#010x}"))),
+            Ok(s) => v.push(Outcome::bad("dpidr", format!("{:#010x}, not {dpidr:#010x}", s.dpidr.raw))),
+            Err(e) => {
+                v.push(Outcome::bad("dpidr", e.to_string()));
+                return v;
+            }
+        }
+        let pats = pattern_words(16, seed);
+        let mut acc = vec![Access::DpWrite(0x8, 0)];
+        for &p in &pats {
+            acc.push(Access::ApWrite(0x4, p));
+            acc.push(Access::ApRead(0x4));
+        }
+        v.push(pattern_outcome("tar", &pats, dap.transfer(&acc)));
+        if let Some((a, n)) = ram {
+            let w = pattern_words(n, seed ^ 0x5A5A);
+            let got = crate::cortexm::write_words(dap, a, &w).and_then(|_| crate::cortexm::read_words(dap, a, n));
+            v.push(pattern_outcome("ram", &w, got));
+        }
+        v
+    });
+    dap.swj_clock(steps[0] * 1000)?;
+    crate::adi::scan_swd(dap)?;
+    if let (Some((a, _)), Some(w)) = (ram, saved) {
+        crate::cortexm::write_words(dap, a, &w)?;
+        if crate::cortexm::read_words(dap, a, w.len())? != w {
+            return Err(Error::Transport(format!("the RAM at {a:#010x} didn't read back as it was after the scan")));
+        }
+    }
+    dap.swj_clock(s.chosen_khz.unwrap_or(steps[0]) * 1000)?;
+    crate::adi::scan_swd(dap)?;
+    Ok(s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn jtag_clock_matches_the_firmware() {
+        // jtag_pio.c's comment and the F429's timer (DORY-NEXT): 20 MHz -> 18.75, 10 -> 9.375, 1 -> 986.8 kHz
+        let s = 150_000_000;
+        assert_eq!(jtag_actual_hz(s, 20_000_000), 18_750_000);
+        assert_eq!(jtag_actual_hz(s, 10_000_000), 9_375_000);
+        assert_eq!(jtag_actual_hz(s, 12_000_000), 9_375_000, "the 12 MHz of session E was 9.375 MHz");
+        assert_eq!(jtag_actual_hz(s, 8_000_000), 7_500_000);
+        assert_eq!(jtag_actual_hz(s, 4_000_000), 3_750_000);
+        assert_eq!(jtag_actual_hz(s, 1_000_000), 986_842);
+        assert_eq!(jtag_actual_hz(s, 40_000_000), 37_500_000);
+        for k in STEPS_KHZ {
+            assert!(jtag_actual_hz(s, k * 1000) <= k * 1000, "{k} kHz asked runs faster");
+        }
+        let mut a: Vec<u32> = STEPS_KHZ.iter().map(|k| jtag_actual_hz(s, k * 1000)).collect();
+        a.dedup();
+        assert_eq!(a.len(), STEPS_KHZ.len(), "every step a different divider");
+    }
+
+    #[test]
+    fn sweep_takes_half_the_highest_clean_speed() {
+        let act = |k: u32| jtag_actual_hz(150_000_000, k * 1000);
+        // clean up to 8000 (7.5 MHz), fails at 10000: half of 7.5 MHz is 3.75 MHz: 4000 asked
+        let s = sweep(&STEPS_KHZ, 3, act, |k| vec![if k <= 8000 { Outcome::ok("x", "") } else { Outcome::bad("x", "lost") }]);
+        assert_eq!(s.highest_clean_khz, Some(8000));
+        assert_eq!(s.chosen_khz, Some(4000));
+        assert_eq!(s.chosen_hz, Some(3_750_000));
+        assert_eq!(s.points.len(), 10, "stops at the first failing step");
+        assert!(s.summary().contains("chose --khz 4000"), "{}", s.summary());
+        // a failure on the second repeat counts
+        let mut n = 0;
+        let s = sweep(&STEPS_KHZ, 3, act, |k| {
+            n += 1;
+            vec![if k == 2000 && n % 3 == 2 { Outcome::bad("x", "once") } else { Outcome::ok("x", "") }]
+        });
+        assert_eq!(s.highest_clean_khz, Some(1000));
+        assert_eq!(s.chosen_khz, Some(250), "half of 987 kHz is under 500 kHz");
+        // nothing clean
+        let s = sweep(&STEPS_KHZ, 3, act, |_| vec![Outcome::bad("x", "no target")]);
+        assert_eq!(s.chosen_khz, None);
+        assert!(s.summary().contains("not clean"));
+        // everything clean: half of 37.5 MHz is 18.75 MHz
+        let s = sweep(&STEPS_KHZ, 2, act, |_| vec![Outcome::ok("x", "")]);
+        assert_eq!(s.chosen_khz, Some(20000));
+    }
+
+    #[test]
+    fn bypass_loopback_finds_the_chain_and_counts_lost_bits() {
+        use crate::fake::FakeProbe;
+        // the fake boundary-scan chain: TAPs in BYPASS delay by one bit each
+        let mut d = Dap::new(FakeProbe::stm32f4_like());
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        jtag::reset_to_idle(&mut d).unwrap();
+        let l = bypass_loopback(&mut d, 4096, 7, None).unwrap();
+        assert_eq!(l, Loop { delay: Some(2), errors: 0, bits: 4096 });
+        assert!(bypass_outcome(Ok(l), Some(2)).ok);
+        // the same chain scored against a wrong delay fails, and so does a stuck TDO
+        assert!(!bypass_outcome(Ok(Loop { delay: Some(1), errors: 2000, bits: 4096 }), Some(2)).ok);
+        let mut d = Dap::new(FakeProbe::stm32f4_like());
+        d.transport.stuck_tdo = Some(true);
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let l = bypass_loopback(&mut d, 1024, 7, None).unwrap();
+        assert_eq!(l.delay, None);
+        assert!(!bypass_outcome(Ok(l), None).ok);
+    }
+
+    #[test]
+    fn bit_loss_in_the_wire_is_caught() {
+        use crate::fake::FakeProbe;
+        // drop one TDO bit in 1000 above a "speed": the sweep stops there
+        let mut d = Dap::new(FakeProbe::stm32f4_like());
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let s = sweep_jtag_chain(&mut d, 150_000_000, &STEPS_KHZ, 3, 4096).unwrap();
+        assert_eq!(s.highest_clean_khz, Some(40000), "a clean fake is clean everywhere");
+        let mut d = Dap::new(FakeProbe::stm32f4_like());
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        d.transport.flip_tdo_above_hz = Some((5_000_000, 1000));
+        let s = sweep_jtag_chain(&mut d, 150_000_000, &STEPS_KHZ, 3, 4096).unwrap();
+        assert_eq!(s.highest_clean_khz, Some(5000));
+        assert_eq!(s.chosen_khz, Some(2000));
+        let bad = s.points.last().unwrap();
+        assert!(!bad.clean && bad.outcomes.iter().any(|o| o.check == "bypass" && !o.ok), "{bad:?}");
+    }
+}

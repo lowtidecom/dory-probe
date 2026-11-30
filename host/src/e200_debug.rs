@@ -339,6 +339,93 @@ pub fn capture<J: Jtag>(o: &mut Once<J>, addr: u32, count: usize, timeout: Durat
     r.map(|_| hits)
 }
 
+/// Where the speed finder's SRAM pattern goes on the MPC5606BK: the first KB of SRAM (saved before and
+/// put back after, checked)
+pub const TCK_RAM: (u32, usize) = (0x4000_0000, 256);
+
+/// The speed finder (tck.rs) on an e200. At each speed, in this order:
+/// 1. the BYPASS loopback and 2. the JTAGC's IDCODE, with the OnCE released to the JTAGC (no Test-Logic-
+///    Reset: a halted core stays halted);
+/// 3. only if both passed: `ram.1` words of SRAM at `ram.0` written and read back through the OnCE, by the
+///    same fast paths every command uses. This runs instructions on the core at the speed being tried, so
+///    it comes after the two checks that can't do anything to the target.
+///
+/// The release and attach between them run at the slowest step's clock. The core is halted for the sweep
+/// (resumed after if it was running) and the SRAM put back as it was. The clock is left at the chosen
+/// speed (the slowest step if nothing was clean).
+pub fn tck_sweep<T: Transport, R: crate::e200_fast::Runner<T>>(
+    mut o: Once<crate::e200_fast::EngineJtag<T, R>>,
+    clk_sys: u32,
+    steps: &[u32],
+    repeats: u32,
+    bits: usize,
+    ram: (u32, usize),
+) -> Result<(crate::tck::Sweep, Once<crate::e200_fast::EngineJtag<T, R>>), Error> {
+    use crate::tck::{self, Outcome};
+    let slow = steps[0] * 1000;
+    let was_running = !o.halted();
+    if was_running {
+        o.halt()?;
+    }
+    o.j.dap.swj_clock(slow)?;
+    // SRAM never written since power-on fails its ECC check when read: nothing to keep there
+    let saved = o.read_words(ram.0, ram.1).ok();
+    let mut j = o.release()?;
+    let want = vec![Some(e200::idcode(&mut j)?)];
+    let expect = tck::bypass_loopback(&mut j.dap, bits, 1, None)?.delay;
+    let mut state = Some(Once::attach(j, false)?);
+    let mut broken: Option<Error> = None;
+    let mut seed = 2u32;
+    let s = tck::sweep(steps, repeats, |k| tck::jtag_actual_hz(clk_sys, k * 1000), |k| {
+        seed += 1;
+        let Some(o) = state.take() else {
+            return vec![Outcome::bad("attach", "the OnCE was lost at an earlier step")];
+        };
+        let mut v = vec![];
+        let r = (|| -> Result<Once<_>, Error> {
+            let mut j = o.release()?;
+            j.dap.swj_clock(k * 1000)?;
+            v.push(tck::bypass_outcome(tck::bypass_loopback(&mut j.dap, bits, seed, expect), expect));
+            v.push(tck::idcode_outcome(e200::idcode(&mut j).map(|i| vec![Some(i)]), &want));
+            j.dap.swj_clock(slow)?;
+            let mut o = Once::attach(j, false)?;
+            if v.iter().all(|x| x.ok) {
+                let w = tck::pattern_words(ram.1, seed);
+                o.j.dap.swj_clock(k * 1000)?;
+                let got = o.write_words(ram.0, &w).and_then(|_| o.read_words(ram.0, ram.1));
+                o.j.dap.swj_clock(slow)?;
+                v.push(tck::pattern_outcome("sram", &w, got));
+            }
+            Ok(o)
+        })();
+        match r {
+            Ok(o) => state = Some(o),
+            Err(e) => {
+                v.push(Outcome::bad("attach", format!("at the slow clock between checks: {e}")));
+                broken.get_or_insert(e);
+            }
+        }
+        v
+    });
+    let mut o = match (state, broken) {
+        (Some(o), _) => o,
+        (None, Some(e)) => return Err(e),
+        (None, None) => return Err(err("the OnCE was lost during the speed sweep")),
+    };
+    o.j.dap.swj_clock(slow)?;
+    if let Some(saved) = saved {
+        o.write_words(ram.0, &saved)?;
+        if o.read_words(ram.0, ram.1)? != saved {
+            return Err(err(format!("the SRAM at {:#010x} didn't read back as it was after the speed sweep", ram.0)));
+        }
+    }
+    o.j.dap.swj_clock(s.chosen_khz.unwrap_or(steps[0]) * 1000)?;
+    if was_running {
+        o.resume()?;
+    }
+    Ok((s, o))
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Check {
     pub check: &'static str,
@@ -614,6 +701,32 @@ mod tests {
         assert!(h.iter().all(|x| x.pc == 0x4000_000C));
         assert!(points(&mut o).unwrap().watches.is_empty(), "cleared after");
         assert!(o.halted(), "left as it was found");
+    }
+
+    #[test]
+    fn tck_sweep_on_the_fake_e200_restores_sram_and_the_run_state() {
+        use crate::e200_fast::{EngineJtag, ModelRunner};
+        let mut f = FakeE200::new();
+        f.max_request = 1040;
+        let mut init = vec![0u8; 256];
+        init[..4].copy_from_slice(&[0x12, 0x34, 0x56, 0x78]);
+        f.poke_be(0x4000_0000, &init);
+        let mut dap = Dap::new(f);
+        dap.connect(crate::dap::Port::Jtag).unwrap();
+        let o = Once::attach(EngineJtag { dap, runner: ModelRunner, off: false }, true).unwrap();
+        assert!(!o.halted());
+        let steps = [250, 1000, 4000];
+        let (s, mut o) = tck_sweep(o, 150_000_000, &steps, 2, 512, (0x4000_0000, 64)).unwrap();
+        assert_eq!(s.highest_clean_khz, Some(4000), "{}", s.summary());
+        assert_eq!(s.chosen_khz, Some(1000));
+        let p = &s.points[2];
+        for c in ["bypass", "idcode", "sram"] {
+            assert!(p.outcomes.iter().any(|x| x.check == c && x.ok), "{c} missing: {p:?}");
+        }
+        assert!(p.outcomes.iter().any(|x| x.check == "bypass" && x.detail.contains("1 TAP")), "{p:?}");
+        assert!(!o.halted(), "resumed, as it was found");
+        o.halt().unwrap();
+        assert_eq!(o.read_words(0x4000_0000, 1).unwrap(), vec![0x1234_5678], "SRAM put back");
     }
 
     #[test]
