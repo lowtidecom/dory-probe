@@ -447,6 +447,10 @@ pub fn record<J: Jtag>(o: &mut Once<J>, opts: &Opts) -> Result<Recorded, Error> 
 pub fn run<J: Jtag>(o: &mut Once<J>, opts: &Opts) -> Result<Recorded, Error> {
     o.reset_halt(Duration::from_millis(20))?;
     crate::e200::swt_off(o)?;
+    // OCR[FDB] (set by every Dory session) makes se_illegal a debug event: stepped, it ran as a no-op and the
+    // program exception never came (bench 2026-11-30, exc_all step 48). Off for the trace, so the program sees
+    // the core's own behaviour.
+    o.write32(crate::e200::rs::OCR, crate::e200::ocr::WKUP)?;
     let r = record(o, opts);
     // leave the board as found: reset, running (the BAM with J17 at FAB)
     o.reset_run(Duration::from_millis(20))?;
