@@ -242,6 +242,10 @@ pub trait Jtag {
     fn bulk(&mut self, _cmds: &[(Vec<u8>, u32)]) -> Option<Result<Vec<Vec<u8>>, Error>> {
         None
     }
+    /// The TCK asked of the probe, in Hz; 0 when not known
+    fn tck_hz(&self) -> u32 {
+        0
+    }
 }
 
 /// The engine's DAP request buffer (firmware RBUF 1040) less some room
