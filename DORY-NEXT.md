@@ -208,9 +208,14 @@ by today's firmware).
   transfers run at about a third of SWD's speed (DAP_Transfer isn't on PIO).
 - 1 MB of bank 2 in 16.9 s from scratch, 4.2 s when unchanged; a 128 KB sector erases in 0.89 s.
 - Watch out: DAP_Delay(0) hangs the probe for a minute or more (DAP.c), and unread answers carry over between hosts.
+- OpenOCD (xPack 0.12.0-7, stock stm32f4x.cfg, 2026-11-30, branch f429-openocd): IDCODE, halt/resume, reads, and
+  stm32f2x flash write + verify all work on SWD and JTAG. JTAG reads are flat at about 17.5 KiB/s from 4 to 20 MHz
+  (SWD 179-363 KiB/s), so per-scan overhead rather than the clock; numbers in the README.
+- pyOCD's one-TAP bug written up for upstream, with a tested patch: `upstream/pyocd-jtag-one-tap.md` (owner to
+  submit; it's still in pyOCD main and v0.46.1, and pyocd/pyOCD#593 already lists the missing option).
 
-Not done: OpenOCD (not installed), the firmware fixes in Q2, a gdbserver (pyOCD's works through Dory), SPI NOR/I2C
-stubs, RISC-V.
+Not done: the firmware fixes in Q2 (session E is folding them into its PIO JTAG image), a gdbserver (pyOCD's and
+OpenOCD's work through Dory), SPI NOR/I2C stubs, RISC-V.
 
 ## Next
 

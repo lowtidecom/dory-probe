@@ -133,8 +133,12 @@ pub fn bootsel(serial: Option<&str>, wait: Duration) -> Result<(Found, Found), E
 ///
 /// Why it's here (bench, 2026-11-29): a DAP_Delay of 0 us left the probe spinning in DAP.c for a minute or more
 /// (see [`UsbProbe::sync`]), no CMSIS-DAP request answered while Dory's own interface still was, and
-/// CLEAR_FEATURE(ENDPOINT_HALT) didn't help. A reboot would have; today's firmware refuses this request, so it took
-/// `dory bootsel` and a reflash of the same image.
+/// CLEAR_FEATURE(ENDPOINT_HALT) didn't help. A reboot would have; it took `dory bootsel` and a reflash of the same
+/// image instead, as this request came back with a stall. The image does take the request (its
+/// usb_reset_interface_control_xfer_cb compares bRequest with 2 and calls watchdog_reboot), and the handler returns
+/// without a status stage, so the stall might be how Windows reports a request the device rebooted under
+/// (not checked on the bench, 2026-11-30). So a stall here isn't taken as a refusal: the probe going and coming
+/// back is what counts.
 pub fn reboot(serial: Option<&str>, wait: Duration) -> Result<Found, Error> {
     let info = pick(serial)?;
     let probe = found(&info);
@@ -151,11 +155,8 @@ pub fn reboot(serial: Option<&str>, wait: Duration) -> Result<Found, Error> {
     if std::env::var_os("DORY_DEBUG").is_some() {
         eprintln!("reboot: interface {n}, control_out: {sent:?}");
     }
-    if let Err(nusb::transfer::TransferError::Stall) = sent {
-        // pico-sdk answers a request it wasn't built to take with a stall (PICO_USB_RESET_SUPPORT_RESET_TO_FLASH_BOOT
-        // off): nothing happened
-        return Err(Error::Transport("the probe refused the reboot request (its firmware is built without reset-to-flash): dory bootsel and reflash instead".into()));
-    }
+    // a stall is either a refusal or the device rebooting before any status stage: watch for it going either way
+    let stalled = matches!(sent, Err(nusb::transfer::TransferError::Stall));
     drop(iface);
     drop(dev);
     let sn = probe.serial.clone();
@@ -176,7 +177,8 @@ pub fn reboot(serial: Option<&str>, wait: Duration) -> Result<Found, Error> {
         std::thread::sleep(Duration::from_millis(50));
     }
     Err(Error::Transport(format!(
-        "sent the reboot request; the probe {} within {} s",
+        "sent the reboot request{}; the probe {} within {} s",
+        if stalled { " (answered with a stall)" } else { "" },
         if gone { "went and didn't come back" } else { "never went away" },
         wait.as_secs()
     )))

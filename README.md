@@ -32,6 +32,25 @@ script `scripts/pyocd_jtag_chain.py` sets the chain (`DORY_JTAG_IRLEN=4,5`, the 
 python -m pyocd commander -u SERIAL -t cortex_m -O dap_protocol=jtag --script scripts/pyocd_jtag_chain.py
 ```
 
+The write-up for pyOCD (cause, line numbers, a tested patch) is in `upstream/pyocd-jtag-one-tap.md`, not sent yet.
+
+OpenOCD needs nothing special. Checked with xPack OpenOCD 0.12.0-7 and its stock `stm32f4x.cfg` on the
+NUCLEO-F429ZI (2026-11-30): IDCODE, halt, resume, `reg pc`, memory reads, and the stm32f2x flash driver's
+`flash write_image erase` + `verify_image` (128 KB in bank 2, read back identical) all work on SWD and on JTAG, where
+both TAPs are found (0x4BA00477 and 0x06419041). The gdbserver comes up on 3333 as usual.
+
+```
+openocd -f interface/cmsis-dap.cfg -c "adapter serial SERIAL" -c "transport select jtag" -f target/stm32f4x.cfg -c "adapter speed 4000"
+```
+
+| OpenOCD through Dory | SWD | JTAG |
+|---|---|---|
+| read (64 KB flash) at 1 / 4 / 10 / 20 MHz | 62 / 179 / 289 / 363 KiB/s | 14 / 17 / 18 / 18 KiB/s |
+| `flash write_image erase`, 128 KB at 4 MHz | 34 KiB/s (3.7 s) | 13 KiB/s (10.0 s) |
+| `verify_image`, 128 KB at 4 MHz | 135 KiB/s | 127 KiB/s |
+
+Note OpenOCD's JTAG reads stay at about 17.5 KiB/s from 4 to 20 MHz, so the clock isn't what limits them.
+
 ## Commands
 
 All take `--probe SERIAL` (from `dory list`) when more than one probe is attached, and most take
@@ -59,7 +78,7 @@ All take `--probe SERIAL` (from `dory list`) when more than one probe is attache
 | `dory rom` | Each MEM-AP's ROM table walked: every CoreSight component with its CIDR/PIDR, ARM's Cortex-M parts named |
 | `dory bs ir --bsdl F [--dp-bsdl F]` | Every documented instruction of every TAP loaded, its register's length measured and its capture read (BSDL opcodes and ADIv5's JTAG-DP ones; nothing undocumented) |
 | `dory check [--list F [--walk] [--against GOOD]] [--bsdl F] [--syms F]` | A board's quick status with no test (docs/144 §144.7): the wire, then a read-only survey (core state, fault status, CPUID, ROM table, DBGMCU, an STM32F42x's option bytes, PC samples), then the pin pull pass and the boundary-scan chain if given; findings at the end |
-| `dory reboot` | The probe restarts its own firmware (pico-sdk RESET_REQUEST_FLASH). The firmware today is built without it and refuses, so `scripts/reflash.ps1` with the same image is the way for now |
+| `dory reboot` | The probe restarts its own firmware (pico-sdk RESET_REQUEST_FLASH). The image has the handler, but on 2026-11-29 the request came back with a stall and the probe didn't seem to restart; why isn't settled (see DORY-NEXT), so `scripts/reflash.ps1` with the same image is the sure way for now |
 | `dory swo [--baud B --cpu-hz H]`, `dory swo off` | SWO (UART mode) to the Dory data port, ITM port 0 decoded on the probe; off returns it to RTT |
 | `dory bs length / sample / learn / drive / toggle --bsdl F` | Boundary scan: register length, pin states, the cell map learned through the core, EXTEST (with `--safe` pins from the board and `--allow`), and a program run both from the host and on the probe |
 | `dory pins --list F [--skip ..] [--no-walk] [--out F] [--against GOOD]` | Each pin pulled up, then down: floating, held high, held low or active; then each floating pin driven in turn to find shorts. `--against` lists what differs from a saved run of a good board. The list comes from `dulsec debug pins` (dulse-design docs/144) |
