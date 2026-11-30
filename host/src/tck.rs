@@ -107,6 +107,9 @@ pub fn sweep(steps: &[u32], repeats: u32, actual: impl Fn(u32) -> u32, mut at: i
         let mut p = Point { asked_khz: k, actual_hz: actual(k), clean: true, outcomes: vec![] };
         for _ in 0..repeats.max(1) {
             let o = at(k);
+            if std::env::var_os("DORY_TRACE").is_some() {
+                eprintln!("tck {k} kHz: {o:?}");
+            }
             let bad = o.iter().any(|x| !x.ok);
             p.outcomes.extend(o);
             if bad {

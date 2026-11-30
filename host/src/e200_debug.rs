@@ -370,6 +370,9 @@ pub fn tck_sweep<T: Transport, R: crate::e200_fast::Runner<T>>(
     o.j.dap.swj_clock(slow)?;
     // SRAM never written since power-on fails its ECC check when read: nothing to keep there
     let saved = o.read_words(ram.0, ram.1).ok();
+    // park before every release: the entry image (PC, MSR) and the clobbered GPRs go back, or the next attach
+    // reads the state the debugger's own instructions left (a PC of 0x80000008 on the board, 2026-11-30)
+    o.park()?;
     let mut j = o.release()?;
     let want = vec![Some(e200::idcode(&mut j)?)];
     let expect = tck::bypass_loopback(&mut j.dap, bits, 1, None)?.delay;
@@ -383,6 +386,8 @@ pub fn tck_sweep<T: Transport, R: crate::e200_fast::Runner<T>>(
         };
         let mut v = vec![];
         let r = (|| -> Result<Once<_>, Error> {
+            let mut o = o;
+            o.park()?;
             let mut j = o.release()?;
             j.dap.swj_clock(k * 1000)?;
             v.push(tck::bypass_outcome(tck::bypass_loopback(&mut j.dap, bits, seed, expect), expect));
@@ -727,6 +732,17 @@ mod tests {
         assert!(!o.halted(), "resumed, as it was found");
         o.halt().unwrap();
         assert_eq!(o.read_words(0x4000_0000, 1).unwrap(), vec![0x1234_5678], "SRAM put back");
+        // a halted core keeps its PC and registers through the sweep (each step parks before the release)
+        o.set_pc(0x4000_0200).unwrap();
+        o.write_gpr(3, 0x1111_2222).unwrap();
+        o.park().unwrap();
+        // the entry image as the next command would read it (its PC field is the one before the next fetch)
+        let o = Once::attach(o.release().unwrap(), false).unwrap();
+        let pc0 = o.entry.unwrap().pc;
+        let (_, mut o) = tck_sweep(o, 150_000_000, &steps, 2, 512, (0x4000_0000, 64)).unwrap();
+        assert!(o.halted());
+        assert_eq!(o.entry.unwrap().pc, pc0, "the PC moved during the sweep");
+        assert_eq!(o.read_gpr(3).unwrap(), 0x1111_2222, "r3 clobbered");
     }
 
     #[test]
