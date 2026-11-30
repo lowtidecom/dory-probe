@@ -1,0 +1,1581 @@
+{
+  "noisy": [
+    388,
+    409
+  ],
+  "safe_image_differs_at": [],
+  "pins": [
+    {
+      "pin": "PA0",
+      "input": [
+        391
+      ],
+      "output": [
+        392
+      ],
+      "control": [
+        [
+          393,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PA4",
+      "input": [
+        367
+      ],
+      "output": [
+        368
+      ],
+      "control": [
+        [
+          369,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PA5",
+      "input": [
+        364
+      ],
+      "output": [
+        365
+      ],
+      "control": [
+        [
+          366,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PA6",
+      "input": [],
+      "output": [
+        361,
+        362
+      ],
+      "control": [
+        [
+          363,
+          false
+        ]
+      ],
+      "extest": "skipped: not exactly one cell of each kind"
+    },
+    {
+      "pin": "PA8",
+      "input": [
+        148
+      ],
+      "output": [
+        149
+      ],
+      "control": [
+        [
+          150,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PA9",
+      "input": [
+        145
+      ],
+      "output": [
+        146
+      ],
+      "control": [
+        [
+          147,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PA10",
+      "input": [
+        142
+      ],
+      "output": [
+        143
+      ],
+      "control": [
+        [
+          144,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PA11",
+      "input": [
+        139
+      ],
+      "output": [
+        140
+      ],
+      "control": [
+        [
+          141,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PA12",
+      "input": [
+        136
+      ],
+      "output": [
+        137
+      ],
+      "control": [
+        [
+          138,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PB0",
+      "input": [
+        349
+      ],
+      "output": [
+        350
+      ],
+      "control": [
+        [
+          351,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PB1",
+      "input": [
+        346
+      ],
+      "output": [
+        347
+      ],
+      "control": [
+        [
+          348,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PB2",
+      "input": [
+        343
+      ],
+      "output": [
+        344
+      ],
+      "control": [
+        [
+          345,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PB5",
+      "input": [
+        31
+      ],
+      "output": [
+        32
+      ],
+      "control": [
+        [
+          33,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PB6",
+      "input": [
+        28
+      ],
+      "output": [
+        29
+      ],
+      "control": [
+        [
+          30,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PB7",
+      "input": [
+        25
+      ],
+      "output": [
+        26
+      ],
+      "control": [
+        [
+          27,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PB8",
+      "input": [
+        21
+      ],
+      "output": [
+        22
+      ],
+      "control": [
+        [
+          23,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PB9",
+      "input": [
+        18
+      ],
+      "output": [
+        19
+      ],
+      "control": [
+        [
+          20,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PB10",
+      "input": [
+        274
+      ],
+      "output": [
+        275
+      ],
+      "control": [
+        [
+          276,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PB11",
+      "input": [
+        271
+      ],
+      "output": [
+        272
+      ],
+      "control": [
+        [
+          273,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PB12",
+      "input": [
+        244
+      ],
+      "output": [
+        245
+      ],
+      "control": [
+        [
+          246,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PB13",
+      "input": [
+        241
+      ],
+      "output": [
+        242
+      ],
+      "control": [
+        [
+          243,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PB15",
+      "input": [
+        235
+      ],
+      "output": [
+        236
+      ],
+      "control": [
+        [
+          237,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PC0",
+      "input": [
+        403
+      ],
+      "output": [
+        404
+      ],
+      "control": [
+        [
+          405,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PC1",
+      "input": [
+        400
+      ],
+      "output": [
+        401
+      ],
+      "control": [
+        [
+          402,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PC2",
+      "input": [
+        397
+      ],
+      "output": [
+        398
+      ],
+      "control": [
+        [
+          399,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PC3",
+      "input": [
+        394
+      ],
+      "output": [
+        395
+      ],
+      "control": [
+        [
+          396,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PC6",
+      "input": [
+        160
+      ],
+      "output": [
+        161
+      ],
+      "control": [
+        [
+          162,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PC7",
+      "input": [
+        157
+      ],
+      "output": [
+        158
+      ],
+      "control": [
+        [
+          159,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PC8",
+      "input": [
+        154
+      ],
+      "output": [
+        155
+      ],
+      "control": [
+        [
+          156,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PC9",
+      "input": [
+        151
+      ],
+      "output": [
+        152
+      ],
+      "control": [
+        [
+          153,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PC10",
+      "input": [
+        112
+      ],
+      "output": [
+        113
+      ],
+      "control": [
+        [
+          114,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PC11",
+      "input": [
+        109
+      ],
+      "output": [
+        110
+      ],
+      "control": [
+        [
+          111,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PC12",
+      "input": [
+        106
+      ],
+      "output": [
+        107
+      ],
+      "control": [
+        [
+          108,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PC13",
+      "input": [
+        469
+      ],
+      "output": [
+        470
+      ],
+      "control": [
+        [
+          471,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PC14",
+      "input": [
+        466
+      ],
+      "output": [
+        467
+      ],
+      "control": [
+        [
+          468,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PC15",
+      "input": [
+        463
+      ],
+      "output": [
+        464
+      ],
+      "control": [
+        [
+          465,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PD0",
+      "input": [
+        103
+      ],
+      "output": [
+        104
+      ],
+      "control": [
+        [
+          105,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PD1",
+      "input": [
+        100
+      ],
+      "output": [
+        101
+      ],
+      "control": [
+        [
+          102,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PD2",
+      "input": [
+        97
+      ],
+      "output": [
+        98
+      ],
+      "control": [
+        [
+          99,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PD3",
+      "input": [
+        94
+      ],
+      "output": [
+        95
+      ],
+      "control": [
+        [
+          96,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PD4",
+      "input": [
+        91
+      ],
+      "output": [
+        92
+      ],
+      "control": [
+        [
+          93,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PD5",
+      "input": [
+        88
+      ],
+      "output": [
+        89
+      ],
+      "control": [
+        [
+          90,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PD6",
+      "input": [
+        85
+      ],
+      "output": [
+        86
+      ],
+      "control": [
+        [
+          87,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PD7",
+      "input": [
+        82
+      ],
+      "output": [
+        83
+      ],
+      "control": [
+        [
+          84,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PD8",
+      "input": [
+        232
+      ],
+      "output": [
+        233
+      ],
+      "control": [
+        [
+          234,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PD10",
+      "input": [
+        226
+      ],
+      "output": [
+        227
+      ],
+      "control": [
+        [
+          228,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PD11",
+      "input": [
+        223
+      ],
+      "output": [
+        224
+      ],
+      "control": [
+        [
+          225,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PD12",
+      "input": [
+        220
+      ],
+      "output": [
+        221
+      ],
+      "control": [
+        [
+          222,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PD13",
+      "input": [
+        217
+      ],
+      "output": [
+        218
+      ],
+      "control": [
+        [
+          219,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PD14",
+      "input": [
+        214
+      ],
+      "output": [
+        215
+      ],
+      "control": [
+        [
+          216,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PD15",
+      "input": [
+        211
+      ],
+      "output": [
+        212
+      ],
+      "control": [
+        [
+          213,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PE0",
+      "input": [
+        15
+      ],
+      "output": [
+        16
+      ],
+      "control": [
+        [
+          17,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PE1",
+      "input": [
+        12
+      ],
+      "output": [
+        13
+      ],
+      "control": [
+        [
+          14,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PE2",
+      "input": [
+        487
+      ],
+      "output": [
+        488
+      ],
+      "control": [
+        [
+          489,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PE3",
+      "input": [
+        484
+      ],
+      "output": [
+        485
+      ],
+      "control": [
+        [
+          486,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PE4",
+      "input": [
+        481
+      ],
+      "output": [
+        482
+      ],
+      "control": [
+        [
+          483,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PE5",
+      "input": [
+        478
+      ],
+      "output": [
+        479
+      ],
+      "control": [
+        [
+          480,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PE6",
+      "input": [
+        475
+      ],
+      "output": [
+        476
+      ],
+      "control": [
+        [
+          477,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PE7",
+      "input": [
+        301
+      ],
+      "output": [
+        302
+      ],
+      "control": [
+        [
+          303,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PE8",
+      "input": [
+        298
+      ],
+      "output": [
+        299
+      ],
+      "control": [
+        [
+          300,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PE9",
+      "input": [
+        295
+      ],
+      "output": [
+        296
+      ],
+      "control": [
+        [
+          297,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PE10",
+      "input": [
+        292
+      ],
+      "output": [
+        293
+      ],
+      "control": [
+        [
+          294,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PE11",
+      "input": [
+        289
+      ],
+      "output": [
+        290
+      ],
+      "control": [
+        [
+          291,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PE12",
+      "input": [
+        286
+      ],
+      "output": [
+        287
+      ],
+      "control": [
+        [
+          288,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PE13",
+      "input": [
+        283
+      ],
+      "output": [
+        284
+      ],
+      "control": [
+        [
+          285,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PE14",
+      "input": [
+        280
+      ],
+      "output": [
+        281
+      ],
+      "control": [
+        [
+          282,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PE15",
+      "input": [
+        277
+      ],
+      "output": [
+        278
+      ],
+      "control": [
+        [
+          279,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PF0",
+      "input": [
+        451
+      ],
+      "output": [
+        452
+      ],
+      "control": [
+        [
+          453,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PF1",
+      "input": [
+        448
+      ],
+      "output": [
+        449
+      ],
+      "control": [
+        [
+          450,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PF2",
+      "input": [
+        445
+      ],
+      "output": [
+        446
+      ],
+      "control": [
+        [
+          447,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PF3",
+      "input": [
+        433
+      ],
+      "output": [
+        434
+      ],
+      "control": [
+        [
+          435,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PF4",
+      "input": [
+        430
+      ],
+      "output": [
+        431
+      ],
+      "control": [
+        [
+          432,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PF5",
+      "input": [
+        427
+      ],
+      "output": [
+        428
+      ],
+      "control": [
+        [
+          429,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PF6",
+      "input": [
+        424
+      ],
+      "output": [
+        425
+      ],
+      "control": [
+        [
+          426,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PF7",
+      "input": [
+        421
+      ],
+      "output": [
+        422
+      ],
+      "control": [
+        [
+          423,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PF8",
+      "input": [
+        418
+      ],
+      "output": [
+        419
+      ],
+      "control": [
+        [
+          420,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PF9",
+      "input": [
+        415
+      ],
+      "output": [
+        416
+      ],
+      "control": [
+        [
+          417,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PF10",
+      "input": [
+        412
+      ],
+      "output": [
+        413
+      ],
+      "control": [
+        [
+          414,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PF11",
+      "input": [
+        322
+      ],
+      "output": [
+        323
+      ],
+      "control": [
+        [
+          324,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PF12",
+      "input": [
+        319
+      ],
+      "output": [
+        320
+      ],
+      "control": [
+        [
+          321,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PF13",
+      "input": [
+        316
+      ],
+      "output": [
+        317
+      ],
+      "control": [
+        [
+          318,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PF14",
+      "input": [
+        313
+      ],
+      "output": [
+        314
+      ],
+      "control": [
+        [
+          315,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PF15",
+      "input": [
+        310
+      ],
+      "output": [
+        311
+      ],
+      "control": [
+        [
+          312,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PG0",
+      "input": [
+        307
+      ],
+      "output": [
+        308
+      ],
+      "control": [
+        [
+          309,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PG1",
+      "input": [
+        304
+      ],
+      "output": [
+        305
+      ],
+      "control": [
+        [
+          306,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PG2",
+      "input": [
+        181
+      ],
+      "output": [
+        182
+      ],
+      "control": [
+        [
+          183,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PG3",
+      "input": [
+        178
+      ],
+      "output": [
+        179
+      ],
+      "control": [
+        [
+          180,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PG4",
+      "input": [
+        175
+      ],
+      "output": [
+        176
+      ],
+      "control": [
+        [
+          177,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PG5",
+      "input": [
+        172
+      ],
+      "output": [
+        173
+      ],
+      "control": [
+        [
+          174,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PG8",
+      "input": [
+        163
+      ],
+      "output": [
+        164
+      ],
+      "control": [
+        [
+          165,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PG9",
+      "input": [
+        67
+      ],
+      "output": [
+        68
+      ],
+      "control": [
+        [
+          69,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PG10",
+      "input": [
+        64
+      ],
+      "output": [
+        65
+      ],
+      "control": [
+        [
+          66,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PG11",
+      "input": [
+        61
+      ],
+      "output": [
+        62
+      ],
+      "control": [
+        [
+          63,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PG12",
+      "input": [
+        58
+      ],
+      "output": [
+        59
+      ],
+      "control": [
+        [
+          60,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PG13",
+      "input": [
+        55
+      ],
+      "output": [
+        56
+      ],
+      "control": [
+        [
+          57,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PG14",
+      "input": [
+        52
+      ],
+      "output": [
+        53
+      ],
+      "control": [
+        [
+          54,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PG15",
+      "input": [
+        34
+      ],
+      "output": [
+        35
+      ],
+      "control": [
+        [
+          36,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    },
+    {
+      "pin": "PH1",
+      "input": [
+        406
+      ],
+      "output": [
+        407
+      ],
+      "control": [
+        [
+          408,
+          false
+        ]
+      ],
+      "extest": "drove high and low"
+    }
+  ],
+  "boundary_length": 490,
+  "ir_length": 5,
+  "ir_capture": "00001",
+  "idcode": "0x06419041",
+  "safe_image": "0000000000000010010010010001001001001000000000000000001001001001001001000000000000001001001001001001001001001001001000000000000000000000001001001001001001001001001001101001001001001001000000000000000000000000000001001001001001001101001001001001001000000000000000000000000001001001001001001001001001001001001001001001001001001000000000000000000001001001001001001001001001001000000000000101001001001001001001001101001001001001001001001001000000000001001001000000000001001001000001001001001001"
+}

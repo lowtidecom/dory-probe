@@ -248,7 +248,9 @@ Bench reruns (logs in bench/bs-unify-2026-11-30, same pin lists and drive policy
   survey 217/218 (PA1's clock); `measure`, first run: 99 pins learned, 97 driven under EXTEST, 97/99 against ST's BSDL,
   noisy [388, 409], the map cell for cell the same as 2026-11-29's and its BSDL the same file. Two later runs (after
   the drives had pulsed NRST and the board's firmware had run): PA3 read active and PA9 held low, so 97 learned, 96
-  driven. The pull pass over a host-driven runner reads RC nets by timing (see Q below).
+  driven. Then master's binary (ecf5e74), this one and master's again, back to back under one lock: 98 learned, 97
+  driven each time, PA3 left out by both, the two maps the same cell for cell. So the change is the board's (an RC
+  net, PA3/PA6 10k + 1 uF, and PA9 read by a pull pass whose samples are milliseconds apart), not the unification.
 - The ST TAP's Capture-IR reads 11101 after DAP traffic, 00001 after Test-Logic-Reset (the BSDL says XXX01;
   write-bsdl writes only the low two bits).
 
