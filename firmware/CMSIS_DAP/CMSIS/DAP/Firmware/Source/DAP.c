@@ -528,6 +528,10 @@ static uint32_t DAP_JTAG_Sequence(const uint8_t *request, uint8_t *response) {
   response_count = 1U;
 
   sequence_count = *request++;
+#if (DAP_JTAG != 0) && defined(DORY_JTAG_SEQUENCE_FAST)
+  /* Modified for Dory (dory-probe), 2026: one PIO set-up for the whole command (src/jtag_pio.c) */
+  dory_jtag_batch_begin(DAP_Data.fast_clock ? 0U : DAP_Data.clock_delay);
+#endif
   while (sequence_count--) {
     sequence_info = *request++;
     count = sequence_info & JTAG_SEQUENCE_TCK;
@@ -547,6 +551,9 @@ static uint32_t DAP_JTAG_Sequence(const uint8_t *request, uint8_t *response) {
     }
 #endif
   }
+#if (DAP_JTAG != 0) && defined(DORY_JTAG_SEQUENCE_FAST)
+  dory_jtag_batch_end();
+#endif
 
   return ((request_count << 16) | response_count);
 }

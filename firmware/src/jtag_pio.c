@@ -24,6 +24,11 @@
 #define JPIO pio1
 static int sm = -1;
 static uint offset;
+/* Inside one DAP_JTAG_Sequence command (dory_jtag_batch_begin/end): the PIO keeps TCK and TDI from one
+ * sequence to the next, so each sequence costs its shift and nothing else. Session E (2026-11-30) measured
+ * about 7.7 us of probe time a sequence with the set-up and hand-back around every one (G6772). */
+static bool batch;
+static bool batch_tdi;
 
 static void begin(uint32_t half)
 {
@@ -87,13 +92,33 @@ static void shift(uint32_t n, bool tms, const uint32_t *tdi, uint32_t *tdo)
     if (tdo && n % 32) tdo[n / 32] >>= 32 - n % 32;
 }
 
+void dory_jtag_batch_begin(uint32_t half)
+{
+    begin(half);
+    batch = true;
+    batch_tdi = gpio_get(PROBE_PIN_TDI);
+}
+
+void dory_jtag_batch_end(void)
+{
+    if (!batch) return;
+    batch = false;
+    end(batch_tdi);
+}
+
 void dory_jtag_sequence_fast(uint32_t n, bool tms, const uint8_t *tdi, uint8_t *tdo, uint32_t half)
 {
     uint32_t w[2] = {0, 0}, r[2] = {0, 0};
     for (uint32_t i = 0; i < (n + 7) / 8; i++) w[i / 4] |= (uint32_t)tdi[i] << (8 * (i % 4));
-    begin(half);
-    shift(n, tms, w, r);
-    end((tdi[(n - 1) >> 3] >> ((n - 1) & 7)) & 1);
+    const bool last = (tdi[(n - 1) >> 3] >> ((n - 1) & 7)) & 1;
+    if (batch) {
+        shift(n, tms, w, r);
+        batch_tdi = last;
+    } else {
+        begin(half);
+        shift(n, tms, w, r);
+        end(last);
+    }
     if (tdo)
         for (uint32_t i = 0; i < (n + 7) / 8; i++) tdo[i] = (uint8_t)(r[i / 4] >> (8 * (i % 4)));
 }
