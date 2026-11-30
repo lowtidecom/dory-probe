@@ -15,7 +15,7 @@ pub const USAGE: &str = "       dory regs | step [N] | why | cont [--seconds S] 
        dory rom [--json]      (each MEM-AP's ROM table, walked)
        dory ob [--json]       (STM32F4 option bytes and flash size, read only)
        dory bs ir --bsdl F [--dp-bsdl F] [--index N --irs A,B] [--max N] [--json]   (each documented instruction's register length)
-       dory check [--list F] [--bsdl F] [--json]   (a board's quick status with no test)";
+       dory check [--list F [--walk] [--against GOOD]] [--bsdl F] [--samples N] [--syms F] [--json]   (a board's quick status with no test)";
 
 pub const COMMANDS: &[&str] = &["regs", "step", "why", "cont", "reset", "bp", "wp", "rom", "ob", "check"];
 
@@ -279,7 +279,14 @@ pub fn bs_ir(args: &[String]) {
             match (&r.measured, &r.skipped) {
                 (_, Some(why)) => println!("  {op} {:8} {:9} {why}", r.doc.name, r.doc.register),
                 (Some(m), _) => {
-                    let cap = if m.capture.len() <= 32 && !m.capture.is_empty() { format!(", captured {:#x}", m.capture_word()) } else { String::new() };
+                    let cap = match m.capture.len() {
+                        0 => String::new(),
+                        1..=8 => format!(", captured {:#b}", m.capture_word()),
+                        // DPACC/APACC capture the last result in 34:3 and the ACK in 2:0 (0b010 OK/FAULT, 0b001 WAIT)
+                        35 => format!(", captured {:#011x} (ACK {:#05b})", m.capture_word(), m.capture_word() & 7),
+                        n if n <= 64 => format!(", captured {:#0w$x}", m.capture_word(), w = n.div_ceil(4) + 2),
+                        _ => String::new(),
+                    };
                     let verdict = match r.agrees() {
                         Some(true) => "as documented".to_string(),
                         _ => format!("documented {}", r.doc.len.map(|n| n.to_string()).unwrap_or("?".into())),
@@ -302,6 +309,9 @@ pub fn bs_ir(args: &[String]) {
     }
     let n = bs_rows.iter().chain(dp_rows.iter().flat_map(|(_, r)| r.iter())).filter(|r| r.measured.is_some()).count();
     println!("{n} instructions measured in {secs:.2} s; only documented opcodes were loaded");
+    if bs_rows.iter().any(|r| r.doc.name == "EXTEST" && r.measured.is_some()) {
+        println!("(EXTEST held NRST low for the compliance pattern: the part was reset, and its firmware restarted after)");
+    }
 }
 
 fn json_out(args: &[String], bs: &[dory_probe::jtag_ir::Row], dp: &[(usize, Vec<dory_probe::jtag_ir::Row>)], index: usize) -> bool {

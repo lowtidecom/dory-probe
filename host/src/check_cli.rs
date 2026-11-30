@@ -1,4 +1,4 @@
-//! `dory check [--list F [--walk] [--against GOOD.json]] [--bsdl F] [--samples N] [--json]`: a board's quick status
+//! `dory check [--list F [--walk] [--against GOOD.json]] [--bsdl F] [--samples N] [--syms F] [--json]`: a board's quick status
 //! with no test written (dulse-design docs/144 §144.7). In order, each stage only if the one before it got through:
 //!
 //! 1. the wire: `dory scan` (the JTAG chain and the SWD DP and APs);
@@ -7,7 +7,7 @@
 //!    resumed after if it was running; `--walk` adds the walking test, `--against` the known-good diff;
 //! 4. with `--bsdl`: the boundary-scan TAP's IDCODE against the BSDL and the boundary register's length.
 
-use crate::{connect, connect_jtag, die, flag, usage, value};
+use crate::{connect, connect_jtag, die, flag, syms, usage, value};
 use dory_probe::dap::Dap;
 use std::process::exit;
 
@@ -63,10 +63,16 @@ pub fn run(args: &[String]) {
         }
         if s.samples > 0 {
             let valid = s.samples - s.samples_invalid;
+            // --syms F ("name 0xaddr" lines, as bench/f429/build.sh writes): each PC as function+offset
+            let table = value(args, "--syms").map(syms).unwrap_or_default();
+            let name = |pc: u32| match table.iter().rev().find(|(_, a)| *a <= pc) {
+                Some((n, a)) if pc - a < 0x1000 => format!(" {n}+{:#x}", pc - a),
+                _ => String::new(),
+            };
             println!(
                 "   {valid} of {} PC samples valid; commonest: {}",
                 s.samples,
-                s.top_pcs.iter().map(|(pc, n)| format!("{pc:#010x} ({}%)", 100 * n / valid.max(1))).collect::<Vec<_>>().join(", ")
+                s.top_pcs.iter().map(|(pc, n)| format!("{pc:#010x}{} ({}%)", name(*pc), 100 * n / valid.max(1))).collect::<Vec<_>>().join(", ")
             );
         }
     }

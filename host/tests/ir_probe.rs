@@ -77,7 +77,7 @@ fn jtag_dp_shaped_tap_dpacc_acts_as_bypass_on_a_tap_without_it() {
 #[test]
 fn the_ir_5_tap_nearest_tdi() {
     let mut dap = chain();
-    let docs = vec![Documented { name: "IDCODE".into(), opcode: 1, register: "IDCODE", len: Some(32), source: "test" }];
+    let docs = vec![Documented { name: "IDCODE".into(), opcode: 1, register: "IDCODE", len: Some(32), source: "test", drives_pins: false }];
     let rows = jtag_ir::probe::<FakeBsProbe>(&mut dap, &pos(2), &docs, 128, None).unwrap();
     let m = rows[0].measured.as_ref().unwrap();
     assert_eq!((m.len, m.capture_word()), (Some(32), 0x1234_5679));

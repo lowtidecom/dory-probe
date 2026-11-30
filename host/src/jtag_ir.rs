@@ -85,12 +85,16 @@ pub struct Documented {
     pub len: Option<usize>,
     /// Where the opcode comes from ("ST BSDL", "ADIv5 JTAG-DP")
     pub source: &'static str,
+    /// The register has cells that drive pins (a BSDL boundary register with output cells): EXTEST then needs the
+    /// safe image and the compliance pattern. ST's CortexMx.bsd gives the JTAG-DP a one-cell boundary register with
+    /// no pins, so its EXTEST is loaded like any other instruction.
+    pub drives_pins: bool,
 }
 
 /// The JTAG-DP's instructions as ADIv5 documents them (ARM IHI 0031, §B3.2.1 Table B3-1): ABORT, DPACC and APACC
 /// 35 bits, IDCODE 32, BYPASS 1. Values not listed act as BYPASS, which the standard requires.
 pub fn adiv5_jtag_dp() -> Vec<Documented> {
-    let d = |name: &str, opcode, register, len| Documented { name: name.into(), opcode, register, len: Some(len), source: "ADIv5 JTAG-DP" };
+    let d = |name: &str, opcode, register, len| Documented { name: name.into(), opcode, register, len: Some(len), source: "ADIv5 JTAG-DP", drives_pins: false };
     vec![
         d("ABORT", 0b1000, "ABORT", 35),
         d("DPACC", 0b1010, "DPACC", 35),
@@ -104,6 +108,7 @@ pub fn adiv5_jtag_dp() -> Vec<Documented> {
 /// only restate the standard's)
 pub fn from_bsdl(b: &crate::bscan::bsdl::Bsdl, source: &'static str) -> Vec<Documented> {
     let mut v = vec![];
+    let pins = b.cells.iter().any(|c| c.function.drives_pin());
     for i in &b.instructions {
         let name = i.name.to_ascii_uppercase();
         let (register, len) = match name.as_str() {
@@ -114,7 +119,7 @@ pub fn from_bsdl(b: &crate::bscan::bsdl::Bsdl, source: &'static str) -> Vec<Docu
             _ => ("(private)", None),
         };
         for &op in &i.opcodes {
-            v.push(Documented { name: name.clone(), opcode: op, register, len, source });
+            v.push(Documented { name: name.clone(), opcode: op, register, len, source, drives_pins: register == "BOUNDARY" && pins });
         }
     }
     v
@@ -170,7 +175,7 @@ pub fn probe<T: Transport>(
             rows.push(Row { doc: d.clone(), measured: m, skipped: None });
             continue;
         }
-        if d.name != "EXTEST" {
+        if d.name != "EXTEST" || !d.drives_pins {
             let m = measure(dap, pos, d.opcode, &safe_tail(d, safe.as_deref()), max)?;
             rows.push(Row { doc: d.clone(), measured: Some(m), skipped: None });
             continue;

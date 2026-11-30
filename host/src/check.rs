@@ -174,7 +174,8 @@ pub fn findings(s: &Survey) -> Vec<String> {
         v.push(format!("no PC sample was valid ({} read 0xFFFFFFFF): the core sleeps (WFI/WFE) or is held", s.samples));
     } else if let Some((lo, hi)) = s.pc_span {
         if hi - lo <= 16 {
-            v.push(format!("every PC sample is in {lo:#010x}-{hi:#010x}: the firmware is in a tight loop there (waiting on a flag?)"));
+            let why = if s.faults.is_empty() { "waiting on a flag?" } else { "with the fault status set, most likely the fault handler's loop" };
+            v.push(format!("every PC sample is in {lo:#010x}-{hi:#010x}: the firmware is in a tight loop there ({why})"));
         }
         if lo >= 0x1FFF_0000 && hi < 0x2000_0000 {
             v.push("the PC is in the system memory (the boot loader): BOOT0 set, or no valid image in flash".into());
@@ -247,6 +248,7 @@ mod tests {
         let f = findings(&s);
         assert!(f.iter().any(|x| x.contains("IACCVIOL, STKERR, INVSTATE, FORCED")), "{f:?}");
         assert!(f.iter().any(|x| x.contains("level 1")), "{f:?}");
+        assert!(!f.iter().any(|x| x.contains("tight loop")), "no samples while halted, so no loop finding: {f:?}");
     }
 
     #[test]
