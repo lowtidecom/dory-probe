@@ -12,3 +12,8 @@ arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -O1 -g -ffreestanding -nostdlib -DFLAS
 arm-none-eabi-objcopy -O binary ramtest_flash.elf ramtest_flash.bin
 arm-none-eabi-nm ramtest_flash.elf | awk '{print $3, "0x"$1}' > ramtest_flash.syms
 arm-none-eabi-size ramtest_flash.elf | tail -1
+# tckmeter: the target times JTAG's TDI (TIM2 input capture on PA15), for host/examples/tckmeter.rs
+arm-none-eabi-gcc -mcpu=cortex-m4 -mthumb -O1 -g -ffreestanding -nostdlib -T ramtest.ld tckmeter.c -o tckmeter.elf
+arm-none-eabi-objcopy -O binary tckmeter.elf tckmeter.bin
+arm-none-eabi-nm tckmeter.elf | awk '{print $3, "0x"$1}' > tckmeter.syms
+arm-none-eabi-size tckmeter.elf | tail -1

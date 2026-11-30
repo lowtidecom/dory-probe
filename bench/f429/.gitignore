@@ -4,3 +4,6 @@ ramtest.syms
 ramtest_flash.elf
 ramtest_flash.bin
 ramtest_flash.syms
+tckmeter.elf
+tckmeter.bin
+tckmeter.syms
