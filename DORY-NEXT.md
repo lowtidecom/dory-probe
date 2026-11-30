@@ -3,6 +3,29 @@
 Design: dulse-design docs/141 (Q1-Q9 decided 2026-11-25; Q3's build question and Q10 open).
 On GitHub: lowtidecom/dory-probe (private; lowtidecom/dulse-dory until 2026-11-29, which GitHub redirects), pushed 2026-11-28. Wiring: WIRING.md.
 
+## Where to start (2026-11-30 evening)
+
+Everything from the 29-30 Nov rounds is on `master` (a40c65f and on): no Dory branch is left unmerged, nothing is
+pushed since 2026-11-28. `cargo test` in host: 190 pass. Both Dorys run the fold2 firmware (4baca5d); the last-good
+UF2s are in `out/`.
+
+Read in this order:
+1. This file's sections below, newest last: e200 over OnCE, board checks on the MPC5606BK, Cortex-M on the F429, one
+   `dory bs` for every target, `dory check` with the e200 survey, then "Next" (the open list, G6796 included).
+2. `outbox/2026-11-30-*.md`, one per round, with the numbers and the owner's decisions:
+   - `mpc-e-next`: TCK auto with a probe-RAM cache, `--reset-after`, shadow flags, PIO JTAG firmware, G6787.
+   - `mpc-e-q`: wire-error step-down (to a 100 kHz floor), the fast auto search, the e200 core-clock cap, the
+     dwell after a Go (2 TCKs, and why calibrating it isn't worth it).
+   - `mpc-e-r`: auto as the default (with the core-halt NOTE), `dory e200 clocks`, G6796 flagged.
+   - `bs-unify`, `check-e200-survey`, `f429-openocd`.
+3. `upstream/pyocd-jtag-one-tap.md`: the pyOCD bug, ready for the owner to submit.
+4. dulse-bench `POWERPC-STATUS.md` and `MPC5606BK-NEXT.md` for how Dory fits the MPC5606BK work, and the open bench
+   items (G6920 wedge test on hold, J17, the TRK power cycle).
+
+Known open, in short: G6920 (MPC Dory deaf on the ASMedia/VIA port; host no longer cancels reads, not proven), G6796
+(later, F429 Dory first), engine scripts (`read`, watch, profile) don't step down on wire errors, JTAG-DP wire errors
+tested on fakes only, the e200z7 parts (MPC5777C, MPC5676R) and the MPC5748G not reached by Dory yet.
+
 ## State, 2026-11-25
 
 | Commit | What | Checked how |
