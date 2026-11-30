@@ -5,7 +5,8 @@
 
 use dory_probe::dap::{Dap, Error, Port};
 use dory_probe::e200::{self, Once};
-use dory_probe::usb::UsbProbe;
+use dory_probe::e200_fast::EngineJtag;
+use dory_probe::usb::{DoryIface, UsbProbe};
 use std::process::exit;
 use std::time::{Duration, Instant};
 
@@ -13,7 +14,10 @@ pub const USAGE: &str = "       dory e200 id | status | halt | go | step [N] | r
        dory e200 peek ADDR [WORDS] | poke ADDR VALUE.. | read ADDR BYTES [--out FILE]
        dory e200 run-ram FILE --at ADDR [--entry ADDR] [--stop ADDR] [--seconds S] [--swt-off]
        dory e200 stub --image FILE NAME[:ARG..]..
-         (all with [--probe SERIAL] [--khz N, default 1000] [--tlr] [--json])";
+         (all with [--probe SERIAL] [--khz N, default 1000] [--tlr] [--slow: no engine] [--json])
+       dory flash-mpc56 info | write FILE --at ADDR | verify FILE --at ADDR | erase cflash|dflash N..
+         (write and erase reset into debug first and leave the core halted there, SWT off; [--no-reset] keeps
+          the core where it is; never the shadow sector or TestFlash)";
 
 fn flag(args: &[String], f: &str) -> bool {
     args.iter().any(|a| a == f)
@@ -41,7 +45,7 @@ fn die(e: Error) -> ! {
 
 /// The positional words after the subcommand, without the options and their values
 fn positional(args: &[String]) -> Vec<String> {
-    let takes = ["--probe", "--khz", "--out", "--at", "--entry", "--stop", "--seconds", "--image"];
+    let takes = ["--probe", "--khz", "--out", "--at", "--entry", "--stop", "--seconds", "--image", "--samples", "--count"];
     let mut v = vec![];
     let mut i = 2;
     while i < args.len() {
@@ -57,19 +61,17 @@ fn positional(args: &[String]) -> Vec<String> {
     v
 }
 
-type O = Once<Dap<UsbProbe>>;
+type O = Once<EngineJtag<UsbProbe, DoryIface>>;
 
 /// JTAG at `--khz` (1 MHz default: the bench read 9 of 9 IDCODEs at 0.1-4 MHz), then the JTAGC's IDCODE and
 /// the OnCE TAP
 fn connect(args: &[String]) -> Result<(O, u32), Error> {
     let serial = value(args, "--probe");
-    {
-        // a script left running by an earlier host would share the wire (as main.rs's connect)
-        let mut d = dory_probe::usb::DoryIface::open(serial)?;
-        d.request(&[0x02])?;
-        std::thread::sleep(Duration::from_millis(50));
-        while d.recv(Duration::from_millis(100)).is_ok() {}
-    }
+    // a script left running by an earlier host would share the wire (as main.rs's connect)
+    let mut iface = DoryIface::open(serial)?;
+    iface.request(&[0x02])?;
+    std::thread::sleep(Duration::from_millis(50));
+    while iface.recv(Duration::from_millis(100)).is_ok() {}
     let mut dap = Dap::new(UsbProbe::open(serial)?);
     let _ = dap.disconnect();
     dap.connect(Port::Jtag)?;
@@ -79,7 +81,7 @@ fn connect(args: &[String]) -> Result<(O, u32), Error> {
         dory_probe::jtag::reset_to_idle(&mut dap)?;
     }
     let id = e200::idcode(&mut dap)?;
-    let o = Once::attach(dap, false)?;
+    let o = Once::attach(EngineJtag { dap, runner: iface, off: flag(args, "--slow") }, false)?;
     Ok((o, id))
 }
 
@@ -344,4 +346,117 @@ pub fn run(args: &[String]) {
 fn usage() -> ! {
     eprintln!("usage:\n{USAGE}");
     exit(2)
+}
+
+/// `dory flash-mpc56 ...` (flash_mpc56.rs)
+pub fn run_flash(args: &[String]) {
+    use dory_probe::flash_mpc56 as fm;
+    let json = flag(args, "--json");
+    let sub = args.get(1).map(String::as_str).unwrap_or("");
+    let pos = positional(args);
+    let (mut o, _) = connect(args).unwrap_or_else(|e| die(e));
+    let fresh = |o: &mut O| {
+        if flag(args, "--no-reset") {
+            ensure_halted(o);
+        } else {
+            o.reset_halt(Duration::from_millis(20)).unwrap_or_else(|e| die(e));
+        }
+        let cr = e200::swt_off(o).unwrap_or_else(|e| die(e));
+        if !json {
+            println!("core halted at reset, SWT off (SWT_CR {cr:#010x})");
+        }
+    };
+    let file = |p: &str| -> Vec<u8> {
+        std::fs::read(p).unwrap_or_else(|e| {
+            eprintln!("dory flash-mpc56: {p}: {e}");
+            exit(1)
+        })
+    };
+    match sub {
+        "info" => {
+            let was = ensure_halted(&mut o);
+            let mut out = vec![];
+            for m in [fm::cflash(), fm::dflash()] {
+                let r = fm::read_regs(&mut o, &m).unwrap_or_else(|e| die(e));
+                let locked: Vec<u32> = m.sectors.iter().filter(|s| m.locked(&r, s)).map(|s| s.n).collect();
+                if !json {
+                    println!("{} (registers {:#010x}): MCR {:#010x} LML {:#010x} HBL {:#010x} SLL {:#010x} LMS {:#010x} HBS {:#010x}", m.name, m.regs, r.mcr, r.lml, r.hbl, r.sll, r.lms, r.hbs);
+                    println!("  locked sectors {locked:?} of 0..{}; shadow/test lock (TSLK) {}; DONE {} PEG {}{}", m.sectors.len() - 1, if (r.lml | r.sll) & fm::LML_TSLK != 0 { "set" } else { "CLEAR" }, r.mcr & fm::MCR_DONE != 0, r.mcr & fm::MCR_PEG != 0, if r.mcr & (fm::MCR_PGM | fm::MCR_ERS | fm::MCR_EHV) != 0 { "; an operation is selected" } else { "" });
+                }
+                out.push(serde_json::json!({"module": m.name, "regs": r, "locked": locked}));
+            }
+            let pf = o.read_words(0xC3F8_801C, 2).unwrap_or_else(|e| die(e));
+            // ERR006620: BKn_APC (bits 0-4) must equal BKn_RWSC (bits 10-14); 0x18C780ED is 3 and 3
+            let apc_rwsc = |v: u32| (v >> 27 & 0x1F, v >> 17 & 0x1F);
+            let bad: Vec<usize> = pf.iter().enumerate().filter(|(_, v)| apc_rwsc(**v).0 != apc_rwsc(**v).1).map(|(i, _)| i).collect();
+            if json {
+                println!("{}", serde_json::json!({"modules": out, "pfcr0": format!("{:#010x}", pf[0]), "pfcr1": format!("{:#010x}", pf[1]), "err006620": bad}));
+            } else {
+                println!("PFCR0 {:#010x} PFCR1 {:#010x}: APC/RWSC {:?} {:?}{}", pf[0], pf[1], apc_rwsc(pf[0]), apc_rwsc(pf[1]), if bad.is_empty() { " (equal: ECC reporting on, ERR006620)" } else { " DIFFER: ERR006620, flash ECC reporting is off" });
+            }
+            done_with(o, was);
+        }
+        "write" => {
+            let path = pos.first().unwrap_or_else(|| usage());
+            let at = num(value(args, "--at").unwrap_or_else(|| usage()));
+            let img = file(path);
+            if let Err(e) = fm::check_range(at, img.len() as u32) {
+                eprintln!("dory flash-mpc56: {e}");
+                exit(2)
+            }
+            fresh(&mut o);
+            let t = Instant::now();
+            let r = fm::flash(&mut o, at, &img).unwrap_or_else(|e| die(e));
+            let secs = t.elapsed().as_secs_f64();
+            if json {
+                println!("{}", serde_json::json!({"report": r, "seconds": secs}));
+            } else {
+                println!("{}: {} bytes at {at:#010x} in {secs:.1} s", r.module, img.len());
+                println!("  sectors: same {:?}, erased {:?}, programmed {:?} ({} bytes not blank)", r.sectors_same, r.sectors_erased, r.sectors_programmed, r.bytes_programmed);
+                println!("  read {:.2} s, erase {:?} s, buffer loads {:.2} s, programming {:.2} s, verify {:.2} s", r.read_s, r.erase_s.iter().map(|(n, s)| format!("{n}:{s:.3}")).collect::<Vec<_>>(), r.load_s, r.program_s, r.verify_s);
+                println!("  verified; the core is halted (set the PC to run it: dory e200 set-pc ADDR, dory e200 go)");
+            }
+            finish(o);
+        }
+        "verify" => {
+            let path = pos.first().unwrap_or_else(|| usage());
+            let at = num(value(args, "--at").unwrap_or_else(|| usage()));
+            let img = file(path);
+            let was = ensure_halted(&mut o);
+            let t = Instant::now();
+            let got = o.read_bytes(at, img.len()).unwrap_or_else(|e| die(e));
+            let secs = t.elapsed().as_secs_f64();
+            match got.iter().zip(&img).position(|(a, b)| a != b) {
+                None => println!("{} bytes at {at:#010x} match {path} ({secs:.1} s, {:.0} B/s)", img.len(), img.len() as f64 / secs),
+                Some(k) => {
+                    println!("{:#010x} reads {:#04x}, {path} has {:#04x}", at + k as u32, got[k], img[k]);
+                    done_with(o, was);
+                    exit(1)
+                }
+            }
+            done_with(o, was);
+        }
+        "erase" => {
+            let m = match pos.first().map(String::as_str) {
+                Some("cflash") => fm::cflash(),
+                Some("dflash") => fm::dflash(),
+                _ => usage(),
+            };
+            let ns: Vec<u32> = pos[1..].iter().map(|x| x.parse().unwrap_or_else(|_| usage())).collect();
+            if ns.is_empty() {
+                usage()
+            }
+            let sectors = fm::sectors_by_number(&m, &ns).unwrap_or_else(|e| {
+                eprintln!("dory flash-mpc56: {e}");
+                exit(2)
+            });
+            fresh(&mut o);
+            let r = fm::erase(&mut o, &m, &sectors).unwrap_or_else(|e| die(e));
+            for (n, s) in r {
+                println!("{} sector {n} erased in {s:.3} s, reads blank", m.name);
+            }
+            finish(o);
+        }
+        _ => usage(),
+    }
 }
