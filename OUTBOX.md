@@ -164,7 +164,7 @@ The folded image (dory-probe 8c11ede, `out/dory_on_pico2.fold.uf2`, sha256 a9a9b
 - Op 0x0A (the TCK cache) and INFO's engine version 2.
 - Builds clean (one warning, in FreeRTOS's port, as before). Not on hardware.
 
-Flashing it, and the way back: `scriptseflash.ps1 -Probe SERIAL -Uf2 out\dory_on_pico2.fold.uf2` sends
+Flashing it, and the way back: `scripts\reflash.ps1 -Probe SERIAL -Uf2 out\dory_on_pico2.fold.uf2` sends
 `dory bootsel` (a USB control request to the pico-sdk reset interface, handled by TinyUSB, not by the DAP
 thread), copies the UF2 to the boot ROM's drive and waits for the probe to come back: about 4 s. Today it ran 5
 times with no button, once with the CMSIS-DAP side hung. Going back is the same with
