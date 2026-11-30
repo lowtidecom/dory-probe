@@ -77,7 +77,9 @@ Wire errors: a DAP_Transfer that ends in a parity error, an ACK that isn't one, 
 worked (not the target's WAIT or FAULT) halves the clock, sets the SWD port up again, resyncs the line and
 runs the transfer again, if it can run again unchanged (every DRW access after its TAR write). Clean, the
 command carries on at the lower clock, a line says so, and the next `--khz auto` on the same target starts
-from the lower clock. Errors after a second halving end the command with a `wire errors:` message.
+from the lower clock. It halves again on each error, down to 100 kHz; below 1 MHz it warns once that the
+link is slow and points at the wiring and `dory doctor`. Only errors at 100 kHz end the command, with a
+`wire errors:` message.
 `dory doctor` step 7 counts them at the default clock; `dory scan --json` carries a `wire` object. The
 sweeps and doctor's measuring steps turn this off: there the errors are the measurement.
 
