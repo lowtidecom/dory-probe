@@ -61,6 +61,9 @@
  * Its MEM-AP accesses set SELECT and CSW each time, so another debugger on the CMSIS-DAP interface at the same
  * time may find them changed under it.
  *   0x08 RTTCFG start u32, len u32: where to search (default 0x20000000, 192 KB)       -> 0x08
+ *   0x0A TCKCACHE op u8 (0 get, 1 set, 2 clear), record...  -> 0x0A len u8, record (get), or 0x0A (set, clear)
+ *        an opaque record of up to 64 bytes the host keeps here, in RAM: unplugging the probe forgets it
+ *        (`--khz auto`'s chosen clock and the target ID it was found for, host tck.rs). INFO's ver is 2 from here.
  *   0x09 SWO baud u32: the data port carries SWO instead of RTT (UART mode, on the TDO pin, received by
  *        pio1), ITM stimulus port 0's bytes decoded on the probe; baud 0 goes back to RTT  -> 0x09
  *        (the target's ITM, TPIU and trace pin are the host's to set up: `dory swo`)
@@ -111,6 +114,8 @@ static uint16_t slot_len[SLOTS];
 static uint32_t hist[HIST_MAX];
 static uint16_t hist_n;
 static uint32_t rtt_start = 0x20000000, rtt_len = 0x30000; /* where RTT is searched for */
+static uint8_t tck_cache[64];  /* op 0x0A: the host's record, zero length at power-up */
+static uint8_t tck_cache_len;
 static volatile uint32_t swo_baud, swo_baud_set;            /* 0: the data port carries RTT */
 
 static inline uint16_t rd16(const uint8_t *p) { return (uint16_t)(p[0] | (p[1] << 8)); }
@@ -501,7 +506,7 @@ static void handle(const uint8_t *f, uint32_t n)
     switch (f[0]) {
     case 0x00:
         out[0] = 0x00;
-        out[1] = 1;
+        out[1] = 2;  /* 2: op 0x0A */
         wr16(out + 2, SCRIPT_MAX);
         out[4] = SLOTS;
         wr16(out + 5, RBUF);
@@ -568,6 +573,23 @@ static void handle(const uint8_t *f, uint32_t n)
         if (n < 5) return;
         swo_baud = rd32(f + 1);
         out[0] = 0x09;
+        send_frame(out, 1, NULL, 0);
+        break;
+    case 0x0A:
+        if (n < 2) return;
+        out[0] = 0x0A;
+        if (f[1] == 0) {
+            out[1] = tck_cache_len;
+            send_frame(out, 2, tck_cache, tck_cache_len);
+            break;
+        }
+        if (f[1] == 1) {
+            uint32_t k = n - 2 > sizeof tck_cache ? sizeof tck_cache : n - 2;
+            memcpy(tck_cache, f + 2, k);
+            tck_cache_len = (uint8_t)k;
+        } else {
+            tck_cache_len = 0;
+        }
         send_frame(out, 1, NULL, 0);
         break;
     case 0x08:

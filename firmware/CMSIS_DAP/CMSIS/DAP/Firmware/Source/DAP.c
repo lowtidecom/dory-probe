@@ -147,7 +147,9 @@ static uint8_t DAP_Info(uint8_t id, uint8_t *info) {
 //    delay:  delay time in ms
 void Delayms(uint32_t delay) {
   delay *= ((CPU_CLOCK/1000U) + (DELAY_SLOW_CYCLES-1U)) / DELAY_SLOW_CYCLES;
-  PIN_DELAY_SLOW(delay);
+  if (delay != 0U) {  /* Dory: as DAP_Delay */
+    PIN_DELAY_SLOW(delay);
+  }
 }
 
 
@@ -163,7 +165,11 @@ static uint32_t DAP_Delay(const uint8_t *request, uint8_t *response) {
            (uint32_t)(*(request+1) << 8);
   delay *= ((CPU_CLOCK/1000000U) + (DELAY_SLOW_CYCLES-1U)) / DELAY_SLOW_CYCLES;
 
-  PIN_DELAY_SLOW(delay);
+  /* Modified for Dory (dory-probe), 2026: PIN_DELAY_SLOW(0) counts down from 0, 2^32 passes with the wire held
+   * (the F429 session, G6802): a delay of 0 returns at once */
+  if (delay != 0U) {
+    PIN_DELAY_SLOW(delay);
+  }
 
   *response = DAP_OK;
   return ((2U << 16) | 1U);
@@ -1254,7 +1260,13 @@ static uint32_t DAP_Transfer(const uint8_t *request, uint8_t *response) {
 #endif
 #if (DAP_JTAG != 0)
     case DAP_PORT_JTAG:
+#ifdef DORY_JTAG_SEQUENCE_FAST
+      dory_jtag_batch_begin(DAP_Data.fast_clock ? 0U : DAP_Data.clock_delay);
+#endif
       num = DAP_JTAG_Transfer(request, response);
+#ifdef DORY_JTAG_SEQUENCE_FAST
+      dory_jtag_batch_end();
+#endif
       break;
 #endif
     default:
@@ -1494,7 +1506,13 @@ static uint32_t DAP_TransferBlock(const uint8_t *request, uint8_t *response) {
 #endif
 #if (DAP_JTAG != 0)
     case DAP_PORT_JTAG:
+#ifdef DORY_JTAG_SEQUENCE_FAST
+      dory_jtag_batch_begin(DAP_Data.fast_clock ? 0U : DAP_Data.clock_delay);
+#endif
       num = DAP_JTAG_TransferBlock(request, response);
+#ifdef DORY_JTAG_SEQUENCE_FAST
+      dory_jtag_batch_end();
+#endif
       break;
 #endif
     default:

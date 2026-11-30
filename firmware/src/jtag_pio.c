@@ -92,6 +92,15 @@ static void shift(uint32_t n, bool tms, const uint32_t *tdi, uint32_t *tdo)
     if (tdo && n % 32) tdo[n / 32] >>= 32 - n % 32;
 }
 
+static void js_shift(uint32_t n, bool tms, const uint32_t *tdi, uint32_t *tdo)
+{
+    uint32_t r[2] = {0, 0};
+    shift(n, tms, tdi, tdo ? r : NULL);
+    if (tdo) *tdo = r[0];
+}
+#define JS_SHIFT js_shift
+#include "jtag_scan.h"
+
 void dory_jtag_batch_begin(uint32_t half)
 {
     begin(half);
@@ -114,6 +123,7 @@ void dory_jtag_sequence_fast(uint32_t n, bool tms, const uint8_t *tdi, uint8_t *
     if (batch) {
         shift(n, tms, w, r);
         batch_tdi = last;
+        js_tdi = last;
     } else {
         begin(half);
         shift(n, tms, w, r);
@@ -139,6 +149,65 @@ void dory_jtag_dr_scan(uint32_t len, const uint32_t *tdi, uint32_t *tdo, uint32_
     shift(1, true, &zero, NULL);                 /* Update */
     shift(1, false, &zero, NULL);                /* Run-Test/Idle */
     end(false);
+}
+
+/* ---- DAP_Transfer over JTAG on the PIO (the F429 session's G6809: the bit-banged JTAG_DP.c path ran 2.3-3.4x
+ * slower than SWD). The scans are in jtag_scan.h, written against one shift primitive so the host test
+ * (firmware/test/jtag_scan_test.c) runs them against a model TAP chain. Inside a batch (DAP.c opens one around
+ * DAP_Transfer, DAP_TransferBlock, DAP_JTAG_IDCode and DAP_JTAG_WriteAbort) the PIO stays set up; outside one,
+ * each call opens and closes its own. */
+
+
+static bool take(uint32_t half)
+{
+    if (batch) return false;
+    dory_jtag_batch_begin(half);
+    js_tdi = batch_tdi;
+    return true;
+}
+
+static void give(bool own)
+{
+    batch_tdi = js_tdi;
+    if (own) dory_jtag_batch_end();
+}
+
+void dory_jtag_ir(uint32_t ir, uint32_t before, uint32_t len, uint32_t after, uint32_t half)
+{
+    const bool own = take(half);
+    js_ir(ir, before, len, after);
+    give(own);
+}
+
+uint8_t dory_jtag_transfer(uint32_t request, uint32_t *data, uint32_t index, uint32_t count, uint32_t half)
+{
+    const bool own = take(half);
+    const uint8_t ack = js_transfer(request, data, index, count);
+    give(own);
+    return ack;
+}
+
+void dory_jtag_idle(uint32_t n, uint32_t half)
+{
+    if (!n) return;
+    const bool own = take(half);
+    js_run(n, false, true);
+    give(own);
+}
+
+uint32_t dory_jtag_read_idcode(uint32_t index, uint32_t half)
+{
+    const bool own = take(half);
+    const uint32_t v = js_read_idcode(index);
+    give(own);
+    return v;
+}
+
+void dory_jtag_write_abort(uint32_t data, uint32_t index, uint32_t count, uint32_t half)
+{
+    const bool own = take(half);
+    js_write_abort(data, index, count);
+    give(own);
 }
 
 #endif /* PROBE_JTAG */
