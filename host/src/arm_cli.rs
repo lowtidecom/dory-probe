@@ -15,9 +15,10 @@ pub const USAGE: &str = "       dory regs | step [N] | why | cont [--seconds S] 
        dory rom [--json]      (each MEM-AP's ROM table, walked)
        dory ob [--json]       (STM32F4 option bytes and flash size, read only)
        dory bs ir --bsdl F [--dp-bsdl F] [--index N --irs A,B] [--max N] [--json]   (each documented instruction's register length)
+       dory reboot            (the probe restarts its own firmware: a watchdog reboot, no reflash)
        dory check [--list F [--walk] [--against GOOD]] [--bsdl F] [--samples N] [--syms F] [--json]   (a board's quick status with no test)";
 
-pub const COMMANDS: &[&str] = &["regs", "step", "why", "cont", "reset", "bp", "wp", "rom", "ob", "check"];
+pub const COMMANDS: &[&str] = &["regs", "step", "why", "cont", "reset", "bp", "wp", "rom", "ob", "check", "reboot"];
 
 fn ok<T>(r: Result<T, Error>) -> T {
     r.unwrap_or_else(|e| die(e))
@@ -217,6 +218,11 @@ pub fn run(args: &[String]) {
             }
         }
         "check" => crate::check_cli::run(args),
+        "reboot" => {
+            let t = std::time::Instant::now();
+            let p = ok(dory_probe::usb::reboot(value(args, "--probe"), Duration::from_secs(10)));
+            println!("{} rebooted and back in {:.1} s", p.serial.unwrap_or_default(), t.elapsed().as_secs_f64());
+        }
         _ => usage(),
     }
 }

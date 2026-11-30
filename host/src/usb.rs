@@ -126,6 +126,62 @@ pub fn bootsel(serial: Option<&str>, wait: Duration) -> Result<(Found, Found), E
     Err(Error::Transport(format!("sent the BOOTSEL request; no boot ROM appeared within {} s", wait.as_secs())))
 }
 
+/// Restart a running Dory into its own firmware (a watchdog reboot) through the same reset interface:
+/// RESET_REQUEST_FLASH, request 0x02 (pico-sdk pico_usb_reset). Everything on the probe starts again, the USB
+/// endpoints and debugprobe's CMSIS-DAP buffers included, with no reflash and no button. Returns once the probe
+/// with the same serial has gone and come back, within `wait`.
+///
+/// Why it's here (bench, 2026-11-29): after requests whose answers were never read, debugprobe's CMSIS-DAP
+/// response ring (tusb_edpt_handler.c, which doesn't check it for overflow) stopped arming its IN endpoint, and no
+/// CMSIS-DAP request was answered again, while Dory's own interface still was. CLEAR_FEATURE(ENDPOINT_HALT) didn't
+/// bring it back; this did.
+pub fn reboot(serial: Option<&str>, wait: Duration) -> Result<Found, Error> {
+    let info = pick(serial)?;
+    let probe = found(&info);
+    let dev = info.open().map_err(usb_err)?;
+    let cfg = dev.active_configuration().map_err(usb_err)?;
+    let n = cfg
+        .interface_alt_settings()
+        .find(|a| a.class() == 0xFF && a.subclass() == 0x00 && a.protocol() == 0x01 && a.num_endpoints() == 0)
+        .map(|a| a.interface_number())
+        .ok_or_else(|| Error::Transport("no reset interface on the probe (not a Dory or pico-sdk firmware?)".into()))?;
+    let iface = dev.claim_interface(n).map_err(usb_err)?;
+    let control = Control { control_type: ControlType::Class, recipient: Recipient::Interface, request: 0x02, value: 0, index: n as u16 };
+    let sent = iface.control_out_blocking(control, &[], Duration::from_millis(500));
+    if std::env::var_os("DORY_DEBUG").is_some() {
+        eprintln!("reboot: interface {n}, control_out: {sent:?}");
+    }
+    if let Err(nusb::transfer::TransferError::Stall) = sent {
+        // pico-sdk answers a request it wasn't built to take with a stall (PICO_USB_RESET_SUPPORT_RESET_TO_FLASH_BOOT
+        // off): nothing happened
+        return Err(Error::Transport("the probe refused the reboot request (its firmware is built without reset-to-flash): dory bootsel and reflash instead".into()));
+    }
+    drop(iface);
+    drop(dev);
+    let sn = probe.serial.clone();
+    let present = || nusb::list_devices().map(|mut it| it.any(|d| d.serial_number().map(str::to_string) == sn && d.product_string().is_some_and(|p| p.contains("CMSIS-DAP")))).unwrap_or(false);
+    let start = Instant::now();
+    let (mut gone, mut missing) = (false, 0);
+    while start.elapsed() < wait {
+        let p = present();
+        // gone only when missing from several listings in a row: one listing can miss a device that's there
+        missing = if p { 0 } else { missing + 1 };
+        if missing >= 4 {
+            gone = true;
+        } else if p && gone {
+            // enumerated again; give Windows a moment to bind the interfaces
+            std::thread::sleep(Duration::from_millis(500));
+            return Ok(probe);
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    Err(Error::Transport(format!(
+        "sent the reboot request; the probe {} within {} s",
+        if gone { "went and didn't come back" } else { "never went away" },
+        wait.as_secs()
+    )))
+}
+
 /// CMSIS-DAP lets a probe answer the DAP_Info strings empty and leave them to USB, and debugprobe does: fill
 /// those from the USB descriptor (the firmware version from bcdDevice).
 pub fn fill_from_usb(info: &mut crate::ProbeInfo, usb: &Found) {
@@ -187,7 +243,56 @@ impl UsbProbe {
         }
         let (n, ep_out, ep_in) = pick.ok_or_else(|| Error::Transport("no CMSIS-DAP v2 (bulk) interface on the probe".into()))?;
         let iface = dev.claim_interface(n).map_err(usb_err)?;
-        Ok(UsbProbe { iface, ep_out, ep_in, found, timeout: default_timeout() })
+        let mut p = UsbProbe { iface, ep_out, ep_in, found, timeout: default_timeout() };
+        if let Err(e) = p.sync() {
+            // a transfer cancelled on the host can leave the endpoints' data toggles out of step, and then nothing
+            // more gets through either way: CLEAR_FEATURE(ENDPOINT_HALT) on both resets the toggles, then try again
+            if std::env::var_os("DORY_DEBUG").is_some() {
+                eprintln!("usb: sync failed ({e}); clearing both endpoints' halt and trying again");
+            }
+            p.iface.clear_halt(p.ep_in).map_err(usb_err)?;
+            p.iface.clear_halt(p.ep_out).map_err(usb_err)?;
+            p.sync()?;
+        }
+        Ok(p)
+    }
+
+    /// Answers left unread by an earlier host (one killed mid-command, or a request given up on by the timeout but
+    /// carried out anyway) would be read as the answers to this host's requests, every one a command late, and each
+    /// run that fails on that leaves one more. So the first request is a DAP_Delay of 1 us, and everything before its
+    /// answer is dropped. Returns how many stale answers there were. (Found on the bench 2026-11-29: one request at
+    /// a 0 ms timeout left the probe one answer out for every later run.)
+    ///
+    /// Not a delay of 0: ARM's DAP.c (debugprobe's too) counts PIN_DELAY_SLOW down with `--count`, so 0 wraps to
+    /// 2^32 loops and the probe answers nothing for a minute or more. That's what the first version of this did.
+    pub fn sync(&mut self) -> Result<usize, Error> {
+        let mut stale = 0;
+        let r = self.command(&[0x09, 0x01, 0x00])?;
+        let mut last = r;
+        while last.first() != Some(&0x09) {
+            stale += 1;
+            if stale > 64 {
+                return Err(Error::Transport("the probe's CMSIS-DAP answers never came back in step (64 stale answers dropped)".into()));
+            }
+            let ms = self.timeout.as_millis();
+            last = with_timeout(self.iface.bulk_in(self.ep_in, RequestBuffer::new(512)), self.timeout)
+                .ok_or_else(|| Error::Transport(format!("no answer from the probe within {ms} ms (DORY_USB_TIMEOUT_MS)")))?
+                .into_result()
+                .map_err(usb_err)?;
+        }
+        // a stale answer can be a DAP_Delay's too (an earlier sync's): whatever else turns up in the next 10 ms is
+        // stale as well, and the last of them was this request's
+        while let Some(c) = with_timeout(self.iface.bulk_in(self.ep_in, RequestBuffer::new(512)), Duration::from_millis(10)) {
+            c.into_result().map_err(usb_err)?;
+            stale += 1;
+            if stale > 64 {
+                return Err(Error::Transport("the probe's CMSIS-DAP answers never came back in step (64 stale answers dropped)".into()));
+            }
+        }
+        if stale > 0 && std::env::var_os("DORY_DEBUG").is_some() {
+            eprintln!("usb: {stale} stale CMSIS-DAP answer(s) dropped");
+        }
+        Ok(stale)
     }
 }
 
