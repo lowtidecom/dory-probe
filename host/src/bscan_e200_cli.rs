@@ -21,6 +21,7 @@ pub const USAGE: &str = "       dory bs e200 list --board TRK.csv --out LIST.jso
        dory bs e200 pulls-off --list L --bsdl B        how long floating pads keep a level with SAMPLE loaded
        dory bs e200 pins --list L [--no-walk] [--out R.json] [--against GOOD.json]
        dory bs e200 measure --list L [--bsdl B] [--no-extest] [--out MAP.json]
+       dory bs e200 write-bsdl --map MAP.json --out F.bsd [--entity NAME]  (no probe; RM Table 35-3's opcodes)
        dory bs e200 diff --bsdl MEASURED.bsd --ref VENDOR.bsd          (no probe)
          (with --probe SERIAL [--khz N, default 1000])";
 
@@ -152,6 +153,35 @@ pub fn run(args: &[String]) {
             write(need(args, "--out"), &serde_json::to_string_pretty(&l).unwrap());
             let n = |f: &dyn Fn(&pins::Pin) -> bool| l.pins.iter().filter(|p| f(p)).count();
             println!("{} pads: {} driven when floating, {} pulled only, {} skipped", l.pins.len(), n(&|p| p.skip.is_none() && p.never_drive.is_none()), n(&|p| p.never_drive.is_some()), n(&|p| p.skip.is_some()));
+        }
+        // a BSDL from measure's map, with RM Table 35-3's opcodes (the vendor BSDL for the MPC5604B doesn't fit this part)
+        "write-bsdl" => {
+            let map: measured::MeasuredMap = serde_json::from_str(&read(need(args, "--map"))).unwrap_or_else(|e| {
+                eprintln!("dory bs e200: {e}");
+                exit(1)
+            });
+            let ops = measured::Opcodes {
+                list: vec![
+                    ("BYPASS".into(), vec![be::op::BYPASS as u64]),
+                    ("EXTEST".into(), vec![be::op::EXTEST as u64]),
+                    ("SAMPLE".into(), vec![be::op::SAMPLE as u64]),
+                    ("PRELOAD".into(), vec![be::op::SAMPLE_PRELOAD as u64]),
+                    ("IDCODE".into(), vec![be::op::IDCODE as u64]),
+                ],
+                source: "BYPASS, EXTEST, SAMPLE, PRELOAD (the RM's SAMPLE/PRELOAD) and IDCODE from MPC5606BK RM Rev. 2 Table 35-3; their registers' lengths were measured (dory bs e200 ir: 1, 288, 288, 288, 32)",
+            };
+            let entity = value(args, "--entity").unwrap_or("MPC5606BK_MEASURED");
+            let name = std::path::Path::new(need(args, "--map")).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let text = measured::write_bsdl_with(&map, None, Some(&ops), entity, &format!("map {name}")).unwrap_or_else(|e| {
+                eprintln!("dory bs e200 write-bsdl: {e}");
+                exit(1)
+            });
+            let back = Bsdl::parse(&text).unwrap_or_else(|e| {
+                eprintln!("dory bs e200 write-bsdl: the written file doesn't parse: {e:?}");
+                exit(1)
+            });
+            write(need(args, "--out"), &text);
+            println!("{}: {} cells, {} instructions, {} ports", need(args, "--out"), back.boundary_length, back.instructions.len(), back.scanned_ports().len());
         }
         "diff" => {
             let (m, r) = (bsdl(need(args, "--bsdl")), bsdl(need(args, "--ref")));

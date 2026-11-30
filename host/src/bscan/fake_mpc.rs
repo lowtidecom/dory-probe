@@ -471,6 +471,9 @@ mod tests {
         // (never driven), the input-only pads
         assert!(["PAD_0", "PAD_1", "PAD_2", "PAD_3", "PAD_4", "PAD_5", "PAD_6"].iter().all(|n| names.contains(n)), "{names:?}");
         assert!(!names.contains(&"PAD_7"));
+        // PB4, input-only and pull-only on the board: its input cell by the pulls, nothing driven
+        let pb4 = m.pins.iter().find(|p| p.pin == "PAD_20").unwrap();
+        assert_eq!((pb4.input.clone(), pb4.output.is_empty()), (vec![b.pin("PAD_20").input.unwrap()], true));
         let (agree, differ) = compare(&b, &m.pins);
         assert!(agree >= 7, "{differ:?}");
         assert!(m.driven >= 7);
@@ -499,6 +502,12 @@ mod tests {
         for n in 0..6 {
             assert_eq!(back.pin(&format!("PAD_{n}")), b.pin(&format!("PAD_{n}")));
         }
+        // with the RM's opcodes and no reference BSDL: the same cells, and the five instructions
+        let ops = crate::bscan::measured::Opcodes { list: vec![("BYPASS".into(), vec![31]), ("EXTEST".into(), vec![4]), ("SAMPLE".into(), vec![3]), ("PRELOAD".into(), vec![2]), ("IDCODE".into(), vec![1])], source: "test" };
+        let w2 = crate::bscan::measured::write_bsdl_with(&map, None, Some(&ops), "fake_measured", "test").unwrap();
+        let b2 = Bsdl::parse(&w2).unwrap();
+        assert_eq!((b2.opcode("EXTEST"), b2.opcode("PRELOAD"), b2.instructions.len()), (Some(4), Some(2), 5));
+        assert_eq!(b2.pin("PAD_3"), b.pin("PAD_3"));
     }
 
     #[test]

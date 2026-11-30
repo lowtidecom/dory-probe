@@ -103,6 +103,18 @@ fn bits_msb_first(v: u64, n: usize) -> String {
 /// instruction opcodes and package pins only. `source` is a short note on where the map came from,
 /// put in the header (the map's file name, say).
 pub fn write_bsdl(map: &MeasuredMap, reference: Option<&Bsdl>, entity: &str, source: &str) -> Result<String, String> {
+    write_bsdl_with(map, reference, None, entity, source)
+}
+
+/// Opcodes from a document instead of a reference BSDL (an e200 part, whose vendor BSDL doesn't fit it): `(name,
+/// opcodes)` and where they come from, for the header
+pub struct Opcodes<'a> {
+    pub list: Vec<(String, Vec<u64>)>,
+    pub source: &'a str,
+}
+
+/// [`write_bsdl`], with the opcodes from `opcodes` when given (a reference BSDL then gives package pins only)
+pub fn write_bsdl_with(map: &MeasuredMap, reference: Option<&Bsdl>, opcodes: Option<&Opcodes>, entity: &str, source: &str) -> Result<String, String> {
     let len = map.boundary_length.ok_or("the map has no boundary_length: re-run `dory bs measure --out` (it measures it now)")?;
     let ir_len = map.ir_length.ok_or("the map has no ir_length: re-run `dory bs measure --out` (it measures it now)")?;
     if len == 0 || ir_len == 0 || ir_len > 64 {
@@ -238,14 +250,17 @@ pub fn write_bsdl(map: &MeasuredMap, reference: Option<&Bsdl>, entity: &str, sou
     } else {
         let _ = writeln!(w, "--   Safe values: X (the map has no measured safe image); control cells their measured off value.");
     }
-    match reference {
-        Some(_) => {
+    match (opcodes, reference) {
+        (Some(o), _) => {
+            let _ = writeln!(w, "--   INSTRUCTION_OPCODE: NOT measured (unknown opcodes can't be tried safely): {}.", o.source);
+        }
+        (None, Some(_)) => {
             let _ = writeln!(w, "--   INSTRUCTION_OPCODE: NOT measured (unknown opcodes can't be tried safely). The values");
             let _ = writeln!(w, "--   for BYPASS, EXTEST, SAMPLE, PRELOAD and IDCODE are taken from the reference BSDL given");
             let _ = writeln!(w, "--   with --bsdl; no other instructions are listed.");
             let _ = writeln!(w, "--   PIN_MAP package pins: from the reference BSDL, not measured.");
         }
-        None => {
+        (None, None) => {
             let _ = writeln!(w, "--   INSTRUCTION_OPCODE: only BYPASS (all ones, by IEEE 1149.1). No reference BSDL was given,");
             let _ = writeln!(w, "--   and the other opcodes can't be measured safely, so EXTEST, SAMPLE and IDCODE are missing.");
         }
@@ -319,7 +334,8 @@ pub fn write_bsdl(map: &MeasuredMap, reference: Option<&Bsdl>, entity: &str, sou
 
     // instructions
     let mut ins: Vec<(String, Vec<u64>)> = vec![];
-    match reference {
+    match reference.filter(|_| opcodes.is_none()) {
+        _ if opcodes.is_some() => ins = opcodes.unwrap().list.clone(),
         Some(r) => {
             for name in ["BYPASS", "EXTEST", "SAMPLE", "PRELOAD", "IDCODE"] {
                 if let Some(i) = r.instruction(name) {

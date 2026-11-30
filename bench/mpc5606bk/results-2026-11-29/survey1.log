@@ -1,0 +1,2 @@
+162 pad readings agree between GPDI and SAMPLE, 0 differ (36 pads with no input cell in the BSDL: PA1 PA8 PA9 PB2 PB3 PB4 PB5 PB6 PB7 PB8 PB9 PC6 PC7 PC10 PC11 PD0 PD1 PD2 PD3 PD4 PD5 PD6 PD7 PD8 PD9 PD10 PD11 PD15 PG6 PG7 PG8 PG9 PH0 PH1 PH2 PH3); 0.4 s
+(left with the JTAGC holding IDCODE and the part reset to run)

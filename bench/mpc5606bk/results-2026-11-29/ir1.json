@@ -1,0 +1,30 @@
+{
+  "boundary_length": 288,
+  "probe": {
+    "capture": "00001",
+    "extest_len_ok": true,
+    "idcode": "0x06a4401d",
+    "lengths": [
+      [
+        "IDCODE",
+        "00001",
+        32
+      ],
+      [
+        "SAMPLE/PRELOAD",
+        "00010",
+        288
+      ],
+      [
+        "SAMPLE",
+        "00011",
+        288
+      ],
+      [
+        "BYPASS",
+        "11111",
+        1
+      ]
+    ]
+  }
+}

@@ -491,6 +491,11 @@ pub fn measure<P: Port + ?Sized>(p: &mut P, list: &PinList, image: &[bool], latc
     let rep = pins::check(list, &mut PortRunner(p), Settings { walk: false, ..Default::default() })?;
     let classes: Vec<(String, String)> = rep.pins.iter().map(|r| (r.name.clone(), r.class.letter().to_string())).collect();
     let floating = drivable(list, &rep);
+    let pull_only: Vec<&Pin> = list
+        .pins
+        .iter()
+        .filter(|p| p.skip.is_none() && p.never_drive.is_some() && rep.pins.iter().any(|r| r.name == p.name && r.class == Class::F))
+        .collect();
     let held: Vec<(&Pin, bool)> = list
         .pins.iter().filter(|p| p.skip.is_none() && p.never_drive.is_none())
         .filter_map(|p| rep.pins.iter().find(|r| r.name == p.name).and_then(|r| match r.class {
@@ -545,6 +550,13 @@ pub fn measure<P: Port + ?Sized>(p: &mut P, list: &PinList, image: &[bool], latc
             let output = if cells.len() == 1 && control.len() == 1 { cells.clone() } else { vec![] };
             map.push(MeasuredPin { pin: bsdl_name(&x.name), input: cells, output, control, extest: format!("not run (held {}: learned by drive)", if *high { "high" } else { "low" }) });
         }
+        // floating pads the board says never to drive (input-only ADC pads, another chip's input): their input
+        // cell by the pulls alone, nothing driven
+        for x in &pull_only {
+            let (inp, _) = learn_pin(p, image, |p, l| hold.set(&mut PortRunner(p), if l { &x.ops.pull_up } else { &x.ops.pull_down }))?;
+            hold.set(&mut PortRunner(p), &x.ops.pull_down)?;
+            map.push(MeasuredPin { pin: bsdl_name(&x.name), input: clean(inp), output: vec![], control: vec![], extest: "not driven (the board says pull only): input cell by the pulls".into() });
+        }
         Ok((noisy, safe, map))
     })();
     let back = pins::restore(list, &mut PortRunner(p), &saved);
@@ -561,6 +573,9 @@ pub fn measure<P: Port + ?Sized>(p: &mut P, list: &PinList, image: &[bool], latc
         let run = (|| -> Result<(), Error> {
             let before = r?.remove(3);
             for c in map.iter_mut() {
+                if c.extest.starts_with("not driven") {
+                    continue;
+                }
                 if c.input.len() != 1 || c.output.len() != 1 || c.control.len() != 1 {
                     c.extest = "skipped: not exactly one cell of each kind".into();
                     continue;
