@@ -28,6 +28,7 @@
 use crate::e200::{self, Jtag, Once};
 use crate::dap::Error;
 use crate::flashplan::{self, Action, Current, Outside};
+pub use crate::flashplan::crc32;
 use serde::Serialize;
 use std::time::{Duration, Instant};
 
@@ -63,14 +64,36 @@ pub const BUF: u32 = 0x4000_1000;
 pub const BUF_BYTES: usize = 32 * 1024;
 
 /// flash/mpc56_prog.s, assembled (mwasmeppc -proc zen -big -vle) and read back from the object file:
-/// `prog` at +0, `stop` (se_illegal) at +0x64, `sum` at +0x68
-pub const PROG_CODE: [u32; 36] = [
+/// `prog` at +0, `stop` (se_illegal) at +0x64, `sum` at +0x68, `crc` at +0x90
+pub const PROG_CODE: [u32; 56] = [
     0x70E0_0010, 0x7100_0011, 0x7180_0000, 0x7006_9800, 0x7A12_0050, 0x5125_0000, 0x5145_0004, 0x7D2B_53B9, 0x7A12_0030, 0x54E3_0000, 0x5524_0000, 0x5544_0004, 0x5503_0000,
     0x5163_0000, 0x1960_C904, 0x7A12_FFF8, 0x1960_C902, 0x54E3_0000, 0x5583_0000, 0x7A12_0014, 0x1884_8008, 0x18A5_8008, 0x18C6_84FF, 0x79FF_FFB0, 0x0163_0004, 0x0000_4400,
-    0x70A0_0000, 0x7004_9800, 0x7A12_001C, 0x50C3_0000, 0x74A5_083F, 0x7CA5_3278, 0x1863_8004, 0x1884_84FF, 0x79FF_FFE4, 0x0153_0004,
+    0x70A0_0000, 0x7004_9800, 0x7A12_001C, 0x50C3_0000, 0x74A5_083F, 0x7CA5_3278, 0x1863_8004, 0x1884_84FF, 0x79FF_FFE4, 0x0153_0004, 0x70BF_7FFF, 0x70FD_E5B8, 0x70F0_C320,
+    0x7004_9800, 0x7A12_0038, 0x30C3_0000, 0x7CA5_3278, 0x7100_0008, 0x18A0_C801, 0x74A5_F87F, 0x7A12_0008, 0x7CA5_3A78, 0x1908_84FF, 0x7008_9800, 0x7A02_FFE8, 0x1863_8001,
+    0x1884_84FF, 0x79FF_FFC8, 0x7CA3_28F8, 0x0004_4400,
 ];
 pub const PROG_STOP: u32 = 0x64;
 pub const PROG_SUM: u32 = 0x68;
+pub const PROG_CRC: u32 = 0x90;
+
+/// [`target_crc`] for any range: the SRAM no-ops and the routine loaded first (the core must be halted,
+/// its SWT off). The routine stays in SRAM at ROUTINE.
+pub fn target_crc_range<J: Jtag>(o: &mut Once<J>, addr: u32, len: u32) -> Result<u32, Error> {
+    prepare(o)?;
+    load_routine(o)?;
+    target_crc(o, addr, len)
+}
+
+/// The CRC-32 (flashplan::crc32's) of `len` bytes at `addr`, computed on the target by the routine
+pub fn target_crc<J: Jtag>(o: &mut Once<J>, addr: u32, len: u32) -> Result<u32, Error> {
+    o.write_gpr(3, addr)?;
+    o.write_gpr(4, len)?;
+    o.write_spr(e200::spr::LR, ROUTINE + PROG_STOP)?;
+    // about 70 core cycles a byte at the 16 MHz FIRC: 1 MB in some 5 s
+    let timeout = Duration::from_secs(10 + len as u64 / 100_000);
+    o.run_until(ROUTINE + PROG_CRC, ROUTINE + PROG_STOP, timeout)?;
+    o.read_gpr(3)
+}
 
 /// What `sum` computes: c = rotl(c, 1) ^ w over the words, from 0
 pub fn checksum(words: &[u32]) -> u32 {
@@ -409,6 +432,10 @@ pub fn program<J: Jtag>(o: &mut Once<J>, m: &Module, addr: u32, bytes: &[u8]) ->
 #[derive(Debug, Default, Clone, Serialize)]
 pub struct Report {
     pub module: String,
+    /// Sectors only partly covered by the image, read over JTAG to keep the rest of their contents
+    pub sectors_read: Vec<u32>,
+    /// Target CRC-32s: before (the plan), after (the check)
+    pub crc_s: f64,
     pub sectors_same: Vec<u32>,
     pub sectors_erased: Vec<u32>,
     pub sectors_programmed: Vec<u32>,
@@ -420,21 +447,47 @@ pub struct Report {
     pub verify_s: f64,
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Opts {
+    /// Read the touched sectors back over JTAG and compare every byte, as well as the target CRC check
+    pub read_verify: bool,
+}
+
 /// Program `image` at `addr`: the whole flow in the file comment. The core must be halted, its SWT off (a
 /// run of the routine takes longer than the SWT's reset period).
+///
+/// What is there now is known by a CRC-32 per sector computed on the target (flashplan's Current::Crc), so
+/// only a sector the image covers in part is read over JTAG (to keep the rest of it); the check after is
+/// the same CRC against the new contents, and with `read_verify` a byte-for-byte read-back as well.
 pub fn flash<J: Jtag>(o: &mut Once<J>, addr: u32, image: &[u8]) -> Result<Report, Error> {
+    flash_with(o, addr, image, Opts::default())
+}
+
+pub fn flash_with<J: Jtag>(o: &mut Once<J>, addr: u32, image: &[u8], opts: Opts) -> Result<Report, Error> {
     let (m, touched) = check_range(addr, image.len() as u32).map_err(err)?;
     let first = touched[0].addr;
     let span: u32 = touched.iter().map(|s| s.size).sum();
+    let end = addr + image.len() as u32;
     let mut rep = Report { module: m.name.into(), ..Default::default() };
     prepare(o)?;
+    load_routine(o)?;
+    // each touched sector's new contents: the image, and what a partly covered sector holds now outside it
     let t = Instant::now();
-    let old = o.read_bytes(first, span as usize)?;
+    let mut new = vec![0xFFu8; span as usize];
+    for s in &touched {
+        if s.addr < addr || s.addr + s.size > end {
+            let off = (s.addr - first) as usize;
+            new[off..off + s.size as usize].copy_from_slice(&o.read_bytes(s.addr, s.size as usize)?);
+            rep.sectors_read.push(s.n);
+        }
+    }
+    new[(addr - first) as usize..(end - first) as usize].copy_from_slice(image);
     rep.read_s = t.elapsed().as_secs_f64();
+    let t = Instant::now();
+    let crcs = touched.iter().map(|s| target_crc(o, s.addr, s.size)).collect::<Result<Vec<u32>, Error>>()?;
+    rep.crc_s = t.elapsed().as_secs_f64();
     let layout: Vec<flashplan::Sector> = touched.iter().map(|s| flashplan::Sector { addr: s.addr, size: s.size }).collect();
-    let plan = flashplan::plan(&layout, Current::Bytes(&old), addr, image, 8, Outside::Keep).map_err(|e| err(format!("flash plan: {e:?}")))?;
-    let mut new = old.clone();
-    new[(addr - first) as usize..(addr - first) as usize + image.len()].copy_from_slice(image);
+    let plan = flashplan::plan(&layout, Current::Crc(&crcs), first, &new, 8, Outside::Erased).map_err(|e| err(format!("flash plan: {e:?}")))?;
     let busy: Vec<Sector> = plan.sectors.iter().zip(&touched).filter(|(p, _)| p.action != Action::Skip).map(|(_, s)| *s).collect();
     for (p, s) in plan.sectors.iter().zip(&touched) {
         if p.action == Action::Skip {
@@ -444,7 +497,6 @@ pub fn flash<J: Jtag>(o: &mut Once<J>, addr: u32, image: &[u8]) -> Result<Report
     if busy.is_empty() {
         return Ok(rep);
     }
-    load_routine(o)?;
     idle(o, &m)?;
     let before = unlock(o, &m, &busy)?;
     let r = (|| -> Result<(), Error> {
@@ -474,11 +526,26 @@ pub fn flash<J: Jtag>(o: &mut Once<J>, addr: u32, image: &[u8]) -> Result<Report
     r?;
     relocked?;
     let t = Instant::now();
-    let got = o.read_bytes(first, span as usize)?;
-    rep.verify_s = t.elapsed().as_secs_f64();
-    if got != new {
-        let k = got.iter().zip(&new).position(|(x, y)| x != y).unwrap_or(0);
-        return Err(err(format!("verify: {:#010x} reads {:#04x}, should be {:#04x}", first + k as u32, got[k], new[k])));
+    for (p, s) in plan.sectors.iter().zip(&touched) {
+        if p.action == Action::Skip {
+            continue;
+        }
+        let off = (s.addr - first) as usize;
+        let want = flashplan::crc32(&new[off..off + s.size as usize]);
+        let got = target_crc(o, s.addr, s.size)?;
+        if got != want {
+            return Err(err(format!("verify: {} sector {} has CRC-32 {got:#010x} on the target, the new contents {want:#010x}", m.name, s.n)));
+        }
+    }
+    rep.crc_s += t.elapsed().as_secs_f64();
+    if opts.read_verify {
+        let t = Instant::now();
+        let got = o.read_bytes(first, span as usize)?;
+        rep.verify_s = t.elapsed().as_secs_f64();
+        if got != new {
+            let k = got.iter().zip(&new).position(|(x, y)| x != y).unwrap_or(0);
+            return Err(err(format!("verify: {:#010x} reads {:#04x}, should be {:#04x}", first + k as u32, got[k], new[k])));
+        }
     }
     Ok(rep)
 }
@@ -595,6 +662,7 @@ mod tests {
         let rep = flash(&mut o, 0, &img).unwrap();
         assert_eq!(rep.sectors_erased, vec![0], "sector 0 held data; sector 1 was blank");
         assert_eq!(rep.sectors_programmed, vec![0, 1]);
+        assert_eq!(rep.sectors_read, vec![1], "only sector 1 is partly covered: it alone is read");
         assert_eq!(o.read_bytes(0, img.len()).unwrap(), img);
         // every operation went through the controller, none at the shadow sector
         let log = &o.j.dap.transport.cflash.log;
@@ -606,9 +674,10 @@ mod tests {
         // the same again: nothing to do
         let rep = flash(&mut o, 0, &img).unwrap();
         assert_eq!((rep.sectors_same, rep.sectors_erased.len()), (vec![0, 1], 0));
-        // DFlash, a partial sector: the rest kept
+        // DFlash, a partial sector: the rest kept; and read back byte for byte as well
         o.j.dap.transport.poke_be(0x0080_0000, &[1, 2, 3, 4, 5, 6, 7, 8]);
-        flash(&mut o, 0x0080_0100, &[0xA5; 0x100]).unwrap();
+        let rep = flash_with(&mut o, 0x0080_0100, &[0xA5; 0x100], Opts { read_verify: true }).unwrap();
+        assert!(rep.verify_s > 0.0);
         assert_eq!(o.read_bytes(0x0080_0000, 8).unwrap(), vec![1, 2, 3, 4, 5, 6, 7, 8]);
         assert_eq!(o.read_bytes(0x0080_0100, 0x100).unwrap(), vec![0xA5; 0x100]);
         assert!(o.j.dap.transport.dflash.log.iter().any(|l| l == "erase 0x00800000"));
@@ -629,6 +698,19 @@ mod tests {
         let msg = format!("{r:?}");
         // the blank lead-in isn't sent: the first double word programmed is at 0x10000
         assert!(msg.contains("failed at 0x00010000") && msg.contains("6 double words left"), "{msg}");
+    }
+
+    #[test]
+    fn the_target_crc_matches_flashplans() {
+        let mut o = fast();
+        crate::e200::swt_off(&mut o).unwrap();
+        prepare(&mut o).unwrap();
+        load_routine(&mut o).unwrap();
+        let img: Vec<u8> = (0..300u32).map(|i| (i * 31 + 7) as u8).collect();
+        o.j.dap.transport.poke_be(0x0080_0000, &img);
+        assert_eq!(target_crc(&mut o, 0x0080_0000, 300).unwrap(), crc32(&img));
+        assert_eq!(target_crc(&mut o, 0x0080_4000, 64).unwrap(), crc32(&[0xFF; 64]));
+        assert_eq!(crc32(b"123456789"), 0xCBF4_3926, "the standard check value");
     }
 
     #[test]

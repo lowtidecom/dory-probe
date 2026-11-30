@@ -68,3 +68,33 @@ sloop:
 sdone:
     se_mr   r3, r5
     se_blr
+
+# crc: r3 = address, r4 = bytes. Returns r3 = the CRC-32 (reflected, polynomial 0xEDB88320, initial and
+# final XOR all ones: flashplan.rs crc32) of the bytes in address order. Bitwise, no table: about 70 core
+# cycles a byte (bench: see flash_mpc56.rs). Lets the host plan and verify without reading the flash back.
+    .globl  crc
+crc:
+    e_li    r5, -1
+    e_lis   r7, 0xEDB8
+    e_or2i  r7, 0x8320
+cbyte:
+    e_cmp16i r4, 0
+    e_beq   cdone
+    e_lbz   r6, 0(r3)
+    xor     r5, r5, r6
+    e_li    r8, 8
+cbit:
+    e_andi. r0, r5, 1
+    e_rlwinm r5, r5, 31, 1, 31
+    e_beq   cnox
+    xor     r5, r5, r7
+cnox:
+    e_addi  r8, r8, -1
+    e_cmp16i r8, 0
+    e_bne   cbit
+    e_addi  r3, r3, 1
+    e_addi  r4, r4, -1
+    e_b     cbyte
+cdone:
+    nor     r3, r5, r5
+    se_blr

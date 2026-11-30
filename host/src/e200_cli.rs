@@ -19,7 +19,8 @@ pub const USAGE: &str = "       dory e200 doctor | id | status | halt | go | ste
        dory e200 run-ram FILE --at ADDR [--entry ADDR] [--stop ADDR] [--seconds S] [--swt-off]
        dory e200 stub --image FILE NAME[:ARG..]..
          (all with [--probe SERIAL] [--khz N, default 1000] [--tlr] [--slow: no engine] [--json])
-       dory flash-mpc56 info | write FILE --at ADDR | verify FILE --at ADDR | erase cflash|dflash N..
+       dory flash-mpc56 info | write FILE --at ADDR [--read-verify] | verify FILE --at ADDR | erase cflash|dflash N..
+       dory flash-mpc56 crc BYTES --at ADDR [--file F]   (the target's CRC-32, against F's)
          (write and erase reset into debug first and leave the core halted there, SWT off; [--no-reset] keeps
           the core where it is; --khz defaults to 4000 here; never the shadow sector or TestFlash)";
 
@@ -49,7 +50,7 @@ fn die(e: Error) -> ! {
 
 /// The positional words after the subcommand, without the options and their values
 fn positional(args: &[String]) -> Vec<String> {
-    let takes = ["--probe", "--khz", "--out", "--at", "--entry", "--stop", "--seconds", "--image", "--samples", "--count"];
+    let takes = ["--probe", "--khz", "--out", "--at", "--entry", "--stop", "--seconds", "--image", "--samples", "--count", "--file"];
     let mut v = vec![];
     let mut i = 2;
     while i < args.len() {
@@ -563,15 +564,15 @@ pub fn run_flash(args: &[String]) {
             }
             fresh(&mut o);
             let t = Instant::now();
-            let r = fm::flash(&mut o, at, &img).unwrap_or_else(|e| die(e));
+            let r = fm::flash_with(&mut o, at, &img, fm::Opts { read_verify: flag(args, "--read-verify") }).unwrap_or_else(|e| die(e));
             let secs = t.elapsed().as_secs_f64();
             if json {
                 println!("{}", serde_json::json!({"report": r, "seconds": secs}));
             } else {
                 println!("{}: {} bytes at {at:#010x} in {secs:.1} s", r.module, img.len());
                 println!("  sectors: same {:?}, erased {:?}, programmed {:?} ({} bytes not blank)", r.sectors_same, r.sectors_erased, r.sectors_programmed, r.bytes_programmed);
-                println!("  read {:.2} s, erase {:?} s, buffer loads {:.2} s, programming {:.2} s, verify {:.2} s", r.read_s, r.erase_s.iter().map(|(n, s)| format!("{n}:{s:.3}")).collect::<Vec<_>>(), r.load_s, r.program_s, r.verify_s);
-                println!("  verified; the core is halted (set the PC to run it: dory e200 set-pc ADDR, dory e200 go)");
+                println!("  read {:.2} s (partial sectors {:?}), target CRCs {:.2} s, erase {:?} s, buffer loads {:.2} s, programming {:.2} s{}", r.read_s, r.sectors_read, r.crc_s, r.erase_s.iter().map(|(n, s)| format!("{n}:{s:.3}")).collect::<Vec<_>>(), r.load_s, r.program_s, if r.verify_s > 0.0 { format!(", read-back {:.2} s", r.verify_s) } else { String::new() });
+                println!("  verified (target CRC-32 per sector{}); the core is halted (to run it: dory e200 set-pc ADDR, dory e200 go)", if r.verify_s > 0.0 { " and every byte read back" } else { "" });
             }
             finish(o);
         }
@@ -590,6 +591,30 @@ pub fn run_flash(args: &[String]) {
                     done_with(o, was);
                     exit(1)
                 }
+            }
+            done_with(o, was);
+        }
+        "crc" => {
+            // the target's CRC-32 of a range (the routine in SRAM), against a file's if one is given
+            let at = num(value(args, "--at").unwrap_or_else(|| usage()));
+            let len: u32 = pos.first().and_then(|x| x.parse().ok()).unwrap_or_else(|| usage());
+            let was = ensure_halted(&mut o);
+            // the routine runs for seconds on a big range: longer than the SWT's period
+            e200::swt_off(&mut o).unwrap_or_else(|e| die(e));
+            let t = Instant::now();
+            let c = fm::target_crc_range(&mut o, at, len).unwrap_or_else(|e| die(e));
+            let secs = t.elapsed().as_secs_f64();
+            print!("CRC-32 of {len} bytes at {at:#010x} on the target: {c:#010x} ({secs:.2} s)");
+            if let Some(f) = value(args, "--file") {
+                let b = file(f);
+                let fc = fm::crc32(&b[..(len as usize).min(b.len())]);
+                println!("; {f}: {fc:#010x} {}", if fc == c { "SAME" } else { "DIFFERENT" });
+                if fc != c {
+                    done_with(o, was);
+                    exit(1)
+                }
+            } else {
+                println!();
             }
             done_with(o, was);
         }

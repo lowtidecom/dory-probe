@@ -345,6 +345,13 @@ impl FakeE200 {
                 self.gpr[rd] = v;
                 Some((pc + 4, v, false))
             }
+            28 if insn >> 11 & 0x1F == 0x1C || insn >> 11 & 0x1F == 0x18 => {
+                // e_lis rD,UI16 / e_or2i rD,UI16 (I16L form: UI16 in bits 11-15 and 21-31)
+                let ui = (insn >> 16 & 0x1F) << 11 | (insn & 0x7FF);
+                let v = if insn >> 11 & 0x1F == 0x1C { ui << 16 } else { self.gpr[rd] | ui };
+                self.gpr[rd] = v;
+                Some((pc + 4, v, false))
+            }
             28 if insn >> 11 & 0x1F == 0x13 => {
                 // e_cmp16i rA, SI
                 let si = ((insn >> 21 & 0x1F) << 11 | (insn & 0x7FF)) as u16 as i16 as i32;
@@ -425,11 +432,12 @@ impl FakeE200 {
                         self.cr = self.gpr[rd];
                         Some((pc + 4, self.cr, false))
                     }
-                    28 | 316 | 444 | 476 => {
-                        // and, xor, or, nand (rS in bits 6-10, rA 11-15, rB 16-20)
+                    28 | 124 | 316 | 444 | 476 => {
+                        // and, nor, xor, or, nand (rS in bits 6-10, rA 11-15, rB 16-20)
                         let (a, b) = (self.gpr[rd], self.gpr[(insn >> 11 & 31) as usize]);
                         let v = match insn >> 1 & 0x3FF {
                             28 => a & b,
+                            124 => !(a | b),
                             316 => a ^ b,
                             444 => a | b,
                             _ => !(a & b),
