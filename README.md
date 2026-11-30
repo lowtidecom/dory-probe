@@ -24,6 +24,14 @@ Each Dory shows up as CMSIS-DAP v2 (pyOCD, OpenOCD and probe-rs use it as they w
 USB-serial ports (Dory UART0 on GP4/GP5, Dory UART1 on GP12/GP13, and Dory data, which carries the
 target's RTT or SWO), the pico-sdk reset interface, and Dory's own interface for the commands below.
 
+pyOCD over JTAG needs the chain's IR lengths: it always sets CMSIS-DAP up for one TAP with IR 4, which a part with a
+boundary-scan TAP beside its JTAG-DP (any STM32F4) doesn't fit, and it fails with "Unexpected ACK '0'". The user
+script `scripts/pyocd_jtag_chain.py` sets the chain (`DORY_JTAG_IRLEN=4,5`, the default, for an STM32F4):
+
+```
+python -m pyocd commander -u SERIAL -t cortex_m -O dap_protocol=jtag --script scripts/pyocd_jtag_chain.py
+```
+
 ## Commands
 
 All take `--probe SERIAL` (from `dory list`) when more than one probe is attached, and most take
@@ -42,7 +50,16 @@ All take `--probe SERIAL` (from `dory list`) when more than one probe is attache
 | `dory capture ADDR [--count N] [--host]` | A DWT write watchpoint; on each hit the probe reads PC, LR, r0-r3 and the word, and resumes |
 | `dory profile [--seconds S] [--syms F]` | PC sampling (DWT_PCSR) into a histogram on the probe; by function with a symbol file |
 | `dory faults [--seconds S] [--syms F]` | A HardFault caught: CFSR/HFSR decoded, the stacked frame, the faulting function |
-| `dory flash-f4 FILE ADDR` | STM32F4 bank 1: reads first, skips unchanged sectors, erases only what changes, verifies |
+| `dory flash-f4 FILE ADDR` | STM32F42x/43x flash, both banks on a 2 MB part: reads first, skips unchanged sectors, erases only what changes, verifies |
+| `dory ob` | The STM32F4's option bytes (RDP level, write protection, BOR, user bits), flash size and unique ID. Read only |
+| `dory regs`, `step [N]`, `why`, `cont [--seconds S]` | Cortex-M core registers; one instruction at a time (off a breakpoint too); the run state and why it halted (DFSR); run until it halts |
+| `dory bp ADDR.. \| --list \| --clear [ADDR]` | FPB breakpoints (version 1: code below 0x20000000 only, so not in SRAM on a Cortex-M4) |
+| `dory wp ADDR [--size N] [--read \| --write \| --rw] \| --list \| --clear` | DWT watchpoints: the core halts on the access |
+| `dory reset [--halt] [--pin]` | SYSRESETREQ, or the nRESET pin; `--halt` stops at the reset vector |
+| `dory rom` | Each MEM-AP's ROM table walked: every CoreSight component with its CIDR/PIDR, ARM's Cortex-M parts named |
+| `dory bs ir --bsdl F [--dp-bsdl F]` | Every documented instruction of every TAP loaded, its register's length measured and its capture read (BSDL opcodes and ADIv5's JTAG-DP ones; nothing undocumented) |
+| `dory check [--list F [--walk] [--against GOOD]] [--bsdl F] [--syms F]` | A board's quick status with no test (docs/144 §144.7): the wire, then a read-only survey (core state, fault status, CPUID, ROM table, DBGMCU, an STM32F42x's option bytes, PC samples), then the pin pull pass and the boundary-scan chain if given; findings at the end |
+| `dory reboot` | The probe restarts its own firmware (pico-sdk RESET_REQUEST_FLASH). The firmware today is built without it and refuses, so `scripts/reflash.ps1` with the same image is the way for now |
 | `dory swo [--baud B --cpu-hz H]`, `dory swo off` | SWO (UART mode) to the Dory data port, ITM port 0 decoded on the probe; off returns it to RTT |
 | `dory bs length / sample / learn / drive / toggle --bsdl F` | Boundary scan: register length, pin states, the cell map learned through the core, EXTEST (with `--safe` pins from the board and `--allow`), and a program run both from the host and on the probe |
 | `dory pins --list F [--skip ..] [--no-walk] [--out F] [--against GOOD]` | Each pin pulled up, then down: floating, held high, held low or active; then each floating pin driven in turn to find shorts. `--against` lists what differs from a saved run of a good board. The list comes from `dulsec debug pins` (dulse-design docs/144) |

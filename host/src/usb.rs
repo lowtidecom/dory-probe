@@ -131,10 +131,10 @@ pub fn bootsel(serial: Option<&str>, wait: Duration) -> Result<(Found, Found), E
 /// endpoints and debugprobe's CMSIS-DAP buffers included, with no reflash and no button. Returns once the probe
 /// with the same serial has gone and come back, within `wait`.
 ///
-/// Why it's here (bench, 2026-11-29): after requests whose answers were never read, debugprobe's CMSIS-DAP
-/// response ring (tusb_edpt_handler.c, which doesn't check it for overflow) stopped arming its IN endpoint, and no
-/// CMSIS-DAP request was answered again, while Dory's own interface still was. CLEAR_FEATURE(ENDPOINT_HALT) didn't
-/// bring it back; this did.
+/// Why it's here (bench, 2026-11-29): a DAP_Delay of 0 us left the probe spinning in DAP.c for a minute or more
+/// (see [`UsbProbe::sync`]), no CMSIS-DAP request answered while Dory's own interface still was, and
+/// CLEAR_FEATURE(ENDPOINT_HALT) didn't help. A reboot would have; today's firmware refuses this request, so it took
+/// `dory bootsel` and a reflash of the same image.
 pub fn reboot(serial: Option<&str>, wait: Duration) -> Result<Found, Error> {
     let info = pick(serial)?;
     let probe = found(&info);
