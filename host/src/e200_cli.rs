@@ -20,10 +20,11 @@ pub const USAGE: &str = "       dory e200 doctor | id | status | halt | go | ste
        dory e200 run-ram FILE --at ADDR [--entry ADDR] [--stop ADDR] [--seconds S] [--swt-off]
        dory e200 stub --image FILE NAME[:ARG..]..
        dory e200 trace FILE --at ADDR [--entry ADDR] --steps N [--fill ADDR:BYTES].. [--window ADDR:BYTES]..
-         [--spr NAME,..] --out FILE.json
+         [--spr NAME,..] [--through-exceptions] --out FILE.json
          (resets into debug, SWT off, zeroes the fills, loads FILE (big-endian words) and steps it one
           instruction at a time, the GPRs, CR, SPRs and windows recorded after each; stops at a branch to
-          itself or an exception; reads the fills, then resets the part running. BYTES hex with 0x, else decimal)
+          itself or an exception (with --through-exceptions: a step that lands on a vector is recorded and
+          stepping goes on); reads the fills, then resets the part running. BYTES hex with 0x, else decimal)
          (all with [--probe SERIAL] [--khz N|auto] [--tlr] [--slow: no engine] [--json]. TCK is 1 MHz unless
           --khz says; --khz auto sweeps first (dory tck-scan: BYPASS loopback, IDCODE, an SRAM pattern through
           the OnCE, saved and put back) and runs at half the highest clean speed)

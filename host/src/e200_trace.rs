@@ -63,6 +63,9 @@ pub struct Opts {
     pub fills: Vec<(u32, u32)>,
     pub windows: Vec<(u32, u32)>,
     pub sprs: Vec<(String, u32)>,
+    /// A step the core took an exception on (OSR ERR, still halted) is recorded with `exception` and the
+    /// run goes on, instead of stopping
+    pub through_exceptions: bool,
 }
 
 impl Opts {
@@ -90,7 +93,7 @@ impl Opts {
             None => DEFAULT_SPRS.iter().map(|x| x.to_string()).collect(),
         };
         let sprs = names.into_iter().map(|n| spr_number(&n).map(|k| (n.clone(), k)).ok_or(format!("{n}: not an SPR this knows (a name, or its decimal number)"))).collect::<Result<Vec<_>, _>>()?;
-        Ok(Opts { image, at, entry, steps, fills, windows, sprs })
+        Ok(Opts { image, at, entry, steps, fills, windows, sprs, through_exceptions: args.iter().any(|a| a == "--through-exceptions") })
     }
 }
 
@@ -143,6 +146,9 @@ pub struct Step {
     pub cpuscr: [u32; 3],
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// With --through-exceptions: the OSR after a step the core took an exception on (now at its vector)
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exception: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -398,6 +404,19 @@ pub fn record<J: Jtag>(o: &mut Once<J>, opts: &Opts) -> Result<Recorded, Error> 
                     break;
                 }
             }
+            Err(e) if opts.through_exceptions && o.entry.is_some() && o.last_osr.debug() && o.last_osr.err() => {
+                // the exception was taken and the core halted at its vector: a step like any other (the next
+                // Go clears ERR, bench 2026-11-30)
+                let osr = o.last_osr;
+                let mut st = read_state(o, opts, &mut slow).map_err(|x| err(format!("step {i} took an exception ({e}), then the state read failed: {x}")))?;
+                st.exception = Some(osr.to_string());
+                let pc = st.pc;
+                steps.push(st);
+                if pc == before {
+                    stop = format!("self-loop at {pc:#010x} after {i} steps");
+                    break;
+                }
+            }
             Err(e) => {
                 let mut st = match o.entry {
                     Some(_) => read_state(o, opts, &mut slow).unwrap_or_else(|_| {
@@ -506,6 +525,7 @@ mod tests {
             fills: vec![(0x4000_6000, 0x40)],
             windows: vec![(0x4000_6000, 8)],
             sprs: ["lr", "ctr"].iter().map(|n| (n.to_string(), spr_number(n).unwrap())).collect(),
+            through_exceptions: false,
         }
     }
 
