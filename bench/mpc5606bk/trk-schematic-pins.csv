@@ -1,0 +1,127 @@
+pcr,port,lqfp144_pin,bsdl_pad_pin,net,connects_to,class,jumper,sheet,note
+0,PA0,16,16,PA0,header P1-1 only,free,,8,
+1,PA1,11,11,PA1,MC33905 U2A ~INT (pin 23) output; also P1-2,sbc_out,none (direct),1;8,"MCU must never drive this pin: SBC interrupt output, driven whenever the SBC is powered. Header P1-2 shares the net"
+2,PA2,9,9,PA2,header P1-3 only,free,,8,
+3,PA3,90,90,PA3,header P1-4 only,free,,8,
+4,PA4,43,43,PA4,header P1-5 only,free,,8,
+5,PA5,118,118,PA5,header P1-6 only,free,,8,
+6,PA6,119,119,PA6,header P1-7 only,free,,8,
+7,PA7,104,104,PA7,header P1-8 only,free,,8,
+8,PA8,105,105,PA8,"J18 ABS: 1-2 -> R1 4.7k to P5V, 2-3 -> R3 4.7k to GND; also P1-9",boot,J18 (ABS); drawn 1-2 (pull-up); fitted position not confirmed,2;8,"ABS[0] boot strap sampled at reset. A brief drive against 4.7k is ~1 mA and harmless, but leave it at the strap level around reset. BAM-era note in the board file: J18 2-3"
+9,PA9,106,106,PA9,"J17 FAB: 1-2 -> R2 4.7k to P5V, 2-3 -> R4 4.7k to GND; also P1-10",boot,J17 (FAB); drawn 1-2 (pull-up = BAM boot); fitted position not confirmed,2;8,FAB strap sampled at reset: high forces the serial BAM boot. A brief drive against 4.7k is harmless; do not hold it across a reset
+10,PA10,107,107,PA10,header P1-11 only,free,,8,
+11,PA11,108,108,PA11,header P1-12 only,free,,8,
+12,PA12,45,45,PA12,header P1-13 only,free,,8,
+13,PA13,44,44,PA13,header P1-14 only,free,,8,
+14,PA14,42,42,PA14,header P1-15 only,free,,8,
+15,PA15,40,40,PA15,header P1-16 only,free,,8,
+16,PB0,31,31,PB0,header P2-1 only,free,,8,
+17,PB1,32,32,PB1,header P2-2 only,free,,8,
+18,PB2,144,144,PB2 / PORT_TXD,"J7 1-2: PORT_TXD -> U10 SN74HCT125 4A input (R73 10k pull-up to P5V) -> 4Y JM9_PE1 (OSJTAG RxD1); J7 2-3: MAX3232 U5 T1IN (DNP); J13 1-2: MC33905 U2B TXD-L (pin 18, input); also P2-3",osjtag,"J7 TXD_EN (1-2 OSJTAG, 2-3 RS232 DNP; drawn 1-2) and J13 LIN_TXD (1-2 PB2, 2-3 PC6; drawn 1-2); fitted not confirmed",5;7;9;8,"Every load is an input (OSJTAG buffer, SBC TXD-L, MAX3232 T1IN), so driving is safe for the board. But U10 is powered from P5V_ENABLED (switched by the OSJTAG through U9 MIC2026), so with the OSJTAG off the MCU drives into an unpowered HCT125 input (possible back-power through its input clamp). With J13 1-2 any toggling goes out on the LIN bus"
+19,PB3,1,1,PB3 / PORT_RXD,"J8 1-2: PORT_RXD <- U12 SN74LVC2G125 2Y (2A = JM8_PE0 OSJTAG TxD1, 2OE = JM34_PTG2 from U8 inverter); J8 2-3: <- MAX3232 U5 R1OUT (DNP); J14 1-2: <- MC33905 U2B RXD-L (pin 19, output); also P2-4",osjtag,"J8 RXD_EN (1-2 OSJTAG, 2-3 RS232 DNP; drawn 1-2) and J14 LIN_RXD (1-2 PB3, 2-3 PC7; drawn 1-2); fitted not confirmed",5;7;9;8,"MCU must never drive this pin: two possible drivers into the MCU: U12 2Y (OSJTAG UART) and the SBC RXD-L. As drawn (J8 1-2 and J14 1-2) both drive the same net. U12 2OE comes from U8 Y2 whose input JM34_PTG2_OUT has no pull resistor shown, so U12 2Y may be enabled even with the OSJTAG unpowered"
+20,PB4,72,72,PB4,J30 POT_EN -> W1 10k pot wiper (P5V..GND) with C21 0.1uF to GND; also P2-5,pot,"J30 POT_EN (2-pin, fitted unknown)",4;8,"Input-only pad (DS: GPIO I; BSDL BC_3 input), cannot be driven. Pot source impedance up to 2.5k plus 0.1uF"
+21,PB5,75,75,PB5,"J31 SENSOR_EN -> U14 SFH5711 output (pin 4, light-to-current output); also P2-6",sensor,"J31 SENSOR_EN (2-pin, fitted unknown)",4;8,"Input-only pad (DS: GPIO I; BSDL input). The sensor output drives into the MCU (a current output, not a hard push-pull)"
+22,PB6,76,76,PB6,header P2-7 only,free,,8,"input-only pad (DS GPIO I, BSDL input cell)"
+23,PB7,77,77,PB7,header P2-8 only,free,,8,"input-only pad (DS GPIO I, BSDL input cell)"
+24,PB8,53,53,PB8,header P2-9 only,free,,8,"OSC32K XTAL/EXTAL capable; nothing fitted; input-only pad (DS GPIO I, BSDL input cell)"
+25,PB9,52,52,PB9,header P2-10 only,free,,8,"OSC32K XTAL/EXTAL capable; nothing fitted; input-only pad (DS GPIO I, BSDL input cell)"
+26,PB10,54,54,PB10,header P2-11 only,free,,8,
+27,PB11,,81,MCU pin 81 / PB11 net,MCU pin 81 -> J19 pin 2; J19 1 = PB11 net -> P2-12; J19 3 = VSSA,other,J19 must be 2-3 (VSSA) for the MPC5606BK; drawn 1-2 (the MPC5604B option); fitted not confirmed,2;8,BSDL-only row. NOT a GPIO on the MPC5606BK: DS/RM LQFP144 have no PB11 and pin 81 is VSS_HV_ADC1. The MPC5604B BSDL calls pin 81 PAD_27 (bidir): never drive it from that BSDL. If J19 is 1-2 the ADC1 ground is open and header P2-12 is wired to the ADC1 supply pin
+28,PB12,83,83,PB12,header P2-13 only,free,,8,
+29,PB13,85,85,PB13,header P2-14 only,free,,8,
+30,PB14,87,87,PB14,header P2-15 only,free,,8,
+31,PB15,89,89,PB15,header P2-16 only,free,,8,
+32,PC0,126,126,MCU_TDI_PC0,"JP7-1 TDI; R47 10k pull-up to P5V; U13 SN74LVC2G125 2Y (2A = JM13_PE5, OE = JM15_PE7 through U8 inverter, R64 10k pull-down keeps it off while the OSJTAG is idle); also P3-1",jtag,none (U13 enable from the OSJTAG),9;8,"JTAG TDI, not GPIO out of reset (DS footnote 8). No BSDL boundary cell (TAP_SCAN_IN). Driven by U13 when the OSJTAG enables it, or by a probe on JP7; never drive from a pin test"
+33,PC1,121,121,MCU_TDO_PC1,JP7-3 TDO; R46 10k pull-up to P5V; U10 SN74HCT125 1A input -> 1Y JM12_PE4 (OSJTAG); also P3-2,jtag,none,9;8,JTAG TDO (MCU output). No BSDL cell (TAP_SCAN_OUT). Load is a U10 input (unpowered unless P5V_ENABLED is on)
+34,PC2,117,117,PC2,header P3-3 only,free,,8,
+35,PC3,116,116,PC3,header P3-4 only,free,,8,
+36,PC4,131,131,PC4,header P3-5 only,free,,8,
+37,PC5,130,130,PC5,header P3-6 only,free,,8,
+38,PC6,36,36,PC6,"J13 2-3 -> MC33905 U2B TXD-L (pin 18, input); also P3-7",sbc_in,"J13 LIN_TXD 2-3 only; drawn 1-2 (PB2), so header-only as drawn",5;8,Into an SBC input only when J13 is at 2-3; otherwise free
+39,PC7,37,37,PC7,"J14 2-3 <- MC33905 U2B RXD-L (pin 19, output); also P3-8",sbc_out,"J14 LIN_RXD 2-3 only; drawn 1-2 (PB3), so header-only as drawn",5;8,"MCU must never drive this pin: if J14 is at 2-3 (SBC RXD-L drives it). As drawn, header-only. Check J14 before driving"
+40,PC8,143,143,PC8,header P3-9 only,free,,8,
+41,PC9,2,2,PC9,header P3-10 only,free,,8,
+42,PC10,28,28,PC10,"J6_A CAN_TXD 1-2 -> MC33905 U2C TXD (pin 29, input); 2-3 -> U16 TJA1050 TXD (DNP) with R6 4.7k to P5V; also P3-11",sbc_in,"J6_A (schematic: default trace 1-2, J36/J37 DNP note)",6;8,Driving PC10 low puts dominant bits on CAN (JP3 DB9). Safe for the board
+43,PC11,27,27,PC11,"J6_B CAN_RXD 1-2 <- MC33905 U2C RXD (pin 30, output); 2-3 <- U16 TJA1050 RXD (DNP); also P3-12",sbc_out,J6_B (default trace 1-2),6;8,MCU must never drive this pin: SBC CAN RXD output drives it whenever the SBC is powered
+44,PC12,141,141,PC12,header P3-13 only,free,,8,
+45,PC13,142,142,PC13,header P3-14 only,free,,8,
+46,PC14,3,3,PC14,header P3-15 only,free,,8,
+47,PC15,4,4,PC15,header P3-16 only,free,,8,
+48,PD0,63,63,PD0,header P4-1 only,free,,8,"input-only pad (DS GPIO I, BSDL input cell)"
+49,PD1,64,64,PD1,header P4-2 only,free,,8,"input-only pad (DS GPIO I, BSDL input cell)"
+50,PD2,65,65,PD2,header P4-3 only,free,,8,"input-only pad (DS GPIO I, BSDL input cell)"
+51,PD3,66,66,PD3,header P4-4 only,free,,8,"input-only pad (DS GPIO I, BSDL input cell)"
+52,PD4,67,67,PD4,header P4-5 only,free,,8,"input-only pad (DS GPIO I, BSDL input cell)"
+53,PD5,68,68,PD5,header P4-6 only,free,,8,"input-only pad (DS GPIO I, BSDL input cell)"
+54,PD6,69,69,PD6,header P4-7 only,free,,8,"input-only pad (DS GPIO I, BSDL input cell)"
+55,PD7,70,70,PD7,header P4-8 only,free,,8,"input-only pad (DS GPIO I, BSDL input cell)"
+56,PD8,71,71,PD8,header P4-9 only,free,,8,"input-only pad (DS GPIO I, BSDL input cell)"
+57,PD9,78,78,PD9,header P4-10 only,free,,8,"input-only pad (DS GPIO I, BSDL input cell)"
+58,PD10,79,79,PD10,header P4-11 only,free,,8,"input-only pad (DS GPIO I, BSDL input cell)"
+59,PD11,80,80,PD11,header P4-12 only,free,,8,"input-only pad (DS GPIO I, BSDL input cell)"
+60,PD12,,82,MCU pin 82 / PD12 net,MCU pin 82 -> J20 pin 2; J20 1 = PD12 net -> P4-13; J20 3 = VDDA,other,J20 must be 2-3 (VDDA) for the MPC5606BK; drawn 1-2; fitted not confirmed,2;8,"BSDL-only row. NOT a GPIO on the MPC5606BK: no PD12 in LQFP144 and pin 82 is VDD_HV_ADC1. The MPC5604B BSDL PAD_60 (bidir) is this pin: never drive it. With J20 2-3, driving it fights VDDA"
+61,PD13,84,84,PD13,header P4-14 only,free,,8,
+62,PD14,86,86,PD14,header P4-15 only,free,,8,
+63,PD15,88,88,PD15,"MC33905 U2A MUX-OUT (pin 14, analog output); also P4-16",sbc_out,none (direct),1;8,"MCU must never drive this pin: SBC analog multiplexer output (VSUP/VSENSE/temperature), driven while the SBC is on"
+64,PE0,10,10,PE0,"J26 KEY_EN 1-2 -> S1 key: RP1 10k to the J25 KEY_PULL rail, C22 0.1uF across the key to the J24 KEY_PIN rail; press = short to the KEY_PIN rail; also P5-1",button,"J26 1-2 (fitted unknown); J25 drawn 1-2 (pull to P5V), J24 drawn 1-2 (key to GND)",4;8,"Safe to drive briefly against 10k, but a pressed key shorts the pin straight to the J24 rail (no series resistor). 10k x 0.1uF is a ~1 ms time constant, so a fast read-back of the undriven level will lag"
+65,PE1,12,12,PE1,"J26 KEY_EN 3-4 -> S2 key: RP1 10k to the J25 KEY_PULL rail, C23 0.1uF across the key to the J24 KEY_PIN rail; press = short to the KEY_PIN rail; also P5-2",button,"J26 3-4 (fitted unknown); J25 drawn 1-2 (pull to P5V), J24 drawn 1-2 (key to GND)",4;8,"Safe to drive briefly against 10k, but a pressed key shorts the pin straight to the J24 rail (no series resistor). 10k x 0.1uF is a ~1 ms time constant, so a fast read-back of the undriven level will lag"
+66,PE2,128,128,PE2,"J26 KEY_EN 5-6 -> S3 key: RP1 10k to the J25 KEY_PULL rail, C24 0.1uF across the key to the J24 KEY_PIN rail; press = short to the KEY_PIN rail; also P5-3",button,"J26 5-6 (fitted unknown); J25 drawn 1-2 (pull to P5V), J24 drawn 1-2 (key to GND)",4;8,"Safe to drive briefly against 10k, but a pressed key shorts the pin straight to the J24 rail (no series resistor). 10k x 0.1uF is a ~1 ms time constant, so a fast read-back of the undriven level will lag"
+67,PE3,129,129,PE3,"J26 KEY_EN 7-8 -> S4 key: RP1 10k to the J25 KEY_PULL rail, C25 0.1uF across the key to the J24 KEY_PIN rail; press = short to the KEY_PIN rail; also P5-4",button,"J26 7-8 (fitted unknown); J25 drawn 1-2 (pull to P5V), J24 drawn 1-2 (key to GND)",4;8,"Safe to drive briefly against 10k, but a pressed key shorts the pin straight to the J24 rail (no series resistor). 10k x 0.1uF is a ~1 ms time constant, so a fast read-back of the undriven level will lag"
+68,PE4,132,132,PE4,"J27 LED_EN 1-2 -> LED1 green cathode, anode via RP3 510R to P5V; also P5-5",led,J27 1-2 (fitted unknown),4;8,"Safe to drive: low = LED on (about 6 mA sink). Undriven, the LED pulls the pin up to roughly P5V minus a diode drop"
+69,PE5,133,133,PE5,"J27 LED_EN 3-4 -> LED2 green cathode, anode via RP3 510R to P5V; also P5-6",led,J27 3-4 (fitted unknown),4;8,"Safe to drive: low = LED on (about 6 mA sink). Undriven, the LED pulls the pin up to roughly P5V minus a diode drop"
+70,PE6,139,139,PE6,"J27 LED_EN 5-6 -> LED3 green cathode, anode via RP3 510R to P5V; also P5-7",led,J27 5-6 (fitted unknown),4;8,"Safe to drive: low = LED on (about 6 mA sink). Undriven, the LED pulls the pin up to roughly P5V minus a diode drop"
+71,PE7,140,140,PE7,"J27 LED_EN 7-8 -> LED4 green cathode, anode via RP3 510R to P5V; also P5-8",led,J27 7-8 (fitted unknown),4;8,"Safe to drive: low = LED on (about 6 mA sink). Undriven, the LED pulls the pin up to roughly P5V minus a diode drop"
+72,PE8,13,13,PE8,header P5-9 only,free,,8,
+73,PE9,14,14,PE9,header P5-10 only,free,,8,
+74,PE10,15,15,PE10,header P5-11 only,free,,8,
+75,PE11,17,17,PE11,header P5-12 only,free,,8,
+76,PE12,109,109,PE12,header P5-13 only,free,,8,
+77,PE13,103,103,PE13,header P5-14 only,free,,8,
+78,PE14,112,112,PE14,header P5-15 only,free,,8,
+79,PE15,113,113,PE15,header P5-16 only,free,,8,
+80,PF0,55,55,PF0,header P6-1 only,free,,8,
+81,PF1,56,56,PF1,header P6-2 only,free,,8,
+82,PF2,57,57,PF2,header P6-3 only,free,,8,
+83,PF3,58,58,PF3,header P6-4 only,free,,8,
+84,PF4,59,59,PF4,header P6-5 only,free,,8,
+85,PF5,60,60,PF5,header P6-6 only,free,,8,
+86,PF6,61,61,PF6,header P6-7 only,free,,8,
+87,PF7,62,62,PF7,header P6-8 only,free,,8,
+88,PF8,34,34,PF8,header P6-9 only,free,,8,
+89,PF9,33,33,PF9,header P6-10 only,free,,8,
+90,PF10,38,38,PF10,header P6-11 only,free,,8,
+91,PF11,39,39,PF11,header P6-12 only,free,,8,
+92,PF12,35,35,PF12,header P6-13 only,free,,8,
+93,PF13,41,41,PF13,header P6-14 only,free,,8,
+94,PF14,102,102,PF14,header P6-15 only,free,,8,
+95,PF15,101,101,PF15,header P6-16 only,free,,8,
+96,PG0,98,98,PG0,header P7-1 only,free,,8,
+97,PG1,97,97,PG1,header P7-2 only,free,,8,
+98,PG2,8,8,PG2,header P7-3 only,free,,8,
+99,PG3,7,7,PG3,header P7-4 only,free,,8,
+100,PG4,6,6,PG4,header P7-5 only,free,,8,
+101,PG5,5,5,PG5,header P7-6 only,free,,8,
+102,PG6,30,30,PG6,J28 SW_EN 1-2 -> SW1 switch 1 -> RP2 10k -> J29 SW_PULL rail; also P7-7,dipswitch,J28 1-2 (fitted unknown); J29 drawn 1-2 (GND),4;8,"The 10k sits behind the switch: switch open = pin floats, closed = 10k to the J29 rail. Safe to drive"
+103,PG7,29,29,PG7,J28 SW_EN 3-4 -> SW1 switch 2 -> RP2 10k -> J29 SW_PULL rail; also P7-8,dipswitch,J28 3-4 (fitted unknown); J29 drawn 1-2 (GND),4;8,"The 10k sits behind the switch: switch open = pin floats, closed = 10k to the J29 rail. Safe to drive"
+104,PG8,26,26,PG8,J28 SW_EN 5-6 -> SW1 switch 3 -> RP2 10k -> J29 SW_PULL rail; also P7-9,dipswitch,J28 5-6 (fitted unknown); J29 drawn 1-2 (GND),4;8,"The 10k sits behind the switch: switch open = pin floats, closed = 10k to the J29 rail. Safe to drive"
+105,PG9,25,25,PG9,J28 SW_EN 7-8 -> SW1 switch 4 -> RP2 10k -> J29 SW_PULL rail; also P7-10,dipswitch,J28 7-8 (fitted unknown); J29 drawn 1-2 (GND),4;8,"The 10k sits behind the switch: switch open = pin floats, closed = 10k to the J29 rail. Safe to drive"
+106,PG10,114,114,PG10,header P7-11 only,free,,8,
+107,PG11,115,115,PG11,header P7-12 only,free,,8,
+108,PG12,92,92,PG12,header P7-13 only,free,,8,
+109,PG13,91,91,PG13,header P7-14 only,free,,8,
+110,PG14,110,110,PG14,header P7-15 only,free,,8,
+111,PG15,111,111,PG15,header P7-16 only,free,,8,
+112,PH0,93,93,PH0,"J38 SPI_EN 7-8 <- MC33905 U2A MISO (pin 27, output); also P8-1",sbc_out,"J38 7-8; the schematic has no DNP mark on J38, the board file says not fitted; unconfirmed",1;8,"MCU must never drive this pin: if J38 7-8 is fitted (SBC MISO; tri-state while the SBC CS is high, but do not rely on it)"
+113,PH1,94,94,PH1,"J38 5-6 -> MC33905 MOSI (pin 26, input); also P8-2",sbc_in,J38 5-6 (fitted unknown),1;8,Into the SBC SPI input; harmless unless CS (PH3) is also low
+114,PH2,95,95,PH2,"J38 3-4 -> MC33905 SCLK (pin 25, input); also P8-3",sbc_in,J38 3-4 (fitted unknown),1;8,Into the SBC SPI input
+115,PH3,96,96,PH3,"J38 1-2 -> MC33905 ~CS (pin 24, input); also P8-4",sbc_in,J38 1-2 (fitted unknown),1;8,"SBC chip select. Driving it low while toggling PH1/PH2 can write SBC registers (mode, watchdog, regulators): keep PH3 high or undriven during pin tests if J38 is fitted"
+116,PH4,134,134,PH4,header P8-5 only,free,,8,
+117,PH5,135,135,PH5,header P8-6 only,free,,8,
+118,PH6,136,136,PH6,header P8-7 only,free,,8,
+119,PH7,137,137,PH7,header P8-8 only,free,,8,
+120,PH8,138,138,PH8,header P8-9 only,free,,8,
+121,PH9,127,,MCU_TCK_PH9,"JP7-5 TCK; R45 10k pull-up to P5V; U13 1Y (1A = JM14_PE6 via R63 4.7k / JM11_PE3, OE = JM15_PE7); also P8-10",jtag,none,9;8,"JTAG TCK, not GPIO out of reset. BSDL: dedicated TCK port at pin 127; no PAD_121 in BSDL (dedicated TCK port, same pin)"
+122,PH10,120,,MCU_TMS_PH10,"JP7-10 TMS; R48 10k pull-up to P5V; U12 1Y (1A = JM26_PTB3, OE = JM15_PE7); also P8-11",jtag,none,9;8,"JTAG TMS. BSDL: dedicated TMS port at pin 120; no PAD_122 in BSDL (dedicated TMS port, same pin)"
+,EXTAL,50,,EXTAL,"J22 CLK_EN -> Y1 8 MHz NX8045GB, C49/C50 10pF, Rs1 0R, Rf1 1M DNP; J23 CLK_EXT_EN -> JP10 SMA (DNP) with R17 100R (DNP)",osc,"J22 CLK_EN (crystal), J23 CLK_EXT_EN (external clock path, DNP)",3,"Not a PCR pad (extra row). BSDL EXTAL linkage at pin 50, no cell. Never drive"
+,XTAL,48,,XTAL,J22 CLK_EN -> Y1 8 MHz crystal,osc,J22 CLK_EN,3,Not a PCR pad (extra row). BSDL XTAL linkage at pin 48
+,RESET,21,,MCU_RESET,"U4 MIC6315 ~RESET via J34 RST_EN, R52 4.7k pull-up; Q1 MMBT3904 open collector via J33 OSJTAG_RESET; JP7-9 with R54 10k pull-up; U10 2A input; D7 RSTLED via R16 510R",other,"J34 RST_EN, J33 OSJTAG_RESET (fitted unknown)",3;9,Not a PCR pad (extra row; BSDL RESET linkage at pin 21). Driven into the MCU by U4 (and Q1). Only ever pull it low open-drain style

@@ -70,6 +70,8 @@ pub struct MeasuredMap {
 enum Role {
     Input,
     Output { control: usize, on: bool },
+    /// one cell that captures the pin and drives it (the MPC560xB's pads)
+    Bidir { control: usize, on: bool },
     Control { on: bool },
 }
 
@@ -137,6 +139,14 @@ pub fn write_bsdl(map: &MeasuredMap, reference: Option<&Bsdl>, entity: &str, sou
     for p in &map.pins {
         let mut any = false;
         let mut why = vec![];
+        if p.input.len() == 1 && p.output == p.input && p.control.len() == 1 {
+            // the drive moved only the input cell: a bidirectional cell
+            let (k, on) = p.control[0];
+            claims.entry(p.input[0]).or_default().push((p.pin.clone(), Role::Bidir { control: k, on }));
+            claims.entry(k).or_default().push((p.pin.clone(), Role::Control { on }));
+            written_pins.push(p.pin.clone());
+            continue;
+        }
         if p.input.len() == 1 {
             claims.entry(p.input[0]).or_default().push((p.pin.clone(), Role::Input));
             any = true;
@@ -185,13 +195,13 @@ pub fn write_bsdl(map: &MeasuredMap, reference: Option<&Bsdl>, entity: &str, sou
     let dropped: Vec<usize> = lines
         .iter()
         .filter_map(|(&n, l)| match l.role {
-            Role::Output { control, .. } if !matches!(lines.get(&control).map(|x| x.role), Some(Role::Control { .. })) => Some(n),
+            Role::Output { control, .. } | Role::Bidir { control, .. } if !matches!(lines.get(&control).map(|x| x.role), Some(Role::Control { .. })) => Some(n),
             _ => None,
         })
         .collect();
     for n in dropped {
         let l = lines.remove(&n).unwrap();
-        notes.push(format!("cell {n} ({} output) left out: its control cell was", l.port.unwrap_or_default()));
+        notes.push(format!("cell {n} ({} output or bidir) left out: its control cell was", l.port.unwrap_or_default()));
     }
     written_pins.retain(|p| lines.values().any(|l| l.port.as_deref() == Some(p)));
     let unwritten: Vec<&str> = map.pins.iter().map(|p| p.pin.as_str()).filter(|p| !written_pins.iter().any(|w| w == p)).collect();
@@ -219,7 +229,8 @@ pub fn write_bsdl(map: &MeasuredMap, reference: Option<&Bsdl>, entity: &str, sou
     let _ = writeln!(w, "--   INSTRUCTION_CAPTURE: the two low bits measured (the standard fixes them at 01), the rest X.");
     let _ = writeln!(w, "--   Cells of the pins below: learned by SAMPLE while the part's own core drove each pin");
     let _ = writeln!(w, "--   (dory bs measure), input, output and control, with the value that turns the output on.");
-    let _ = writeln!(w, "--   The cell type (BC_1) is not measured, only each cell's function.");
+    let _ = writeln!(w, "--   The cell type (BC_1, BC_7 for a bidir cell) is not measured, only each cell's function. A pin");
+    let _ = writeln!(w, "--   whose drive moved only its input cell is written as one BIDIR cell.");
     let _ = writeln!(w, "--   Disabled result Z: with the output off, each pin followed its internal pull (floating).");
     if safe.is_some() {
         let _ = writeln!(w, "--   Safe values: the measured safe image (SAMPLE with every pin an input); control cells");
@@ -363,6 +374,9 @@ pub fn write_bsdl(map: &MeasuredMap, reference: Option<&Bsdl>, entity: &str, sou
             Some(Line { port: Some(p), role: Role::Input }) => (format!("BC_1, {}, INPUT, X", ident(p)), "measured".to_string()),
             Some(Line { port: Some(p), role: Role::Output { control, on } }) => {
                 (format!("BC_1, {}, OUTPUT3, {}, {control}, {}, Z", ident(p), safe_bit(n), (!on) as u8), "measured".to_string())
+            }
+            Some(Line { port: Some(p), role: Role::Bidir { control, on } }) => {
+                (format!("BC_7, {}, BIDIR, {}, {control}, {}, Z", ident(p), safe_bit(n), (!on) as u8), "measured".to_string())
             }
             Some(Line { role: Role::Control { on }, .. }) => {
                 let off = !on;
