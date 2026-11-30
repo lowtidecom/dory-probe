@@ -264,6 +264,10 @@ Bench reruns (logs in bench/bs-unify-2026-11-30, same pin lists and drive policy
   to change class at 50 ms; over the probe's engine PA3/PA6 do, over a host-driven runner (`dory bs pins`, check on
   the e200) they read slow-floating at 5 ms already. Proposed: keep escalating held pins to 500 ms once (about
   0.5 s more a run with any held pin).
+- After rebasing onto session E's auto TCK (master 80d1b0e, fold2 firmware on both Dorys): `dory bs --khz auto` picks
+  the clock in `bscan_cli::tck` (the one place the connect path sets it) through E's cache: on the F429 10 MHz,
+  `length` 490; on an e200 chain it's refused (the finder needs the OnCE attached: `dory e200 id --khz auto`, then
+  `--khz N`). Smoke reruns on fold2: TRK `length` 288 and survey 162/162, F429 `length` 490.
 - The ST TAP's Capture-IR reads 11101 after DAP traffic, 00001 after Test-Logic-Reset (the BSDL says XXX01;
   write-bsdl writes only the low two bits).
 
