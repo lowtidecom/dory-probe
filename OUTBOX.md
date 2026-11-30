@@ -127,6 +127,55 @@ per-sequence cost gone, three TCKs between a Go and the next OSR capture weren't
 counted in TCKs from the clock asked. The write path hardly gains (G6795). `flash-mpc56` on the new firmware:
 16 KB into DFlash sector 1 in 2.0 s at 1 MHz and 1.2 s at 4 MHz, and back; the restores verified.
 
+## Addition: cached `--khz auto`, and one folded firmware image (built, not flashed)
+
+The owner's addition to Q2 (leave auto on at the bench) and the hold on flashing:
+
+- `host/src/tck_cache.rs`: `--khz auto` keeps its pick with the target's ID (an e200: the JTAGC IDCODE and the
+  OnCE JTAG ID; Arm JTAG: the chain's IDCODEs and IR total; SWD: DPIDR and the APs' IDRs). A later run with the
+  same ID does one quick check at that clock (one sweep step: BYPASS 1024 bits and IDCODE, and on an e200 32
+  SRAM words read then written) and uses it; a different ID, a failed check or `--rescan` sweeps again. Each use
+  says what it did, e.g. `TCK 4000 kHz (cached in probe RAM, ID matched, check ok in 256 ms)`, or with `--json`
+  a `{"tck": {...}}` line on stderr. `dory tck-cache` shows the record, `dory tck-cache clear` forgets it;
+  `dory tck-scan` stores what it finds. Wired into the e200 commands, `flash-mpc56`, and the Arm SWD and JTAG
+  connects (the shared probe layer, not only the e200).
+- Where the record lives: the probe's RAM (new Dory op 0x0A, engine version 2), so unplugging forgets it. On
+  today's firmware (version 1) it falls back to a host file per probe serial in the temp directory, ignored
+  after 8 hours.
+- The default is one constant, `tck::JTAG_DEFAULT`, still `Khz::Fixed(1000)` (Q7).
+- Measured on the MPC5606BK with the host file (today's firmware): the first `dory e200 status --khz auto` swept
+  in 18.8 s and picked 4 MHz (highest clean 7.5 MHz run); the next ones took the cached clock after a 256-257 ms
+  check; `--rescan` swept again (19.4 s).
+- Tests: the cache logic against a fake prober (scan once, reuse, ID change, kind change, failed check, `--rescan`,
+  clear), the record format, the file's expiry, and the e200 prober on the fake e200 (scan, then cached).
+
+The folded image (dory-probe 8c11ede, `out/dory_on_pico2.fold.uf2`, sha256 a9a9bade...), on top of the PIO batch:
+- DAP_Transfer, DAP_TransferBlock, DAP_JTAG_IDCode and DAP_JTAG_WriteAbort over JTAG on the PIO (the F429
+  session's G6809). The scans are in `firmware/src/jtag_scan.h`, ARM's JTAG_IR/Transfer/ReadIDCode/WriteAbort
+  TCK for TCK, written against one shift primitive. `firmware/test/jtag_scan_test.c` runs that same header on
+  the host against a model chain (plain TAPs and an Arm JTAG-DP with posted reads, WAIT and ABORT; the DP first,
+  last, in the middle, alone): IDCODE, DP and AP writes and reads, WAIT, ABORT, and the TCK count of each scan
+  against ARM's. Three mutants (the ACK value, the ACK bit order, one bypass TCK too many) each fail it. Writing
+  it caught my own bug: I had compared the ACK with 0x02, where ARM's code compares with DAP_TRANSFER_OK (1).
+- DAP_Delay(0) and Delayms(0) return at once (G6802: PIN_DELAY_SLOW(0) counted 2^32 with the wire held).
+- `PICO_USB_RESET_SUPPORT_RESET_TO_FLASH_BOOT=1` set in CMake. Note: SDK 2.3 already defaults it to 1, and all
+  three builds of today (master rebuilt, batch, folded) link the reboot handler (`watchdog_reboot` called), so the
+  batch image on both Dorys may already take `dory reboot`; not tried (the F429 Dory is in use).
+- Op 0x0A (the TCK cache) and INFO's engine version 2.
+- Builds clean (one warning, in FreeRTOS's port, as before). Not on hardware.
+
+Flashing it, and the way back: `scriptseflash.ps1 -Probe SERIAL -Uf2 out\dory_on_pico2.fold.uf2` sends
+`dory bootsel` (a USB control request to the pico-sdk reset interface, handled by TinyUSB, not by the DAP
+thread), copies the UF2 to the boot ROM's drive and waits for the probe to come back: about 4 s. Today it ran 5
+times with no button, once with the CMSIS-DAP side hung. Going back is the same with
+`dory_on_pico2.batch-2f1759c.uf2` or `...master-ecf5e74.uf2`. If a new image doesn't enumerate, there is no USB
+to send `bootsel` over, and only the BOOTSEL button (held while plugging in) gets the Pico back to its boot ROM.
+The folded image changes no USB or start-up code (the new code runs only on JTAG DAP commands and op 0x0A), so I
+expect it to enumerate, but that is the case that needs a person. On the F429 Dory after flashing: `dory scan`,
+`bs ir` (the same output as master's), the TCK meter, `tck-scan` JTAG and SWD, Arm JTAG memory reads through
+DAP_Transfer (speed against SWD, G6809), DAP_Delay 0, `dory reboot`, `tck-cache` across commands and after a
+reboot.
+
 ## Found (G6785-G6795)
 
 | # | What | State |
@@ -178,12 +227,21 @@ Proposed: yes: a sweep of the dwell at 4 and 8 MHz with the SRAM pattern, then t
 Detail: the dwell is most of the write time at 4 MHz now; the read path gained 21%, the write 1%.
 Example: an `EXEC_NS` override for the measurement, then a fixed value.
 
+Q7 summary: make the cached `--khz auto` the default for JTAG and e200 commands?
+Proposed: yes, once the folded firmware is on the probes (so the record lives in probe RAM): flip `tck::JTAG_DEFAULT`
+to `Khz::Auto`.
+Detail: the cost is one full sweep per target per plug-in (18.8 s on the MPC5606BK, about 1 s on the F429's chain)
+and a quick check on every later command (256 ms on the MPC5606BK, which halts the core for it); a fixed `--khz N`
+skips both.
+Example: `dory e200 status` would print `TCK 4000 kHz (cached in probe RAM, ID matched, check ok in 256 ms)`.
+
 ## Not done
 
 - No censorship, password, option or TestFlash word written on silicon (not OK'd); the OTP and censorship paths
   are tested on the fake only.
 - G6785's cause not found; no core clock change tried.
 - The firmware's oversize-command refusal (G6787) not built.
+- The folded firmware image is not flashed anywhere (the hold); the probe-RAM store is untested on hardware.
 - OpenOCD, pyOCD and Arm JTAG memory transfers were not run on the batch firmware (DAP_Transfer's JTAG path
   isn't touched by it).
 
