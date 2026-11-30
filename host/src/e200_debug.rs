@@ -346,9 +346,12 @@ pub const TCK_RAM: (u32, usize) = (0x4000_0000, 256);
 /// The speed finder (tck.rs) on an e200. At each speed, in this order:
 /// 1. the BYPASS loopback and 2. the JTAGC's IDCODE, with the OnCE released to the JTAGC (no Test-Logic-
 ///    Reset: a halted core stays halted);
-/// 3. only if both passed: `ram.1` words of SRAM at `ram.0` written and read back through the OnCE, by the
-///    same fast paths every command uses. This runs instructions on the core at the speed being tried, so
-///    it comes after the two checks that can't do anything to the target.
+/// 3. only if both passed: `ram.1` words of SRAM at `ram.0` read by the fast path and compared with a read
+///    at the slowest clock (loads only);
+/// 4. only if that passed: a pattern written there and read back, both fast. These run instructions on the
+///    core at the speed being tried, so they come after the checks that can't do anything to the target,
+///    and the one that stores comes last: at a speed where injected instructions go wrong a store can land
+///    anywhere (a checkstop on the board, 2026-11-30, RGM F_CHKSTOP).
 ///
 /// The release and attach between them run at the slowest step's clock. The core is halted for the sweep
 /// (resumed after if it was running) and the SRAM put back as it was. The clock is left at the chosen
@@ -368,8 +371,17 @@ pub fn tck_sweep<T: Transport, R: crate::e200_fast::Runner<T>>(
         o.halt()?;
     }
     o.j.dap.swj_clock(slow)?;
-    // SRAM never written since power-on fails its ECC check when read: nothing to keep there
+    // SRAM never written since power-on fails its ECC check when read: nothing to keep there, and a pattern
+    // written slowly is what the fast reads compare against
     let saved = o.read_words(ram.0, ram.1).ok();
+    let reference = match &saved {
+        Some(w) => w.clone(),
+        None => {
+            let w = tck::pattern_words(ram.1, 0x5EED);
+            o.write_words(ram.0, &w)?;
+            w
+        }
+    };
     // park before every release: the entry image (PC, MSR) and the clobbered GPRs go back, or the next attach
     // reads the state the debugger's own instructions left (a PC of 0x80000008 on the board, 2026-11-30)
     o.park()?;
@@ -395,11 +407,21 @@ pub fn tck_sweep<T: Transport, R: crate::e200_fast::Runner<T>>(
             j.dap.swj_clock(slow)?;
             let mut o = Once::attach(j, false)?;
             if v.iter().all(|x| x.ok) {
+                o.j.dap.swj_clock(k * 1000)?;
+                let got = o.read_words(ram.0, ram.1);
+                o.j.dap.swj_clock(slow)?;
+                v.push(tck::pattern_outcome("sram-read", &reference, got));
+            }
+            if v.iter().all(|x| x.ok) {
                 let w = tck::pattern_words(ram.1, seed);
                 o.j.dap.swj_clock(k * 1000)?;
                 let got = o.write_words(ram.0, &w).and_then(|_| o.read_words(ram.0, ram.1));
                 o.j.dap.swj_clock(slow)?;
                 v.push(tck::pattern_outcome("sram", &w, got));
+                // the next step's read compares against what is there now
+                if o.write_words(ram.0, &reference).is_err() {
+                    v.push(Outcome::bad("sram", "the reference words didn't go back at the slow clock"));
+                }
             }
             Ok(o)
         })();
@@ -725,7 +747,7 @@ mod tests {
         assert_eq!(s.highest_clean_khz, Some(4000), "{}", s.summary());
         assert_eq!(s.chosen_khz, Some(1000));
         let p = &s.points[2];
-        for c in ["bypass", "idcode", "sram"] {
+        for c in ["bypass", "idcode", "sram-read", "sram"] {
             assert!(p.outcomes.iter().any(|x| x.check == c && x.ok), "{c} missing: {p:?}");
         }
         assert!(p.outcomes.iter().any(|x| x.check == "bypass" && x.detail.contains("1 TAP")), "{p:?}");

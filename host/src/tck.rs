@@ -215,7 +215,7 @@ pub fn pattern_outcome(check: &'static str, wrote: &[u32], got: Result<Vec<u32>,
             let wrong: Vec<usize> = (0..wrote.len()).filter(|&i| g.get(i) != Some(&wrote[i])).collect();
             match wrong.first() {
                 None => Outcome::ok(check, format!("{} words back", wrote.len())),
-                Some(&i) => Outcome::bad(check, format!("{} of {} words wrong (word {i}: {:#010x}, wrote {:#010x})", wrong.len(), wrote.len(), g.get(i).copied().unwrap_or(0), wrote[i])),
+                Some(&i) => Outcome::bad(check, format!("{} of {} words wrong (word {i}: {:#010x}, expected {:#010x})", wrong.len(), wrote.len(), g.get(i).copied().unwrap_or(0), wrote[i])),
             }
         }
         Err(e) => Outcome::bad(check, e.to_string()),
