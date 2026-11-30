@@ -1,151 +1,201 @@
-# Session E outbox: Dory PowerPC (e200z0h over OnCE) debug and flash (branch mpc-e-flash, dory-probe)
+# Session E outbox, second round: the owner's Q1-Q4 (branch mpc-e-next, dory-probe)
 
 *🤖WARNING🤖: This file LLM generated and may read oddly. Will eventually be human-edited
 for that real-life touch and typos.*
 
-Overnight 2026-11-29/30, MPC5606BK 0N13E on the TRK-MPC560xB, Dory 1C3EB85637B5D9F5 on JP7, J17 at FAB (not
-moved). Session C's outbox, which this file replaces, is in git at df369bf.
+2026-11-30, daytime. MPC5606BK 0N13E on the TRK-MPC560xB with Dory 1C3EB85637B5D9F5 (J17 at FAB, not moved);
+NUCLEO-F429ZI with Dory D63AAE3CF3F431C4. The first round's outbox (mpc-e-flash) is in git at 2de9ab8.
 
 ## Tips (nothing pushed)
 
-- dory-probe `mpc-e-flash` (worktree C:\dwt\dory-mpc-e), from master df369bf; the commit with this file is the tip.
-  `cargo test` in host: all pass (54 lib tests, 106 in all; the flash tests take about 40 s, the fake runs the
-  CRC routine instruction by instruction).
-- dulse-bench `mpc-e-flash` d585c2788 (worktree C:\dwt\mpc-e-bench): `results/mpc5606bk-flash-2026-11/`.
-- Shared files touched in dory-probe: `host/src/lib.rs` (four `pub mod` lines), `host/src/main.rs` (one dispatch
-  line, `flash-mpc56`), `README.md` (the command table's e200 rows). Session F's files untouched.
+- dory-probe `mpc-e-next` (worktree C:\dwt\dory-mpc-e), from master ecf5e74; the commit with this file is the tip.
+  `cargo test` in host: all pass (103 lib tests; the flash tests take about 30 s).
+- dulse-bench `mpc-e-next` 3d8154800 (worktree C:\dwt\mpc-e-bench), from main: today's runs appended to
+  `results/mpc5606bk-flash-2026-11/README.md`.
+- Shared files touched: `host/src/lib.rs` (`pub mod tck`), `host/src/main.rs` (`mod tck_cli`, the usage line,
+  the `tck-scan` dispatch, `--khz auto` in the SWD and Arm-JTAG connects), `host/src/dap.rs` (`Dap::hz`, the
+  clock last asked), `host/src/fake.rs` (three test knobs: `hz`, `stuck_tdo`, `flip_tdo_above_hz`),
+  `README.md`, and the firmware's `DAP.c`, `jtag_pio.c`, `jtag_gpio.h`.
 
-## The board at the end
+## The boards and probes at the end
 
-Flash as it started: final byte reads of CFlash, DFlash and the shadow sector have the backup's sha256s
-(CFlash `2bbe3733...ee9723`, DFlash `899f5a0e...c13544`, shadow `0fbba07a...0dee`). Core reset and running in
-the BAM, OnCE released (`dory scan`: 1 TAP, IR 5, 0x06A4401D), no breakpoints left. Lock released.
+- MPC5606BK: CFlash CRC-32 0xCAC84817 and DFlash 0xA1BDACBA (the backup's), the shadow sector's sha256
+  `0fbba07a...0dee` (the backup's, read twice after the round trip). Core reset, running in the BAM. RGM's
+  sticky flags now include F_CHKSTOP from a test at 9.375 MHz (G6792). Lock released.
+- NUCLEO-F429ZI: not written (the TCK meter runs from SRAM). Lock released.
+- **Both Dorys run the new firmware** (PIO batch, dory-probe 2f1759c, UF2 sha256 0BD66405...). Kept:
+  `C:\dev\dulselang\dulse-dory\out\dory_on_pico2.batch-2f1759c.uf2`, `...master-ecf5e74.uf2` (master's
+  firmware rebuilt today, 006AD9A0...), and `dory_on_pico2.uf2` (the 2026-11-29 image, 856DF6FA..., the last
+  one known to have run before today). The same three are in `C:\dwt\dory-mpc-e\out\`. Going back:
+  `scripts\reflash.ps1 -Probe SERIAL -Uf2 FILE`.
 
-## Built
+## Q1: `--reset-after` (built, run on silicon)
 
-- `host/src/e200_fast.rs`: block reads and writes as DAP_JTAG_Sequence commands run by Dory's script engine.
-  Reads: one constant image (`e_lwzu r31,4(r30)`) in an engine loop, a 33-bit read of WBBRlow per word. Writes:
-  29 words into r3-r31 by `e_ori` with FFRA, the address into r2, one `e_stmw`. The scans as one TCK stream cut
-  where TMS changes, no Run-Test/Idle between scans (11 sequences a word, from 22). Every instruction's OSR
-  checked; a bad one is redone by the one-word path, which reports a real bus error's address.
-  `EngineJtag` (CMSIS-DAP for plain scans, the engine for bulk), `ModelRunner` (engine_model.rs) for the fake.
-- `host/src/flash_mpc56.rs` + `host/flash/mpc56_prog.s` (assembled with CodeWarrior's mwasmeppc, bytes in the
-  .rs): `dory flash-mpc56 info | write FILE --at ADDR [--read-verify] | verify | erase cflash|dflash N.. | crc`.
-  check_range refuses anything outside the two user arrays and names the shadow sector or TestFlash when a range
-  reaches them; unlock writes the passwords (LML A1A11111, HBL B2B22222, SLL C3C33333) and clears only the
-  touched sectors' bits, TSLK/STSLK kept and checked; erase by stuffing (RM §30.6.3); program by an SRAM routine
-  (§30.6.2 per double word, erased double words left out), each buffer checksummed by the target before it is
-  programmed; plan and check by a CRC-32 the target computes (flashplan's Current::Crc), so only partly covered
-  sectors are read over JTAG; locks put back; PFCR never written (ERR006620). Debugger instructions run with
-  their PC in SRAM during flash work (`Once::exec_pc`).
-- `host/src/e200_debug.rs`: `dory e200 break | watchpoint [--read|--write] | clear | breaks | wait` (IAC1-4,
-  DAC1-2, kept across commands; run_until borrows IAC1 and puts it back), `faults` (SRR0/1, CSRR0/1, ESR, DEAR,
-  MCSR, IVPR, RGM_FES/DES decoded), `profile`, `sample`, `capture` (by halting: Nexus 1 only), `doctor`.
-- `dory e200 load FILE --at ADDR`, `--slow` (no engine, for A/B), a count of fast-path redos printed when nonzero.
-- `host/src/fake_c90.rs` (the C90LC twice: passwords, locks, select, interlock, PEAS, program/erase, TSLK) and
-  fake_e200.rs grown: e_lwzu/e_stwu/e_stmw, e_li/e_lis/e_or2i, e_addi/e_andi., e_cmp16i, e_b/e_bc, e_rlwinm,
-  and/or/xor/nor/nand, se_mr, CR0, DAC watchpoints, RGM, PFCR1, up-to-1040-byte requests from the engine.
-- Tests for each, including: shadow/test refusal with no DAP command issued; TSLK kept; a locked sector's
-  PEG 0; the routine's failed double word reported with its address; target CRC = flashplan::crc32; the fast
-  path's mid-block fault redone and reported; a TAP left with the OnCE seen by doctor. Mutants: dropping the
-  shadow/test check fails the refusal test, letting unlock clear TSLK fails the lock test.
+`dory flash-mpc56 write ... --reset-after` and `erase ... --reset-after`: a reset with the core running after the
+write is verified. Without it, as before, the core stays halted at reset. On the board: S2 below ended
+"reset, running (OSR 0x201 [MCLK])", and so did both DFlash restores.
 
-## Bench numbers (4 MHz TCK unless said)
+## Q2: 1 MHz default, and a speed finder (built, run on both boards)
 
-| | Before tonight | After |
+- 1 MHz is the default for every e200 command and for `flash-mpc56` (its 4 MHz default is gone); the Arm JTAG
+  commands were 1 MHz already. SWD defaults are unchanged (Q1 below).
+- `--khz auto` on the e200 commands, `flash-mpc56`, and the Arm SWD and JTAG connects; `dory tck-scan [--swd]`
+  on its own; a `tck` row in `dory e200 doctor`. The sweep goes up from 250 kHz through 13 steps, each a
+  different divider (250, 500, 987 kHz ... 7.5, 9.375, 12.5, 18.75, 37.5 MHz run), 3 repeats a step, stops at
+  the first step with a failure, and picks the fastest step at or below half the highest clean one. It reports
+  the clock asked and the clock run (`tck::jtag_actual_hz`: DAP.c's clock_delay and jtag_pio.c's divider;
+  never above the clock asked, as the F429 timed).
+- The checks, in the order the coordinator proposed: (a) BYPASS loopback, 8192 xorshift bits through DR with
+  every IR filled with ones, TDO scored against TDI delayed by the TAP count found at 250 kHz; (b) the IDCODEs
+  against 250 kHz's; (c) on an e200, 256 SRAM words at 0x4000_0000 read by the fast path against a slow read,
+  then, only if that was clean, a pattern written and read back (saved first, put back after, the core halted
+  for the sweep and resumed if it was running). SWD: the DPIDR and 16 patterns through the MEM-AP's TAR, RAM
+  with `--ram`.
+
+**Does (a) catch the 12 MHz loss? No.** On the MPC5606BK, at 9.375 MHz (what "12 MHz" runs at on this probe:
+G6786) the BYPASS loopback and IDCODE are clean every time, and the OnCE's SRAM words come back wrong (215 of
+256 on the read check). So on an e200 it is (c) that sets the limit. The sweep: clean to 7.5 MHz, picks 4 MHz
+(3.75 MHz run), about 10 s. On the F429 (no target-side check) (a) does catch a real loss: clean to 18.75 MHz,
+37.5 MHz fails with 4016 of 8192 bits wrong; picks 10 MHz (9.375 MHz run). SWD on the F429: clean to
+18.75 MHz, 37.5 MHz fails on the ACK (the sweep leaves the input synchroniser on: G6794).
+
+## Q3: every area, the dangerous ones behind flags (built, tested on the fake; user area round trip on silicon)
+
+`flash_mpc56::AREAS` lists every flash-space area from RM rev 2 Tables 30-4, 30-5 and 30-6, with what it needs,
+checked before any DAP command:
+
+| Area | Needs |
+|---|---|
+| CFlash, DFlash user arrays | nothing |
+| Shadow user area 0x0020_0000-0x0020_3DCF | `--shadow` |
+| NVPWD0/1, NVSCC0/1, NVPFAPR, NVUSRO and the reserved words between (0x0020_3DD0-0x0020_3FFF) | `--shadow --i-understand-censorship` |
+| Any shadow erase while those words hold anything but ones (the sector erases whole; a reset between the erase and the reprogram leaves them erased, Table 5-4's lockout) | `--i-understand-censorship` |
+| New words that close JTAG (anything but NVSCC0 = NVSCC1 with CW 0x55AA) | `--i-accept-debug-lockout` as well |
+| TestFlash user OTP and NVLML/NVHBL/NVSLL (0x40_0000.., 0xC0_0000..) | `--i-understand-otp`; programmed once a double word, never erased; a programmed double word that would change is refused |
+| Reserved space, holes, a range across two spaces | refused whatever the flags |
+
+Before a shadow write the CLI prints the censorship state now and after it in Table 5-4's words for both boot
+modes (and notes when the RM's reading isn't in force, as on this board: G6791). Shadow writes that only fill
+erased double words are programmed in place with no erase; otherwise the sector is erased and programmed whole,
+its words with it, and read back. `dory flash-mpc56 erase cflash shadow` goes through the same checks. The
+fake models PEAS, TSLK and the shadow erase, and now logs a second program of an ECC segment; six new tests,
+and three mutants (the transient-erase check, the lockout check, the OTP check) each fail one.
+
+On silicon, only the round trip the owner allowed (dulse-bench results README, S0-S3): the shadow read twice
+(the backup's sha256), 256 bytes at 0x0020_0100 refused without `--shadow` and then programmed in place with it
+(3.2 s, read back), the user area put back from the backup (the sector erased, 0.210 s, `--reset-after`), read
+twice: `0fbba07a...0dee` both times. The censorship, password and option words were not written.
+
+## Q4: PIO JTAG path (built; F429 Dory, then the MPC Dory)
+
+The firmware already shifted JTAG_Sequence on pio1, but set the PIO up and handed the pins back to SIO around
+every sequence. Now `DAP_JTAG_Sequence` opens a batch (`dory_jtag_batch_begin`) and the PIO keeps TCK and TDI
+from one sequence to the next; the pins go back to SIO once, at the end of the command, at the levels the last
+sequence left. DAP_Transfer's bit-banged JTAG and the engine's boundary-scan path are untouched.
+
+F429 Dory first (`nucleo-f429.lock`): master's firmware rebuilt and flashed (to have a "before" from known
+source), then the batch image. Checked on it: `dory scan` (both TAPs, the split, SWD's DPIDR and AP), the
+TCK meter, `tck-scan` JTAG and SWD (the same results on both images), `dory bs ir` with the F42x BSDL (the
+same output byte for byte on both images), `dory doctor`. The TCK meter (TIM2 on the F429 timing TDI; 20
+commands of six 64-TCK sequences):
+
+| Asked | PIO rate inside a sequence, before / after | Average over the bursts, before / after | Time between sequences, before / after |
+|---|---|---|---|
+| 1 MHz | 986.8 / 986.8 kHz | 852 / 898 kHz | |
+| 4 MHz | 3744 / 3744 kHz | 2861 / 3329 kHz | |
+| 10 MHz | 9333 / 9333 kHz | 9375 / 7481 kHz | 13.3 us / about 1.7 us |
+| 20 MHz | 18667 / 18667 kHz | 18752 / 12421 kHz | 5.6 us / about 1.7 us |
+
+The meter splits bursts at gaps over 4x the median capture interval. Before, every sequence boundary was such a
+gap at 10 and 20 MHz (121 bursts), so the average is the PIO's rate; after, the boundaries inside a command are
+too short to split on (41 bursts), so the average includes them: 64 TCK in 8.55 us at 10 MHz against 6.83 us of
+shifting, 5.15 against 3.41 at 20 MHz, about 1.7 us a boundary both times.
+
+Then the MPC Dory (`trk-mpc5606b.lock`). e200 block speeds on the MPC5606BK, 64 KB of CFlash read and 32 KB of
+SRAM written (with read-back), before (the 2026-11-29 image) and after (batch firmware and the host dwell, below):
+
+| TCK asked | Read before | Read after | Write before | Write after |
+|---|---|---|---|---|
+| 1 MHz (the default) | 11.2 KB/s | 12.1 KB/s | 10.3 KB/s | 11.0 KB/s |
+| 4 MHz | 25.6 KB/s | 31.1 KB/s | 19.8 KB/s | 20.0 KB/s |
+| 8 MHz | | 49.5 KB/s | | 25.5 KB/s |
+
+The batch firmware alone, without the dwell, read 1 MB of CFlash at 4 MHz in 27.6 s (38 KB/s, the backup's
+sha256), but the same path failed a 64 KB read and the sweep's SRAM check at 3.75 MHz: with the probe's
+per-sequence cost gone, three TCKs between a Go and the next OSR capture weren't always enough for the core
+(G6788). The fast path now waits in Run-Test/Idle for at least 2 us after each Go (4 us after an `e_stmw`),
+counted in TCKs from the clock asked. The write path hardly gains (G6795). `flash-mpc56` on the new firmware:
+16 KB into DFlash sector 1 in 2.0 s at 1 MHz and 1.2 s at 4 MHz, and back; the restores verified.
+
+## Found (G6785-G6795)
+
+| # | What | State |
 |---|---|---|
-| Read | 3.4 KB/s (1 MHz), 4.7 KB/s (4 MHz) | 25.6 KB/s (4 MHz), 32.6 KB/s (8 MHz); 9.1 KB/s at 1 MHz |
-| Write (SRAM) | one word per USB trip (not timed) | 20 KB/s (4 MHz), 22.5 KB/s (8 MHz) |
-| 1 MB CFlash read | about 5 min (from the 4 KB rate) | 40.7 s; its CRC-32 on the target 5.25 s |
-| 128 KB program into a blank sector | | 8.4 s (CRC plan) from 31.8 s (first version) |
-| 1 MB random image over all of CFlash | | 137 s before the CRC plan (2 x 40.7 s of reads in it); programming itself 3.13 s |
-
-Erase: 16 KB 0.21-0.23 s, 32 KB 0.25-0.27 s, 128 KB 0.53-0.55 s. Program routine about 330 KB/s. A no-op
-write of the 1 MB backup (all sectors the same): 5.4 s. Profile: 100 PC samples in 0.66 s. Capture: a store
-every 8 ms caught.
-
-## Found on silicon
-
-1. Probe time per JTAG sequence is about 7.7 us whatever its length (reads at 1, 4 and 8 MHz fit that), so
-   throughput is set by the sequence count, not TCK (G6772).
-2. At 12 MHz TCK a block write produced a wrong word that every OSR check passed: the OSR says an instruction
-   ran, not that its bits arrived. Hence the on-target buffer checksum before programming (G6770).
-3. At 8 MHz the next OSR capture came before a 29-word `e_stmw` finished (fast path fell back, data right); a
-   32-TCK Run-Test/Idle dwell after it fixed that (G6777).
-4. The first IAC stop after a breakpoint is enabled on a running loop can come with PC on the branch to the
-   breakpoint (IR = `e_b`, not run, CTL 0x02); `go` runs the branch and stops at the breakpoint (CTL 0x42).
-   After that every go/wait advances one loop (G6771).
-5. Flash controllers at reset: CFlash MCR 0x03200600, DFlash 0x06600600; LML/SLL 0x0013FFFF both; CFlash HBL
-   0x00000FFF (HLK bits beyond the four high sectors read 1); DFlash's reserved +0x08 reads 0x0000003F (G6774,
-   G6775).
-6. The shadow sector is erased throughout: NVPWD all ones (the BAM password 0xFFFF... the earlier work found),
-   NVSCC0/1 erased, and JTAG debug works (G6773).
-7. RGM after tonight's resets: FES 0x8001 (F_EXR, F_JTAG), DES 0x8004 (F_POR, F_SWT) (G6778).
-8. From flash the counter loop ran about 5 M loops/s, from SRAM (session C) 2.2 M.
-9. PFCR0 0x18C780ED, PFCR1 0x18C78081: APC = RWSC = 3 in both (ERR006620 holds at reset).
-
-## Numbers (for dulse-bench GAPS.md)
-
-| G | What | State |
-|---|---|---|
-| G6770 | OSR checks don't cover data on the wire (a 12 MHz write passed them with a wrong word): flash buffers are checksummed on the target; plain `e200 load`/`poke` read back; reads have no check but repetition | done for flash; open for reads (Q2) |
-| G6771 | IAC on a branch target, enabled while the loop runs: the first stop has PC on the branch, not the target | observed; not in RM/core docs read |
-| G6772 | ~7.7 us of probe time per DAP_JTAG_Sequence entry bounds e200 throughput (firmware JTAG path) | open: firmware (Q4) |
-| G6773 | Shadow sector erased: NVPWD = all ones, NVSCC0/1 erased, debug open | record (session A's findings) |
-| G6774 | CFlash HBL reads 0x00000FFF, the RM's text says HLK5-0 / HLK11-8 unused; DFlash +0x08 (reserved) reads 0x3F | record (session A's model) |
-| G6775 | MCR reset values CFlash 0x03200600, DFlash 0x06600600 (SIZE/LAS/MAS) | record (session A's model) |
-| G6776 | Erase and program times on this part (above) | observations for the C90LC/PFLASH model |
-| G6777 | `e_stmw` of 29 words outlasts the next OSR capture at 8 MHz: dwell added | done |
-| G6778 | RGM FES/DES flags after debugger resets (F_JTAG set) | record |
-| G6779 | flash-mpc56 leaves the lock enables (LME/SLE/HBE) set until the next reset | Q1 |
-| G6780 | Profile/sample/capture stop the core (Nexus class 1 only): ~150 samples/s | by design; noted in help |
-| G6781 | doctor's speed check is IDCODE at 1/4/8 MHz, which passed where a data pattern at 12 MHz failed: add an SRAM pattern sweep | open |
-| G6782 | Shadow sector programming not built (refused in code) | Q3 |
-| G6783 | RGM field names come from CodeWarrior's MPC5606B.h (RM rev 2's figures lost them in the PDF); check against the PDF's figures | open (session A) |
-| G6784 | dulse `debug` for mpc5606bk could drive these (`dulsec debug ...` over e200/flash-mpc56) | open (dulse side) |
+| G6785 | At 9.375 MHz TCK on the MPC5606BK (core on the 16 MHz FIRC) the BYPASS loopback and IDCODE are clean but the OnCE fast path's loads come back a word late and its `e_stmw` stores fail; the one-word path (Run-Test/Idle between scans) reads and writes right at the same clock; a 2 us dwell after each Go doesn't help. 9.375 MHz is above half the core clock; the data sheet's TCK limit is 15.6 MHz (64 ns). Not confirmed what the rule is | open (Q2) |
+| G6786 | The clock run for a JTAG request: DAP.c's clock_delay then jtag_pio.c's divider. "12 MHz" runs at 9.375 MHz (divider 4, which also turns TDO's input synchroniser off), "8 MHz" at 7.5, "4 MHz" at 3.75. Session E's first-round figures are those clocks | record; `tck::jtag_actual_hz` |
+| G6787 | A DAP_Transfer request of 104 bytes (against the 64-byte packet) is answered, then the probe's CMSIS-DAP side stops answering until a reflash (the Dory interface still answers). Reproduced on master's firmware. The host's sweep was the cause (now 32-byte transfers, and a test that every request fits); the firmware should refuse such a command | host fixed; firmware open (Q3) |
+| G6788 | With the per-sequence cost gone (Q4), the e200 fast path needs a wait after each Go: the old cost between sequences had been doing it | done: 2 us dwell |
+| G6789 | PIO batch: between sequences in one command 13.3 us to about 1.7 us at 10 MHz, 5.6 to 1.7 us at 20 MHz; the PIO's own rate unchanged; never above the clock asked | done |
+| G6790 | The shadow sector's user area programmed in place on silicon (no erase) and the sector erased in 0.210 s | record (PFLASH model) |
+| G6791 | RM Table 5-4 reads this board's erased NVSCC0/1 as "locked out" in both boot modes; JTAG and the BAM work (G6773). The decode says what the RM says and notes that it isn't in force here | record |
+| G6792 | RGM F_CHKSTOP after the 9.375 MHz runs: injected instructions that go wrong can checkstop the core. The sweep now does a load-only check before any store at a new speed (at 9.375 MHz it stops there) | done |
+| G6793 | The RM disagrees with itself on TestFlash: §30.4.3 says only its first 8 KB of OTP can be programmed by the user application, Tables 30-4/30-5 also label 0x..3D00-0x..3DE7 and 0x..3E00-0x..3EFF "User OTP", and the NVLML/NVSLL reset descriptions call those words user OTP. All of them are allowed behind `--i-understand-otp`; none tried on silicon | open (Q4) |
+| G6794 | The SWD sweep doesn't turn SWDIO's input synchroniser off above 20 MHz as `dory read` does, so 37.5 MHz always fails it: the pick is at most 9.375 MHz, the safe side | open, minor |
+| G6795 | e200 writes gain almost nothing from the batch firmware at 4 MHz (19.8 to 20.0 KB/s): 31 Go dwells of 2 us per 29 words and the `e_stmw` dwell. 2 us is a guess with margin, not a measurement | open (Q6) |
 
 ## Questions
 
-Q1 summary: should `flash-mpc56 write` reset the part when it is done?
-Proposed: no, leave the core halted at reset (as now) and add `--reset-after`.
-Detail: halted is what running a flash image needs with J17 at FAB (`e200 set-pc`, `e200 go`); a reset clears
-the lock enables (G6779) but sends the part into the BAM, so the image doesn't run.
-Example: `dory flash-mpc56 write app.bin --at 0` then `dory e200 set-pc 100` and `dory e200 go`.
+Q1 summary: should the SWD defaults move to 1 MHz too?
+Proposed: no; keep 18.75 MHz for SWD connects and 4 MHz for `dory read`, and 1 MHz for every JTAG and e200 command.
+Detail: SWD carries an ACK on every transfer and parity on every data phase, so a speed that loses bits shows up as
+an error; JTAG has neither, which is why the owner's concern bites there. `--khz auto` works on SWD as well.
+Example: `dory read 20000000 1024 --khz auto` sweeps SWD first and reports the pick.
 
-Q2 summary: is the TCK default right: `dory e200` 1 MHz, `flash-mpc56` 4 MHz?
-Proposed: 4 MHz for both; 8 MHz was clean all night but the Pico drives 3.3 V against a 3.25 V VIH.
-Detail: every MB read at 4 MHz matched (two backup reads, three restores, final reads); 12 MHz lost bits.
-Example: `dory e200 read 0 1048576 --out f.bin` at 4 MHz: 40.7 s.
+Q2 summary: find what limits the OnCE at 9.375 MHz (G6785)?
+Proposed: yes, next session: switch the core to the PLL (64 MHz) through ME/CGM, sweep again; if 9.375 MHz is
+clean then, give `--khz auto` on an e200 a ceiling of half the core clock read from CGM.
+Detail: the wire is clean (BYPASS, IDCODE, the slow path), so the limit is in the OnCE or the core; the e200z0 RM
+isn't in the vendor docs to check a stated ratio. Changing clocks wasn't on today's list.
+Example: `dory e200 doctor` would then say what the core clock allows.
 
-Q3 summary: is shadow-sector programming wanted at all?
-Proposed: not until you ask; then a separate command that refuses NVPWD/NVSCC/NVPFAPR/NVUSRO bytes in code.
-Detail: tonight's rules forbid it and check_range refuses it; the user area (0x200000-0x203DCF) is the only
-part with a use (boot code, options).
-Example: `dory flash-mpc56 shadow-user FILE` writing below 0x203DD0 only.
+Q3 summary: make the firmware refuse a command that runs past its packet (G6787)?
+Proposed: yes: DAP_ERROR when a command's parse needs bytes beyond the packet it arrived in.
+Detail: today a host bug can hang the probe until a reflash, which needs `dory bootsel` or the button.
+Example: the 104-byte transfer of this session's first SWD sweep.
 
-Q4 summary: try a PIO JTAG path in the firmware to cut the per-sequence cost (G6772)?
-Proposed: yes, on the F429 Dory first (brief rule), the MPC5606BK one only after a clean run there.
-Detail: reads would be bounded by TCK (267 TCKs a word: about 60 KB/s at 4 MHz) instead of 11 x 7.7 us.
-Example: `dory e200 read` 1 MB in about 17 s at 4 MHz, from 40.7 s.
+Q4 summary: allow TestFlash beyond its first 8 KB (G6793)?
+Proposed: keep it allowed behind `--i-understand-otp`; the controller refuses (PEG 0) where it won't program.
+Detail: the RM text and its tables disagree; nothing is erasable there, so a wrong write is permanent either way.
+Example: `dory flash-mpc56 write lock.bin --at 403de8 --i-understand-otp` (NVLML: the reset value of LML).
+
+Q5 summary: keep the PIO-batch firmware on both Dorys?
+Proposed: yes; it is what this branch measured, and the 2026-11-29 and master images are kept to go back.
+Detail: the F429 checks (scan, the TCK meter, both sweeps, `bs ir`, doctor) match the master image's.
+Example: `scripts\reflash.ps1 -Probe D63AAE3CF3F431C4 -Uf2 ..\dulse-dory\out\dory_on_pico2.master-ecf5e74.uf2`.
+
+Q6 summary: measure the least dwell after a Go instead of the 2 us guess (G6795)?
+Proposed: yes: a sweep of the dwell at 4 and 8 MHz with the SRAM pattern, then twice the least clean one.
+Detail: the dwell is most of the write time at 4 MHz now; the read path gained 21%, the write 1%.
+Example: an `EXEC_NS` override for the measurement, then a fixed value.
 
 ## Not done
 
-- Nothing reflashed on either Dory. No EXTEST (session F's). Level shifters on JP7 still to come (owner).
-- Fast reads have no integrity check beyond repeating them (G6770); the backup was read twice.
-- watch/capture/profile on the e200 halt the core: no non-intrusive equivalent without Nexus class 2+.
+- No censorship, password, option or TestFlash word written on silicon (not OK'd); the OTP and censorship paths
+  are tested on the fake only.
+- G6785's cause not found; no core clock change tried.
+- The firmware's oversize-command refusal (G6787) not built.
+- OpenOCD, pyOCD and Arm JTAG memory transfers were not run on the batch firmware (DAP_Transfer's JTAG path
+  isn't touched by it).
 
-## DORY-NEXT section draft (for "e200 over OnCE", after session C's paragraph)
+## DORY-NEXT section draft (after session E's paragraph)
 
-> 2026-11-29/30 (session E, branch mpc-e-flash): debug and programming on the e200 brought to the Arm side's
-> standard. Block reads and writes go through the engine (25.6 KB/s read, 20 KB/s write at 4 MHz TCK, from
-> 3.4-4.7 KB/s; 32.6/22.5 KB/s at 8 MHz; 12 MHz loses bits). `dory e200 doctor` checks a JTAG-only e200 chain
-> (the OnCE holding the TAP after a TLR, Capture-IR 0b00001, IDCODE at 1/4/8 MHz, OSR and nRESET, the PC's
-> region, SWT, RGM, flash locks, PFCR/ERR006620, the engine against the plain path). Breakpoints (IAC1-4) and
-> watchpoints (DAC1-2) as commands, kept across commands; `wait`, `faults`, and `profile`/`sample`/`capture`
-> by halting. `dory flash-mpc56` programs CFlash and DFlash: passwords for the touched sectors only, TSLK kept,
-> an SRAM routine (330 KB/s), buffers checksummed on the target, plan and check by target CRC-32 (1 MB in 5 s);
-> the shadow sector and TestFlash refused in code. 128 KB into a blank sector 8.4 s; erase 0.21-0.55 s a
-> sector. Backup and restore on the board: dulse-bench `results/mpc5606bk-flash-2026-11/` (the board ended as it
-> started, sha256s there). Found: ~7.7 us a JTAG sequence on the probe (G6772), OSR checks don't cover data
-> (G6770), the first IAC stop on a branch (G6771), the shadow sector erased (G6773). Open: Q1-Q4 in that
-> branch's OUTBOX.md, PIO JTAG, a data-pattern speed check in doctor (G6781).
+> 2026-11-30 (session E, branch mpc-e-next): the owner's Q1-Q4. 1 MHz is the default for every JTAG and e200
+> command; `--khz auto` and `dory tck-scan` find a clock instead (BYPASS loopback, IDCODE, and on an e200 SRAM
+> through the OnCE; half the highest clean speed). On the MPC5606BK the loopback stays clean at 9.375 MHz where
+> the OnCE's loads and stores fail (G6785), so the SRAM check sets the limit there; on the F429 the loopback
+> catches the loss at 37.5 MHz. `flash-mpc56` reaches every flash area behind flags (`--shadow`,
+> `--i-understand-censorship`, `--i-accept-debug-lockout`, `--i-understand-otp`) and prints the censorship state
+> before a shadow write; the shadow user area did a round trip on silicon. Firmware: one PIO set-up per
+> DAP_JTAG_Sequence command (13.3 to 1.7 us between sequences at 10 MHz); e200 reads 31 KB/s at 4 MHz and
+> 49.5 KB/s at 8 MHz; both Dorys run it (UF2s in out/). A 104-byte DAP request hung the probe until a reflash
+> (G6787). Open: Q1-Q6 in that branch's OUTBOX.md.
