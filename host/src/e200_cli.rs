@@ -87,7 +87,7 @@ fn connect(args: &[String]) -> Result<(O, u32), Error> {
         // the clock found before for this target, checked, or a sweep (tck_cache.rs)
         let sys = dory_probe::doctor::clk_sys(&mut o.j.runner)?;
         let mut w = dory_probe::tck_cache::Where::for_probe(&mut o.j.runner)?;
-        let mut t = dbg::E200Target { o: Some(o), clk_sys: sys };
+        let mut t = dbg::E200Target { o: Some(o), clk_sys: sys, idcode: id };
         let tid = t.id(id)?;
         let c = dory_probe::tck_cache::choose(&mut t, &mut w, dory_probe::tck_cache::Kind::E200, &tid, flag(args, "--rescan"), khz_mode(args) == Khz::AutoThorough)?;
         crate::tck_cli::report(&c, flag(args, "--json"));
@@ -441,7 +441,13 @@ pub fn run(args: &[String]) {
                 eprintln!("dory e200: {:#010x} reads {:#010x}, wrote {:#010x}", at + 4 * k as u32, back[k], words[k]);
                 exit(1)
             }
-            println!("{} bytes at {at:#010x}: written in {ws:.2} s ({:.0} B/s), read back in {rs:.2} s ({:.0} B/s), same", bytes.len(), bytes.len() as f64 / ws, bytes.len() as f64 / rs);
+            println!(
+                "{} bytes at {at:#010x}: written in {ws:.2} s ({:.0} B/s), read back in {rs:.2} s ({:.0} B/s), same{}",
+                bytes.len(),
+                bytes.len() as f64 / ws,
+                bytes.len() as f64 / rs,
+                if o.redone > 0 { format!(" ({} word(s) the fast path couldn't vouch for, read again slowly)", o.redone) } else { String::new() }
+            );
             done_with(o, was);
         }
         "run-ram" => {

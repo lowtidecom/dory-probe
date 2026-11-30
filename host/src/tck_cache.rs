@@ -203,6 +203,16 @@ pub trait Prober {
     fn dory(&mut self) -> Option<&mut DoryIface> {
         None
     }
+    /// A ceiling on the clock chosen, in kHz, and why (an e200's core clock: tck::search finds the OnCE's limit
+    /// by its checks; this keeps a clock found at a fast core clock from carrying over to a slow one)
+    fn cap(&mut self) -> Result<Option<(u32, String)>, Error> {
+        Ok(None)
+    }
+}
+
+/// The fastest step asked at or below `khz` (the slowest step if none is)
+fn step_at_or_below(khz: u32) -> u32 {
+    crate::tck::STEPS_KHZ.iter().copied().filter(|&k| k <= khz).last().unwrap_or(crate::tck::STEPS_KHZ[0])
 }
 
 /// What `--khz auto` used, reported every time (and in `--json`)
@@ -224,11 +234,14 @@ pub struct Choice {
     pub plan: Option<&'static str>,
     /// The cached clock before a step-down noted by an earlier session lowered it
     pub lowered_from: Option<u32>,
+    /// The clock found, and why it was held lower (the target's own limit, [`Prober::cap`])
+    pub capped: Option<(u32, String)>,
 }
 
 impl Choice {
     pub fn line(&self) -> String {
-        match self.source {
+        let cap = self.capped.as_ref().map(|(k, why)| format!("; held from {k} kHz to {why}")).unwrap_or_default();
+        let line = match self.source {
             "cached" => format!(
                 "TCK {} kHz (cached in {}, ID matched{}, check ok in {:.0} ms)",
                 self.khz,
@@ -245,6 +258,11 @@ impl Choice {
                 self.highest_clean_khz.unwrap_or(0),
                 self.store
             ),
+        };
+        if cap.is_empty() {
+            line
+        } else {
+            format!("{}{cap})", line.trim_end_matches(')'))
         }
     }
 }
@@ -254,6 +272,19 @@ impl Choice {
 ///
 /// `thorough`: when a scan is needed, the full sweep ([`Prober::full`]) instead of the fast search.
 pub fn choose(p: &mut dyn Prober, store: &mut Where, kind: Kind, id: &str, rescan: bool, thorough: bool) -> Result<Choice, Error> {
+    let mut c = choose_uncapped(p, store, kind, id, rescan, thorough)?;
+    if let Some((cap, why)) = p.cap()? {
+        if c.khz > cap {
+            let k = step_at_or_below(cap);
+            p.set_khz(k)?;
+            c.capped = Some((c.khz, why));
+            c.khz = k;
+        }
+    }
+    Ok(c)
+}
+
+fn choose_uncapped(p: &mut dyn Prober, store: &mut Where, kind: Kind, id: &str, rescan: bool, thorough: bool) -> Result<Choice, Error> {
     let h = id_hash(id);
     let mut why = if rescan { "--rescan".to_string() } else { "nothing cached".to_string() };
     let mut check = None;
@@ -289,6 +320,7 @@ pub fn choose(p: &mut dyn Prober, store: &mut Where, kind: Kind, id: &str, resca
                         highest_clean_khz: Some(r.highest_khz),
                         plan: None,
                         lowered_from,
+                        capped: None,
                     });
                 }
                 let bad = pt.outcomes.iter().find(|o| !o.ok).map(|o| format!("{}: {}", o.check, o.detail)).unwrap_or_default();
@@ -315,6 +347,7 @@ pub fn choose(p: &mut dyn Prober, store: &mut Where, kind: Kind, id: &str, resca
         highest_clean_khz: s.highest_clean_khz,
         plan: Some(if thorough { "sweep" } else { "search" }),
         lowered_from,
+        capped: None,
     })
 }
 

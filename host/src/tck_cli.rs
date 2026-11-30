@@ -131,7 +131,7 @@ pub fn run(args: &[String]) {
             let j = EngineJtag { dap, runner: iface, off: false };
             let o = Once::attach(j, false).unwrap_or_else(|e| die(e));
             let r = ram(args).unwrap_or(dbg::TCK_RAM);
-            let mut t = dbg::E200Target { o: Some(o), clk_sys: sys };
+            let mut t = dbg::E200Target { o: Some(o), clk_sys: sys, idcode: jtagc };
             let id = t.id(jtagc).unwrap_or_else(|e| die(e));
             let mut o = t.o.take().unwrap();
             let mut w = dory_probe::tck_cache::Where::for_probe(&mut o.j.runner).unwrap_or_else(|e| die(e));

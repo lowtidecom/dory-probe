@@ -500,6 +500,46 @@ impl MaybeDory for crate::e200_fast::ModelRunner {}
 pub struct E200Target<T: Transport, R: crate::e200_fast::Runner<T>> {
     pub o: Option<Once<crate::e200_fast::EngineJtag<T, R>>>,
     pub clk_sys: u32,
+    /// The JTAGC's IDCODE: which part's clock registers [`core_hz`] may read
+    pub idcode: u32,
+}
+
+/// The MPC5606BK's crystal on the TRK-MPC5606B: 8 MHz (the STM counted 7.99 MHz with the core on it,
+/// 2026-11-30). Nothing on the part says what is fitted; `DORY_FXOSC_HZ` for another board.
+pub const FXOSC_HZ: u32 = 8_000_000;
+
+/// An MPC560xB's system clock from its Mode Entry and CGM registers (RM rev 2: ME_GS.S_SYSCLK; FIRC 16 MHz;
+/// FMPLL_CR IDF, ODF, NDIV): Some only for the MPC5606BK, whose map this is
+pub fn core_hz<J: crate::e200::Jtag>(o: &mut Once<J>, idcode: u32) -> Result<Option<(u32, String)>, Error> {
+    if idcode & 0x0FFF_FFFF != 0x06A4_401D {
+        return Ok(None);
+    }
+    let fxosc: u32 = std::env::var("DORY_FXOSC_HZ").ok().and_then(|v| v.parse().ok()).unwrap_or(FXOSC_HZ);
+    let was_running = !o.halted();
+    if was_running {
+        o.halt()?;
+    }
+    let r = o.read_words(0xC3FD_C000, 1).and_then(|gs| Ok((gs[0], o.read_words(0xC3FE_00A0, 1)?[0])));
+    if was_running {
+        o.resume()?;
+    }
+    let (gs, cr) = r?;
+    Ok(sysclk_hz(gs, cr, fxosc))
+}
+
+/// [`core_hz`]'s arithmetic: ME_GS's S_SYSCLK picks the source; the FMPLL runs at crystal x NDIV / (IDF + 1) /
+/// 2^(ODF + 1)
+pub fn sysclk_hz(gs: u32, fmpll_cr: u32, fxosc: u32) -> Option<(u32, String)> {
+    match gs & 0xF {
+        0x0 => Some((16_000_000, "the 16 MHz FIRC".to_string())),
+        0x2 => Some((fxosc, format!("the crystal ({} MHz taken)", fxosc / 1_000_000))),
+        0x4 => {
+            let (idf, odf, ndiv) = ((fmpll_cr >> 26 & 0xF) + 1, 2u32 << (fmpll_cr >> 24 & 0x3), fmpll_cr >> 16 & 0x7F);
+            let hz = (fxosc as u64 * ndiv as u64 / idf as u64 / odf as u64) as u32;
+            Some((hz, format!("the FMPLL ({} MHz crystal x {ndiv} / {idf} / {odf})", fxosc / 1_000_000)))
+        }
+        _ => None, // a divided FIRC or crystal, or off: not worked out here
+    }
 }
 
 impl<T: Transport, R: crate::e200_fast::Runner<T>> E200Target<T, R> {
@@ -532,6 +572,14 @@ impl<T: Transport, R: crate::e200_fast::Runner<T> + MaybeDory> crate::tck_cache:
     }
     fn dory(&mut self) -> Option<&mut crate::usb::DoryIface> {
         self.o.as_mut()?.j.runner.dory()
+    }
+    /// Half the core clock: the SRAM path failed at a TCK 1.17 x the core clock and was clean at 0.94 x
+    /// (an 8 MHz core, 9.375 and 7.5 MHz); with the core at 64 MHz it was clean to 12.5 MHz, where the wire's
+    /// own limit is (session E, Q2)
+    fn cap(&mut self) -> Result<Option<(u32, String)>, Error> {
+        let idcode = self.idcode;
+        let o = self.o.as_mut().ok_or_else(|| err("no OnCE"))?;
+        Ok(core_hz(o, idcode)?.map(|(hz, src)| (hz / 2000, format!("half the core clock, {:.2} MHz from {src}", hz as f64 / 1e6))))
     }
 }
 
@@ -859,7 +907,7 @@ mod tests {
         let mut dap = Dap::new(f);
         dap.connect(crate::dap::Port::Jtag).unwrap();
         let o = Once::attach(EngineJtag { dap, runner: ModelRunner, off: false }, true).unwrap();
-        let mut t = E200Target { o: Some(o), clk_sys: 150_000_000 };
+        let mut t = E200Target { o: Some(o), clk_sys: 150_000_000, idcode: 0 };
         let id = t.id(0x06A4_401D).unwrap();
         assert!(id.starts_with("e200 06a4401d once "), "{id}");
         let mut st = Where::Mem(MemStore::default());
@@ -909,5 +957,14 @@ mod tests {
         let s = sample(&mut o, &[e200::PFLASH_PFCR0], Duration::from_millis(0), 3).unwrap();
         assert_eq!(s.len(), 3);
         assert_eq!(s[2].1, vec![0x18C7_80ED]);
+    }
+
+    #[test]
+    fn the_mpc5606bks_clock_from_its_registers() {
+        // the bench, 2026-11-30: the BAM on the crystal, then the FMPLL at 0x02400100 (the STM: 7.99, 64.11 MHz)
+        assert_eq!(sysclk_hz(0x301F_0032, 0x0240_0001, 8_000_000).unwrap().0, 8_000_000);
+        assert_eq!(sysclk_hz(0x301F_0074, 0x0240_0119, 8_000_000).unwrap().0, 64_000_000);
+        assert_eq!(sysclk_hz(0x301F_0010, 0, 8_000_000).unwrap().0, 16_000_000);
+        assert_eq!(sysclk_hz(0x301F_0011, 0, 8_000_000), None, "a divided FIRC isn't worked out");
     }
 }
