@@ -176,6 +176,14 @@ started, sha256s there). Found: ~7.7 us a JTAG sequence on the probe (G6772), OS
 (G6770), the first IAC stop on a branch (G6771), the shadow sector erased (G6773). Open: Q1-Q4 in that
 branch's outbox (outbox/ in this repo), PIO JTAG, a data-pattern speed check in doctor (G6781).
 
+2026-11-30 (branch mpc-w8-trace): `dory e200 trace` (host/src/e200_trace.rs) records a step-by-step trace of
+an SRAM program as the oracle for dulse `src/vlesim.rs`; demo and the PC check in `bench/mpc5606bk/trace-demo/`.
+The state after a step is one engine stream of injected instructions (e_ori rN,rN for the GPRs, mfcr, mfspr,
+e_lwz), 15 ms a step at 4 MHz against 39 ms one at a time. Found: after a step CPUSCR.pc is the next
+instruction's address and IR its word (2- and 4-byte VLE both, PCOFST 0); mfspr of SPRG2, SPRG3 and USPRG0
+is refused on the z0h, and the refusal sets SRR0 to the injected PC, kept through a reset; MSR reads 0 after
+the reset into debug. The GPRs before the program writes them are what the BAM left (they vary run to run).
+
 ## Board checks and boundary scan on the MPC5606BK (docs/144 on e200, 2026-11-29, branch mpc-f-bscan)
 
 Built as `dory bs e200 ...`; since 2026-11-30 it is the `mpc5606b` adapter of the one `dory bs` (below:

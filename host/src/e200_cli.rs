@@ -19,6 +19,12 @@ pub const USAGE: &str = "       dory e200 doctor | id | status | halt | go | ste
        dory e200 peek ADDR [WORDS] | poke ADDR VALUE.. | read ADDR BYTES [--out FILE] | load FILE --at ADDR
        dory e200 run-ram FILE --at ADDR [--entry ADDR] [--stop ADDR] [--seconds S] [--swt-off]
        dory e200 stub --image FILE NAME[:ARG..]..
+       dory e200 trace FILE --at ADDR [--entry ADDR] --steps N [--fill ADDR:BYTES].. [--window ADDR:BYTES]..
+         [--spr NAME,..] [--through-exceptions] --out FILE.json
+         (resets into debug, SWT off, zeroes the fills, loads FILE (big-endian words) and steps it one
+          instruction at a time, the GPRs, CR, SPRs and windows recorded after each; stops at a branch to
+          itself or an exception (with --through-exceptions: a step that lands on a vector is recorded and
+          stepping goes on); reads the fills, then resets the part running. BYTES hex with 0x, else decimal)
          (all with [--probe SERIAL] [--khz N|auto] [--tlr] [--slow: no engine] [--json]. TCK is 1 MHz unless
           --khz says; --khz auto sweeps first (dory tck-scan: BYPASS loopback, IDCODE, an SRAM pattern through
           the OnCE, saved and put back) and runs at half the highest clean speed)
@@ -59,7 +65,7 @@ fn die(e: Error) -> ! {
 
 /// The positional words after the subcommand, without the options and their values
 fn positional(args: &[String]) -> Vec<String> {
-    let takes = ["--probe", "--khz", "--out", "--at", "--entry", "--stop", "--seconds", "--image", "--samples", "--count", "--file"];
+    let takes = ["--probe", "--khz", "--out", "--at", "--entry", "--stop", "--seconds", "--image", "--samples", "--count", "--file", "--steps", "--fill", "--window", "--spr"];
     let mut v = vec![];
     let mut i = 2;
     while i < args.len() {
@@ -517,6 +523,25 @@ pub fn run(args: &[String]) {
                     }
                 }
             }
+            finish(o);
+        }
+        "trace" => {
+            use dory_probe::e200_trace as tr;
+            let path = pos.first().unwrap_or_else(|| usage());
+            let out = value(args, "--out").unwrap_or_else(|| usage());
+            let opts = tr::Opts::from_args(args, path, num).unwrap_or_else(|e| {
+                eprintln!("dory e200 trace: {e}");
+                exit(2)
+            });
+            let r = tr::run(&mut o, &opts).unwrap_or_else(|e| die(e));
+            let khz = o.j.dap.hz / 1000;
+            let doc = tr::document(&opts, &r, path, value(args, "--probe").unwrap_or(""), khz);
+            std::fs::write(out, serde_json::to_string_pretty(&doc).unwrap()).unwrap_or_else(|e| {
+                eprintln!("dory e200 trace: {out}: {e}");
+                exit(1)
+            });
+            println!("{} steps recorded to {out}: {} ({:.1} ms a step{})", r.steps.len() - 1, r.stop, r.ms_per_step, if r.slow_reads > 0 { format!(", {} state reads the slow way", r.slow_reads) } else { String::new() });
+            println!("(the part was reset and left running)");
             finish(o);
         }
         _ => usage(),
