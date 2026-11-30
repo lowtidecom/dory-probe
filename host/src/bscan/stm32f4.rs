@@ -202,6 +202,10 @@ impl<T: Transport> Target for Stm32f4Bs<T> {
         EngineRunner { d, runs: 0 }.run(&prog).map_err(|e| err(e.to_string()))
     }
 
+    fn left_as(&self) -> &'static str {
+        "the core resumed if it was running"
+    }
+
     fn finish(&mut self) -> Result<(), Error> {
         if self.in_extest {
             self.extest_end()?;

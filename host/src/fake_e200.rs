@@ -18,7 +18,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const IDCODE: u32 = 0x06A4_401D;
 /// The OnCE JTAG ID read on the board 2026-11-29
 pub const CORE_JTAG_ID: u32 = 0x07C1_C01D;
-pub const PVR: u32 = 0x8171_0000;
+/// PVR and SVR as read on the board 2026-11-30 (dory check)
+pub const PVR: u32 = 0x817F_0000;
 pub const SVR: u32 = 0x0000_0000;
 pub const MIDR1: u32 = 0x5606_3400;
 pub const MIDR2: u32 = 0x3000_4210;

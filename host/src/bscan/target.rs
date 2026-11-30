@@ -144,6 +144,10 @@ pub trait Target {
     /// The end of a run, whatever happened: EXTEST off, IDCODE loaded, the core as it was found (or the part reset
     /// to run, where the run reset it)
     fn finish(&mut self) -> Result<(), Error>;
+    /// How `finish` leaves the core, for the run's last line
+    fn left_as(&self) -> &'static str {
+        "the core as found"
+    }
 }
 
 /// The pin checks' [`Runner`] on a [`Target`]

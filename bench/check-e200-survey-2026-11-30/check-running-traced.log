@@ -1,0 +1,11 @@
+1. the wire
+   JTAG: 1 TAP(s): 0x06a4401d
+   SWD: not tried: the JTAG chain has an e200 JTAGC (no SWD; `dory e200` or `dory bs`)
+2. the survey (the e200 core and its OnCE only; no SWD on this chain)
+   core running (OSR 0x201 [MCLK]), JTAGC IDCODE 0x06a4401d, PVR 0x817f0000, SVR 0x00000000
+   32 PC samples, each by halting the core and resuming it (unlike a Cortex-M's DWT_PCSR, which doesn't stop the core): 349 ms halted in all, 10.9 ms each; IVPR 0x00000000
+   commonest: 0xffffce9a (50%), 0xffffcea6 (25%), 0xffffcea2 (12%), 0xffffce9e (6%), 0xffffcea8 (6%); the core left running
+4. boundary scan (mpc5606b adapter): IDCODE 0x06a4401d, Capture-IR 00001, boundary register 288 cells (no cell map to compare with)
+(left with IDCODE loaded and EXTEST off; the part reset to run)
+findings (0.78 s):
+  - every PC sample is in 0xffffce9a-0xffffcea8: the firmware is in a tight loop there (waiting on a flag?)

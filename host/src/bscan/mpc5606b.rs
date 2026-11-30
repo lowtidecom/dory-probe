@@ -71,6 +71,9 @@ pub struct OnceBs<T: Transport> {
     /// The IR the JTAGC was left holding (EXTEST: the part is in reset and the core can't be reached)
     pub last_ir: Option<u64>,
     pub reset_hold: Duration,
+    /// The run ends with nRESET pulsed (the part reset to run). Off for a run that never reset it (only JTAGC scans,
+    /// `dory check` with no pin list), which leaves the core as it was found.
+    pub reset_at_end: bool,
 }
 
 impl<T: Transport> OnceBs<T> {
@@ -84,7 +87,7 @@ impl<T: Transport> OnceBs<T> {
 
     /// From an attached session (the OnCE owns the TAP)
     pub fn new(o: Once<Dap<T>>) -> Self {
-        OnceBs { o, ops: opcodes(), in_once: true, last_ir: None, reset_hold: Duration::from_millis(20) }
+        OnceBs { o, ops: opcodes(), in_once: true, last_ir: None, reset_hold: Duration::from_millis(20), reset_at_end: true }
     }
 
     fn enter(&mut self) -> Result<(), Error> {
@@ -190,12 +193,27 @@ impl<T: Transport> Target for OnceBs<T> {
         bsdl_name(pin)
     }
 
+    fn left_as(&self) -> &'static str {
+        if self.reset_at_end {
+            "the part reset to run"
+        } else {
+            "the core as found"
+        }
+    }
+
     fn probe_program(&mut self, _start: &[bool], _scans: &[(Vec<bool>, Option<usize>)]) -> Result<Vec<bool>, Error> {
         Err(unsupported("mpc5606b", "no on-probe scan program for the JTAGC yet; the host-driven run is the only one"))
     }
 
-    /// The JTAGC holding IDCODE (EXTEST off) and nRESET pulsed with no debug request, so the part boots as it would
+    /// The JTAGC holding IDCODE (EXTEST off) and nRESET pulsed with no debug request, so the part boots as it would;
+    /// without `reset_at_end` only IDCODE, the core as it was
     fn finish(&mut self) -> Result<(), Error> {
+        if !self.reset_at_end && self.last_ir != Some(op::EXTEST) {
+            self.leave()?;
+            self.o.j.scans(&[Scan::ir(op::IDCODE, IR_LEN)])?;
+            self.last_ir = Some(op::IDCODE);
+            return Ok(());
+        }
         if !self.in_once {
             // EXTEST off first: IDCODE releases the internal reset
             self.o.j.scans(&[Scan::ir(op::IDCODE, IR_LEN)])?;

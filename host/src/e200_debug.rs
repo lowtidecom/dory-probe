@@ -212,7 +212,7 @@ pub struct Faults {
 }
 
 /// ESR bits (Book E / e200z0: PIL, PPR, PTR, ST, DLK, ILK, BO, SPE, VLEMI, ...) as integers
-const ESR: [(u32, &str); 8] = [
+pub const ESR: [(u32, &str); 8] = [
     (0x0800_0000, "PIL (illegal instruction)"),
     (0x0400_0000, "PPR (privileged)"),
     (0x0200_0000, "PTR (trap)"),

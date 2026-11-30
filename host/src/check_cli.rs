@@ -4,8 +4,9 @@
 //! survey`. In order, each stage only if the one before it got through:
 //!
 //! 1. the wire: `dory scan` (the JTAG chain, and the SWD DP and APs unless the chain is an e200's);
-//! 2. the survey, read only, the core left as found (src/check.rs): a Cortex-M over SWD. An e200 chain (the
-//!    MPC5606B adapter) has no SWD, and stages 3 and 4 go through its adapter over JTAG instead;
+//! 2. the survey, the core left as found (src/check.rs): a Cortex-M over SWD (read only, DWT_PCSR samples), or an
+//!    e200 over JTAG and the OnCE (OSR, PVR/SVR, the exception registers when found halted, PC samples that halt the
+//!    core for each one: `--samples`, 32 by default). Model-free: nothing part-specific (`dulsec debug survey`);
 //! 3. with `--list` (from `dulsec debug pins`, or `dory bs list`): the pull pass, the core halted and every register
 //!    put back; `--walk` adds the walking test, `--against` the known-good diff. On a Cortex-M over SWD on the probe's
 //!    engine, resumed after if it was running; on the e200 through the adapter, which resets into debug first and
@@ -55,20 +56,7 @@ pub fn run(args: &[String]) {
     };
     let kind = Kind::pick(&taps, bscan_cli::forced(args)).ok();
     if kind == Some(Kind::Mpc5606b) {
-        if !json {
-            println!("2. the survey: a Cortex-M's over SWD; this chain is an e200's (no SWD), so stages 3 and 4 go through the mpc5606b adapter");
-        }
-        let mut r = bscan_cli::connect(args);
-        if let Some(path) = value(args, "--list") {
-            let set = dory_probe::pins::Settings { walk: flag(args, "--walk"), ..Default::default() };
-            let list = read_list(path);
-            let res = dory_probe::pins::check(&list, &mut CpuRunner(r.p()), set);
-            let rep = r.or_finish(res);
-            report_pins(args, json, &rep, set.walk, &mut findings, &mut out);
-        }
-        boundary(args, json, &mut r, &mut findings, &mut out);
-        r.finish();
-        finish(json, out, findings, t0);
+        e200_check(args, json, &taps, out, findings, t0);
         return;
     }
     if !swd_ok {
@@ -84,13 +72,7 @@ pub fn run(args: &[String]) {
         println!("2. the survey (read only)");
         println!("   core {} ({}), CPUID {:#010x}", s.core, s.state.join(", "), s.cpuid);
         if let (Some(dz), Some(p)) = (s.rom_designer, s.rom_part) {
-            println!("   ROM table: designer {dz:#05x}, part {p:#05x}{}", s.dbgmcu_idcode.map(|i| format!("; DBGMCU_IDCODE {i:#010x} (DEV_ID {:#05x}, REV_ID {:#06x})", i & 0xFFF, i >> 16)).unwrap_or_default());
-        }
-        if let Some(kb) = s.flash_kb {
-            println!("   flash {kb} KB");
-        }
-        if let Some(o) = &s.option_bytes {
-            println!("   RDP level {} ({:#04x}), {} protected sector(s)", o.rdp_level, o.rdp, o.protected.len());
+            println!("   ROM table: designer {dz:#05x}, part {p:#05x}");
         }
         if s.samples > 0 {
             let valid = s.samples - s.samples_invalid;
@@ -125,6 +107,85 @@ pub fn run(args: &[String]) {
     // 4. boundary scan, through the adapter: a Cortex-M's needs --bsdl (its opcodes)
     if value(args, "--bsdl").is_some() {
         let mut r = bscan_cli::connect(args);
+        boundary(args, json, &mut r, &mut findings, &mut out);
+        r.finish();
+    }
+    finish(json, out, findings, t0);
+}
+
+/// PC samples on an e200 when `--samples` isn't given: each one halts the core for a few ms
+pub const E200_SAMPLES: usize = 32;
+
+/// Stages 2-4 on an e200 chain (no SWD). Stage 2 is `check::survey_e200` on a session that doesn't reset the part;
+/// with no `--list` stage 4 (the boundary TAP, JTAGC scans only) runs on the same session, so the core is left as
+/// found. `--list` needs the core halted at reset (the pull pass), so it goes through the mpc5606b adapter's reset
+/// into debug, and the run ends with the part reset to run.
+fn e200_check(args: &[String], json: bool, taps: &[dory_probe::jtag::ScannedTap], mut out: serde_json::Map<String, serde_json::Value>, mut findings: Vec<String>, t0: std::time::Instant) {
+    use dory_probe::check::{findings_e200, survey_e200};
+    let n: usize = value(args, "--samples").map(|v| v.parse().unwrap_or_else(|_| usage())).unwrap_or(E200_SAMPLES);
+    let idcode = taps.iter().find_map(|t| t.idcode.filter(|&i| dory_probe::jtag::is_e200(i))).unwrap_or(0);
+    let (dap, _) = bscan_cli::open(args).unwrap_or_else(|e| die(e));
+    let mut o = dory_probe::e200::Once::attach(dap, false).unwrap_or_else(|e| die(e));
+    let s = survey_e200(&mut o, idcode, n, std::time::Duration::from_millis(5)).unwrap_or_else(|e| die(e));
+    findings.extend(findings_e200(&s));
+    if !json {
+        println!("2. the survey (the e200 core and its OnCE only; no SWD on this chain)");
+        let id = |v: Option<u32>| v.map(|x| format!("{x:#010x}")).unwrap_or("not read".into());
+        println!("   core {} (OSR {:#05x} [{}]), JTAGC IDCODE {:#010x}, PVR {}, SVR {}", s.state, s.osr, s.osr_bits.join(" "), s.idcode, id(s.pvr), id(s.svr));
+        if let Some(x) = &s.exceptions {
+            println!(
+                "   found halted: PC {}, DBSR {} [{}]; MSR {:#010x}, ESR {:#010x}, MCSR {:#010x}, SRR0/1 {:#010x} {:#010x}, CSRR0/1 {:#010x} {:#010x}, IVPR {}",
+                s.halted_pc.map(|p| format!("{p:#010x}")).unwrap_or("not valid (reset into debug)".into()),
+                id(s.dbsr),
+                s.dbsr_bits.join(" "),
+                x.msr,
+                x.esr,
+                x.mcsr,
+                x.srr0,
+                x.srr1,
+                x.csrr0,
+                x.csrr1,
+                id(s.ivpr)
+            );
+            println!("   left halted, as found");
+        }
+        if s.samples > 0 {
+            let table = value(args, "--syms").map(syms).unwrap_or_default();
+            let name = |pc: u32| match table.iter().rev().find(|(_, a)| *a <= pc) {
+                Some((n, a)) if pc - a < 0x1000 => format!(" {n}+{:#x}", pc - a),
+                _ => String::new(),
+            };
+            println!(
+                "   {} PC samples, each by halting the core and resuming it (unlike a Cortex-M's DWT_PCSR, which doesn't stop the core): {:.0} ms halted in all, {:.1} ms each; IVPR {}",
+                s.samples,
+                s.halted_ms,
+                s.halted_ms / s.samples as f64,
+                id(s.ivpr)
+            );
+            println!(
+                "   commonest: {}; the core left running",
+                s.top_pcs.iter().map(|(pc, k)| format!("{pc:#010x}{} ({}%)", name(*pc), 100 * k / s.samples)).collect::<Vec<_>>().join(", ")
+            );
+        }
+    }
+    out.insert("survey".into(), serde_json::to_value(&s).unwrap());
+    if let Some(path) = value(args, "--list") {
+        drop(o);
+        if !json {
+            println!("   (the pin pull pass needs the core halted at reset: the mpc5606b adapter resets into debug now, and the part is reset to run at the end)");
+        }
+        let mut r = bscan_cli::connect(args);
+        let set = dory_probe::pins::Settings { walk: flag(args, "--walk"), ..Default::default() };
+        let list = read_list(path);
+        let res = dory_probe::pins::check(&list, &mut CpuRunner(r.p()), set);
+        let rep = r.or_finish(res);
+        report_pins(args, json, &rep, set.walk, &mut findings, &mut out);
+        boundary(args, json, &mut r, &mut findings, &mut out);
+        r.finish();
+    } else {
+        let mut b = dory_probe::bscan::mpc5606b::OnceBs::new(o);
+        b.reset_at_end = false;
+        let mut r = bscan_cli::Run::new(Box::new(b), Kind::Mpc5606b);
         boundary(args, json, &mut r, &mut findings, &mut out);
         r.finish();
     }

@@ -271,6 +271,35 @@ Bench reruns (logs in bench/bs-unify-2026-11-30, same pin lists and drive policy
 - The ST TAP's Capture-IR reads 11101 after DAP traffic, 00001 after Test-Logic-Reset (the BSDL says XXX01;
   write-bsdl writes only the low two bits).
 
+## `dory check` model-free, and the e200 survey (2026-11-30, branch check-e200-survey)
+
+The owner took BS Q3 as proposed and asked for the e200 survey. check.rs reads only what the architecture gives:
+
+- Moved out (to `dulsec debug survey`, which doesn't have them yet; whoever builds it carries them over): the
+  STM32F42x/43x's option bytes and their findings (RDP level, write protection / PCROP sectors), the flash size
+  (0x1FFF7A22), DBGMCU_IDCODE (0xE0042000, read when the ROM table's designer was ST), and "a PC in 0x1FFFxxxx is the
+  boot loader (BOOT0, or no valid image)". The code that decodes them stays in flash_f4.rs (`dory ob` uses it).
+- Kept (ARM-architected): DHCSR, DFSR, CFSR/HFSR, CPUID, the ROM table's outer PIDR, DWT_PCSR samples.
+- The e200 survey (`check::survey_e200`, check stage 2 on an e200 chain), core and OnCE architecture only: the OSR
+  as found (running, halted in debug, waiting, stopped, checkstop, held in reset); PVR and SVR; the JTAGC IDCODE from
+  the scan. Found halted in debug mode: DBSR (why), MSR, ESR (named bits), MCSR, SRR0/1, CSRR0/1, IVPR, and the core
+  left halted (parked). Running: PC samples, each by halting the core and resuming it (`--samples`, 32 by default,
+  5 ms apart), PVR/SVR/IVPR read in the first one's halt; the exception registers are not read from a running core
+  (that would hold it halted longer). Findings: checkstop, held in reset, halted (where, why), ESR/MCSR set, every
+  sample one PC, a tight loop, samples inside IVPR's vectors (+0x00-0xFF). The output says the e200 sampling halts
+  the core, unlike DWT_PCSR. With no `--list` the boundary TAP stage runs on the same session without a reset, so
+  `check` leaves the core as found; `--list` resets into debug for the pull pass and says so.
+- For `dulsec debug survey` on an MPC56xx (part knowledge, not in check): BAM against user code (the PC in
+  0xFFFFC000-0xFFFFFFFF is the BAM on the MPC5606BK), censorship and the flash's protection state, RGM's reset flags
+  (FES/DES), the SWT, the mode entry module's state, the PC's region (CFlash, DFlash, SRAM).
+
+On the TRK (Dory 1C3EB85637B5D9F5, fold2 firmware): the core running in the BAM as E left it, three clean runs: OSR
+0x201 [MCLK], PVR 0x817F0000, SVR 0x00000000, IVPR 0x00000000; 32 samples, 10.9 ms halted each (349 ms in all), every
+sample in 0xFFFFCE9A-0xFFFFCEA8 (a tight loop), the core left running (OSR 0x201 after). The found-halted case
+didn't get a run on silicon: the probe's CMSIS-DAP side stopped taking requests (G6920) first. The F429: `check`
+as before without the ST lines (no findings, 100 of 112 floating, boundary 490, 1.7 s), `scan` and `check` back to
+back fine.
+
 ## Next
 
 - dulse-design docs/144 (decided 2026-11-29): board checks through the debug port. Steps 1-3 built 2026-11-29

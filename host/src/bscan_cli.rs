@@ -112,7 +112,7 @@ fn tck(dap: &mut Dap<UsbProbe>, d: &mut dory_probe::usb::DoryIface, args: &[Stri
 /// The probe in JTAG at the default clock, the SWD-to-JTAG switch sent (TMS only: no TAP passes a Shift state), the
 /// chain's IDCODEs read by a DR scan alone (so nothing but each part's reset instruction has been loaded), then the
 /// clock the run asks for ([`tck`])
-fn open(args: &[String]) -> Result<(Dap<UsbProbe>, Vec<dory_probe::jtag::ScannedTap>), Error> {
+pub(crate) fn open(args: &[String]) -> Result<(Dap<UsbProbe>, Vec<dory_probe::jtag::ScannedTap>), Error> {
     use dory_probe::tck::{Khz, JTAG_DEFAULT};
     let serial = value(args, "--probe");
     // a script left running by an earlier host would share the wire
@@ -157,6 +157,10 @@ pub(crate) struct Run {
 }
 
 impl Run {
+    pub(crate) fn new(t: Box<dyn Target>, kind: Kind) -> Run {
+        Run { t: Some(t), kind }
+    }
+
     pub(crate) fn p(&mut self) -> &mut dyn Target {
         self.t.as_deref_mut().unwrap()
     }
@@ -165,10 +169,7 @@ impl Run {
     pub(crate) fn finish(&mut self) {
         if let Some(mut t) = self.t.take() {
             match t.finish() {
-                Ok(()) => println!("(left with IDCODE loaded and EXTEST off; {})", match self.kind {
-                    Kind::Stm32f4 => "the core resumed if it was running",
-                    Kind::Mpc5606b => "the part reset to run",
-                }),
+                Ok(()) => eprintln!("(left with IDCODE loaded and EXTEST off; {})", t.left_as()),
                 Err(e) => fail(format!("putting the part back: {e}")),
             }
         }
@@ -207,7 +208,7 @@ pub(crate) fn connect(args: &[String]) -> Run {
             Box::new(OnceBs::connect(dap).unwrap_or_else(|e| fail(e)))
         }
     };
-    println!("{}: chain IDCODEs {}", t.name(), ids.join(" "));
+    eprintln!("{}: chain IDCODEs {}", t.name(), ids.join(" "));
     Run { t: Some(t), kind }
 }
 

@@ -1,0 +1,4 @@
+> [09, 01, 00]
+< Ok([09, 00])
+> [00, 01]
+dory: transport: the probe didn't take the request within 5000 ms (DORY_USB_TIMEOUT_MS)
