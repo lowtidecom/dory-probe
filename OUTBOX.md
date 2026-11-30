@@ -23,7 +23,8 @@ NUCLEO-F429ZI with Dory D63AAE3CF3F431C4. The first round's outbox (mpc-e-flash)
   `0fbba07a...0dee` (the backup's, read twice after the round trip). Core reset, running in the BAM. RGM's
   sticky flags now include F_CHKSTOP from a test at 9.375 MHz (G6792). Lock released.
 - NUCLEO-F429ZI: not written (the TCK meter runs from SRAM). Lock released.
-- **Both Dorys run the new firmware** (PIO batch, dory-probe 2f1759c, UF2 sha256 0BD66405...). Kept:
+- **Both Dorys run fold2** (dory-probe 4baca5d, UF2 sha256 3cb828bc..., below), since late morning; before that the PIO
+  batch image (2f1759c, UF2 sha256 0BD66405...). Kept:
   `C:\dev\dulselang\dulse-dory\out\dory_on_pico2.batch-2f1759c.uf2`, `...master-ecf5e74.uf2` (master's
   firmware rebuilt today, 006AD9A0...), and `dory_on_pico2.uf2` (the 2026-11-29 image, 856DF6FA..., the last
   one known to have run before today). The same three are in `C:\dwt\dory-mpc-e\out\`. Going back:
@@ -202,7 +203,7 @@ about 4 s, INFO says engine v2. Under `nucleo-f429.lock`, released between runs.
   zeroed as after a power cycle, so for the cache it is the same as unplugging; it doesn't cut the probe's power.
 - DAP_Delay(0) answers in 0.3 ms (G6802; before, it held the probe for a minute or more).
 
-### G6787 folded in (built, not flashed: `out/dory_on_pico2.fold2.uf2`, 4baca5d, sha256 3cb828bc...)
+### G6787 folded in: fold2 (`out/dory_on_pico2.fold2.uf2`, 4baca5d, sha256 3cb828bc...), now on both Dorys
 
 The USB handler records each OUT packet's length. Before a command runs, `firmware/src/dap_len.h` works out from
 the request itself how many bytes it needs (DAP_Transfer, TransferBlock, SWJ/JTAG/SWD sequences, Execute/Queue
@@ -214,13 +215,34 @@ included) run; the 104-byte transfer of G6787, as 64 + 40, is refused then dropp
 128 bytes as 64 + 64 + an end packet; a truncated short request. Two mutants (no dropping, the read/write bit
 inverted) fail it.
 
+fold2 on the F429 Dory (cleared, `nucleo-f429.lock`): back in about 4 s, engine v2. This morning's 104-byte
+DAP_Transfer, sent through pyOCD as one USB transfer (64 + 40 bytes), is answered `05 FF` (DAP_ERROR) in 0.1 ms,
+and the probe goes on answering (DAP_Info, DAP_Delay). Scan, both sweeps, `bs ir` (byte for byte), `dory reboot`
+(0.9 s) as before; 256 KB through pyOCD at 1 MHz: SWD 7.08 s, JTAG 7.07 s (with pyOCD's start-up), the same bytes
+as this morning's.
+
+fold2 on the MPC Dory (cleared, `trk-mpc5606b.lock`, the same UF2 byte for byte, `dory bootsel` with the batch UF2
+as the way back; no flash written): back in about 4 s, engine v2. `dory e200 doctor` all ok but the sticky RGM
+flags (G6792); its `tck` row: clean to 7.5 MHz, 9.375 MHz fails the SRAM read, picks 4 MHz. 1 MB of CFlash at
+4 MHz: sha256 `2bbe3733...ee9723`, the backup's. The TCK cache now in probe RAM: the first `e200 status --khz auto`
+swept (18.8 s), the next two took the cached 4 MHz after a 255-258 ms check. Block speeds, the same as on the
+batch image (the e200 path is DAP_JTAG_Sequence, which fold2 doesn't change):
+
+| TCK asked | Read, batch / fold2 | Write, batch / fold2 |
+|---|---|---|
+| 1 MHz | 12.1 / 12.1 KB/s | 11.0 / 10.9 KB/s |
+| 4 MHz | 31.1 / 31.1 KB/s | 20.0 / 20.0 KB/s |
+| 8 MHz | 49.5 / 49.5 KB/s | 25.5 / 24.9 KB/s |
+
+The core was left running in the BAM, as found.
+
 ## Found (G6785-G6795)
 
 | # | What | State |
 |---|---|---|
 | G6785 | At 9.375 MHz TCK on the MPC5606BK (core on the 16 MHz FIRC) the BYPASS loopback and IDCODE are clean but the OnCE fast path's loads come back a word late and its `e_stmw` stores fail; the one-word path (Run-Test/Idle between scans) reads and writes right at the same clock; a 2 us dwell after each Go doesn't help. 9.375 MHz is above half the core clock; the data sheet's TCK limit is 15.6 MHz (64 ns). Not confirmed what the rule is | open (Q2) |
 | G6786 | The clock run for a JTAG request: DAP.c's clock_delay then jtag_pio.c's divider. "12 MHz" runs at 9.375 MHz (divider 4, which also turns TDO's input synchroniser off), "8 MHz" at 7.5, "4 MHz" at 3.75. Session E's first-round figures are those clocks | record; `tck::jtag_actual_hz` |
-| G6787 | A DAP_Transfer request of 104 bytes (against the 64-byte packet) is answered, then the probe's CMSIS-DAP side stops answering until a reflash (the Dory interface still answers). Reproduced on master's firmware. The host's sweep was the cause (now 32-byte transfers, and a test that every request fits) | host fixed; firmware fix in fold2, not flashed |
+| G6787 | A DAP_Transfer request of 104 bytes (against the 64-byte packet) is answered, then the probe's CMSIS-DAP side stops answering until a reflash (the Dory interface still answers). Reproduced on master's firmware. The host's sweep was the cause (now 32-byte transfers, and a test that every request fits) | fixed: host (32-byte transfers) and firmware (fold2, on both Dorys; checked on the F429 Dory) |
 | G6788 | With the per-sequence cost gone (Q4), the e200 fast path needs a wait after each Go: the old cost between sequences had been doing it | done: 2 us dwell |
 | G6789 | PIO batch: between sequences in one command 13.3 us to about 1.7 us at 10 MHz, 5.6 to 1.7 us at 20 MHz; the PIO's own rate unchanged; never above the clock asked | done |
 | G6790 | The shadow sector's user area programmed in place on silicon (no erase) and the sector erased in 0.210 s | record (PFLASH model) |
@@ -245,7 +267,7 @@ Detail: the wire is clean (BYPASS, IDCODE, the slow path), so the limit is in th
 isn't in the vendor docs to check a stated ratio. Changing clocks wasn't on today's list.
 Example: `dory e200 doctor` would then say what the core clock allows.
 
-Q3 summary: make the firmware refuse a command that runs past its packet (G6787)?
+Q3 summary (DONE in fold2, the coordinator asked for it): make the firmware refuse a command that runs past its packet (G6787)?
 Proposed: yes: DAP_ERROR when a command's parse needs bytes beyond the packet it arrived in.
 Detail: today a host bug can hang the probe until a reflash, which needs `dory bootsel` or the button.
 Example: the 104-byte transfer of this session's first SWD sweep.
@@ -255,7 +277,7 @@ Proposed: keep it allowed behind `--i-understand-otp`; the controller refuses (P
 Detail: the RM text and its tables disagree; nothing is erasable there, so a wrong write is permanent either way.
 Example: `dory flash-mpc56 write lock.bin --at 403de8 --i-understand-otp` (NVLML: the reset value of LML).
 
-Q5 summary: keep the PIO-batch firmware on both Dorys?
+Q5 summary (overtaken: both Dorys run fold2, the coordinator's call): keep the PIO-batch firmware on both Dorys?
 Proposed: yes; it is what this branch measured, and the 2026-11-29 and master images are kept to go back.
 Detail: the F429 checks (scan, the TCK meter, both sweeps, `bs ir`, doctor) match the master image's.
 Example: `scripts\reflash.ps1 -Probe D63AAE3CF3F431C4 -Uf2 ..\dulse-dory\out\dory_on_pico2.master-ecf5e74.uf2`.
@@ -266,10 +288,10 @@ Detail: the dwell is most of the write time at 4 MHz now; the read path gained 2
 Example: an `EXEC_NS` override for the measurement, then a fixed value.
 
 Q7 summary: make the cached `--khz auto` the default for JTAG and e200 commands?
-Proposed: yes, once the folded firmware is on the probes (so the record lives in probe RAM): flip `tck::JTAG_DEFAULT`
+Proposed: yes; the folded firmware is now on both probes, so the record lives in probe RAM: flip `tck::JTAG_DEFAULT`
 to `Khz::Auto`.
 Detail: the cost is one full sweep per target per plug-in (18.8 s on the MPC5606BK, about 1 s on the F429's chain)
-and a quick check on every later command (256 ms on the MPC5606BK, which halts the core for it); a fixed `--khz N`
+and a quick check on every later command (255-258 ms on the MPC5606BK, in probe RAM, which halts the core for it); a fixed `--khz N`
 skips both.
 Example: `dory e200 status` would print `TCK 4000 kHz (cached in probe RAM, ID matched, check ok in 256 ms)`.
 
@@ -279,7 +301,7 @@ Example: `dory e200 status` would print `TCK 4000 kHz (cached in probe RAM, ID m
   are tested on the fake only.
 - G6785's cause not found; no core clock change tried.
 - The firmware's oversize-command refusal (G6787) not built.
-- fold2 (the G6787 fix) is not flashed; the MPC Dory still runs the batch image (2f1759c).
+- Both Dorys run fold2 (4baca5d); the batch and master UF2s are kept to go back.
 - OpenOCD, pyOCD and Arm JTAG memory transfers were not run on the batch firmware (DAP_Transfer's JTAG path
   isn't touched by it).
 
