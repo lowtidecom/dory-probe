@@ -55,9 +55,9 @@ tip. `cargo test` in host: 174 pass.
   - 32 samples at 10.9 ms halted each (349 ms in all), every one in 0xFFFFCE9A-0xFFFFCEA8. Finding: a tight loop.
   - OSR 0x201 after, so the core was left running.
   - The boundary TAP reads 288 cells.
-- **The found-halted case did not get a run on silicon.** `dory e200 halt` worked and `e200 status` showed the core
-  halted before and after. But `check` failed at its first USB request (G6920). `dory e200 go` put the core back
-  running.
+- **OPEN: the found-halted case has not been run on silicon.** It's tested only on fake_e200. `dory e200 halt` worked
+  and `e200 status` showed the core halted before and after. But `check` failed at its first USB request (G6920).
+  `dory e200 go` put the core back running. The branch was merged to master (fast-forward) with this case still open.
 - **NUCLEO-F429ZI**: `check --list --bsdl` gives no findings, 100 of 112 pins floating, boundary 490, 1.7 s. That's
   the same as before, without the ST lines. `scan` and `check` run back to back with no trouble, and `check --json`
   parses.
@@ -71,8 +71,10 @@ tip. `cargo test` in host: 174 pass.
   - It came and went at first: a `check` would fail, then `e200 status` worked, then the next `check` worked. Then
     it stayed: `dory reboot` reported "the probe never went away within 10 s", and a later retry still failed.
   - The F429's Dory, on the same firmware, didn't show it.
-  - Bench work on the MPC Dory stopped there, per the standing rule. It needs someone at the bench to replug or
-    power-cycle it.
+  - Bench work on the MPC Dory stopped there, per the standing rule.
+  - Later on 2026-11-30 the owner power-cycled its USB and the TRK board, and it still didn't come back on USB. It
+    will be reset once a ChipWhisperer capture on the same hub can be paused. Until then, nobody touches the MPC
+    Dory.
   - The trace of a failing run is check-next-run-stuck.trace: DAP_Delay answers, then the DAP_Info write times out.
 - **G6921** On silicon the e200z0h in the MPC5606BK reads PVR 0x817F0000 and SVR 0x00000000. The fake had guessed
   PVR 0x81710000. SVR reads 0, so the z0h doesn't seem to implement it; the survey shows it and draws nothing from it.
@@ -89,11 +91,12 @@ tip. `cargo test` in host: 174 pass.
 
 ## Questions
 
-**Q1 summary:** recover the MPC Dory (G6920).
-- Proposed: someone at the bench unplugs and replugs the MPC Dory. Then this branch's halted-case check is one
-  command, read only:
+**Q1 summary:** run the halted-case check once the MPC Dory is back (G6920). OPEN, waiting on the probe.
+- Proposed: once the owner has reset the MPC Dory and it shows on USB again, run the halted-case check. It's read
+  only:
   `dory e200 halt`, `dory check`, `dory e200 status` (expect the same PC), then `dory e200 go`.
-- Detail: `dory reboot` didn't take. Reflashing isn't called for.
+- Detail: `dory reboot` didn't take, and a USB and board power cycle didn't bring it back. The reset waits on
+  pausing a ChipWhisperer capture on the same hub. Reflashing isn't called for unless a reset doesn't bring it back.
 - Example: under C:/h/locks/trk-mpc5606b.lock:
   `dory check --probe 1C3EB85637B5D9F5` should print "found halted: PC 0xffffce.., DBSR ..; left halted, as found".
 

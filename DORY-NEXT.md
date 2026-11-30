@@ -300,6 +300,11 @@ didn't get a run on silicon: the probe's CMSIS-DAP side stopped taking requests 
 as before without the ST lines (no findings, 100 of 112 floating, boundary 490, 1.7 s), `scan` and `check` back to
 back fine.
 
+OPEN: the found-halted e200 case on silicon (tested on fake_e200 only). The MPC Dory is off USB: a USB and TRK power
+cycle on 2026-11-30 did not bring it back, and its reset waits on pausing a ChipWhisperer capture on the same hub. Don't
+touch the MPC Dory until then. Once it is back, run read only, under the TRK lock: `dory e200 halt`, `dory check`
+(expect "found halted ... left halted, as found"), `dory e200 status` (same PC), `dory e200 go`.
+
 ## Next
 
 - dulse-design docs/144 (decided 2026-11-29): board checks through the debug port. Steps 1-3 built 2026-11-29
