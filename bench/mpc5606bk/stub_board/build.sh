@@ -12,4 +12,4 @@ D="$CW/MCU/lib/wizard_data/PA/DataBase/derivatives"
   -lcf stub.lcf -m init -heapsize 0 -stacksize 0 -genbinary none -map stub.MAP \
   -srec stub.mot -sreclength 32 -sortsrec -o stub.elf stub.obj
 "$T/mwldeppc.exe" -dis stub.elf > stub.dis 2>&1 || true
-python -I ../stub_image.py stub.mot stub.MAP stub_board.json init leds keys adc
+python -I ../stub_image.py stub.mot stub.MAP stub_board.json init leds keys adc adcp padr

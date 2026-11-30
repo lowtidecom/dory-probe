@@ -9,6 +9,9 @@
  *   keys()        S1-S4 on PE0-PE3 as inputs (IBE, no pull): their four levels in bits 0-3.
  *   adc(ch)       one conversion of ADC_0 precision channel ch (0: the pot on PB4, 1: the light sensor on PB5),
  *                 returns CDR[ch] (VALID bit 19, the 10-bit result in bits 9:0), or 0xFFFFFFFF on a timeout.
+ *   adcp(ch, pcr, v)  PCR[pcr] = v, then one conversion of precision channel ch: CDR[ch] as adc() returns it
+ *                 (PB4-PB7 are channels 0-3 on PCR 20-23, PD0-PD11 channels 4-15 on PCR 48-59, RM Table 4-1).
+ *   padr(pcr, v)  PCR[pcr] = v, about 1 ms, then the PCR read back in bits 31:16 and GPDI[pcr] in bit 0.
  *
  * Register names and fields from CodeWarrior's MPC5606B.h (not in this repository: Freescale copyright).
  */
@@ -68,4 +71,34 @@ unsigned int adc(unsigned int ch)
     }
     ADC_0.ISR.R = 0x1Fu;
     return ADC_0.CDR[ch].R;
+}
+
+unsigned int adcp(unsigned int ch, unsigned int pcr, unsigned int v)
+{
+    unsigned int n = 0;
+    SIU.PCR[pcr].R = (unsigned short)v;
+    ADC_0.MCR.R = 0x00000000u;
+    while ((ADC_0.MSR.R & 0x7u) == 0x1u && ++n < 100000u) {
+    }
+    ADC_0.NCMR0.R = 1u << ch;
+    ADC_0.ISR.R = 0x1Fu;
+    ADC_0.MCR.R = 0x01000000u;
+    n = 0;
+    while (!(ADC_0.ISR.R & 0x1u)) {
+        if (++n > 100000u) {
+            return 0xFFFFFFFFu;
+        }
+    }
+    ADC_0.ISR.R = 0x1Fu;
+    return ADC_0.CDR[ch].R;
+}
+
+unsigned int padr(unsigned int pcr, unsigned int v)
+{
+    unsigned int n, g = 0;
+    SIU.PCR[pcr].R = (unsigned short)v;
+    for (n = 0; n < 4000u; n++) {    /* about 1 ms of GPDI reads at the 16 MHz IRC; the last one counts */
+        g = SIU.GPDI[pcr].R & 1u;
+    }
+    return ((unsigned int)SIU.PCR[pcr].R << 16) | g;
 }

@@ -1,5 +1,5 @@
 /* the board stub: code, data and a 1 KB stack in SRAM from 0x40010000 */
-FORCEACTIVE { init leds keys adc }
+FORCEACTIVE { init leds keys adc adcp padr }
 MEMORY
 {
     ram_image: org = 0x40010000, len = 0x00000C00

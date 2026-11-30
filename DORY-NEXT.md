@@ -191,8 +191,11 @@ its control below it; written as a 288-cell BSDL (bench/mpc5606bk/results-2026-1
 162/162. SAMPLE turns the pulls off: a pulled-up floating pad holds 10 ms or more, gone by 3 s. Board stub
 (bench/mpc5606bk/stub_board): LEDs, keys, ADC_0 on the pot and light sensor, 11 ms a call.
 
-Open: PB6/PB7/PD2-PD11 read 0 under both pulls (the Arm path's guard against the e200 is done: `arm_dp_up` reads
-the IDCODEs before any DAP transfer and refuses an e200); Dulse-written stubs wait for VLE codegen (V6-V8) and PowerPC relocations in stubimg.rs.
+PB6/PB7/PD2-PD11 reading 0 under both pulls is answered (G6798, 2026-11-30): PB4-PB7 and PD2-PD11 have no weak
+pulls (WPE/WPS don't stick in their PCRs, RM Table 20-10's type I pad), and with nothing on them they float below
+VIL (ADC_0 0x078-0x13B). The Arm path's guard against the e200 is done. Open: `trk-pins.csv` stays the board's pad
+table until `dulsec debug pins` writes SIUL lists, then it moves into the dulse board file as `[pinscan]` (owner,
+2026-11-30, Q4); Dulse-written stubs wait for VLE codegen (V6-V8) and PowerPC relocations in stubimg.rs.
 
 ## Cortex-M, 2026-11-29/30 (branch f429-arm-next)
 
@@ -255,6 +258,12 @@ Bench reruns (logs in bench/bs-unify-2026-11-30, same pin lists and drive policy
   e200 chain), pull pass and walking test through the mpc5606b adapter (117 tested, 87 floating, no shorts), the
   boundary TAP 288 cells; no findings, 3.0 s. On the F429 as before: no findings, 100 of 112 floating, boundary 490,
   1.7 s. `dory scan`'s IR-length scan now ends in ones (BYPASS), so it never loads 00000 into an e200's JTAGC.
+- Open, proposed: the pull pass reads each PCR or PUPDR back after writing a pull and classes a pin whose pull
+  didn't stick as "no pull" (G6798's pads read "held low" today). And the settle escalation stops at the first step
+  where no class changes, so a net that needs 500 ms (the F429's PA9) is classed at 50 ms unless another pin happens
+  to change class at 50 ms; over the probe's engine PA3/PA6 do, over a host-driven runner (`dory bs pins`, check on
+  the e200) they read slow-floating at 5 ms already. Proposed: keep escalating held pins to 500 ms once (about
+  0.5 s more a run with any held pin).
 - The ST TAP's Capture-IR reads 11101 after DAP traffic, 00001 after Test-Logic-Reset (the BSDL says XXX01;
   write-bsdl writes only the low two bits).
 
