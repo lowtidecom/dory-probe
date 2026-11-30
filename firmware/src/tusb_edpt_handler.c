@@ -7,6 +7,7 @@
 #include "tusb_edpt_handler.h"
 #include "dory_engine.h"
 #include "DAP.h"
+#include "dap_len.h"
 #include "semphr.h"
 
 
@@ -182,6 +183,8 @@ bool dap_edpt_xfer_cb(uint8_t __unused rhport, uint8_t ep_addr, xfer_result_t re
 		if(xferred_bytes >= 0u && xferred_bytes <= DAP_PACKET_SIZE)
 		{
 			xSemaphoreTake(edpt_spoon, portMAX_DELAY);
+			/* Dory: the packet's length, for the request-length check in dap_thread (G6787) */
+			USBRequestBuffer.data_len[WR_IDX(USBRequestBuffer)] = (uint16_t)xferred_bytes;
 			// Only queue the next buffer in the out callback if the buffer is not full
 			// If full, we set the wasFull flag, which will be checked by dap thread
 			if(!buffer_full(&USBRequestBuffer))
@@ -208,6 +211,8 @@ void dap_thread(void *ptr)
 	uint32_t n;
 	uint32_t cmd;
 	uint16_t resp_len;
+	bool refused = false;
+	static bool dory_drop_rest; /* the rest of an oversize request is still arriving */
 	do
 	{
 		// Wait for usb CB wake
@@ -247,10 +252,31 @@ void dap_thread(void *ptr)
 			}
 			xSemaphoreGive(edpt_spoon);
 
+			/* Dory (G6787): a command whose parse needs more bytes than its packet brought is answered DAP_ERROR, not
+			 * run; when that packet was full, the rest of the same USB transfer (full packets, then the short or empty
+			 * one that ends it) is dropped unanswered: the host sent one request and waits for one answer */
+			{
+				const uint8_t *req = RD_SLOT_PTR(USBRequestBuffer);
+				const uint32_t have = USBRequestBuffer.data_len[RD_IDX(USBRequestBuffer)];
+				const enum dap_packet act = dap_packet_check(&dory_drop_rest, req, have, DAP_PACKET_SIZE);
+				if (act == DAP_PACKET_DROP) {
+					USBRequestBuffer.rptr++;
+					continue;
+				}
+				refused = act == DAP_PACKET_REFUSE;
+				if (refused) {
+					uint8_t *resp = WR_SLOT_PTR(USBResponseBuffer);
+					resp[0] = req[0];
+					resp[1] = DAP_ERROR;
+					resp_len = 2;
+				}
+			}
 			/* Dory: the wire is shared with the script engine (src/dory_engine.c) */
-			xSemaphoreTake(dap_wire, portMAX_DELAY);
-			resp_len = DAP_ExecuteCommand(RD_SLOT_PTR(USBRequestBuffer), WR_SLOT_PTR(USBResponseBuffer)) & 0xffff;
-			xSemaphoreGive(dap_wire);
+			if (!refused) {
+				xSemaphoreTake(dap_wire, portMAX_DELAY);
+				resp_len = DAP_ExecuteCommand(RD_SLOT_PTR(USBRequestBuffer), WR_SLOT_PTR(USBResponseBuffer)) & 0xffff;
+				xSemaphoreGive(dap_wire);
+			}
 			USBRequestBuffer.rptr++;
 			probe_info("%lu %lu DAP resp %s len %u\n",
 					   USBResponseBuffer.wptr, USBResponseBuffer.rptr,
