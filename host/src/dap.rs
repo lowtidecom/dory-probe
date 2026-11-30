@@ -154,11 +154,13 @@ impl Access {
 /// CMSIS-DAP over any [`Transport`].
 pub struct Dap<T: Transport> {
     pub transport: T,
+    /// The last DAP_SWJ_Clock asked, in Hz (0: not set by this host). The clock run is at or below it.
+    pub hz: u32,
 }
 
 impl<T: Transport> Dap<T> {
     pub fn new(transport: T) -> Self {
-        Dap { transport }
+        Dap { transport, hz: 0 }
     }
 
     fn run(&mut self, request: &[u8], min_len: usize) -> Result<Vec<u8>, Error> {
@@ -218,7 +220,9 @@ impl<T: Transport> Dap<T> {
     pub fn swj_clock(&mut self, hz: u32) -> Result<(), Error> {
         let mut req = vec![ID_SWJ_CLOCK];
         req.extend_from_slice(&hz.to_le_bytes());
-        self.run_status(&req).map(|_| ())
+        self.run_status(&req)?;
+        self.hz = hz;
+        Ok(())
     }
 
     /// DAP_TransferConfigure: idle cycles, WAIT retries, match retries.

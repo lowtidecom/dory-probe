@@ -69,6 +69,10 @@
 
 #if (DAP_JTAG != 0)
 
+#ifdef DORY_JTAG_SEQUENCE_FAST
+#define DORY_HALF (DAP_Data.fast_clock ? 0U : DAP_Data.clock_delay)
+#endif
+
 
 // Generate JTAG Sequence
 //   info:   sequence information
@@ -276,6 +280,10 @@ uint32_t JTAG_ReadIDCode (void) {
   uint32_t bit;
   uint32_t val;
   uint32_t n;
+#ifdef DORY_JTAG_SEQUENCE_FAST
+  /* Modified for Dory (dory-probe), 2026: on the PIO (src/jtag_pio.c) */
+  return dory_jtag_read_idcode(DAP_Data.jtag_dev.index, DORY_HALF);
+#endif
 
   PIN_TMS_SET();
   JTAG_CYCLE_TCK();                         /* Select-DR-Scan */
@@ -310,6 +318,11 @@ uint32_t JTAG_ReadIDCode (void) {
 //   return: none
 void JTAG_WriteAbort (uint32_t data) {
   uint32_t n;
+#ifdef DORY_JTAG_SEQUENCE_FAST
+  /* Modified for Dory (dory-probe), 2026: on the PIO (src/jtag_pio.c) */
+  dory_jtag_write_abort(data, DAP_Data.jtag_dev.index, DAP_Data.jtag_dev.count, DORY_HALF);
+  return;
+#endif
 
   PIN_TMS_SET();
   JTAG_CYCLE_TCK();                         /* Select-DR-Scan */
@@ -354,6 +367,14 @@ void JTAG_WriteAbort (uint32_t data) {
 //   ir:     IR value
 //   return: none
 void JTAG_IR (uint32_t ir) {
+#ifdef DORY_JTAG_SEQUENCE_FAST
+  /* Modified for Dory (dory-probe), 2026: on the PIO (src/jtag_pio.c) */
+  {
+    const uint32_t i = DAP_Data.jtag_dev.index;
+    dory_jtag_ir(ir, DAP_Data.jtag_dev.ir_before[i], DAP_Data.jtag_dev.ir_length[i], DAP_Data.jtag_dev.ir_after[i], DORY_HALF);
+    return;
+  }
+#endif
   if (DAP_Data.fast_clock) {
     JTAG_IR_Fast(ir);
   } else {
@@ -367,6 +388,17 @@ void JTAG_IR (uint32_t ir) {
 //   data:    DATA[31:0]
 //   return:  ACK[2:0]
 uint8_t  JTAG_Transfer(uint32_t request, uint32_t *data) {
+#ifdef DORY_JTAG_SEQUENCE_FAST
+  /* Modified for Dory (dory-probe), 2026: on the PIO (src/jtag_pio.c), the timestamp and idle cycles as ARM's */
+  {
+    uint8_t ack = dory_jtag_transfer(request, data, DAP_Data.jtag_dev.index, DAP_Data.jtag_dev.count, DORY_HALF);
+    if (request & DAP_TRANSFER_TIMESTAMP) {
+      DAP_Data.timestamp = TIMESTAMP_GET();
+    }
+    dory_jtag_idle(DAP_Data.transfer.idle_cycles, DORY_HALF);
+    return ack;
+  }
+#endif
   if (DAP_Data.fast_clock) {
     return JTAG_TransferFast(request, data);
   } else {

@@ -10,10 +10,21 @@
 //! The final lock is LML OR SLL, so both are cleared. These are the volatile registers; the NV copies in
 //! TestFlash (NVLML at 0x403DE8 ...) are never written.
 //!
-//! What this refuses, in code ([`check_range`]): anything outside the two user arrays (CFlash 0x0000_0000-
-//! 0x000F_FFFF, DFlash 0x0080_0000-0x0080_FFFF). The shadow sector (0x0020_0000, censorship words, the serial
-//! password, NVPFAPR, NVUSRO) and the TestFlash blocks (0x0040_0000, 0x00C0_0000) are outside them: no
-//! interlock write ever goes there, so PEAS stays 0.
+//! Areas beyond the two user arrays (CFlash 0x0000_0000-0x000F_FFFF, DFlash 0x0080_0000-0x0080_FFFF) are
+//! reachable only with flags ([`Allow`], [`AREAS`], the owner's answer of 2026-11-30: "a user may want access
+//! to any possible area", the dangerous ones with extra care), checked in code before any DAP command:
+//! - the shadow sector's user area (0x0020_0000-0x0020_3DCF): `--shadow`;
+//! - its NVPWD (serial/JTAG password), NVSCC (censorship), NVPFAPR, NVUSRO and reserved words
+//!   (0x0020_3DD0-0x0020_3FFF): `--i-understand-censorship` as well. So does any shadow erase while those
+//!   words hold something other than all ones: the sector erases as one, and a reset or power loss between
+//!   the erase and the reprogram leaves them erased (RM Table 5-4's lockout state);
+//! - a change of the censorship words into anything but "uncensored" (NVSCC0 == NVSCC1, CW 0x55AA): also
+//!   `--i-accept-debug-lockout`. Before any of this the CLI prints both states ([`Censorship`]);
+//! - TestFlash's user OTP areas and the NVLML/NVHBL/NVSLL words: `--i-understand-otp`. Programmed once per
+//!   double word, never erased (the RM: "Erase of the TestFlash block is always locked"), so a double word
+//!   already programmed is refused unless it already holds the new value;
+//! - reserved space in the shadow sector or TestFlash beyond those: refused, flag or not.
+//! Without flags nothing outside the arrays gets an interlock write, so PEAS stays 0.
 //!
 //! Errata read first (dulse-bench results/mpc5606bk-errata-2026-11): ERR006620 (PFCRx BKn_APC != BKn_RWSC
 //! turns flash ECC reporting off): PFCR0/PFCR1 are never written here. ERR003040 (program over programmed
@@ -109,6 +120,142 @@ fn target_sum<J: Jtag>(o: &mut Once<J>, addr: u32, n: u32) -> Result<u32, Error>
     o.read_gpr(3)
 }
 
+/// Which flags a write needs, by area
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum Need {
+    /// The CFlash and DFlash user arrays
+    Nothing,
+    Shadow,
+    Censorship,
+    Otp,
+    /// Reserved: never written
+    Refused,
+}
+
+/// Every flash-space area of the MPC5606B a write could aim at (RM rev 2 Tables 30-4, 30-5, 30-6), with
+/// what it needs
+pub const AREAS: [(u32, u32, Need, &str); 18] = [
+    (0x0000_0000, 0x0010_0000, Need::Nothing, "CFlash"),
+    (0x0020_0000, 0x0020_3DD0, Need::Shadow, "the shadow sector's user area"),
+    (0x0020_3DD0, 0x0020_3DD8, Need::Censorship, "shadow reserved words"),
+    (0x0020_3DD8, 0x0020_3DE0, Need::Censorship, "NVPWD0/1, the private censorship password"),
+    (0x0020_3DE0, 0x0020_3DE8, Need::Censorship, "NVSCC0/1, the censorship control words"),
+    (0x0020_3DE8, 0x0020_3E00, Need::Censorship, "shadow reserved words"),
+    (0x0020_3E00, 0x0020_3E08, Need::Censorship, "NVPFAPR, flash access protection for the bus masters"),
+    (0x0020_3E08, 0x0020_3E18, Need::Censorship, "shadow reserved words"),
+    (0x0020_3E18, 0x0020_3E20, Need::Censorship, "NVUSRO, the user options (watchdog enable, pad supply)"),
+    (0x0020_3E20, 0x0020_4000, Need::Censorship, "shadow reserved words"),
+    (0x0040_0000, 0x0040_2000, Need::Otp, "CFlash TestFlash user OTP"),
+    (0x0040_3D00, 0x0040_3DE8, Need::Otp, "CFlash TestFlash user OTP"),
+    (0x0040_3DE8, 0x0040_3E00, Need::Otp, "CFlash NVLML/NVHBL/NVSLL, the lock registers' reset values"),
+    (0x0040_3E00, 0x0040_3F00, Need::Otp, "CFlash TestFlash user OTP"),
+    (0x0080_0000, 0x0081_0000, Need::Nothing, "DFlash"),
+    (0x00C0_0000, 0x00C0_2000, Need::Otp, "DFlash TestFlash user OTP"),
+    (0x00C0_3D00, 0x00C0_3E00, Need::Otp, "DFlash TestFlash user OTP and NVLML/NVSLL"),
+    (0x00C0_3E00, 0x00C0_3F00, Need::Otp, "DFlash TestFlash user OTP"),
+];
+
+pub const SHADOW: u32 = 0x0020_0000;
+pub const SHADOW_SIZE: u32 = 0x4000;
+pub const SHADOW_USER_END: u32 = 0x0020_3DD0;
+pub const NVPWD0: u32 = 0x0020_3DD8;
+pub const NVSCC0: u32 = 0x0020_3DE0;
+pub const NVPFAPR: u32 = 0x0020_3E00;
+pub const NVUSRO: u32 = 0x0020_3E18;
+/// The pseudo sector numbers for the shadow sector and a TestFlash block in reports
+pub const SHADOW_N: u32 = 100;
+pub const TEST_N: u32 = 101;
+
+/// The flags a command line gave
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Allow {
+    /// `--shadow`
+    pub shadow: bool,
+    /// `--i-understand-censorship`
+    pub censorship: bool,
+    /// `--i-understand-otp`
+    pub otp: bool,
+    /// `--i-accept-debug-lockout`
+    pub lockout: bool,
+}
+
+/// The censorship words and what RM rev 2 Table 5-4 makes of them
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Censorship {
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub nvpwd0: u32,
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub nvpwd1: u32,
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub nvscc0: u32,
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub nvscc1: u32,
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub nvpfapr: u32,
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub nvusro: u32,
+}
+
+impl Censorship {
+    /// From the shadow sector's 16 KB
+    pub fn from_shadow(b: &[u8]) -> Self {
+        let w = |a: u32| {
+            let o = (a - SHADOW) as usize;
+            u32::from_be_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]])
+        };
+        Censorship { nvpwd0: w(NVPWD0), nvpwd1: w(NVPWD0 + 4), nvscc0: w(NVSCC0), nvscc1: w(NVSCC0 + 4), nvpfapr: w(NVPFAPR), nvusro: w(NVUSRO) }
+    }
+
+    fn cw(&self) -> u32 {
+        self.nvscc0 & 0xFFFF
+    }
+    fn sc(&self) -> u32 {
+        self.nvscc0 >> 16
+    }
+
+    /// JTAG open after a flash boot: NVSCC0 == NVSCC1 and CW = 0x55AA (Table 5-4's "Uncensored")
+    pub fn debug_open(&self) -> bool {
+        self.nvscc0 == self.nvscc1 && self.cw() == 0x55AA
+    }
+
+    /// Each 16-bit half of the password has a 1 and a 0 (§5.1.3.1)
+    pub fn password_legal(&self) -> bool {
+        [self.nvpwd0 >> 16, self.nvpwd0 & 0xFFFF, self.nvpwd1 >> 16, self.nvpwd1 & 0xFFFF].iter().all(|&h| h != 0 && h != 0xFFFF)
+    }
+
+    /// Table 5-4, both boot configurations, in words
+    pub fn describe(&self) -> String {
+        let eq = self.nvscc0 == self.nvscc1;
+        let flash = if eq && self.cw() == 0x55AA {
+            "uncensored, JTAG open".to_string()
+        } else if eq && self.sc() == 0x55AA {
+            format!("censored: JTAG needs the password NVPWD1,0 = {:#010x}_{:08x}{}", self.nvpwd1, self.nvpwd0, if self.password_legal() { "" } else { " (an ILLEGAL password: a half all ones or all zeros)" })
+        } else {
+            "LOCKED OUT: no password opens it (RM Table 5-4)".to_string()
+        };
+        let serial = if eq && self.sc() == 0x55AA && self.cw() == 0x55AA {
+            "uncensored, serial password NVPWD0,1"
+        } else if eq && self.sc() == 0x55AA {
+            "censored, serial password NVPWD1,0, flash closed"
+        } else if eq && self.cw() == 0x55AA {
+            "uncensored, public password 0xFEEDFACE_CAFEBEEF"
+        } else {
+            "LOCKED OUT"
+        };
+        format!("NVSCC0 {:#010x} NVSCC1 {:#010x} NVPWD0 {:#010x} NVPWD1 {:#010x} NVPFAPR {:#010x} NVUSRO {:#010x}: flash boot {flash}; serial boot (FAB) {serial}",
+            self.nvscc0, self.nvscc1, self.nvpwd0, self.nvpwd1, self.nvpfapr, self.nvusro)
+    }
+}
+
+/// What a planned shadow write does to the censorship words, for the CLI to show before it writes
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct ShadowChange {
+    pub before: Censorship,
+    pub after: Censorship,
+    /// The plan erases the shadow sector (the words are rewritten after)
+    pub erases: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum Lock {
     /// LML/SLL LLK bit n, LMS LSL bit n
@@ -117,6 +264,8 @@ pub enum Lock {
     Mid(u32),
     /// HBL HLK bit n, HBS HSL bit n
     High(u32),
+    /// TSLK (LML) and STSLK (SLL): the shadow sector and TestFlash
+    Test,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -135,7 +284,7 @@ impl Sector {
         match self.lock {
             Lock::Low(i) => 1 << i,
             Lock::Mid(i) => 1 << (16 + i),
-            Lock::High(_) => 0,
+            Lock::High(_) | Lock::Test => 0,
         }
     }
     fn high_bit(&self) -> u32 {
@@ -143,6 +292,13 @@ impl Sector {
             Lock::High(i) => 1 << i,
             _ => 0,
         }
+    }
+    fn test_bit(&self) -> u32 {
+        if self.lock == Lock::Test { LML_TSLK } else { 0 }
+    }
+    /// TestFlash: never erased, each double word programmed once
+    pub fn is_otp(&self) -> bool {
+        self.n == TEST_N
     }
 }
 
@@ -182,32 +338,67 @@ pub fn dflash() -> Module {
     Module { name: "DFlash", regs: DFLASH_REGS, start: 0x0080_0000, end: 0x0081_0000, sectors }
 }
 
-/// The spaces nothing here may program or erase, named for the refusal
-const FORBIDDEN: [(u32, u32, &str); 3] = [
-    (0x0020_0000, 0x0020_4000, "the CFlash shadow sector (censorship, serial password, NVPFAPR, NVUSRO)"),
-    (0x0040_0000, 0x0040_4000, "the CFlash TestFlash block (OTP, NVLML/NVHBL/NVSLL)"),
-    (0x00C0_0000, 0x00C0_4000, "the DFlash TestFlash block (OTP, NVLML/NVSLL)"),
-];
-
-/// The module and its sectors that `addr..addr+len` touches. Refused unless the whole range is inside one
-/// user array: never the shadow sector or a TestFlash block.
+/// The module and its sectors that `addr..addr+len` touches, with no flags: only the two user arrays.
 pub fn check_range(addr: u32, len: u32) -> Result<(Module, Vec<Sector>), String> {
+    check_range_allow(addr, len, Allow::default())
+}
+
+/// The areas `addr..addr+len` overlaps, in order; a gap between areas comes back as an error
+pub fn areas(addr: u32, len: u32) -> Result<Vec<(u32, u32, Need, &'static str)>, String> {
+    let end = addr as u64 + len as u64;
+    let mut v = vec![];
+    let mut at = addr as u64;
+    while at < end {
+        match AREAS.iter().find(|a| (a.0 as u64) <= at && at < a.1 as u64) {
+            Some(a) => {
+                v.push(*a);
+                at = a.1 as u64;
+            }
+            None => return Err(format!("{at:#010x} is in no flash area this part has (RM rev 2 Tables 30-2 to 30-6): refused")),
+        }
+    }
+    Ok(v)
+}
+
+/// As [`check_range`], with the areas `allow` opens. The range must stay inside one module's space: one
+/// user array, the shadow sector, or one TestFlash block.
+pub fn check_range_allow(addr: u32, len: u32, allow: Allow) -> Result<(Module, Vec<Sector>), String> {
     if len == 0 {
         return Err("nothing to write".into());
     }
     let end = addr as u64 + len as u64;
-    for (s, e, what) in FORBIDDEN {
-        if (addr as u64) < e as u64 && end > s as u64 {
-            return Err(format!("{addr:#010x}..{end:#010x} reaches {what} at {s:#010x}: refused (shadow and test space are never written)"));
+    for (s, e, need, what) in areas(addr, len)? {
+        let flag = match need {
+            Need::Nothing => continue,
+            Need::Shadow if allow.shadow => continue,
+            Need::Censorship if allow.shadow && allow.censorship => continue,
+            Need::Otp if allow.otp => continue,
+            Need::Shadow => "--shadow",
+            Need::Censorship => "--shadow --i-understand-censorship (they decide whether JTAG ever opens again)",
+            Need::Otp => "--i-understand-otp (one-time programmable: it can never be erased)",
+            Need::Refused => "",
+        };
+        if need == Need::Refused || flag.is_empty() {
+            return Err(format!("{s:#010x}..{e:#010x} ({what}) is reserved: refused"));
         }
+        return Err(format!("{addr:#010x}..{end:#010x} reaches {what} at {s:#010x}: refused without {flag}"));
     }
-    for m in [cflash(), dflash()] {
-        if addr >= m.start && end <= m.end as u64 {
-            let touched = m.sectors.iter().copied().filter(|s| (s.addr as u64) < end && s.addr + s.size > addr).collect();
+    let test = |base: u32, m: Module| (m, vec![Sector { n: TEST_N, addr: base, size: 0x4000, lock: Lock::Test }]);
+    let candidates: [(u32, u32, Box<dyn Fn() -> (Module, Vec<Sector>)>); 5] = [
+        (0, 0x10_0000, Box::new(|| { let m = cflash(); let s = m.sectors.clone(); (m, s) })),
+        (0x0080_0000, 0x0081_0000, Box::new(|| { let m = dflash(); let s = m.sectors.clone(); (m, s) })),
+        (SHADOW, SHADOW + SHADOW_SIZE, Box::new(|| (cflash(), vec![Sector { n: SHADOW_N, addr: SHADOW, size: SHADOW_SIZE, lock: Lock::Test }]))),
+        (0x0040_0000, 0x0040_4000, Box::new(move || test(0x0040_0000, cflash()))),
+        (0x00C0_0000, 0x00C0_4000, Box::new(move || test(0x00C0_0000, dflash()))),
+    ];
+    for (s, e, f) in candidates.iter() {
+        if addr >= *s && end <= *e as u64 {
+            let (m, secs) = f();
+            let touched = secs.into_iter().filter(|x| (x.addr as u64) < end && x.addr + x.size > addr).collect();
             return Ok((m, touched));
         }
     }
-    Err(format!("{addr:#010x}..{end:#010x} isn't inside CFlash (0x00000000-0x000fffff) or DFlash (0x00800000-0x0080ffff): refused"))
+    Err(format!("{addr:#010x}..{end:#010x} runs across two flash spaces: write each on its own"))
 }
 
 /// Sector numbers to sectors, refused the same way
@@ -248,7 +439,7 @@ impl Module {
 
     /// Whether a sector is locked now: (LML | SLL) for low/mid, HBL for high
     pub fn locked(&self, r: &Regs, s: &Sector) -> bool {
-        (r.lml | r.sll) & s.low_mid_bit() != 0 || r.hbl & s.high_bit() != 0
+        (r.lml | r.sll) & (s.low_mid_bit() | s.test_bit()) != 0 || r.hbl & s.high_bit() != 0
     }
 }
 
@@ -288,7 +479,7 @@ fn idle<J: Jtag>(o: &mut Once<J>, m: &Module) -> Result<u32, Error> {
 }
 
 /// Clear the locks of `sectors` (LML and SLL, or HBL), every other bit as it was; returns the registers as
-/// they were, for [`relock`]. TSLK/STSLK are never touched.
+/// they were, for [`relock`]. TSLK/STSLK are touched only for a shadow or TestFlash pseudo sector.
 pub fn unlock<J: Jtag>(o: &mut Once<J>, m: &Module, sectors: &[Sector]) -> Result<Regs, Error> {
     unlock_with(o, m, sectors, PW_LML)
 }
@@ -297,11 +488,12 @@ fn unlock_with<J: Jtag>(o: &mut Once<J>, m: &Module, sectors: &[Sector], pw_lml:
     let before = read_regs(o, m)?;
     let lm: u32 = sectors.iter().map(|s| s.low_mid_bit()).fold(0, |a, b| a | b);
     let hi: u32 = sectors.iter().map(|s| s.high_bit()).fold(0, |a, b| a | b);
-    if lm != 0 {
+    let ts: u32 = sectors.iter().map(|s| s.test_bit()).fold(0, |a, b| a | b);
+    if lm | ts != 0 {
         o.write32_mem(m.regs + LML, pw_lml)?;
-        o.write32_mem(m.regs + LML, before.lml & !LML_LME & !lm)?;
+        o.write32_mem(m.regs + LML, before.lml & !LML_LME & !lm & !ts)?;
         o.write32_mem(m.regs + SLL, PW_SLL)?;
-        o.write32_mem(m.regs + SLL, before.sll & !LML_LME & !lm)?;
+        o.write32_mem(m.regs + SLL, before.sll & !LML_LME & !lm & !ts)?;
     }
     if hi != 0 {
         if !m.is_c() {
@@ -316,7 +508,7 @@ fn unlock_with<J: Jtag>(o: &mut Once<J>, m: &Module, sectors: &[Sector], pw_lml:
             return Err(err(format!("{} sector {} stayed locked (LML {:#010x} SLL {:#010x} HBL {:#010x}): a wrong password, or the enable bit didn't set", m.name, s.n, after.lml, after.sll, after.hbl)));
         }
     }
-    if (after.lml | after.sll) & LML_TSLK != (before.lml | before.sll) & LML_TSLK {
+    if ts == 0 && (after.lml | after.sll) & LML_TSLK != (before.lml | before.sll) & LML_TSLK {
         return Err(err("the shadow/test lock changed: stopping"));
     }
     Ok(before)
@@ -349,6 +541,9 @@ fn wait_done<J: Jtag>(o: &mut Once<J>, m: &Module, timeout: Duration) -> Result<
 /// Erase one sector (§30.6.3): ERS, select it, the interlock write at its first word, EHV, wait for DONE,
 /// PEG, EHV off, ERS off. The sector must be unlocked. Returns the time from EHV to DONE.
 pub fn erase_sector<J: Jtag>(o: &mut Once<J>, m: &Module, s: &Sector, timeout: Duration) -> Result<f64, Error> {
+    if s.is_otp() {
+        return Err(err("TestFlash is never erased (the RM: always locked against erase)"));
+    }
     idle(o, m)?;
     o.write32_mem(m.regs + MCR, MCR_ERS)?;
     o.write32_mem(m.regs + LMS, s.low_mid_bit())?;
@@ -369,8 +564,9 @@ pub fn erase_sector<J: Jtag>(o: &mut Once<J>, m: &Module, s: &Sector, timeout: D
     if mcr & MCR_PEG == 0 {
         return Err(err(format!("{} sector {} erase failed: MCR {mcr:#010x} (PEG 0)", m.name, s.n)));
     }
-    if mcr & MCR_PEAS != 0 {
-        return Err(err(format!("{} MCR {mcr:#010x}: PEAS set (shadow/test space): stopping", m.name)));
+    // the shadow sector is erased in shadow space (its interlock write sets PEAS); an array sector never is
+    if (mcr & MCR_PEAS != 0) != (s.lock == Lock::Test) {
+        return Err(err(format!("{} MCR {mcr:#010x}: PEAS {} for sector {}: stopping", m.name, if mcr & MCR_PEAS != 0 { "set" } else { "clear" }, s.n)));
     }
     Ok(secs)
 }
@@ -445,12 +641,174 @@ pub struct Report {
     pub load_s: f64,
     pub program_s: f64,
     pub verify_s: f64,
+    /// A shadow sector write: its censorship words before and after
+    pub shadow: Option<ShadowChange>,
 }
 
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Opts {
     /// Read the touched sectors back over JTAG and compare every byte, as well as the target CRC check
     pub read_verify: bool,
+    /// The areas beyond the user arrays this run may write
+    pub allow: Allow,
+}
+
+/// What a write at `addr` would do to the shadow sector's censorship words: None when it doesn't reach the
+/// shadow sector. Reads the sector (16 KB); the CLI shows it before writing. [`flash_with`] makes the same
+/// decision again itself.
+pub fn shadow_change<J: Jtag>(o: &mut Once<J>, addr: u32, image: &[u8]) -> Result<Option<ShadowChange>, Error> {
+    let end = addr as u64 + image.len() as u64;
+    if end <= SHADOW as u64 || addr >= SHADOW + SHADOW_SIZE {
+        return Ok(None);
+    }
+    o.need_halt()?;
+    let old = o.read_bytes(SHADOW, SHADOW_SIZE as usize)?;
+    let mut new = old.clone();
+    let from = addr.max(SHADOW);
+    let to = (end as u32).min(SHADOW + SHADOW_SIZE);
+    new[(from - SHADOW) as usize..(to - SHADOW) as usize].copy_from_slice(&image[(from - addr) as usize..(to - addr) as usize]);
+    Ok(Some(shadow_plan(&old, &new)))
+}
+
+fn shadow_plan(old: &[u8], new: &[u8]) -> ShadowChange {
+    // an erase is needed when a bit has to go from 0 to 1, or a programmed double word changes at all (one
+    // program per ECC segment between erases)
+    let erases = old.chunks(8).zip(new.chunks(8)).any(|(a, b)| a != b && a.iter().any(|&x| x != 0xFF));
+    ShadowChange { before: Censorship::from_shadow(old), after: Censorship::from_shadow(new), erases }
+}
+
+/// The flags a shadow change needs beyond `--shadow`, or None
+fn shadow_refusal(c: &ShadowChange, old: &[u8], new: &[u8], allow: Allow) -> Option<String> {
+    let cfg = (SHADOW_USER_END - SHADOW) as usize;
+    let words_change = old[cfg..] != new[cfg..];
+    let words_held = old[cfg..].iter().any(|&b| b != 0xFF);
+    if (words_change || (c.erases && words_held)) && !allow.censorship {
+        return Some(if words_change {
+            "the censorship/password/option words would change: refused without --i-understand-censorship".to_string()
+        } else {
+            format!("the shadow sector has to be erased, which erases its censorship words too ({}) until they are reprogrammed a moment later; a reset or power loss in between leaves them erased, which RM Table 5-4 calls locked out: refused without --i-understand-censorship", c.before.describe())
+        });
+    }
+    if words_change && !c.after.debug_open() && !allow.lockout {
+        return Some(format!("the new censorship words close JTAG ({}): refused without --i-accept-debug-lockout", c.after.describe()));
+    }
+    None
+}
+
+/// TestFlash: program the double words of `image` at `addr` that are erased now, skip those that already
+/// hold their new value, refuse the rest. Never erases.
+fn program_otp<J: Jtag>(o: &mut Once<J>, m: &Module, s: &Sector, addr: u32, image: &[u8], rep: &mut Report) -> Result<(), Error> {
+    if addr & 7 != 0 || image.len() % 8 != 0 {
+        return Err(err("TestFlash is written in whole double words (8-byte aligned)"));
+    }
+    let old = o.read_bytes(addr, image.len())?;
+    for (k, (a, b)) in old.chunks(8).zip(image.chunks(8)).enumerate() {
+        if a != b && a.iter().any(|&x| x != 0xFF) {
+            return Err(err(format!("{:#010x} is one-time programmable and already holds {a:02x?}, not {b:02x?}: refused", addr + 8 * k as u32)));
+        }
+    }
+    program_changed(o, m, s, addr, &old, image, rep)
+}
+
+/// Program the double words where `new` differs from `old`, every one of them erased in `old` (the caller
+/// checks): runs of them, nothing else, so no ECC segment is programmed twice. Reads back after.
+fn program_changed<J: Jtag>(o: &mut Once<J>, m: &Module, s: &Sector, addr: u32, old: &[u8], new: &[u8], rep: &mut Report) -> Result<(), Error> {
+    let mut runs: Vec<(u32, Vec<u8>)> = vec![];
+    for (k, (a, b)) in old.chunks(8).zip(new.chunks(8)).enumerate() {
+        if a == b {
+            continue;
+        }
+        let at = addr + 8 * k as u32;
+        match runs.last_mut() {
+            Some((ra, rb)) if *ra + rb.len() as u32 == at => rb.extend_from_slice(b),
+            _ => runs.push((at, b.to_vec())),
+        }
+    }
+    if runs.is_empty() {
+        rep.sectors_same.push(s.n);
+        return Ok(());
+    }
+    // the routine leaves out blank double words at a run's ends; one inside a run would be programmed as
+    // all ones, a program of its own: split there
+    let runs: Vec<(u32, Vec<u8>)> = runs.into_iter().flat_map(|(a, b)| {
+        let mut out: Vec<(u32, Vec<u8>)> = vec![];
+        for (k, dw) in b.chunks(8).enumerate() {
+            let at = a + 8 * k as u32;
+            if dw.iter().all(|&x| x == 0xFF) {
+                continue;
+            }
+            match out.last_mut() {
+                Some((ra, rb)) if *ra + rb.len() as u32 == at => rb.extend_from_slice(dw),
+                _ => out.push((at, dw.to_vec())),
+            }
+        }
+        out
+    }).collect();
+    idle(o, m)?;
+    let before = unlock(o, m, &[*s])?;
+    let r = (|| -> Result<(), Error> {
+        for (a, b) in &runs {
+            let (l, t) = program(o, m, *a, b)?;
+            rep.load_s += l;
+            rep.program_s += t;
+            rep.bytes_programmed += b.len() as u64;
+        }
+        Ok(())
+    })();
+    let relocked = relock(o, m, &before);
+    r?;
+    relocked?;
+    rep.sectors_programmed.push(s.n);
+    let got = o.read_bytes(addr, new.len())?;
+    if got != new {
+        let k = got.iter().zip(new).position(|(x, y)| x != y).unwrap_or(0);
+        return Err(err(format!("verify: {:#010x} reads {:#04x}, should be {:#04x}", addr + k as u32, got[k], new[k])));
+    }
+    Ok(())
+}
+
+/// The shadow sector: what a write there does is decided here, not by flashplan (one sector, and its
+/// censorship words must not be erased when they needn't be). New data only in double words that are
+/// erased now: programmed in place, no erase. Anything else: the sector erased and programmed whole, its
+/// censorship words with it, which [`shadow_refusal`] guards.
+fn flash_shadow<J: Jtag>(o: &mut Once<J>, m: &Module, s: &Sector, addr: u32, image: &[u8], allow: Allow, rep: &mut Report) -> Result<(), Error> {
+    let t = Instant::now();
+    let old = o.read_bytes(SHADOW, SHADOW_SIZE as usize)?;
+    rep.read_s = t.elapsed().as_secs_f64();
+    rep.sectors_read.push(SHADOW_N);
+    let mut new = old.clone();
+    new[(addr - SHADOW) as usize..(addr - SHADOW) as usize + image.len()].copy_from_slice(image);
+    let c = shadow_plan(&old, &new);
+    if let Some(why) = shadow_refusal(&c, &old, &new, allow) {
+        return Err(err(why));
+    }
+    rep.shadow = Some(c);
+    if !c.erases {
+        return program_changed(o, m, s, SHADOW, &old, &new, rep);
+    }
+    idle(o, m)?;
+    let before = unlock(o, m, &[*s])?;
+    let r = (|| -> Result<(), Error> {
+        rep.erase_s.push((s.n, erase_sector(o, m, s, Duration::from_secs(30))?));
+        rep.sectors_erased.push(s.n);
+        if new.iter().any(|&b| b != 0xFF) {
+            let (l, t) = program(o, m, SHADOW, &new)?;
+            rep.load_s += l;
+            rep.program_s += t;
+            rep.bytes_programmed += new.chunks(8).filter(|c| c.iter().any(|&b| b != 0xFF)).count() as u64 * 8;
+            rep.sectors_programmed.push(s.n);
+        }
+        Ok(())
+    })();
+    let relocked = relock(o, m, &before);
+    r?;
+    relocked?;
+    let got = o.read_bytes(SHADOW, SHADOW_SIZE as usize)?;
+    if got != new {
+        let k = got.iter().zip(&new).position(|(x, y)| x != y).unwrap_or(0);
+        return Err(err(format!("verify: {:#010x} reads {:#04x}, should be {:#04x} (the shadow sector)", SHADOW + k as u32, got[k], new[k])));
+    }
+    Ok(())
 }
 
 /// Program `image` at `addr`: the whole flow in the file comment. The core must be halted, its SWT off (a
@@ -464,7 +822,22 @@ pub fn flash<J: Jtag>(o: &mut Once<J>, addr: u32, image: &[u8]) -> Result<Report
 }
 
 pub fn flash_with<J: Jtag>(o: &mut Once<J>, addr: u32, image: &[u8], opts: Opts) -> Result<Report, Error> {
-    let (m, touched) = check_range(addr, image.len() as u32).map_err(err)?;
+    let (m, touched) = check_range_allow(addr, image.len() as u32, opts.allow).map_err(err)?;
+    if touched[0].is_otp() || touched[0].n == SHADOW_N {
+        let otp = touched[0].is_otp();
+        let mut rep = Report { module: format!("{} {}", m.name, if otp { "TestFlash" } else { "shadow sector" }), ..Default::default() };
+        if addr & 7 != 0 || image.len() % 8 != 0 {
+            return Err(err("the shadow sector and TestFlash are written in whole double words (8-byte aligned)"));
+        }
+        prepare(o)?;
+        load_routine(o)?;
+        if otp {
+            program_otp(o, &m, &touched[0], addr, image, &mut rep)?;
+        } else {
+            flash_shadow(o, &m, &touched[0], addr, image, opts.allow, &mut rep)?;
+        }
+        return Ok(rep);
+    }
     let first = touched[0].addr;
     let span: u32 = touched.iter().map(|s| s.size).sum();
     let end = addr + image.len() as u32;
@@ -483,6 +856,7 @@ pub fn flash_with<J: Jtag>(o: &mut Once<J>, addr: u32, image: &[u8], opts: Opts)
     }
     new[(addr - first) as usize..(end - first) as usize].copy_from_slice(image);
     rep.read_s = t.elapsed().as_secs_f64();
+
     let t = Instant::now();
     let crcs = touched.iter().map(|s| target_crc(o, s.addr, s.size)).collect::<Result<Vec<u32>, Error>>()?;
     rep.crc_s = t.elapsed().as_secs_f64();
@@ -619,6 +993,170 @@ mod tests {
         assert!(o.j.dap.transport.cflash.log.is_empty());
     }
 
+    fn all() -> Allow {
+        Allow { shadow: true, censorship: true, otp: true, lockout: true }
+    }
+
+    fn opts(allow: Allow) -> Opts {
+        Opts { read_verify: false, allow }
+    }
+
+    const SH: Allow = Allow { shadow: true, censorship: false, otp: false, lockout: false };
+    const FACTORY_SCC: [u8; 8] = [0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA];
+
+    fn clean_log(o: &Once<EngineJtag<FakeE200, ModelRunner>>) {
+        for log in [&o.j.dap.transport.cflash.log, &o.j.dap.transport.dflash.log] {
+            assert!(log.iter().all(|l| !l.starts_with("refused") && !l.starts_with("ECC")), "{log:?}");
+        }
+    }
+
+    #[test]
+    fn every_area_has_its_flag() {
+        assert!(check_range_allow(SHADOW, 16, Allow::default()).unwrap_err().contains("--shadow"));
+        let (m, s) = check_range_allow(SHADOW, 16, SH).unwrap();
+        assert_eq!((m.name, s[0].n), ("CFlash", SHADOW_N));
+        // the censorship, password and option words (and the reserved words beside them) need the louder flag
+        for a in [0x0020_3DD0, 0x0020_3DD8, 0x0020_3DE0, 0x0020_3E00, 0x0020_3E18, 0x0020_3FF8] {
+            let e = check_range_allow(a, 8, SH).unwrap_err();
+            assert!(e.contains("--i-understand-censorship"), "{a:#x}: {e}");
+            assert!(check_range_allow(a, 8, Allow { censorship: true, ..SH }).is_ok());
+            assert!(check_range_allow(a, 8, Allow { censorship: true, ..Allow::default() }).is_err(), "--shadow too");
+        }
+        // the user area running on into them
+        assert!(check_range_allow(0x0020_3DC8, 16, SH).is_err());
+        assert!(check_range_allow(0x0020_3DC8, 8, SH).is_ok());
+        // TestFlash's OTP areas and NV lock words
+        for a in [0x0040_0000, 0x0040_1FF8, 0x0040_3D00, 0x0040_3DE8, 0x0040_3DF8, 0x0040_3E00, 0x00C0_0000, 0x00C0_3DE8, 0x00C0_3DF8, 0x00C0_3EF8] {
+            let e = check_range_allow(a, 8, Allow { otp: false, ..all() }).unwrap_err();
+            assert!(e.contains("--i-understand-otp"), "{a:#x}: {e}");
+            let (_, s) = check_range_allow(a, 8, Allow { otp: true, ..Allow::default() }).unwrap();
+            assert!(s[0].is_otp());
+        }
+        // reserved space and holes: refused whatever the flags
+        for a in [0x0040_2000, 0x0040_3CF8, 0x0040_3F00, 0x00C0_2000, 0x00C0_3F00, 0x0010_0000, 0x0020_4000, 0x0040_4000] {
+            let e = check_range_allow(a, 8, all()).unwrap_err();
+            assert!(e.contains("refused"), "{a:#x}: {e}");
+        }
+        // one space at a time
+        assert!(check_range_allow(0x000F_FFF8, 16, all()).is_err());
+        assert!(check_range_allow(0x0020_3FF8, 16, all()).is_err());
+    }
+
+    #[test]
+    fn censorship_decode_follows_table_5_4() {
+        let c = |s0, s1| Censorship { nvpwd0: 0xFEED_FACE, nvpwd1: 0xCAFE_BEEF, nvscc0: s0, nvscc1: s1, nvpfapr: !0, nvusro: !0 };
+        let f = c(0x55AA_55AA, 0x55AA_55AA);
+        assert!(f.debug_open() && f.describe().contains("flash boot uncensored"), "{}", f.describe());
+        let p = c(0x55AA_1234, 0x55AA_1234);
+        assert!(!p.debug_open() && p.describe().contains("JTAG needs the password"), "{}", p.describe());
+        let q = c(0x1234_55AA, 0x1234_55AA);
+        assert!(q.debug_open() && q.describe().contains("public password"), "{}", q.describe());
+        assert!(c(0x55AA_55AA, 0x55AA_55AB).describe().contains("LOCKED OUT"));
+        let erased = c(!0, !0);
+        assert!(!erased.debug_open() && erased.describe().contains("flash boot LOCKED OUT"));
+        assert!(f.password_legal());
+        assert!(!Censorship { nvpwd0: 0xFFFF_0001, ..f }.password_legal());
+        assert!(!Censorship { nvpwd1: 0x0000_1234, ..f }.password_legal());
+    }
+
+    #[test]
+    fn shadow_user_area_round_trip_with_the_words_erased_needs_only_shadow() {
+        // as on the board: the shadow sector all ones
+        let mut o = fast();
+        crate::e200::swt_off(&mut o).unwrap();
+        let img: Vec<u8> = (0..0x100u32).map(|i| (i * 7) as u8).collect();
+        let n = o.j.dap.transport.log.len();
+        let e = flash(&mut o, SHADOW + 0x100, &img).unwrap_err();
+        assert!(format!("{e}").contains("--shadow"), "{e}");
+        assert_eq!(o.j.dap.transport.log.len(), n, "refused before any DAP command");
+        let rep = flash_with(&mut o, SHADOW + 0x100, &img, opts(SH)).unwrap();
+        assert!(rep.sectors_erased.is_empty(), "blank double words: programmed in place");
+        assert_eq!(rep.sectors_programmed, vec![SHADOW_N]);
+        assert_eq!(o.read_bytes(SHADOW + 0x100, 0x100).unwrap(), img);
+        let r = read_regs(&mut o, &cflash()).unwrap();
+        assert!(r.lml & LML_TSLK != 0 && r.sll & LML_TSLK != 0, "TSLK/STSLK set again");
+        // back to all ones: an erase, which the erased words allow with --shadow alone
+        let rep = flash_with(&mut o, SHADOW, &vec![0xFF; 0x3DD0], opts(SH)).unwrap();
+        assert_eq!(rep.sectors_erased, vec![SHADOW_N]);
+        assert!(rep.sectors_programmed.is_empty());
+        assert!(o.read_bytes(SHADOW, 0x4000).unwrap().iter().all(|&b| b == 0xFF));
+        clean_log(&o);
+    }
+
+    #[test]
+    fn a_shadow_erase_with_the_factory_words_needs_the_censorship_flag_and_keeps_them() {
+        let mut o = fast();
+        crate::e200::swt_off(&mut o).unwrap();
+        o.j.dap.transport.poke_be(NVSCC0, &FACTORY_SCC);
+        o.j.dap.transport.poke_be(NVPWD0, &[0xFE, 0xED, 0xFA, 0xCE, 0xCA, 0xFE, 0xBE, 0xEF]);
+        o.j.dap.transport.poke_be(SHADOW, &[1; 8]);
+        // more data in an erased double word: no erase, --shadow is enough
+        let rep = flash_with(&mut o, SHADOW + 8, &[2; 8], opts(SH)).unwrap();
+        assert!(rep.sectors_erased.is_empty());
+        // a programmed double word changing needs an erase, which takes the words with it for a moment
+        let e = format!("{}", flash_with(&mut o, SHADOW, &[3; 8], opts(SH)).unwrap_err());
+        assert!(e.contains("--i-understand-censorship") && e.contains("uncensored"), "{e}");
+        assert!(!o.j.dap.transport.cflash.log.iter().any(|l| l == "erase 0x00200000"), "nothing erased by the refusal");
+        let rep = flash_with(&mut o, SHADOW, &[3; 8], opts(Allow { censorship: true, ..SH })).unwrap();
+        assert_eq!(rep.sectors_erased, vec![SHADOW_N]);
+        let c = rep.shadow.unwrap();
+        assert!(c.erases && c.before == c.after && c.after.debug_open());
+        assert_eq!(o.read_bytes(NVSCC0, 8).unwrap(), FACTORY_SCC.to_vec(), "the words reprogrammed");
+        assert_eq!(o.read_bytes(SHADOW, 16).unwrap(), [[3u8; 8], [2u8; 8]].concat());
+        clean_log(&o);
+    }
+
+    #[test]
+    fn words_that_close_jtag_need_the_lockout_flag() {
+        let mut o = fast();
+        crate::e200::swt_off(&mut o).unwrap();
+        o.j.dap.transport.poke_be(NVSCC0, &FACTORY_SCC);
+        let c = Allow { censorship: true, ..SH };
+        let censor = [0x55, 0xAA, 0x12, 0x34, 0x55, 0xAA, 0x12, 0x34];
+        let e = format!("{}", flash_with(&mut o, NVSCC0, &censor, opts(c)).unwrap_err());
+        assert!(e.contains("--i-accept-debug-lockout") && e.contains("JTAG needs the password"), "{e}");
+        assert!(!o.j.dap.transport.cflash.log.iter().any(|l| l.starts_with("erase")), "nothing erased by the refusal");
+        // unequal words: locked out for good, the same flag
+        let e = format!("{}", flash_with(&mut o, NVSCC0, &[0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAB], opts(c)).unwrap_err());
+        assert!(e.contains("--i-accept-debug-lockout") && e.contains("flash boot LOCKED OUT"), "{e}");
+        let rep = flash_with(&mut o, NVSCC0, &censor, opts(Allow { lockout: true, ..c })).unwrap();
+        assert!(!rep.shadow.unwrap().after.debug_open());
+        assert_eq!(o.read_bytes(NVSCC0, 8).unwrap(), censor.to_vec());
+        // back to the factory words: that opens JTAG, so no lockout flag
+        flash_with(&mut o, NVSCC0, &FACTORY_SCC, opts(c)).unwrap();
+        assert_eq!(o.read_bytes(NVSCC0, 8).unwrap(), FACTORY_SCC.to_vec());
+        // --shadow alone never reaches them
+        assert!(flash_with(&mut o, NVSCC0, &FACTORY_SCC, opts(SH)).is_err());
+        clean_log(&o);
+    }
+
+    #[test]
+    fn testflash_is_programmed_once_and_never_erased() {
+        let mut o = fast();
+        crate::e200::swt_off(&mut o).unwrap();
+        let otp = opts(Allow { otp: true, ..Allow::default() });
+        assert!(format!("{:?}", flash(&mut o, 0x0040_0000, &[0x12; 8])).contains("--i-understand-otp"));
+        flash_with(&mut o, 0x0040_0000, &[0x12; 16], otp).unwrap();
+        assert_eq!(o.read_bytes(0x0040_0000, 16).unwrap(), vec![0x12; 16]);
+        let rep = flash_with(&mut o, 0x0040_0000, &[0x12; 16], otp).unwrap();
+        assert_eq!(rep.sectors_same, vec![TEST_N], "already holds it: nothing done");
+        let e = format!("{}", flash_with(&mut o, 0x0040_0008, &[0x34; 8], otp).unwrap_err());
+        assert!(e.contains("one-time programmable"), "{e}");
+        // an erased double word beside them still takes data; a gap of ones inside is not programmed
+        let mut img = vec![0x56u8; 24];
+        img[8..16].fill(0xFF);
+        flash_with(&mut o, 0x0040_0010, &img, otp).unwrap();
+        assert_eq!(o.read_bytes(0x0040_0010, 24).unwrap(), img);
+        // the DFlash TestFlash through the DFlash controller
+        flash_with(&mut o, 0x00C0_0000, &[0x9A; 8], otp).unwrap();
+        assert!(o.j.dap.transport.dflash.log.iter().any(|l| l == "program 0x00c00000"));
+        for log in [&o.j.dap.transport.cflash.log, &o.j.dap.transport.dflash.log] {
+            assert!(!log.iter().any(|l| l.starts_with("erase")), "TestFlash erased: {log:?}");
+        }
+        assert!(erase_sector(&mut o, &cflash(), &check_range_allow(0x0040_0000, 8, all()).unwrap().1[0], Duration::from_secs(1)).is_err());
+        clean_log(&o);
+    }
+
     #[test]
     fn sector_tables_match_the_rm() {
         let c = cflash();
@@ -676,7 +1214,7 @@ mod tests {
         assert_eq!((rep.sectors_same, rep.sectors_erased.len()), (vec![0, 1], 0));
         // DFlash, a partial sector: the rest kept; and read back byte for byte as well
         o.j.dap.transport.poke_be(0x0080_0000, &[1, 2, 3, 4, 5, 6, 7, 8]);
-        let rep = flash_with(&mut o, 0x0080_0100, &[0xA5; 0x100], Opts { read_verify: true }).unwrap();
+        let rep = flash_with(&mut o, 0x0080_0100, &[0xA5; 0x100], Opts { read_verify: true, ..Default::default() }).unwrap();
         assert!(rep.verify_s > 0.0);
         assert_eq!(o.read_bytes(0x0080_0000, 8).unwrap(), vec![1, 2, 3, 4, 5, 6, 7, 8]);
         assert_eq!(o.read_bytes(0x0080_0100, 0x100).unwrap(), vec![0xA5; 0x100]);

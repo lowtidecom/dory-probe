@@ -4,8 +4,13 @@
 //!
 //! The scans are built as one stream of TCKs and cut into sequences wherever TMS changes, with no visit to
 //! Run-Test/Idle between scans (Update-xR goes straight to Select-DR-Scan), because on the probe each
-//! sequence costs about 7.7 us whatever its length (bench, 2026-11-29: 17 KB/s at 4 MHz with 22 sequences a
+//! sequence cost about 7.7 us whatever its length (bench, 2026-11-29: 17 KB/s at 4 MHz with 22 sequences a
 //! word). The stream can be cut into commands at any sequence: the TAP waits in Update-xR between them.
+//!
+//! The one exception: after each scan that starts an instruction (a Go), the TAP waits in Run-Test/Idle for
+//! at least [`EXEC_NS`] before the next IR scan captures the OSR. With the probe's per-sequence cost gone
+//! (firmware batch, 2026-11-30) the core had three TCKs to finish an instruction, and at 3.75 MHz on the
+//! 16 MHz FIRC that was sometimes too few (G6788); the old cost had been hiding it.
 //!
 //! Reads use one constant injected image, `e_lwzu r31,4(r30)` with r30 the address less 4, so the probe
 //! repeats a single command in a loop and the host sends almost nothing. Each word is a Go scan of the
@@ -57,6 +62,19 @@ impl Seq {
 }
 
 /// TCKs as (TMS, TDI, wanted)
+/// The least time between the Update-DR that starts an injected instruction and the Capture-IR of the OSR
+/// after it
+pub const EXEC_NS: u64 = 2000;
+/// The same after an `e_stmw` of 29 words (32 TCK at 8 MHz was the least that worked, 2026-11-29)
+pub const STMW_NS: u64 = 4000;
+
+/// Run-Test/Idle TCKs that last at least `ns` at `hz` (the clock asked: the probe runs at or below it, so
+/// the wait is at least as long). An unknown clock is taken as 20 MHz.
+pub fn dwell_tcks(hz: u32, ns: u64) -> usize {
+    let hz = if hz == 0 { 20_000_000 } else { hz as u64 };
+    ((ns * hz).div_ceil(1_000_000_000)).max(1) as usize
+}
+
 #[derive(Default, Clone)]
 pub struct Stream {
     bits: Vec<(bool, bool, bool)>,
@@ -95,6 +113,13 @@ impl Stream {
     /// Back to Run-Test/Idle (from an Update state)
     pub fn idle(&mut self) {
         self.bit(false, false, false);
+    }
+
+    /// `n` TCKs in Run-Test/Idle
+    pub fn dwell(&mut self, n: usize) {
+        for _ in 0..n {
+            self.idle();
+        }
     }
 
     /// Runs of equal TMS, at most 64 TCKs each
@@ -194,11 +219,12 @@ pub fn write_words<J: Jtag>(o: &mut Once<J>, addr: u32, words: &[u32]) -> Option
     Some(write_fast(o, addr, words))
 }
 
-fn read_stream(img: &[bool], k: usize) -> Stream {
+fn read_stream(img: &[bool], k: usize, dwell: usize) -> Stream {
     let mut s = Stream::default();
     for _ in 0..k {
         s.ir(OCMD_GO | rs::CPUSCR, false);
         s.dr(img, 0);
+        s.dwell(dwell);
         s.ir(OCMD_READ | rs::CPUSCR, true);
         s.dr(&[false; 33], 32);
     }
@@ -206,9 +232,9 @@ fn read_stream(img: &[bool], k: usize) -> Stream {
 }
 
 /// Words a read command carries: as many as still make one command
-fn read_per_cmd(img: &[bool]) -> usize {
+fn read_per_cmd(img: &[bool], dwell: usize) -> usize {
     let mut k = 1;
-    while commands(&read_stream(img, k + 1).seqs()).len() == 1 {
+    while commands(&read_stream(img, k + 1, dwell).seqs()).len() == 1 {
         k += 1;
     }
     k
@@ -222,10 +248,11 @@ fn read_run<J: Jtag>(o: &mut Once<J>, addr: u32, n: usize) -> Result<(Vec<u32>, 
     let mut img = o.base_image(&e);
     img.ir = E_LWZU_R31_4_R30;
     let ib = img.to_bits();
-    let per = read_per_cmd(&ib);
+    let dwell = dwell_tcks(o.j.tck_hz(), EXEC_NS);
+    let per = read_per_cmd(&ib, dwell);
     let (full, rem) = (n / per, n % per);
-    let full_seqs = read_stream(&ib, per).seqs();
-    let rem_seqs = read_stream(&ib, rem).seqs();
+    let full_seqs = read_stream(&ib, per, dwell).seqs();
+    let rem_seqs = read_stream(&ib, rem, dwell).seqs();
     let mut idle = Stream::default();
     idle.idle();
     let idle_seqs = idle.seqs();
@@ -304,23 +331,24 @@ fn write_fast<J: Jtag>(o: &mut Once<J>, addr: u32, words: &[u32]) -> Result<(), 
     };
     let mut s = Stream::default();
     let mut insns = 0;
+    let dwell = dwell_tcks(o.j.tck_hz(), EXEC_NS);
     for (g, chunk) in words.chunks(GROUP).enumerate() {
         let first = 32 - chunk.len() as u32;
         for (j, &w) in chunk.iter().enumerate() {
             s.ir(OCMD_GO | rs::CPUSCR, true);
             s.dr(&ori(first + j as u32, w), 0);
+            s.dwell(dwell);
         }
         s.ir(OCMD_GO | rs::CPUSCR, true);
         s.dr(&ori(2, addr.wrapping_add((4 * GROUP * g) as u32)), 0);
+        s.dwell(dwell);
         let mut st = base;
         st.ir = e_stmw_r2(first);
         s.ir(OCMD_GO | rs::CPUSCR, true);
         s.dr(&st.to_bits(), 0);
         // e_stmw is 29 bus writes: at 8 MHz TCK the next OSR came before it finished (bench, 2026-11-29),
         // so the TAP waits in Run-Test/Idle a while
-        for _ in 0..STMW_DWELL {
-            s.idle();
-        }
+        s.dwell(STMW_DWELL.max(dwell_tcks(o.j.tck_hz(), STMW_NS)));
         insns += chunk.len() + 2;
     }
     s.ir(OCMD_READ | rs::NONE, true);
@@ -364,6 +392,9 @@ pub struct EngineJtag<T: Transport, R: Runner<T>> {
 impl<T: Transport, R: Runner<T>> Jtag for EngineJtag<T, R> {
     fn scans(&mut self, s: &[Scan]) -> Result<Vec<Vec<bool>>, Error> {
         self.dap.scans(s)
+    }
+    fn tck_hz(&self) -> u32 {
+        self.dap.hz
     }
     fn tlr(&mut self) -> Result<(), Error> {
         Jtag::tlr(&mut self.dap)
@@ -475,17 +506,39 @@ mod tests {
     }
 
     #[test]
+    fn the_dwell_after_a_go_lasts_exec_ns_at_any_clock() {
+        assert_eq!(dwell_tcks(1_000_000, EXEC_NS), 2);
+        assert_eq!(dwell_tcks(4_000_000, EXEC_NS), 8);
+        assert_eq!(dwell_tcks(0, EXEC_NS), 40, "an unknown clock is taken as 20 MHz");
+        assert_eq!(dwell_tcks(8_000_000, STMW_NS), 32, "the e_stmw dwell the bench needed at 8 MHz");
+        // in the read stream: after the image's Update-DR, a Run-Test/Idle run of the dwell before Select-DR
+        let ib = Once::attach(fast_once().release().unwrap(), false).unwrap().base_image(&crate::e200::Cpuscr::default()).to_bits();
+        for hz in [250_000u32, 3_750_000, 9_375_000, 18_750_000] {
+            let dw = dwell_tcks(hz, EXEC_NS);
+            assert!(dw as u64 * 1_000_000_000 >= EXEC_NS * hz as u64, "{hz}");
+            let seqs = read_stream(&ib, 1, dw).seqs();
+            let idle: usize = seqs.iter().filter(|q| !q.tms && q.want == 0 && q.tdi == 0).map(|q| q.tck as usize).filter(|&n| n >= dw).count();
+            assert!(idle >= 1, "no Run-Test/Idle run of {dw} TCKs at {hz} Hz: {seqs:?}");
+        }
+    }
+
+    #[test]
     fn commands_fit_the_engine() {
         let o = fast_once();
         let e = crate::e200::Cpuscr::default();
         let ib = o.base_image(&e).to_bits();
-        let per = read_per_cmd(&ib);
-        let seqs = read_stream(&ib, per).seqs();
-        let c = cmd_bytes(&seqs);
-        assert!(c.len() <= BULK_CMD_MAX && seqs.len() <= 255, "{} bytes {} seqs", c.len(), seqs.len());
-        assert!(per >= 18, "{per} words a command");
-        // eleven sequences a word: TMS runs merged, no Run-Test/Idle between scans
-        assert_eq!(read_stream(&ib, 2).seqs().len() - read_stream(&ib, 1).seqs().len(), 11);
+        for hz in [1_000_000, 4_000_000, 20_000_000] {
+            let dw = dwell_tcks(hz, EXEC_NS);
+            let per = read_per_cmd(&ib, dw);
+            let seqs = read_stream(&ib, per, dw).seqs();
+            let c = cmd_bytes(&seqs);
+            assert!(c.len() <= BULK_CMD_MAX && seqs.len() <= 255, "{} bytes {} seqs", c.len(), seqs.len());
+            assert!(per >= 16, "{per} words a command at {hz} Hz");
+            // twelve or thirteen sequences a word (where the 64-TCK cuts fall): TMS runs merged, Run-Test/Idle only
+            // for the dwell after the Go
+            let per_word = read_stream(&ib, 2, dw).seqs().len() - read_stream(&ib, 1, dw).seqs().len();
+            assert!((12..=13).contains(&per_word), "{per_word} sequences a word at {hz} Hz");
+        }
         // an IR scan from Idle: TMS 1,1 then 0 x 11 (Capture, Shift, nine bits) then 1,1
         let mut one = Stream::default();
         one.ir(0x211, true);

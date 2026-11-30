@@ -68,6 +68,9 @@ add_dependencies(debugprobe version)
 target_compile_definitions (debugprobe PRIVATE
 	PICO_RP2040_USB_DEVICE_ENUMERATION_FIX=1
     PICO_ENABLE_USB_RESET_VIA_VENDOR_INTERFACE=1
+    # `dory reboot` (request 0x02 on the reset interface): the SDK's default, set here so it can't drift
+    PICO_USB_RESET_SUPPORT_RESET_TO_FLASH_BOOT=1
+    PICO_USB_RESET_SUPPORT_RESET_TO_BOOTSEL=1
 )
 
 if (NOT PICO_BOARD STREQUAL "debug_probe")

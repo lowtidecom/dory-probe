@@ -97,6 +97,13 @@ pub struct FakeProbe {
     ctrl_stat: u32,
     /// Every request seen, for tests.
     pub log: Vec<Vec<u8>>,
+    /// The last DAP_SWJ_Clock asked, in Hz
+    pub hz: u32,
+    /// TDO stuck at a level (an open or shorted wire), for the speed finder's tests
+    pub stuck_tdo: Option<bool>,
+    /// Above this clock, every `n`th TDO bit comes back inverted: bits lost on the wire (tck.rs tests)
+    pub flip_tdo_above_hz: Option<(u32, usize)>,
+    tdo_n: usize,
 }
 
 impl FakeProbe {
@@ -115,6 +122,10 @@ impl FakeProbe {
             select: 0,
             ctrl_stat: 0,
             log: vec![],
+            hz: 1_000_000,
+            stuck_tdo: None,
+            flip_tdo_above_hz: None,
+            tdo_n: 0,
         };
         p.tap_reset();
         p
@@ -144,6 +155,20 @@ impl FakeProbe {
     }
 
     fn tck(&mut self, tms: bool, tdi: bool) -> bool {
+        let t = self.tck_chain(tms, tdi);
+        if let Some(l) = self.stuck_tdo {
+            return l;
+        }
+        match self.flip_tdo_above_hz {
+            Some((hz, n)) if self.hz > hz => {
+                self.tdo_n += 1;
+                if self.tdo_n % n == 0 { !t } else { t }
+            }
+            _ => t,
+        }
+    }
+
+    fn tck_chain(&mut self, tms: bool, tdi: bool) -> bool {
         use TapState::*;
         let n = self.chain.len();
         let mut tdo = true; // TDO is high-impedance outside Shift, and Dory pulls it up
@@ -287,7 +312,11 @@ impl Transport for FakeProbe {
                 self.port = 0;
                 vec![ID_DISCONNECT, DAP_OK]
             }
-            ID_TRANSFER_CONFIGURE | ID_SWJ_CLOCK | ID_JTAG_CONFIGURE => vec![id, DAP_OK],
+            ID_SWJ_CLOCK => {
+                self.hz = u32::from_le_bytes([req[1], req[2], req[3], req[4]]);
+                vec![id, DAP_OK]
+            }
+            ID_TRANSFER_CONFIGURE | ID_JTAG_CONFIGURE => vec![id, DAP_OK],
             ID_SWJ_SEQUENCE => {
                 let bits = if req[1] == 0 { 256 } else { req[1] as usize };
                 if self.port == 2 {

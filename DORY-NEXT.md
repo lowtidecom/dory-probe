@@ -174,7 +174,7 @@ the shadow sector and TestFlash refused in code. 128 KB into a blank sector 8.4 
 sector. Backup and restore on the board: dulse-bench `results/mpc5606bk-flash-2026-11/` (the board ended as it
 started, sha256s there). Found: ~7.7 us a JTAG sequence on the probe (G6772), OSR checks don't cover data
 (G6770), the first IAC stop on a branch (G6771), the shadow sector erased (G6773). Open: Q1-Q4 in that
-branch's OUTBOX.md, PIO JTAG, a data-pattern speed check in doctor (G6781).
+branch's outbox (outbox/ in this repo), PIO JTAG, a data-pattern speed check in doctor (G6781).
 
 ## Board checks and boundary scan on the MPC5606BK (docs/144 on e200, 2026-11-29, branch mpc-f-bscan)
 

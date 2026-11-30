@@ -7,6 +7,7 @@ use dory_probe::dap::{Dap, Error, Port};
 use dory_probe::e200::{self, Once};
 use dory_probe::e200_debug as dbg;
 use dory_probe::e200_fast::EngineJtag;
+use dory_probe::tck::Khz;
 use dory_probe::usb::{DoryIface, UsbProbe};
 use std::process::exit;
 use std::time::{Duration, Instant};
@@ -18,11 +19,19 @@ pub const USAGE: &str = "       dory e200 doctor | id | status | halt | go | ste
        dory e200 peek ADDR [WORDS] | poke ADDR VALUE.. | read ADDR BYTES [--out FILE] | load FILE --at ADDR
        dory e200 run-ram FILE --at ADDR [--entry ADDR] [--stop ADDR] [--seconds S] [--swt-off]
        dory e200 stub --image FILE NAME[:ARG..]..
-         (all with [--probe SERIAL] [--khz N, default 1000] [--tlr] [--slow: no engine] [--json])
-       dory flash-mpc56 info | write FILE --at ADDR [--read-verify] | verify FILE --at ADDR | erase cflash|dflash N..
-       dory flash-mpc56 crc BYTES --at ADDR [--file F]   (the target's CRC-32, against F's)
-         (write and erase reset into debug first and leave the core halted there, SWT off; [--no-reset] keeps
-          the core where it is; --khz defaults to 4000 here; never the shadow sector or TestFlash)";
+         (all with [--probe SERIAL] [--khz N|auto] [--tlr] [--slow: no engine] [--json]. TCK is 1 MHz unless
+          --khz says; --khz auto sweeps first (dory tck-scan: BYPASS loopback, IDCODE, an SRAM pattern through
+          the OnCE, saved and put back) and runs at half the highest clean speed)
+       dory flash-mpc56 info | write FILE --at ADDR [--read-verify] [--reset-after] | verify FILE --at ADDR
+       dory flash-mpc56 erase cflash|dflash N.. [--reset-after] | erase cflash shadow | crc BYTES --at ADDR [--file F]
+         (beyond the user arrays, flags: --shadow for the shadow sector's user area (0x200000-0x203DCF);
+          --shadow --i-understand-censorship for its NVPWD/NVSCC/NVPFAPR/NVUSRO words, or for any shadow erase
+          while they hold a value; --i-accept-debug-lockout as well when the new words close JTAG (both states
+          are printed first); --i-understand-otp for TestFlash's OTP areas and NVLML/NVHBL/NVSLL (never erased,
+          programmed once). Reserved space is refused)
+         (write and erase reset into debug first and leave the core halted there, SWT off, unless --reset-after
+          (a reset, running: with J17 at FAB that is the BAM, not the image); [--no-reset] keeps the core where
+          it is. TCK 1 MHz unless --khz; every byte programmed is checksummed on the target first)";
 
 fn flag(args: &[String], f: &str) -> bool {
     args.iter().any(|a| a == f)
@@ -73,7 +82,17 @@ type O = Once<EngineJtag<UsbProbe, DoryIface>>;
 fn connect(args: &[String]) -> Result<(O, u32), Error> {
     let mut j = engine(args)?;
     let id = e200::idcode(&mut j)?;
-    let o = Once::attach(j, false)?;
+    let mut o = Once::attach(j, false)?;
+    if khz_mode(args) == Khz::Auto {
+        // the clock found before for this target, checked, or a sweep (tck_cache.rs)
+        let sys = dory_probe::doctor::clk_sys(&mut o.j.runner)?;
+        let mut w = dory_probe::tck_cache::Where::for_probe(&mut o.j.runner)?;
+        let mut t = dbg::E200Target { o: Some(o), clk_sys: sys };
+        let tid = t.id(id)?;
+        let c = dory_probe::tck_cache::choose(&mut t, &mut w, dory_probe::tck_cache::Kind::E200, &tid, flag(args, "--rescan"))?;
+        crate::tck_cli::report(&c, flag(args, "--json"));
+        o = t.o.take().unwrap();
+    }
     Ok((o, id))
 }
 
@@ -88,12 +107,21 @@ fn engine(args: &[String]) -> Result<EngineJtag<UsbProbe, DoryIface>, Error> {
     let mut dap = Dap::new(UsbProbe::open(serial)?);
     let _ = dap.disconnect();
     dap.connect(Port::Jtag)?;
-    let khz: u32 = value(args, "--khz").and_then(|v| v.parse().ok()).unwrap_or(1000);
+    // auto: start at 1 MHz; connect() picks the clock once the OnCE is attached
+    let khz: u32 = match khz_mode(args) {
+        Khz::Fixed(k) => k,
+        Khz::Auto => 1000,
+    };
     dap.swj_clock(khz * 1000)?;
     if flag(args, "--tlr") {
         dory_probe::jtag::reset_to_idle(&mut dap)?;
     }
     Ok(EngineJtag { dap, runner: iface, off: flag(args, "--slow") })
+}
+
+/// `--khz N`, `--khz auto`, or the JTAG default (dory_probe::tck::JTAG_DEFAULT)
+fn khz_mode(args: &[String]) -> Khz {
+    dory_probe::tck::parse_khz(value(args, "--khz"), dory_probe::tck::JTAG_DEFAULT).unwrap_or_else(|| usage())
 }
 
 fn finish(o: O) {
@@ -503,12 +531,7 @@ fn usage() -> ! {
 /// `dory flash-mpc56 ...` (flash_mpc56.rs)
 pub fn run_flash(args: &[String]) {
     use dory_probe::flash_mpc56 as fm;
-    // 4 MHz TCK unless asked: every MB read and written on the TRK board at 4 MHz came back right; 12 MHz lost bits
-    let mut owned = args.to_vec();
-    if value(args, "--khz").is_none() {
-        owned.extend(["--khz".to_string(), "4000".to_string()]);
-    }
-    let args = &owned[..];
+    // 1 MHz TCK unless asked (the owner, 2026-11-30: other boards may differ); --khz auto finds one
     let json = flag(args, "--json");
     let sub = args.get(1).map(String::as_str).unwrap_or("");
     let pos = positional(args);
@@ -558,13 +581,15 @@ pub fn run_flash(args: &[String]) {
             let path = pos.first().unwrap_or_else(|| usage());
             let at = num(value(args, "--at").unwrap_or_else(|| usage()));
             let img = file(path);
-            if let Err(e) = fm::check_range(at, img.len() as u32) {
+            let allow = allow(args);
+            if let Err(e) = fm::check_range_allow(at, img.len() as u32, allow) {
                 eprintln!("dory flash-mpc56: {e}");
                 exit(2)
             }
             fresh(&mut o);
+            show_shadow(&mut o, at, &img, json);
             let t = Instant::now();
-            let r = fm::flash_with(&mut o, at, &img, fm::Opts { read_verify: flag(args, "--read-verify") }).unwrap_or_else(|e| die(e));
+            let r = fm::flash_with(&mut o, at, &img, fm::Opts { read_verify: flag(args, "--read-verify"), allow }).unwrap_or_else(|e| die(e));
             let secs = t.elapsed().as_secs_f64();
             if json {
                 println!("{}", serde_json::json!({"report": r, "seconds": secs}));
@@ -572,8 +597,10 @@ pub fn run_flash(args: &[String]) {
                 println!("{}: {} bytes at {at:#010x} in {secs:.1} s", r.module, img.len());
                 println!("  sectors: same {:?}, erased {:?}, programmed {:?} ({} bytes not blank)", r.sectors_same, r.sectors_erased, r.sectors_programmed, r.bytes_programmed);
                 println!("  read {:.2} s (partial sectors {:?}), target CRCs {:.2} s, erase {:?} s, buffer loads {:.2} s, programming {:.2} s{}", r.read_s, r.sectors_read, r.crc_s, r.erase_s.iter().map(|(n, s)| format!("{n}:{s:.3}")).collect::<Vec<_>>(), r.load_s, r.program_s, if r.verify_s > 0.0 { format!(", read-back {:.2} s", r.verify_s) } else { String::new() });
-                println!("  verified (target CRC-32 per sector{}); the core is halted (to run it: dory e200 set-pc ADDR, dory e200 go)", if r.verify_s > 0.0 { " and every byte read back" } else { "" });
+                let whole = r.shadow.is_some() || r.module.contains("TestFlash");
+                println!("  verified ({}){}", if whole { "every byte read back" } else if r.verify_s > 0.0 { "target CRC-32 per sector and every byte read back" } else { "target CRC-32 per sector" }, if flag(args, "--reset-after") { "" } else { "; the core is halted (to run it: dory e200 set-pc ADDR, dory e200 go)" });
             }
+            reset_after(&mut o, args, json);
             finish(o);
         }
         "verify" => {
@@ -618,6 +645,22 @@ pub fn run_flash(args: &[String]) {
             }
             done_with(o, was);
         }
+        "erase" if pos.first().map(String::as_str) == Some("cflash") && pos.get(1).map(String::as_str) == Some("shadow") => {
+            // the whole shadow sector, its censorship words with it: written as all ones through flash_with,
+            // so the same flags and checks apply (all ones is RM Table 5-4's lockout state)
+            let img = vec![0xFFu8; fm::SHADOW_SIZE as usize];
+            let allow = allow(args);
+            if let Err(e) = fm::check_range_allow(fm::SHADOW, fm::SHADOW_SIZE, allow) {
+                eprintln!("dory flash-mpc56: {e}");
+                exit(2)
+            }
+            fresh(&mut o);
+            show_shadow(&mut o, fm::SHADOW, &img, json);
+            let r = fm::flash_with(&mut o, fm::SHADOW, &img, fm::Opts { read_verify: false, allow }).unwrap_or_else(|e| die(e));
+            println!("shadow sector: {}", if r.sectors_erased.is_empty() { "already blank" } else { "erased, reads blank" });
+            reset_after(&mut o, args, json);
+            finish(o);
+        }
         "erase" => {
             let m = match pos.first().map(String::as_str) {
                 Some("cflash") => fm::cflash(),
@@ -637,9 +680,52 @@ pub fn run_flash(args: &[String]) {
             for (n, s) in r {
                 println!("{} sector {n} erased in {s:.3} s, reads blank", m.name);
             }
+            reset_after(&mut o, args, json);
             finish(o);
         }
         _ => usage(),
+    }
+}
+
+fn allow(args: &[String]) -> dory_probe::flash_mpc56::Allow {
+    dory_probe::flash_mpc56::Allow {
+        shadow: flag(args, "--shadow"),
+        censorship: flag(args, "--i-understand-censorship"),
+        otp: flag(args, "--i-understand-otp"),
+        lockout: flag(args, "--i-accept-debug-lockout"),
+    }
+}
+
+/// Before a write that reaches the shadow sector: the censorship state now and after it, in RM Table 5-4's
+/// terms, and whether the sector is erased (flash_with refuses what the flags don't cover)
+fn show_shadow(o: &mut O, at: u32, img: &[u8], json: bool) {
+    use dory_probe::flash_mpc56 as fm;
+    if let Some(c) = fm::shadow_change(o, at, img).unwrap_or_else(|e| die(e)) {
+        if json {
+            println!("{}", serde_json::json!({"shadow_change": c}));
+        } else {
+            println!("shadow sector, censorship words now:  {}", c.before.describe());
+            println!("               after this write:      {}{}", c.after.describe(), if c.before == c.after { " (unchanged)" } else { "  <- CHANGED" });
+            println!("               {}", if c.erases { "the sector is ERASED and programmed whole, its censorship words with it" } else { "new data only in erased double words: programmed in place, no erase" });
+            if !c.before.debug_open() {
+                // read over JTAG just now, so whatever the RM says of these words isn't in force on this part
+                println!("               (the RM's reading of the words now; JTAG is open on this part all the same, as on the TRK-MPC5606B with them erased: G6773)");
+            }
+        }
+    }
+}
+
+/// `--reset-after`: a reset with the core running (the lock enables clear, G6779); with J17 at FAB the
+/// core starts in the BAM, not the image
+fn reset_after(o: &mut O, args: &[String], json: bool) {
+    if !flag(args, "--reset-after") {
+        return;
+    }
+    o.reset_run(Duration::from_millis(20)).unwrap_or_else(|e| die(e));
+    std::thread::sleep(Duration::from_millis(20));
+    let s = o.status().unwrap_or_else(|e| die(e));
+    if !json {
+        println!("reset, running (OSR {s})");
     }
 }
 
@@ -649,7 +735,20 @@ fn doctor(args: &[String], json: bool) {
         println!("probe: {e}");
         exit(1)
     });
-    let (checks, o) = dbg::doctor(j, khz);
+    let (mut checks, mut o) = dbg::doctor(j, khz);
+    // the speed finder (dory tck-scan), two repeats a step: what --khz auto would pick
+    if let Some(mut x) = o.take() {
+        let sys = dory_probe::doctor::clk_sys(&mut x.j.runner);
+        let r = sys.and_then(|sys| dbg::tck_sweep(x, sys, &dory_probe::tck::STEPS_KHZ, 2, 4096, dbg::TCK_RAM));
+        match r {
+            Ok((s, mut back)) => {
+                let _ = back.j.dap.swj_clock(khz * 1000);
+                checks.push(dbg::Check { check: "tck", status: if s.chosen_khz.is_some() { "ok" } else { "fail" }, detail: format!("{} (--khz auto would use it; this run stays at {khz} kHz)", s.summary()) });
+                o = Some(back);
+            }
+            Err(e) => checks.push(dbg::Check { check: "tck", status: "fail", detail: format!("the speed sweep: {e}") }),
+        }
+    }
     if json {
         println!("{}", serde_json::to_string(&checks).unwrap());
     } else {

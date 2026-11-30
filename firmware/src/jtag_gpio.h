@@ -76,6 +76,19 @@ static inline void jtag_gpio_init(void)
 /* JTAG_Sequence: at most 64 bits with TMS held; tdo NULL: nothing kept */
 void dory_jtag_sequence_fast(uint32_t n, bool tms, const uint8_t *tdi, uint8_t *tdo, uint32_t half);
 
+/* Around the sequences of one DAP_JTAG_Sequence command (DAP.c): the PIO set up once and the pins handed
+ * back to SIO once, at the levels the last sequence left (TCK high, TDI its last bit) */
+void dory_jtag_batch_begin(uint32_t half);
+void dory_jtag_batch_end(void);
+
+/* ARM's JTAG_IR / JTAG_Transfer / JTAG_ReadIDCode / JTAG_WriteAbort (JTAG_DP.c) on the PIO, scan for scan.
+ * dory_jtag_transfer stops after the Run-Test/Idle TCK; the idle cycles are dory_jtag_idle. */
+void dory_jtag_ir(uint32_t ir, uint32_t before, uint32_t len, uint32_t after, uint32_t half);
+uint8_t dory_jtag_transfer(uint32_t request, uint32_t *data, uint32_t index, uint32_t count, uint32_t half);
+void dory_jtag_idle(uint32_t n, uint32_t half);
+uint32_t dory_jtag_read_idcode(uint32_t index, uint32_t half);
+void dory_jtag_write_abort(uint32_t data, uint32_t index, uint32_t count, uint32_t half);
+
 /* One DR scan of len >= 1 bits, Run-Test/Idle to Run-Test/Idle, on one PIO set-up: TDI from tdi, the captured
  * bits into tdo (both packed LSB first, ceil(len / 32) words) */
 void dory_jtag_dr_scan(uint32_t len, const uint32_t *tdi, uint32_t *tdo, uint32_t half);

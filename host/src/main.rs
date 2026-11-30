@@ -27,6 +27,7 @@ mod bscan_e200_cli;
 mod arm_cli;
 mod check_cli;
 mod e200_cli;
+mod tck_cli;
 
 use dory_probe::dap::Dap;
 use dory_probe::{fake, scan, topology_from_scan, Scan, ScanOptions};
@@ -40,7 +41,8 @@ fn usage() -> ! {
        dory bs write-bsdl --map MAP.json [--bsdl REF] [--entity NAME] --out F.bsd
 {}
 {}
-{}", arm_cli::USAGE, e200_cli::USAGE, bscan_e200_cli::USAGE);
+{}
+{}", arm_cli::USAGE, e200_cli::USAGE, bscan_e200_cli::USAGE, tck_cli::USAGE);
     exit(2)
 }
 
@@ -151,7 +153,8 @@ fn hex(s: &str) -> u32 {
 /// CMSIS-DAP connected over SWD (powered up) and Dory's interface open, at `--khz` (default 18750)
 fn connect(args: &[String]) -> Result<(Dap<dory_probe::usb::UsbProbe>, dory_probe::usb::DoryIface), dory_probe::dap::Error> {
     let serial = value(args, "--probe");
-    let khz: u32 = value(args, "--khz").map(|k| k.parse().unwrap_or_else(|_| usage())).unwrap_or(18750);
+    let auto = value(args, "--khz") == Some("auto");
+    let khz: u32 = if auto { 1000 } else { value(args, "--khz").map(|k| k.parse().unwrap_or_else(|_| usage())).unwrap_or(18750) };
     let mut d = dory_probe::usb::DoryIface::open(serial)?;
     // a script left running by an earlier host (killed, say) would share the wire with this one
     d.request(&[0x02])?;
@@ -162,6 +165,14 @@ fn connect(args: &[String]) -> Result<(Dap<dory_probe::usb::UsbProbe>, dory_prob
     let mut dap = Dap::new(dory_probe::usb::UsbProbe::open(serial)?);
     dap.swj_clock(khz * 1000)?;
     dory_probe::adi::scan_swd(&mut dap)?;
+    if auto {
+        // the clock found before for this target (DPIDR, AP IDRs), checked, or a sweep (tck_cache.rs)
+        let mut w = dory_probe::tck_cache::Where::for_probe(&mut d)?;
+        let mut t = dory_probe::tck_cache::SwdTarget { dap: &mut dap, clk_sys: sys, dory: Some(&mut d) };
+        let id = t.id()?;
+        let c = dory_probe::tck_cache::choose(&mut t, &mut w, dory_probe::tck_cache::Kind::Swd, &id, flag(args, "--rescan"))?;
+        tck_cli::report(&c, flag(args, "--json"));
+    }
     Ok((dap, d))
 }
 
@@ -189,14 +200,26 @@ fn die(e: dory_probe::dap::Error) -> ! {
 /// Refuses an e200 TAP (an MPC56xx) before any transfer: see [`dory_probe::jtag::refuse_e200`].
 fn connect_jtag(args: &[String], irs: &[u8]) -> Result<Dap<dory_probe::usb::UsbProbe>, dory_probe::dap::Error> {
     let serial = value(args, "--probe");
-    {
-        let mut d = dory_probe::usb::DoryIface::open(serial)?;
-        d.request(&[0x02])?;
-        std::thread::sleep(std::time::Duration::from_millis(50));
-        while d.recv(std::time::Duration::from_millis(100)).is_ok() {}
-    }
+    let mut d = dory_probe::usb::DoryIface::open(serial)?;
+    d.request(&[0x02])?;
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    while d.recv(std::time::Duration::from_millis(100)).is_ok() {}
     let mut dap = Dap::new(dory_probe::usb::UsbProbe::open(serial)?);
-    let khz: u32 = value(args, "--khz").and_then(|v| v.parse().ok()).unwrap_or(1000);
+    let khz = match dory_probe::tck::parse_khz(value(args, "--khz"), dory_probe::tck::JTAG_DEFAULT).unwrap_or_else(|| usage()) {
+        dory_probe::tck::Khz::Fixed(k) => k,
+        dory_probe::tck::Khz::Auto => {
+            // the clock found before for this chain (IDCODEs, IR total), checked, or a sweep (tck_cache.rs)
+            let sys = dory_probe::doctor::clk_sys(&mut d)?;
+            dap.connect(dory_probe::dap::Port::Jtag)?;
+            dap.jtag_from_swd()?;
+            let mut w = dory_probe::tck_cache::Where::for_probe(&mut d)?;
+            let mut t = dory_probe::tck_cache::JtagChain { dap: &mut dap, clk_sys: sys, dory: Some(&mut d) };
+            let id = t.id()?;
+            let c = dory_probe::tck_cache::choose(&mut t, &mut w, dory_probe::tck_cache::Kind::ArmJtag, &id, flag(args, "--rescan"))?;
+            tck_cli::report(&c, flag(args, "--json"));
+            c.khz
+        }
+    };
     dory_probe::jtag::connect_arm(&mut dap, khz, irs)?;
     Ok(dap)
 }
@@ -1520,6 +1543,8 @@ fn main() {
         }
         Some("e200") => e200_cli::run(&args),
         Some("flash-mpc56") => e200_cli::run_flash(&args),
+        Some("tck-scan") => tck_cli::run(&args),
+        Some("tck-cache") => tck_cli::run_cache(&args),
         Some(c) if arm_cli::COMMANDS.contains(&c) => arm_cli::run(&args),
         Some("bootsel") => match dory_probe::usb::bootsel(value(&args, "--probe"), std::time::Duration::from_secs(10)) {
             Ok((probe, rom)) => {

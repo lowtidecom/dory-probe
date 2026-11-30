@@ -56,6 +56,18 @@ Note OpenOCD's JTAG reads stay at about 17.5 KiB/s from 4 to 20 MHz, so the cloc
 All take `--probe SERIAL` (from `dory list`) when more than one probe is attached, and most take
 `--khz N` for the debug clock. Addresses are hex.
 
+How the clock is chosen: each command has a fixed default (1 MHz for JTAG and the e200; SWD commands keep
+their own), because other boards differ and a wrong clock can lose bits without any error. `--khz auto`
+(or `dory tck-scan` on its own) finds one instead: it sweeps up from 250 kHz, runs checks a few times at
+each speed, stops at the first speed where any check fails, and uses the fastest step at or below half of
+the highest clean one. The checks: a BYPASS loopback (every TAP's IR filled with ones, 8192 pseudo-random
+bits through DR, TDO compared with TDI delayed by the number of TAPs: needs nothing on the target), the
+IDCODEs against those read at 250 kHz, and on an e200 SRAM read and then written through the OnCE (saved
+and put back). Over SWD: the DPIDR and the MEM-AP's TAR written and read back. The clock the probe runs is
+never above the one asked (the F429 timed it), and the sweep reports both. On the MPC5606BK the BYPASS
+loopback and IDCODE stay clean at 9.4 MHz where the OnCE's loads and stores already go wrong, so on an
+e200 it is the SRAM check that sets the limit.
+
 | Command | What it does |
 |---|---|
 | `dory list`, `dory info` | Probes attached; the firmware, the probe chip and its clock |
@@ -88,11 +100,14 @@ All take `--probe SERIAL` (from `dory list`) when more than one probe is attache
 | `dory bs write-bsdl --map M.json [--bsdl REF] [--entity NAME] --out F.bsd` | A BSDL file from that map, no probe needed: measured cells only (the rest marked "not measured"), opcodes from REF when given (BYPASS only without), each fact's source in the header; read back through the parser before it's written |
 | `dory stub --image F [--no-reset] NAME[:ARG..]..` | A stub from `dulsec debug stub` loaded into RAM (after a reset) and its exports called in order, r0 printed |
 | `dory e200 id / status / halt / go / step [N] / regs / set-pc / reset [--halt]` | An e200 (MPC56xx) over JTAG and OnCE: the JTAGC's IDCODE, the OnCE ID and status, SIUL MIDR1/2 and PFCR0; run control; GPRs and SPRs. Works on the MPC5606BK (TRK-MPC560xB); a command that needs a halt and finds the core running halts it and resumes after |
-| `dory e200 peek / poke / read ADDR .. / load FILE --at ADDR` | Memory through the core (VLE loads and stores through the CPU scan register: the e200z0h has no Nexus read/write block). Blocks go through Dory's script engine: 25.6 KB/s read and 20 KB/s write at 4 MHz TCK on the MPC5606BK (3.4-4.7 KB/s one word per USB trip; `--slow` for that) |
-| `dory e200 doctor` | A JTAG-only e200 chain checked in order: the TAP (and the OnCE still holding it, which a Test-Logic-Reset doesn't undo), Capture-IR, IDCODE at 1/4/8 MHz, the OnCE ID and OSR, nRESET, then halted a moment: the PC's region (BAM ROM means J17 at FAB), the SWT, RGM's reset flags, the flash controllers, PFCR0/1 (ERR006620), and the engine path against the plain one |
+| `dory e200 peek / poke / read ADDR .. / load FILE --at ADDR` | Memory through the core (VLE loads and stores through the CPU scan register: the e200z0h has no Nexus read/write block). Blocks go through Dory's script engine: 12 KB/s read and 11 KB/s write at the 1 MHz default, 31 and 20 KB/s at 4 MHz, 49.5 and 25.5 KB/s at 8 MHz on the MPC5606BK (one word per USB trip: 3.4-4.7 KB/s, `--slow`) |
+| `dory e200 doctor` | A JTAG-only e200 chain checked in order: the TAP (and the OnCE still holding it, which a Test-Logic-Reset doesn't undo), Capture-IR, IDCODE at 1/4/8 MHz, the OnCE ID and OSR, nRESET, then halted a moment: the PC's region (BAM ROM means J17 at FAB), the SWT, RGM's reset flags, the flash controllers, PFCR0/1 (ERR006620), the engine path against the plain one, and the speed `--khz auto` would pick |
+| `dory tck-scan [--swd] [--ram ADDR:WORDS]` | The clock sweep above on its own: a table of every step (asked and real clock, each check), the highest clean speed and the pick |
+| `--khz auto` again, `--rescan`, `dory tck-cache [clear]` | `--khz auto` keeps its pick with the target's ID (IDCODEs and IR lengths, or DPIDR and AP IDRs, or an e200's two IDs); the next run with the same ID checks that clock once (about 250 ms on the MPC5606BK) instead of sweeping, and says so (`TCK 4000 kHz (cached in probe RAM, ID matched, check ok in 256 ms)`). The record is in the probe's RAM (unplugging forgets it), or a host file with firmware older than engine version 2 |
 | `dory e200 break ADDR / watchpoint ADDR [--read/--write] / clear [ADDR/all] / breaks / wait` | Hardware breakpoints (IAC1-4) and data watchpoints (DAC1-2), kept by every later command until cleared; `wait` says what stopped the core (DBSR) |
 | `dory e200 faults / profile / sample ADDR.. / capture ADDR` | SRR0/1, CSRR0/1, ESR, DEAR, MCSR, IVPR and RGM's reset flags; PC samples, memory samples and store captures by halting the core for each (the z0h can't be read while it runs) |
-| `dory flash-mpc56 info / write FILE --at ADDR / verify / erase cflash/dflash N.. / crc` | MPC5606B CFlash and DFlash: the locks unlocked by their passwords for the sectors touched only (TSLK kept), erase, a program routine in SRAM (about 330 KB/s), each buffer checksummed on the target before it is programmed, planned and verified by a CRC-32 the target computes (1 MB in 5 s). The shadow sector and TestFlash are refused in code. 128 KB in 8.4 s at 4 MHz |
+| `dory flash-mpc56 info / write FILE --at ADDR / verify / erase cflash/dflash N.. / crc` | MPC5606B CFlash and DFlash: the locks unlocked by their passwords for the sectors touched only (TSLK kept), erase, a program routine in SRAM (about 330 KB/s), each buffer checksummed on the target before it is programmed, planned and verified by a CRC-32 the target computes (1 MB in 5 s). 128 KB in 8.4 s at 4 MHz. The core is left halted at reset; `--reset-after` resets it running instead |
+| `dory flash-mpc56 write ... --shadow` and the louder flags | Every other flash area, each behind its flag, checked before any DAP command: the shadow sector's user area (`--shadow`); its NVPWD/NVSCC/NVPFAPR/NVUSRO words, or any shadow erase while they hold a value (`--i-understand-censorship` too); new words that close JTAG by RM Table 5-4 (`--i-accept-debug-lockout` too); TestFlash's OTP areas and NVLML/NVHBL/NVSLL (`--i-understand-otp`: programmed once, never erased). The censorship state before and after is printed first. Additions to erased double words are programmed in place with no erase; reserved space is refused |
 | `dory e200 run-ram FILE --at ADDR [--stop ADDR] [--swt-off]`, `dory e200 stub --image F NAME[:ARG..]..` | A raw image into SRAM and run (or run until IAC1 at `--stop`); a stub's exports called with EABI arguments in r3-r10, r3 printed. `--swt-off` turns off the watchdog a reset into debug leaves on |
 | `dory bootsel` | The probe into BOOTSEL mode for reflashing (`scripts/reflash.ps1` does the whole reflash) |
 
