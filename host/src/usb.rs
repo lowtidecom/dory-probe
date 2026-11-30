@@ -151,11 +151,10 @@ pub fn reboot(serial: Option<&str>, wait: Duration) -> Result<Found, Error> {
     if std::env::var_os("DORY_DEBUG").is_some() {
         eprintln!("reboot: interface {n}, control_out: {sent:?}");
     }
-    if let Err(nusb::transfer::TransferError::Stall) = sent {
-        // pico-sdk answers a request it wasn't built to take with a stall (PICO_USB_RESET_SUPPORT_RESET_TO_FLASH_BOOT
-        // off): nothing happened
-        return Err(Error::Transport("the probe refused the reboot request (its firmware is built without reset-to-flash): dory bootsel and reflash instead".into()));
-    }
+    // pico-sdk answers a request it wasn't built to take with a stall (PICO_USB_RESET_SUPPORT_RESET_TO_FLASH_BOOT
+    // off). But a Dory built with it stalls too and reboots all the same (2026-11-30, firmware 8c11ede on the
+    // F429's Dory): so whether the probe leaves the bus decides, not the stall
+    let stalled = matches!(sent, Err(nusb::transfer::TransferError::Stall));
     drop(iface);
     drop(dev);
     let sn = probe.serial.clone();
@@ -174,6 +173,9 @@ pub fn reboot(serial: Option<&str>, wait: Duration) -> Result<Found, Error> {
             return Ok(probe);
         }
         std::thread::sleep(Duration::from_millis(50));
+    }
+    if stalled && !gone {
+        return Err(Error::Transport("the probe refused the reboot request and stayed (firmware built without reset-to-flash): dory bootsel and reflash instead".into()));
     }
     Err(Error::Transport(format!(
         "sent the reboot request; the probe {} within {} s",
