@@ -55,9 +55,30 @@ tip. `cargo test` in host: 174 pass.
   - 32 samples at 10.9 ms halted each (349 ms in all), every one in 0xFFFFCE9A-0xFFFFCEA8. Finding: a tight loop.
   - OSR 0x201 after, so the core was left running.
   - The boundary TAP reads 288 cells.
-- **OPEN: the found-halted case has not been run on silicon.** It's tested only on fake_e200. `dory e200 halt` worked
-  and `e200 status` showed the core halted before and after. But `check` failed at its first USB request (G6920).
-  `dory e200 go` put the core back running. The branch was merged to master (fast-forward) with this case still open.
+- **The found-halted case, first try:** `dory e200 halt` worked and `e200 status` showed the core halted before and
+  after. But `check` failed at its first USB request (G6920). `dory e200 go` put the core back running. The branch
+  was merged to master (fast-forward) with this case still open.
+- **The found-halted case, run on silicon (closed).** This came after the owner's power cycle brought the MPC Dory
+  back, with dory built from master e7b3e49 (which includes E's change that a timed-out read stays pending). The
+  Dory was still on the ASMedia card behind the VIA hub, port 3. One run, under the TRK lock, read only. Logs and
+  DORY_TRACE request traces are in halted-e7b3e49/.
+  - Sequence: `e200 status` (running, OSR 0x201), `e200 halt` (PC 0xFFFFCE9A), `check`, `e200 status`, `e200 go`,
+    `e200 status`.
+  - `check` printed "found halted":
+    - PC 0xFFFFCE9A; DBSR 0x10000000; MSR, ESR, MCSR all 0; SRR0/1 0x65F08400 0x01821818; CSRR0/1 0x20415820
+      0x0000C511; IVPR 0; PVR 0x817F0000.
+    - "left halted, as found", with one finding: "the core is halted in debug mode at 0xffffce9a". Boundary 288 cells;
+      0.28 s.
+  - `e200 status` after `check`: still halted (OSR 0x209), at the same PC and IR. So `check` left the core as found.
+    `e200 go` then resumed it (OSR 0x201), which is how it was found before the halt.
+  - No DAP request stalled. All 150 responses across the six commands came back Ok, and each command took 243-360 ms
+    end to end (the timeout is 5 s).
+  - DBSR 0x10000000 is MRR = 01, a reset recorded since DBSR was last cleared (the power cycle). A OnCE debug request
+    sets no DBSR event bit, so the survey names no "why"; that's correct for a halt from outside. `dbsr::names`
+    leaves MRR out because it isn't a cause of the halt.
+  - SRR0/1 and CSRR0/1 are not zero, while ESR and MCSR are. The BAM took no exception, so these are presumably
+    the registers' power-up contents, which the core doesn't define. The survey makes no finding from them, which is
+    the right call.
 - **NUCLEO-F429ZI**: `check --list --bsdl` gives no findings, 100 of 112 pins floating, boundary 490, 1.7 s. That's
   the same as before, without the ST lines. `scan` and `check` run back to back with no trouble, and `check --json`
   parses.
@@ -75,6 +96,9 @@ tip. `cargo test` in host: 174 pass.
   - Later on 2026-11-30 the owner power-cycled its USB and the TRK board, and it still didn't come back on USB. It
     will be reset once a ChipWhisperer capture on the same hub can be paused. Until then, nobody touches the MPC
     Dory.
+  - A later power cycle by the owner brought it back. Still on the same ASMedia port, with master e7b3e49's
+    pending-read change, the six-command halted run above saw no stall. That's one short run, so it doesn't show
+    G6920 is fixed.
   - The trace of a failing run is check-next-run-stuck.trace: DAP_Delay answers, then the DAP_Info write times out.
 - **G6921** On silicon the e200z0h in the MPC5606BK reads PVR 0x817F0000 and SVR 0x00000000. The fake had guessed
   PVR 0x81710000. SVR reads 0, so the z0h doesn't seem to implement it; the survey shows it and draws nothing from it.
@@ -91,7 +115,10 @@ tip. `cargo test` in host: 174 pass.
 
 ## Questions
 
-**Q1 summary:** run the halted-case check once the MPC Dory is back (G6920). OPEN, waiting on the probe.
+**Q1 summary:** CLOSED 2026-11-30: the halted case ran on silicon and passed (see Bench). The original question
+follows.
+
+Run the halted-case check once the MPC Dory is back (G6920). OPEN, waiting on the probe.
 - Proposed: once the owner has reset the MPC Dory and it shows on USB again, run the halted-case check. It's read
   only:
   `dory e200 halt`, `dory check`, `dory e200 status` (expect the same PC), then `dory e200 go`.

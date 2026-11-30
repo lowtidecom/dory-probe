@@ -1,0 +1,10 @@
+1. the wire
+   JTAG: 1 TAP(s): 0x06a4401d
+   SWD: not tried: the JTAG chain has an e200 JTAGC (no SWD; `dory e200` or `dory bs`)
+2. the survey (the e200 core and its OnCE only; no SWD on this chain)
+   core halted (debug mode) (OSR 0x209 [MCLK DEBUG]), JTAGC IDCODE 0x06a4401d, PVR 0x817f0000, SVR 0x00000000
+   found halted: PC 0xffffce9a, DBSR 0x10000000 []; MSR 0x00000000, ESR 0x00000000, MCSR 0x00000000, SRR0/1 0x65f08400 0x01821818, CSRR0/1 0x20415820 0x0000c511, IVPR 0x00000000
+   left halted, as found
+4. boundary scan (mpc5606b adapter): IDCODE 0x06a4401d, Capture-IR 00001, boundary register 288 cells (no cell map to compare with)
+findings (0.28 s):
+  - the core is halted in debug mode at 0xffffce9a

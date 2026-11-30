@@ -300,10 +300,16 @@ didn't get a run on silicon: the probe's CMSIS-DAP side stopped taking requests 
 as before without the ST lines (no findings, 100 of 112 floating, boundary 490, 1.7 s), `scan` and `check` back to
 back fine.
 
-OPEN: the found-halted e200 case on silicon (tested on fake_e200 only). The MPC Dory is off USB: a USB and TRK power
-cycle on 2026-11-30 did not bring it back, and its reset waits on pausing a ChipWhisperer capture on the same hub. Don't
-touch the MPC Dory until then. Once it is back, run read only, under the TRK lock: `dory e200 halt`, `dory check`
-(expect "found halted ... left halted, as found"), `dory e200 status` (same PC), `dory e200 go`.
+The found-halted e200 case, done on silicon 2026-11-30 after the owner's power cycle brought the MPC Dory back:
+- Setup: dory from master e7b3e49 (E's pending-read change), the Dory still on the ASMedia/VIA port; one read-only
+  run under the TRK lock (bench/check-e200-survey-2026-11-30/halted-e7b3e49).
+- Sequence: `e200 halt` (PC 0xFFFFCE9A), then `check`, which printed "found halted": DBSR 0x10000000 (MRR only: a
+  reset since the last clear, no event bit, as expected for a halt over OnCE), and MSR, ESR and MCSR all 0.
+- SRR0/1 and CSRR0/1 hold leftover values. These are presumably power-up contents (the BAM took no exception), and
+  the survey draws no finding from them.
+- After `check`, `e200 status` showed the core still halted at the same PC; `e200 go` then resumed it, as it was found.
+- No DAP request stalled: 150 responses, all Ok, 243-360 ms per command. That's one short run, so it doesn't show
+  G6920 is fixed.
 
 ## Next
 
