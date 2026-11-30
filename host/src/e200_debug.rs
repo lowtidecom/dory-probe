@@ -369,11 +369,25 @@ pub fn tck_sweep<T: Transport, R: crate::e200_fast::Runner<T>>(
 
 /// As [`tck_sweep`], the references (IDCODE, TAP count, the SRAM's words) read at `slow_khz`
 pub fn tck_sweep_from<T: Transport, R: crate::e200_fast::Runner<T>>(
-    mut o: Once<crate::e200_fast::EngineJtag<T, R>>,
+    o: Once<crate::e200_fast::EngineJtag<T, R>>,
     clk_sys: u32,
     slow_khz: u32,
     steps: &[u32],
     repeats: u32,
+    bits: usize,
+    ram: (u32, usize),
+) -> Result<(crate::tck::Sweep, Once<crate::e200_fast::EngineJtag<T, R>>), Error> {
+    tck_plan(o, clk_sys, slow_khz, steps, crate::tck::Plan::Sweep { repeats }, bits, ram)
+}
+
+/// The e200's checks under either plan (tck::run): the cheap ones are BYPASS (1024 bits) and IDCODE, with no
+/// SRAM access; the full ones add the SRAM read and the SRAM write-and-read
+pub fn tck_plan<T: Transport, R: crate::e200_fast::Runner<T>>(
+    mut o: Once<crate::e200_fast::EngineJtag<T, R>>,
+    clk_sys: u32,
+    slow_khz: u32,
+    steps: &[u32],
+    plan: crate::tck::Plan,
     bits: usize,
     ram: (u32, usize),
 ) -> Result<(crate::tck::Sweep, Once<crate::e200_fast::EngineJtag<T, R>>), Error> {
@@ -404,7 +418,7 @@ pub fn tck_sweep_from<T: Transport, R: crate::e200_fast::Runner<T>>(
     let mut state = Some(Once::attach(j, false)?);
     let mut broken: Option<Error> = None;
     let mut seed = 2u32;
-    let s = tck::sweep(steps, repeats, |k| tck::jtag_actual_hz(clk_sys, k * 1000), |k| {
+    let s = tck::run(steps, plan, |k| tck::jtag_actual_hz(clk_sys, k * 1000), |k, full| {
         seed += 1;
         let Some(o) = state.take() else {
             return vec![Outcome::bad("attach", "the OnCE was lost at an earlier step")];
@@ -415,17 +429,18 @@ pub fn tck_sweep_from<T: Transport, R: crate::e200_fast::Runner<T>>(
             o.park()?;
             let mut j = o.release()?;
             j.dap.swj_clock(k * 1000)?;
-            v.push(tck::bypass_outcome(tck::bypass_loopback(&mut j.dap, bits, seed, expect), expect));
+            let n = if full { bits } else { bits.min(1024) };
+            v.push(tck::bypass_outcome(tck::bypass_loopback(&mut j.dap, n, seed, expect), expect));
             v.push(tck::idcode_outcome(e200::idcode(&mut j).map(|i| vec![Some(i)]), &want));
             j.dap.swj_clock(slow)?;
             let mut o = Once::attach(j, false)?;
-            if v.iter().all(|x| x.ok) {
+            if full && v.iter().all(|x| x.ok) {
                 o.j.dap.swj_clock(k * 1000)?;
                 let got = o.read_words(ram.0, ram.1);
                 o.j.dap.swj_clock(slow)?;
                 v.push(tck::pattern_outcome("sram-read", &reference, got));
             }
-            if v.iter().all(|x| x.ok) {
+            if full && v.iter().all(|x| x.ok) {
                 let w = tck::pattern_words(ram.1, seed);
                 o.j.dap.swj_clock(k * 1000)?;
                 let got = o.write_words(ram.0, &w).and_then(|_| o.read_words(ram.0, ram.1));
@@ -485,6 +500,46 @@ impl MaybeDory for crate::e200_fast::ModelRunner {}
 pub struct E200Target<T: Transport, R: crate::e200_fast::Runner<T>> {
     pub o: Option<Once<crate::e200_fast::EngineJtag<T, R>>>,
     pub clk_sys: u32,
+    /// The JTAGC's IDCODE: which part's clock registers [`core_hz`] may read
+    pub idcode: u32,
+}
+
+/// The MPC5606BK's crystal on the TRK-MPC5606B: 8 MHz (the STM counted 7.99 MHz with the core on it,
+/// 2026-11-30). Nothing on the part says what is fitted; `DORY_FXOSC_HZ` for another board.
+pub const FXOSC_HZ: u32 = 8_000_000;
+
+/// An MPC560xB's system clock from its Mode Entry and CGM registers (RM rev 2: ME_GS.S_SYSCLK; FIRC 16 MHz;
+/// FMPLL_CR IDF, ODF, NDIV): Some only for the MPC5606BK, whose map this is
+pub fn core_hz<J: crate::e200::Jtag>(o: &mut Once<J>, idcode: u32) -> Result<Option<(u32, String)>, Error> {
+    if idcode & 0x0FFF_FFFF != 0x06A4_401D {
+        return Ok(None);
+    }
+    let fxosc: u32 = std::env::var("DORY_FXOSC_HZ").ok().and_then(|v| v.parse().ok()).unwrap_or(FXOSC_HZ);
+    let was_running = !o.halted();
+    if was_running {
+        o.halt()?;
+    }
+    let r = o.read_words(0xC3FD_C000, 1).and_then(|gs| Ok((gs[0], o.read_words(0xC3FE_00A0, 1)?[0])));
+    if was_running {
+        o.resume()?;
+    }
+    let (gs, cr) = r?;
+    Ok(sysclk_hz(gs, cr, fxosc))
+}
+
+/// [`core_hz`]'s arithmetic: ME_GS's S_SYSCLK picks the source; the FMPLL runs at crystal x NDIV / (IDF + 1) /
+/// 2^(ODF + 1)
+pub fn sysclk_hz(gs: u32, fmpll_cr: u32, fxosc: u32) -> Option<(u32, String)> {
+    match gs & 0xF {
+        0x0 => Some((16_000_000, "the 16 MHz FIRC".to_string())),
+        0x2 => Some((fxosc, format!("the crystal ({} MHz taken)", fxosc / 1_000_000))),
+        0x4 => {
+            let (idf, odf, ndiv) = ((fmpll_cr >> 26 & 0xF) + 1, 2u32 << (fmpll_cr >> 24 & 0x3), fmpll_cr >> 16 & 0x7F);
+            let hz = (fxosc as u64 * ndiv as u64 / idf as u64 / odf as u64) as u32;
+            Some((hz, format!("the FMPLL ({} MHz crystal x {ndiv} / {idf} / {odf})", fxosc / 1_000_000)))
+        }
+        _ => None, // a divided FIRC or crystal, or off: not worked out here
+    }
 }
 
 impl<T: Transport, R: crate::e200_fast::Runner<T>> E200Target<T, R> {
@@ -492,9 +547,9 @@ impl<T: Transport, R: crate::e200_fast::Runner<T>> E200Target<T, R> {
         let o = self.o.as_mut().ok_or_else(|| err("no OnCE"))?;
         Ok(format!("e200 {jtagc_idcode:08x} once {:08x}", o.read32(rs::JTAG_ID)?))
     }
-    fn run(&mut self, slow: u32, steps: &[u32], repeats: u32, bits: usize, ram: (u32, usize)) -> Result<crate::tck::Sweep, Error> {
+    fn run(&mut self, slow: u32, steps: &[u32], plan: crate::tck::Plan, bits: usize, ram: (u32, usize)) -> Result<crate::tck::Sweep, Error> {
         let o = self.o.take().ok_or_else(|| err("the OnCE was lost in an earlier sweep"))?;
-        let (s, o) = tck_sweep_from(o, self.clk_sys, slow, steps, repeats, bits, ram)?;
+        let (s, o) = tck_plan(o, self.clk_sys, slow, steps, plan, bits, ram)?;
         self.o = Some(o);
         Ok(s)
     }
@@ -502,17 +557,29 @@ impl<T: Transport, R: crate::e200_fast::Runner<T>> E200Target<T, R> {
 
 impl<T: Transport, R: crate::e200_fast::Runner<T> + MaybeDory> crate::tck_cache::Prober for E200Target<T, R> {
     fn quick(&mut self, khz: u32) -> Result<crate::tck::Point, Error> {
-        let s = self.run(crate::tck_cache::CHECK_SLOW_KHZ, &[khz], 1, 1024, (TCK_RAM.0, 32))?;
+        let s = self.run(crate::tck_cache::CHECK_SLOW_KHZ, &[khz], crate::tck::Plan::Sweep { repeats: 1 }, 1024, (TCK_RAM.0, 32))?;
         Ok(s.points[0].clone())
     }
+    fn fast(&mut self) -> Result<crate::tck::Sweep, Error> {
+        // 64 SRAM words a full point, not the sweep's 256: the search runs 5 or 6 of them (2026-11-30)
+        self.run(crate::tck::STEPS_KHZ[0], &crate::tck::STEPS_KHZ, crate::tck::Plan::Search, 8192, (TCK_RAM.0, 64))
+    }
     fn full(&mut self) -> Result<crate::tck::Sweep, Error> {
-        self.run(crate::tck::STEPS_KHZ[0], &crate::tck::STEPS_KHZ, 3, 8192, TCK_RAM)
+        self.run(crate::tck::STEPS_KHZ[0], &crate::tck::STEPS_KHZ, crate::tck::Plan::Sweep { repeats: 3 }, 8192, TCK_RAM)
     }
     fn set_khz(&mut self, khz: u32) -> Result<(), Error> {
         self.o.as_mut().ok_or_else(|| err("no OnCE"))?.j.dap.swj_clock(khz * 1000)
     }
     fn dory(&mut self) -> Option<&mut crate::usb::DoryIface> {
         self.o.as_mut()?.j.runner.dory()
+    }
+    /// Half the core clock: the SRAM path failed at a TCK 1.17 x the core clock and was clean at 0.94 x
+    /// (an 8 MHz core, 9.375 and 7.5 MHz); with the core at 64 MHz it was clean to 12.5 MHz, where the wire's
+    /// own limit is (session E, Q2)
+    fn cap(&mut self) -> Result<Option<(u32, String)>, Error> {
+        let idcode = self.idcode;
+        let o = self.o.as_mut().ok_or_else(|| err("no OnCE"))?;
+        Ok(core_hz(o, idcode)?.map(|(hz, src)| (hz / 2000, format!("half the core clock, {:.2} MHz from {src}", hz as f64 / 1e6))))
     }
 }
 
@@ -840,13 +907,13 @@ mod tests {
         let mut dap = Dap::new(f);
         dap.connect(crate::dap::Port::Jtag).unwrap();
         let o = Once::attach(EngineJtag { dap, runner: ModelRunner, off: false }, true).unwrap();
-        let mut t = E200Target { o: Some(o), clk_sys: 150_000_000 };
+        let mut t = E200Target { o: Some(o), clk_sys: 150_000_000, idcode: 0 };
         let id = t.id(0x06A4_401D).unwrap();
         assert!(id.starts_with("e200 06a4401d once "), "{id}");
         let mut st = Where::Mem(MemStore::default());
-        let c = choose(&mut t, &mut st, Kind::E200, &id, false).unwrap();
+        let c = choose(&mut t, &mut st, Kind::E200, &id, false, false).unwrap();
         assert_eq!(c.source, "scanned");
-        let c = choose(&mut t, &mut st, Kind::E200, &id, false).unwrap();
+        let c = choose(&mut t, &mut st, Kind::E200, &id, false, false).unwrap();
         assert_eq!(c.source, "cached", "{c:?}");
         assert!(c.check.as_deref().unwrap().contains("sram"), "{c:?}");
         assert_eq!(t.o.as_ref().unwrap().j.dap.hz, c.khz * 1000, "left at the clock chosen");
@@ -890,5 +957,14 @@ mod tests {
         let s = sample(&mut o, &[e200::PFLASH_PFCR0], Duration::from_millis(0), 3).unwrap();
         assert_eq!(s.len(), 3);
         assert_eq!(s[2].1, vec![0x18C7_80ED]);
+    }
+
+    #[test]
+    fn the_mpc5606bks_clock_from_its_registers() {
+        // the bench, 2026-11-30: the BAM on the crystal, then the FMPLL at 0x02400100 (the STM: 7.99, 64.11 MHz)
+        assert_eq!(sysclk_hz(0x301F_0032, 0x0240_0001, 8_000_000).unwrap().0, 8_000_000);
+        assert_eq!(sysclk_hz(0x301F_0074, 0x0240_0119, 8_000_000).unwrap().0, 64_000_000);
+        assert_eq!(sysclk_hz(0x301F_0010, 0, 8_000_000).unwrap().0, 16_000_000);
+        assert_eq!(sysclk_hz(0x301F_0011, 0, 8_000_000), None, "a divided FIRC isn't worked out");
     }
 }

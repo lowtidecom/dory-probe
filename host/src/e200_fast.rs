@@ -7,10 +7,11 @@
 //! sequence cost about 7.7 us whatever its length (bench, 2026-11-29: 17 KB/s at 4 MHz with 22 sequences a
 //! word). The stream can be cut into commands at any sequence: the TAP waits in Update-xR between them.
 //!
-//! The one exception: after each scan that starts an instruction (a Go), the TAP waits in Run-Test/Idle for
-//! at least [`EXEC_NS`] before the next IR scan captures the OSR. With the probe's per-sequence cost gone
-//! (firmware batch, 2026-11-30) the core had three TCKs to finish an instruction, and at 3.75 MHz on the
-//! 16 MHz FIRC that was sometimes too few (G6788); the old cost had been hiding it.
+//! The one exception: after each scan that starts an instruction (a Go), the TAP spends [`EXEC_TCKS`] in
+//! Run-Test/Idle before the next IR scan captures the OSR. With the probe's per-sequence cost gone (firmware
+//! batch, 2026-11-30) the TAP went from the Go's Update-DR straight to Select-DR-Scan, and at 3.75 MHz that
+//! sometimes failed (G6788; the core was on its 8 MHz crystal, not the FIRC as first written). The sweep that
+//! settled the count is at [`EXEC_TCKS`].
 //!
 //! Reads use one constant injected image, `e_lwzu r31,4(r30)` with r30 the address less 4, so the probe
 //! repeats a single command in a loop and the host sends almost nothing. Each word is a Go scan of the
@@ -62,9 +63,19 @@ impl Seq {
 }
 
 /// TCKs as (TMS, TDI, wanted)
-/// The least time between the Update-DR that starts an injected instruction and the Capture-IR of the OSR
-/// after it
-pub const EXEC_NS: u64 = 2000;
+/// Run-Test/Idle TCKs after the Update-DR of a Go, before the IR scan that captures the OSR. The OnCE needs
+/// the TAP to pass through Run-Test/Idle at least once after a Go: with none (Update-DR straight to
+/// Select-DR-Scan) a write-and-read of 1 KB failed 1 time in 10 on the MPC5606BK and left the core
+/// checkstopped (G6788's "three TCKs" were that case); with 1 or more, none of about 90 failed, at 4-15 MHz TCK
+/// and an 8 MHz or 64 MHz core (session E, 2026-11-30). Not a time: the failure came at 4 MHz, where those
+/// three TCKs last longer than at 8. Two, one more than the least that was clean. (It was 2 us, EXEC_NS.)
+pub const EXEC_TCKS: usize = 2;
+
+/// [`EXEC_TCKS`], or `DORY_EXEC_TCKS` (0 included) for a measurement only
+pub fn exec_tcks() -> usize {
+    std::env::var("DORY_EXEC_TCKS").ok().and_then(|v| v.parse().ok()).unwrap_or(EXEC_TCKS)
+}
+
 /// The same after an `e_stmw` of 29 words (32 TCK at 8 MHz was the least that worked, 2026-11-29)
 pub const STMW_NS: u64 = 4000;
 
@@ -248,7 +259,7 @@ fn read_run<J: Jtag>(o: &mut Once<J>, addr: u32, n: usize) -> Result<(Vec<u32>, 
     let mut img = o.base_image(&e);
     img.ir = E_LWZU_R31_4_R30;
     let ib = img.to_bits();
-    let dwell = dwell_tcks(o.j.tck_hz(), EXEC_NS);
+    let dwell = exec_tcks();
     let per = read_per_cmd(&ib, dwell);
     let (full, rem) = (n / per, n % per);
     let full_seqs = read_stream(&ib, per, dwell).seqs();
@@ -331,7 +342,7 @@ fn write_fast<J: Jtag>(o: &mut Once<J>, addr: u32, words: &[u32]) -> Result<(), 
     };
     let mut s = Stream::default();
     let mut insns = 0;
-    let dwell = dwell_tcks(o.j.tck_hz(), EXEC_NS);
+    let dwell = exec_tcks();
     for (g, chunk) in words.chunks(GROUP).enumerate() {
         let first = 32 - chunk.len() as u32;
         for (j, &w) in chunk.iter().enumerate() {
@@ -506,16 +517,14 @@ mod tests {
     }
 
     #[test]
-    fn the_dwell_after_a_go_lasts_exec_ns_at_any_clock() {
-        assert_eq!(dwell_tcks(1_000_000, EXEC_NS), 2);
-        assert_eq!(dwell_tcks(4_000_000, EXEC_NS), 8);
-        assert_eq!(dwell_tcks(0, EXEC_NS), 40, "an unknown clock is taken as 20 MHz");
+    fn the_dwell_after_a_go_is_exec_tcks_in_run_test_idle() {
+        assert_eq!(dwell_tcks(0, STMW_NS), 80, "an unknown clock is taken as 20 MHz");
         assert_eq!(dwell_tcks(8_000_000, STMW_NS), 32, "the e_stmw dwell the bench needed at 8 MHz");
+        assert_eq!(exec_tcks(), EXEC_TCKS);
         // in the read stream: after the image's Update-DR, a Run-Test/Idle run of the dwell before Select-DR
         let ib = Once::attach(fast_once().release().unwrap(), false).unwrap().base_image(&crate::e200::Cpuscr::default()).to_bits();
-        for hz in [250_000u32, 3_750_000, 9_375_000, 18_750_000] {
-            let dw = dwell_tcks(hz, EXEC_NS);
-            assert!(dw as u64 * 1_000_000_000 >= EXEC_NS * hz as u64, "{hz}");
+        for dw in [1usize, EXEC_TCKS, 8] {
+            let hz = dw;
             let seqs = read_stream(&ib, 1, dw).seqs();
             let idle: usize = seqs.iter().filter(|q| !q.tms && q.want == 0 && q.tdi == 0).map(|q| q.tck as usize).filter(|&n| n >= dw).count();
             assert!(idle >= 1, "no Run-Test/Idle run of {dw} TCKs at {hz} Hz: {seqs:?}");
@@ -528,7 +537,7 @@ mod tests {
         let e = crate::e200::Cpuscr::default();
         let ib = o.base_image(&e).to_bits();
         for hz in [1_000_000, 4_000_000, 20_000_000] {
-            let dw = dwell_tcks(hz, EXEC_NS);
+            let dw = exec_tcks();
             let per = read_per_cmd(&ib, dw);
             let seqs = read_stream(&ib, per, dw).seqs();
             let c = cmd_bytes(&seqs);

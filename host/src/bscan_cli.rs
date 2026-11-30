@@ -94,16 +94,17 @@ fn tck(dap: &mut Dap<UsbProbe>, d: &mut dory_probe::usb::DoryIface, args: &[Stri
     use dory_probe::tck::{parse_khz, Khz, JTAG_DEFAULT};
     match parse_khz(value(args, "--khz"), JTAG_DEFAULT).unwrap_or_else(|| fail("--khz N or --khz auto")) {
         Khz::Fixed(k) => dap.swj_clock(k * 1000),
-        Khz::Auto if taps.iter().any(|t| t.idcode.is_some_and(dory_probe::jtag::is_e200)) => {
+        Khz::Auto | Khz::AutoThorough if taps.iter().any(|t| t.idcode.is_some_and(dory_probe::jtag::is_e200)) => {
             Err(Error::Unsupported("--khz auto on an e200 chain: the clock finder needs the OnCE attached; `dory e200 id --khz auto` finds and caches it, then pass that --khz here".into()))
         }
-        Khz::Auto => {
+        k @ (Khz::Auto | Khz::AutoThorough) => {
             let sys = dory_probe::doctor::clk_sys(d)?;
             let mut w = dory_probe::tck_cache::Where::for_probe(d)?;
             let mut t = dory_probe::tck_cache::JtagChain { dap, clk_sys: sys, dory: Some(d) };
             let id = t.id()?;
-            let c = dory_probe::tck_cache::choose(&mut t, &mut w, dory_probe::tck_cache::Kind::ArmJtag, &id, flag(args, "--rescan"))?;
+            let c = dory_probe::tck_cache::choose(&mut t, &mut w, dory_probe::tck_cache::Kind::ArmJtag, &id, flag(args, "--rescan"), k == Khz::AutoThorough)?;
             crate::tck_cli::report(&c, flag(args, "--json"));
+            dap.step_note = Some(dory_probe::dap::StepNote { serial: dap.transport.found.serial.clone().unwrap_or_default(), kind: dory_probe::tck_cache::Kind::ArmJtag as u8, id });
             dory_probe::jtag::reset_to_idle(dap)
         }
     }
@@ -113,7 +114,6 @@ fn tck(dap: &mut Dap<UsbProbe>, d: &mut dory_probe::usb::DoryIface, args: &[Stri
 /// chain's IDCODEs read by a DR scan alone (so nothing but each part's reset instruction has been loaded), then the
 /// clock the run asks for ([`tck`])
 pub(crate) fn open(args: &[String]) -> Result<(Dap<UsbProbe>, Vec<dory_probe::jtag::ScannedTap>), Error> {
-    use dory_probe::tck::{Khz, JTAG_DEFAULT};
     let serial = value(args, "--probe");
     // a script left running by an earlier host would share the wire
     let mut d = dory_probe::usb::DoryIface::open(serial)?;
@@ -123,8 +123,7 @@ pub(crate) fn open(args: &[String]) -> Result<(Dap<UsbProbe>, Vec<dory_probe::jt
     let mut dap = Dap::new(UsbProbe::open(serial)?);
     let _ = dap.disconnect();
     dap.connect(DapPort::Jtag)?;
-    let Khz::Fixed(start) = JTAG_DEFAULT else { unreachable!() };
-    dap.swj_clock(start * 1000)?;
+    dap.swj_clock(dory_probe::tck::START_KHZ * 1000)?;
     dap.jtag_from_swd()?;
     let taps = dory_probe::jtag::idcodes(&mut dap)?;
     tck(&mut dap, &mut d, args, &taps)?;

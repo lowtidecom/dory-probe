@@ -104,6 +104,9 @@ pub struct FakeProbe {
     /// Above this clock, every `n`th TDO bit comes back inverted: bits lost on the wire (tck.rs tests)
     pub flip_tdo_above_hz: Option<(u32, usize)>,
     tdo_n: usize,
+    /// Above this clock, a DAP_Transfer read's data phase fails its parity check (ACK OK with the protocol
+    /// error bit, as CMSIS-DAP reports it): the wire-error step-down's tests (dap.rs)
+    pub parity_above_hz: Option<u32>,
 }
 
 impl FakeProbe {
@@ -126,6 +129,7 @@ impl FakeProbe {
             stuck_tdo: None,
             flip_tdo_above_hz: None,
             tdo_n: 0,
+            parity_above_hz: None,
         };
         p.tap_reset();
         p
@@ -241,6 +245,10 @@ impl FakeProbe {
                 ack = 0x07;
                 break;
             };
+            if read && self.parity_above_hz.is_some_and(|h| self.hz > h) {
+                ack = 0x09;
+                break;
+            }
             match (ap, read, addr) {
                 (false, true, 0x0) => data.extend(dp.dpidr.to_le_bytes()),
                 (false, false, 0x0) => {}
