@@ -154,7 +154,11 @@ impl FakeE200 {
             e200::SIUL_MIDR1 => Some(MIDR1),
             e200::SIUL_MIDR2 => Some(MIDR2),
             e200::PFLASH_PFCR0 => Some(PFCR0),
+            // PFCR1, read on the board 2026-11-29
+            0xC3F8_8020 => Some(0x18C7_8081),
             e200::SWT_CR => Some(self.swt_cr),
+            // RGM_FES (high half), RGM_DES (low): a power-on reset
+            0xC3FE_4000 => Some(0x0000_8000),
             _ => None,
         };
         if let Some(w) = periph {
@@ -383,9 +387,12 @@ impl FakeE200 {
                 };
                 if matches!(prim, 21 | 23 | 13) {
                     let v = self.gpr[rd];
-                    self.store(ea, n, v).then_some((pc + 4, v, false))
+                    let r = self.store(ea, n, v).then_some((pc + 4, v, false));
+                    self.last_ea = r.map(|_| (ea, true));
+                    r
                 } else {
                     let v = self.load(ea, n)?;
+                    self.last_ea = Some((ea, false));
                     self.gpr[rd] = v;
                     Some((pc + 4, v, false))
                 }

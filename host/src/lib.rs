@@ -10,6 +10,7 @@ pub mod cortexm;
 pub mod dap;
 pub mod doctor;
 pub mod e200;
+pub mod e200_debug;
 pub mod e200_fast;
 pub mod engine;
 pub mod engine_model;

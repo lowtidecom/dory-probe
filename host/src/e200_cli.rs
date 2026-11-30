@@ -5,12 +5,16 @@
 
 use dory_probe::dap::{Dap, Error, Port};
 use dory_probe::e200::{self, Once};
+use dory_probe::e200_debug as dbg;
 use dory_probe::e200_fast::EngineJtag;
 use dory_probe::usb::{DoryIface, UsbProbe};
 use std::process::exit;
 use std::time::{Duration, Instant};
 
-pub const USAGE: &str = "       dory e200 id | status | halt | go | step [N] | regs | set-pc ADDR | reset [--halt]
+pub const USAGE: &str = "       dory e200 doctor | id | status | halt | go | step [N] | regs | set-pc ADDR | reset [--halt]
+       dory e200 break ADDR | watchpoint ADDR [--read|--write] | clear [ADDR|all] | breaks | wait [--seconds S]
+       dory e200 faults | profile [--samples N] | sample ADDR.. [--count N] [--seconds S] | capture ADDR [--count N]
+         (profile, sample and capture halt the core to look: the z0h can't be read while it runs)
        dory e200 peek ADDR [WORDS] | poke ADDR VALUE.. | read ADDR BYTES [--out FILE] | load FILE --at ADDR
        dory e200 run-ram FILE --at ADDR [--entry ADDR] [--stop ADDR] [--seconds S] [--swt-off]
        dory e200 stub --image FILE NAME[:ARG..]..
@@ -66,6 +70,14 @@ type O = Once<EngineJtag<UsbProbe, DoryIface>>;
 /// JTAG at `--khz` (1 MHz default: the bench read 9 of 9 IDCODEs at 0.1-4 MHz), then the JTAGC's IDCODE and
 /// the OnCE TAP
 fn connect(args: &[String]) -> Result<(O, u32), Error> {
+    let mut j = engine(args)?;
+    let id = e200::idcode(&mut j)?;
+    let o = Once::attach(j, false)?;
+    Ok((o, id))
+}
+
+/// The probe, flushed, in JTAG at `--khz`, the OnCE not yet attached
+fn engine(args: &[String]) -> Result<EngineJtag<UsbProbe, DoryIface>, Error> {
     let serial = value(args, "--probe");
     // a script left running by an earlier host would share the wire (as main.rs's connect)
     let mut iface = DoryIface::open(serial)?;
@@ -80,9 +92,7 @@ fn connect(args: &[String]) -> Result<(O, u32), Error> {
     if flag(args, "--tlr") {
         dory_probe::jtag::reset_to_idle(&mut dap)?;
     }
-    let id = e200::idcode(&mut dap)?;
-    let o = Once::attach(EngineJtag { dap, runner: iface, off: flag(args, "--slow") }, false)?;
-    Ok((o, id))
+    Ok(EngineJtag { dap, runner: iface, off: flag(args, "--slow") })
 }
 
 fn finish(o: O) {
@@ -130,8 +140,119 @@ pub fn run(args: &[String]) {
     let json = flag(args, "--json");
     let sub = args.get(1).map(String::as_str).unwrap_or("");
     let pos = positional(args);
+    if sub == "doctor" {
+        return doctor(args, json);
+    }
     let (mut o, idcode) = connect(args).unwrap_or_else(|e| die(e));
     match sub {
+        "break" | "watchpoint" => {
+            let a = num(pos.first().unwrap_or_else(|| usage()));
+            let r = if sub == "break" {
+                dbg::set_break(&mut o, a).map(|k| format!("breakpoint {k} (IAC{k}) at {a:#010x}"))
+            } else {
+                let acc = if flag(args, "--read") { dbg::Access::Read } else if flag(args, "--write") { dbg::Access::Write } else { dbg::Access::Any };
+                dbg::set_watch(&mut o, a, acc).map(|k| format!("watchpoint {k} (DAC{k}) on {acc:?} accesses at {a:#010x}"))
+            };
+            println!("{}", r.unwrap_or_else(|e| die(e)));
+            println!("(kept by every dory e200 command until dory e200 clear, or a --tlr)");
+            finish(o);
+        }
+        "clear" => {
+            let a = pos.first().filter(|x| x.as_str() != "all").map(|x| num(x));
+            let n = dbg::clear(&mut o, a).unwrap_or_else(|e| die(e));
+            println!("{n} cleared");
+            finish(o);
+        }
+        "breaks" => {
+            let p = dbg::points(&mut o).unwrap_or_else(|e| die(e));
+            if json {
+                println!("{}", serde_json::to_string(&p).unwrap());
+            } else {
+                for (k, a) in &p.breaks {
+                    println!("breakpoint {k} (IAC{k}) {a}");
+                }
+                for (k, a, acc) in &p.watches {
+                    println!("watchpoint {k} (DAC{k}) {a} on {acc:?}");
+                }
+                if p.breaks.is_empty() && p.watches.is_empty() {
+                    println!("none");
+                }
+            }
+            finish(o);
+        }
+        "wait" => {
+            let secs: f64 = value(args, "--seconds").and_then(|x| x.parse().ok()).unwrap_or(10.0);
+            match dbg::wait(&mut o, Duration::from_secs_f64(secs)).unwrap_or_else(|e| die(e)) {
+                Some(st) => {
+                    if json {
+                        println!("{}", serde_json::to_string(&st).unwrap());
+                    } else {
+                        println!("halted at {:#010x}: {} (DBSR {:#010x})", st.pc, st.why.join(", "), st.dbsr);
+                    }
+                    finish(o);
+                }
+                None => {
+                    println!("still running after {secs} s");
+                    finish(o);
+                    exit(1)
+                }
+            }
+        }
+        "faults" => {
+            let was = ensure_halted(&mut o);
+            let f = dbg::faults(&mut o).unwrap_or_else(|e| die(e));
+            if json {
+                println!("{}", serde_json::to_string(&f).unwrap());
+            } else {
+                println!("pc {:#010x} ({}), msr {:#010x}", f.pc, dbg::region(f.pc), f.msr);
+                println!("srr0 {:#010x} srr1 {:#010x}  csrr0 {:#010x} csrr1 {:#010x}", f.srr0, f.srr1, f.csrr0, f.csrr1);
+                println!("esr {:#010x} [{}]  dear {:#010x}  mcsr {:#010x}  ivpr {:#010x}", f.esr, f.esr_bits.join(" "), f.dear, f.mcsr, f.ivpr);
+                println!("RGM_FES {:#06x} RGM_DES {:#06x}: {}", f.rgm_fes, f.rgm_des, if f.resets.is_empty() { "no flags".to_string() } else { f.resets.join(", ") });
+            }
+            done_with(o, was);
+        }
+        "profile" => {
+            let n: usize = value(args, "--samples").and_then(|x| x.parse().ok()).unwrap_or(200);
+            let t = Instant::now();
+            let (h, total) = dbg::profile(&mut o, n, Duration::from_millis(2)).unwrap_or_else(|e| die(e));
+            let secs = t.elapsed().as_secs_f64();
+            if json {
+                println!("{}", serde_json::json!({"samples": total, "seconds": secs, "pcs": h.iter().map(|(p, c)| (format!("{p:#010x}"), c)).collect::<Vec<_>>()}));
+            } else {
+                println!("{total} PC samples in {secs:.2} s (each one halts the core for a few ms):");
+                for (p, c) in h.iter().take(20) {
+                    println!("  {p:#010x} {c:>6}  {:5.1}%  {}", 100.0 * *c as f64 / total as f64, dbg::region(*p));
+                }
+            }
+            finish(o);
+        }
+        "capture" => {
+            let a = num(pos.first().unwrap_or_else(|| usage()));
+            let count: usize = value(args, "--count").and_then(|x| x.parse().ok()).unwrap_or(10);
+            let secs: f64 = value(args, "--seconds").and_then(|x| x.parse().ok()).unwrap_or(5.0);
+            let h = dbg::capture(&mut o, a, count, Duration::from_secs_f64(secs)).unwrap_or_else(|e| die(e));
+            if json {
+                println!("{}", serde_json::to_string(&h).unwrap());
+            } else {
+                for x in &h {
+                    println!("{:8.3} s  hit: pc={:#010x} lr={:#010x} [{a:#010x}] = {:#010x}", x.t_s, x.pc, x.lr, x.value);
+                }
+            }
+            finish(o);
+        }
+        "sample" => {
+            let addrs: Vec<u32> = pos.iter().map(|x| num(x)).collect();
+            if addrs.is_empty() {
+                usage()
+            }
+            let count: usize = value(args, "--count").and_then(|x| x.parse().ok()).unwrap_or(10);
+            let ms: f64 = value(args, "--seconds").and_then(|x| x.parse::<f64>().ok()).map(|s| 1000.0 * s / count as f64).unwrap_or(100.0);
+            let r = dbg::sample(&mut o, &addrs, Duration::from_secs_f64(ms / 1000.0), count).unwrap_or_else(|e| die(e));
+            for (t, v) in r {
+                println!("{t:8.3} s  {}", v.iter().map(|x| format!("{x:#010x}")).collect::<Vec<_>>().join("  "));
+            }
+            finish(o);
+        }
         "id" => {
             let core_id = o.read32(e200::rs::JTAG_ID).unwrap_or_else(|e| die(e));
             let osr = o.status().unwrap_or_else(|e| die(e));
@@ -494,5 +615,27 @@ pub fn run_flash(args: &[String]) {
             finish(o);
         }
         _ => usage(),
+    }
+}
+
+fn doctor(args: &[String], json: bool) {
+    let khz: u32 = value(args, "--khz").and_then(|v| v.parse().ok()).unwrap_or(1000);
+    let j = engine(args).unwrap_or_else(|e| {
+        println!("probe: {e}");
+        exit(1)
+    });
+    let (checks, o) = dbg::doctor(j, khz);
+    if json {
+        println!("{}", serde_json::to_string(&checks).unwrap());
+    } else {
+        for (i, c) in checks.iter().enumerate() {
+            println!("{}. {:<10} {:<4}  {}", i + 1, c.check, c.status, c.detail);
+        }
+    }
+    if let Some(o) = o {
+        finish(o);
+    }
+    if checks.iter().any(|c| c.status == "fail") {
+        exit(1)
     }
 }
