@@ -1,0 +1,13 @@
+IDCODE 0x06a4401d
+the BSDL's register is 236 cells, SAMPLE measures 288: EXTEST's check uses the measured image instead
+Capture-IR 00001 (MSB first)
+  IDCODE          00001  32 bits
+  SAMPLE/PRELOAD  00010  288 bits
+  SAMPLE          00011  288 bits
+  BYPASS          11111  1 bits
+  EXTEST          00100  288 bits (the safe image only: 16 ones then the safe image)
+  ACCESS_AUX_TAP_ONCE 10001: hands the TAP to the OnCE (used for every core access here)
+  not loaded: 10010 (Reserved), 00101 00110 01010 (factory debug), the rest (decoded to BYPASS)
+EXTEST with the safe image captured 11 ones in 288 cells; 0.04 s
+against the BSDL: register 236 cells, IDCODE Pattern { bits: 32, value: 182718493, mask: 4294967295 }
+(left with the JTAGC holding IDCODE and the part reset to run)

@@ -1,0 +1,1200 @@
+{
+  "part": "mpc5606bk",
+  "pins": [
+    {
+      "name": "PA0",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PA0"
+    },
+    {
+      "name": "PA1",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "sbc_out PA1"
+    },
+    {
+      "name": "PA2",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PA2"
+    },
+    {
+      "name": "PA3",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PA3"
+    },
+    {
+      "name": "PA4",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PA4"
+    },
+    {
+      "name": "PA5",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PA5"
+    },
+    {
+      "name": "PA6",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PA6"
+    },
+    {
+      "name": "PA7",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PA7"
+    },
+    {
+      "name": "PA8",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "boot PA8"
+    },
+    {
+      "name": "PA9",
+      "class": "H",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 9,
+      "walk": "never driven",
+      "label": "boot PA9"
+    },
+    {
+      "name": "PA10",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PA10"
+    },
+    {
+      "name": "PA11",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PA11"
+    },
+    {
+      "name": "PA12",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PA12"
+    },
+    {
+      "name": "PA13",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PA13"
+    },
+    {
+      "name": "PA14",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PA14"
+    },
+    {
+      "name": "PA15",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PA15"
+    },
+    {
+      "name": "PB0",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PB0"
+    },
+    {
+      "name": "PB1",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PB1"
+    },
+    {
+      "name": "PB2",
+      "class": "H",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 9,
+      "walk": "never driven",
+      "label": "osjtag PB2 / PORT_TXD"
+    },
+    {
+      "name": "PB3",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "osjtag PB3 / PORT_RXD"
+    },
+    {
+      "name": "PB4",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "pot PB4"
+    },
+    {
+      "name": "PB5",
+      "class": "H",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 9,
+      "walk": "never driven",
+      "label": "sensor PB5"
+    },
+    {
+      "name": "PB6",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "free PB6"
+    },
+    {
+      "name": "PB7",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "free PB7"
+    },
+    {
+      "name": "PB8",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "free PB8"
+    },
+    {
+      "name": "PB9",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "free PB9"
+    },
+    {
+      "name": "PB10",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PB10"
+    },
+    {
+      "name": "PB12",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PB12"
+    },
+    {
+      "name": "PB13",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PB13"
+    },
+    {
+      "name": "PB14",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PB14"
+    },
+    {
+      "name": "PB15",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PB15"
+    },
+    {
+      "name": "PC2",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PC2"
+    },
+    {
+      "name": "PC3",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PC3"
+    },
+    {
+      "name": "PC4",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PC4"
+    },
+    {
+      "name": "PC5",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PC5"
+    },
+    {
+      "name": "PC6",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "sbc_in PC6"
+    },
+    {
+      "name": "PC7",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "sbc_out PC7"
+    },
+    {
+      "name": "PC8",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PC8"
+    },
+    {
+      "name": "PC9",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PC9"
+    },
+    {
+      "name": "PC10",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "sbc_in PC10"
+    },
+    {
+      "name": "PC11",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "sbc_out PC11"
+    },
+    {
+      "name": "PC12",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PC12"
+    },
+    {
+      "name": "PC13",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PC13"
+    },
+    {
+      "name": "PC14",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PC14"
+    },
+    {
+      "name": "PC15",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PC15"
+    },
+    {
+      "name": "PD0",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "free PD0"
+    },
+    {
+      "name": "PD1",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "free PD1"
+    },
+    {
+      "name": "PD2",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "free PD2"
+    },
+    {
+      "name": "PD3",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "free PD3"
+    },
+    {
+      "name": "PD4",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "free PD4"
+    },
+    {
+      "name": "PD5",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "free PD5"
+    },
+    {
+      "name": "PD6",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "free PD6"
+    },
+    {
+      "name": "PD7",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "free PD7"
+    },
+    {
+      "name": "PD8",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "free PD8"
+    },
+    {
+      "name": "PD9",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "free PD9"
+    },
+    {
+      "name": "PD10",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "free PD10"
+    },
+    {
+      "name": "PD11",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "free PD11"
+    },
+    {
+      "name": "PD13",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PD13"
+    },
+    {
+      "name": "PD14",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PD14"
+    },
+    {
+      "name": "PD15",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "sbc_out PD15"
+    },
+    {
+      "name": "PE0",
+      "class": "H",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 9,
+      "walk": "not floating",
+      "label": "button PE0"
+    },
+    {
+      "name": "PE1",
+      "class": "H",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 9,
+      "walk": "not floating",
+      "label": "button PE1"
+    },
+    {
+      "name": "PE2",
+      "class": "H",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 9,
+      "walk": "not floating",
+      "label": "button PE2"
+    },
+    {
+      "name": "PE3",
+      "class": "H",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 9,
+      "walk": "not floating",
+      "label": "button PE3"
+    },
+    {
+      "name": "PE4",
+      "class": "H",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 9,
+      "walk": "not floating",
+      "label": "led PE4"
+    },
+    {
+      "name": "PE5",
+      "class": "H",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 9,
+      "walk": "not floating",
+      "label": "led PE5"
+    },
+    {
+      "name": "PE6",
+      "class": "H",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 9,
+      "walk": "not floating",
+      "label": "led PE6"
+    },
+    {
+      "name": "PE7",
+      "class": "H",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 9,
+      "walk": "not floating",
+      "label": "led PE7"
+    },
+    {
+      "name": "PE8",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PE8"
+    },
+    {
+      "name": "PE9",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PE9"
+    },
+    {
+      "name": "PE10",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PE10"
+    },
+    {
+      "name": "PE11",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PE11"
+    },
+    {
+      "name": "PE12",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PE12"
+    },
+    {
+      "name": "PE13",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PE13"
+    },
+    {
+      "name": "PE14",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PE14"
+    },
+    {
+      "name": "PE15",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PE15"
+    },
+    {
+      "name": "PF0",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PF0"
+    },
+    {
+      "name": "PF1",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PF1"
+    },
+    {
+      "name": "PF2",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PF2"
+    },
+    {
+      "name": "PF3",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PF3"
+    },
+    {
+      "name": "PF4",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PF4"
+    },
+    {
+      "name": "PF5",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PF5"
+    },
+    {
+      "name": "PF6",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PF6"
+    },
+    {
+      "name": "PF7",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PF7"
+    },
+    {
+      "name": "PF8",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PF8"
+    },
+    {
+      "name": "PF9",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PF9"
+    },
+    {
+      "name": "PF10",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PF10"
+    },
+    {
+      "name": "PF11",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PF11"
+    },
+    {
+      "name": "PF12",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PF12"
+    },
+    {
+      "name": "PF13",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PF13"
+    },
+    {
+      "name": "PF14",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PF14"
+    },
+    {
+      "name": "PF15",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PF15"
+    },
+    {
+      "name": "PG0",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PG0"
+    },
+    {
+      "name": "PG1",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PG1"
+    },
+    {
+      "name": "PG2",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PG2"
+    },
+    {
+      "name": "PG3",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PG3"
+    },
+    {
+      "name": "PG4",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PG4"
+    },
+    {
+      "name": "PG5",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PG5"
+    },
+    {
+      "name": "PG6",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "dipswitch PG6"
+    },
+    {
+      "name": "PG7",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "dipswitch PG7"
+    },
+    {
+      "name": "PG8",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "dipswitch PG8"
+    },
+    {
+      "name": "PG9",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "dipswitch PG9"
+    },
+    {
+      "name": "PG10",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PG10"
+    },
+    {
+      "name": "PG11",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PG11"
+    },
+    {
+      "name": "PG12",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PG12"
+    },
+    {
+      "name": "PG13",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PG13"
+    },
+    {
+      "name": "PG14",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PG14"
+    },
+    {
+      "name": "PG15",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PG15"
+    },
+    {
+      "name": "PH0",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "sbc_out PH0"
+    },
+    {
+      "name": "PH1",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "sbc_in PH1"
+    },
+    {
+      "name": "PH2",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "sbc_in PH2"
+    },
+    {
+      "name": "PH3",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "never driven",
+      "label": "sbc_in PH3"
+    },
+    {
+      "name": "PH4",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PH4"
+    },
+    {
+      "name": "PH5",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PH5"
+    },
+    {
+      "name": "PH6",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PH6"
+    },
+    {
+      "name": "PH7",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PH7"
+    },
+    {
+      "name": "PH8",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "free PH8"
+    }
+  ],
+  "shorts": [],
+  "one_way": [
+    [
+      "PA0",
+      "PH3",
+      "not back at its pull before the low drive"
+    ],
+    [
+      "PA2",
+      "PH3",
+      "not back at its pull before the low drive"
+    ],
+    [
+      "PA3",
+      "PH3",
+      "not back at its pull before the low drive"
+    ],
+    [
+      "PA4",
+      "PH3",
+      "not back at its pull before the low drive"
+    ]
+  ],
+  "findings": [],
+  "driven": 73
+}

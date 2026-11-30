@@ -1,0 +1,12 @@
+reset into debug mode
+pc 0xffffc000  ir 0x70000000  msr 0x00000000  ctl 0x00000002  wbbr 0x00000000 0x00000000
+mpc5606bk: 406 bytes at 0x40010000 (253 ms)
+  init -> 0x80000003 (2147483651) in 10 ms
+  leds:0x5 -> 0x05000000 (83886080) in 12 ms
+  keys -> 0x0000000f (15) in 11 ms
+  adc:0 -> 0x000801bf (524735) in 12 ms
+  adc:1 -> 0x0008034a (525130) in 12 ms
+  adc:0 -> 0x000801bf (524735) in 12 ms
+  leds:0xA -> 0xfa000000 (4194304000) in 12 ms
+  leds:0 -> 0xff000000 (4278190080) in 12 ms
+reset, running (OSR 0x201 [MCLK])

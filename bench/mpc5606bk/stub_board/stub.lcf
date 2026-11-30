@@ -1,0 +1,28 @@
+/* the board stub: code, data and a 1 KB stack in SRAM from 0x40010000 */
+FORCEACTIVE { init leds keys adc }
+MEMORY
+{
+    ram_image: org = 0x40010000, len = 0x00000C00
+    ram_stack: org = 0x40010C00, len = 0x00000400
+}
+SECTIONS
+{
+    GROUP : {
+        .text : { }
+        .text_vle (VLECODE): { *(.text_vle) *(.text) }
+        .init : { }
+        .init_vle (VLECODE): { *(.init) *(.init_vle) }
+        .rodata (CONST): { *(.rdata) *(.rodata) }
+        extab      : { *(extab) }
+        extabindex : { *(extabindex) }
+        .sdata2 : { }
+        .sbss2  : { }
+        .data  : { *(.data) }
+        .sdata : { *(.sdata) }
+        __BSS_START = .;
+        .sbss : { *(.sbss) }
+        .bss  : { *(.bss) }
+        __BSS_END = .;
+    } > ram_image
+}
+__SP_INIT = ADDR(ram_stack) + SIZEOF(ram_stack);

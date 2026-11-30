@@ -1,0 +1,455 @@
+-- MPC5606BK_LQFP144_MEASURED: a BSDL written by dory-probe (`dory bs write-bsdl`) from a measured cell map
+-- (map measure3.json). This is not a vendor BSDL, and none of its text is a vendor's.
+--
+-- Where each fact comes from:
+--   BOUNDARY_LENGTH, INSTRUCTION_LENGTH, IDCODE_REGISTER: measured from the JTAG chain.
+--   INSTRUCTION_CAPTURE: the two low bits measured (the standard fixes them at 01), the rest X.
+--   Cells of the pins below: learned by SAMPLE while the part's own core drove each pin
+--   (dory bs measure), input, output and control, with the value that turns the output on.
+--   The cell type (BC_1, BC_7 for a bidir cell) is not measured, only each cell's function. A pin
+--   whose drive moved only its input cell is written as one BIDIR cell.
+--   Disabled result Z: with the output off, each pin followed its internal pull (floating).
+--   Safe values: the measured safe image (SAMPLE with every pin an input); control cells
+--   their measured off value. X for cells that changed with nothing driven.
+--   INSTRUCTION_OPCODE: NOT measured (unknown opcodes can't be tried safely): BYPASS, EXTEST, SAMPLE, PRELOAD (the RM's SAMPLE/PRELOAD) and IDCODE from MPC5606BK RM Rev. 2 Table 35-3; their registers' lengths were measured (dory bs e200 ir: 1, 288, 288, 288, 32).
+--   Cells marked "not measured" weren't claimed by any measured pin: written as INTERNAL
+--   only because a BSDL must list every cell. Their real function is unknown.
+--   TAP port names (TCK, TMS, TDI, TDO) are chosen here, not measured.
+--
+-- Measured pins with no cell written: PAD_19 PAD_115
+--
+-- PAD_1: not exactly one cell of each kind (output cells [], control cells []), so those are left out
+-- PAD_19: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- PAD_24: not exactly one cell of each kind (output cells [], control cells []), so those are left out
+-- PAD_25: not exactly one cell of each kind (output cells [], control cells []), so those are left out
+-- PAD_38: not exactly one cell of each kind (output cells [], control cells []), so those are left out
+-- PAD_39: not exactly one cell of each kind (output cells [], control cells []), so those are left out
+-- PAD_48: not exactly one cell of each kind (output cells [], control cells []), so those are left out
+-- PAD_49: not exactly one cell of each kind (output cells [], control cells []), so those are left out
+-- PAD_102: not exactly one cell of each kind (output cells [], control cells []), so those are left out
+-- PAD_103: not exactly one cell of each kind (output cells [], control cells []), so those are left out
+-- PAD_104: not exactly one cell of each kind (output cells [], control cells []), so those are left out
+-- PAD_105: not exactly one cell of each kind (output cells [], control cells []), so those are left out
+-- PAD_113: not exactly one cell of each kind (output cells [], control cells []), so those are left out
+-- PAD_114: not exactly one cell of each kind (output cells [], control cells []), so those are left out
+-- PAD_115: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+
+entity MPC5606BK_LQFP144_MEASURED is
+
+  port (
+    TCK, TMS, TDI : in    bit;
+    TDO           : out   bit;
+    PAD_0         : inout bit;
+    PAD_2         : inout bit;
+    PAD_3         : inout bit;
+    PAD_4         : inout bit;
+    PAD_5         : inout bit;
+    PAD_6         : inout bit;
+    PAD_7         : inout bit;
+    PAD_10        : inout bit;
+    PAD_11        : inout bit;
+    PAD_12        : inout bit;
+    PAD_13        : inout bit;
+    PAD_14        : inout bit;
+    PAD_15        : inout bit;
+    PAD_16        : inout bit;
+    PAD_17        : inout bit;
+    PAD_26        : inout bit;
+    PAD_28        : inout bit;
+    PAD_29        : inout bit;
+    PAD_30        : inout bit;
+    PAD_31        : inout bit;
+    PAD_34        : inout bit;
+    PAD_35        : inout bit;
+    PAD_36        : inout bit;
+    PAD_37        : inout bit;
+    PAD_40        : inout bit;
+    PAD_41        : inout bit;
+    PAD_44        : inout bit;
+    PAD_45        : inout bit;
+    PAD_46        : inout bit;
+    PAD_47        : inout bit;
+    PAD_61        : inout bit;
+    PAD_62        : inout bit;
+    PAD_72        : inout bit;
+    PAD_73        : inout bit;
+    PAD_74        : inout bit;
+    PAD_75        : inout bit;
+    PAD_76        : inout bit;
+    PAD_77        : inout bit;
+    PAD_78        : inout bit;
+    PAD_79        : inout bit;
+    PAD_80        : inout bit;
+    PAD_81        : inout bit;
+    PAD_82        : inout bit;
+    PAD_83        : inout bit;
+    PAD_84        : inout bit;
+    PAD_85        : inout bit;
+    PAD_86        : inout bit;
+    PAD_87        : inout bit;
+    PAD_88        : inout bit;
+    PAD_89        : inout bit;
+    PAD_90        : inout bit;
+    PAD_91        : inout bit;
+    PAD_92        : inout bit;
+    PAD_93        : inout bit;
+    PAD_94        : inout bit;
+    PAD_95        : inout bit;
+    PAD_96        : inout bit;
+    PAD_97        : inout bit;
+    PAD_98        : inout bit;
+    PAD_99        : inout bit;
+    PAD_100       : inout bit;
+    PAD_101       : inout bit;
+    PAD_106       : inout bit;
+    PAD_107       : inout bit;
+    PAD_108       : inout bit;
+    PAD_109       : inout bit;
+    PAD_110       : inout bit;
+    PAD_111       : inout bit;
+    PAD_116       : inout bit;
+    PAD_117       : inout bit;
+    PAD_118       : inout bit;
+    PAD_119       : inout bit;
+    PAD_120       : inout bit;
+    PAD_64        : inout bit;
+    PAD_65        : inout bit;
+    PAD_66        : inout bit;
+    PAD_67        : inout bit;
+    PAD_68        : inout bit;
+    PAD_69        : inout bit;
+    PAD_70        : inout bit;
+    PAD_71        : inout bit;
+    PAD_1         : inout bit;
+    PAD_24        : inout bit;
+    PAD_25        : inout bit;
+    PAD_38        : inout bit;
+    PAD_39        : inout bit;
+    PAD_48        : inout bit;
+    PAD_49        : inout bit;
+    PAD_102       : inout bit;
+    PAD_103       : inout bit;
+    PAD_104       : inout bit;
+    PAD_105       : inout bit;
+    PAD_113       : inout bit;
+    PAD_114       : inout bit
+  );
+
+  use STD_1149_1_2001.all;
+
+  attribute COMPONENT_CONFORMANCE of MPC5606BK_LQFP144_MEASURED : entity is "STD_1149_1_2001";
+  -- no PIN_MAP: package pins aren't measured, and no reference BSDL mapped them
+
+  attribute TAP_SCAN_IN    of TDI : signal is true;
+  attribute TAP_SCAN_MODE  of TMS : signal is true;
+  attribute TAP_SCAN_OUT   of TDO : signal is true;
+  -- no TAP_SCAN_CLOCK: the TAP's top clock isn't measured
+
+  attribute INSTRUCTION_LENGTH of MPC5606BK_LQFP144_MEASURED : entity is 5;
+  attribute INSTRUCTION_OPCODE of MPC5606BK_LQFP144_MEASURED : entity is
+    "BYPASS (11111), " &
+    "EXTEST (00100), " &
+    "SAMPLE (00011), " &
+    "PRELOAD (00010), " &
+    "IDCODE (00001)";
+  attribute INSTRUCTION_CAPTURE of MPC5606BK_LQFP144_MEASURED : entity is "XXX01";
+  -- measured on one part: the version field (the top 4 bits) may differ on other revisions
+  attribute IDCODE_REGISTER of MPC5606BK_LQFP144_MEASURED : entity is
+    "0000" &   -- version
+    "0110101001000100" &   -- part number
+    "00000001110" &   -- manufacturer
+    "1";
+
+  attribute BOUNDARY_LENGTH of MPC5606BK_LQFP144_MEASURED : entity is 288;
+  attribute BOUNDARY_REGISTER of MPC5606BK_LQFP144_MEASURED : entity is
+  -- cell (type, port, function, safe [, control cell, off value, off result])
+    "   0 (BC_1, *, CONTROL, 0), " & -- measured
+    "   1 (BC_7, PAD_6, BIDIR, 0, 0, 0, Z), " & -- measured
+    "   2 (BC_1, *, CONTROL, 0), " & -- measured
+    "   3 (BC_7, PAD_5, BIDIR, 0, 2, 0, Z), " & -- measured
+    "   4 (BC_1, *, CONTROL, 0), " & -- measured
+    "   5 (BC_7, PAD_34, BIDIR, 0, 4, 0, Z), " & -- measured
+    "   6 (BC_1, *, CONTROL, 0), " & -- measured
+    "   7 (BC_7, PAD_35, BIDIR, 0, 6, 0, Z), " & -- measured
+    "   8 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "   9 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  10 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  11 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  12 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  13 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  14 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  15 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  16 (BC_1, *, CONTROL, 0), " & -- measured
+    "  17 (BC_7, PAD_107, BIDIR, 0, 16, 0, Z), " & -- measured
+    "  18 (BC_1, *, CONTROL, 0), " & -- measured
+    "  19 (BC_7, PAD_106, BIDIR, 0, 18, 0, Z), " & -- measured
+    "  20 (BC_1, *, CONTROL, 0), " & -- measured
+    "  21 (BC_7, PAD_79, BIDIR, 0, 20, 0, Z), " & -- measured
+    "  22 (BC_1, *, CONTROL, 0), " & -- measured
+    "  23 (BC_7, PAD_78, BIDIR, 0, 22, 0, Z), " & -- measured
+    "  24 (BC_1, *, CONTROL, 0), " & -- measured
+    "  25 (BC_7, PAD_111, BIDIR, 0, 24, 0, Z), " & -- measured
+    "  26 (BC_1, *, CONTROL, 0), " & -- measured
+    "  27 (BC_7, PAD_110, BIDIR, 0, 26, 0, Z), " & -- measured
+    "  28 (BC_1, *, CONTROL, 0), " & -- measured
+    "  29 (BC_7, PAD_76, BIDIR, 0, 28, 0, Z), " & -- measured
+    "  30 (BC_1, *, CONTROL, 0), " & -- measured
+    "  31 (BC_7, PAD_11, BIDIR, 0, 30, 0, Z), " & -- measured
+    "  32 (BC_1, *, CONTROL, 0), " & -- measured
+    "  33 (BC_7, PAD_10, BIDIR, 0, 32, 0, Z), " & -- measured
+    "  34 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  35 (BC_1, *, INTERNAL, 1), " & -- not measured
+    "  36 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  37 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  38 (BC_1, *, CONTROL, 0), " & -- measured
+    "  39 (BC_7, PAD_7, BIDIR, 0, 38, 0, Z), " & -- measured
+    "  40 (BC_1, *, CONTROL, 0), " & -- measured
+    "  41 (BC_7, PAD_77, BIDIR, 0, 40, 0, Z), " & -- measured
+    "  42 (BC_1, *, CONTROL, 0), " & -- measured
+    "  43 (BC_7, PAD_94, BIDIR, 0, 42, 0, Z), " & -- measured
+    "  44 (BC_1, *, CONTROL, 0), " & -- measured
+    "  45 (BC_7, PAD_95, BIDIR, 0, 44, 0, Z), " & -- measured
+    "  46 (BC_1, *, CONTROL, 0), " & -- measured
+    "  47 (BC_7, PAD_96, BIDIR, 0, 46, 0, Z), " & -- measured
+    "  48 (BC_1, *, CONTROL, 0), " & -- measured
+    "  49 (BC_7, PAD_97, BIDIR, 0, 48, 0, Z), " & -- measured
+    "  50 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  51 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  52 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  53 (BC_1, PAD_114, INPUT, X), " & -- measured
+    "  54 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  55 (BC_1, PAD_113, INPUT, X), " & -- measured
+    "  56 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  57 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  58 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  59 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  60 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  61 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  62 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  63 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  64 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  65 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  66 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  67 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  68 (BC_1, *, CONTROL, 0), " & -- measured
+    "  69 (BC_7, PAD_108, BIDIR, 0, 68, 0, Z), " & -- measured
+    "  70 (BC_1, *, CONTROL, 0), " & -- measured
+    "  71 (BC_7, PAD_109, BIDIR, 0, 70, 0, Z), " & -- measured
+    "  72 (BC_1, *, CONTROL, 0), " & -- measured
+    "  73 (BC_7, PAD_3, BIDIR, 0, 72, 0, Z), " & -- measured
+    "  74 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  75 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  76 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  77 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  78 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  79 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  80 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  81 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  82 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  83 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  84 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  85 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  86 (BC_1, *, CONTROL, 0), " & -- measured
+    "  87 (BC_7, PAD_31, BIDIR, 0, 86, 0, Z), " & -- measured
+    "  88 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  89 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  90 (BC_1, *, CONTROL, 0), " & -- measured
+    "  91 (BC_7, PAD_30, BIDIR, 0, 90, 0, Z), " & -- measured
+    "  92 (BC_1, *, CONTROL, 0), " & -- measured
+    "  93 (BC_7, PAD_62, BIDIR, 0, 92, 0, Z), " & -- measured
+    "  94 (BC_1, *, CONTROL, 0), " & -- measured
+    "  95 (BC_7, PAD_29, BIDIR, 0, 94, 0, Z), " & -- measured
+    "  96 (BC_1, *, CONTROL, 0), " & -- measured
+    "  97 (BC_7, PAD_61, BIDIR, 0, 96, 0, Z), " & -- measured
+    "  98 (BC_1, *, CONTROL, 0), " & -- measured
+    "  99 (BC_7, PAD_28, BIDIR, 0, 98, 0, Z), " & -- measured
+    " 100 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 101 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 102 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 103 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 104 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 105 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 106 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 107 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 108 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 109 (BC_1, *, INTERNAL, 1), " & -- not measured
+    " 110 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 111 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 112 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 113 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 114 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 115 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 116 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 117 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 118 (BC_1, PAD_49, INPUT, X), " & -- measured
+    " 119 (BC_1, PAD_48, INPUT, X), " & -- measured
+    " 120 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 121 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 122 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 123 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 124 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 125 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 126 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 127 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 128 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 129 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 130 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 131 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 132 (BC_1, *, CONTROL, 0), " & -- measured
+    " 133 (BC_7, PAD_87, BIDIR, 0, 132, 0, Z), " & -- measured
+    " 134 (BC_1, *, CONTROL, 0), " & -- measured
+    " 135 (BC_7, PAD_86, BIDIR, 0, 134, 0, Z), " & -- measured
+    " 136 (BC_1, *, CONTROL, 0), " & -- measured
+    " 137 (BC_7, PAD_85, BIDIR, 0, 136, 0, Z), " & -- measured
+    " 138 (BC_1, *, CONTROL, 0), " & -- measured
+    " 139 (BC_7, PAD_84, BIDIR, 0, 138, 0, Z), " & -- measured
+    " 140 (BC_1, *, CONTROL, 0), " & -- measured
+    " 141 (BC_7, PAD_83, BIDIR, 0, 140, 0, Z), " & -- measured
+    " 142 (BC_1, *, CONTROL, 0), " & -- measured
+    " 143 (BC_7, PAD_82, BIDIR, 0, 142, 0, Z), " & -- measured
+    " 144 (BC_1, *, CONTROL, 0), " & -- measured
+    " 145 (BC_7, PAD_81, BIDIR, 0, 144, 0, Z), " & -- measured
+    " 146 (BC_1, *, CONTROL, 0), " & -- measured
+    " 147 (BC_7, PAD_80, BIDIR, 0, 146, 0, Z), " & -- measured
+    " 148 (BC_1, *, CONTROL, 0), " & -- measured
+    " 149 (BC_7, PAD_26, BIDIR, 0, 148, 0, Z), " & -- measured
+    " 150 (BC_1, PAD_24, INPUT, X), " & -- measured
+    " 151 (BC_1, PAD_25, INPUT, X), " & -- measured
+    " 152 (BC_1, *, CONTROL, 0), " & -- measured
+    " 153 (BC_7, PAD_12, BIDIR, 0, 152, 0, Z), " & -- measured
+    " 154 (BC_1, *, CONTROL, 0), " & -- measured
+    " 155 (BC_7, PAD_13, BIDIR, 0, 154, 0, Z), " & -- measured
+    " 156 (BC_1, *, CONTROL, 0), " & -- measured
+    " 157 (BC_7, PAD_4, BIDIR, 0, 156, 0, Z), " & -- measured
+    " 158 (BC_1, *, CONTROL, 0), " & -- measured
+    " 159 (BC_7, PAD_14, BIDIR, 0, 158, 0, Z), " & -- measured
+    " 160 (BC_1, *, CONTROL, 0), " & -- measured
+    " 161 (BC_7, PAD_93, BIDIR, 0, 160, 0, Z), " & -- measured
+    " 162 (BC_1, *, CONTROL, 0), " & -- measured
+    " 163 (BC_7, PAD_15, BIDIR, 0, 162, 0, Z), " & -- measured
+    " 164 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 165 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 166 (BC_1, *, CONTROL, 0), " & -- measured
+    " 167 (BC_7, PAD_91, BIDIR, 0, 166, 0, Z), " & -- measured
+    " 168 (BC_1, *, CONTROL, 0), " & -- measured
+    " 169 (BC_7, PAD_90, BIDIR, 0, 168, 0, Z), " & -- measured
+    " 170 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 171 (BC_1, PAD_39, INPUT, X), " & -- measured
+    " 172 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 173 (BC_1, PAD_38, INPUT, X), " & -- measured
+    " 174 (BC_1, *, CONTROL, 0), " & -- measured
+    " 175 (BC_7, PAD_92, BIDIR, 0, 174, 0, Z), " & -- measured
+    " 176 (BC_1, *, CONTROL, 0), " & -- measured
+    " 177 (BC_7, PAD_88, BIDIR, 0, 176, 0, Z), " & -- measured
+    " 178 (BC_1, *, CONTROL, 0), " & -- measured
+    " 179 (BC_7, PAD_89, BIDIR, 0, 178, 0, Z), " & -- measured
+    " 180 (BC_1, *, CONTROL, 0), " & -- measured
+    " 181 (BC_7, PAD_17, BIDIR, 0, 180, 0, Z), " & -- measured
+    " 182 (BC_1, *, CONTROL, 0), " & -- measured
+    " 183 (BC_7, PAD_16, BIDIR, 0, 182, 0, Z), " & -- measured
+    " 184 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 185 (BC_1, PAD_102, INPUT, X), " & -- measured
+    " 186 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 187 (BC_1, PAD_103, INPUT, X), " & -- measured
+    " 188 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 189 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 190 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 191 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 192 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 193 (BC_1, PAD_104, INPUT, X), " & -- measured
+    " 194 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 195 (BC_1, PAD_105, INPUT, X), " & -- measured
+    " 196 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 197 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 198 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 199 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 200 (BC_1, *, CONTROL, 0), " & -- measured
+    " 201 (BC_7, PAD_75, BIDIR, 0, 200, 0, Z), " & -- measured
+    " 202 (BC_1, *, CONTROL, 0), " & -- measured
+    " 203 (BC_7, PAD_0, BIDIR, 0, 202, 0, Z), " & -- measured
+    " 204 (BC_1, *, CONTROL, 0), " & -- measured
+    " 205 (BC_7, PAD_74, BIDIR, 0, 204, 0, Z), " & -- measured
+    " 206 (BC_1, *, CONTROL, 0), " & -- measured
+    " 207 (BC_7, PAD_73, BIDIR, 0, 206, 0, Z), " & -- measured
+    " 208 (BC_1, *, CONTROL, 0), " & -- measured
+    " 209 (BC_7, PAD_72, BIDIR, 0, 208, 0, Z), " & -- measured
+    " 210 (BC_1, *, CONTROL, 0), " & -- measured
+    " 211 (BC_7, PAD_65, BIDIR, 1, 210, 0, Z), " & -- measured
+    " 212 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 213 (BC_1, PAD_1, INPUT, X), " & -- measured
+    " 214 (BC_1, *, CONTROL, 0), " & -- measured
+    " 215 (BC_7, PAD_64, BIDIR, 1, 214, 0, Z), " & -- measured
+    " 216 (BC_1, *, CONTROL, 0), " & -- measured
+    " 217 (BC_7, PAD_2, BIDIR, 0, 216, 0, Z), " & -- measured
+    " 218 (BC_1, *, CONTROL, 0), " & -- measured
+    " 219 (BC_7, PAD_98, BIDIR, 0, 218, 0, Z), " & -- measured
+    " 220 (BC_1, *, CONTROL, 0), " & -- measured
+    " 221 (BC_7, PAD_99, BIDIR, 0, 220, 0, Z), " & -- measured
+    " 222 (BC_1, *, CONTROL, 0), " & -- measured
+    " 223 (BC_7, PAD_100, BIDIR, 0, 222, 0, Z), " & -- measured
+    " 224 (BC_1, *, CONTROL, 0), " & -- measured
+    " 225 (BC_7, PAD_101, BIDIR, 0, 224, 0, Z), " & -- measured
+    " 226 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 227 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 228 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 229 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 230 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 231 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 232 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 233 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 234 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 235 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 236 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 237 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 238 (BC_1, *, CONTROL, 0), " & -- measured
+    " 239 (BC_7, PAD_47, BIDIR, 0, 238, 0, Z), " & -- measured
+    " 240 (BC_1, *, CONTROL, 0), " & -- measured
+    " 241 (BC_7, PAD_46, BIDIR, 0, 240, 0, Z), " & -- measured
+    " 242 (BC_1, *, CONTROL, 0), " & -- measured
+    " 243 (BC_7, PAD_41, BIDIR, 0, 242, 0, Z), " & -- measured
+    " 244 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 245 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 246 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 247 (BC_1, *, INTERNAL, 1), " & -- not measured
+    " 248 (BC_1, *, CONTROL, 0), " & -- measured
+    " 249 (BC_7, PAD_40, BIDIR, 0, 248, 0, Z), " & -- measured
+    " 250 (BC_1, *, CONTROL, 0), " & -- measured
+    " 251 (BC_7, PAD_45, BIDIR, 0, 250, 0, Z), " & -- measured
+    " 252 (BC_1, *, CONTROL, 0), " & -- measured
+    " 253 (BC_7, PAD_44, BIDIR, 0, 252, 0, Z), " & -- measured
+    " 254 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 255 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 256 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 257 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 258 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 259 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 260 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 261 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 262 (BC_1, *, CONTROL, 0), " & -- measured
+    " 263 (BC_7, PAD_71, BIDIR, 1, 262, 0, Z), " & -- measured
+    " 264 (BC_1, *, CONTROL, 0), " & -- measured
+    " 265 (BC_7, PAD_70, BIDIR, 1, 264, 0, Z), " & -- measured
+    " 266 (BC_1, *, CONTROL, 0), " & -- measured
+    " 267 (BC_7, PAD_120, BIDIR, 0, 266, 0, Z), " & -- measured
+    " 268 (BC_1, *, CONTROL, 0), " & -- measured
+    " 269 (BC_7, PAD_119, BIDIR, 0, 268, 0, Z), " & -- measured
+    " 270 (BC_1, *, CONTROL, 0), " & -- measured
+    " 271 (BC_7, PAD_118, BIDIR, 0, 270, 0, Z), " & -- measured
+    " 272 (BC_1, *, CONTROL, 0), " & -- measured
+    " 273 (BC_7, PAD_117, BIDIR, 0, 272, 0, Z), " & -- measured
+    " 274 (BC_1, *, CONTROL, 0), " & -- measured
+    " 275 (BC_7, PAD_116, BIDIR, 0, 274, 0, Z), " & -- measured
+    " 276 (BC_1, *, CONTROL, 0), " & -- measured
+    " 277 (BC_7, PAD_69, BIDIR, 1, 276, 0, Z), " & -- measured
+    " 278 (BC_1, *, CONTROL, 0), " & -- measured
+    " 279 (BC_7, PAD_68, BIDIR, 1, 278, 0, Z), " & -- measured
+    " 280 (BC_1, *, CONTROL, 0), " & -- measured
+    " 281 (BC_7, PAD_36, BIDIR, 0, 280, 0, Z), " & -- measured
+    " 282 (BC_1, *, CONTROL, 0), " & -- measured
+    " 283 (BC_7, PAD_37, BIDIR, 0, 282, 0, Z), " & -- measured
+    " 284 (BC_1, *, CONTROL, 0), " & -- measured
+    " 285 (BC_7, PAD_67, BIDIR, 1, 284, 0, Z), " & -- measured
+    " 286 (BC_1, *, CONTROL, 0), " & -- measured
+    " 287 (BC_7, PAD_66, BIDIR, 1, 286, 0, Z)"; -- measured
+
+end MPC5606BK_LQFP144_MEASURED;

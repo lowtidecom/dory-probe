@@ -1,0 +1,5 @@
+measured: IDCODE 0x06a4401d, IR 5 bits (capture 00001), boundary register 288 cells
+81 floating drivable pads: cells learned by SAMPLE in 6.7 s; under EXTEST 81 driven high and low by their own cells in 0.3 s
+cells that moved with nothing driven: []
+81 pads came out as one bidirectional cell (the drive moved only the input cell) and a control cell
+(left with the JTAGC holding IDCODE and the part reset to run)
