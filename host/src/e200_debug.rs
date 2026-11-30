@@ -502,6 +502,8 @@ pub struct E200Target<T: Transport, R: crate::e200_fast::Runner<T>> {
     pub clk_sys: u32,
     /// The JTAGC's IDCODE: which part's clock registers [`core_hz`] may read
     pub idcode: u32,
+    /// A check or a clock-register read found the core running and halted it (then resumed it)
+    pub halted_running: bool,
 }
 
 /// The MPC5606BK's crystal on the TRK-MPC5606B: 8 MHz (the STM counted 7.99 MHz with the core on it,
@@ -527,6 +529,89 @@ pub fn core_hz<J: crate::e200::Jtag>(o: &mut Once<J>, idcode: u32) -> Result<Opt
     Ok(sysclk_hz(gs, cr, fxosc))
 }
 
+/// What `dory e200 clocks` measured (Q9)
+#[derive(Debug, Clone, Serialize)]
+pub struct Clocks {
+    pub me_gs: u32,
+    pub fmpll_cr: u32,
+    /// The clock source ME_GS names
+    pub source: String,
+    /// The core clock the registers give, with the crystal taken as `fxosc_assumed_hz`
+    pub from_registers_hz: Option<u32>,
+    pub fxosc_assumed_hz: u32,
+    /// The STM's count over `seconds`, at prescaler 1: the system clock
+    pub measured_hz: u32,
+    pub seconds: f64,
+    /// The crystal the measurement implies (None on the FIRC: the crystal isn't in the path)
+    pub fxosc_measured_hz: Option<u32>,
+    /// The measured crystal is more than 3% off the one taken
+    pub disagrees: bool,
+}
+
+/// Measure the MPC5606BK's system clock with its STM, and from it the crystal (Q9). The core is halted for about
+/// `secs` (the STM counts on: STM_CR.FRZ is cleared for the count) and left as found; STM_CR is put back, and the
+/// count too when the STM was off.
+pub fn measure_clocks<J: crate::e200::Jtag>(o: &mut Once<J>, idcode: u32, secs: f64) -> Result<Clocks, Error> {
+    const STM_CR: u32 = 0xFFF3_C000;
+    const STM_CNT: u32 = 0xFFF3_C004;
+    if idcode & 0x0FFF_FFFF != 0x06A4_401D {
+        return Err(err(format!("the clock registers are known for the MPC5606BK only (IDCODE {idcode:#010x})")));
+    }
+    let fxosc: u32 = std::env::var("DORY_FXOSC_HZ").ok().and_then(|v| v.parse().ok()).unwrap_or(FXOSC_HZ);
+    let was_running = !o.halted();
+    if was_running {
+        o.halt()?;
+    }
+    let r = (|| -> Result<Clocks, Error> {
+        let gs = o.read_words(0xC3FD_C000, 1)?[0];
+        let cr = o.read_words(0xC3FE_00A0, 1)?[0];
+        let stm = o.read_words(STM_CR, 2)?;
+        let (stm_cr, stm_cnt) = (stm[0], stm[1]);
+        o.write_words(STM_CR, &[0x0000_0001])?; // TEN, prescaler 1, FRZ clear
+        let read = |o: &mut Once<J>| -> Result<(u32, std::time::Instant), Error> {
+            let t = std::time::Instant::now();
+            let c = o.read_words(STM_CNT, 1)?[0];
+            let half = t.elapsed() / 2;
+            Ok((c, t + half))
+        };
+        let measured = (|| -> Result<(u32, f64), Error> {
+            let (a, ta) = read(o)?;
+            std::thread::sleep(std::time::Duration::from_secs_f64(secs));
+            let (b, tb) = read(o)?;
+            let dt = (tb - ta).as_secs_f64();
+            Ok(((b.wrapping_sub(a) as f64 / dt) as u32, dt))
+        })();
+        if stm_cr & 1 == 0 {
+            o.write_words(STM_CNT, &[stm_cnt])?;
+        }
+        o.write_words(STM_CR, &[stm_cr])?;
+        let (hz, dt) = measured?;
+        let regs = sysclk_hz(gs, cr, fxosc);
+        let (idf, odf, ndiv) = ((cr >> 26 & 0xF) + 1, 2u32 << (cr >> 24 & 0x3), cr >> 16 & 0x7F);
+        let xtal = match gs & 0xF {
+            0x2 => Some(hz),
+            0x4 if ndiv > 0 => Some((hz as u64 * idf as u64 * odf as u64 / ndiv as u64) as u32),
+            _ => None,
+        };
+        let disagrees = xtal.is_some_and(|x| (x as f64 - fxosc as f64).abs() > 0.03 * fxosc as f64);
+        Ok(Clocks {
+            me_gs: gs,
+            fmpll_cr: cr,
+            source: regs.as_ref().map(|r| r.1.clone()).unwrap_or_else(|| format!("S_SYSCLK {:#x} (not worked out here)", gs & 0xF)),
+            from_registers_hz: regs.map(|r| r.0),
+            fxosc_assumed_hz: fxosc,
+            measured_hz: hz,
+            seconds: dt,
+            fxosc_measured_hz: xtal,
+            disagrees,
+        })
+    })();
+    if was_running {
+        o.resume()?;
+    }
+    r
+}
+
 /// [`core_hz`]'s arithmetic: ME_GS's S_SYSCLK picks the source; the FMPLL runs at crystal x NDIV / (IDF + 1) /
 /// 2^(ODF + 1)
 pub fn sysclk_hz(gs: u32, fmpll_cr: u32, fxosc: u32) -> Option<(u32, String)> {
@@ -549,6 +634,8 @@ impl<T: Transport, R: crate::e200_fast::Runner<T>> E200Target<T, R> {
     }
     fn run(&mut self, slow: u32, steps: &[u32], plan: crate::tck::Plan, bits: usize, ram: (u32, usize)) -> Result<crate::tck::Sweep, Error> {
         let o = self.o.take().ok_or_else(|| err("the OnCE was lost in an earlier sweep"))?;
+        // tck_plan halts a running core for the whole run (SRAM checks, the park before each release)
+        self.halted_running |= !o.halted();
         let (s, o) = tck_plan(o, self.clk_sys, slow, steps, plan, bits, ram)?;
         self.o = Some(o);
         Ok(s)
@@ -573,12 +660,18 @@ impl<T: Transport, R: crate::e200_fast::Runner<T> + MaybeDory> crate::tck_cache:
     fn dory(&mut self) -> Option<&mut crate::usb::DoryIface> {
         self.o.as_mut()?.j.runner.dory()
     }
+    fn halted_core(&self) -> bool {
+        self.halted_running
+    }
     /// Half the core clock: the SRAM path failed at a TCK 1.17 x the core clock and was clean at 0.94 x
     /// (an 8 MHz core, 9.375 and 7.5 MHz); with the core at 64 MHz it was clean to 12.5 MHz, where the wire's
     /// own limit is (session E, Q2)
     fn cap(&mut self) -> Result<Option<(u32, String)>, Error> {
         let idcode = self.idcode;
         let o = self.o.as_mut().ok_or_else(|| err("no OnCE"))?;
+        if idcode & 0x0FFF_FFFF == 0x06A4_401D {
+            self.halted_running |= !o.halted();
+        }
         Ok(core_hz(o, idcode)?.map(|(hz, src)| (hz / 2000, format!("half the core clock, {:.2} MHz from {src}", hz as f64 / 1e6))))
     }
 }
@@ -907,7 +1000,7 @@ mod tests {
         let mut dap = Dap::new(f);
         dap.connect(crate::dap::Port::Jtag).unwrap();
         let o = Once::attach(EngineJtag { dap, runner: ModelRunner, off: false }, true).unwrap();
-        let mut t = E200Target { o: Some(o), clk_sys: 150_000_000, idcode: 0 };
+        let mut t = E200Target { o: Some(o), clk_sys: 150_000_000, idcode: 0, halted_running: false };
         let id = t.id(0x06A4_401D).unwrap();
         assert!(id.starts_with("e200 06a4401d once "), "{id}");
         let mut st = Where::Mem(MemStore::default());
@@ -917,6 +1010,35 @@ mod tests {
         assert_eq!(c.source, "cached", "{c:?}");
         assert!(c.check.as_deref().unwrap().contains("sram"), "{c:?}");
         assert_eq!(t.o.as_ref().unwrap().j.dap.hz, c.khz * 1000, "left at the clock chosen");
+    }
+
+    #[test]
+    fn auto_tck_says_when_it_halted_a_running_core() {
+        use crate::e200_fast::{EngineJtag, ModelRunner};
+        use crate::tck_cache::{choose, Kind, MemStore, Where};
+        let mut f = FakeE200::new();
+        f.max_request = 1040;
+        f.poke_be(0x4000_0000, &[0u8; 1024]);
+        let mut dap = Dap::new(f);
+        dap.connect(crate::dap::Port::Jtag).unwrap();
+        let o = Once::attach(EngineJtag { dap, runner: ModelRunner, off: false }, false).unwrap();
+        assert!(!o.halted(), "the fake's core runs");
+        let mut t = E200Target { o: Some(o), clk_sys: 150_000_000, idcode: 0, halted_running: false };
+        let id = t.id(0x06A4_401D).unwrap();
+        let mut st = Where::Mem(MemStore::default());
+        let c = choose(&mut t, &mut st, Kind::E200, &id, false, false).unwrap();
+        assert!(c.halted_core, "the search halted it for the SRAM checks");
+        assert!(!t.o.as_ref().unwrap().halted(), "and resumed it");
+        let json = serde_json::to_value(&c).unwrap();
+        assert_eq!(json["halted_core"], true);
+        // a core halted before: the checks leave it halted, and no NOTE
+        let mut o = t.o.take().unwrap();
+        o.halt().unwrap();
+        let mut t = E200Target { o: Some(o), clk_sys: 150_000_000, idcode: 0, halted_running: false };
+        let c = choose(&mut t, &mut st, Kind::E200, &id, false, false).unwrap();
+        assert_eq!(c.source, "cached");
+        assert!(!c.halted_core, "{c:?}");
+        assert!(t.o.as_ref().unwrap().halted());
     }
 
     #[test]

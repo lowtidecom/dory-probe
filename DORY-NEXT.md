@@ -376,6 +376,19 @@ The found-halted e200 case, done on silicon 2026-11-30 after the owner's power c
    ~/.cargo/git).
 4. Firmware: JTAG on PIO; cJTAG; how the classic Pico's restriction is built (Q3).
 5. Q10, the USB VID/PID (docs/141 §141.9): proposed 1209:0001 on the bench, NewAE 0x2B3E later.
+6. **OPEN, later, F429 Dory first (owner, 2026-11-30, Q10): G6796, a DAP_SWJ_Sequence that hangs the probe
+   after a failed fast read.** On the F429's Dory (fold2), right after a block read at 37.5 MHz fails with ACK
+   0x00 in `dory doctor`'s step 7, the next DAP_SWJ_Sequence (the line reset: 51 ones) gets no answer, and the
+   CMSIS-DAP and Dory interfaces stop answering until `dory reboot`. It happens at 20 MHz and at 1 MHz alike.
+   Plain DAP_Transfers still answer in that state (with ACK 0x00). The host works around it
+   (dap.rs `resync`: DAP_Disconnect + DAP_Connect before the line reset); the firmware cause is unknown.
+   - Reproduce: comment out the disconnect/connect at the top of `Dap::resync` (host/src/dap.rs), build, then
+     under nucleo-f429.lock `dory doctor --probe D63AAE3CF3F431C4 --khz 40000`. Step 7 prints the wire error,
+     and the probe hangs; `dory reboot` brings it back.
+   - Not reproduced outside doctor: a bare program failing the same read at 40 MHz sees ACK 0x03, and its line
+     reset is fine. Doctor's steps 4-6 run engine scripts and change pads and the input synchroniser first, so
+     look at the PIO state (the SWD program, the FIFOs, a stalled `in`) after an ACK 0x00 at divider 1.
+   - Needs a flash session on the F429 Dory (ask the coordinator), the MPC Dory only after.
 
 ## Things found on the way
 

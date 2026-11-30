@@ -1,6 +1,6 @@
 //! `dory tck-scan`: find a debug clock that doesn't lose bits (dory_probe::tck): the fast search by default,
-//! the full sweep with `--thorough`. Opt-in: every command still defaults to its fixed clock; `--khz auto` on a
-//! command runs the same search first (`--khz auto-thorough`: the sweep).
+//! the full sweep with `--thorough`. Every command's default clock is `auto`, the same search (cached per target);
+//! `--khz N` is a fixed clock, `--khz auto-thorough` the sweep.
 
 use dory_probe::dap::{Dap, Port};
 use dory_probe::e200::Once;
@@ -20,14 +20,20 @@ pub const USAGE: &str = "       dory tck-cache [clear]   (what --khz auto has ke
           Cheap: BYPASS loopback + IDCODE (JTAG), DPIDR (SWD). Full adds, on an e200, SRAM words through the
           OnCE (saved and put back); on SWD the MEM-AP's TAR written and read back, target RAM with --ram.
           `--khz auto` on a command reuses the clock found for the same target ID after a quick check at it
-          (--rescan: search again; auto-thorough: sweep), and says which. Defaults: JTAG 1 MHz, SWD 4 MHz)";
+          (--rescan: search again; auto-thorough: sweep), and says which. It is every command's default;
+          --khz N runs a fixed clock and skips it)";
 
 /// What `--khz auto` used: a line on stderr, or with `--json` a JSON line {"tck": ...} on stderr
+/// What `--khz auto` used: a line on stderr, or with `--json` a JSON line {"tck": ...} on stderr; and the owner's
+/// NOTE when finding it halted a running core (`halted_core` in the JSON)
 pub fn report(c: &dory_probe::tck_cache::Choice, json: bool) {
     if json {
         eprintln!("{}", serde_json::json!({ "tck": c }));
     } else {
         eprintln!("{}", c.line());
+        if c.halted_core {
+            eprintln!("{}", dory_probe::tck::HALT_NOTE);
+        }
     }
 }
 
@@ -131,7 +137,7 @@ pub fn run(args: &[String]) {
             let j = EngineJtag { dap, runner: iface, off: false };
             let o = Once::attach(j, false).unwrap_or_else(|e| die(e));
             let r = ram(args).unwrap_or(dbg::TCK_RAM);
-            let mut t = dbg::E200Target { o: Some(o), clk_sys: sys, idcode: jtagc };
+            let mut t = dbg::E200Target { o: Some(o), clk_sys: sys, idcode: jtagc, halted_running: false };
             let id = t.id(jtagc).unwrap_or_else(|e| die(e));
             let mut o = t.o.take().unwrap();
             let mut w = dory_probe::tck_cache::Where::for_probe(&mut o.j.runner).unwrap_or_else(|e| die(e));

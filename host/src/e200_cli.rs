@@ -14,6 +14,8 @@ use std::time::{Duration, Instant};
 
 pub const USAGE: &str = "       dory e200 doctor | id | status | halt | go | step [N] | regs | set-pc ADDR | reset [--halt]
        dory e200 break ADDR | watchpoint ADDR [--read|--write] | clear [ADDR|all] | breaks | wait [--seconds S]
+       dory e200 clocks [--seconds S]   (MPC5606BK: the core clock from ME/CGM and measured with the STM, and the
+         crystal it implies against the 8 MHz taken (DORY_FXOSC_HZ); halts the core about S seconds, leaves it as found)
        dory e200 faults | profile [--samples N] | sample ADDR.. [--count N] [--seconds S] | capture ADDR [--count N]
          (profile, sample and capture halt the core to look: the z0h can't be read while it runs)
        dory e200 peek ADDR [WORDS] | poke ADDR VALUE.. | read ADDR BYTES [--out FILE] | load FILE --at ADDR
@@ -25,9 +27,11 @@ pub const USAGE: &str = "       dory e200 doctor | id | status | halt | go | ste
           instruction at a time, the GPRs, CR, SPRs and windows recorded after each; stops at a branch to
           itself or an exception (with --through-exceptions: a step that lands on a vector is recorded and
           stepping goes on); reads the fills, then resets the part running. BYTES hex with 0x, else decimal)
-         (all with [--probe SERIAL] [--khz N|auto] [--tlr] [--slow: no engine] [--json]. TCK is 1 MHz unless
-          --khz says; --khz auto sweeps first (dory tck-scan: BYPASS loopback, IDCODE, an SRAM pattern through
-          the OnCE, saved and put back) and runs at half the highest clean speed)
+         (all with [--probe SERIAL] [--khz N|auto|auto-thorough] [--rescan] [--tlr] [--slow: no engine] [--json].
+          TCK is auto unless --khz N says: the clock cached for this target after a quick check, or on its first
+          run a search (dory tck-scan: BYPASS loopback, IDCODE, an SRAM pattern through the OnCE, saved and put
+          back), half the highest clean speed and at most half the core clock. The check halts a running core
+          for a moment and says so: NOTE: Core halted for check, specify connect frequency with --khz to avoid this)
        dory flash-mpc56 info | write FILE --at ADDR [--read-verify] [--reset-after] | verify FILE --at ADDR
        dory flash-mpc56 erase cflash|dflash N.. [--reset-after] | erase cflash shadow | crc BYTES --at ADDR [--file F]
          (beyond the user arrays, flags: --shadow for the shadow sector's user area (0x200000-0x203DCF);
@@ -37,7 +41,7 @@ pub const USAGE: &str = "       dory e200 doctor | id | status | halt | go | ste
           programmed once). Reserved space is refused)
          (write and erase reset into debug first and leave the core halted there, SWT off, unless --reset-after
           (a reset, running: with J17 at FAB that is the BAM, not the image); [--no-reset] keeps the core where
-          it is. TCK 1 MHz unless --khz; every byte programmed is checksummed on the target first)";
+          it is. TCK auto unless --khz N; every byte programmed is checksummed on the target first)";
 
 fn flag(args: &[String], f: &str) -> bool {
     args.iter().any(|a| a == f)
@@ -83,7 +87,7 @@ fn positional(args: &[String]) -> Vec<String> {
 
 type O = Once<EngineJtag<UsbProbe, DoryIface>>;
 
-/// JTAG at `--khz` (1 MHz default: the bench read 9 of 9 IDCODEs at 0.1-4 MHz), then the JTAGC's IDCODE and
+/// JTAG at `--khz` (auto by default: started at tck::START_KHZ, then the cached or searched clock), then the JTAGC's IDCODE and
 /// the OnCE TAP
 fn connect(args: &[String]) -> Result<(O, u32), Error> {
     let mut j = engine(args)?;
@@ -93,7 +97,7 @@ fn connect(args: &[String]) -> Result<(O, u32), Error> {
         // the clock found before for this target, checked, or a sweep (tck_cache.rs)
         let sys = dory_probe::doctor::clk_sys(&mut o.j.runner)?;
         let mut w = dory_probe::tck_cache::Where::for_probe(&mut o.j.runner)?;
-        let mut t = dbg::E200Target { o: Some(o), clk_sys: sys, idcode: id };
+        let mut t = dbg::E200Target { o: Some(o), clk_sys: sys, idcode: id, halted_running: false };
         let tid = t.id(id)?;
         let c = dory_probe::tck_cache::choose(&mut t, &mut w, dory_probe::tck_cache::Kind::E200, &tid, flag(args, "--rescan"), khz_mode(args) == Khz::AutoThorough)?;
         crate::tck_cli::report(&c, flag(args, "--json"));
@@ -180,6 +184,29 @@ pub fn run(args: &[String]) {
     }
     let (mut o, idcode) = connect(args).unwrap_or_else(|e| die(e));
     match sub {
+        "clocks" => {
+            let secs: f64 = value(args, "--seconds").and_then(|x| x.parse().ok()).unwrap_or(1.0);
+            let c = dbg::measure_clocks(&mut o, idcode, secs).unwrap_or_else(|e| die(e));
+            if json {
+                println!("{}", serde_json::to_string(&c).unwrap());
+            } else {
+                let mhz = |h: u32| format!("{:.2} MHz", h as f64 / 1e6);
+                println!("ME_GS {:#010x}, FMPLL_CR {:#010x}: the core runs on {}", c.me_gs, c.fmpll_cr, c.source);
+                println!("measured (STM over {:.2} s): {}", c.seconds, mhz(c.measured_hz));
+                if let Some(r) = c.from_registers_hz {
+                    println!("from the registers, the crystal taken as {}: {}", mhz(c.fxosc_assumed_hz), mhz(r));
+                }
+                match c.fxosc_measured_hz {
+                    Some(x) if c.disagrees => {
+                        let round = (x + 500_000) / 1_000_000 * 1_000_000;
+                        println!("crystal: measured {}, NOT the {} taken; set DORY_FXOSC_HZ={round} for this board", mhz(x), mhz(c.fxosc_assumed_hz));
+                    }
+                    Some(x) => println!("crystal: measured {}, agrees with the {} taken", mhz(x), mhz(c.fxosc_assumed_hz)),
+                    None => println!("crystal: not in the clock path now (the core is on the FIRC), so not measured"),
+                }
+            }
+            finish(o);
+        }
         "break" | "watchpoint" => {
             let a = num(pos.first().unwrap_or_else(|| usage()));
             let r = if sub == "break" {

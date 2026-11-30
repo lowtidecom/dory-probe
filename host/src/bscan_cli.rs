@@ -94,6 +94,14 @@ fn tck(dap: &mut Dap<UsbProbe>, d: &mut dory_probe::usb::DoryIface, args: &[Stri
     use dory_probe::tck::{parse_khz, Khz, JTAG_DEFAULT};
     match parse_khz(value(args, "--khz"), JTAG_DEFAULT).unwrap_or_else(|| fail("--khz N or --khz auto")) {
         Khz::Fixed(k) => dap.swj_clock(k * 1000),
+        Khz::Auto if value(args, "--khz").is_none() && taps.iter().any(|t| t.idcode.is_some_and(dory_probe::jtag::is_e200)) => {
+            // the default is auto, which needs the OnCE on an e200: the start clock instead, said once
+            eprintln!(
+                "TCK {} kHz (the default auto needs the OnCE on an e200 chain; `dory e200 status` finds and caches one, then pass it with --khz)",
+                dory_probe::tck::START_KHZ
+            );
+            dap.swj_clock(dory_probe::tck::START_KHZ * 1000)
+        }
         Khz::Auto | Khz::AutoThorough if taps.iter().any(|t| t.idcode.is_some_and(dory_probe::jtag::is_e200)) => {
             Err(Error::Unsupported("--khz auto on an e200 chain: the clock finder needs the OnCE attached; `dory e200 id --khz auto` finds and caches it, then pass that --khz here".into()))
         }

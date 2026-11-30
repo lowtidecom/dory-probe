@@ -208,6 +208,10 @@ pub trait Prober {
     fn cap(&mut self) -> Result<Option<(u32, String)>, Error> {
         Ok(None)
     }
+    /// Whether finding the clock halted a core that was running (an e200's SRAM check, its clock registers)
+    fn halted_core(&self) -> bool {
+        false
+    }
 }
 
 /// The fastest step asked at or below `khz` (the slowest step if none is)
@@ -236,6 +240,8 @@ pub struct Choice {
     pub lowered_from: Option<u32>,
     /// The clock found, and why it was held lower (the target's own limit, [`Prober::cap`])
     pub capped: Option<(u32, String)>,
+    /// Finding the clock halted a running core (and resumed it): the owner's NOTE is printed (tck::HALT_NOTE)
+    pub halted_core: bool,
 }
 
 impl Choice {
@@ -281,6 +287,7 @@ pub fn choose(p: &mut dyn Prober, store: &mut Where, kind: Kind, id: &str, resca
             c.khz = k;
         }
     }
+    c.halted_core = p.halted_core();
     Ok(c)
 }
 
@@ -321,6 +328,7 @@ fn choose_uncapped(p: &mut dyn Prober, store: &mut Where, kind: Kind, id: &str, 
                         plan: None,
                         lowered_from,
                         capped: None,
+                        halted_core: false,
                     });
                 }
                 let bad = pt.outcomes.iter().find(|o| !o.ok).map(|o| format!("{}: {}", o.check, o.detail)).unwrap_or_default();
@@ -348,6 +356,7 @@ fn choose_uncapped(p: &mut dyn Prober, store: &mut Where, kind: Kind, id: &str, 
         plan: Some(if thorough { "sweep" } else { "search" }),
         lowered_from,
         capped: None,
+        halted_core: false,
     })
 }
 

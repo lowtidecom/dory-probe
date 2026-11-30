@@ -44,18 +44,23 @@ pub enum Plan {
     Search,
 }
 
-/// The JTAG and e200 commands' clock when `--khz` isn't given. The owner (2026-11-30): 1 MHz, because other
-/// boards differ. The cached auto is built to be left on at the bench; flipping this one constant to
-/// `Khz::Auto` makes it the default (a question in the session E OUTBOX).
-pub const JTAG_DEFAULT: Khz = Khz::Fixed(1000);
+/// The JTAG and e200 commands' clock when `--khz` isn't given: the cached auto (owner, 2026-11-30, Q8; it was a
+/// fixed 1 MHz). A search on a target's first run (0.1-1.2 s on the bench), a quick check after that; `--khz N`
+/// skips both. On an e200 chain without the OnCE (`dory bs`), [`START_KHZ`] instead.
+pub const JTAG_DEFAULT: Khz = Khz::Auto;
 
-/// The SWD commands' clock when `--khz` isn't given (the ones that connect through main.rs's `connect`). It was
-/// a fixed 18.75 MHz; the owner (2026-11-30, Q1): fast and clean, found by `auto`, with a modest fixed clock
-/// when auto is off. 4 MHz until the default flips to `Khz::Auto` with JTAG's (session E OUTBOX).
-pub const SWD_DEFAULT: Khz = Khz::Fixed(4000);
+/// The SWD commands' clock when `--khz` isn't given: the cached auto too (Q8). It was a fixed 18.75 MHz, then
+/// a fixed 4 MHz, which is what doctor's step 7 still uses.
+pub const SWD_DEFAULT: Khz = Khz::Auto;
 
 /// The clock a JTAG connect starts at before `auto` has picked one
 pub const START_KHZ: u32 = 1000;
+
+/// SWD's fixed clock where a fixed one is needed (doctor's step 7)
+pub const SWD_FIXED_KHZ: u32 = 4000;
+
+/// Printed when finding the clock halted a running core (owner, 2026-11-30, Q8)
+pub const HALT_NOTE: &str = "NOTE: Core halted for check, specify connect frequency with --khz to avoid this";
 
 /// `--khz` as given: a number, `auto`, or the default
 pub fn parse_khz(v: Option<&str>, default: Khz) -> Option<Khz> {

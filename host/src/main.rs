@@ -36,6 +36,9 @@ use std::process::exit;
 fn usage() -> ! {
     eprintln!("usage: dory list [--json]\n       dory scan [--probe SERIAL | --fake] [--jtag-only | --swd-only] [--khz N] [--json]
        dory bootsel [--probe SERIAL] [--json]\n       dory info | pads | doctor [--probe SERIAL]\n       dory peek ADDR | poke ADDR VALUE | halt | go | run-ram FILE [--at ADDR]\n       dory watch ADDR... [--every-us N] [--seconds S] | capture ADDR [--count N]\n       dory profile [--seconds S] [--syms FILE] [--base ADDR] [--shift N] | faults [--seconds S]\n       dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]
+         (peek, poke, halt, go, run-ram, watch, capture, profile, faults: SWD at --khz N|auto|auto-thorough,
+          auto by default: the clock cached for this target after a quick check, or a search on its first run;
+          a wire error halves the clock and retries, down to 100 kHz. dory read and doctor: 4 MHz unless --khz)
        dory stub --image FILE [--no-reset] NAME[:ARG..]..
        dory pins --list FILE [--skip PIN,..] [--no-walk] [--settle-us N] [--out FILE] [--against GOOD.json] [--json]
 {}
@@ -457,10 +460,7 @@ fn main() {
                 // 7. what a command at the default clock would see: the same reads with the step-down on
                 let khz = match dory_probe::tck::parse_khz(value(&args, "--khz"), dory_probe::tck::SWD_DEFAULT) {
                     Some(dory_probe::tck::Khz::Fixed(k)) => k,
-                    _ => match dory_probe::tck::SWD_DEFAULT {
-                        dory_probe::tck::Khz::Fixed(k) => k,
-                        _ => 4000,
-                    },
+                    _ => dory_probe::tck::SWD_FIXED_KHZ,
                 };
                 println!("7. wire errors at {khz} kHz asked ({:.3} MHz run), the step-down on as a command has it:", actual_swclk(sys, khz * 1000) as f64 / 1e6);
                 dap.wire_retry = true;
