@@ -143,6 +143,8 @@ pub struct WireLog {
     pub steps: Vec<(u32, u32)>,
     /// The last wire error's ACK, as text
     pub last: Option<String>,
+    /// The clock went below [`WIRE_SLOW_HZ`] and the user was told the link is slow
+    pub slow: bool,
 }
 
 /// Where a step-down is noted so the next `--khz auto` starts from it (tck_cache.rs reads it)
@@ -212,8 +214,10 @@ pub struct Dap<T: Transport> {
     linked: bool,
 }
 
-/// The lowest clock a step-down goes to
+/// The lowest clock a step-down goes to (the owner, 2026-11-30: 100 kHz is fine, if slow)
 pub const WIRE_FLOOR_HZ: u32 = 100_000;
+/// Below this a step-down says plainly that the link is slow
+pub const WIRE_SLOW_HZ: u32 = 1_000_000;
 
 impl<T: Transport> Dap<T> {
     pub fn new(transport: T) -> Self {
@@ -360,12 +364,13 @@ impl<T: Transport> Dap<T> {
     /// DAP_Transfer on DAP index 0. Returns the value of each read, in order.
     ///
     /// On a wire error ([`Ack::wire_error`]: parity, a garbled ACK; not the target's WAIT or FAULT) the clock is
-    /// halved, the line resynced, and the transfer run again if [`retry_safe`]; clean, the session carries on at
-    /// the lower clock (a line on stderr says so, and `--khz auto`'s record is lowered). Errors after a second
-    /// halving end in [`Error::Wire`]. Off with `wire_retry` false, or when this host never set the clock.
+    /// halved, the line resynced, and the transfer run again if [`retry_safe`], halving again on each error down
+    /// to [`WIRE_FLOOR_HZ`]; clean, the session carries on at the lower clock (a line on stderr says so, a plain
+    /// warning below [`WIRE_SLOW_HZ`], and `--khz auto`'s record is lowered to it). Errors at the floor end in
+    /// [`Error::Wire`]. Off with `wire_retry` false, or when this host never set the clock.
     pub fn transfer(&mut self, accesses: &[Access]) -> Result<Vec<u32>, Error> {
         let mut r = self.transfer_once(accesses);
-        let mut halvings = 0;
+        let mut halvings = 0u32;
         loop {
             let ack = match &r {
                 Err(Error::Transfer { ack, .. }) if self.wire_retry && self.hz > 0 && ack.wire_error(self.linked) => *ack,
@@ -374,14 +379,15 @@ impl<T: Transport> Dap<T> {
             self.wire.errors += 1;
             self.wire.last = Some(ack.to_string());
             let from = self.hz;
-            if halvings == 2 || from / 2 < WIRE_FLOOR_HZ {
+            if from <= WIRE_FLOOR_HZ {
                 return Err(Error::Wire(format!(
-                    "{ack} at {}, after {halvings} halving(s) of the clock: the wiring or the target's debug clock can't carry it",
+                    "{ack} at {}, the lowest clock tried, after {halvings} step(s) down: the link fails even there. \
+                     Check the wiring, ground and the target's power (`dory doctor`)",
                     show_hz(from)
                 )));
             }
             halvings += 1;
-            let to = from / 2;
+            let to = (from / 2).max(WIRE_FLOOR_HZ);
             self.swj_clock(to)?;
             self.wire.steps.push((from, to));
             if let Some(n) = &self.step_note {
@@ -394,6 +400,15 @@ impl<T: Transport> Dap<T> {
                 show_hz(to),
                 if safe { ", transfer retried" } else { "; this transfer can't be retried (DRW without its TAR write)" }
             );
+            if to < WIRE_SLOW_HZ && !self.wire.slow {
+                self.wire.slow = true;
+                eprintln!(
+                    "dory: warning: the debug link is slow now, {}, after wire errors at every faster clock tried. \
+                     Everything still works, more slowly. Look at the wiring (length, ground, a loose lead), or run \
+                     `dory doctor` to see where the errors start.",
+                    show_hz(to)
+                );
+            }
             self.resync()?;
             if !safe {
                 return r;
@@ -538,14 +553,32 @@ mod tests {
     }
 
     #[test]
-    fn errors_after_two_halvings_stop_with_a_clear_error() {
-        let mut d = swd_fake(1_000_000);
+    fn it_keeps_halving_until_clean_and_says_when_the_link_is_slow() {
+        // errors above 300 kHz, asked 8 MHz: 4, 2, 1, 0.5, 0.25 MHz, clean at the fifth
+        let mut d = swd_fake(300_000);
         d.swj_clock(8_000_000).unwrap();
+        d.transfer(&[Access::DpRead(0x0)]).unwrap();
+        assert_eq!(d.hz, 250_000);
+        assert_eq!(d.wire.steps.len(), 5);
+        assert_eq!(d.wire.errors, 5);
+        assert!(d.wire.slow, "below 1 MHz the user is told");
+        // errors at 2 MHz only: no warning
+        let mut d = swd_fake(2_500_000);
+        d.swj_clock(4_000_000).unwrap();
+        d.transfer(&[Access::DpRead(0x0)]).unwrap();
+        assert_eq!((d.hz, d.wire.slow), (2_000_000, false));
+    }
+
+    #[test]
+    fn errors_at_the_floor_stop_with_a_clear_error() {
+        let mut d = swd_fake(50_000);
+        d.swj_clock(1_000_000).unwrap();
         let e = d.transfer(&[Access::DpRead(0x0)]).unwrap_err();
         assert!(matches!(e, Error::Wire(_)), "{e}");
-        assert!(e.to_string().contains("after 2 halving(s)"), "{e}");
-        assert_eq!(d.wire.steps, vec![(8_000_000, 4_000_000), (4_000_000, 2_000_000)]);
-        assert_eq!(d.wire.errors, 3);
+        assert!(e.to_string().contains("100 kHz, the lowest clock tried"), "{e}");
+        // 1 MHz, 500, 250, 125, then the floor (not 62.5)
+        assert_eq!(d.wire.steps.last(), Some(&(125_000, 100_000)));
+        assert_eq!(d.hz, WIRE_FLOOR_HZ);
     }
 
     #[test]
