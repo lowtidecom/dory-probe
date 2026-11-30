@@ -9,7 +9,7 @@
 //! never erasable, and TSLK/STSLK guarding the shadow and test space. Lock reset values are what the board
 //! read 2026-11-29 (CFlash LML/SLL 0x0013FFFF, HBL 0x00000FFF; DFlash LML/SLL 0x0013FFFF: all locked).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const CFLASH_REGS: u32 = 0xC3F8_8000;
 pub const DFLASH_REGS: u32 = 0xC3F8_C000;
@@ -52,6 +52,8 @@ pub struct C90 {
     pub busy_reads: u32,
     /// What the module did: "program 0x...", "erase 0x...", "refused ..."
     pub log: Vec<String>,
+    /// Double words programmed since their last erase: a second program is logged ("ECC: ...")
+    programmed: BTreeSet<u32>,
 }
 
 impl C90 {
@@ -79,7 +81,7 @@ impl C90 {
     }
 
     fn new(regs: u32, array: (u32, u32), shadow: Option<(u32, u32)>, test: (u32, u32), sectors: Vec<(u32, u32, Lock)>, lml: u32, hbl: u32) -> C90 {
-        C90 { regs, array, shadow, test, sectors, mcr: MCR_DONE | MCR_PEG, lml, hbl, sll: lml, lms: 0, hbs: 0, lme: false, hbe: false, sle: false, interlock: None, data: [!0; 2], busy: 0, busy_reads: 3, log: vec![] }
+        C90 { regs, array, shadow, test, sectors, mcr: MCR_DONE | MCR_PEG, lml, hbl, sll: lml, lms: 0, hbs: 0, lme: false, hbe: false, sle: false, interlock: None, data: [!0; 2], busy: 0, busy_reads: 3, log: vec![], programmed: BTreeSet::new() }
     }
 
     fn low_mask(&self) -> u32 {
@@ -206,6 +208,9 @@ impl C90 {
             self.log.push(format!("refused: program at {a:#010x}, locked"));
             return false;
         }
+        if !self.programmed.insert(a) {
+            self.log.push(format!("ECC: second program of {a:#010x} since its erase"));
+        }
         for (k, w) in self.data.iter().enumerate() {
             for (j, b) in w.to_be_bytes().iter().enumerate() {
                 let x = a + 4 * k as u32 + j as u32;
@@ -233,6 +238,7 @@ impl C90 {
             }
             let (s, e) = self.shadow.unwrap();
             mem.retain(|x, _| !(s..e).contains(x));
+            self.programmed.retain(|x| !(s..e).contains(x));
             self.log.push(format!("erase {s:#010x}"));
             return true;
         }
@@ -252,6 +258,7 @@ impl C90 {
                 continue;
             }
             mem.retain(|x, _| !(s..s + n).contains(x));
+            self.programmed.retain(|x| !(s..s + n).contains(x));
             self.log.push(format!("erase {s:#010x}"));
         }
         ok

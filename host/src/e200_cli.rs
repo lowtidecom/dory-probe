@@ -22,7 +22,12 @@ pub const USAGE: &str = "       dory e200 doctor | id | status | halt | go | ste
           --khz says; --khz auto sweeps first (dory tck-scan: BYPASS loopback, IDCODE, an SRAM pattern through
           the OnCE, saved and put back) and runs at half the highest clean speed)
        dory flash-mpc56 info | write FILE --at ADDR [--read-verify] [--reset-after] | verify FILE --at ADDR
-       dory flash-mpc56 erase cflash|dflash N.. [--reset-after] | crc BYTES --at ADDR [--file F]
+       dory flash-mpc56 erase cflash|dflash N.. [--reset-after] | erase cflash shadow | crc BYTES --at ADDR [--file F]
+         (beyond the user arrays, flags: --shadow for the shadow sector's user area (0x200000-0x203DCF);
+          --shadow --i-understand-censorship for its NVPWD/NVSCC/NVPFAPR/NVUSRO words, or for any shadow erase
+          while they hold a value; --i-accept-debug-lockout as well when the new words close JTAG (both states
+          are printed first); --i-understand-otp for TestFlash's OTP areas and NVLML/NVHBL/NVSLL (never erased,
+          programmed once). Reserved space is refused)
          (write and erase reset into debug first and leave the core halted there, SWT off, unless --reset-after
           (a reset, running: with J17 at FAB that is the BAM, not the image); [--no-reset] keeps the core where
           it is. TCK 1 MHz unless --khz; every byte programmed is checksummed on the target first)";
@@ -569,13 +574,15 @@ pub fn run_flash(args: &[String]) {
             let path = pos.first().unwrap_or_else(|| usage());
             let at = num(value(args, "--at").unwrap_or_else(|| usage()));
             let img = file(path);
-            if let Err(e) = fm::check_range(at, img.len() as u32) {
+            let allow = allow(args);
+            if let Err(e) = fm::check_range_allow(at, img.len() as u32, allow) {
                 eprintln!("dory flash-mpc56: {e}");
                 exit(2)
             }
             fresh(&mut o);
+            show_shadow(&mut o, at, &img, json);
             let t = Instant::now();
-            let r = fm::flash_with(&mut o, at, &img, fm::Opts { read_verify: flag(args, "--read-verify") }).unwrap_or_else(|e| die(e));
+            let r = fm::flash_with(&mut o, at, &img, fm::Opts { read_verify: flag(args, "--read-verify"), allow }).unwrap_or_else(|e| die(e));
             let secs = t.elapsed().as_secs_f64();
             if json {
                 println!("{}", serde_json::json!({"report": r, "seconds": secs}));
@@ -630,6 +637,22 @@ pub fn run_flash(args: &[String]) {
             }
             done_with(o, was);
         }
+        "erase" if pos.first().map(String::as_str) == Some("cflash") && pos.get(1).map(String::as_str) == Some("shadow") => {
+            // the whole shadow sector, its censorship words with it: written as all ones through flash_with,
+            // so the same flags and checks apply (all ones is RM Table 5-4's lockout state)
+            let img = vec![0xFFu8; fm::SHADOW_SIZE as usize];
+            let allow = allow(args);
+            if let Err(e) = fm::check_range_allow(fm::SHADOW, fm::SHADOW_SIZE, allow) {
+                eprintln!("dory flash-mpc56: {e}");
+                exit(2)
+            }
+            fresh(&mut o);
+            show_shadow(&mut o, fm::SHADOW, &img, json);
+            let r = fm::flash_with(&mut o, fm::SHADOW, &img, fm::Opts { read_verify: false, allow }).unwrap_or_else(|e| die(e));
+            println!("shadow sector: {}", if r.sectors_erased.is_empty() { "already blank" } else { "erased, reads blank" });
+            reset_after(&mut o, args, json);
+            finish(o);
+        }
         "erase" => {
             let m = match pos.first().map(String::as_str) {
                 Some("cflash") => fm::cflash(),
@@ -653,6 +676,30 @@ pub fn run_flash(args: &[String]) {
             finish(o);
         }
         _ => usage(),
+    }
+}
+
+fn allow(args: &[String]) -> dory_probe::flash_mpc56::Allow {
+    dory_probe::flash_mpc56::Allow {
+        shadow: flag(args, "--shadow"),
+        censorship: flag(args, "--i-understand-censorship"),
+        otp: flag(args, "--i-understand-otp"),
+        lockout: flag(args, "--i-accept-debug-lockout"),
+    }
+}
+
+/// Before a write that reaches the shadow sector: the censorship state now and after it, in RM Table 5-4's
+/// terms, and whether the sector is erased (flash_with refuses what the flags don't cover)
+fn show_shadow(o: &mut O, at: u32, img: &[u8], json: bool) {
+    use dory_probe::flash_mpc56 as fm;
+    if let Some(c) = fm::shadow_change(o, at, img).unwrap_or_else(|e| die(e)) {
+        if json {
+            println!("{}", serde_json::json!({"shadow_change": c}));
+        } else {
+            println!("shadow sector, censorship words now:  {}", c.before.describe());
+            println!("               after this write:      {}{}", c.after.describe(), if c.before == c.after { " (unchanged)" } else { "  <- CHANGED" });
+            println!("               {}", if c.erases { "the sector is ERASED and programmed whole, its censorship words with it" } else { "new data only in erased double words: programmed in place, no erase" });
+        }
     }
 }
 
