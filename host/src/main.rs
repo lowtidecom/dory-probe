@@ -24,6 +24,8 @@
 //! `--fake` runs against the simulated probe and target in src/fake.rs.
 
 mod bscan_e200_cli;
+mod arm_cli;
+mod check_cli;
 mod e200_cli;
 
 use dory_probe::dap::Dap;
@@ -37,7 +39,8 @@ fn usage() -> ! {
        dory pins --list FILE [--skip PIN,..] [--no-walk] [--settle-us N] [--out FILE] [--against GOOD.json] [--json]
        dory bs write-bsdl --map MAP.json [--bsdl REF] [--entity NAME] --out F.bsd
 {}
-{}", e200_cli::USAGE, bscan_e200_cli::USAGE);
+{}
+{}", arm_cli::USAGE, e200_cli::USAGE, bscan_e200_cli::USAGE);
     exit(2)
 }
 
@@ -797,6 +800,7 @@ fn main() {
         // pins) from REF when given (src/bscan/measured.rs). No probe.
         // `dory bs e200 ...`: the boundary scan and pin checks on an e200 part (src/bscan_e200_cli.rs)
         Some("bs") if args.get(1).map(String::as_str) == Some("e200") => bscan_e200_cli::run(&args),
+        Some("bs") if args.get(1).map(String::as_str) == Some("ir") => arm_cli::bs_ir(&args),
         Some("bs") if args.get(1).map(String::as_str) == Some("write-bsdl") => {
             use dory_probe::bscan::{bsdl::Bsdl, measured};
             let read = |p: &str| {
@@ -1523,6 +1527,7 @@ fn main() {
         }
         Some("e200") => e200_cli::run(&args),
         Some("flash-mpc56") => e200_cli::run_flash(&args),
+        Some(c) if arm_cli::COMMANDS.contains(&c) => arm_cli::run(&args),
         Some("bootsel") => match dory_probe::usb::bootsel(value(&args, "--probe"), std::time::Duration::from_secs(10)) {
             Ok((probe, rom)) => {
                 if json {
