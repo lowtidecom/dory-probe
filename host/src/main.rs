@@ -185,7 +185,8 @@ fn die(e: dory_probe::dap::Error) -> ! {
 }
 
 /// JTAG at 1 MHz with the chain's IR lengths configured (CMSIS-DAP device 0 = the DP) and the debug domain
-/// powered, so DAP_Transfer reaches the MEM-AP through the JTAG-DP while the boundary-scan TAP sits beside it
+/// powered, so DAP_Transfer reaches the MEM-AP through the JTAG-DP while the boundary-scan TAP sits beside it.
+/// Refuses an e200 TAP (an MPC56xx) before any transfer: see [`dory_probe::jtag::refuse_e200`].
 fn connect_jtag(args: &[String], irs: &[u8]) -> Result<Dap<dory_probe::usb::UsbProbe>, dory_probe::dap::Error> {
     let serial = value(args, "--probe");
     {
@@ -195,16 +196,8 @@ fn connect_jtag(args: &[String], irs: &[u8]) -> Result<Dap<dory_probe::usb::UsbP
         while d.recv(std::time::Duration::from_millis(100)).is_ok() {}
     }
     let mut dap = Dap::new(dory_probe::usb::UsbProbe::open(serial)?);
-    let _ = dap.disconnect();
-    dap.connect(dory_probe::dap::Port::Jtag)?;
     let khz: u32 = value(args, "--khz").and_then(|v| v.parse().ok()).unwrap_or(1000);
-    dap.swj_clock(khz * 1000)?;
-    dap.jtag_from_swd()?;
-    // the switch ends in Test-Logic-Reset; DAP_Transfer starts from Run-Test/Idle
-    dory_probe::jtag::reset_to_idle(&mut dap)?;
-    dap.jtag_configure(irs)?;
-    dap.transfer_configure(0, 64, 0)?;
-    dap.transfer(&[dory_probe::dap::Access::DpWrite(dory_probe::adi::DP_CTRL_STAT, dory_probe::adi::CDBGPWRUPREQ | dory_probe::adi::CSYSPWRUPREQ | 0x32)])?;
+    dory_probe::jtag::connect_arm(&mut dap, khz, irs)?;
     Ok(dap)
 }
 

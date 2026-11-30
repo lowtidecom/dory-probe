@@ -149,6 +149,44 @@ pub fn known_part(idcode: u32) -> Option<&'static str> {
     KNOWN_IDCODES.iter().find(|k| k.0 & 0x0FFF_FFFF == idcode & 0x0FFF_FFFF).map(|k| k.1)
 }
 
+/// True for a TAP the table names as an e200 part's JTAGC (an MPC56xx). Its IR is 5 bits like an STM32's
+/// boundary-scan TAP, but 01010 there is a factory-debug code (RM rev 2 Table 35-3), so nothing on the Arm
+/// path may run on it: the first DAP_Transfer would load the JTAG-DP's DPACC opcode, 1010, into it.
+pub fn is_e200(idcode: u32) -> bool {
+    known_part(idcode).is_some_and(|n| n.contains("e200"))
+}
+
+/// Read the chain's IDCODEs (Test-Logic-Reset loads IDCODE or BYPASS, so only DR is shifted) and refuse
+/// an e200 TAP before any DAP_JTAG_Configure or DAP_Transfer. Ends in Run-Test/Idle.
+pub fn refuse_e200<T: Transport>(dap: &mut Dap<T>) -> Result<(), Error> {
+    reset_to_idle(dap)?;
+    let dr = shift(dap, false, &vec![true; 32 * MAX_DEVICES + 32])?;
+    reset_to_idle(dap)?;
+    let (taps, _) = parse_idcodes(&dr);
+    match taps.iter().find_map(|t| t.idcode.filter(|&id| is_e200(id)).map(|id| (t.index, id))) {
+        Some((index, id)) => Err(Error::Unsupported(format!(
+            "JTAG device {index} is IDCODE {id:#010x}, {}: not an Arm JTAG-DP, and the Arm path would load a factory opcode into its JTAGC; use `dory bs e200` (or `dory e200`) on it",
+            known_part(id).unwrap_or("an e200 part")
+        ))),
+        None => Ok(()),
+    }
+}
+
+/// The Arm JTAG set-up after the probe is open: JTAG at `khz`, [`refuse_e200`], the chain's IR lengths
+/// (CMSIS-DAP device 0 = the DP) and the debug domain powered.
+pub fn connect_arm<T: Transport>(dap: &mut Dap<T>, khz: u32, irs: &[u8]) -> Result<(), Error> {
+    let _ = dap.disconnect();
+    dap.connect(crate::dap::Port::Jtag)?;
+    dap.swj_clock(khz * 1000)?;
+    dap.jtag_from_swd()?;
+    // the switch ends in Test-Logic-Reset; DAP_Transfer starts from Run-Test/Idle
+    refuse_e200(dap)?;
+    dap.jtag_configure(irs)?;
+    dap.transfer_configure(0, 64, 0)?;
+    dap.transfer(&[crate::dap::Access::DpWrite(crate::adi::DP_CTRL_STAT, crate::adi::CDBGPWRUPREQ | crate::adi::CSYSPWRUPREQ | 0x32)])?;
+    Ok(())
+}
+
 /// The DR after reset holds each device's IDCODE (LSB 1) or BYPASS (one 0 bit). Shifting ones in,
 /// the devices come out TDO end first, then the ones fed in, which read as IDCODE 0xFFFFFFFF.
 pub fn parse_idcodes(bits: &[bool]) -> (Vec<ScannedTap>, bool) {
@@ -283,5 +321,39 @@ mod tests {
         assert!(cands.contains(&vec![4, 2]) && cands.contains(&vec![2, 4]), "{cands:?}");
         // a capture that breaks the rule fits nothing
         assert!(ir_candidates(&bits_of(0b11, 2), 1).is_empty());
+    }
+
+    #[test]
+    fn e200_named_from_the_table() {
+        assert!(is_e200(0x06A4_401D));
+        assert!(is_e200(0x16A4_401D)); // another mask revision
+        assert!(!is_e200(0x4BA0_0477));
+        assert!(!is_e200(0x0641_9041));
+    }
+
+    /// The Arm set-up on the MPC5606BK stops at the IDCODE read: no JTAG_Configure, no Transfer, so the
+    /// JTAGC never sees the DPACC opcode, and its IR still holds IDCODE.
+    #[test]
+    fn arm_setup_refuses_an_e200() {
+        use crate::dap::{ID_JTAG_CONFIGURE, ID_TRANSFER};
+        let mut d = Dap::new(crate::fake_e200::FakeE200::new());
+        let e = connect_arm(&mut d, 1000, &[4, 5]).unwrap_err();
+        let msg = e.to_string();
+        assert!(msg.contains("dory bs e200") && msg.contains("0x06a4401d"), "{msg}");
+        let log = &d.transport.log;
+        assert!(!log.iter().any(|r| r[0] == ID_TRANSFER || r[0] == ID_JTAG_CONFIGURE), "{log:02x?}");
+        let s = scan_chain(&mut d).unwrap();
+        assert_eq!(s.taps[0].idcode, Some(crate::fake_e200::IDCODE));
+    }
+
+    /// An STM32 chain gets past the guard to the DP (the fake answers DP transfers over SWD only, so the
+    /// transfer's own result isn't checked here)
+    #[test]
+    fn arm_setup_passes_an_stm32() {
+        use crate::dap::{ID_JTAG_CONFIGURE, ID_TRANSFER};
+        let mut d = Dap::new(crate::fake::FakeProbe::stm32f4_like());
+        let _ = connect_arm(&mut d, 1000, &[4, 5]);
+        let log = &d.transport.log;
+        assert!(log.iter().any(|r| r[0] == ID_JTAG_CONFIGURE) && log.iter().any(|r| r[0] == ID_TRANSFER));
     }
 }
