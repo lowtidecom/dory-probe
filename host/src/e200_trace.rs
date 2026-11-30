@@ -15,7 +15,7 @@
 
 use crate::dap::Error;
 use crate::e200::{ctl, spr, vle, Cpuscr, Jtag, Once, OCMD_GO, OCMD_READ};
-use crate::e200_fast::{cmd_bytes, commands, dwell_tcks, wanted, Stream, EXEC_NS};
+use crate::e200_fast::{cmd_bytes, commands, exec_tcks, wanted, Stream};
 use serde::Serialize;
 use std::time::{Duration, Instant};
 
@@ -272,7 +272,7 @@ fn read_state_fast<J: Jtag>(o: &mut Once<J>, insns: &[(u32, u32, bool)]) -> Resu
     }
     let e = o.need_halt()?;
     let base = o.base_image(&e);
-    let dwell = dwell_tcks(o.j.tck_hz(), EXEC_NS);
+    let dwell = exec_tcks();
     let mut s = Stream::default();
     for &(insn, wbbr, ffra) in insns {
         let mut c = base;
