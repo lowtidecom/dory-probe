@@ -176,13 +176,51 @@ expect it to enumerate, but that is the case that needs a person. On the F429 Do
 DAP_Transfer (speed against SWD, G6809), DAP_Delay 0, `dory reboot`, `tck-cache` across commands and after a
 reboot.
 
+### The folded image on the F429 Dory (cleared by the coordinator, 2026-11-30 about 10:40)
+
+`out/dory_on_pico2.fold.uf2` (8c11ede, sha256 a9a9bade...) flashed on D63AAE3CF3F431C4 with `reflash.ps1`: back in
+about 4 s, INFO says engine v2. Under `nucleo-f429.lock`, released between runs.
+
+- Same as the batch image: `dory scan` (both TAPs, the IR split, SWD's DPIDR and AP), the TCK meter (the PIO's
+  rate and the averages within the run-to-run spread of this morning's), `tck-scan` JTAG and SWD (clean to
+  18.75 MHz, pick 10 MHz), `bs ir` (output byte for byte the master image's), `dory doctor`.
+- pyOCD over JTAG with the user script: `read32 0xE0042000` gives 0x20036419 (DBGMCU_IDCODE).
+- DAP_Transfer over JTAG on the PIO (G6809), 256 KB of flash through pyOCD; pyOCD's start-up and one read take
+  about 2.4 s, taken off here:
+
+| Clock | SWD | JTAG, batch image | JTAG, folded image |
+|---|---|---|---|
+| 1 MHz | 4.4 s | 14.8 s (3.4x SWD) | 4.6 s (1.04x) |
+| 4 MHz | 1.6 s | 4.15 s (2.6x) | 2.05 s (1.3x) |
+
+  All the reads, both images, both wires, the same bytes.
+- `dory reboot`: the probe reboots and is back in 0.9 s. The control request answers with a stall all the same, so
+  the host used to report "refused"; it now goes by the probe leaving the bus (dory-probe 62696cf). So the reboot
+  handler was in the images before too (SDK 2.3's default), and the old message was the host's misreading.
+- The TCK cache in probe RAM: `tck-scan` stores, `tck-cache` reads the same record in later commands, and after
+  `dory reboot` it reads "nothing cached". The reboot is a watchdog reset: the firmware starts with its RAM
+  zeroed as after a power cycle, so for the cache it is the same as unplugging; it doesn't cut the probe's power.
+- DAP_Delay(0) answers in 0.3 ms (G6802; before, it held the probe for a minute or more).
+
+### G6787 folded in (built, not flashed: `out/dory_on_pico2.fold2.uf2`, 4baca5d, sha256 3cb828bc...)
+
+The USB handler records each OUT packet's length. Before a command runs, `firmware/src/dap_len.h` works out from
+the request itself how many bytes it needs (DAP_Transfer, TransferBlock, SWJ/JTAG/SWD sequences, Execute/Queue
+Commands; anything it can't size runs as before). A command that needs more than its packet brought is answered
+DAP_ERROR instead of being run, and when that packet was a full 64 bytes, the rest of the same USB transfer (full
+packets, then the short or empty one that ends it) is dropped unanswered: the host sent one request and waits for
+one answer. `firmware/test/dap_len_test.c` runs the same header on the host: typical requests (a 64-byte one
+included) run; the 104-byte transfer of G6787, as 64 + 40, is refused then dropped, and the next request runs;
+128 bytes as 64 + 64 + an end packet; a truncated short request. Two mutants (no dropping, the read/write bit
+inverted) fail it.
+
 ## Found (G6785-G6795)
 
 | # | What | State |
 |---|---|---|
 | G6785 | At 9.375 MHz TCK on the MPC5606BK (core on the 16 MHz FIRC) the BYPASS loopback and IDCODE are clean but the OnCE fast path's loads come back a word late and its `e_stmw` stores fail; the one-word path (Run-Test/Idle between scans) reads and writes right at the same clock; a 2 us dwell after each Go doesn't help. 9.375 MHz is above half the core clock; the data sheet's TCK limit is 15.6 MHz (64 ns). Not confirmed what the rule is | open (Q2) |
 | G6786 | The clock run for a JTAG request: DAP.c's clock_delay then jtag_pio.c's divider. "12 MHz" runs at 9.375 MHz (divider 4, which also turns TDO's input synchroniser off), "8 MHz" at 7.5, "4 MHz" at 3.75. Session E's first-round figures are those clocks | record; `tck::jtag_actual_hz` |
-| G6787 | A DAP_Transfer request of 104 bytes (against the 64-byte packet) is answered, then the probe's CMSIS-DAP side stops answering until a reflash (the Dory interface still answers). Reproduced on master's firmware. The host's sweep was the cause (now 32-byte transfers, and a test that every request fits); the firmware should refuse such a command | host fixed; firmware open (Q3) |
+| G6787 | A DAP_Transfer request of 104 bytes (against the 64-byte packet) is answered, then the probe's CMSIS-DAP side stops answering until a reflash (the Dory interface still answers). Reproduced on master's firmware. The host's sweep was the cause (now 32-byte transfers, and a test that every request fits) | host fixed; firmware fix in fold2, not flashed |
 | G6788 | With the per-sequence cost gone (Q4), the e200 fast path needs a wait after each Go: the old cost between sequences had been doing it | done: 2 us dwell |
 | G6789 | PIO batch: between sequences in one command 13.3 us to about 1.7 us at 10 MHz, 5.6 to 1.7 us at 20 MHz; the PIO's own rate unchanged; never above the clock asked | done |
 | G6790 | The shadow sector's user area programmed in place on silicon (no erase) and the sector erased in 0.210 s | record (PFLASH model) |
@@ -241,7 +279,7 @@ Example: `dory e200 status` would print `TCK 4000 kHz (cached in probe RAM, ID m
   are tested on the fake only.
 - G6785's cause not found; no core clock change tried.
 - The firmware's oversize-command refusal (G6787) not built.
-- The folded firmware image is not flashed anywhere (the hold); the probe-RAM store is untested on hardware.
+- fold2 (the G6787 fix) is not flashed; the MPC Dory still runs the batch image (2f1759c).
 - OpenOCD, pyOCD and Arm JTAG memory transfers were not run on the batch firmware (DAP_Transfer's JTAG path
   isn't touched by it).
 
