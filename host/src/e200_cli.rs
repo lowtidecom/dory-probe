@@ -590,7 +590,8 @@ pub fn run_flash(args: &[String]) {
                 println!("{}: {} bytes at {at:#010x} in {secs:.1} s", r.module, img.len());
                 println!("  sectors: same {:?}, erased {:?}, programmed {:?} ({} bytes not blank)", r.sectors_same, r.sectors_erased, r.sectors_programmed, r.bytes_programmed);
                 println!("  read {:.2} s (partial sectors {:?}), target CRCs {:.2} s, erase {:?} s, buffer loads {:.2} s, programming {:.2} s{}", r.read_s, r.sectors_read, r.crc_s, r.erase_s.iter().map(|(n, s)| format!("{n}:{s:.3}")).collect::<Vec<_>>(), r.load_s, r.program_s, if r.verify_s > 0.0 { format!(", read-back {:.2} s", r.verify_s) } else { String::new() });
-                println!("  verified (target CRC-32 per sector{}){}", if r.verify_s > 0.0 { " and every byte read back" } else { "" }, if flag(args, "--reset-after") { "" } else { "; the core is halted (to run it: dory e200 set-pc ADDR, dory e200 go)" });
+                let whole = r.shadow.is_some() || r.module.contains("TestFlash");
+                println!("  verified ({}){}", if whole { "every byte read back" } else if r.verify_s > 0.0 { "target CRC-32 per sector and every byte read back" } else { "target CRC-32 per sector" }, if flag(args, "--reset-after") { "" } else { "; the core is halted (to run it: dory e200 set-pc ADDR, dory e200 go)" });
             }
             reset_after(&mut o, args, json);
             finish(o);
@@ -699,6 +700,10 @@ fn show_shadow(o: &mut O, at: u32, img: &[u8], json: bool) {
             println!("shadow sector, censorship words now:  {}", c.before.describe());
             println!("               after this write:      {}{}", c.after.describe(), if c.before == c.after { " (unchanged)" } else { "  <- CHANGED" });
             println!("               {}", if c.erases { "the sector is ERASED and programmed whole, its censorship words with it" } else { "new data only in erased double words: programmed in place, no erase" });
+            if !c.before.debug_open() {
+                // read over JTAG just now, so whatever the RM says of these words isn't in force on this part
+                println!("               (the RM's reading of the words now; JTAG is open on this part all the same, as on the TRK-MPC5606B with them erased: G6773)");
+            }
         }
     }
 }
