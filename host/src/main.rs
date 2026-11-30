@@ -14,7 +14,7 @@
 //!     dory flash-f4 FILE ADDR   (STM32F4 bank 1: reads first, skips what is there, verifies)
 //!     dory bs list | length | sample | ir | survey | pulls-off | pins | measure | drive | toggle | write-bsdl | diff
 //!         (one command set; the target adapter picked from the chain's IDCODEs, or --target stm32f4|mpc5606b)
-//!     dory e200 id | status | halt | go | step | regs | peek | poke | read | reset | run-ram | stub   (an e200 over JTAG + OnCE)
+//!     dory e200 id | status | halt | go | step | regs | peek | poke | read | reset | run-ram | stub | trace   (an e200 over JTAG + OnCE)
 //! (all with [--probe SERIAL] [--khz N]; addresses in hex)
 //!     dory pads [--probe SERIAL]
 //!     dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]
