@@ -1,0 +1,3 @@
+mpc5606b (MPC5606BK: the JTAGC and the e200z0h's OnCE on one TAP): chain IDCODEs 0x06a4401d
+boundary register: 288 cells, measured by shifting (MPC5606BK_LQFP144_MEASURED says 288)
+(left with IDCODE loaded and EXTEST off; the part reset to run)

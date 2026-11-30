@@ -1,0 +1,5 @@
+stm32f4 (Cortex-M4 JTAG-DP and ST's boundary-scan TAP on one chain): chain IDCODEs 0x4ba00477 0x06419041
+PB0: driven 1, reads back 1
+PB7: driven 0, reads back 0
+PB14: driven 1, reads back 1
+(left with IDCODE loaded and EXTEST off; the core resumed if it was running)

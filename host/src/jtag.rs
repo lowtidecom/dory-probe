@@ -121,8 +121,8 @@ pub fn reset_to_idle<T: Transport>(dap: &mut Dap<T>) -> Result<(), Error> {
     run(dap, &[JtagSeq::tms(6, true), JtagSeq::tms(1, false)]).map(|_| ())
 }
 
-/// From Run-Test/Idle: shift `tdi` through DR (or IR) and come back to Run-Test/Idle, returning TDO.
-pub fn shift<T: Transport>(dap: &mut Dap<T>, ir: bool, tdi: &[bool]) -> Result<Vec<bool>, Error> {
+/// One scan from Run-Test/Idle back to it, as sequences
+fn scan_seqs(ir: bool, tdi: &[bool]) -> Vec<JtagSeq> {
     let mut seqs = vec![JtagSeq::tms(1, true)]; // Select-DR-Scan
     if ir {
         seqs.push(JtagSeq::tms(1, true)); // Select-IR-Scan
@@ -131,7 +131,25 @@ pub fn shift<T: Transport>(dap: &mut Dap<T>, ir: bool, tdi: &[bool]) -> Result<V
     seqs.extend(shift_seqs(tdi, true)); // ends in Exit1
     seqs.push(JtagSeq::tms(1, true)); // Update
     seqs.push(JtagSeq::tms(1, false)); // Run-Test/Idle
-    run(dap, &seqs)
+    seqs
+}
+
+/// From Run-Test/Idle: shift `tdi` through DR (or IR) and come back to Run-Test/Idle, returning TDO.
+pub fn shift<T: Transport>(dap: &mut Dap<T>, ir: bool, tdi: &[bool]) -> Result<Vec<bool>, Error> {
+    run(dap, &scan_seqs(ir, tdi))
+}
+
+/// Several [`shift`]s sent together (as few packets as they fit in): each scan's TDO, in order
+pub fn shifts<T: Transport>(dap: &mut Dap<T>, scans: &[(bool, Vec<bool>)]) -> Result<Vec<Vec<bool>>, Error> {
+    let seqs: Vec<JtagSeq> = scans.iter().flat_map(|(ir, tdi)| scan_seqs(*ir, tdi)).collect();
+    let bits = run(dap, &seqs)?;
+    let mut out = vec![];
+    let mut at = 0;
+    for (_, tdi) in scans {
+        out.push(bits.get(at..at + tdi.len()).map(<[bool]>::to_vec).unwrap_or_default());
+        at += tdi.len();
+    }
+    Ok(out)
 }
 
 fn word(bits: &[bool]) -> u32 {
@@ -156,29 +174,39 @@ pub fn is_e200(idcode: u32) -> bool {
     known_part(idcode).is_some_and(|n| n.contains("e200"))
 }
 
-/// Read the chain's IDCODEs (Test-Logic-Reset loads IDCODE or BYPASS, so only DR is shifted) and refuse
-/// an e200 TAP before any DAP_JTAG_Configure or DAP_Transfer. Ends in Run-Test/Idle.
-pub fn refuse_e200<T: Transport>(dap: &mut Dap<T>) -> Result<(), Error> {
+/// The chain's IDCODEs alone: Test-Logic-Reset (which loads IDCODE or BYPASS), a DR scan of ones, Test-Logic-Reset
+/// again. No IR is shifted, so nothing but each part's reset instruction is ever loaded. Ends in Run-Test/Idle.
+pub fn idcodes<T: Transport>(dap: &mut Dap<T>) -> Result<Vec<ScannedTap>, Error> {
     reset_to_idle(dap)?;
     let dr = shift(dap, false, &vec![true; 32 * MAX_DEVICES + 32])?;
     reset_to_idle(dap)?;
-    let (taps, _) = parse_idcodes(&dr);
+    Ok(parse_idcodes(&dr).0)
+}
+
+/// Read the chain's IDCODEs ([`idcodes`]) and refuse an e200 TAP before any DAP_JTAG_Configure or DAP_Transfer.
+pub fn refuse_e200<T: Transport>(dap: &mut Dap<T>) -> Result<(), Error> {
+    let taps = idcodes(dap)?;
     match taps.iter().find_map(|t| t.idcode.filter(|&id| is_e200(id)).map(|id| (t.index, id))) {
         Some((index, id)) => Err(Error::Unsupported(format!(
-            "JTAG device {index} is IDCODE {id:#010x}, {}: not an Arm JTAG-DP, and the Arm path would load a factory opcode into its JTAGC; use `dory bs e200` (or `dory e200`) on it",
+            "JTAG device {index} is IDCODE {id:#010x}, {}: not an Arm JTAG-DP, and the Arm path would load a factory opcode into its JTAGC; use `dory bs` (it picks the e200 adapter) or `dory e200` on it",
             known_part(id).unwrap_or("an e200 part")
         ))),
         None => Ok(()),
     }
 }
 
-/// The Arm JTAG set-up after the probe is open: JTAG at `khz`, [`refuse_e200`], the chain's IR lengths
-/// (CMSIS-DAP device 0 = the DP) and the debug domain powered.
+/// The Arm JTAG set-up after the probe is open: JTAG at `khz`, then [`arm_dp_up`].
 pub fn connect_arm<T: Transport>(dap: &mut Dap<T>, khz: u32, irs: &[u8]) -> Result<(), Error> {
     let _ = dap.disconnect();
     dap.connect(crate::dap::Port::Jtag)?;
     dap.swj_clock(khz * 1000)?;
     dap.jtag_from_swd()?;
+    arm_dp_up(dap, irs)
+}
+
+/// With the probe in JTAG and the JTAG-DP selected (the SWD-to-JTAG switch done): [`refuse_e200`], the chain's IR
+/// lengths (CMSIS-DAP device 0 = the DP) and the debug domain powered.
+pub fn arm_dp_up<T: Transport>(dap: &mut Dap<T>, irs: &[u8]) -> Result<(), Error> {
     // the switch ends in Test-Logic-Reset; DAP_Transfer starts from Run-Test/Idle
     refuse_e200(dap)?;
     dap.jtag_configure(irs)?;
@@ -339,7 +367,7 @@ mod tests {
         let mut d = Dap::new(crate::fake_e200::FakeE200::new());
         let e = connect_arm(&mut d, 1000, &[4, 5]).unwrap_err();
         let msg = e.to_string();
-        assert!(msg.contains("dory bs e200") && msg.contains("0x06a4401d"), "{msg}");
+        assert!(msg.contains("dory bs") && msg.contains("0x06a4401d"), "{msg}");
         let log = &d.transport.log;
         assert!(!log.iter().any(|r| r[0] == ID_TRANSFER || r[0] == ID_JTAG_CONFIGURE), "{log:02x?}");
         let s = scan_chain(&mut d).unwrap();

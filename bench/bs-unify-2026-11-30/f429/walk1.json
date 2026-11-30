@@ -1,0 +1,1011 @@
+{
+  "part": "STM32F429 on NUCLEO-F429ZI",
+  "pins": [
+    {
+      "name": "PA0",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PA1",
+      "class": "A",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 3,
+      "down_ones": 3,
+      "walk": "not floating",
+      "label": "RMII_REF_CLK: 50 MHz from the PHY (UM1974 §7.11 table 11; SB13 ON)"
+    },
+    {
+      "name": "PA2",
+      "class": "H",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 9,
+      "walk": "not floating",
+      "label": "RMII_MDIO: SB160 ON"
+    },
+    {
+      "name": "PA3",
+      "class": "A",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 7,
+      "down_ones": 2,
+      "walk": "not floating"
+    },
+    {
+      "name": "PA4",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PA5",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PA6",
+      "class": "F",
+      "slow": true,
+      "settle_us": 5000,
+      "up_ones": 8,
+      "down_ones": 1,
+      "walk": "driven"
+    },
+    {
+      "name": "PA7",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "not floating",
+      "label": "RMII_CRS_DV: JP6 ON (conflicts with Zio D11)"
+    },
+    {
+      "name": "PA8",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PA9",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "not floating"
+    },
+    {
+      "name": "PA10",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PA11",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PA12",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PB0",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "LD1: green user LED, on when high (UM1974 §7.5; SB120 ON, SB119 OFF)"
+    },
+    {
+      "name": "PB1",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PB2",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PB5",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PB6",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PB7",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "LD2: blue user LED, on when high (UM1974 §7.5)"
+    },
+    {
+      "name": "PB8",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PB9",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PB10",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PB11",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PB12",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PB13",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "RMII_TXD1: JP7 ON (conflicts with I2S_A_CK)"
+    },
+    {
+      "name": "PB14",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "not floating",
+      "label": "LD3: red user LED, on when high (UM1974 §7.5)"
+    },
+    {
+      "name": "PB15",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PC0",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PC1",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "RMII_MDC: SB164 ON"
+    },
+    {
+      "name": "PC2",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PC3",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PC4",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "not floating",
+      "label": "RMII_RXD0: SB178 ON"
+    },
+    {
+      "name": "PC5",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "not floating",
+      "label": "RMII_RXD1: SB181 ON"
+    },
+    {
+      "name": "PC6",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PC7",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PC8",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PC9",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PC10",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PC11",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PC12",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PC13",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "B1: user button (UM1974 §7.6; PC13 with SB173 ON, SB180 OFF)"
+    },
+    {
+      "name": "PC14",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PC15",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PD0",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PD1",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PD2",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PD3",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PD4",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PD5",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PD6",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PD7",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PD8",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "VCP_TX: ST-LINK virtual COM port (UM1974 §7.9 table 9; SB5 ON)"
+    },
+    {
+      "name": "PD9",
+      "class": "H",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 9,
+      "walk": "not floating",
+      "label": "VCP_RX: ST-LINK virtual COM port (SB6 ON)"
+    },
+    {
+      "name": "PD10",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PD11",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PD12",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PD13",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PD14",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PD15",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PE0",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PE1",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PE2",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PE3",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PE4",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PE5",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PE6",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PE7",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PE8",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PE9",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PE10",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PE11",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PE12",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PE13",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PE14",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PE15",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PF0",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PF1",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PF2",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PF3",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PF4",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PF5",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PF6",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PF7",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PF8",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PF9",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PF10",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PF11",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PF12",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PF13",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PF14",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PF15",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PG0",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PG1",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PG2",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PG3",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PG4",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PG5",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PG6",
+      "class": "L",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 0,
+      "down_ones": 0,
+      "walk": "never driven"
+    },
+    {
+      "name": "PG7",
+      "class": "H",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 9,
+      "walk": "not floating"
+    },
+    {
+      "name": "PG8",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PG9",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PG10",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PG11",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "RMII_TX_EN: SB183 ON"
+    },
+    {
+      "name": "PG12",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PG13",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven",
+      "label": "RMII_TXD0: SB182 ON"
+    },
+    {
+      "name": "PG14",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PG15",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    },
+    {
+      "name": "PH0",
+      "class": "A",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 5,
+      "down_ones": 4,
+      "walk": "never driven"
+    },
+    {
+      "name": "PH1",
+      "class": "F",
+      "slow": false,
+      "settle_us": 5000,
+      "up_ones": 9,
+      "down_ones": 0,
+      "walk": "driven"
+    }
+  ],
+  "shorts": [],
+  "one_way": [
+    [
+      "PA0",
+      "PA6",
+      "not back at its pull before the low drive"
+    ]
+  ],
+  "findings": [],
+  "driven": 97
+}

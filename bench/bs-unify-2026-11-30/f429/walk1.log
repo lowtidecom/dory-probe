@@ -1,0 +1,10 @@
+stm32f4 (Cortex-M4 JTAG-DP and ST's boundary-scan TAP on one chain): chain IDCODEs 0x4ba00477 0x06419041
+STM32F429 on NUCLEO-F429ZI: 109 pins tested, 5 skipped, 97 driven by the walking test; the core left halted, registers put back (3.56 s)
+  F floating   97: PA0 PA4 PA5 PA6(slow, 5 ms) PA8 PA10 PA11 PA12 PB0 PB1 PB2 PB5 PB6 PB7 PB8 PB9 PB10 PB11 PB12 PB13 PB15 PC0 PC1 PC2 PC3 PC6 PC7 PC8 PC9 PC10 PC11 PC12 PC13 PC14 PC15 PD0 PD1 PD2 PD3 PD4 PD5 PD6 PD7 PD8 PD10 PD11 PD12 PD13 PD14 PD15 PE0 PE1 PE2 PE3 PE4 PE5 PE6 PE7 PE8 PE9 PE10 PE11 PE12 PE13 PE14 PE15 PF0 PF1 PF2 PF3 PF4 PF5 PF6 PF7 PF8 PF9 PF10 PF11 PF12 PF13 PF14 PF15 PG0 PG1 PG2 PG3 PG4 PG5 PG8 PG9 PG10 PG11 PG12 PG13 PG14 PG15 PH1
+  H held high   3: PA2 PD9 PG7
+  L held low    6: PA7 PA9 PB14 PC4 PC5 PG6
+  A active      3: PA1 PA3 PH0
+  skipped: PA13 (JTMS-SWDIO: the board's debug wire is swd), PA14 (JTCK-SWCLK: the board's debug wire is swd), PA15 (named to skip), PB3 (named to skip), PB4 (named to skip)
+shorts: none among the floating pins
+one way: PA6 with PA0 driven: not back at its pull before the low drive
+(left with IDCODE loaded and EXTEST off; the core resumed if it was running)

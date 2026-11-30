@@ -1,11 +1,10 @@
 //! `dory` commands for Cortex-M run control, the ROM table, the STM32F4 option bytes, the IR instruction probe and
 //! `check`. Kept apart from main.rs so the dispatch there is one line each.
 
-use crate::{connect, connect_jtag, die, flag, hex, usage, value};
+use crate::{connect, die, flag, hex, usage, value};
 use dory_probe::cortexm::{self, read32};
-use dory_probe::dap::{Dap, Error};
+use dory_probe::dap::Error;
 use dory_probe::runctl::{self, Access};
-use dory_probe::usb::UsbProbe;
 use std::process::exit;
 use std::time::Duration;
 
@@ -14,7 +13,6 @@ pub const USAGE: &str = "       dory regs | step [N] | why | cont [--seconds S] 
        dory wp ADDR [--size N] [--read | --write | --rw] | wp --list | wp --clear [ADDR]   (DWT watchpoints)
        dory rom [--json]      (each MEM-AP's ROM table, walked)
        dory ob [--json]       (STM32F4 option bytes and flash size, read only)
-       dory bs ir --bsdl F [--dp-bsdl F] [--index N --irs A,B] [--max N] [--json]   (each documented instruction's register length)
        dory reboot            (the probe restarts its own firmware: a watchdog reboot, no reflash)
        dory check [--list F [--walk] [--against GOOD]] [--bsdl F] [--samples N] [--syms F] [--json]   (a board's quick status with no test)";
 
@@ -227,107 +225,3 @@ pub fn run(args: &[String]) {
     }
 }
 
-/// `dory bs ir`: each documented instruction of the boundary-scan TAP (from its BSDL) and of the JTAG-DP (ADIv5's,
-/// plus a second BSDL's with --dp-bsdl) loaded and its register measured
-pub fn bs_ir(args: &[String]) {
-    use dory_probe::bscan::{bsdl::Bsdl, BsTap, ChainPos, DrivePolicy, SwjNrst};
-    use dory_probe::jtag_ir;
-    let read_bsdl = |p: &str| {
-        Bsdl::parse(&std::fs::read_to_string(p).unwrap_or_else(|e| {
-            eprintln!("dory: {p}: {e}");
-            exit(1)
-        }))
-        .unwrap_or_else(|e| {
-            eprintln!("dory: {p}: {e:?}");
-            exit(1)
-        })
-    };
-    let bsdl = read_bsdl(value(args, "--bsdl").unwrap_or_else(|| usage()));
-    let index: usize = value(args, "--index").and_then(|v| v.parse().ok()).unwrap_or(1);
-    let irs: Vec<u8> = value(args, "--irs").map(|v| v.split(',').map(|x| x.parse().unwrap_or_else(|_| usage())).collect()).unwrap_or(vec![4, 5]);
-    let max: usize = value(args, "--max").and_then(|v| v.parse().ok()).unwrap_or(1024);
-    let ir_lens: Vec<usize> = irs.iter().map(|&x| x as usize).collect();
-    let mut dap: Dap<UsbProbe> = ok(connect_jtag(args, &irs));
-    // what APACC's tail reads is AP register 0x4 in bank 0: SELECT 0 first
-    ok(dap.transfer(&[dory_probe::dap::Access::DpWrite(dory_probe::adi::DP_SELECT, 0)]).map(|_| ()));
-    let bs_pos = ChainPos { index, ir_lens: ir_lens.clone() };
-    let docs = jtag_ir::from_bsdl(&bsdl, "BSDL");
-    let mut t = BsTap::new(bsdl.clone(), bs_pos.clone(), DrivePolicy::default()).unwrap_or_else(|e| {
-        eprintln!("dory: {e:?}");
-        exit(1)
-    });
-    let mut nrst = SwjNrst::new("NRST");
-    let t0 = std::time::Instant::now();
-    let bs_rows = ok(jtag_ir::probe(&mut dap, &bs_pos, &docs, max, Some((&mut t, &mut nrst))));
-    let mut dp_rows = vec![];
-    // the other TAPs: the JTAG-DP's ADIv5 instructions, and a second BSDL's if given (ST's CortexMx.bsd)
-    for k in (0..ir_lens.len()).filter(|&k| k != index) {
-        let pos = ChainPos { index: k, ir_lens: ir_lens.clone() };
-        let mut docs = if ir_lens[k] == 4 { jtag_ir::adiv5_jtag_dp() } else { vec![] };
-        if let Some(p) = value(args, "--dp-bsdl") {
-            let b = read_bsdl(p);
-            if b.instruction_length == ir_lens[k] {
-                let more: Vec<_> = jtag_ir::from_bsdl(&b, "second BSDL").into_iter().filter(|d| !docs.iter().any(|x| x.opcode == d.opcode && x.name == d.name)).collect();
-                docs.extend(more);
-            }
-        }
-        dp_rows.push((k, ok(jtag_ir::probe::<UsbProbe>(&mut dap, &pos, &docs, max, None))));
-    }
-    ok(dory_probe::jtag::reset_to_idle(&mut dap));
-    let secs = t0.elapsed().as_secs_f64();
-    if json_out(args, &bs_rows, &dp_rows, index) {
-        return;
-    }
-    let show = |tap: usize, rows: &[jtag_ir::Row], width: usize| {
-        println!("TAP {tap} (IR {}):", ir_lens[tap]);
-        for r in rows {
-            let op = format!("{:0w$b}", r.doc.opcode, w = width);
-            match (&r.measured, &r.skipped) {
-                (_, Some(why)) => println!("  {op} {:8} {:9} {why}", r.doc.name, r.doc.register),
-                (Some(m), _) => {
-                    let cap = match m.capture.len() {
-                        0 => String::new(),
-                        1..=8 => format!(", captured {:#b}", m.capture_word()),
-                        // DPACC/APACC capture the last result in 34:3 and the ACK in 2:0 (0b010 OK/FAULT, 0b001 WAIT)
-                        35 => format!(", captured {:#011x} (ACK {:#05b})", m.capture_word(), m.capture_word() & 7),
-                        n if n <= 64 => format!(", captured {:#0w$x}", m.capture_word(), w = n.div_ceil(4) + 2),
-                        _ => String::new(),
-                    };
-                    let verdict = match r.agrees() {
-                        Some(true) => "as documented".to_string(),
-                        _ => format!("documented {}", r.doc.len.map(|n| n.to_string()).unwrap_or("?".into())),
-                    };
-                    println!(
-                        "  {op} {:8} {:9} {} bits{cap}  ({verdict}; {})",
-                        r.doc.name,
-                        r.doc.register,
-                        m.len.map(|n| n.to_string()).unwrap_or(format!(">{max}")),
-                        r.doc.source
-                    );
-                }
-                _ => {}
-            }
-        }
-    };
-    show(index, &bs_rows, ir_lens[index]);
-    for (k, rows) in &dp_rows {
-        show(*k, rows, ir_lens[*k]);
-    }
-    let n = bs_rows.iter().chain(dp_rows.iter().flat_map(|(_, r)| r.iter())).filter(|r| r.measured.is_some()).count();
-    println!("{n} instructions measured in {secs:.2} s; only documented opcodes were loaded");
-    if bs_rows.iter().any(|r| r.doc.name == "EXTEST" && r.measured.is_some()) {
-        println!("(EXTEST held NRST low for the compliance pattern: the part was reset, and its firmware restarted after)");
-    }
-}
-
-fn json_out(args: &[String], bs: &[dory_probe::jtag_ir::Row], dp: &[(usize, Vec<dory_probe::jtag_ir::Row>)], index: usize) -> bool {
-    if !flag(args, "--json") {
-        return false;
-    }
-    let mut taps = vec![serde_json::json!({"tap": index, "rows": bs})];
-    for (k, r) in dp {
-        taps.push(serde_json::json!({"tap": k, "rows": r}));
-    }
-    println!("{}", serde_json::Value::Array(taps));
-    true
-}

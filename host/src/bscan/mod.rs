@@ -14,7 +14,10 @@
 //! which is also the order the bits are shifted in and come out.
 
 pub mod bsdl;
-pub mod e200;
+pub mod mpc5606b;
+#[cfg(not(target_family = "wasm"))]
+pub mod stm32f4;
+pub mod target;
 pub mod fake_mpc;
 pub mod engine_runner;
 pub mod learn;

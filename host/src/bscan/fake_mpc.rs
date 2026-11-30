@@ -11,7 +11,8 @@
 //!
 //! [`FakeMpc::bsdl_text`] writes a BSDL for the fake's own register, for the tests to check measure against.
 
-use super::e200::{check_ops, op, Port, J};
+use super::mpc5606b::{bsdl_name, op, opcodes};
+use super::target::{Opcodes, Target, J};
 use super::siul::{self, pcr};
 use crate::dap::Error;
 use crate::pins::Step;
@@ -47,15 +48,16 @@ pub struct FakeMpc {
     pub pcr: Vec<u16>,
     pub gpdo: Vec<bool>,
     pub halted: bool,
-    pub ir: u8,
+    pub ir: u64,
     pub boundary_length: usize,
     latches: Vec<bool>,
-    pub ir_log: Vec<u8>,
+    pub ir_log: Vec<u64>,
     /// (pad, what drove it against another chip's output)
     pub fights: Vec<(u16, &'static str)>,
     pub reset_halts: usize,
     pub hold_scans: u32,
     clock: u32,
+    ops: Opcodes,
 }
 
 pub const IDCODE: u32 = 0x06A4_401D;
@@ -90,6 +92,7 @@ impl FakeMpc {
             reset_halts: 0,
             hold_scans: 4,
             clock: 0x1234_5678,
+            ops: opcodes(),
         };
         f.reset_siul();
         f
@@ -277,8 +280,20 @@ impl FakeMpc {
     }
 }
 
-impl Port for FakeMpc {
-    fn mem(&mut self, steps: &[Step]) -> Result<Vec<Vec<u32>>, Error> {
+impl Target for FakeMpc {
+    fn name(&self) -> String {
+        "fake mpc5606b".into()
+    }
+
+    fn ops(&self) -> &Opcodes {
+        &self.ops
+    }
+
+    fn bsdl_port(&self, pin: &str) -> String {
+        bsdl_name(pin)
+    }
+
+    fn cpu(&mut self, steps: &[Step]) -> Result<Vec<Vec<u32>>, Error> {
         if !self.halted || self.ir == op::EXTEST {
             return Err(Error::Transport("fake: the core isn't halted (EXTEST reset it)".into()));
         }
@@ -304,8 +319,8 @@ impl Port for FakeMpc {
         Ok(out)
     }
 
-    fn jtagc(&mut self, ops: &[J]) -> Result<Vec<Vec<bool>>, Error> {
-        check_ops(ops)?;
+    fn tap(&mut self, ops: &[J]) -> Result<Vec<Vec<bool>>, Error> {
+        self.ops.check(ops)?;
         let mut out = vec![];
         for o in ops {
             match o {
@@ -342,7 +357,12 @@ impl Port for FakeMpc {
         Ok(out)
     }
 
-    fn reset_halt(&mut self) -> Result<(), Error> {
+    fn extest_begin(&mut self) -> Result<(), Error> {
+        Ok(())
+    }
+
+    /// EXTEST reset the MCU: reset into debug
+    fn extest_end(&mut self) -> Result<(), Error> {
         if self.ir == op::EXTEST {
             self.ir = op::IDCODE;
         }
@@ -352,12 +372,20 @@ impl Port for FakeMpc {
         self.settle(false);
         Ok(())
     }
+
+    fn finish(&mut self) -> Result<(), Error> {
+        self.ir = op::IDCODE;
+        self.halted = false;
+        self.reset_siul();
+        Ok(())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::super::bsdl::Bsdl;
-    use super::super::e200::*;
+    use super::super::mpc5606b::opcodes;
+    use super::super::target::*;
     use super::super::measured::{write_bsdl, MeasuredMap};
     use super::super::siul::{pin_list, BoardPad};
     use super::*;
@@ -396,18 +424,19 @@ mod tests {
     }
 
     fn documented_only(f: &FakeMpc) {
+        let ops = opcodes();
         for v in &f.ir_log {
-            assert!(DOCUMENTED.iter().any(|d| d.1 == *v), "IR {v:#07b} loaded");
+            assert!(ops.loadable.iter().any(|d| d.1 == *v) || *v == op::ACCESS_AUX_TAP_ONCE, "IR {v:#07b} loaded");
         }
     }
 
     #[test]
-    fn refuses_undocumented_and_once_through_jtagc() {
+    fn refuses_undocumented_and_once_through_tap() {
         let (mut f, _) = board();
         for v in [0b00101, 0b00110, 0b01010, 0b10010, 0b00000] {
-            assert!(f.jtagc(&[J::Ir(v)]).is_err(), "{v:#07b}");
+            assert!(f.tap(&[J::Ir(v)]).is_err(), "{v:#07b}");
         }
-        assert!(f.jtagc(&[J::Ir(op::ACCESS_AUX_TAP_ONCE)]).is_err());
+        assert!(f.tap(&[J::Ir(op::ACCESS_AUX_TAP_ONCE)]).is_err());
         assert!(f.ir_log.is_empty());
     }
 
@@ -419,12 +448,14 @@ mod tests {
         let p = probe_ir(&mut f, Some(&safe), 256).unwrap();
         assert_eq!(p.capture, "00001");
         assert_eq!(p.idcode, IDCODE);
-        let len = |n: &str| p.lengths.iter().find(|x| x.0 == n).unwrap().2;
+        let len = |n: &str| p.rows.iter().find(|x| x.name == n).unwrap().len;
         assert_eq!(len("IDCODE"), Some(32));
         assert_eq!(len("BYPASS"), Some(1));
         assert_eq!(len("SAMPLE"), Some(f.boundary_length));
         assert_eq!(len("SAMPLE/PRELOAD"), Some(f.boundary_length));
-        assert_eq!(p.extest_len_ok, Some(true));
+        assert_eq!(len("EXTEST"), Some(f.boundary_length));
+        assert_eq!(len("ACCESS_AUX_TAP_ONCE"), None);
+        assert_eq!(p.boundary_length, Some(f.boundary_length));
         assert_eq!(f.reset_halts, 1, "EXTEST reset the part: reset into debug after");
         assert!(f.fights.is_empty());
         documented_only(&f);
@@ -434,8 +465,7 @@ mod tests {
     fn sample_reloads_idcode_so_pulls_stay_on() {
         let (mut f, l) = board();
         let b = Bsdl::parse(&f.bsdl_text()).unwrap();
-        let img = crate::bscan::safe_image(&b);
-        let s = survey(&mut f, &l, &b, &img, Duration::ZERO).unwrap();
+        let s = survey(&mut f, &l, &b, Duration::ZERO).unwrap();
         // the clock pad disagrees sometimes; every other tested pad with a cell agrees both ways
         assert!(s.differ.iter().all(|d| d.starts_with("PB5")), "{:?}", s.differ);
         assert!(s.agree >= 2 * 9);
@@ -447,9 +477,8 @@ mod tests {
         let (mut f, l) = board();
         f.hold_scans = 2;
         let b = Bsdl::parse(&f.bsdl_text()).unwrap();
-        let img = crate::bscan::safe_image(&b);
         let pads: Vec<&crate::pins::Pin> = l.pins.iter().filter(|p| p.name.starts_with("PA") && p.name.len() == 3 && p.name.as_bytes()[2] < b'6').collect();
-        let r = pulls_off(&mut f, &l, &b, &img, &pads, &[1, 2, 3, 4]).unwrap();
+        let r = pulls_off(&mut f, &l, &b, &pads, &[1, 2, 3, 4]).unwrap();
         assert_eq!(r[0].pads, 6);
         // the first scans keep the pull-up's level, later ones have lost it
         assert_eq!(r[0].kept[0].1, 6);
@@ -465,7 +494,7 @@ mod tests {
         let b = Bsdl::parse(&text).unwrap();
         let safe = crate::bscan::safe_image(&b);
         let watch: Vec<(String, usize)> = vec![("PA7".into(), b.pin("PAD_7").input.unwrap())];
-        let m = measure(&mut f, &l, &safe, Some(&safe), &watch, true).unwrap();
+        let m = measure(&mut f, &l, &safe, Some(&safe), &watch, MeasureOpts { extest: true, held: true }).unwrap();
         let names: Vec<&str> = m.pins.iter().map(|p| p.pin.as_str()).collect();
         // the floating, drivable bidirectional pads, and PA6 (held by its pull-up, learned by drive); not PA7
         // (never driven), the input-only pads
@@ -477,7 +506,7 @@ mod tests {
         let (agree, differ) = compare(&b, &m.pins);
         assert!(agree >= 7, "{differ:?}");
         assert!(m.driven >= 7);
-        assert_eq!(m.pins.iter().find(|p| p.pin == "PAD_6").unwrap().extest, "drove high and low (a held pad)");
+        assert_eq!(m.pins.iter().find(|p| p.pin == "PAD_6").unwrap().extest, "drove high and low (a held pin)");
         assert!(m.stopped.is_none(), "{:?}", m.stopped);
         assert!(m.noisy.contains(&f.pads.iter().find(|p| p.n == 21).unwrap().cells.0), "the clock's cell is noisy");
         assert!(f.fights.is_empty(), "{:?}", f.fights);
@@ -513,7 +542,7 @@ mod tests {
     #[test]
     fn walking_test_finds_the_short_and_drives_nothing_it_mustnt() {
         let (mut f, l) = board();
-        let r = crate::pins::check(&l, &mut PortRunner(&mut f), crate::pins::Settings { settle_us: 0, release_us: 0, drive_us: 0, ..Default::default() }).unwrap();
+        let r = crate::pins::check(&l, &mut CpuRunner(&mut f), crate::pins::Settings { settle_us: 0, release_us: 0, drive_us: 0, ..Default::default() }).unwrap();
         assert!(r.shorts.iter().any(|s| s.contains(&"PA8".to_string()) && s.contains(&"PA9".to_string())), "{:?}", r.shorts);
         let class = |n: &str| r.pins.iter().find(|p| p.name == n).unwrap().class;
         assert_eq!(class("PA0"), Class::F);

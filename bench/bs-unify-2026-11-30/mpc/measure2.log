@@ -1,0 +1,6 @@
+mpc5606b (MPC5606BK: the JTAGC and the e200z0h's OnCE on one TAP): chain IDCODEs 0x06a4401d
+measured from the chain: IDCODE 0x06a4401d, IR 5 bits (capture 00001), boundary register 288 cells
+95 pins mapped (73 floating, 8 held, 14 pull only): cells learned by SAMPLE in 6.2 s; under EXTEST 81 driven high and low by their own cells in 0.2 s
+cells that moved with nothing driven: []
+81 pins came out as one bidirectional cell (the drive moved only the input cell) and a control cell
+(left with IDCODE loaded and EXTEST off; the part reset to run)

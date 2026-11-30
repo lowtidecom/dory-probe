@@ -1,0 +1,15 @@
+mpc5606b (MPC5606BK: the JTAGC and the e200z0h's OnCE on one TAP): chain IDCODEs 0x06a4401d
+mpc5606bk: 117 pins tested, 6 skipped, 73 driven by the walking test; the core left halted, registers put back (2.82 s)
+  F floating   87: PA0 PA1 PA2 PA3 PA4 PA5 PA6 PA7 PA10 PA11 PA12 PA13 PA14 PA15 PB0 PB1 PB8 PB9 PB10 PB12 PB13 PB14 PB15 PC2 PC3 PC4 PC5 PC6 PC7 PC8 PC9 PC12 PC13 PC14 PC15 PD0 PD1 PD13 PD14 PE8 PE9 PE10 PE11 PE12 PE13 PE14 PE15 PF0 PF1 PF2 PF3 PF4 PF5 PF6 PF7 PF8 PF9 PF10 PF11 PF12 PF13 PF14 PF15 PG0 PG1 PG2 PG3 PG4 PG5 PG6 PG7 PG8 PG9 PG10 PG11 PG12 PG13 PG14 PG15 PH1 PH2 PH3 PH4 PH5 PH6 PH7 PH8
+  H held high  11: PA9 PB2 PB5 PE0 PE1 PE2 PE3 PE4 PE5 PE6 PE7
+  L held low   19: PA8 PB3 PB4 PB6 PB7 PC10 PC11 PD2 PD3 PD4 PD5 PD6 PD7 PD8 PD9 PD10 PD11 PD15 PH0
+  skipped: PB11 (other: not a GPIO on the 5606BK LQFP144 (ADC1 supply through J19/J20)), PC0 (jtag: the JTAG wire), PC1 (jtag: the JTAG wire), PD12 (other: not a GPIO on the 5606BK LQFP144 (ADC1 supply through J19/J20)), PH9 (jtag: the JTAG wire), PH10 (jtag: the JTAG wire)
+shorts: none among the floating pins
+one way: PH3 with PA0 driven: not back at its pull before the low drive
+one way: PH3 with PA2 driven: not back at its pull before the low drive
+one way: PH3 with PA3 driven: not back at its pull before the low drive
+one way: PH3 with PA4 driven: not back at its pull before the low drive
+one way: PH3 with PA5 driven: not back at its pull before the low drive
+against C:/dwt/dory-bs-guard/bench/mpc5606bk/results-2026-11-29/walk2.json:
+  no differences
+(left with IDCODE loaded and EXTEST off; the part reset to run)

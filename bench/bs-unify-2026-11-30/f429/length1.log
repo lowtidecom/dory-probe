@@ -1,0 +1,3 @@
+stm32f4 (Cortex-M4 JTAG-DP and ST's boundary-scan TAP on one chain): chain IDCODEs 0x4ba00477 0x06419041
+boundary register: 490 cells, measured by shifting (STM32F42x_43x_LQFP144 says 490)
+(left with IDCODE loaded and EXTEST off; the core resumed if it was running)

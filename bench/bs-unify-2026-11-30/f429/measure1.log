@@ -1,0 +1,9 @@
+stm32f4 (Cortex-M4 JTAG-DP and ST's boundary-scan TAP on one chain): chain IDCODEs 0x4ba00477 0x06419041
+measured from the chain: IDCODE 0x06419041, IR 5 bits (capture 11101), boundary register 490 cells (the cell map says IR 5, 490 cells)
+99 pins mapped (99 floating, 0 held, 0 pull only): cells learned by SAMPLE in 12.6 s; under EXTEST 97 driven high and low by their own cells in 0.4 s
+cells that moved with nothing driven: [388, 409]
+the cell map's safe image and the measured one (SAMPLE, every pin an input) differ at 0 cell(s), input cells aside
+against the cell map: 97 pins have the same input, output and control cell and enable value, 2 differ
+  PA3: measured input [] output [361, 370, 371] control [(372, false)]; the BSDL Some(370) Some(371) Some((372, false))
+  PA6: measured input [] output [361, 362] control [(363, false)]; the BSDL Some(361) Some(362) Some((363, false))
+(left with IDCODE loaded and EXTEST off; the core resumed if it was running)

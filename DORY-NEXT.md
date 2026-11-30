@@ -178,8 +178,8 @@ branch's outbox (outbox/ in this repo), PIO JTAG, a data-pattern speed check in 
 
 ## Board checks and boundary scan on the MPC5606BK (docs/144 on e200, 2026-11-29, branch mpc-f-bscan)
 
-`dory bs e200 list | ir | survey | pulls-off | pins | measure | write-bsdl | diff` (src/bscan/e200.rs, siul.rs,
-bscan_e200_cli.rs; fake in bscan/fake_mpc.rs). One TAP: core memory through the OnCE, boundary scan through the
+Built as `dory bs e200 ...`; since 2026-11-30 it is the `mpc5606b` adapter of the one `dory bs` (below:
+src/bscan/mpc5606b.rs, siul.rs; fake in bscan/fake_mpc.rs). One TAP: core memory through the OnCE, boundary scan through the
 JTAGC, the TAP moved by ACCESS_AUX_TAP_ONCE and Pause-DR, never TLR; only RM Table 35-3's instructions. Every run
 resets into debug, turns the SIUL clock on (frozen after a reset into debug, it drops writes silently), and ends
 with IDCODE loaded and the part reset to run. Board file: bench/mpc5606bk/trk-pins.csv.
@@ -191,8 +191,8 @@ its control below it; written as a 288-cell BSDL (bench/mpc5606bk/results-2026-1
 162/162. SAMPLE turns the pulls off: a pulled-up floating pad holds 10 ms or more, gone by 3 s. Board stub
 (bench/mpc5606bk/stub_board): LEDs, keys, ADC_0 on the pot and light sensor, 11 ms a call.
 
-Open: guard the Arm `dory bs` path against the e200 (it would load the factory code 01010); PB6/PB7/PD2-PD11 read
-0 under both pulls; Dulse-written stubs wait for VLE codegen (V6-V8) and PowerPC relocations in stubimg.rs.
+Open: PB6/PB7/PD2-PD11 read 0 under both pulls (the Arm path's guard against the e200 is done: `arm_dp_up` reads
+the IDCODEs before any DAP transfer and refuses an e200); Dulse-written stubs wait for VLE codegen (V6-V8) and PowerPC relocations in stubimg.rs.
 
 ## Cortex-M, 2026-11-29/30 (branch f429-arm-next)
 
@@ -217,17 +217,52 @@ by today's firmware).
 Not done: the firmware fixes in Q2 (session E is folding them into its PIO JTAG image), a gdbserver (pyOCD's and
 OpenOCD's work through Dory), SPI NOR/I2C stubs, RISC-V.
 
+## One `dory bs` for every target (2026-11-30, branch bs-unify)
+
+The owner asked "Why is 'bs' arm specific?" and decided to unify it. `dory bs` is one command set
+(src/bscan_cli.rs) over a target adapter (src/bscan/target.rs, trait `Target`). The adapter owns what differs: the
+chain (the probe in JTAG, the IR lengths, the boundary TAP's index), the boundary TAP's scans (documented opcodes
+only), the core's register access for the pin checks, and what EXTEST needs around it (STM32F4: the BSDL's
+compliance port held by the probe's nRESET; MPC5606B: a reset into debug after, since EXTEST resets the MCU).
+Every check is written once against it: length, sample, ir, survey, pulls-off, pins, measure, drive, toggle; list,
+write-bsdl and diff need no probe. Adapters: `stm32f4` (src/bscan/stm32f4.rs; opcodes and cell map from the part's
+BSDL) and `mpc5606b` (src/bscan/mpc5606b.rs; RM Table 35-3's opcodes). The adapter is picked from the chain's
+IDCODEs (only bench-read ones: 0x06419041, 0x06A4401D; version nibble ignored), `--target` overrides. The chain is
+read by a DR scan alone after the SWD-to-JTAG switch (TMS only, no TAP passes a Shift state), so nothing but each
+part's reset instruction is loaded before the adapter is known; the e200 guard in `jtag::arm_dp_up` stays as the
+second line. A command an adapter can't do says so (the MPC5606B has no on-probe scan program yet).
+
+Gone, with no aliases: `bs e200 ...`; `--irs`/`--index` (the adapter knows the chain); `bs learn` (`measure
+--no-extest`); the old `bs pins` (IDR against SAMPLE, now `bs survey`; `bs pins` is the pull pass and walking test
+through the adapter); `stm32f4_port`; `arm_cli::bs_ir`. `measure --held` learns held pins the list lets be driven
+(the MPC run's LEDs and keys); pull-only floating pins get their input cell by the pulls on both targets.
+
+Bench reruns (logs in bench/bs-unify-2026-11-30, same pin lists and drive policy as before, no new EXTEST pins):
+- MPC5606BK (TRK, Dory 1C3EB85637B5D9F5): `ir` IDCODE 32, SAMPLE/PRELOAD, SAMPLE and EXTEST 288, BYPASS 1;
+  `length` 288; survey 162/162 and pulls-off (86 pins, the same counts at each wait) against the measured BSDLs of
+  2026-11-29; walking test: no differences from walk2; `measure --held`: 81 of 81 driven under EXTEST, 95 pins mapped
+  (96 then: PB3 read held low tonight, as in that night's walk2; the other 95 pins' cells are the same);
+  `write-bsdl` from measure3's map writes the same file as then.
+- NUCLEO-F429ZI (Dory D63AAE3CF3F431C4): `length` 490; `ir` as in f429-arm-next (boundary TAP BYPASS 1, EXTEST,
+  SAMPLE/PRELOAD 490, IDCODE 32; the DP's 14 rows as documented); `drive` PB0/PB7/PB14 1-0-1 and 0-1-0 read back;
+  survey 217/218 (PA1's clock); `measure`, first run: 99 pins learned, 97 driven under EXTEST, 97/99 against ST's BSDL,
+  noisy [388, 409], the map cell for cell the same as 2026-11-29's and its BSDL the same file. Two later runs (after
+  the drives had pulsed NRST and the board's firmware had run): PA3 read active and PA9 held low, so 97 learned, 96
+  driven. The pull pass over a host-driven runner reads RC nets by timing (see Q below).
+- The ST TAP's Capture-IR reads 11101 after DAP traffic, 00001 after Test-Logic-Reset (the BSDL says XXX01;
+  write-bsdl writes only the low two bits).
+
 ## Next
 
 - dulse-design docs/144 (decided 2026-11-29): board checks through the debug port. Steps 1-3 built 2026-11-29
   (§144.11): `dory pins` (pull pass + walking test, 0.02 s / 3.6 s on the F429), `dory bs pins` (IDR against
-  SAMPLE: 216 of 218 agree, the 2 are clocks), dulse `debug pins` and `debug survey`. Planted faults found (PE9-PE11, PF10 to GND), clean after; `--against`; `dory stub` (the
-  Dulse MDIO stub reads the PHY's ID); `dory bs learn --list` (98 of 99 input cells agree with ST's BSDL); `dory bs
+  SAMPLE: 216 of 218 agree, the 2 are clocks; now `dory bs survey`), dulse `debug pins` and `debug survey`. Planted faults found (PE9-PE11, PF10 to GND), clean after; `--against`; `dory stub` (the
+  Dulse MDIO stub reads the PHY's ID); `dory bs learn --list` (98 of 99 input cells agree with ST's BSDL; now `measure --no-extest`); `dory bs
   measure` (Q10: 97 of 99 pins' input, output and control cells agree, confirmed under EXTEST). `dory bs write-bsdl`
   (2026-11-29) writes a BSDL from measure's map: on the F429, 97 pins, 291 measured cells, all the same as ST's file
   (port, function, control cell, off value), 199 cells marked not measured; IDCODE 0x06419041, IR 5, 490 cells, all
-  measured. Opcodes still come from ST's file. Open: SPI NOR and I2C stubs (need parts wired); the IR's other
-  instructions and their register lengths (§144.8) aren't probed.
+  measured. Opcodes still come from ST's file. Open: SPI NOR and I2C stubs (need parts wired). The IR's other
+  instructions and their register lengths (§144.8) are probed by `dory bs ir` on both boards.
 
 1. Bench: needs hardware. A Pico 2 and a classic Pico to flash as Dory, separate from the Pico
    that is bench-d9f801's RP2350 debugprobe. Then, on a 3.3 V target:
