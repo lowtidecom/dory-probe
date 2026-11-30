@@ -406,10 +406,18 @@ impl<T: Transport> Dap<T> {
         r
     }
 
-    /// After a wire error: SWD gets a line reset and a DPIDR read (the protocol's way back into step), both
-    /// clear the sticky error flags through ABORT. Errors here are the retry's to find.
+    /// After a wire error: SWD gets its port set up again (DAP_Disconnect, DAP_Connect: the probe's pins and
+    /// state machine from scratch), a line reset and a DPIDR read (the protocol's way back into step); both
+    /// ports clear the sticky error flags through ABORT. Errors here are the retry's to find. (G6796: on the
+    /// F429's Dory, after a read at 37.5 MHz failed with ACK 0x00, a line reset sent straight away hung the
+    /// probe's CMSIS-DAP side until a reboot, at 20 MHz and at 1 MHz alike.)
     fn resync(&mut self) -> Result<(), Error> {
         if self.port == Some(Port::Swd) {
+            let hz = self.hz;
+            let _ = self.disconnect();
+            self.connect(Port::Swd)?;
+            self.linked = true;
+            self.swj_clock(hz)?;
             self.swj_sequence(51, &[0xFF; 7])?;
             self.swj_sequence(8, &[0x00])?;
             let _ = self.transfer_once(&[Access::DpRead(0x0)]);
