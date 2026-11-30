@@ -1,0 +1,658 @@
+//! e200 debug commands on top of e200.rs: hardware breakpoints (IAC1-4) and watchpoints (DAC1-2), why the
+//! core stopped (DBSR), the exception and reset state (`faults`), PC and memory sampling by halting
+//! (the z0h has no way to read either while it runs: Nexus class 1 only), and `doctor` for a JTAG-only e200
+//! chain.
+//!
+//! Breakpoints and watchpoints live in the OnCE (DBCR0 with EDM): every `dory e200` command keeps them
+//! (e200.rs `enter_session`), run_until borrows IAC1 for a stub's stop and puts it back, and a Test-Logic-
+//! Reset (`--tlr`) clears DBCR0[EDM] and with it every enable. The DAC compare is the exact effective address
+//! of the access (DBCR2 at its reset value: no ranges, no masks), so a byte load inside a watched word
+//! doesn't hit unless it is at the word's address.
+
+use crate::dap::{Dap, Error, Transport};
+use crate::e200::{self, dbcr0, dbsr, rs, spr, Jtag, Once};
+use serde::Serialize;
+use std::time::{Duration, Instant};
+
+fn err(s: impl Into<String>) -> Error {
+    Error::Transport(s.into())
+}
+
+const IAC: [(u16, u32); 4] = [(rs::IAC1, dbcr0::IAC1), (rs::IAC2, dbcr0::IAC2), (rs::IAC3, dbcr0::IAC3), (rs::IAC4, dbcr0::IAC4)];
+const DAC: [(u16, u32, u32); 2] = [(rs::DAC1, dbcr0::DAC1R, dbcr0::DAC1W), (rs::DAC2, dbcr0::DAC2R, dbcr0::DAC2W)];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum Access {
+    Read,
+    Write,
+    Any,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Points {
+    /// (slot 1-4, address) of each enabled IAC
+    pub breaks: Vec<(usize, String)>,
+    /// (slot 1-2, address, access) of each enabled DAC
+    pub watches: Vec<(usize, String, Access)>,
+}
+
+fn enables<J: Jtag>(o: &mut Once<J>) -> Result<u32, Error> {
+    Ok(o.read32(rs::DBCR0)? & dbcr0::USER)
+}
+
+/// The enabled breakpoints and watchpoints
+pub fn points<J: Jtag>(o: &mut Once<J>) -> Result<Points, Error> {
+    let en = enables(o)?;
+    let mut p = Points { breaks: vec![], watches: vec![] };
+    for (k, (r, bit)) in IAC.iter().enumerate() {
+        if en & bit != 0 {
+            p.breaks.push((k + 1, format!("{:#010x}", o.read32(*r)?)));
+        }
+    }
+    for (k, (r, rd, wr)) in DAC.iter().enumerate() {
+        let a = match (en & rd != 0, en & wr != 0) {
+            (true, true) => Access::Any,
+            (true, false) => Access::Read,
+            (false, true) => Access::Write,
+            _ => continue,
+        };
+        p.watches.push((k + 1, format!("{:#010x}", o.read32(*r)?), a));
+    }
+    Ok(p)
+}
+
+/// A hardware breakpoint at `addr` (an instruction's address; VLE instructions are halfword aligned) in the
+/// first free IAC, IAC2-4 before IAC1 (which stubs borrow). Returns the slot (1-4); one already at `addr`
+/// is returned as it is.
+pub fn set_break<J: Jtag>(o: &mut Once<J>, addr: u32) -> Result<usize, Error> {
+    if addr & 1 != 0 {
+        return Err(err(format!("{addr:#010x}: instructions are halfword aligned")));
+    }
+    let en = enables(o)?;
+    for (k, (r, bit)) in IAC.iter().enumerate() {
+        if en & bit != 0 && o.read32(*r)? == addr {
+            return Ok(k + 1);
+        }
+    }
+    for k in [1, 2, 3, 0] {
+        let (r, bit) = IAC[k];
+        if en & bit == 0 {
+            o.write32(r, addr)?;
+            o.set_dbcr0(en | bit)?;
+            if o.read32(r)? != addr {
+                return Err(err(format!("IAC{} reads back {:#010x}, not {addr:#010x}: this core may not have it", k + 1, o.read32(r)?)));
+            }
+            return Ok(k + 1);
+        }
+    }
+    Err(err("all four instruction breakpoints (IAC1-4) are in use: clear one first"))
+}
+
+/// A data watchpoint on accesses to `addr` in the first free DAC. Returns the slot (1-2).
+pub fn set_watch<J: Jtag>(o: &mut Once<J>, addr: u32, a: Access) -> Result<usize, Error> {
+    let en = enables(o)?;
+    for (k, (r, rd, wr)) in DAC.iter().enumerate() {
+        if en & (rd | wr) == 0 {
+            let bits = match a {
+                Access::Read => *rd,
+                Access::Write => *wr,
+                Access::Any => rd | wr,
+            };
+            o.write32(*r, addr)?;
+            o.set_dbcr0(en | bits)?;
+            if o.read32(*r)? != addr {
+                return Err(err(format!("DAC{} reads back {:#010x}, not {addr:#010x}: this core may not have it", k + 1, o.read32(*r)?)));
+            }
+            return Ok(k + 1);
+        }
+    }
+    Err(err("both data watchpoints (DAC1-2) are in use: clear one first"))
+}
+
+/// Clear the breakpoints and watchpoints at `addr` (all of them with None); returns how many
+pub fn clear<J: Jtag>(o: &mut Once<J>, addr: Option<u32>) -> Result<usize, Error> {
+    let mut en = enables(o)?;
+    let mut n = 0;
+    for (r, bit) in IAC {
+        if en & bit != 0 && addr.is_none_or(|a| o.read32(r).ok() == Some(a)) {
+            en &= !bit;
+            n += 1;
+        }
+    }
+    for (r, rd, wr) in DAC {
+        if en & (rd | wr) != 0 && addr.is_none_or(|a| o.read32(r).ok() == Some(a)) {
+            en &= !(rd | wr);
+            n += 1;
+        }
+    }
+    o.set_dbcr0(en)?;
+    Ok(n)
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Stop {
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub pc: u32,
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub dbsr: u32,
+    pub why: Vec<&'static str>,
+}
+
+/// Wait for the core to stop (a breakpoint, a watchpoint, an se_illegal with OCR[FDB]); what DBSR says
+pub fn wait<J: Jtag>(o: &mut Once<J>, timeout: Duration) -> Result<Option<Stop>, Error> {
+    let t = Instant::now();
+    loop {
+        let s = o.status()?;
+        if s.debug() {
+            let c = o.read_cpuscr()?;
+            o.entry = Some(c);
+            let d = o.read32(rs::DBSR)?;
+            let mut why = dbsr::names(d);
+            if why.is_empty() {
+                why.push("no DBSR event (OCR[DR], or se_illegal with FDB)");
+            }
+            return Ok(Some(Stop { pc: c.pc, dbsr: d, why }));
+        }
+        if t.elapsed() > timeout {
+            return Ok(None);
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// MPC560xB reset generation module (RM chapter 9): RGM_FES at 0xC3FE_4000, RGM_DES at +2, read as one word
+pub const RGM_FES: u32 = 0xC3FE_4000;
+/// Flag names in bit order, from CodeWarrior's MPC5606B.h (the RM rev 2 figures lost most names in the PDF)
+const FES: [(u32, &str); 10] = [
+    (0x8000, "F_EXR (external reset)"),
+    (0x0100, "F_FLASH"),
+    (0x0080, "F_LVD45"),
+    (0x0040, "F_CMU_FHL"),
+    (0x0020, "F_CMU_OLR"),
+    (0x0010, "F_FMPLL"),
+    (0x0008, "F_CHKSTOP"),
+    (0x0004, "F_SOFT_FUNC"),
+    (0x0002, "F_CORE"),
+    (0x0001, "F_JTAG"),
+];
+const DES: [(u32, &str); 6] = [(0x8000, "F_POR"), (0x0010, "F_LVD27_VREG"), (0x0008, "F_LVD27"), (0x0004, "F_SWT (watchdog)"), (0x0002, "F_LVD12_PD1"), (0x0001, "F_LVD12_PD0")];
+
+pub fn reset_flags(fes: u32, des: u32) -> Vec<&'static str> {
+    FES.iter().filter(|(b, _)| fes & b != 0).chain(DES.iter().filter(|(b, _)| des & b != 0)).map(|(_, n)| *n).collect()
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Faults {
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub pc: u32,
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub msr: u32,
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub srr0: u32,
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub srr1: u32,
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub csrr0: u32,
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub csrr1: u32,
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub esr: u32,
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub dear: u32,
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub mcsr: u32,
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub ivpr: u32,
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub rgm_fes: u32,
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub rgm_des: u32,
+    pub resets: Vec<&'static str>,
+    pub esr_bits: Vec<&'static str>,
+}
+
+/// ESR bits (Book E / e200z0: PIL, PPR, PTR, ST, DLK, ILK, BO, SPE, VLEMI, ...) as integers
+const ESR: [(u32, &str); 8] = [
+    (0x0800_0000, "PIL (illegal instruction)"),
+    (0x0400_0000, "PPR (privileged)"),
+    (0x0200_0000, "PTR (trap)"),
+    (0x0080_0000, "ST (store)"),
+    (0x0002_0000, "BO (byte ordering)"),
+    (0x0000_0020, "VLEMI (VLE instruction)"),
+    (0x0000_0002, "MIF (misaligned instruction fetch)"),
+    (0x0000_0001, "XTE (external termination error)"),
+];
+
+/// The exception state of a halted core and the last resets: where an exception came from (SRR0/CSRR0),
+/// why (ESR, MCSR, DEAR), where the vectors are (IVPR), and RGM's reset flags
+pub fn faults<J: Jtag>(o: &mut Once<J>) -> Result<Faults, Error> {
+    let e = o.need_halt()?;
+    let r = o.read32_mem(RGM_FES)?;
+    let (fes, des) = (r >> 16, r & 0xFFFF);
+    let esr = o.read_spr(spr::ESR)?;
+    Ok(Faults {
+        pc: e.pc,
+        msr: e.msr,
+        srr0: o.read_spr(spr::SRR0)?,
+        srr1: o.read_spr(spr::SRR1)?,
+        csrr0: o.read_spr(spr::CSRR0)?,
+        csrr1: o.read_spr(spr::CSRR1)?,
+        esr,
+        dear: o.read_spr(spr::DEAR)?,
+        mcsr: o.read_spr(spr::MCSR)?,
+        ivpr: o.read_spr(spr::IVPR)?,
+        rgm_fes: fes,
+        rgm_des: des,
+        resets: reset_flags(fes, des),
+        esr_bits: ESR.iter().filter(|(b, _)| esr & b != 0).map(|(_, n)| *n).collect(),
+    })
+}
+
+/// Where a PC is on the MPC5606BK
+pub fn region(pc: u32) -> &'static str {
+    match pc {
+        0x0000_0000..=0x000F_FFFF => "CFlash",
+        0x0080_0000..=0x0080_FFFF => "DFlash",
+        0x4000_0000..=0x4001_3FFF => "SRAM",
+        0xFFFF_C000..=0xFFFF_FFFF => "BAM ROM (boot assist: J17 at FAB, or no valid RCHW)",
+        _ => "somewhere unmapped",
+    }
+}
+
+/// PC samples by halting: each one stops the core for a few ms (the z0h has no PC sampling while running).
+/// Returns (pc, count) most frequent first, and the samples taken.
+pub fn profile<J: Jtag>(o: &mut Once<J>, samples: usize, gap: Duration) -> Result<(Vec<(u32, usize)>, usize), Error> {
+    if o.halted() {
+        return Err(err("the core is halted: profile samples a running core"));
+    }
+    let mut h = std::collections::BTreeMap::new();
+    for _ in 0..samples {
+        let e = o.halt()?;
+        *h.entry(e.pc).or_insert(0usize) += 1;
+        o.resume()?;
+        std::thread::sleep(gap);
+    }
+    let mut v: Vec<(u32, usize)> = h.into_iter().collect();
+    v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    Ok((v, samples))
+}
+
+/// Words at `addrs` read every `every` for `count` rounds, the core halted for each read and resumed:
+/// what `dory watch` does on an Arm core without stopping it
+pub fn sample<J: Jtag>(o: &mut Once<J>, addrs: &[u32], every: Duration, count: usize) -> Result<Vec<(f64, Vec<u32>)>, Error> {
+    let t = Instant::now();
+    let mut out = vec![];
+    for _ in 0..count {
+        let was = !o.halted();
+        if was {
+            o.halt()?;
+        }
+        let v = addrs.iter().map(|&a| o.read32_mem(a)).collect::<Result<Vec<_>, _>>()?;
+        if was {
+            o.resume()?;
+        }
+        out.push((t.elapsed().as_secs_f64(), v));
+        std::thread::sleep(every);
+    }
+    Ok(out)
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Hit {
+    pub t_s: f64,
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub pc: u32,
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub lr: u32,
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub value: u32,
+}
+
+/// `dory capture` for the e200: a write watchpoint on `addr`; at each hit the PC (the instruction after the
+/// store), LR and the word stored, then the core runs on. Host-driven: each hit costs a halt and a resume
+/// over JTAG (tens of ms), so a fast loop is sampled, not followed. The watchpoint is cleared after.
+pub fn capture<J: Jtag>(o: &mut Once<J>, addr: u32, count: usize, timeout: Duration) -> Result<Vec<Hit>, Error> {
+    let was_halted = o.halted();
+    if !was_halted {
+        o.halt()?;
+    }
+    set_watch(o, addr, Access::Write)?;
+    let t = Instant::now();
+    let mut hits = vec![];
+    let r = (|| -> Result<(), Error> {
+        for _ in 0..count {
+            o.resume()?;
+            let Some(s) = wait(o, timeout)? else {
+                o.halt()?;
+                return Err(err(format!("no store to {addr:#010x} in {timeout:?} (after {} hits)", hits.len())));
+            };
+            let lr = o.read_spr(spr::LR)?;
+            let value = o.read32_mem(addr)?;
+            hits.push(Hit { t_s: t.elapsed().as_secs_f64(), pc: s.pc, lr, value });
+        }
+        Ok(())
+    })();
+    clear(o, Some(addr))?;
+    if !was_halted {
+        o.resume()?;
+    }
+    r.map(|_| hits)
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Check {
+    pub check: &'static str,
+    /// "ok", "warn", "fail"
+    pub status: &'static str,
+    pub detail: String,
+}
+
+fn check(v: &mut Vec<Check>, check: &'static str, status: &'static str, detail: impl Into<String>) {
+    v.push(Check { check, status, detail: detail.into() });
+}
+
+/// What `dory e200 doctor` checks, in order, on a JTAG-only e200 chain (the MPC5606BK: no JCOMP, no SWD):
+/// 1. the chain: one TAP with a 5-bit IR. A 10-bit IR is the OnCE still holding the TAP, which a Test-
+///    Logic-Reset doesn't undo on this part (bench 2026-11-29); a Pause-DR pass hands it back.
+/// 2. the JTAGC's Capture-IR: 0b00001 on the 0N13E silicon, 0b10101 in RM rev 2.
+/// 3. IDCODE 0x06A4401D read 20 times at each of 1, 4 and 8 MHz.
+/// 4. the OnCE: its JTAG ID, the OSR (RESET, CHKSTOP, STOP, HALT, DEBUG), nRESET's level.
+/// 5. with the core halted for a moment: the PC's region (the BAM means J17 at FAB), the SWT, RGM's reset
+///    flags, the flash controllers (an operation left selected, the locks), PFCR0/1 (ERR006620).
+/// 6. the engine path: a block read fast and slow, the same words.
+pub fn doctor<T: Transport, R: crate::e200_fast::Runner<T>>(mut j: crate::e200_fast::EngineJtag<T, R>, khz: u32) -> (Vec<Check>, Option<Once<crate::e200_fast::EngineJtag<T, R>>>) {
+    let mut v = vec![];
+    // 1. the chain, as `dory scan` sees it (it starts with a Test-Logic-Reset)
+    match crate::jtag::scan_chain(&mut j.dap) {
+        Ok(c) => {
+            let total = c.ir.as_ref().map(|i| i.total);
+            let ids: Vec<String> = c.taps.iter().map(|t| t.idcode.map(|i| format!("{i:#010x}")).unwrap_or("BYPASS".into())).collect();
+            if c.tdo_stuck_low {
+                check(&mut v, "chain", "fail", "TDO reads all zeros: the board is unpowered, or TDO isn't connected");
+                return (v, None);
+            }
+            match total {
+                Some(5) => check(&mut v, "chain", "ok", format!("1 TAP, IR 5 bits, {}", ids.join(", "))),
+                Some(10) => {
+                    // the OnCE holds the TAP: hand it back and look again
+                    let _ = j.pause_dr();
+                    let again = crate::jtag::scan_chain(&mut j.dap).ok().and_then(|c| c.ir.map(|i| i.total));
+                    check(&mut v, "chain", "warn", format!("IR 10 bits ({}): the OnCE held the TAP, left by an earlier session; Test-Logic-Reset doesn't release it on this part, a Pause-DR pass does. After one: IR {again:?} bits", ids.join(", ")));
+                }
+                t => check(&mut v, "chain", "fail", format!("IR {t:?} bits, TAPs {}: not one e200 JTAGC", ids.join(", "))),
+            }
+        }
+        Err(e) => {
+            check(&mut v, "chain", "fail", format!("no chain: {e}"));
+            return (v, None);
+        }
+    }
+    // 2. Capture-IR
+    let _ = j.pause_dr();
+    match j.scans(&[e200::Scan::ir(e200::IR_BYPASS as u64, e200::JTAGC_IR_LEN)]) {
+        Ok(r) => {
+            let cap = e200::value(&r[0]) as u32;
+            let (st, what) = match cap {
+                e200::JTAGC_IR_CAPTURE => ("ok", "as the 0N13E silicon (RM rev 2 says 0b10101)"),
+                e200::JTAGC_IR_CAPTURE_RM => ("ok", "as RM rev 2 says"),
+                c if c & 3 == 1 => ("warn", "ends 01 as 1149.1 needs, but neither value seen before"),
+                _ => ("fail", "doesn't end 01: not a 1149.1 TAP's IR"),
+            };
+            check(&mut v, "capture-ir", st, format!("{cap:#07b}: {what}"));
+        }
+        Err(e) => check(&mut v, "capture-ir", "fail", e.to_string()),
+    }
+    // 3. IDCODE at three clocks
+    let mut detail = vec![];
+    let mut worst = "ok";
+    for k in [1000u32, 4000, 8000] {
+        let _ = j.dap.swj_clock(k * 1000);
+        let mut bad = 0;
+        let mut last = 0;
+        for _ in 0..20 {
+            match e200::idcode(&mut j) {
+                Ok(id) => {
+                    last = id;
+                    if id != 0x06A4_401D {
+                        bad += 1;
+                    }
+                }
+                Err(_) => bad += 1,
+            }
+        }
+        if bad > 0 {
+            worst = if k == 1000 { "fail" } else if worst == "ok" { "warn" } else { worst };
+        }
+        detail.push(format!("{} MHz {}/20 wrong (last {last:#010x})", k / 1000, bad));
+    }
+    let _ = j.dap.swj_clock(khz * 1000);
+    check(&mut v, "idcode", worst, format!("0x06A4401D (MPC5606BK) expected: {}", detail.join(", ")));
+    // 4. the OnCE
+    let mut o = match Once::attach(j, false) {
+        Ok(o) => o,
+        Err(e) => {
+            check(&mut v, "once", "fail", format!("ACCESS_AUX_TAP_ONCE: {e}"));
+            return (v, None);
+        }
+    };
+    let id = o.read32(rs::JTAG_ID).unwrap_or(0);
+    let s = o.status().unwrap_or(e200::Osr(0));
+    let pin = o.j.dap.swj_pins(0, 0, 0).map(|p| p & 0x80 != 0);
+    let mut st = if id == 0x07C1_C01D { "ok" } else { "warn" };
+    let mut notes = vec![];
+    if s.0 & e200::osr::RESET != 0 {
+        st = "fail";
+        notes.push("OSR RESET: the core is held in reset (nRESET low, or the MC33905 holding RSTB)");
+    }
+    if s.0 & e200::osr::CHKSTOP != 0 {
+        st = "fail";
+        notes.push("CHKSTOP: the core is checkstopped; a reset clears it");
+    }
+    if s.0 & e200::osr::STOP != 0 {
+        notes.push("STOP: the core is in a low-power mode; it won't halt until it wakes");
+    }
+    if pin == Ok(false) {
+        st = "fail";
+        notes.push("nRESET reads low at the probe");
+    }
+    check(&mut v, "once", st, format!("OnCE JTAG ID {id:#010x} (0x07C1C01D on this board), OSR {s}, nRESET {}{}{}", match pin {
+        Ok(true) => "high",
+        Ok(false) => "low",
+        Err(_) => "unread",
+    }, if notes.is_empty() { "" } else { ": " }, notes.join("; ")));
+    // 5. a moment halted
+    let was_running = !o.halted();
+    if s.0 & (e200::osr::RESET | e200::osr::CHKSTOP) == 0 {
+        match o.halt() {
+            Ok(e) => {
+                let pcs = if e.ctl & e200::ctl::PCINV != 0 { "invalid (stopped at a reset)".to_string() } else { format!("{:#010x}, {}", e.pc, region(e.pc)) };
+                check(&mut v, "pc", "ok", format!("{} the core was {}", pcs, if was_running { "running (halted for this, resumed after)" } else { "halted" }));
+                match o.read32_mem(e200::SWT_CR) {
+                    Ok(cr) if cr & e200::SWT_CR_WEN != 0 => check(&mut v, "swt", "warn", format!("SWT_CR {cr:#010x}: on, frozen while halted; a program left running is reset in ms (`--swt-off`; the BAM turns it off when it runs)")),
+                    Ok(cr) => check(&mut v, "swt", "ok", format!("SWT_CR {cr:#010x}: off")),
+                    Err(e) => check(&mut v, "swt", "fail", e.to_string()),
+                }
+                match o.read32_mem(RGM_FES) {
+                    Ok(r) => check(&mut v, "resets", if r & 0x4 != 0 { "warn" } else { "ok" }, format!("RGM_FES {:#06x} RGM_DES {:#06x}: {}", r >> 16, r & 0xFFFF, reset_flags(r >> 16, r & 0xFFFF).join(", "))),
+                    Err(e) => check(&mut v, "resets", "fail", e.to_string()),
+                }
+                for m in [crate::flash_mpc56::cflash(), crate::flash_mpc56::dflash()] {
+                    use crate::flash_mpc56 as fm;
+                    match fm::read_regs(&mut o, &m) {
+                        Ok(r) => {
+                            let busy = r.mcr & (fm::MCR_PGM | fm::MCR_ERS | fm::MCR_EHV) != 0;
+                            let unlocked: Vec<u32> = m.sectors.iter().filter(|s| !m.locked(&r, s)).map(|s| s.n).collect();
+                            check(&mut v, "flash", if busy || r.mcr & fm::MCR_DONE == 0 { "warn" } else { "ok" }, format!("{} MCR {:#010x}{}; LML {:#010x} SLL {:#010x}; unlocked sectors {unlocked:?}; TSLK {}", m.name, r.mcr, if busy { " (an operation left selected: `dory flash-mpc56` clears it)" } else { "" }, r.lml, r.sll, if (r.lml | r.sll) & fm::LML_TSLK != 0 { "set" } else { "CLEAR (shadow/test writable)" }));
+                        }
+                        Err(e) => check(&mut v, "flash", "fail", e.to_string()),
+                    }
+                }
+                match o.read_words_slow(0xC3F8_801C, 2) {
+                    Ok(p) => {
+                        let ok = p.iter().all(|x| x >> 27 & 0x1F == x >> 17 & 0x1F);
+                        check(&mut v, "pfcr", if ok { "ok" } else { "warn" }, format!("PFCR0 {:#010x} PFCR1 {:#010x}: APC {} RWSC (ERR006620: unequal turns flash ECC reporting off)", p[0], p[1], if ok { "=" } else { "!=" }));
+                    }
+                    Err(e) => check(&mut v, "pfcr", "fail", e.to_string()),
+                }
+                // 6. the engine path against the plain one
+                let t = Instant::now();
+                let slow = o.read_words_slow(0, 64);
+                let ts = t.elapsed().as_secs_f64();
+                let t = Instant::now();
+                let fast = o.read_words(0, 1024);
+                let tf = t.elapsed().as_secs_f64();
+                match (slow, fast) {
+                    (Ok(s), Ok(f)) if f[..64] == s[..] => check(&mut v, "fast-path", if o.redone > 0 { "warn" } else { "ok" }, format!("engine reads match: {:.0} B/s against {:.0} B/s one word at a time{}", 4096.0 / tf, 256.0 / ts, if o.redone > 0 { format!(", {} words redone", o.redone) } else { String::new() })),
+                    (Ok(_), Ok(_)) => check(&mut v, "fast-path", "fail", "the engine path and the plain path read different words from CFlash at 0"),
+                    (Err(e), _) | (_, Err(e)) => check(&mut v, "fast-path", "fail", e.to_string()),
+                }
+                if was_running {
+                    if let Err(e) = o.resume() {
+                        check(&mut v, "resume", "fail", e.to_string());
+                    }
+                }
+            }
+            Err(e) => check(&mut v, "pc", "fail", format!("no halt: {e}")),
+        }
+    }
+    (v, Some(o))
+}
+
+/// The DAP behind a session, for callers that need the plain probe
+pub fn dap_of<T: Transport, R: crate::e200_fast::Runner<T>>(o: &mut Once<crate::e200_fast::EngineJtag<T, R>>) -> &mut Dap<T> {
+    &mut o.j.dap
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::e200_fast::{EngineJtag, ModelRunner};
+    use crate::fake_e200::FakeE200;
+
+    fn engine() -> EngineJtag<FakeE200, ModelRunner> {
+        let mut f = FakeE200::new();
+        f.max_request = 1040;
+        let mut dap = Dap::new(f);
+        dap.connect(crate::dap::Port::Jtag).unwrap();
+        EngineJtag { dap, runner: ModelRunner, off: false }
+    }
+
+    #[test]
+    fn breakpoint_stops_the_program_and_survives_sessions() {
+        let mut f = FakeE200::new();
+        // e_ori r3,r3,0 x3 then the spin, in SRAM
+        f.poke_be(0x4000_0000, &[0x18, 0x63, 0xD0, 0x00, 0x18, 0x63, 0xD0, 0x00, 0x18, 0x63, 0xD0, 0x00, 0x78, 0, 0, 0]);
+        let mut d = Dap::new(f);
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(d, true).unwrap();
+        o.halt().unwrap();
+        assert_eq!(set_break(&mut o, 0x4000_0008).unwrap(), 2, "IAC2 first: stubs borrow IAC1");
+        assert_eq!(set_break(&mut o, 0x4000_0008).unwrap(), 2, "the same address is the same slot");
+        assert!(set_break(&mut o, 0x4000_0009).is_err());
+        // the next command's session keeps it
+        o.park().unwrap();
+        let j = o.release().unwrap();
+        let mut o = Once::attach(j, false).unwrap();
+        o.halt().unwrap();
+        assert_eq!(points(&mut o).unwrap().breaks, vec![(2, "0x40000008".to_string())]);
+        o.set_pc(0x4000_0000).unwrap();
+        o.resume().unwrap();
+        let s = wait(&mut o, Duration::from_millis(100)).unwrap().unwrap();
+        assert_eq!(s.pc, 0x4000_0008);
+        assert!(s.why.contains(&"IAC2"), "{:?}", s.why);
+        // a stub run borrows IAC1 and leaves IAC2 alone
+        o.run_until(0x4000_0000, 0x4000_0004, Duration::from_millis(100)).unwrap();
+        assert_eq!(points(&mut o).unwrap().breaks.len(), 1);
+        assert_eq!(clear(&mut o, None).unwrap(), 1);
+        assert!(points(&mut o).unwrap().breaks.is_empty());
+        // all four, then a fifth is refused
+        for a in 0..4 {
+            set_break(&mut o, 0x100 + 2 * a).unwrap();
+        }
+        assert!(format!("{:?}", set_break(&mut o, 0x200)).contains("in use"));
+        assert_eq!(clear(&mut o, Some(0x102)).unwrap(), 1);
+        assert_eq!(points(&mut o).unwrap().breaks.len(), 3);
+    }
+
+    #[test]
+    fn watchpoint_on_a_store() {
+        let mut f = FakeE200::new();
+        // the count loop: e_lis r4,0x4001; e_li r3,0; loop: e_addi r3,r3,1; e_stw r3,0x200(r4); e_b loop
+        // (e_lis isn't in the fake: r4 set by hand)
+        f.poke_be(0x4000_0000, &[0x70, 0x60, 0x00, 0x00, 0x18, 0x63, 0x80, 0x01, 0x54, 0x64, 0x02, 0x00, 0x79, 0xFF, 0xFF, 0xF8]);
+        f.poke_be(0x4001_0200, &[0, 0, 0, 0]);
+        let mut d = Dap::new(f);
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(d, true).unwrap();
+        o.halt().unwrap();
+        o.write_gpr(4, 0x4001_0000).unwrap();
+        assert_eq!(set_watch(&mut o, 0x4001_0200, Access::Write).unwrap(), 1);
+        o.set_pc(0x4000_0000).unwrap();
+        o.resume().unwrap();
+        let s = wait(&mut o, Duration::from_millis(100)).unwrap().unwrap();
+        assert!(s.why.contains(&"DAC1W"), "{:?}", s.why);
+        assert_eq!(o.read32_mem(0x4001_0200).unwrap(), 1);
+        // reads don't hit a write watchpoint
+        assert_eq!(points(&mut o).unwrap().watches, vec![(1, "0x40010200".to_string(), Access::Write)]);
+        set_watch(&mut o, 0x4001_0300, Access::Read).unwrap();
+        assert!(set_watch(&mut o, 0x4001_0400, Access::Any).is_err());
+        assert_eq!(clear(&mut o, None).unwrap(), 2);
+    }
+
+    #[test]
+    fn capture_follows_the_stores() {
+        let mut f = FakeE200::new();
+        f.poke_be(0x4000_0000, &[0x70, 0x60, 0x00, 0x00, 0x18, 0x63, 0x80, 0x01, 0x54, 0x64, 0x02, 0x00, 0x79, 0xFF, 0xFF, 0xF8]);
+        let mut d = Dap::new(f);
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(d, true).unwrap();
+        o.halt().unwrap();
+        o.write_gpr(4, 0x4001_0000).unwrap();
+        o.set_pc(0x4000_0000).unwrap();
+        let h = capture(&mut o, 0x4001_0200, 3, Duration::from_millis(100)).unwrap();
+        assert_eq!(h.iter().map(|x| x.value).collect::<Vec<_>>(), vec![1, 2, 3]);
+        assert!(h.iter().all(|x| x.pc == 0x4000_000C));
+        assert!(points(&mut o).unwrap().watches.is_empty(), "cleared after");
+        assert!(o.halted(), "left as it was found");
+    }
+
+    #[test]
+    fn reset_flags_decode() {
+        assert_eq!(reset_flags(0x8000, 0x0004), vec!["F_EXR (external reset)", "F_SWT (watchdog)"]);
+        assert_eq!(region(0xFFFF_C000).split(' ').next(), Some("BAM"));
+    }
+
+    #[test]
+    fn doctor_on_the_fake() {
+        let (v, o) = doctor(engine(), 1000);
+        let get = |n: &str| v.iter().find(|c| c.check == n).unwrap_or_else(|| panic!("no {n} in {v:?}")).clone();
+        assert_eq!(get("chain").status, "ok", "{v:?}");
+        assert!(get("capture-ir").detail.starts_with("0b00001"), "{v:?}");
+        assert_eq!(get("idcode").status, "ok");
+        assert_eq!(get("swt").status, "warn");
+        assert_eq!(get("fast-path").status, "ok", "{v:?}");
+        assert!(v.iter().filter(|c| c.check == "flash").all(|c| c.detail.contains("TSLK set")));
+        assert!(o.unwrap().j.dap.transport.running(), "resumed");
+        // a TAP left with the OnCE: doctor says so and hands it back
+        let mut j = engine();
+        j.tlr().unwrap();
+        j.scans(&[e200::Scan::ir(e200::IR_ACCESS_AUX_TAP_ONCE as u64, 5)]).unwrap();
+        let (v, _) = doctor(j, 1000);
+        assert!(v[0].status == "warn" && v[0].detail.contains("Pause-DR") && v[0].detail.contains("Some(5)"), "{v:?}");
+    }
+
+    #[test]
+    fn faults_and_profile() {
+        let mut j = engine();
+        j.dap.transport.sprs.insert(spr::SRR0, 0x1234);
+        let mut o = Once::attach(j, true).unwrap();
+        let (h, n) = profile(&mut o, 5, Duration::from_millis(0)).unwrap();
+        assert_eq!((h, n), (vec![(0x3000, 5)], 5));
+        o.halt().unwrap();
+        let f = faults(&mut o).unwrap();
+        assert_eq!(f.srr0, 0x1234);
+        let s = sample(&mut o, &[e200::PFLASH_PFCR0], Duration::from_millis(0), 3).unwrap();
+        assert_eq!(s.len(), 3);
+        assert_eq!(s[2].1, vec![0x18C7_80ED]);
+    }
+}

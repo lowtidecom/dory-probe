@@ -12,6 +12,7 @@
 use crate::dap::*;
 use crate::e200::{self, bits, ctl, dbcr0, ocr, osr, rs, value, Cpuscr};
 use crate::fake::TapState;
+use crate::fake_c90::C90;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const IDCODE: u32 = 0x06A4_401D;
@@ -37,6 +38,7 @@ pub struct FakeE200 {
     pub dbcr0: u32,
     pub dbsr: u32,
     pub iac: [u32; 4],
+    pub dac: [u32; 2],
     pub debug: bool,
     pub err: bool,
     cpuscr: Cpuscr,
@@ -57,6 +59,14 @@ pub struct FakeE200 {
     sram_ok: BTreeSet<u32>,
     port: u8,
     pub log: Vec<Vec<u8>>,
+    /// The largest request taken: 64 over USB, the engine's 1040 when driven by engine_model
+    pub max_request: usize,
+    pub cflash: C90,
+    pub dflash: C90,
+    /// The last load or store a running program made: (address, store)
+    last_ea: Option<(u32, bool)>,
+    /// Instructions run by Go+Exit before the fake gives up (a long flash routine needs more)
+    pub run_limit: usize,
 }
 
 impl Default for FakeE200 {
@@ -79,6 +89,7 @@ impl FakeE200 {
             dbcr0: 0,
             dbsr: 0x1000_0000,
             iac: [0; 4],
+            dac: [0; 2],
             debug: false,
             err: false,
             cpuscr: Cpuscr::default(),
@@ -97,6 +108,11 @@ impl FakeE200 {
             sram_ok: BTreeSet::new(),
             port: 0,
             log: vec![],
+            max_request: 64,
+            cflash: C90::cflash(),
+            dflash: C90::dflash(),
+            last_ea: None,
+            run_limit: 100_000,
         };
         f.gpr[31] = 0x5A5A_5A5A;
         f.sprs.insert(e200::spr::PVR, PVR);
@@ -123,12 +139,26 @@ impl FakeE200 {
         }
     }
 
-    fn load(&self, a: u32, n: u32) -> Option<u32> {
+    fn is_flash(a: u32) -> bool {
+        a < 0x0010_0000 || (0x0020_0000..0x0020_4000).contains(&a) || (0x0040_0000..0x0040_4000).contains(&a) || (0x0080_0000..0x0081_0000).contains(&a) || (0x00C0_0000..0x00C0_4000).contains(&a)
+    }
+
+    fn load(&mut self, a: u32, n: u32) -> Option<u32> {
+        if n == 4 && self.cflash.is_regs(a) {
+            return Some(self.cflash.read_reg(a));
+        }
+        if n == 4 && self.dflash.is_regs(a) {
+            return Some(self.dflash.read_reg(a));
+        }
         let periph = match a & !3 {
             e200::SIUL_MIDR1 => Some(MIDR1),
             e200::SIUL_MIDR2 => Some(MIDR2),
             e200::PFLASH_PFCR0 => Some(PFCR0),
+            // PFCR1, read on the board 2026-11-29
+            0xC3F8_8020 => Some(0x18C7_8081),
             e200::SWT_CR => Some(self.swt_cr),
+            // RGM_FES (high half), RGM_DES (low): a power-on reset
+            0xC3FE_4000 => Some(0x0000_8000),
             _ => None,
         };
         if let Some(w) = periph {
@@ -138,7 +168,7 @@ impl FakeE200 {
         let mut v = 0u32;
         for i in 0..n {
             let x = a + i;
-            let byte = if x < 0x0010_0000 {
+            let byte = if Self::is_flash(x) {
                 *self.flash.get(&x).unwrap_or(&0xFF)
             } else if (SRAM..SRAM + SRAM_LEN).contains(&x) {
                 if !self.sram_ok.contains(&(x & !3)) {
@@ -154,6 +184,20 @@ impl FakeE200 {
     }
 
     fn store(&mut self, a: u32, n: u32, v: u32) -> bool {
+        if n == 4 && self.cflash.is_regs(a) {
+            self.cflash.write_reg(a, v, &mut self.flash);
+            return true;
+        }
+        if n == 4 && self.dflash.is_regs(a) {
+            self.dflash.write_reg(a, v, &mut self.flash);
+            return true;
+        }
+        if n == 4 && self.cflash.owns(a) {
+            return self.cflash.array_store(a, v);
+        }
+        if n == 4 && self.dflash.owns(a) {
+            return self.dflash.array_store(a, v);
+        }
         if a == e200::SWT_SR && n == 4 {
             self.swt_keys = match (self.swt_keys, v) {
                 (_, 0xC520) => 1,
@@ -183,7 +227,7 @@ impl FakeE200 {
         true
     }
 
-    fn fetch(&self, pc: u32) -> u32 {
+    fn fetch(&mut self, pc: u32) -> u32 {
         let hw = self.load(pc, 2).unwrap_or(0);
         if matches!(hw >> 12, 1 | 3 | 5 | 7) {
             self.load(pc, 4).unwrap_or(0)
@@ -196,6 +240,19 @@ impl FakeE200 {
         (if x < 8 { x } else { x + 16 }) as usize
     }
 
+    fn set_cr0(&mut self, v: u32) {
+        let v = v as i32;
+        let f = if v < 0 { 8 } else if v > 0 { 4 } else { 2 };
+        self.cr = (self.cr & 0x0FFF_FFFF) | f << 28;
+    }
+
+    /// The SCI8 immediate: UI8 shifted by SCL bytes, the other bytes F
+    fn sci8(insn: u32) -> u32 {
+        let (ui8, scl, f) = (insn & 0xFF, insn >> 8 & 3, insn >> 10 & 1);
+        let fill = if f != 0 { !(0xFFu32 << (8 * scl)) } else { 0 };
+        ui8 << (8 * scl) | fill
+    }
+
     /// One instruction at `pc` (`insn` left-justified if 16-bit). Some(next pc, result) or None: an
     /// exception (the caller reports ERR). `spin` = the instruction branches to itself.
     fn execute(&mut self, pc: u32, insn: u32, wbbr: u32, ffra: bool) -> Option<(u32, u32, bool)> {
@@ -204,6 +261,11 @@ impl FakeE200 {
             return match hw {
                 0x0004 => Some((self.sprs.get(&e200::spr::LR).copied().unwrap_or(0), 0, false)),
                 0x4400 => Some((pc + 2, 0, false)),
+                h if h >> 8 == 0x01 => {
+                    let (rx, ry) = (Self::reg16(h & 0xF), Self::reg16(h >> 4 & 0xF));
+                    self.gpr[rx] = self.gpr[ry];
+                    Some((pc + 2, self.gpr[rx], false))
+                }
                 h if h >> 8 == 0x04 => {
                     let (rx, ry) = (Self::reg16(h & 0xF), Self::reg16(h >> 4 & 0xF));
                     self.gpr[rx] = self.gpr[rx].wrapping_add(self.gpr[ry]);
@@ -215,6 +277,106 @@ impl FakeE200 {
         let prim = insn >> 26;
         let (rd, ra) = ((insn >> 21 & 31) as usize, (insn >> 16 & 31) as usize);
         match prim {
+            6 if insn >> 12 & 0xF == 0 => {
+                // D8 form: e_lwzu, e_stwu
+                let d = insn as u8 as i8 as i32 as u32;
+                let ea = self.gpr[ra].wrapping_add(d);
+                match insn >> 8 & 0xFF {
+                    0x02 => {
+                        let v = self.load(ea, 4)?;
+                        self.last_ea = Some((ea, false));
+                        self.gpr[rd] = v;
+                        self.gpr[ra] = ea;
+                        Some((pc + 4, v, false))
+                    }
+                    0x06 => {
+                        let v = self.gpr[rd];
+                        if !self.store(ea, 4, v) {
+                            return None;
+                        }
+                        self.last_ea = Some((ea, true));
+                        self.gpr[ra] = ea;
+                        Some((pc + 4, v, false))
+                    }
+                    0x09 => {
+                        // e_stmw rS,D8(rA): rS..r31 to consecutive words (rA not updated)
+                        for (k, r) in (rd..32).enumerate() {
+                            let v = self.gpr[r];
+                            if !self.store(ea.wrapping_add(4 * k as u32), 4, v) {
+                                return None;
+                            }
+                        }
+                        self.last_ea = Some((ea, true));
+                        Some((pc + 4, 0, false))
+                    }
+                    _ => None,
+                }
+            }
+            6 if insn >> 12 & 0xF == 0x8 => {
+                // e_addi (e_addic and the Rc forms aren't used)
+                let v = self.gpr[ra].wrapping_add(Self::sci8(insn));
+                self.gpr[rd] = v;
+                if insn >> 11 & 1 != 0 {
+                    self.set_cr0(v);
+                }
+                Some((pc + 4, v, false))
+            }
+            6 if insn >> 12 & 0xF == 0xC => {
+                // e_andi[.]: rS in bits 6-10, rA in 11-15
+                let v = self.gpr[rd] & Self::sci8(insn);
+                self.gpr[ra] = v;
+                if insn >> 11 & 1 != 0 {
+                    self.set_cr0(v);
+                }
+                Some((pc + 4, v, false))
+            }
+            29 if insn & 1 == 1 => {
+                // e_rlwinm rA,rS,SH,MB,ME
+                let (sh, mb, me) = (insn >> 11 & 31, insn >> 6 & 31, insn >> 1 & 31);
+                let mask = if mb <= me { (u32::MAX >> mb) & (u32::MAX << (31 - me)) } else { (u32::MAX >> mb) | (u32::MAX << (31 - me)) };
+                let v = self.gpr[rd].rotate_left(sh) & mask;
+                self.gpr[ra] = v;
+                Some((pc + 4, v, false))
+            }
+            28 if insn >> 15 & 1 == 0 => {
+                // e_li rD, LI20
+                let li = (insn >> 11 & 0xF) << 16 | (insn >> 16 & 0x1F) << 11 | (insn & 0x7FF);
+                let v = ((li << 12) as i32 >> 12) as u32;
+                self.gpr[rd] = v;
+                Some((pc + 4, v, false))
+            }
+            28 if insn >> 11 & 0x1F == 0x1C || insn >> 11 & 0x1F == 0x18 => {
+                // e_lis rD,UI16 / e_or2i rD,UI16 (I16L form: UI16 in bits 11-15 and 21-31)
+                let ui = (insn >> 16 & 0x1F) << 11 | (insn & 0x7FF);
+                let v = if insn >> 11 & 0x1F == 0x1C { ui << 16 } else { self.gpr[rd] | ui };
+                self.gpr[rd] = v;
+                Some((pc + 4, v, false))
+            }
+            28 if insn >> 11 & 0x1F == 0x13 => {
+                // e_cmp16i rA, SI
+                let si = ((insn >> 21 & 0x1F) << 11 | (insn & 0x7FF)) as u16 as i16 as i32;
+                let a = self.gpr[ra] as i32;
+                let f = if a < si { 8 } else if a > si { 4 } else { 2 };
+                self.cr = (self.cr & 0x0FFF_FFFF) | f << 28;
+                Some((pc + 4, 0, false))
+            }
+            30 if insn >> 25 & 1 == 1 => {
+                // e_bc BO32, BI32, BD15 (the CTR forms aren't used)
+                let (bo, bi) = (insn >> 20 & 3, insn >> 16 & 0xF);
+                let off = insn as u16 as i16 as i32 as u32 & !1;
+                let bit = self.cr >> (31 - bi) & 1 != 0;
+                let take = match bo {
+                    0 => !bit,
+                    1 => bit,
+                    _ => return None,
+                };
+                Some((if take { pc.wrapping_add(off) } else { pc + 4 }, 0, false))
+            }
+            30 if insn & 1 == 0 && insn & 0x01FF_FFFE != 0 => {
+                // e_b
+                let off = (((insn & 0x01FF_FFFE) << 7) as i32 >> 7) as u32;
+                Some((pc.wrapping_add(off), 0, false))
+            }
             6 if insn >> 12 & 0xF == 0xD => {
                 let imm = (insn & 0xFF) << (8 * (insn >> 8 & 3));
                 let src = if ffra { wbbr } else { self.gpr[rd] };
@@ -232,9 +394,12 @@ impl FakeE200 {
                 };
                 if matches!(prim, 21 | 23 | 13) {
                     let v = self.gpr[rd];
-                    self.store(ea, n, v).then_some((pc + 4, v, false))
+                    let r = self.store(ea, n, v).then_some((pc + 4, v, false));
+                    self.last_ea = r.map(|_| (ea, true));
+                    r
                 } else {
                     let v = self.load(ea, n)?;
+                    self.last_ea = Some((ea, false));
                     self.gpr[rd] = v;
                     Some((pc + 4, v, false))
                 }
@@ -267,6 +432,22 @@ impl FakeE200 {
                         self.cr = self.gpr[rd];
                         Some((pc + 4, self.cr, false))
                     }
+                    28 | 124 | 316 | 444 | 476 => {
+                        // and, nor, xor, or, nand (rS in bits 6-10, rA 11-15, rB 16-20)
+                        let (a, b) = (self.gpr[rd], self.gpr[(insn >> 11 & 31) as usize]);
+                        let v = match insn >> 1 & 0x3FF {
+                            28 => a & b,
+                            124 => !(a | b),
+                            316 => a ^ b,
+                            444 => a | b,
+                            _ => !(a & b),
+                        };
+                        self.gpr[ra] = v;
+                        if insn & 1 != 0 {
+                            self.set_cr0(v);
+                        }
+                        Some((pc + 4, v, false))
+                    }
                     _ => None,
                 }
             }
@@ -290,7 +471,7 @@ impl FakeE200 {
             self.run_pc = img.pc;
             return;
         };
-        for _ in 0..100_000 {
+        for _ in 0..self.run_limit {
             if self.ocr & ocr::DR != 0 {
                 return self.enter_debug(pc);
             }
@@ -306,9 +487,22 @@ impl FakeE200 {
             if insn == 0 && self.ocr & ocr::FDB != 0 {
                 return self.enter_debug(pc);
             }
+            self.last_ea = None;
             match self.execute(pc, insn, 0, false) {
                 Some((_, _, true)) | None => break,
                 Some((n, _, false)) => pc = n,
+            }
+            if self.dbcr0 & dbcr0::EDM != 0 {
+                if let Some((ea, store)) = self.last_ea {
+                    for k in 0..2 {
+                        let (r, w) = (dbcr0::DAC1R >> (2 * k), dbcr0::DAC1W >> (2 * k));
+                        let hit = self.dac[k] & !3 == ea & !3 && self.dbcr0 & if store { w } else { r } != 0;
+                        if hit {
+                            self.dbsr |= if store { w } else { r };
+                            return self.enter_debug(pc);
+                        }
+                    }
+                }
             }
         }
         self.run_pc = pc;
@@ -329,6 +523,7 @@ impl FakeE200 {
             rs::DBSR => self.dbsr as u128,
             rs::DBCR0 => self.dbcr0 as u128,
             rs::IAC1..=rs::IAC4 => self.iac[(rs - rs::IAC1) as usize] as u128,
+            rs::DAC1 | rs::DAC2 => self.dac[(rs - rs::DAC1) as usize] as u128,
             _ => 0,
         }
     }
@@ -384,6 +579,7 @@ impl FakeE200 {
                         self.dbcr0 = if self.dbcr0 & dbcr0::EDM == 0 { (self.dbcr0 & !dbcr0::EDM) | (v & dbcr0::EDM) } else { v };
                     }
                     rs::IAC1..=rs::IAC4 => self.iac[(rs - rs::IAC1) as usize] = v,
+                    rs::DAC1 | rs::DAC2 => self.dac[(rs - rs::DAC1) as usize] = v,
                     _ => {}
                 }
             }
@@ -474,8 +670,8 @@ impl FakeE200 {
 impl Transport for FakeE200 {
     fn command(&mut self, req: &[u8]) -> Result<Vec<u8>, Error> {
         self.log.push(req.to_vec());
-        if req.len() > 64 {
-            return Err(Error::Transport(format!("request of {} bytes, the packet is 64", req.len())));
+        if req.len() > self.max_request {
+            return Err(Error::Transport(format!("request of {} bytes, the packet is {}", req.len(), self.max_request)));
         }
         let id = req[0];
         Ok(match id {

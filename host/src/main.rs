@@ -1518,6 +1518,7 @@ fn main() {
             }
         }
         Some("e200") => e200_cli::run(&args),
+        Some("flash-mpc56") => e200_cli::run_flash(&args),
         Some("bootsel") => match dory_probe::usb::bootsel(value(&args, "--probe"), std::time::Duration::from_secs(10)) {
             Ok((probe, rom)) => {
                 if json {

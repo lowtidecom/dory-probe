@@ -5,15 +5,24 @@
 
 use dory_probe::dap::{Dap, Error, Port};
 use dory_probe::e200::{self, Once};
-use dory_probe::usb::UsbProbe;
+use dory_probe::e200_debug as dbg;
+use dory_probe::e200_fast::EngineJtag;
+use dory_probe::usb::{DoryIface, UsbProbe};
 use std::process::exit;
 use std::time::{Duration, Instant};
 
-pub const USAGE: &str = "       dory e200 id | status | halt | go | step [N] | regs | set-pc ADDR | reset [--halt]
-       dory e200 peek ADDR [WORDS] | poke ADDR VALUE.. | read ADDR BYTES [--out FILE]
+pub const USAGE: &str = "       dory e200 doctor | id | status | halt | go | step [N] | regs | set-pc ADDR | reset [--halt]
+       dory e200 break ADDR | watchpoint ADDR [--read|--write] | clear [ADDR|all] | breaks | wait [--seconds S]
+       dory e200 faults | profile [--samples N] | sample ADDR.. [--count N] [--seconds S] | capture ADDR [--count N]
+         (profile, sample and capture halt the core to look: the z0h can't be read while it runs)
+       dory e200 peek ADDR [WORDS] | poke ADDR VALUE.. | read ADDR BYTES [--out FILE] | load FILE --at ADDR
        dory e200 run-ram FILE --at ADDR [--entry ADDR] [--stop ADDR] [--seconds S] [--swt-off]
        dory e200 stub --image FILE NAME[:ARG..]..
-         (all with [--probe SERIAL] [--khz N, default 1000] [--tlr] [--json])";
+         (all with [--probe SERIAL] [--khz N, default 1000] [--tlr] [--slow: no engine] [--json])
+       dory flash-mpc56 info | write FILE --at ADDR [--read-verify] | verify FILE --at ADDR | erase cflash|dflash N..
+       dory flash-mpc56 crc BYTES --at ADDR [--file F]   (the target's CRC-32, against F's)
+         (write and erase reset into debug first and leave the core halted there, SWT off; [--no-reset] keeps
+          the core where it is; --khz defaults to 4000 here; never the shadow sector or TestFlash)";
 
 fn flag(args: &[String], f: &str) -> bool {
     args.iter().any(|a| a == f)
@@ -41,7 +50,7 @@ fn die(e: Error) -> ! {
 
 /// The positional words after the subcommand, without the options and their values
 fn positional(args: &[String]) -> Vec<String> {
-    let takes = ["--probe", "--khz", "--out", "--at", "--entry", "--stop", "--seconds", "--image"];
+    let takes = ["--probe", "--khz", "--out", "--at", "--entry", "--stop", "--seconds", "--image", "--samples", "--count", "--file"];
     let mut v = vec![];
     let mut i = 2;
     while i < args.len() {
@@ -57,19 +66,25 @@ fn positional(args: &[String]) -> Vec<String> {
     v
 }
 
-type O = Once<Dap<UsbProbe>>;
+type O = Once<EngineJtag<UsbProbe, DoryIface>>;
 
 /// JTAG at `--khz` (1 MHz default: the bench read 9 of 9 IDCODEs at 0.1-4 MHz), then the JTAGC's IDCODE and
 /// the OnCE TAP
 fn connect(args: &[String]) -> Result<(O, u32), Error> {
+    let mut j = engine(args)?;
+    let id = e200::idcode(&mut j)?;
+    let o = Once::attach(j, false)?;
+    Ok((o, id))
+}
+
+/// The probe, flushed, in JTAG at `--khz`, the OnCE not yet attached
+fn engine(args: &[String]) -> Result<EngineJtag<UsbProbe, DoryIface>, Error> {
     let serial = value(args, "--probe");
-    {
-        // a script left running by an earlier host would share the wire (as main.rs's connect)
-        let mut d = dory_probe::usb::DoryIface::open(serial)?;
-        d.request(&[0x02])?;
-        std::thread::sleep(Duration::from_millis(50));
-        while d.recv(Duration::from_millis(100)).is_ok() {}
-    }
+    // a script left running by an earlier host would share the wire (as main.rs's connect)
+    let mut iface = DoryIface::open(serial)?;
+    iface.request(&[0x02])?;
+    std::thread::sleep(Duration::from_millis(50));
+    while iface.recv(Duration::from_millis(100)).is_ok() {}
     let mut dap = Dap::new(UsbProbe::open(serial)?);
     let _ = dap.disconnect();
     dap.connect(Port::Jtag)?;
@@ -78,13 +93,14 @@ fn connect(args: &[String]) -> Result<(O, u32), Error> {
     if flag(args, "--tlr") {
         dory_probe::jtag::reset_to_idle(&mut dap)?;
     }
-    let id = e200::idcode(&mut dap)?;
-    let o = Once::attach(dap, false)?;
-    Ok((o, id))
+    Ok(EngineJtag { dap, runner: iface, off: flag(args, "--slow") })
 }
 
 fn finish(o: O) {
     let mut o = o;
+    if o.redone > 0 {
+        eprintln!("({} words went the slow way: the fast path saw a late or failed instruction)", o.redone);
+    }
     let r = o.park().and_then(|_| o.release().map(|_| ()));
     if let Err(e) = r {
         die(e)
@@ -125,8 +141,119 @@ pub fn run(args: &[String]) {
     let json = flag(args, "--json");
     let sub = args.get(1).map(String::as_str).unwrap_or("");
     let pos = positional(args);
+    if sub == "doctor" {
+        return doctor(args, json);
+    }
     let (mut o, idcode) = connect(args).unwrap_or_else(|e| die(e));
     match sub {
+        "break" | "watchpoint" => {
+            let a = num(pos.first().unwrap_or_else(|| usage()));
+            let r = if sub == "break" {
+                dbg::set_break(&mut o, a).map(|k| format!("breakpoint {k} (IAC{k}) at {a:#010x}"))
+            } else {
+                let acc = if flag(args, "--read") { dbg::Access::Read } else if flag(args, "--write") { dbg::Access::Write } else { dbg::Access::Any };
+                dbg::set_watch(&mut o, a, acc).map(|k| format!("watchpoint {k} (DAC{k}) on {acc:?} accesses at {a:#010x}"))
+            };
+            println!("{}", r.unwrap_or_else(|e| die(e)));
+            println!("(kept by every dory e200 command until dory e200 clear, or a --tlr)");
+            finish(o);
+        }
+        "clear" => {
+            let a = pos.first().filter(|x| x.as_str() != "all").map(|x| num(x));
+            let n = dbg::clear(&mut o, a).unwrap_or_else(|e| die(e));
+            println!("{n} cleared");
+            finish(o);
+        }
+        "breaks" => {
+            let p = dbg::points(&mut o).unwrap_or_else(|e| die(e));
+            if json {
+                println!("{}", serde_json::to_string(&p).unwrap());
+            } else {
+                for (k, a) in &p.breaks {
+                    println!("breakpoint {k} (IAC{k}) {a}");
+                }
+                for (k, a, acc) in &p.watches {
+                    println!("watchpoint {k} (DAC{k}) {a} on {acc:?}");
+                }
+                if p.breaks.is_empty() && p.watches.is_empty() {
+                    println!("none");
+                }
+            }
+            finish(o);
+        }
+        "wait" => {
+            let secs: f64 = value(args, "--seconds").and_then(|x| x.parse().ok()).unwrap_or(10.0);
+            match dbg::wait(&mut o, Duration::from_secs_f64(secs)).unwrap_or_else(|e| die(e)) {
+                Some(st) => {
+                    if json {
+                        println!("{}", serde_json::to_string(&st).unwrap());
+                    } else {
+                        println!("halted at {:#010x}: {} (DBSR {:#010x})", st.pc, st.why.join(", "), st.dbsr);
+                    }
+                    finish(o);
+                }
+                None => {
+                    println!("still running after {secs} s");
+                    finish(o);
+                    exit(1)
+                }
+            }
+        }
+        "faults" => {
+            let was = ensure_halted(&mut o);
+            let f = dbg::faults(&mut o).unwrap_or_else(|e| die(e));
+            if json {
+                println!("{}", serde_json::to_string(&f).unwrap());
+            } else {
+                println!("pc {:#010x} ({}), msr {:#010x}", f.pc, dbg::region(f.pc), f.msr);
+                println!("srr0 {:#010x} srr1 {:#010x}  csrr0 {:#010x} csrr1 {:#010x}", f.srr0, f.srr1, f.csrr0, f.csrr1);
+                println!("esr {:#010x} [{}]  dear {:#010x}  mcsr {:#010x}  ivpr {:#010x}", f.esr, f.esr_bits.join(" "), f.dear, f.mcsr, f.ivpr);
+                println!("RGM_FES {:#06x} RGM_DES {:#06x}: {}", f.rgm_fes, f.rgm_des, if f.resets.is_empty() { "no flags".to_string() } else { f.resets.join(", ") });
+            }
+            done_with(o, was);
+        }
+        "profile" => {
+            let n: usize = value(args, "--samples").and_then(|x| x.parse().ok()).unwrap_or(200);
+            let t = Instant::now();
+            let (h, total) = dbg::profile(&mut o, n, Duration::from_millis(2)).unwrap_or_else(|e| die(e));
+            let secs = t.elapsed().as_secs_f64();
+            if json {
+                println!("{}", serde_json::json!({"samples": total, "seconds": secs, "pcs": h.iter().map(|(p, c)| (format!("{p:#010x}"), c)).collect::<Vec<_>>()}));
+            } else {
+                println!("{total} PC samples in {secs:.2} s (each one halts the core for a few ms):");
+                for (p, c) in h.iter().take(20) {
+                    println!("  {p:#010x} {c:>6}  {:5.1}%  {}", 100.0 * *c as f64 / total as f64, dbg::region(*p));
+                }
+            }
+            finish(o);
+        }
+        "capture" => {
+            let a = num(pos.first().unwrap_or_else(|| usage()));
+            let count: usize = value(args, "--count").and_then(|x| x.parse().ok()).unwrap_or(10);
+            let secs: f64 = value(args, "--seconds").and_then(|x| x.parse().ok()).unwrap_or(5.0);
+            let h = dbg::capture(&mut o, a, count, Duration::from_secs_f64(secs)).unwrap_or_else(|e| die(e));
+            if json {
+                println!("{}", serde_json::to_string(&h).unwrap());
+            } else {
+                for x in &h {
+                    println!("{:8.3} s  hit: pc={:#010x} lr={:#010x} [{a:#010x}] = {:#010x}", x.t_s, x.pc, x.lr, x.value);
+                }
+            }
+            finish(o);
+        }
+        "sample" => {
+            let addrs: Vec<u32> = pos.iter().map(|x| num(x)).collect();
+            if addrs.is_empty() {
+                usage()
+            }
+            let count: usize = value(args, "--count").and_then(|x| x.parse().ok()).unwrap_or(10);
+            let ms: f64 = value(args, "--seconds").and_then(|x| x.parse::<f64>().ok()).map(|s| 1000.0 * s / count as f64).unwrap_or(100.0);
+            let r = dbg::sample(&mut o, &addrs, Duration::from_secs_f64(ms / 1000.0), count).unwrap_or_else(|e| die(e));
+            for (t, v) in r {
+                println!("{t:8.3} s  {}", v.iter().map(|x| format!("{x:#010x}")).collect::<Vec<_>>().join("  "));
+            }
+            finish(o);
+        }
         "id" => {
             let core_id = o.read32(e200::rs::JTAG_ID).unwrap_or_else(|e| die(e));
             let osr = o.status().unwrap_or_else(|e| die(e));
@@ -262,6 +389,33 @@ pub fn run(args: &[String]) {
             }
             finish(o);
         }
+        "load" => {
+            let path = pos.first().unwrap_or_else(|| usage());
+            let at = num(value(args, "--at").unwrap_or_else(|| usage()));
+            let bytes = std::fs::read(path).unwrap_or_else(|e| {
+                eprintln!("dory e200: {path}: {e}");
+                exit(1)
+            });
+            let words: Vec<u32> = bytes.chunks(4).map(|c| {
+                let mut w = [0u8; 4];
+                w[..c.len()].copy_from_slice(c);
+                u32::from_be_bytes(w)
+            }).collect();
+            let was = ensure_halted(&mut o);
+            let t = Instant::now();
+            o.write_words(at, &words).unwrap_or_else(|e| die(e));
+            let ws = t.elapsed().as_secs_f64();
+            let t = Instant::now();
+            let back = o.read_words(at, words.len()).unwrap_or_else(|e| die(e));
+            let rs = t.elapsed().as_secs_f64();
+            if back != words {
+                let k = back.iter().zip(&words).position(|(a, b)| a != b).unwrap_or(0);
+                eprintln!("dory e200: {:#010x} reads {:#010x}, wrote {:#010x}", at + 4 * k as u32, back[k], words[k]);
+                exit(1)
+            }
+            println!("{} bytes at {at:#010x}: written in {ws:.2} s ({:.0} B/s), read back in {rs:.2} s ({:.0} B/s), same", bytes.len(), bytes.len() as f64 / ws, bytes.len() as f64 / rs);
+            done_with(o, was);
+        }
         "run-ram" => {
             let path = pos.first().unwrap_or_else(|| usage());
             let at = num(value(args, "--at").unwrap_or_else(|| usage()));
@@ -344,4 +498,169 @@ pub fn run(args: &[String]) {
 fn usage() -> ! {
     eprintln!("usage:\n{USAGE}");
     exit(2)
+}
+
+/// `dory flash-mpc56 ...` (flash_mpc56.rs)
+pub fn run_flash(args: &[String]) {
+    use dory_probe::flash_mpc56 as fm;
+    // 4 MHz TCK unless asked: every MB read and written on the TRK board at 4 MHz came back right; 12 MHz lost bits
+    let mut owned = args.to_vec();
+    if value(args, "--khz").is_none() {
+        owned.extend(["--khz".to_string(), "4000".to_string()]);
+    }
+    let args = &owned[..];
+    let json = flag(args, "--json");
+    let sub = args.get(1).map(String::as_str).unwrap_or("");
+    let pos = positional(args);
+    let (mut o, _) = connect(args).unwrap_or_else(|e| die(e));
+    let fresh = |o: &mut O| {
+        if flag(args, "--no-reset") {
+            ensure_halted(o);
+        } else {
+            o.reset_halt(Duration::from_millis(20)).unwrap_or_else(|e| die(e));
+        }
+        let cr = e200::swt_off(o).unwrap_or_else(|e| die(e));
+        if !json {
+            println!("core halted at reset, SWT off (SWT_CR {cr:#010x})");
+        }
+    };
+    let file = |p: &str| -> Vec<u8> {
+        std::fs::read(p).unwrap_or_else(|e| {
+            eprintln!("dory flash-mpc56: {p}: {e}");
+            exit(1)
+        })
+    };
+    match sub {
+        "info" => {
+            let was = ensure_halted(&mut o);
+            let mut out = vec![];
+            for m in [fm::cflash(), fm::dflash()] {
+                let r = fm::read_regs(&mut o, &m).unwrap_or_else(|e| die(e));
+                let locked: Vec<u32> = m.sectors.iter().filter(|s| m.locked(&r, s)).map(|s| s.n).collect();
+                if !json {
+                    println!("{} (registers {:#010x}): MCR {:#010x} LML {:#010x} HBL {:#010x} SLL {:#010x} LMS {:#010x} HBS {:#010x}", m.name, m.regs, r.mcr, r.lml, r.hbl, r.sll, r.lms, r.hbs);
+                    println!("  locked sectors {locked:?} of 0..{}; shadow/test lock (TSLK) {}; DONE {} PEG {}{}", m.sectors.len() - 1, if (r.lml | r.sll) & fm::LML_TSLK != 0 { "set" } else { "CLEAR" }, r.mcr & fm::MCR_DONE != 0, r.mcr & fm::MCR_PEG != 0, if r.mcr & (fm::MCR_PGM | fm::MCR_ERS | fm::MCR_EHV) != 0 { "; an operation is selected" } else { "" });
+                }
+                out.push(serde_json::json!({"module": m.name, "regs": r, "locked": locked}));
+            }
+            let pf = o.read_words(0xC3F8_801C, 2).unwrap_or_else(|e| die(e));
+            // ERR006620: BKn_APC (bits 0-4) must equal BKn_RWSC (bits 10-14); 0x18C780ED is 3 and 3
+            let apc_rwsc = |v: u32| (v >> 27 & 0x1F, v >> 17 & 0x1F);
+            let bad: Vec<usize> = pf.iter().enumerate().filter(|(_, v)| apc_rwsc(**v).0 != apc_rwsc(**v).1).map(|(i, _)| i).collect();
+            if json {
+                println!("{}", serde_json::json!({"modules": out, "pfcr0": format!("{:#010x}", pf[0]), "pfcr1": format!("{:#010x}", pf[1]), "err006620": bad}));
+            } else {
+                println!("PFCR0 {:#010x} PFCR1 {:#010x}: APC/RWSC {:?} {:?}{}", pf[0], pf[1], apc_rwsc(pf[0]), apc_rwsc(pf[1]), if bad.is_empty() { " (equal: ECC reporting on, ERR006620)" } else { " DIFFER: ERR006620, flash ECC reporting is off" });
+            }
+            done_with(o, was);
+        }
+        "write" => {
+            let path = pos.first().unwrap_or_else(|| usage());
+            let at = num(value(args, "--at").unwrap_or_else(|| usage()));
+            let img = file(path);
+            if let Err(e) = fm::check_range(at, img.len() as u32) {
+                eprintln!("dory flash-mpc56: {e}");
+                exit(2)
+            }
+            fresh(&mut o);
+            let t = Instant::now();
+            let r = fm::flash_with(&mut o, at, &img, fm::Opts { read_verify: flag(args, "--read-verify") }).unwrap_or_else(|e| die(e));
+            let secs = t.elapsed().as_secs_f64();
+            if json {
+                println!("{}", serde_json::json!({"report": r, "seconds": secs}));
+            } else {
+                println!("{}: {} bytes at {at:#010x} in {secs:.1} s", r.module, img.len());
+                println!("  sectors: same {:?}, erased {:?}, programmed {:?} ({} bytes not blank)", r.sectors_same, r.sectors_erased, r.sectors_programmed, r.bytes_programmed);
+                println!("  read {:.2} s (partial sectors {:?}), target CRCs {:.2} s, erase {:?} s, buffer loads {:.2} s, programming {:.2} s{}", r.read_s, r.sectors_read, r.crc_s, r.erase_s.iter().map(|(n, s)| format!("{n}:{s:.3}")).collect::<Vec<_>>(), r.load_s, r.program_s, if r.verify_s > 0.0 { format!(", read-back {:.2} s", r.verify_s) } else { String::new() });
+                println!("  verified (target CRC-32 per sector{}); the core is halted (to run it: dory e200 set-pc ADDR, dory e200 go)", if r.verify_s > 0.0 { " and every byte read back" } else { "" });
+            }
+            finish(o);
+        }
+        "verify" => {
+            let path = pos.first().unwrap_or_else(|| usage());
+            let at = num(value(args, "--at").unwrap_or_else(|| usage()));
+            let img = file(path);
+            let was = ensure_halted(&mut o);
+            let t = Instant::now();
+            let got = o.read_bytes(at, img.len()).unwrap_or_else(|e| die(e));
+            let secs = t.elapsed().as_secs_f64();
+            match got.iter().zip(&img).position(|(a, b)| a != b) {
+                None => println!("{} bytes at {at:#010x} match {path} ({secs:.1} s, {:.0} B/s)", img.len(), img.len() as f64 / secs),
+                Some(k) => {
+                    println!("{:#010x} reads {:#04x}, {path} has {:#04x}", at + k as u32, got[k], img[k]);
+                    done_with(o, was);
+                    exit(1)
+                }
+            }
+            done_with(o, was);
+        }
+        "crc" => {
+            // the target's CRC-32 of a range (the routine in SRAM), against a file's if one is given
+            let at = num(value(args, "--at").unwrap_or_else(|| usage()));
+            let len: u32 = pos.first().and_then(|x| x.parse().ok()).unwrap_or_else(|| usage());
+            let was = ensure_halted(&mut o);
+            // the routine runs for seconds on a big range: longer than the SWT's period
+            e200::swt_off(&mut o).unwrap_or_else(|e| die(e));
+            let t = Instant::now();
+            let c = fm::target_crc_range(&mut o, at, len).unwrap_or_else(|e| die(e));
+            let secs = t.elapsed().as_secs_f64();
+            print!("CRC-32 of {len} bytes at {at:#010x} on the target: {c:#010x} ({secs:.2} s)");
+            if let Some(f) = value(args, "--file") {
+                let b = file(f);
+                let fc = fm::crc32(&b[..(len as usize).min(b.len())]);
+                println!("; {f}: {fc:#010x} {}", if fc == c { "SAME" } else { "DIFFERENT" });
+                if fc != c {
+                    done_with(o, was);
+                    exit(1)
+                }
+            } else {
+                println!();
+            }
+            done_with(o, was);
+        }
+        "erase" => {
+            let m = match pos.first().map(String::as_str) {
+                Some("cflash") => fm::cflash(),
+                Some("dflash") => fm::dflash(),
+                _ => usage(),
+            };
+            let ns: Vec<u32> = pos[1..].iter().map(|x| x.parse().unwrap_or_else(|_| usage())).collect();
+            if ns.is_empty() {
+                usage()
+            }
+            let sectors = fm::sectors_by_number(&m, &ns).unwrap_or_else(|e| {
+                eprintln!("dory flash-mpc56: {e}");
+                exit(2)
+            });
+            fresh(&mut o);
+            let r = fm::erase(&mut o, &m, &sectors).unwrap_or_else(|e| die(e));
+            for (n, s) in r {
+                println!("{} sector {n} erased in {s:.3} s, reads blank", m.name);
+            }
+            finish(o);
+        }
+        _ => usage(),
+    }
+}
+
+fn doctor(args: &[String], json: bool) {
+    let khz: u32 = value(args, "--khz").and_then(|v| v.parse().ok()).unwrap_or(1000);
+    let j = engine(args).unwrap_or_else(|e| {
+        println!("probe: {e}");
+        exit(1)
+    });
+    let (checks, o) = dbg::doctor(j, khz);
+    if json {
+        println!("{}", serde_json::to_string(&checks).unwrap());
+    } else {
+        for (i, c) in checks.iter().enumerate() {
+            println!("{}. {:<10} {:<4}  {}", i + 1, c.check, c.status, c.detail);
+        }
+    }
+    if let Some(o) = o {
+        finish(o);
+    }
+    if checks.iter().any(|c| c.status == "fail") {
+        exit(1)
+    }
 }

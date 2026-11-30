@@ -88,6 +88,41 @@ pub mod dbcr0 {
     pub const IAC2: u32 = 0x0040_0000;
     pub const IAC3: u32 = 0x0020_0000;
     pub const IAC4: u32 = 0x0010_0000;
+    /// DAC1 on loads, on stores; DAC2 the same (the two-bit Book E fields, bits 44-47)
+    pub const DAC1R: u32 = 0x0008_0000;
+    pub const DAC1W: u32 = 0x0004_0000;
+    pub const DAC2R: u32 = 0x0002_0000;
+    pub const DAC2W: u32 = 0x0001_0000;
+    /// The bits `dory e200 break`/`watch` own: kept by every session, cleared only by `--clear`
+    pub const USER: u32 = IAC1 | IAC2 | IAC3 | IAC4 | DAC1R | DAC1W | DAC2R | DAC2W;
+}
+
+/// DBSR bits (same positions as DBCR0's enables for IAC and DAC)
+pub mod dbsr {
+    pub const MRR: u32 = 0x3000_0000;
+    pub const ICMP: u32 = 0x0800_0000;
+    pub const IAC1: u32 = 0x0080_0000;
+    pub const DAC1R: u32 = 0x0008_0000;
+
+    /// What stopped the core, from DBSR
+    pub fn names(v: u32) -> Vec<&'static str> {
+        let all = [
+            (0x0800_0000, "ICMP (step)"),
+            (0x0400_0000, "BRT"),
+            (0x0200_0000, "IRPT"),
+            (0x0100_0000, "TRAP"),
+            (0x0080_0000, "IAC1"),
+            (0x0040_0000, "IAC2"),
+            (0x0020_0000, "IAC3"),
+            (0x0010_0000, "IAC4"),
+            (0x0008_0000, "DAC1R"),
+            (0x0004_0000, "DAC1W"),
+            (0x0002_0000, "DAC2R"),
+            (0x0001_0000, "DAC2W"),
+            (0x0000_8000, "RET"),
+        ];
+        all.iter().filter(|(b, _)| v & b != 0).map(|(_, n)| *n).collect()
+    }
 }
 
 /// CTL fields
@@ -201,7 +236,16 @@ pub trait Jtag {
     /// TMS low, so it works from Test-Logic-Reset too.
     fn pause_dr(&mut self) -> Result<(), Error>;
     fn set_reset(&mut self, asserted: bool) -> Result<(), Error>;
+    /// Raw DAP_JTAG_Sequence commands of up to [`BULK_CMD_MAX`] bytes, each `(command, times)`, run on the
+    /// probe without a USB round trip each (Dory's script engine); every run's response in order. None:
+    /// this probe can't, and the caller uses [`Jtag::scans`].
+    fn bulk(&mut self, _cmds: &[(Vec<u8>, u32)]) -> Option<Result<Vec<Vec<u8>>, Error>> {
+        None
+    }
 }
+
+/// The engine's DAP request buffer (firmware RBUF 1040) less some room
+pub const BULK_CMD_MAX: usize = 1024;
 
 fn scan_seqs(s: &Scan) -> Vec<JtagSeq> {
     let mut seqs = vec![JtagSeq::tms(1, true)];
@@ -359,13 +403,18 @@ fn err(s: impl Into<String>) -> Error {
 pub struct Once<J: Jtag> {
     pub j: J,
     pub entry: Option<Cpuscr>,
-    saved: Vec<(u32, u32)>,
+    pub(crate) saved: Vec<(u32, u32)>,
     /// A PC to use for the debugger's own instructions when the entry PC is invalid (after a reset into
     /// debug): the core fetches past it, so it must be readable memory. Flash at 0 by default.
     pub safe_pc: u32,
+    /// The PC every debugger instruction runs at, whatever the entry PC: flash work sets it to SRAM, so
+    /// nothing the core fetches around an injected instruction comes from an array that is busy
+    pub exec_pc: Option<u32>,
     pub timeout: Duration,
     /// The OSR from the last IR scan
     pub last_osr: Osr,
+    /// Words the fast path (e200_fast.rs) handed back to the one-at-a-time path: late or failed OSRs
+    pub redone: u32,
 }
 
 impl<J: Jtag> Once<J> {
@@ -386,7 +435,7 @@ impl<J: Jtag> Once<J> {
             }
             return Err(err(format!("the JTAGC's IR captured {cap:#07b}, not 0bxxx01: not a JTAGC, or no target")));
         }
-        let mut o = Once { j, entry: None, saved: vec![], safe_pc: 0, timeout: Duration::from_millis(500), last_osr: Osr(0) };
+        let mut o = Once { j, entry: None, saved: vec![], safe_pc: 0, exec_pc: None, timeout: Duration::from_millis(500), last_osr: Osr(0), redone: 0 };
         let s = o.status()?;
         if !s.valid() {
             return Err(err(format!("OnCE status {s} hasn't its fixed 0b001: the OnCE TAP didn't answer")));
@@ -458,12 +507,22 @@ impl<J: Jtag> Once<J> {
     }
 
     /// Debug mode set up for a session: DR cleared, WKUP (clocks on) and FDB (se_illegal breaks) kept, and
-    /// external debug mode on (the first DBCR0 write changes only EDM)
+    /// external debug mode on (the first DBCR0 write changes only EDM). The breakpoint and watchpoint
+    /// enables in DBCR0 are kept, so `dory e200 break` outlasts the commands after it.
     fn enter_session(&mut self) -> Result<(), Error> {
         self.write32(rs::OCR, ocr::WKUP | ocr::FDB)?;
-        self.write32(rs::DBCR0, dbcr0::EDM)?;
+        let d = self.read32(rs::DBCR0)?;
+        self.set_dbcr0(d & dbcr0::USER)?;
         self.saved.clear();
         Ok(())
+    }
+
+    /// DBCR0 = EDM | `bits`, minding the rule that a write with EDM clear sets only EDM
+    pub fn set_dbcr0(&mut self, bits: u32) -> Result<(), Error> {
+        if self.read32(rs::DBCR0)? & dbcr0::EDM == 0 {
+            self.write32(rs::DBCR0, dbcr0::EDM)?;
+        }
+        self.write32(rs::DBCR0, dbcr0::EDM | bits)
     }
 
     pub fn halted(&self) -> bool {
@@ -510,18 +569,22 @@ impl<J: Jtag> Once<J> {
         Ok(())
     }
 
-    fn need_halt(&self) -> Result<Cpuscr, Error> {
+    pub(crate) fn need_halt(&self) -> Result<Cpuscr, Error> {
         self.entry.ok_or_else(|| err("the core is running: halt it first"))
     }
 
-    fn base_image(&self, e: &Cpuscr) -> Cpuscr {
-        let pc = if e.ctl & ctl::PCINV != 0 { self.safe_pc } else { e.pc };
+    pub(crate) fn base_image(&self, e: &Cpuscr) -> Cpuscr {
+        let pc = match self.exec_pc {
+            Some(p) => p,
+            None if e.ctl & ctl::PCINV != 0 => self.safe_pc,
+            None => e.pc,
+        };
         Cpuscr { wbbr_lo: 0, wbbr_hi: 0, msr: e.msr & !(MSR_EE | MSR_CE), pc, ir: vle::NOP, ctl: ctl::IRSTAT8 }
     }
 
     /// The scans that run one instruction of the debugger's own (Go, no exit) and read back the scan
     /// register; the OSR captured at the read's IR scan says whether it ran (DEBUG, no ERR).
-    fn exec_scans(&self, e: &Cpuscr, insn: u32, wbbr: u32, ffra: bool) -> [Scan; 4] {
+    pub(crate) fn exec_scans(&self, e: &Cpuscr, insn: u32, wbbr: u32, ffra: bool) -> [Scan; 4] {
         let mut c = self.base_image(e);
         c.ir = insn;
         c.wbbr_lo = wbbr;
@@ -561,7 +624,7 @@ impl<J: Jtag> Once<J> {
         Ok(Cpuscr::from_bits(&r[3]))
     }
 
-    fn save_gpr(&mut self, n: u32) -> Result<(), Error> {
+    pub(crate) fn save_gpr(&mut self, n: u32) -> Result<(), Error> {
         if !self.saved.iter().any(|s| s.0 == n) {
             let v = self.read_gpr(n)?;
             self.saved.push((n, v));
@@ -613,6 +676,16 @@ impl<J: Jtag> Once<J> {
     /// Words read with e_lwz, `per` loads to a scan batch. `addr` 4-byte aligned. A load the bus refuses
     /// (unmapped, or SRAM whose ECC was never written) comes back as the exception error.
     pub fn read_words(&mut self, addr: u32, n: usize) -> Result<Vec<u32>, Error> {
+        if n >= crate::e200_fast::MIN_WORDS {
+            if let Some(r) = crate::e200_fast::read_words(self, addr, n) {
+                return r;
+            }
+        }
+        self.read_words_slow(addr, n)
+    }
+
+    /// [`Once::read_words`] one instruction at a time through CMSIS-DAP, whatever the probe
+    pub fn read_words_slow(&mut self, addr: u32, n: usize) -> Result<Vec<u32>, Error> {
         if addr & 3 != 0 {
             return Err(err(format!("{addr:#010x} isn't word aligned")));
         }
@@ -649,6 +722,16 @@ impl<J: Jtag> Once<J> {
     /// Words written with e_stw (r31 the data, the address through FFRA), each one's two instructions
     /// checked through the OSR the next scan captures
     pub fn write_words(&mut self, addr: u32, words: &[u32]) -> Result<(), Error> {
+        if words.len() >= crate::e200_fast::MIN_WORDS {
+            if let Some(r) = crate::e200_fast::write_words(self, addr, words) {
+                return r;
+            }
+        }
+        self.write_words_slow(addr, words)
+    }
+
+    /// [`Once::write_words`] one word at a time through CMSIS-DAP
+    pub fn write_words_slow(&mut self, addr: u32, words: &[u32]) -> Result<(), Error> {
         if addr & 3 != 0 {
             return Err(err(format!("{addr:#010x} isn't word aligned")));
         }
@@ -748,8 +831,18 @@ impl<J: Jtag> Once<J> {
     pub fn run_until(&mut self, pc: u32, stop: u32, timeout: Duration) -> Result<Cpuscr, Error> {
         let e = self.need_halt()?;
         self.restore()?;
+        // the user's breakpoints are off for the run and put back after (IAC1 is borrowed for the stop)
+        let user = self.read32(rs::DBCR0)? & dbcr0::USER;
+        let iac1 = self.read32(rs::IAC1)?;
         self.write32(rs::IAC1, stop)?;
-        self.write32(rs::DBCR0, dbcr0::EDM | dbcr0::IAC1)?;
+        self.set_dbcr0(dbcr0::IAC1)?;
+        let r = self.run_until_inner(e, pc, stop, timeout);
+        self.write32(rs::IAC1, iac1)?;
+        self.set_dbcr0(user)?;
+        r
+    }
+
+    fn run_until_inner(&mut self, e: Cpuscr, pc: u32, stop: u32, timeout: Duration) -> Result<Cpuscr, Error> {
         self.write32(rs::DBSR, 0xFFFF_FFFF)?;
         let img = e.jump_image(pc);
         self.write_reg(OCMD_GO | OCMD_EX | rs::CPUSCR, img.to_bits())?;
@@ -762,13 +855,11 @@ impl<J: Jtag> Once<J> {
             }
             if t.elapsed() > timeout {
                 let h = self.halt()?;
-                self.write32(rs::DBCR0, dbcr0::EDM)?;
                 return Err(err(format!("no stop at {stop:#010x} in {timeout:?}; halted at pc {:#010x} (OSR {s})", h.pc)));
             }
         };
         let h = self.read_cpuscr()?;
         self.entry = Some(h);
-        self.write32(rs::DBCR0, dbcr0::EDM)?;
         let dbsr = self.read32(rs::DBSR)?;
         self.write32(rs::DBSR, 0xFFFF_FFFF)?;
         self.write32(rs::OCR, ocr::WKUP | ocr::FDB)?;
