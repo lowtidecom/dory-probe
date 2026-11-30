@@ -1,0 +1,12 @@
+1. the wire
+   JTAG: 1 TAP(s): 0x06a4401d
+   SWD: not tried: the JTAG chain has an e200 JTAGC (no SWD; `dory e200` or `dory bs`)
+2. the survey: a Cortex-M's over SWD; this chain is an e200's (no SWD), so stages 3 and 4 go through the mpc5606b adapter
+mpc5606b (MPC5606BK: the JTAGC and the e200z0h's OnCE on one TAP): chain IDCODEs 0x06a4401d
+3. the pins
+   held high: PA9 PB2 PB5 PE0 PE1 PE2 PE3 PE4 PE5 PE6 PE7
+   held low: PA8 PB3 PB4 PB6 PB7 PC10 PC11 PD2 PD3 PD4 PD5 PD6 PD7 PD8 PD9 PD10 PD11 PD15 PH0
+   117 tested (87 floating), 0 short(s) (no walking test: --walk)
+4. boundary scan (mpc5606b adapter): IDCODE 0x06a4401d, Capture-IR 00001, boundary register 288 cells (MEASURED_MAP says 288 cells)
+(left with IDCODE loaded and EXTEST off; the part reset to run)
+findings: none (0.96 s)

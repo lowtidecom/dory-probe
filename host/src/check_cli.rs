@@ -1,13 +1,22 @@
-//! `dory check [--list F [--walk] [--against GOOD.json]] [--bsdl F] [--samples N] [--syms F] [--json]`: a board's quick status
-//! with no test written (dulse-design docs/144 §144.7). In order, each stage only if the one before it got through:
+//! `dory check [--list F [--walk] [--against GOOD.json]] [--bsdl F | --map M.json] [--target K] [--samples N] [--syms F]
+//! [--json]`: a board's quick status with no test written (dulse-design docs/144 §144.7), model-free: only what the
+//! probe and the `dory bs` target adapter (src/bscan/target.rs) find; part-specific reads stay in `dulsec debug
+//! survey`. In order, each stage only if the one before it got through:
 //!
-//! 1. the wire: `dory scan` (the JTAG chain and the SWD DP and APs);
-//! 2. the survey, read only, the core left as found (src/check.rs);
-//! 3. with `--list` (from `dulsec debug pins`): the pull pass, the core halted and every register put back, and
-//!    resumed after if it was running; `--walk` adds the walking test, `--against` the known-good diff;
-//! 4. with `--bsdl`: the boundary-scan TAP's IDCODE against the BSDL and the boundary register's length.
+//! 1. the wire: `dory scan` (the JTAG chain, and the SWD DP and APs unless the chain is an e200's);
+//! 2. the survey, read only, the core left as found (src/check.rs): a Cortex-M over SWD. An e200 chain (the
+//!    MPC5606B adapter) has no SWD, and stages 3 and 4 go through its adapter over JTAG instead;
+//! 3. with `--list` (from `dulsec debug pins`, or `dory bs list`): the pull pass, the core halted and every register
+//!    put back; `--walk` adds the walking test, `--against` the known-good diff. On a Cortex-M over SWD on the probe's
+//!    engine, resumed after if it was running; on the e200 through the adapter, which resets into debug first and
+//!    resets the part to run at the end;
+//! 4. the boundary-scan TAP through the adapter (picked from the IDCODEs, `--target` overrides): its IDCODE and the
+//!    boundary register's length, against `--bsdl`/`--map` when given. On a Cortex-M it needs `--bsdl` (the adapter's
+//!    opcodes); the MPC5606B adapter has its own.
 
-use crate::{connect, connect_jtag, die, flag, syms, usage, value};
+use crate::bscan_cli;
+use crate::{connect, die, flag, syms, usage, value};
+use dory_probe::bscan::target::{CpuRunner, Kind};
 use dory_probe::dap::Dap;
 use std::process::exit;
 
@@ -40,6 +49,28 @@ pub fn run(args: &[String]) {
         }
     }
     out.insert("scan".into(), serde_json::to_value(&scan).unwrap());
+    let taps: Vec<dory_probe::jtag::ScannedTap> = match &scan.jtag {
+        Some(Ok(c)) => c.taps.clone(),
+        _ => vec![],
+    };
+    let kind = Kind::pick(&taps, bscan_cli::forced(args)).ok();
+    if kind == Some(Kind::Mpc5606b) {
+        if !json {
+            println!("2. the survey: a Cortex-M's over SWD; this chain is an e200's (no SWD), so stages 3 and 4 go through the mpc5606b adapter");
+        }
+        let mut r = bscan_cli::connect(args);
+        if let Some(path) = value(args, "--list") {
+            let set = dory_probe::pins::Settings { walk: flag(args, "--walk"), ..Default::default() };
+            let list = read_list(path);
+            let res = dory_probe::pins::check(&list, &mut CpuRunner(r.p()), set);
+            let rep = r.or_finish(res);
+            report_pins(args, json, &rep, set.walk, &mut findings, &mut out);
+        }
+        boundary(args, json, &mut r, &mut findings, &mut out);
+        r.finish();
+        finish(json, out, findings, t0);
+        return;
+    }
     if !swd_ok {
         findings.push("no SWD debug port with a MEM-AP: check power, GND and the wiring (dory doctor), then the reset line".into());
         finish(json, out, findings, t0);
@@ -79,14 +110,7 @@ pub fn run(args: &[String]) {
     out.insert("survey".into(), serde_json::to_value(&s).unwrap());
     // 3. the pins
     if let Some(path) = value(args, "--list") {
-        let list: dory_probe::pins::PinList = serde_json::from_str(&std::fs::read_to_string(path).unwrap_or_else(|e| {
-            eprintln!("dory check: {path}: {e}");
-            exit(1)
-        }))
-        .unwrap_or_else(|e| {
-            eprintln!("dory check: {path}: {e}");
-            exit(1)
-        });
+        let list = read_list(path);
         let was_running = s.halted_pc.is_none();
         dory_probe::cortexm::halt(&mut dap).unwrap_or_else(|e| die(e));
         let set = dory_probe::pins::Settings { walk: flag(args, "--walk"), ..Default::default() };
@@ -94,94 +118,86 @@ pub fn run(args: &[String]) {
         if was_running {
             dory_probe::cortexm::resume(&mut dap).unwrap_or_else(|e| die(e));
         }
-        let mut by: std::collections::BTreeMap<&str, Vec<&str>> = Default::default();
-        for p in &rep.pins {
-            by.entry(p.class.letter()).or_default().push(&p.name);
-        }
-        for (c, what) in [("H", "held high"), ("L", "held low"), ("A", "active"), ("?", "odd")] {
-            if let Some(v) = by.get(c) {
-                if c == "?" {
-                    findings.push(format!("pins that read oddly under the pulls: {}", v.join(" ")));
-                }
-                if !json {
-                    println!("   {what}: {}", v.join(" "));
-                }
-            }
-        }
-        for sh in &rep.shorts {
-            findings.push(format!("short: {}", sh.join(" - ")));
-        }
-        if let Some(g) = value(args, "--against") {
-            let good: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(g).unwrap_or_else(|e| {
-                eprintln!("dory check: {g}: {e}");
-                exit(1)
-            }))
-            .unwrap_or_else(|e| {
-                eprintln!("dory check: {g}: {e}");
-                exit(1)
-            });
-            let gc: std::collections::BTreeMap<String, String> = good["pins"].as_array().into_iter().flatten().map(|p| (p["name"].as_str().unwrap_or("").to_string(), p["class"].as_str().unwrap_or("").to_string())).collect();
-            for p in &rep.pins {
-                let now = serde_json::to_value(p.class).unwrap();
-                if let Some(o) = gc.get(&p.name) {
-                    if now.as_str() != Some(o.as_str()) {
-                        findings.push(format!("{}: {} on the good board, {} here", p.name, o, now.as_str().unwrap_or("")));
-                    }
-                }
-            }
-        }
-        if !json {
-            println!("3. the pins: {} tested ({} floating), {} short(s){}", rep.pins.len(), by.get("F").map(|v| v.len()).unwrap_or(0), rep.shorts.len(), if set.walk { "" } else { " (no walking test: --walk)" });
-        }
-        out.insert("pins".into(), serde_json::to_value(&rep).unwrap());
+        report_pins(args, json, &rep, set.walk, &mut findings, &mut out);
     }
     drop(dap);
     drop(d);
-    // 4. boundary scan
-    if let Some(p) = value(args, "--bsdl") {
-        use dory_probe::bscan::{bsdl::Bsdl, BsTap, ChainPos, DrivePolicy};
-        let b = Bsdl::parse(&std::fs::read_to_string(p).unwrap_or_else(|e| {
-            eprintln!("dory check: {p}: {e}");
-            exit(1)
-        }))
-        .unwrap_or_else(|e| {
-            eprintln!("dory check: {p}: {e:?}");
-            exit(1)
-        });
-        let chain = match &scan.jtag {
-            Some(Ok(c)) => c.clone(),
-            _ => {
-                findings.push("--bsdl given, but no JTAG chain answered".into());
-                finish(json, out, findings, t0);
-                return;
+    // 4. boundary scan, through the adapter: a Cortex-M's needs --bsdl (its opcodes)
+    if value(args, "--bsdl").is_some() {
+        let mut r = bscan_cli::connect(args);
+        boundary(args, json, &mut r, &mut findings, &mut out);
+        r.finish();
+    }
+    finish(json, out, findings, t0);
+}
+
+fn read_list(path: &str) -> dory_probe::pins::PinList {
+    serde_json::from_str(&std::fs::read_to_string(path).unwrap_or_else(|e| {
+        eprintln!("dory check: {path}: {e}");
+        exit(1)
+    }))
+    .unwrap_or_else(|e| {
+        eprintln!("dory check: {path}: {e}");
+        exit(1)
+    })
+}
+
+/// Stage 3's report: the classes, shorts, odd pins and the known-good diff as findings
+fn report_pins(args: &[String], json: bool, rep: &dory_probe::pins::Report, walk: bool, findings: &mut Vec<String>, out: &mut serde_json::Map<String, serde_json::Value>) {
+    let mut by: std::collections::BTreeMap<&str, Vec<&str>> = Default::default();
+    for p in &rep.pins {
+        by.entry(p.class.letter()).or_default().push(&p.name);
+    }
+    if !json {
+        println!("3. the pins");
+    }
+    for (c, what) in [("H", "held high"), ("L", "held low"), ("A", "active"), ("?", "odd")] {
+        if let Some(v) = by.get(c) {
+            if c == "?" {
+                findings.push(format!("pins that read oddly under the pulls: {}", v.join(" ")));
             }
-        };
-        let irs: Vec<usize> = chain.ir.as_ref().and_then(|ir| ir.guess().map(|g| g.to_vec())).unwrap_or_default();
-        let at = chain.taps.iter().position(|t| t.idcode.is_some_and(|i| b.idcode.is_some_and(|pat| pat.matches(i as u64))));
-        match (at, irs.is_empty()) {
-            (None, _) => findings.push(format!("no TAP's IDCODE matches {}'s IDCODE_REGISTER", b.entity)),
-            (Some(_), true) => findings.push("the IR lengths aren't determined by the capture (more than one split fits)".into()),
-            (Some(k), false) => {
-                let irs8: Vec<u8> = irs.iter().map(|&x| x as u8).collect();
-                let mut jd = connect_jtag(args, &irs8).unwrap_or_else(|e| die(e));
-                let mut t = BsTap::new(b.clone(), ChainPos { index: k, ir_lens: irs.clone() }, DrivePolicy::default()).unwrap_or_else(|e| {
-                    eprintln!("dory check: {e:?}");
-                    exit(1)
-                });
-                let len = t.measure_length(&mut jd, b.boundary_length.max(64) * 2);
-                let _ = dory_probe::jtag::reset_to_idle(&mut jd);
-                let ok = matches!(len, Ok(Some(n)) if n == b.boundary_length);
-                if !ok {
-                    findings.push(format!("boundary register: {len:?} cells measured, {} in the BSDL", b.boundary_length));
-                }
-                if !json {
-                    println!("4. boundary scan: TAP {k} is {} (IDCODE matches), boundary register {}", b.entity, if ok { format!("{} cells as the BSDL", b.boundary_length) } else { format!("{len:?}") });
-                }
-                out.insert("bsdl".into(), serde_json::json!({"tap": k, "entity": b.entity, "boundary_ok": ok}));
+            if !json {
+                println!("   {what}: {}", v.join(" "));
             }
         }
     }
-    finish(json, out, findings, t0);
+    for sh in &rep.shorts {
+        findings.push(format!("short: {}", sh.join(" - ")));
+    }
+    if let Some(g) = value(args, "--against") {
+        let good: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(g).unwrap_or_else(|e| {
+            eprintln!("dory check: {g}: {e}");
+            exit(1)
+        }))
+        .unwrap_or_else(|e| {
+            eprintln!("dory check: {g}: {e}");
+            exit(1)
+        });
+        let gc: std::collections::BTreeMap<String, String> = good["pins"].as_array().into_iter().flatten().map(|p| (p["name"].as_str().unwrap_or("").to_string(), p["class"].as_str().unwrap_or("").to_string())).collect();
+        for p in &rep.pins {
+            let now = serde_json::to_value(p.class).unwrap();
+            if let Some(o) = gc.get(&p.name) {
+                if now.as_str() != Some(o.as_str()) {
+                    findings.push(format!("{}: {} on the good board, {} here", p.name, o, now.as_str().unwrap_or("")));
+                }
+            }
+        }
+    }
+    if !json {
+        println!("   {} tested ({} floating), {} short(s){}", rep.pins.len(), by.get("F").map(|v| v.len()).unwrap_or(0), rep.shorts.len(), if walk { "" } else { " (no walking test: --walk)" });
+    }
+    out.insert("pins".into(), serde_json::to_value(rep).unwrap());
+}
+
+/// Stage 4 on a connected adapter
+fn boundary(args: &[String], json: bool, r: &mut bscan_cli::Run, findings: &mut Vec<String>, out: &mut serde_json::Map<String, serde_json::Value>) {
+    let map = bscan_cli::cells(args, r.kind);
+    let (line, f, v) = bscan_cli::chain_check(r, map.as_ref());
+    if !json {
+        println!("4. boundary scan ({} adapter): {line}", r.kind.name());
+    }
+    findings.extend(f);
+    out.insert("boundary".into(), v);
 }
 
 fn finish(json: bool, mut out: serde_json::Map<String, serde_json::Value>, findings: Vec<String>, t0: std::time::Instant) {

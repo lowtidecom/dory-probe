@@ -67,6 +67,8 @@ pub struct FakeE200 {
     last_ea: Option<(u32, bool)>,
     /// Instructions run by Go+Exit before the fake gives up (a long flash routine needs more)
     pub run_limit: usize,
+    /// Every value an Update-IR loaded into the JTAGC
+    pub jtagc_loads: Vec<u32>,
 }
 
 impl Default for FakeE200 {
@@ -113,6 +115,7 @@ impl FakeE200 {
             dflash: C90::dflash(),
             last_ea: None,
             run_limit: 100_000,
+            jtagc_loads: vec![],
         };
         f.gpr[31] = 0x5A5A_5A5A;
         f.sprs.insert(e200::spr::PVR, PVR);
@@ -637,6 +640,7 @@ impl FakeE200 {
                     self.ocmd = v as u16 & 0x3FF;
                 } else {
                     self.jtagc_ir = v & 0x1F;
+                    self.jtagc_loads.push(self.jtagc_ir);
                     if self.jtagc_ir == e200::IR_ACCESS_AUX_TAP_ONCE {
                         self.once_owns = true;
                     }
@@ -744,6 +748,12 @@ mod tests {
         let s = crate::jtag::scan_chain(&mut d).unwrap();
         assert_eq!(s.taps[0].idcode, Some(IDCODE));
         assert_eq!(s.ir.unwrap().total, 5);
+        // the IR length scan's Update-IR loads BYPASS, never 00000 (not one of RM Table 35-3's opcodes)
+        assert_eq!(d.transport.jtagc_loads, vec![0x1F]);
+        // and `dory scan` doesn't try SWD on the chain
+        let sc = crate::scan(&mut d, crate::ScanOptions::default()).unwrap();
+        assert!(matches!(&sc.swd, Some(Err(e)) if e.contains("e200")), "{:?}", sc.swd);
+        assert_eq!(d.transport.jtagc_loads, vec![0x1F, 0x1F]);
         // after ACCESS_AUX_TAP_ONCE the IR is ten bits and captures the OSR
         use crate::e200::{Jtag, Scan};
         let r = d.scans(&[Scan::ir(0x11, 5), Scan::ir(0x211, 10)]).unwrap();

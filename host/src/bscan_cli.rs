@@ -30,7 +30,7 @@ pub const USAGE: &str = "       dory bs list --target mpc5606b --board BOARD.csv
        dory bs write-bsdl --map MAP.json [--bsdl REF] [--entity NAME] --out F.bsd     (no probe)
        dory bs diff --bsdl MEASURED.bsd --ref REF.bsd [--all]                         (no probe)
          the cell map: --bsdl FILE or --map MAP.json (--bsdl needed on the stm32f4: its opcodes)
-         adapter: picked from the IDCODEs, or --target stm32f4|mpc5606b; [--probe SERIAL] [--khz N, default 1000]";
+         adapter: picked from the IDCODEs, or --target stm32f4|mpc5606b; [--probe SERIAL] [--khz N|auto [--rescan], default 1000]";
 
 fn flag(args: &[String], f: &str) -> bool {
     args.iter().any(|a| a == f)
@@ -74,7 +74,7 @@ fn file_name(p: &str) -> String {
     std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-fn forced(args: &[String]) -> Option<Kind> {
+pub(crate) fn forced(args: &[String]) -> Option<Kind> {
     value(args, "--target").map(|t| Kind::from_name(t).unwrap_or_else(|| fail(format!("--target {t}: one of {}", Kind::ALL.map(Kind::name).join(", ")))))
 }
 
@@ -87,34 +87,52 @@ fn policy(args: &[String]) -> DrivePolicy {
     p.allowing(&allow)
 }
 
-/// The TCK the run asks for, set on the probe: the one place the connect path picks a clock
-fn tck(dap: &mut Dap<UsbProbe>, args: &[String]) -> Result<(), Error> {
-    let khz: u32 = value(args, "--khz").and_then(|v| v.parse().ok()).unwrap_or(1000);
-    dap.swj_clock(khz * 1000)
+/// The TCK the run asks for, set on the probe: the one place the connect path picks a clock. `--khz N`, or `auto`:
+/// on a Cortex-M chain the clock found before for this chain (its IDCODEs and IR total), checked, or a sweep
+/// (src/tck_cache.rs). On an e200 chain `auto` needs the OnCE attached (`dory e200 ... --khz auto`), so it's refused.
+fn tck(dap: &mut Dap<UsbProbe>, d: &mut dory_probe::usb::DoryIface, args: &[String], taps: &[dory_probe::jtag::ScannedTap]) -> Result<(), Error> {
+    use dory_probe::tck::{parse_khz, Khz, JTAG_DEFAULT};
+    match parse_khz(value(args, "--khz"), JTAG_DEFAULT).unwrap_or_else(|| fail("--khz N or --khz auto")) {
+        Khz::Fixed(k) => dap.swj_clock(k * 1000),
+        Khz::Auto if taps.iter().any(|t| t.idcode.is_some_and(dory_probe::jtag::is_e200)) => {
+            Err(Error::Unsupported("--khz auto on an e200 chain: the clock finder needs the OnCE attached; `dory e200 id --khz auto` finds and caches it, then pass that --khz here".into()))
+        }
+        Khz::Auto => {
+            let sys = dory_probe::doctor::clk_sys(d)?;
+            let mut w = dory_probe::tck_cache::Where::for_probe(d)?;
+            let mut t = dory_probe::tck_cache::JtagChain { dap, clk_sys: sys, dory: Some(d) };
+            let id = t.id()?;
+            let c = dory_probe::tck_cache::choose(&mut t, &mut w, dory_probe::tck_cache::Kind::ArmJtag, &id, flag(args, "--rescan"))?;
+            crate::tck_cli::report(&c, flag(args, "--json"));
+            dory_probe::jtag::reset_to_idle(dap)
+        }
+    }
 }
 
-/// The probe in JTAG at its clock, the SWD-to-JTAG switch sent (TMS only: no TAP passes a Shift state), and the
-/// chain's IDCODEs read by a DR scan alone, so nothing but each part's reset instruction has been loaded
+/// The probe in JTAG at the default clock, the SWD-to-JTAG switch sent (TMS only: no TAP passes a Shift state), the
+/// chain's IDCODEs read by a DR scan alone (so nothing but each part's reset instruction has been loaded), then the
+/// clock the run asks for ([`tck`])
 fn open(args: &[String]) -> Result<(Dap<UsbProbe>, Vec<dory_probe::jtag::ScannedTap>), Error> {
+    use dory_probe::tck::{Khz, JTAG_DEFAULT};
     let serial = value(args, "--probe");
-    {
-        // a script left running by an earlier host would share the wire
-        let mut d = dory_probe::usb::DoryIface::open(serial)?;
-        d.request(&[0x02])?;
-        std::thread::sleep(Duration::from_millis(50));
-        while d.recv(Duration::from_millis(100)).is_ok() {}
-    }
+    // a script left running by an earlier host would share the wire
+    let mut d = dory_probe::usb::DoryIface::open(serial)?;
+    d.request(&[0x02])?;
+    std::thread::sleep(Duration::from_millis(50));
+    while d.recv(Duration::from_millis(100)).is_ok() {}
     let mut dap = Dap::new(UsbProbe::open(serial)?);
     let _ = dap.disconnect();
     dap.connect(DapPort::Jtag)?;
-    tck(&mut dap, args)?;
+    let Khz::Fixed(start) = JTAG_DEFAULT else { unreachable!() };
+    dap.swj_clock(start * 1000)?;
     dap.jtag_from_swd()?;
     let taps = dory_probe::jtag::idcodes(&mut dap)?;
+    tck(&mut dap, &mut d, args, &taps)?;
     Ok((dap, taps))
 }
 
 /// The cell map: --map (a measured map, as a BSDL with the adapter's opcodes) or --bsdl
-fn cells(args: &[String], kind: Kind) -> Option<Bsdl> {
+pub(crate) fn cells(args: &[String], kind: Kind) -> Option<Bsdl> {
     if let Some(m) = value(args, "--map") {
         let map: MeasuredMap = serde_json::from_str(&read(m)).unwrap_or_else(|e| fail(format!("{m}: {e}")));
         let reference = value(args, "--bsdl").map(bsdl);
@@ -133,18 +151,18 @@ macro_rules! tryr {
     }};
 }
 
-struct Run {
+pub(crate) struct Run {
     t: Option<Box<dyn Target>>,
-    kind: Kind,
+    pub(crate) kind: Kind,
 }
 
 impl Run {
-    fn p(&mut self) -> &mut dyn Target {
+    pub(crate) fn p(&mut self) -> &mut dyn Target {
         self.t.as_deref_mut().unwrap()
     }
 
     /// The run's end, whatever happened
-    fn finish(&mut self) {
+    pub(crate) fn finish(&mut self) {
         if let Some(mut t) = self.t.take() {
             match t.finish() {
                 Ok(()) => println!("(left with IDCODE loaded and EXTEST off; {})", match self.kind {
@@ -156,7 +174,7 @@ impl Run {
         }
     }
 
-    fn or_finish<T>(&mut self, r: Result<T, Error>) -> T {
+    pub(crate) fn or_finish<T>(&mut self, r: Result<T, Error>) -> T {
         r.unwrap_or_else(|e| {
             eprintln!("dory bs: {e}");
             self.finish();
@@ -165,9 +183,14 @@ impl Run {
     }
 }
 
-fn connect(args: &[String]) -> Run {
+pub(crate) fn connect(args: &[String]) -> Run {
     let (dap, taps) = open(args).unwrap_or_else(|e| fail(e));
-    let kind = Kind::pick(&taps, forced(args)).unwrap_or_else(|e| fail(e));
+    // no IDCODE names an adapter but the BSDL given matches a TAP: the stm32f4 adapter is the one for a Cortex-M's
+    // JTAG-DP beside a BSDL-described TAP (it checks both from the chain)
+    let bsdl_fits = |taps: &[dory_probe::jtag::ScannedTap]| {
+        value(args, "--bsdl").map(bsdl).is_some_and(|b| taps.iter().any(|t| t.idcode.is_some_and(|i| b.idcode.is_some_and(|p| p.matches(i as u64)))))
+    };
+    let kind = Kind::pick(&taps, forced(args)).or_else(|e| if bsdl_fits(&taps) { Ok(Kind::Stm32f4) } else { Err(e) }).unwrap_or_else(|e| fail(e));
     let ids: Vec<String> = taps.iter().map(|t| t.idcode.map(|v| format!("{v:#010x}")).unwrap_or("BYPASS".into())).collect();
     let t: Box<dyn Target> = match kind {
         Kind::Stm32f4 => {
@@ -186,6 +209,32 @@ fn connect(args: &[String]) -> Run {
     };
     println!("{}: chain IDCODEs {}", t.name(), ids.join(" "));
     Run { t: Some(t), kind }
+}
+
+/// The boundary TAP checked against the cell map, if any: its IDCODE and the boundary register's length by shifting.
+/// Returns (one line to print, findings, the facts as JSON).
+pub(crate) fn chain_check(r: &mut Run, map: Option<&Bsdl>) -> (String, Vec<String>, serde_json::Value) {
+    let mut findings = vec![];
+    let (cap, id) = tryr!(r, tg::idcode(r.p()));
+    let smp = r.p().ops().sample;
+    let max = map.map(|b| b.boundary_length.max(64) * 2).unwrap_or(1024);
+    let len = tryr!(r, tg::dr_length(r.p(), smp, max));
+    if let Some(b) = map {
+        if !b.idcode.is_some_and(|p| p.matches(id as u64)) {
+            findings.push(format!("the boundary TAP's IDCODE {id:#010x} doesn't match {}'s IDCODE_REGISTER", b.entity));
+        }
+        if len != Some(b.boundary_length) {
+            findings.push(format!("boundary register: {} measured, {} in {}", len.map(|n| format!("{n} cells")).unwrap_or(format!("no end within {max} bits")), b.boundary_length, b.entity));
+        }
+    } else if len.is_none() {
+        findings.push(format!("boundary register: no end within {max} bits under SAMPLE"));
+    }
+    let line = format!(
+        "IDCODE {id:#010x}, Capture-IR {cap}, boundary register {}{}",
+        len.map(|n| format!("{n} cells")).unwrap_or("?".into()),
+        map.map(|b| format!(" ({} says {} cells)", b.entity, b.boundary_length)).unwrap_or(" (no cell map to compare with)".into())
+    );
+    (line, findings, serde_json::json!({"adapter": r.kind.name(), "idcode": format!("{id:#010x}"), "ir_capture": cap, "boundary_length": len, "cell_map": map.map(|b| b.entity.clone())}))
 }
 
 /// The kind for a command with no probe: --target, else the map's IDCODE

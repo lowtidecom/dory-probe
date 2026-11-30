@@ -132,7 +132,11 @@ pub fn scan<T: Transport>(dap: &mut Dap<T>, opts: ScanOptions) -> Result<Scan, E
     } else {
         None
     };
-    let swd = if opts.swd && probe.capabilities.swd {
+    // an e200 has no SWD, and SWD's TMS traffic would walk its JTAGC's TAP through IR scans: not tried on such a chain
+    let e200 = matches!(&jtag, Some(Ok(c)) if c.taps.iter().any(|t| t.idcode.is_some_and(jtag::is_e200)));
+    let swd = if e200 {
+        Some(Err("not tried: the JTAG chain has an e200 JTAGC (no SWD; `dory e200` or `dory bs`)".to_string()))
+    } else if opts.swd && probe.capabilities.swd {
         Some(
             (|| {
                 dap.swj_clock(opts.clock_hz)?;

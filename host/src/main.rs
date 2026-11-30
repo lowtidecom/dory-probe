@@ -236,35 +236,6 @@ fn die(e: dory_probe::dap::Error) -> ! {
     exit(1)
 }
 
-/// JTAG at 1 MHz with the chain's IR lengths configured (CMSIS-DAP device 0 = the DP) and the debug domain
-/// powered, so DAP_Transfer reaches the MEM-AP through the JTAG-DP while the boundary-scan TAP sits beside it.
-/// Refuses an e200 TAP (an MPC56xx) before any transfer: see [`dory_probe::jtag::refuse_e200`].
-fn connect_jtag(args: &[String], irs: &[u8]) -> Result<Dap<dory_probe::usb::UsbProbe>, dory_probe::dap::Error> {
-    let serial = value(args, "--probe");
-    let mut d = dory_probe::usb::DoryIface::open(serial)?;
-    d.request(&[0x02])?;
-    std::thread::sleep(std::time::Duration::from_millis(50));
-    while d.recv(std::time::Duration::from_millis(100)).is_ok() {}
-    let mut dap = Dap::new(dory_probe::usb::UsbProbe::open(serial)?);
-    let khz = match dory_probe::tck::parse_khz(value(args, "--khz"), dory_probe::tck::JTAG_DEFAULT).unwrap_or_else(|| usage()) {
-        dory_probe::tck::Khz::Fixed(k) => k,
-        dory_probe::tck::Khz::Auto => {
-            // the clock found before for this chain (IDCODEs, IR total), checked, or a sweep (tck_cache.rs)
-            let sys = dory_probe::doctor::clk_sys(&mut d)?;
-            dap.connect(dory_probe::dap::Port::Jtag)?;
-            dap.jtag_from_swd()?;
-            let mut w = dory_probe::tck_cache::Where::for_probe(&mut d)?;
-            let mut t = dory_probe::tck_cache::JtagChain { dap: &mut dap, clk_sys: sys, dory: Some(&mut d) };
-            let id = t.id()?;
-            let c = dory_probe::tck_cache::choose(&mut t, &mut w, dory_probe::tck_cache::Kind::ArmJtag, &id, flag(args, "--rescan"))?;
-            tck_cli::report(&c, flag(args, "--json"));
-            c.khz
-        }
-    };
-    dory_probe::jtag::connect_arm(&mut dap, khz, irs)?;
-    Ok(dap)
-}
-
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let json = flag(&args, "--json");

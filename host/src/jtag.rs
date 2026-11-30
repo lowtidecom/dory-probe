@@ -195,15 +195,6 @@ pub fn refuse_e200<T: Transport>(dap: &mut Dap<T>) -> Result<(), Error> {
     }
 }
 
-/// The Arm JTAG set-up after the probe is open: JTAG at `khz`, then [`arm_dp_up`].
-pub fn connect_arm<T: Transport>(dap: &mut Dap<T>, khz: u32, irs: &[u8]) -> Result<(), Error> {
-    let _ = dap.disconnect();
-    dap.connect(crate::dap::Port::Jtag)?;
-    dap.swj_clock(khz * 1000)?;
-    dap.jtag_from_swd()?;
-    arm_dp_up(dap, irs)
-}
-
 /// With the probe in JTAG and the JTAG-DP selected (the SWD-to-JTAG switch done): [`refuse_e200`], the chain's IR
 /// lengths (CMSIS-DAP device 0 = the DP) and the debug domain powered.
 pub fn arm_dp_up<T: Transport>(dap: &mut Dap<T>, irs: &[u8]) -> Result<(), Error> {
@@ -292,8 +283,11 @@ pub fn scan_chain<T: Transport>(dap: &mut Dap<T>) -> Result<ChainScan, Error> {
         None
     } else {
         reset_to_idle(dap)?;
+        // ones to flush, zeros to find the length, and ones again last, so the scan's Update-IR loads all ones
+        // (BYPASS on every 1149.1 TAP) and never all zeros: 00000 isn't one of an e200 JTAGC's documented opcodes
         let mut fill = vec![true; IR_FILL];
         fill.extend(vec![false; IR_FILL]);
+        fill.extend(vec![true; IR_FILL]);
         let bits = shift(dap, true, &fill)?;
         parse_ir(&bits, taps.len())
     };
@@ -351,6 +345,13 @@ mod tests {
         assert!(ir_candidates(&bits_of(0b11, 2), 1).is_empty());
     }
 
+    /// What `dory bs` does on a Cortex-M chain: JTAG, the switch, then the DP up
+    fn arm_setup<T: Transport>(d: &mut Dap<T>) -> Result<(), Error> {
+        d.connect(crate::dap::Port::Jtag)?;
+        d.jtag_from_swd()?;
+        arm_dp_up(d, &[4, 5])
+    }
+
     #[test]
     fn e200_named_from_the_table() {
         assert!(is_e200(0x06A4_401D));
@@ -365,7 +366,7 @@ mod tests {
     fn arm_setup_refuses_an_e200() {
         use crate::dap::{ID_JTAG_CONFIGURE, ID_TRANSFER};
         let mut d = Dap::new(crate::fake_e200::FakeE200::new());
-        let e = connect_arm(&mut d, 1000, &[4, 5]).unwrap_err();
+        let e = arm_setup(&mut d).unwrap_err();
         let msg = e.to_string();
         assert!(msg.contains("dory bs") && msg.contains("0x06a4401d"), "{msg}");
         let log = &d.transport.log;
@@ -380,7 +381,7 @@ mod tests {
     fn arm_setup_passes_an_stm32() {
         use crate::dap::{ID_JTAG_CONFIGURE, ID_TRANSFER};
         let mut d = Dap::new(crate::fake::FakeProbe::stm32f4_like());
-        let _ = connect_arm(&mut d, 1000, &[4, 5]);
+        let _ = arm_setup(&mut d);
         let log = &d.transport.log;
         assert!(log.iter().any(|r| r[0] == ID_JTAG_CONFIGURE) && log.iter().any(|r| r[0] == ID_TRANSFER));
     }

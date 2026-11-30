@@ -251,6 +251,10 @@ Bench reruns (logs in bench/bs-unify-2026-11-30, same pin lists and drive policy
   driven. Then master's binary (ecf5e74), this one and master's again, back to back under one lock: 98 learned, 97
   driven each time, PA3 left out by both, the two maps the same cell for cell. So the change is the board's (an RC
   net, PA3/PA6 10k + 1 uF, and PA9 read by a pull pass whose samples are milliseconds apart), not the unification.
+- `dory check` (2026-11-30): model-free, stages 3 and 4 through the adapter. On the TRK: the wire (SWD not tried on an
+  e200 chain), pull pass and walking test through the mpc5606b adapter (117 tested, 87 floating, no shorts), the
+  boundary TAP 288 cells; no findings, 3.0 s. On the F429 as before: no findings, 100 of 112 floating, boundary 490,
+  1.7 s. `dory scan`'s IR-length scan now ends in ones (BYPASS), so it never loads 00000 into an e200's JTAGC.
 - The ST TAP's Capture-IR reads 11101 after DAP traffic, 00001 after Test-Logic-Reset (the BSDL says XXX01;
   write-bsdl writes only the low two bits).
 

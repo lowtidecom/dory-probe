@@ -14,7 +14,7 @@ pub const USAGE: &str = "       dory regs | step [N] | why | cont [--seconds S] 
        dory rom [--json]      (each MEM-AP's ROM table, walked)
        dory ob [--json]       (STM32F4 option bytes and flash size, read only)
        dory reboot            (the probe restarts its own firmware: a watchdog reboot, no reflash)
-       dory check [--list F [--walk] [--against GOOD]] [--bsdl F] [--samples N] [--syms F] [--json]   (a board's quick status with no test)";
+       dory check [--list F [--walk] [--against GOOD]] [--bsdl F | --map M] [--target K] [--samples N] [--syms F] [--json]   (a board's quick status with no test; Cortex-M or e200)";
 
 pub const COMMANDS: &[&str] = &["regs", "step", "why", "cont", "reset", "bp", "wp", "rom", "ob", "check", "reboot"];
 

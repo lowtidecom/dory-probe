@@ -1,0 +1,18 @@
+1. the wire
+   JTAG: 2 TAP(s): 0x4ba00477, 0x06419041
+   SWD: DPIDR 0x2ba01477, AP0 AHB3-AP
+2. the survey (read only)
+   core Cortex-M4 r0p1 (running, reset since last read), CPUID 0x410fc241
+   ROM table: designer 0x020, part 0x411; DBGMCU_IDCODE 0x20036419 (DEV_ID 0x419, REV_ID 0x2003)
+   flash 2048 KB
+   RDP level 0 (0xaa), 0 protected sector(s)
+   256 of 256 PC samples valid; commonest: 0x08000082 (22%), 0x0800007c (12%), 0x08000086 (12%), 0x0800007e (11%), 0x080000a0 (8%)
+3. the pins
+   held high: PA2 PA15 PB3 PD9 PG7
+   held low: PA7 PB14 PC4 PC5 PG6
+   active: PA1 PH0
+   112 tested (100 floating), 0 short(s) (no walking test: --walk)
+stm32f4 (Cortex-M4 JTAG-DP and ST's boundary-scan TAP on one chain): chain IDCODEs 0x4ba00477 0x06419041
+4. boundary scan (stm32f4 adapter): IDCODE 0x06419041, Capture-IR 11101, boundary register 490 cells (STM32F42x_43x_LQFP144 says 490 cells)
+(left with IDCODE loaded and EXTEST off; the core resumed if it was running)
+findings: none (1.70 s)
