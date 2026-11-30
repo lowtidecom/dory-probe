@@ -271,13 +271,22 @@ pub fn sweep_swd<T: Transport>(dap: &mut Dap<T>, clk_sys: u32, steps: &[u32], re
                 return v;
             }
         }
+        // four patterns a DAP_Transfer: 32 bytes asked, 19 answered. The probe's packet is 64 bytes, and one
+        // transfer of all 16 (104 bytes) left today's firmware's CMSIS-DAP side hung until a reflash (G6787)
         let pats = pattern_words(16, seed);
-        let mut acc = vec![Access::DpWrite(0x8, 0)];
-        for &p in &pats {
-            acc.push(Access::ApWrite(0x4, p));
-            acc.push(Access::ApRead(0x4));
-        }
-        v.push(pattern_outcome("tar", &pats, dap.transfer(&acc)));
+        let got = (|| -> Result<Vec<u32>, Error> {
+            let mut got = vec![];
+            for four in pats.chunks(4) {
+                let mut acc = vec![Access::DpWrite(0x8, 0)];
+                for &p in four {
+                    acc.push(Access::ApWrite(0x4, p));
+                    acc.push(Access::ApRead(0x4));
+                }
+                got.extend(dap.transfer(&acc)?);
+            }
+            Ok(got)
+        })();
+        v.push(pattern_outcome("tar", &pats, got));
         if let Some((a, n)) = ram {
             let w = pattern_words(n, seed ^ 0x5A5A);
             let got = crate::cortexm::write_words(dap, a, &w).and_then(|_| crate::cortexm::read_words(dap, a, n));
@@ -366,6 +375,17 @@ mod tests {
         let l = bypass_loopback(&mut d, 1024, 7, None).unwrap();
         assert_eq!(l.delay, None);
         assert!(!bypass_outcome(Ok(l), None).ok);
+    }
+
+    #[test]
+    fn the_swd_sweep_fits_the_probes_64_byte_packet() {
+        use crate::fake::FakeProbe;
+        let mut d = Dap::new(FakeProbe::stm32f4_like());
+        d.connect(crate::dap::Port::Swd).unwrap();
+        let s = sweep_swd(&mut d, 150_000_000, &STEPS_KHZ[..3], 2, None).unwrap();
+        assert!(s.points.iter().all(|p| p.outcomes.iter().any(|o| o.check == "tar")), "{s:?}");
+        let big = d.transport.log.iter().map(|r| r.len()).max().unwrap();
+        assert!(big <= 64, "a request of {big} bytes: the probe's packet is 64");
     }
 
     #[test]

@@ -78,6 +78,8 @@ pub fn run(args: &[String]) {
     } else {
         dap.connect(Port::Jtag).unwrap_or_else(|e| die(e));
         dap.swj_clock(tck::STEPS_KHZ[0] * 1000).unwrap_or_else(|e| die(e));
+        // an Arm SWJ-DP left in SWD answers JTAG only after the switch sequence (TMS only, ends in Test-Logic-Reset)
+        dap.jtag_from_swd().unwrap_or_else(|e| die(e));
         let chain = dory_probe::jtag::scan_chain(&mut dap).unwrap_or_else(|e| die(e));
         if chain.tdo_stuck_low {
             die("TDO reads all zeros: the board is unpowered, or TDO isn't connected");

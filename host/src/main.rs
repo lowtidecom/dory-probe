@@ -212,6 +212,7 @@ fn connect_jtag(args: &[String], irs: &[u8]) -> Result<Dap<dory_probe::usb::UsbP
             dory_probe::doctor::clk_sys(&mut d)?
         };
         dap.connect(dory_probe::dap::Port::Jtag)?;
+        dap.jtag_from_swd()?;
         let s = dory_probe::tck::sweep_jtag_chain(&mut dap, sys, &dory_probe::tck::STEPS_KHZ, 3, 8192)?;
         eprintln!("TCK auto: {}", s.summary());
         khz = s.chosen_khz.ok_or_else(|| dory_probe::dap::Error::Transport("--khz auto: no clean speed".into()))?;
