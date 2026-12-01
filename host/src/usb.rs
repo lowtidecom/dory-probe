@@ -225,19 +225,9 @@ pub fn probe_request(serial: Option<&str>, value: u16, index: u16) -> Result<cra
     }
 }
 
-/// CMSIS-DAP lets a probe answer the DAP_Info strings empty and leave them to USB, and debugprobe does: fill
-/// those from the USB descriptor (the firmware version from bcdDevice).
+/// The empty DAP_Info strings from the USB descriptor ([`crate::ProbeInfo::fill_from_descriptor`])
 pub fn fill_from_usb(info: &mut crate::ProbeInfo, usb: &Found) {
-    if info.product.is_empty() {
-        info.product = usb.product.clone();
-    }
-    if info.serial.is_empty() {
-        info.serial = usb.serial.clone().unwrap_or_default();
-    }
-    if info.firmware.is_empty() {
-        let v = usb.device_version;
-        info.firmware = format!("{:x}.{:02x} (USB bcdDevice)", v >> 8, v & 0xff);
-    }
+    info.fill_from_descriptor(&usb.product, usb.serial.as_deref(), usb.device_version);
 }
 
 pub struct UsbProbe {

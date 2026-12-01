@@ -4,6 +4,7 @@ import { F429_DORY, FILTER, findGranted } from './bridge.js';
 import { installFake } from './fake-usb.js';
 import { jspiPresent, runJspi } from './jspi.js';
 import { runWorkers } from './workers.js';
+import { describe } from './wasmio.js';
 
 const q = new URLSearchParams(location.search);
 const serial = q.get('serial') || F429_DORY;
@@ -48,13 +49,13 @@ async function runBoth() {
   }
   log(`device: ${dev.productName} ${dev.serialNumber} (bcdDevice ${dev.deviceVersionMajor}.${dev.deviceVersionMinor}.${dev.deviceVersionSubminor})`);
   const t0 = performance.now();
-  const jspi = await runJspi(dev, serial, log);
+  const jspi = await runJspi(dev, log);
   const t1 = performance.now();
   show('jspi', jspi);
   const workers = await runWorkers(serial, fake, log);
   const t2 = performance.now();
   show('workers', workers);
-  const result = { run: q.get('run'), serial, env, jspi, jspi_ms: Math.round(t1 - t0), workers, workers_ms: Math.round(t2 - t1), log: lines };
+  const result = { run: q.get('run'), serial, env, usb: describe(dev), jspi, jspi_ms: Math.round(t1 - t0), workers, workers_ms: Math.round(t2 - t1), log: lines };
   window.doryResult = result;
   if (report) {
     try {

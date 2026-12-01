@@ -4,10 +4,12 @@
 // subclass and protocol is tested, not just "the first vendor interface".
 //
 // Modes:
-//   good   answers as fold2 does
-//   stale  two old answers wait on the CMSIS-DAP IN endpoint before the first request (the sync drops them)
-//   bad    DAP_Info answers carry the wrong command byte (the crate must call that malformed)
-//   nodory no Dory interface (DAP_Info works, the engine version fails)
+//   good      every DAP_Info string set (a CMSIS-DAP that fills them)
+//   emptyinfo every DAP_Info string empty, as fold2 answers (the morning run of 2026-12-01 on the real
+//             Dory); the page fills product, serial and firmware from the USB descriptor, as native scan does
+//   stale     two old answers wait on the CMSIS-DAP IN endpoint before the first request (the sync drops them)
+//   bad       DAP_Info answers carry the wrong command byte (the crate must call that malformed)
+//   nodory    no Dory interface (DAP_Info works, the engine version fails)
 
 const ITF = (n, c, s, p, eps) => ({
   interfaceNumber: n,
@@ -24,6 +26,10 @@ class FakeDevice {
     this.vendorId = 0x2e8a;
     this.productId = 0x000c;
     this.productName = 'Dory CMSIS-DAP (fake)';
+    // bcdDevice 0x0d03, as fold2's
+    this.deviceVersionMajor = 13;
+    this.deviceVersionMinor = 0;
+    this.deviceVersionSubminor = 3;
     this.opened = false;
     this.claimed = new Set();
     const itfs = [
@@ -66,7 +72,8 @@ class FakeDevice {
       const s = { 0x01: 'Dulse', 0x02: 'Dory CMSIS-DAP (fake)', 0x03: this.serialNumber, 0x09: '2.3.1-fake' }[id];
       let body;
       if (id === 0xf0) body = Uint8Array.of(0x13);
-      else if (s !== undefined) body = new Uint8Array([...enc.encode(s), 0]);
+      // emptyinfo: every string empty, as debugprobe answers (the strings are left to the USB descriptor)
+      else if (s !== undefined && this.mode !== 'emptyinfo') body = new Uint8Array([...enc.encode(s), 0]);
       else body = new Uint8Array(0);
       const head = this.mode === 'bad' ? 0x01 : 0x00;
       return new Uint8Array([head, body.length, ...body]);

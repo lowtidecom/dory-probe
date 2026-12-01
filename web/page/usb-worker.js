@@ -3,6 +3,7 @@
 import { Bridge, findGranted } from './bridge.js';
 import { installFake } from './fake-usb.js';
 import * as W from './workers.js';
+import { describe } from './wasmio.js';
 
 const enc = new TextEncoder();
 let bridge = null;
@@ -33,7 +34,7 @@ self.onmessage = async ({ data }) => {
   }
   const ctl = new Int32Array(sab, 0, W.CTL_BYTES / 4);
   const buf = new Uint8Array(sab, W.CTL_BYTES, W.DATA_BYTES);
-  postMessage({ ready: true });
+  postMessage({ ready: true, desc: describe(dev) });
   for (;;) {
     let s;
     while ((s = Atomics.load(ctl, W.C_STATE)) !== 1) {

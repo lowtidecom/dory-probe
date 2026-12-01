@@ -70,10 +70,22 @@ fn inp(iface: Iface, cap: usize, timeout_ms: u32) -> Result<Vec<u8>, Error> {
     Ok(b)
 }
 
-#[derive(Debug, Clone)]
+/// The device as the page's WebUSB `USBDevice` describes it (same fields as the native `Found`)
+#[derive(Debug, Clone, Default)]
 pub struct Found {
-    /// The serial the page read from the device (WebUSB's `serialNumber`)
+    pub vendor_id: u16,
+    pub product_id: u16,
+    /// `productName`
+    pub product: String,
+    /// `serialNumber`
     pub serial: Option<String>,
+    /// bcdDevice, from `deviceVersionMajor/Minor/Subminor`
+    pub device_version: u16,
+}
+
+/// The empty DAP_Info strings from the USB descriptor, as natively
+pub fn fill_from_usb(info: &mut crate::ProbeInfo, usb: &Found) {
+    info.fill_from_descriptor(&usb.product, usb.serial.as_deref(), usb.device_version);
 }
 
 /// CMSIS-DAP v2 over the page's WebUSB device
@@ -84,8 +96,8 @@ pub struct UsbProbe {
 impl UsbProbe {
     /// The probe the page was granted and has opened. Drops answers left unread by an earlier host first,
     /// the way the native `UsbProbe::open` does (a DAP_Delay of 1 us; everything before its answer goes).
-    pub fn granted(serial: Option<String>) -> Result<Self, Error> {
-        let mut p = UsbProbe { found: Found { serial } };
+    pub fn granted(found: Found) -> Result<Self, Error> {
+        let mut p = UsbProbe { found };
         p.sync()?;
         Ok(p)
     }
@@ -121,8 +133,8 @@ pub struct DoryIface {
 const IN_SIZE: usize = 4096;
 
 impl DoryIface {
-    pub fn granted(serial: Option<String>) -> Self {
-        DoryIface { rx: vec![], found: Found { serial } }
+    pub fn granted(found: Found) -> Self {
+        DoryIface { rx: vec![], found }
     }
 
     pub fn send(&mut self, payload: &[u8]) -> Result<(), Error> {

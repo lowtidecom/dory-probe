@@ -91,6 +91,23 @@ pub struct ProbeInfo {
     pub capabilities: Capabilities,
 }
 
+impl ProbeInfo {
+    /// CMSIS-DAP lets a probe answer the DAP_Info strings empty and leave them to USB, and debugprobe does:
+    /// fill those from the USB descriptor (the firmware version from bcdDevice). Native and WebUSB both use this.
+    pub fn fill_from_descriptor(&mut self, product: &str, serial: Option<&str>, device_version: u16) {
+        if self.product.is_empty() {
+            self.product = product.to_string();
+        }
+        if self.serial.is_empty() {
+            self.serial = serial.unwrap_or_default().to_string();
+        }
+        if self.firmware.is_empty() {
+            let v = device_version;
+            self.firmware = format!("{:x}.{:02x} (USB bcdDevice)", v >> 8, v & 0xff);
+        }
+    }
+}
+
 pub fn probe_info<T: Transport>(dap: &mut Dap<T>) -> Result<ProbeInfo, Error> {
     Ok(ProbeInfo {
         vendor: dap.info_string(dap::info::VENDOR)?,

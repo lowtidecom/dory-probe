@@ -116,8 +116,11 @@ def one_line(r):
     if "dap_info" in r:
         i = r["dap_info"]
         ev = r.get("engine_version")
+        usb = r.get("from_usb_descriptor") or []
+        note = f" ({', '.join(usb)} empty in DAP_Info, from the USB descriptor)" if usb else ""
         return (f"DAP_Info: vendor {i['vendor']!r}, product {i['product']!r}, serial {i['serial']!r}, "
-                f"firmware {i['firmware']!r}, capabilities {json.dumps(i['capabilities'])}; engine version {json.dumps(ev)}")
+                f"firmware {i['firmware']!r}{note}, capabilities {json.dumps(i['capabilities'])}; "
+                f"engine version {json.dumps(ev)}")
     return f"FAILED: {r.get('error')}"
 
 
@@ -157,6 +160,24 @@ def expect_info(serial):
     return check
 
 
+def expect_from_usb(serial):
+    """emptyinfo: the probe answers every string empty, so product, serial and firmware come from the descriptor"""
+    def check(r):
+        i = r.get("dap_info")
+        if not i:
+            return f"no DAP_Info: {r.get('error')}"
+        want = {"vendor": "", "product": "Dory CMSIS-DAP (fake)", "serial": serial, "firmware": "d.03 (USB bcdDevice)"}
+        bad = [f"{k} {i.get(k)!r}, want {v!r}" for k, v in want.items() if i.get(k) != v]
+        if r.get("from_usb_descriptor") != ["product", "serial", "firmware"]:
+            bad.append(f"from_usb_descriptor {r.get('from_usb_descriptor')!r}")
+        return "; ".join(bad) or None
+    return check
+
+
+def no_fill(r):
+    return None if r.get("from_usb_descriptor") == [] else f"from_usb_descriptor {r.get('from_usb_descriptor')!r}, want []"
+
+
 def expect_engine(v):
     return lambda r: None if r.get("engine_version") == v else f"engine_version {r.get('engine_version')!r}, want {v}"
 
@@ -174,9 +195,10 @@ def expect_engine_error(text):
 
 def run_tests(port):
     s = "FAKE0123456789AB"
-    info, eng = expect_info(s), expect_engine(2)
+    info, eng, usb = expect_info(s), expect_engine(2), expect_from_usb(s)
     runs = [
-        ("good", f"/?fake=good&serial={s}&report=1", [info, eng], [info, eng], True),
+        ("good", f"/?fake=good&serial={s}&report=1", [info, no_fill, eng], [info, no_fill, eng], True),
+        ("emptyinfo", f"/?fake=emptyinfo&serial={s}&report=1", [usb, eng], [usb, eng], True),
         ("stale", f"/?fake=stale&serial={s}&report=1", [info, eng], [info, eng], True),
         ("bad", f"/?fake=bad&serial={s}&report=1", [expect_error("malformed")], [expect_error("malformed")], True),
         ("nodory", f"/?fake=nodory&serial={s}&report=1", [info, expect_engine_error("not claimed")],

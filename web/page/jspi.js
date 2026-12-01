@@ -1,13 +1,13 @@
 // Transport 1, JSPI: the wasm runs on the page; its USB imports are WebAssembly.Suspending, so a call
 // stops the wasm until the transfer's promise settles. WebAssembly.promising wraps the export.
 import { Bridge } from './bridge.js';
-import { put, putText, text, runWasm } from './wasmio.js';
+import { put, putText, text, runWasm, describe } from './wasmio.js';
 
 export function jspiPresent() {
   return typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function';
 }
 
-export async function runJspi(dev, serial, log) {
+export async function runJspi(dev, log) {
   if (!jspiPresent()) return { error: 'no JSPI in this browser (WebAssembly.Suspending is missing)' };
   const b = new Bridge(dev);
   try {
@@ -33,7 +33,7 @@ export async function runJspi(dev, serial, log) {
     const { instance } = await WebAssembly.instantiateStreaming(fetch('dory_web.wasm'), imports);
     mem = instance.exports.memory;
     const run = WebAssembly.promising(instance.exports.dory_run);
-    return await runWasm(instance.exports, serial, run);
+    return await runWasm(instance.exports, describe(dev), run);
   } catch (e) {
     return { error: `${e.name}: ${e.message}` };
   } finally {

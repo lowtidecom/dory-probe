@@ -5,7 +5,40 @@ for that real-life touch and typos.*
 
 2026-11-30, night. docs/148 step W0. Merged to master, nothing pushed. The last step, `DAP_Info` answering in
 Chrome from the real Dory, is NOT done: it needs your click in Chrome's USB chooser, and I don't click those. Everything
-up to that click is built and tested on a fake.
+up to that click is built and tested on a fake. (Update 2026-12-01: you did the click, both transports answered, see
+the next section.)
+
+## Morning run, 2026-12-01
+
+You ran it at 06:36 on the F429 Dory, result in `out/webusb-20261201-063656.json` (out/ isn't tracked). Chrome 158,
+cross-origin isolated, JSPI there. The device came up as "Dory on Pico 2 (CMSIS-DAP) D63AAE3CF3F431C4", bcdDevice
+13.0.3, and both transports claimed interfaces 0 and 8.
+
+| | JSPI | Two workers |
+|---|---|---|
+| time | 70 ms | 371 ms (300 of it the fixed close wait) |
+| capabilities | swd, jtag, atomic, test_domain_timer | same |
+| engine version | 2 | 2 |
+| DAP_Info vendor/product/serial/firmware | all empty | all empty |
+
+The empty strings are the firmware, not the page: debugprobe answers DAP_Info strings with nothing and leaves them to
+the USB descriptor, and native `dory scan` already fills product, serial and firmware from the descriptor
+(`usb::fill_from_usb`, firmware 'd.03' from bcdDevice). The fake had been answering every string, so the test never
+saw this. Fixed after the run:
+
+- The fill moved into `ProbeInfo::fill_from_descriptor` (host/src/lib.rs); native `usb::fill_from_usb` calls it, and
+  the wasm `usb` module has a `fill_from_usb` of its own over a `Found` with the native one's fields.
+- The page hands the wasm a JSON description of its `USBDevice` (productName, serialNumber, bcdDevice from the three
+  version fields) instead of the bare serial, and the result says which strings came from the descriptor
+  (`from_usb_descriptor`). Vendor stays empty, as natively. The report also carries the device as WebUSB saw it
+  (`usb`).
+- The fake has bcdDevice 13.0.3 and a new `emptyinfo` mode that answers like the real Dory; `--test` is 6 runs now,
+  `emptyinfo` checking product, serial and 'd.03 (USB bcdDevice)' on both transports, `good` checking nothing got
+  filled. Fill call commented out by hand --> `emptyinfo` fails on both transports, as it should.
+
+So a rerun of the morning command should print the product, serial and 'd.03' where it printed '' before. I haven't
+rerun it on the hardware (no lock taken, the probe not opened). `cargo test` in host 231 pass, `ci-local.sh host
+wasm` ok, `serve.py --test` 6 of 6.
 
 ## Morning run (one command, one click)
 
@@ -118,7 +151,7 @@ given back. No USB was opened by anything tonight.
 
 ## Not done
 
-- `DAP_Info` in Chrome from the real Dory, either way: the morning click.
+- ~~`DAP_Info` in Chrome from the real Dory~~: done 2026-12-01, above. The descriptor fill isn't rerun on hardware.
 - Linux (docs/148's W0 check says Windows and Linux): no Linux desktop Chrome here.
 - The browser test isn't in CI. `serve.py --test` kills its Chrome with `taskkill`, so it's Windows only; GitHub's
   ubuntu runners have Chrome, so it's a small change for W1.
@@ -128,7 +161,7 @@ given back. No USB was opened by anything tonight.
 ## Questions
 
 Q1 (blocks W1). Which transport does W1 build on?
-Proposed: JSPI, if your morning run shows it answering, and the two-worker files go (no second path kept).
+Proposed: JSPI (it answered on the hardware 2026-12-01, 70 ms), and the two-worker files go (no second path kept).
 Detail: JSPI needs nothing from the server, so the page can sit on GitHub Pages as is; the workers need COOP/COEP,
 which GitHub Pages doesn't send (a service-worker shim fixes that, more code to own). Both are the same wasm, so
 nothing in Rust changes either way. If JSPI fails on the hardware and workers work, the answer flips.

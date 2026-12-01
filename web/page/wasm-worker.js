@@ -4,7 +4,7 @@ import { put, text, runWasm } from './wasmio.js';
 import * as W from './workers.js';
 
 self.onmessage = async ({ data }) => {
-  const { sab, serial } = data;
+  const { sab, desc } = data;
   const ctl = new Int32Array(sab, 0, W.CTL_BYTES / 4);
   const buf = new Uint8Array(sab, W.CTL_BYTES, W.DATA_BYTES);
   let mem;
@@ -39,7 +39,7 @@ self.onmessage = async ({ data }) => {
   try {
     const { instance } = await WebAssembly.instantiateStreaming(fetch('dory_web.wasm'), imports);
     mem = instance.exports.memory;
-    const result = await runWasm(instance.exports, serial, n => instance.exports.dory_run(n));
+    const result = await runWasm(instance.exports, desc, n => instance.exports.dory_run(n));
     postMessage({ result });
   } catch (e) {
     postMessage({ result: { error: `${e.name}: ${e.message}` } });

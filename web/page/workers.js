@@ -40,7 +40,7 @@ export function runWorkers(serial, fake, log) {
     usb.onmessage = ({ data }) => {
       if (data.log) log('usb worker: ' + data.log);
       if (data.error) done({ error: data.error });
-      if (data.ready) wasm.postMessage({ sab, serial });
+      if (data.ready) wasm.postMessage({ sab, desc: data.desc });
     };
     wasm.onmessage = ({ data }) => {
       if (data.log) log('wasm worker: ' + data.log);
