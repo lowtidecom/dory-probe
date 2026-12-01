@@ -147,7 +147,8 @@ fn port_baud(ctx: &Ctx) -> (u8, u32) {
 fn tap_on(d: &mut dyn Link, port: u8, baud: u32) -> Result<(), Fail> {
     let (b0, b1) = if port == 0 { (baud, 0) } else { (0, baud) };
     let f = d.request(&tap_request(1 << port, b0, b1))?;
-    if f.get(1) != Some(&0) {
+    // the firmware answers 0x0C alone (dory_engine.c)
+    if f.len() > 1 && f[1] != 0 {
         return Err(Fail::new("unsupported", format!("the probe didn't take the tap request ({f:02x?}): firmware without the UART tap?")).hint("firmware with docs/148 U1 (out/dory_on_pico2.e5-*.uf2)"));
     }
     Ok(())

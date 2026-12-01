@@ -92,7 +92,7 @@ fn tck(ctx: &mut Ctx, dap: &mut DapB, d: &mut Box<dyn Link>, taps: &[dory_probe:
 pub(crate) fn open(ctx: &mut Ctx) -> Result<(DapB, Vec<dory_probe::jtag::ScannedTap>), Fail> {
     let mut d = ctx.bench.link()?;
     // a script left running by an earlier host would share the wire
-    crate::base_cli::flush(&mut *d)?;
+    crate::base_cli::settle(&mut ctx.bench, &mut *d)?;
     let mut dap = ctx.bench.dap()?;
     let _ = dap.disconnect();
     dap.connect(DapPort::Jtag)?;

@@ -205,7 +205,8 @@ impl<T: Transport + ?Sized> FakeDory<T> {
             0x0B => self.lock(p),
             0x0C if p.len() >= 2 => {
                 self.tap_mask = p[1] & 3;
-                vec![0x0C, 0]
+                // as the firmware: the op alone
+                vec![0x0C]
             }
             0x0D if p.len() >= 2 && p[1] < 2 => {
                 let n = (p.len() - 2).min(32);
@@ -232,7 +233,7 @@ impl<T: Transport + ?Sized> FakeDory<T> {
             }
             0x0F if p.len() >= 3 && p[1] < 2 => {
                 self.loopback[p[1] as usize] = p[2] != 0;
-                vec![0x0F, 0]
+                vec![0x0F]
             }
             _ => vec![op, 0xFF],
         }

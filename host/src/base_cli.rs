@@ -1,19 +1,6 @@
-//! `dory`: the probe on its own, with no chip model (dulse-design docs/141 §141.5).
-//!
-//! Every command is one entry of the table in commands.rs (name, typed arguments, the level it needs, the function
-//! it runs); the parser, `dory COMMAND --help`, `dory commands` and the README's command table are made from it
-//! (cli.rs). `dory commands` lists them all. A few, by what they're for:
-//!
-//!     dory list | scan | doctor | check            what is attached and how it's wired
-//!     dory peek | read | regs | watch | profile    a Cortex-M over SWD
-//!     dory flash-f4 FILE ADDR                      an STM32F4's flash, either bank: reads first, skips what is
-//!                                                  there, verifies
-//!     dory bs ...                                  boundary scan, over the adapter the chain's IDCODEs pick
-//!     dory e200 ... | flash-mpc56 ...              an e200 (MPC56xx) over JTAG and the OnCE
-//!
-//! Numbers are hex with 0x and decimal without. `--fake BENCH` runs against a simulated probe and target
-//! (src/fake_bench.rs). `bootsel` restarts a running Dory into its boot ROM so it can be reflashed with no button
-//! (scripts/reflash.ps1).
+//! The commands about the probe itself (list, scan, info, pads, doctor, bootsel, reboot, read, commands) and the
+//! helpers the other *_cli.rs files share: connecting over SWD with the clock `--khz auto` picks (or the one a
+//! session kept), the pin report, the scan's lines. Was main.rs's body; main.rs now only calls cli::main.
 
 use crate::cli::{self, Ctx, Fail};
 use crate::{commands, tck_cli};
@@ -124,6 +111,16 @@ pub fn flush(d: &mut dyn Link) -> Result<(), Error> {
     Ok(())
 }
 
+/// [`flush`], once a session (dory serve) unless a command failed since: 150 ms a request saved
+pub fn settle(bench: &mut cli::Bench, d: &mut dyn Link) -> Result<(), Error> {
+    if bench.is_session() && bench.settled {
+        return Ok(());
+    }
+    flush(d)?;
+    bench.settled = bench.is_session();
+    Ok(())
+}
+
 /// CMSIS-DAP connected over SWD (powered up) and Dory's interface open, at `--khz` (default tck::SWD_DEFAULT)
 pub fn connect(ctx: &mut Ctx) -> Result<(DapB, Box<dyn Link>), Fail> {
     use dory_probe::tck::Khz;
@@ -136,7 +133,7 @@ pub fn connect(ctx: &mut Ctx) -> Result<(DapB, Box<dyn Link>), Fail> {
         _ => dory_probe::tck::START_KHZ,
     };
     let mut d = ctx.bench.link()?;
-    flush(&mut *d)?;
+    settle(&mut ctx.bench, &mut *d)?;
     let sys = dory_probe::doctor::clk_sys(&mut *d)?;
     dory_probe::doctor::insync(&mut *d, dory_probe::doctor::DEFAULT_MAP.1, dory_probe::doctor::actual_swclk(sys, khz * 1000) > 20_000_000)?;
     let mut dap = ctx.bench.dap()?;

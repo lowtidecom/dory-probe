@@ -218,9 +218,17 @@ impl Session {
                         self.refusals = crate::lock::usb::status(&mut *l).ok().map(|s| s.refusals);
                     }
                 }
-                (cmd.run)(&mut ctx).map_err(|e| self.why_refused(&mut ctx, e))
+                let r = (cmd.run)(&mut ctx).map_err(|e| self.why_refused(&mut ctx, e));
+                if r.is_ok() {
+                    self.refused_meanwhile(&mut ctx);
+                }
+                r
             }
         };
+        if r.is_err() {
+            // a command that failed may have left an engine script running: the next one stops it first
+            ctx.bench.settled = false;
+        }
         let ms = t0.elapsed().as_millis() as u64;
         if changes_clock(&cmd.name()) || matches!(&r, Err(e) if e.kind == "wire_error" || e.kind == "timeout") {
             ctx.bench.forget_clocks();
@@ -277,6 +285,24 @@ impl Session {
             )
             .hint("dory lock status; raising the probe's level needs somebody at its button"),
             _ => e,
+        }
+    }
+
+    /// A command that worked though the probe's lock refused part of it (check's JTAG stage at debug): one warning,
+    /// since it bears on this result
+    fn refused_meanwhile(&mut self, ctx: &mut Ctx) {
+        let Some(before) = self.refusals.take() else { return };
+        let Ok(mut l) = ctx.bench.link() else { return };
+        if let Ok(s) = crate::lock::usb::status(&mut *l) {
+            if s.refusals > before {
+                ctx.warnings.push(format!(
+                    "the probe's lock (level {}) refused {} request(s) during this; the last: {} (request {:#04x})",
+                    s.level.map(|l| l.name()).unwrap_or("?"),
+                    s.refusals - before,
+                    crate::lock::reason_words(s.last_reason),
+                    s.last_request
+                ));
+            }
         }
     }
 

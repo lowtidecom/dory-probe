@@ -51,7 +51,7 @@ fn connect(ctx: &mut Ctx) -> Result<(O, u32), Fail> {
 fn engine(ctx: &mut Ctx) -> Result<J, Fail> {
     // a script left running by an earlier host would share the wire (as main.rs's connect)
     let mut iface = ctx.bench.link()?;
-    crate::base_cli::flush(&mut *iface)?;
+    crate::base_cli::settle(&mut ctx.bench, &mut *iface)?;
     let mut dap: DapB = ctx.bench.dap()?;
     let _ = dap.disconnect();
     dap.connect(Port::Jtag)?;
