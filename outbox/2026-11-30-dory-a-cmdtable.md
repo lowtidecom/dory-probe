@@ -76,6 +76,10 @@ On the F429 the first run (master) took the sticky reset flag and filled the TCK
 neither. Run again in the other order (mine first): only the PC samples and 53 vs 55 ms differ. The MPC Dory on the
 ASMedia port answered every time (G6920 not seen; the A/B wedge test wasn't run, as asked). No flashing.
 
+The bench runs were at 21:30-21:31. The TRK's core stopped entering debug mode at about 22:55 (G7032, chain and
+IDCODE still fine, needs a power cycle), so the TRK numbers above are from before that and stand. Not rerun since:
+TRK `check` rerun not run, TRK down (G7032). Raw output was in my scratchpad only (`bench/*.out`).
+
 ## What the fakes don't do (goldens that are errors)
 
 `bootsel`, `reboot` (no USB on the fake: `unsupported`), `cont` and `e200 wait` (timeout, on purpose),
