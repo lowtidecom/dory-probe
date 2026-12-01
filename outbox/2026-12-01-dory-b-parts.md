@@ -68,7 +68,7 @@ Those are steps 4-6.
 
 ## Checks
 
-- `scripts/ci-local.sh host wasm`: green on the branch before the merge and on the merged tree (229 tests in host,
+- `scripts/ci-local.sh host wasm`: green on the branch before the merge and on the merged tree (231 tests in host after the OnCE fix,
   clippy `-D warnings` clean for host and wasm32, `web/` builds). `fwtests`/`fwbuild` not run: no firmware change.
 - Each guard broken by hand once, test failed, put back, passed:
   - IDCODE claims check off: `two_files_claiming_one_idcode_fail_the_set` failed.
@@ -101,10 +101,20 @@ F429 (D63AAE3CF3F431C4, lock level `debug`), under `nucleo-f429.lock`, SWD only,
 The JTAG IDCODE pick on the F429 is only checked on the fake, for the same reason.
 
 TRK (1C3EB85637B5D9F5), one try under `trk-mpc5606b.lock` at 23:37, no reset, no halt planned (`scan --jtag-only`,
-then `check --samples 0`, which needs neither). The chain read ONE TAP, IDCODE 0x07C1C01D, IR 10 bits: NOT the
-MPC5606BK (0x06A4401D, IR 5). So that Dory is wired to another target, probably the CW308T MPC5777C (manufacturer
-0x00E, Freescale). `scan` said "no part file names IDCODE 0x07c1c01d", as it should. `check` then tried SWD on that
-chain (G7065) and stopped with no SWD port. No retry, and nothing else run there. `dory bs length/sample/ir` weren't
+then `check --samples 0`, which needs neither). The chain read ONE TAP, ID 0x07C1C01D, IR 10 bits. That's the
+MPC5606BK's e200 OnCE TAP (doctor expects OnCE JTAG ID 0x07C1C01D, and the OnCE's IR is the 10-bit OCMD): the JTAGC
+had handed the chain over (ACCESS_AUX_TAP_ONCE still in effect) and `scan`'s Test-Logic-Reset didn't take it back,
+as seen on the bench 2026-11-29 (e200.rs: only a DR scan through Pause-DR does). So it's the TRK in the G7032 state,
+NOT another target. The first version of this outbox said the Dory had been moved to another board (the CW308T
+MPC5777C?); that was wrong, the coordinator caught it. `scan` said "no part file names IDCODE 0x07c1c01d", and
+`check` then tried SWD on that chain (G7065) and stopped with no SWD port. No retry, and nothing else run there.
+
+After that: `parts/mpc5606b.toml` names the OnCE TAP (`[debug] once = { idcode = 0x07C1C01D, ir_len = 10 }`), the
+set counts it as one more IDCODE claim, `is_e200` covers it (so no SWD and no Arm path on that chain), and `dory
+scan` on a lone OnCE TAP picks `mpc5606b` ("OnCE JTAG ID 0x07c1c01d: the e200 OnCE TAP left selected") with a
+finding saying a `dory e200` command hands the chain back and, failing that, a power cycle. Tested on the fake
+(`tests/scan.rs`); taking the `once` line out of the file makes that test fail (SWD gets tried). Not run on the TRK:
+no more board runs there tonight, the owner power-cycles it first. `dory bs length/sample/ir` weren't
 going to be run anyway: on the e200 shape they reset into debug (G7066). So nothing of step 3 ran on silicon
 tonight, on either board.
 
@@ -117,8 +127,10 @@ in; conflicts in `cli.rs` (Ctx has C's `level` and this `part`), `commands.rs`, 
 ## Findings (G7063-G7066, appended to dulse-bench GAPS.md, not committed: the file has other sessions' lines in it)
 
 - G7063 SWO at 1 Mbaud garbles a few bytes every few seconds, on master's `dory swo` as on this one.
-- G7064 The MPC Dory reads IDCODE 0x07C1C01D (IR 10), not the MPC5606BK.
-- G7065 `check` and `scan` try SWD on a JTAG chain no part file names (only known e200 IDCODEs are spared).
+- G7064 At 23:37 the TRK's chain read as the e200 OnCE TAP alone (ID 0x07C1C01D, IR 10): the JTAGC handed it over
+  and a TLR doesn't take it back (with G7032). First written up as the Dory moved to another target, wrongly.
+- G7065 `check` and `scan` try SWD on a JTAG chain no part file names. The OnCE case is fixed; other non-Arm chains
+  still get it.
 - G7066 `bs length/sample/ir` reset an e200 into debug although they only need the JTAGC.
 
 ## Not done
@@ -127,22 +139,25 @@ in; conflicts in `cli.rs` (Ctx has C's `level` and this `part`), `commands.rs`, 
 - No measured cell maps shipped (Q7 allows it): `cells = "bsdl"` in both files, `--bsdl`/`--map` as before.
 - `quirks` in `[bscan]` is data only: the e200 shape's code still has those behaviours built in.
 - `[after_debug_reset]`, `[clocks]`, `[flash]`, `[[dangerous]]`: later steps or other sessions.
-- docs/147 step 1's "bench: both boards picked": the F429 only (G7064).
+- docs/147 step 1's "bench: both boards picked": the F429 only (the TRK's chain showed only its OnCE, G7064).
 
 ## Questions
 
-**Q1 summary:** where is the TRK, and which Dory should B's step-3 reruns use? (blocks the e200 reruns)
-- Proposed: the owner says what 1C3EB85637B5D9F5 is wired to now; the reruns of `bs length/ir/survey/measure` wait
-  for the TRK back on a Dory and its core answering (G7032).
-- Detail: tonight's chain is IDCODE 0x07C1C01D with IR 10. Nothing was reset or retried on it.
-- Example: `dory scan --jtag-only --probe 1C3EB85637B5D9F5` shows `0x06a4401d MPC5606BK (e200z0h)` again.
+**Q1 summary:** the step-3 reruns on the TRK, after the owner's power cycle (blocks the e200 reruns)
+- Proposed: once the TRK is power-cycled and `dory scan --jtag-only` shows the JTAGC again, rerun `bs length/ir/
+  survey/measure` there and compare with bs-unify's maps cell for cell.
+- Detail: at 23:37 the chain showed only the OnCE TAP (G7064, the G7032 state). Nothing was reset or retried.
+- Example: `dory scan --jtag-only --probe 1C3EB85637B5D9F5` shows `0x06a4401d MPC5606BK (e200z0h)` and the part line
+  `part mpc5606b (IDCODE 0x06a4401d)`.
 
 **Q2 summary:** no SWD on a JTAG chain whose TAPs are all non-Arm? (G7065)
 - Proposed: yes: `scan` and `check` skip SWD when every IDCODE on the chain has a manufacturer other than ARM's
   (bits 11:1 not 0x23B), and say so; `--swd-only` still forces it.
-- Detail: the e200 guard only covers IDCODEs a part file names. Tonight an unknown Freescale TAP got the SWD
-  switch and a DPIDR request. Only DR states and Test-Logic-Reset, so no IR was loaded, but it's an unknown part.
-- Example: `dory check` on the 0x07C1C01D chain prints "SWD: not tried: the chain's TAPs aren't Arm's".
+- Detail: the e200 guard covers only IDCODEs a part file names (now the MPC's OnCE TAP too). Tonight the OnCE TAP,
+  unnamed at the time, got the SWD switch and a DPIDR request: only DR states and Test-Logic-Reset, so no IR or OnCE
+  command was loaded, but any other unknown non-Arm part would get the same.
+- Example: `dory check` on a chain of one unknown Freescale TAP prints "SWD: not tried: the chain's TAPs aren't
+  Arm's".
 
 **Q3 summary:** let `bs length/sample/ir` on the e200 shape skip the reset into debug? (G7066)
 - Proposed: yes, connect without the reset for the commands that never touch the core, as `check`'s stage 4 does.

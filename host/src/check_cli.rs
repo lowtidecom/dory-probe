@@ -151,7 +151,8 @@ pub const E200_SAMPLES: usize = 32;
 fn e200_check(ctx: &mut Ctx, taps: &[dory_probe::jtag::ScannedTap], part: Option<&'static dory_probe::parts::Loaded>) -> Result<(), Fail> {
     use dory_probe::check::{findings_e200, survey_e200};
     let n = ctx.num("--samples").map(|v| v as usize).unwrap_or(E200_SAMPLES);
-    let idcode = taps.iter().find_map(|t| t.idcode.filter(|&i| dory_probe::jtag::is_e200(i))).unwrap_or(0);
+    // the JTAGC's IDCODE (not an OnCE TAP's JTAG ID, when the chain was left handed over)
+    let idcode = taps.iter().find_map(|t| t.idcode.filter(|&i| dory_probe::jtag::is_e200(i) && dory_probe::parts::active().by_once_id(i).is_none())).unwrap_or(0);
     let (dap, _) = bscan_cli::open(ctx)?;
     let mut o = dory_probe::e200::Once::attach(dap, false)?;
     let s = survey_e200(&mut o, idcode, n, std::time::Duration::from_millis(5))?;

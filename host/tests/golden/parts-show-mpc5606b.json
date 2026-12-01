@@ -54,14 +54,19 @@
         "debug": {
           "aps": [],
           "checked": "bench 2026-11-29, TRK-MPC560xB",
-          "cite": "RM Rev. 2 ch. 35 (JTAGC), ch. 34 / AN4365 (OnCE)",
+          "cite": "RM Rev. 2 ch. 35 (JTAGC, §35.5.2.2 the hand-back), ch. 34 / AN4365 (OnCE); the OnCE JTAG ID read by dory e200 doctor, and TLR not taking the TAP back seen on the bench 2026-11-29 (session C)",
           "jtag": [
             {
               "idcode": 111427613,
               "ir_len": 5,
               "what": "JTAGC; the e200z0h OnCE behind ACCESS_AUX_TAP_ONCE"
             }
-          ]
+          ],
+          "once": {
+            "idcode": 130138141,
+            "ir_len": 10,
+            "what": "the e200z0h OnCE TAP: the chain while ACCESS_AUX_TAP_ONCE is in effect; a Test-Logic-Reset doesn't give it back to the JTAGC here, a DR scan through Pause-DR does"
+          }
         },
         "format": 1,
         "identify": {

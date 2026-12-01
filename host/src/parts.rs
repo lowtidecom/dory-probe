@@ -149,6 +149,10 @@ pub struct DebugSection {
     /// the chain, nearest TDO first (CMSIS-DAP's order)
     #[serde(default)]
     pub jtag: Vec<TapDesc>,
+    /// an e200's OnCE TAP: what the chain reads as while the JTAGC has handed it over (ACCESS_AUX_TAP_ONCE), which
+    /// a Test-Logic-Reset doesn't undo on the MPC5606BK. Its JTAG ID names the part too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub once: Option<TapDesc>,
     #[serde(default)]
     pub aps: Vec<ApDesc>,
     pub cite: String,
@@ -805,7 +809,8 @@ impl Set {
                 if fa.part.name == fb.part.name {
                     return Err(format!("{} and {} are both part {}", a.path, b.path, fa.part.name));
                 }
-                if let Some(id) = fa.identify.jtag.iter().find(|x| fb.identify.jtag.iter().any(|y| idcode_key(**x) == idcode_key(*y))) {
+                let claims = |f: &PartFile| f.identify.jtag.iter().copied().chain(once_id(f)).collect::<Vec<u32>>();
+                if let Some(id) = claims(fa).iter().find(|x| claims(fb).iter().any(|y| idcode_key(**x) == idcode_key(*y))) {
                     return Err(format!("{} ({}) and {} ({}) both claim IDCODE {id:#010x}", a.path, fa.part.name, b.path, fb.part.name));
                 }
                 let swd = |f: &PartFile| (f.identify.rom.is_some() || f.identify.dpidr.is_some()).then(|| (f.identify.dpidr, f.identify.rom, f.identify.reads.clone()));
@@ -832,10 +837,16 @@ impl Set {
         self.parts.iter().find(|l| l.file.identify.jtag.iter().any(|&x| idcode_key(x) == idcode_key(id)))
     }
 
-    /// True when the IDCODE names an e200 part's JTAGC: nothing on the Arm path may be sent to it (its IR is 5 bits
-    /// like an STM32's boundary TAP, but 01010 there is a factory-debug code)
+    /// The part whose e200 OnCE TAP has this JTAG ID ([`DebugSection::once`])
+    pub fn by_once_id(&self, id: u32) -> Option<&Loaded> {
+        self.parts.iter().find(|l| once_id(&l.file).is_some_and(|x| idcode_key(x) == idcode_key(id)))
+    }
+
+    /// True when the IDCODE is an e200 part's JTAGC, or its OnCE TAP left selected: nothing on the Arm path may be
+    /// sent to it (the JTAGC's IR is 5 bits like an STM32's boundary TAP, but 01010 there is a factory-debug code;
+    /// the OnCE's IR is the 10-bit OnCE command)
     pub fn is_e200(&self, id: u32) -> bool {
-        self.by_idcode(id).is_some_and(|l| l.file.part.arch == Arch::E200)
+        self.by_idcode(id).or_else(|| self.by_once_id(id)).is_some_and(|l| l.file.part.arch == Arch::E200)
     }
 
     /// The part for a JTAG chain: `forced` (`--part`), else the one the IDCODEs name. Errs when two different parts
@@ -850,6 +861,12 @@ impl Set {
                 if !found.iter().any(|f| std::ptr::eq(f.0, l)) {
                     found.push((l, id));
                 }
+            }
+        }
+        // no JTAGC answered, but one OnCE did: the part, with the TAP left handed over
+        if let ([], [id]) = (found.as_slice(), ids) {
+            if let Some(l) = self.by_once_id(*id) {
+                return Ok(Some((l, picked(l, format!("OnCE JTAG ID {id:#010x}: the e200 OnCE TAP left selected, the JTAGC not answering")))));
             }
         }
         match found.as_slice() {
@@ -905,6 +922,10 @@ impl Set {
     }
 }
 
+fn once_id(f: &PartFile) -> Option<u32> {
+    f.debug.as_ref().and_then(|d| d.once.as_ref()).map(|t| t.idcode)
+}
+
 fn picked(l: &Loaded, by: String) -> Picked {
     Picked { name: l.file.part.name.clone(), title: l.file.part.title.clone(), part_source: l.origin.clone(), by }
 }
@@ -944,6 +965,21 @@ mod tests {
         assert!(s.is_e200(0x16A4_401D), "another mask revision");
         assert!(!s.is_e200(0x0641_9041));
         assert!(!s.is_e200(0x4BA0_0477));
+        // the OnCE TAP left selected (G7032/G7064): still e200, so no SWD and no Arm path on it
+        assert!(s.is_e200(0x07C1_C01D));
+        let (l, p) = s.pick_jtag(&[0x07C1_C01D], None).unwrap().unwrap();
+        assert_eq!(l.file.part.name, "mpc5606b");
+        assert!(p.by.contains("OnCE TAP left selected"), "{}", p.by);
+        // as one TAP among others it names nothing
+        assert!(s.pick_jtag(&[0x07C1_C01D, 0x4BA0_0477], None).unwrap().is_none());
+    }
+
+    #[test]
+    fn an_once_id_claimed_twice_fails_the_set() {
+        let mut s = Set::builtin().unwrap();
+        let mpc = BUILTIN[1].1.replace("name = \"mpc5606b\"", "name = \"mpc5604b\"").replace("jtag = [0x06A4401D]", "jtag = [0x06A4201D]");
+        s.add(PartFile::parse(&mpc).unwrap(), Origin::External, "mpc5604b.toml");
+        assert!(s.check().unwrap_err().contains("both claim IDCODE 0x07c1c01d"));
     }
 
     #[test]

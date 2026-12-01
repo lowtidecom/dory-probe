@@ -158,7 +158,10 @@ fn word(bits: &[bool]) -> u32 {
 
 /// The part an IDCODE names in the part files (version nibble ignored), for messages
 pub fn known_part(idcode: u32) -> Option<String> {
-    crate::parts::active().by_idcode(idcode).map(|l| l.file.part.title.clone())
+    let s = crate::parts::active();
+    s.by_idcode(idcode)
+        .map(|l| l.file.part.title.clone())
+        .or_else(|| s.by_once_id(idcode).map(|l| format!("{}: its e200 OnCE TAP, left selected (the JTAGC handed the chain over; a Test-Logic-Reset doesn't take it back)", l.file.part.title)))
 }
 
 /// True for a TAP a part file names as an e200 part's JTAGC (an MPC56xx). Its IR is 5 bits like an STM32's

@@ -273,6 +273,19 @@ pub fn cmd_scan(ctx: &mut Ctx) -> Result<(), Fail> {
         _ => vec![],
     };
     let mut found = crate::part_cli::pick_jtag(ctx, &ids)?.is_some();
+    // a lone e200 OnCE TAP: the JTAGC handed the chain over and nothing gave it back
+    if let [id] = ids.as_slice() {
+        if let Some(l) = dory_probe::parts::active().by_once_id(*id) {
+            if dory_probe::parts::active().by_idcode(*id).is_none() {
+                let f = format!(
+                    "{}'s e200 OnCE TAP is left selected (OnCE JTAG ID {id:#010x}): the JTAGC isn't answering. A Test-Logic-Reset doesn't give the chain back on this part; a `dory e200` command does (a DR scan through Pause-DR), and if the core still won't answer, power-cycle the board",
+                    l.file.part.name
+                );
+                ctx.say(format!("finding: {f}"));
+                ctx.findings.push(f);
+            }
+        }
+    }
     if !found && matches!(&s.swd, Some(Ok(w)) if w.powered_up && !w.aps.is_empty()) {
         let seen = dory_probe::adi::scan_swd(&mut dap).map_err(Fail::from).and_then(|_| crate::part_cli::pick_swd(ctx, &mut dap));
         let _ = dap.disconnect();

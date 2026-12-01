@@ -114,3 +114,20 @@ fn dp_that_never_powers_up() {
     assert!(!w.powered_up);
     assert!(w.aps.is_empty());
 }
+
+/// The TRK at 23:37 on 2026-11-30 (G7064): the MPC5606BK's JTAGC had handed the chain to the e200 OnCE TAP and a
+/// Test-Logic-Reset doesn't give it back, so the chain reads as the OnCE alone (JTAG ID 0x07C1C01D, IR 10). The part
+/// file names it, so it's still an e200 chain: no SWD is tried on it, and the topology says what it is.
+#[test]
+fn a_lone_e200_once_tap_is_named_and_gets_no_swd() {
+    let mut dap = Dap::new(FakeProbe::new(vec![tap(10, 0b10_0000_0001, Some(0x07C1_C01D))], dp()));
+    let s = scan(&mut dap, ScanOptions::default()).unwrap();
+    let c = s.jtag.clone().unwrap().unwrap();
+    assert_eq!(c.taps[0].idcode, Some(0x07C1_C01D));
+    match &s.swd {
+        Some(Err(e)) => assert!(e.contains("not tried"), "{e}"),
+        other => panic!("SWD was tried on an OnCE TAP: {other:?}"),
+    }
+    let t = topology_from_scan(&s);
+    assert!(t.chain[0].what.as_deref().is_some_and(|w| w.contains("OnCE TAP, left selected")), "{:?}", t.chain[0].what);
+}

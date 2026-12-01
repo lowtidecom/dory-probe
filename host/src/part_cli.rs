@@ -99,6 +99,9 @@ pub fn show(ctx: &mut Ctx) -> Result<(), Fail> {
         let taps: Vec<String> = d.jtag.iter().map(|t| format!("{:#010x} IR {} ({})", t.idcode, t.ir_len, t.what)).collect();
         let aps: Vec<String> = d.aps.iter().map(|a| format!("AP{} {} {}", a.index, a.kind, a.core)).collect();
         ctx.say(format!("  debug: jtag {}; {}", if taps.is_empty() { "none".into() } else { taps.join(", ") }, if aps.is_empty() { "no APs".into() } else { aps.join(", ") }));
+        if let Some(t) = &d.once {
+            ctx.say(format!("  debug: OnCE TAP {:#010x} IR {} ({})", t.idcode, t.ir_len, t.what));
+        }
     }
     if let Some(m) = &f.memory {
         for r in m.flash.iter().chain(&m.ram).chain(&m.boot_rom) {
