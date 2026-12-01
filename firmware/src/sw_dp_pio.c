@@ -32,6 +32,7 @@
 #include "DAP_config.h"
 #include "DAP.h"
 #include "probe.h"
+#include "dory_lock.h"
 
 /* Slight hack - we're not bitbashing so we need to set baudrate off the DAP's delay cycles.
  * Ideally we don't want calls to udiv everywhere... */
@@ -147,7 +148,14 @@ static uint8_t swd_transfer(uint32_t request, uint32_t *data);
 /* Dory (G6796): each transfer's request and ACK go into probe.c's trail, for the stall snapshot */
 uint8_t SWD_Transfer (uint32_t request, uint32_t *data) {
   probe_trace(0x300u | (request & 0xffu));
+  /* Dory's lock (docs/148, dory_lock_filter.h): a refused access isn't sent, and is answered FAULT */
+  const uint32_t w = (!(request & DAP_TRANSFER_RnW) && data) ? *data : 0U;
+  if (dory_lock_before(request, w)) {
+    probe_trace_ack(0x80U | DAP_TRANSFER_FAULT);
+    return DAP_TRANSFER_FAULT;
+  }
   uint8_t ack = swd_transfer(request, data);
+  dory_lock_after(request, w, ack);
   probe_trace_ack(ack);
   return ack;
 }

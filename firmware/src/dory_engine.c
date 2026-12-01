@@ -21,9 +21,12 @@
  *   0x07 INSYNC pin u8, bypass u8: the PIO's 2-cycle input synchroniser on that pin off (1) or on (0). Off,
  *        the PIO samples the pin as it is now, not two clk_sys cycles ago: a later sample point, which is
  *        what a fast SWCLK on a slow target needs (docs/142 3.3 step 5)                -> 0x07
+ *   0x0B LOCK: the lock's level, set, raise, show (src/dory_lock.c)
+ * Below full with a part's list, PADS and PINDRIVE on the debug pins answer op | 0x80 and do nothing, PINMAP
+ * answers status 2, and a script's BSPROG ends it with DONE reason 4 (src/dory_lock.c).
  * Probe to host, while a script runs:
  *   0x10 RECORD ts_us u32, slot u8, len u16, data      (an emitted response or histogram)
- *   0x11 DONE reason u8 (0 end, 1 stopped, 2 bad op, 3 wait timeout), iterations u32, us u32
+ *   0x11 DONE reason u8 (0 end, 1 stopped, 2 bad op, 3 wait timeout, 4 refused by the lock), iterations u32, us u32
  *
  * Script ops (pc moves forward; LOOP/END nest up to 4 deep):
  *   0x01 DAP     slot u8, len u16, bytes   run; R = response; emit R as `slot` unless slot = 0xFF
@@ -85,6 +88,7 @@
 
 #include "probe_config.h"
 #include "dory_engine.h"
+#include "dory_lock.h"
 #include "jtag_gpio.h"
 #include "swo_rx.pio.h"
 
@@ -447,6 +451,7 @@ static void job(void *arg)
             case 0x0F: {
                 static uint8_t bsout[RBUF];
                 uint16_t ol = 0;
+                if (!dory_lock_bsprog_ok()) { reason = 4; next = script_len; break; } /* raw DR scans: the lock */
                 if (!bs_program(p + 4, rd16(p + 2), bsout, &ol)) { reason = 2; next = script_len; break; }
                 memcpy(R, bsout, ol);
                 R_len = ol;
@@ -534,6 +539,7 @@ static void handle(const uint8_t *f, uint32_t n)
         break;
     case 0x03:
         if (n < 8) return;
+        if (!dory_lock_pins_ok(rd32(f + 1))) { out[0] = 0x83; send_frame(out, 1, NULL, 0); break; }
         pads(f + 1, out);
         send_frame(out, 5, NULL, 0);
         break;
@@ -551,6 +557,8 @@ static void handle(const uint8_t *f, uint32_t n)
         xSemaphoreTake(dap_wire, portMAX_DELAY);
         if (DAP_Data.debug_port != DAP_PORT_DISABLED) {
             out[1] = 1;
+        } else if (!dory_lock_pinmap_ok()) {
+            out[1] = 2; /* refused by the lock */
         } else {
             if (f[1] < 30) dory_pin_swclk = f[1];
             if (f[2] < 30) dory_pin_swdio = f[2];
@@ -569,6 +577,12 @@ static void handle(const uint8_t *f, uint32_t n)
         out[0] = 0x07;
         send_frame(out, 1, NULL, 0);
         break;
+    case 0x0B: {
+        static uint8_t lo[4 + 32 + 8 * LOCK_RANGES];
+        uint32_t k = dory_lock_op(f, n, lo, sizeof lo);
+        send_frame(lo, k, NULL, 0);
+        break;
+    }
     case 0x09:
         if (n < 5) return;
         swo_baud = rd32(f + 1);
@@ -601,6 +615,7 @@ static void handle(const uint8_t *f, uint32_t n)
         break;
     case 0x05:
         if (n < 3 || f[1] >= 30) return;
+        if (!dory_lock_pins_ok(1u << f[1])) { out[0] = 0x85; send_frame(out, 1, NULL, 0); break; }
         gpio_init(f[1]);
 #if PICO_RP2350
         hw_clear_bits(&pads_bank0_hw->io[f[1]], PADS_BANK0_GPIO0_ISO_BITS);

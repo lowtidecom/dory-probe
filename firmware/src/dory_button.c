@@ -87,6 +87,35 @@ out:
     return r;
 }
 
+/* Core 1 parked and this core's interrupts off while fn runs (from RAM: a flash write, dory_lock.c). False if core 1
+ * didn't park within 2 ms (fn not run). */
+static bool __no_inline_not_in_flash_func(parked_call)(void (*fn)(void *), void *arg)
+{
+    uint32_t s = save_and_disable_interrupts();
+    uint32_t t0 = now_us();
+    bool ok = false;
+    while (park_state != 2) {
+        if (now_us() - t0 > 2000u) goto out;
+    }
+    fn(arg);
+    ok = true;
+out:
+    park_release = 1;
+    restore_interrupts(s);
+    return ok;
+}
+
+bool dory_park_run(void (*fn)(void *), void *arg)
+{
+    park_release = 0;
+    park_state = 1;
+    xTaskNotifyGive(park_h);
+    bool ok = parked_call(fn, arg);
+    while (park_state == 2)
+        ;
+    return ok;
+}
+
 int dory_button_read(void)
 {
     park_release = 0;

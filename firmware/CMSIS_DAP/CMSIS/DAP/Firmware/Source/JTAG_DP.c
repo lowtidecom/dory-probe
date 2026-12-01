@@ -27,6 +27,7 @@
 
 #include "DAP_config.h"
 #include "DAP.h"
+#include "dory_lock.h"
 
 
 // JTAG Macros
@@ -391,7 +392,12 @@ uint8_t  JTAG_Transfer(uint32_t request, uint32_t *data) {
 #ifdef DORY_JTAG_SEQUENCE_FAST
   /* Modified for Dory (dory-probe), 2026: on the PIO (src/jtag_pio.c), the timestamp and idle cycles as ARM's */
   {
+    /* and Dory's lock, as SWD_Transfer (src/sw_dp_pio.c) */
+    const uint32_t w = (!(request & DAP_TRANSFER_RnW) && data) ? *data : 0U;
+    dory_lock_jtag_index(DAP_Data.jtag_dev.index);
+    if (dory_lock_before(request, w)) return DAP_TRANSFER_FAULT;
     uint8_t ack = dory_jtag_transfer(request, data, DAP_Data.jtag_dev.index, DAP_Data.jtag_dev.count, DORY_HALF);
+    dory_lock_after(request, w, ack);
     if (request & DAP_TRANSFER_TIMESTAMP) {
       DAP_Data.timestamp = TIMESTAMP_GET();
     }

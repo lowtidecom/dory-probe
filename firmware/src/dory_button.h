@@ -15,5 +15,7 @@ extern struct dory_button dory_button;
 void dory_button_start(void);    /* its tasks, before the scheduler */
 int dory_button_read(void);      /* from a task: 1 pressed, 0 not, -1 couldn't read */
 void dory_button_test(uint32_t n); /* n reads, 1 ms apart, in the button task */
+#include <stdbool.h>
+bool dory_park_run(void (*fn)(void *), void *arg); /* from a core 0 task: fn (in RAM) with core 1 parked */
 
 #endif

@@ -28,6 +28,7 @@
 #include <string.h>
 #include "DAP_config.h"
 #include "DAP.h"
+#include "dory_lock.h"
 
 
 #if (DAP_PACKET_SIZE < 64U)
@@ -1642,6 +1643,15 @@ uint32_t DAP_ProcessCommand(const uint8_t *request, uint8_t *response) {
 
   if ((*request >= ID_DAP_Vendor0) && (*request <= ID_DAP_Vendor31)) {
     return DAP_ProcessVendorCommand(request, response);
+  }
+
+  /* Modified for Dory (dory-probe), 2026: the commands Dory's lock refuses below full (src/dory_lock_filter.h) are
+   * answered DAP_ERROR and not run */
+  if (dory_lock_command(request)) {
+    uint32_t len = lock_request_len(request, DAP_PACKET_SIZE);
+    response[0] = request[0];
+    response[1] = DAP_ERROR;
+    return ((len ? len : 1U) << 16) | 2U;
   }
 
   *response++ = *request;

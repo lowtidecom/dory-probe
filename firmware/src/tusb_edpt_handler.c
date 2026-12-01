@@ -8,6 +8,7 @@
 #include "dory_engine.h"
 #include "DAP.h"
 #include "dap_len.h"
+#include "dory_lock.h"
 #include "semphr.h"
 
 
@@ -317,9 +318,29 @@ usbd_class_driver_t const _dap_edpt_driver =
 #endif
 };
 
+/* Dory's lock: below full, the reset interface's BOOTSEL request is stalled (dory reboot, request 2, stays) */
+static bool dory_reset_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const *request)
+{
+	if (stage == CONTROL_STAGE_SETUP && request->bRequest == RESET_REQUEST_BOOTSEL && !dory_lock_bootsel_ok())
+		return false;
+	return usb_reset_interface_control_xfer_cb(rhport, stage, request);
+}
+
+static usbd_class_driver_t const dory_reset_interface_driver = {
+#if CFG_TUSB_DEBUG >= 2
+	.name = "RESET",
+#endif
+	.init = usb_reset_interface_init,
+	.reset = usb_reset_interface_reset,
+	.open = usb_reset_interface_open,
+	.control_xfer_cb = dory_reset_control_xfer_cb,
+	.xfer_cb = usb_reset_interface_xfer_cb,
+	.sof = NULL
+};
+
 static usbd_class_driver_t const _edpt_drivers[] = {
 	_dap_edpt_driver,
-	usb_reset_interface_driver,
+	dory_reset_interface_driver,
 };
 
 // Add the custom driver to the tinyUSB stack

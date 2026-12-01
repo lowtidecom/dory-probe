@@ -28,6 +28,7 @@ add_executable(debugprobe
         src/autobaud.c
         src/dory_engine.c
         src/dory_button.c
+        src/dory_lock.c
 )
 
 target_sources(debugprobe PRIVATE
@@ -73,6 +74,12 @@ target_compile_definitions (debugprobe PRIVATE
     PICO_USB_RESET_SUPPORT_RESET_TO_FLASH_BOOT=1
     PICO_USB_RESET_SUPPORT_RESET_TO_BOOTSEL=1
 )
+
+# Dory's lock (src/dory_lock.c): a bench build can keep the level in RAM only, so `dory reboot` puts it back to full
+option(DORY_LOCK_RAM_ONLY "keep the lock's level in RAM, not in flash (bench builds only)" OFF)
+if (DORY_LOCK_RAM_ONLY)
+    target_compile_definitions(debugprobe PRIVATE DORY_LOCK_RAM_ONLY=1)
+endif()
 
 if (NOT PICO_BOARD STREQUAL "debug_probe")
     set_target_properties(debugprobe PROPERTIES

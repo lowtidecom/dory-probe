@@ -46,6 +46,7 @@
 #include "tusb_edpt_handler.h"
 #include "dory_engine.h"
 #include "dory_button.h"
+#include "dory_lock.h"
 #include "DAP.h"
 #include "hardware/structs/usb.h"
 
@@ -123,7 +124,9 @@ void usb_thread(void *ptr)
     do {
         tud_task();
 #ifdef PROBE_USB_CONNECTED_LED
-        if (!gpio_get(PROBE_USB_CONNECTED_LED) && tud_ready())
+        if (dory_led >= 0)
+            gpio_put(PROBE_USB_CONNECTED_LED, dory_led); /* the lock's raise prompt */
+        else if (!gpio_get(PROBE_USB_CONNECTED_LED) && tud_ready())
             gpio_put(PROBE_USB_CONNECTED_LED, 1);
         else
             gpio_put(PROBE_USB_CONNECTED_LED, 0);
@@ -161,6 +164,7 @@ int main(void) {
 
     DAP_Setup();
     dory_engine_init();
+    dory_lock_init();
 
     probe_info("Welcome to debugprobe!\n");
 
@@ -177,6 +181,7 @@ int main(void) {
 #endif
         dory_engine_start();
         dory_button_start();
+        dory_lock_start();
         vTaskStartScheduler();
     }
 
