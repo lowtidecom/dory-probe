@@ -26,3 +26,7 @@ futures-lite = "2"
 [lints.clippy]
 type_complexity = "allow"
 needless_range_loop = "allow"
+
+# The fake e200 flash case in tests/cli.rs took 36 s unoptimised, and the test kills a case at 60 s (a CI runner hit it)
+[profile.dev]
+opt-level = 1
