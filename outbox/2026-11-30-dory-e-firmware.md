@@ -8,6 +8,15 @@ for that real-life touch and typos.*
 master, nothing pushed. G numbers G7040-G7050 are at the bottom of dulse-bench GAPS.md (appended, not committed:
 that file has other sessions' uncommitted lines in it).
 
+2026-12-01 update (from the coordinator, owner at the bench): the pressed path works. At 10:44:35 the owner held
+BOOTSEL during `dory lock raise full --probe D63AAE3CF3F431C4` (master 5b57298) and got "raise: granted; level full",
+so the F429 Dory is at `full` again and Q1 is done. One gotcha: a press only counts inside a raise window. The
+owner's first press (about 10:10, nothing pending on the host) did nothing you could see, and an 18-window loop from
+10:40 to 10:43 saw no press either. So the README and lock docs need to say it plainly: run `dory lock raise`, then
+press while the LED blinks fast. (The README command table is A's, so I haven't touched it.)
+
+The rest below is as of the night run.
+
 **NOTE:** the F429 Dory is left at level `debug`, kept in its flash. Its own pin ops on the debug pins, raw JTAG and
 `dory bootsel` are refused until somebody presses its BOOTSEL button (Q1). That includes session F's `web/serve.py`
 run (its `pads`) and the JTAG half of `dory scan`.
@@ -65,7 +74,7 @@ QSPI_SS's output off, waits 10 us and reads it. Same trick parks core 1 for the 
 | longest interrupts-off on the reading core | 18 us |
 | USB drops | none |
 | the 14 reads | the same bytes, 415-454 KB/s, but one at 221 KB/s (not seen again in 28 more) |
-| pressed | NOT checked, nobody to press it (G7050) |
+| pressed | NOT checked that night (G7050); works 2026-12-01, see the update at the top |
 
 ## L1: the lock at `debug`
 
@@ -161,7 +170,7 @@ URL yet (docs/141 Q10). Session F found the descriptors fine for W0 as they are.
 
 ## Questions
 
-Q1 (blocks the F429 bench for others): raise the F429 Dory back to `full` in the morning?
+Q1 (DONE 2026-12-01, raised to `full` by the owner): raise the F429 Dory back to `full` in the morning?
 - Proposed: yes, one press.
 - Detail: it's at `debug` from the persistence check; nothing below `full` can get it back. This is also the first
   real check of the pressed path. If no press is seen in 10 s, try once more holding the button a full second; if
