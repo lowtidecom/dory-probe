@@ -1,5 +1,4 @@
-# Runs scripts/ci-local.sh, so what runs here is what runs on the desk. Nothing has been pushed yet: the first run
-# on GitHub is still to come (see outbox/2026-11-30-dory-d-ci.md).
+# Runs scripts/ci-local.sh, so what runs here is what runs on the desk (outbox/2026-11-30-dory-d-ci.md).
 name: ci
 on:
   push:
@@ -10,7 +9,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.96   # pinned: a newer stable brings new clippy lints (1.100 flagged chunks_exact); move it on purpose
         with:
           components: clippy
           targets: wasm32-unknown-unknown
