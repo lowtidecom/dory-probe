@@ -24,6 +24,7 @@
 //!   double word, never erased (the RM: "Erase of the TestFlash block is always locked"), so a double word
 //!   already programmed is refused unless it already holds the new value;
 //! - reserved space in the shadow sector or TestFlash beyond those: refused, flag or not.
+//!
 //! Without flags nothing outside the arrays gets an interlock write, so PEAS stays 0.
 //!
 //! Errata read first (dulse-bench results/mpc5606bk-errata-2026-11): ERR006620 (PFCRx BKn_APC != BKn_RWSC
@@ -574,7 +575,7 @@ pub fn erase_sector<J: Jtag>(o: &mut Once<J>, m: &Module, s: &Sector, timeout: D
 /// Program `bytes` at `addr` (both 8-byte aligned) through the SRAM routine, a buffer at a time. The sectors
 /// must be unlocked and erased. Returns (seconds loading buffers, seconds the routine ran).
 pub fn program<J: Jtag>(o: &mut Once<J>, m: &Module, addr: u32, bytes: &[u8]) -> Result<(f64, f64), Error> {
-    if addr & 7 != 0 || bytes.len() % 8 != 0 {
+    if addr & 7 != 0 || !bytes.len().is_multiple_of(8) {
         return Err(err(format!("program {addr:#010x} + {}: not whole double words", bytes.len())));
     }
     let (mut load_s, mut run_s) = (0.0, 0.0);
@@ -698,7 +699,7 @@ fn shadow_refusal(c: &ShadowChange, old: &[u8], new: &[u8], allow: Allow) -> Opt
 /// TestFlash: program the double words of `image` at `addr` that are erased now, skip those that already
 /// hold their new value, refuse the rest. Never erases.
 fn program_otp<J: Jtag>(o: &mut Once<J>, m: &Module, s: &Sector, addr: u32, image: &[u8], rep: &mut Report) -> Result<(), Error> {
-    if addr & 7 != 0 || image.len() % 8 != 0 {
+    if addr & 7 != 0 || !image.len().is_multiple_of(8) {
         return Err(err("TestFlash is written in whole double words (8-byte aligned)"));
     }
     let old = o.read_bytes(addr, image.len())?;
@@ -826,7 +827,7 @@ pub fn flash_with<J: Jtag>(o: &mut Once<J>, addr: u32, image: &[u8], opts: Opts)
     if touched[0].is_otp() || touched[0].n == SHADOW_N {
         let otp = touched[0].is_otp();
         let mut rep = Report { module: format!("{} {}", m.name, if otp { "TestFlash" } else { "shadow sector" }), ..Default::default() };
-        if addr & 7 != 0 || image.len() % 8 != 0 {
+        if addr & 7 != 0 || !image.len().is_multiple_of(8) {
             return Err(err("the shadow sector and TestFlash are written in whole double words (8-byte aligned)"));
         }
         prepare(o)?;

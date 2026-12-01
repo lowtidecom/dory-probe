@@ -64,7 +64,7 @@ fn watch_sends_only_changes() {
     mem.on_read = Some(Box::new(move |a, m| {
         if a == 0x2000_0010 {
             reads += 1;
-            if reads % 3 == 0 {
+            if reads.is_multiple_of(3) {
                 *m.get_mut(&a).unwrap() += 1;
             }
         }
@@ -118,7 +118,7 @@ fn the_profile_histogram_counts_every_sample() {
     mem.on_read = Some(Box::new(move |a, m| {
         if a == 0xE000_101C {
             n += 1;
-            m.insert(a, if n % 4 == 0 { 0x200 } else { 0x100 });
+            m.insert(a, if n.is_multiple_of(4) { 0x200 } else { 0x100 });
         }
     }));
     let mut m = Model::new(mem);

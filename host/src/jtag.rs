@@ -305,7 +305,7 @@ mod tests {
 
     #[test]
     fn shift_seqs_exit_on_last_bit() {
-        let s = shift_seqs(&vec![true; 130], true);
+        let s = shift_seqs(&[true; 130], true);
         let total: usize = s.iter().map(|x| x.tck as usize).sum();
         assert_eq!(total, 130);
         assert!(s[..s.len() - 1].iter().all(|x| !x.tms));
@@ -326,8 +326,8 @@ mod tests {
         let (taps, stuck) = parse_idcodes(&b);
         assert!(!stuck);
         assert_eq!(taps, vec![ScannedTap { index: 0, idcode: Some(0x4BA0_0477) }, ScannedTap { index: 1, idcode: None }]);
-        assert_eq!(parse_idcodes(&vec![true; 96]).0, vec![]);
-        assert!(parse_idcodes(&vec![false; 96]).1);
+        assert_eq!(parse_idcodes(&[true; 96]).0, vec![]);
+        assert!(parse_idcodes(&[false; 96]).1);
     }
 
     #[test]

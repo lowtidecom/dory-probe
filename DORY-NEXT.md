@@ -3,6 +3,19 @@
 Design: dulse-design docs/141 (Q1-Q9 decided 2026-11-25; Q3's build question and Q10 open).
 On GitHub: lowtidecom/dory-probe (private; lowtidecom/dulse-dory until 2026-11-29, which GitHub redirects), pushed 2026-11-28. Wiring: WIRING.md.
 
+## Status (2026-11-30)
+
+- Host (`host/`, crate `dory-probe`, binary `dory`): CMSIS-DAP over SWD and JTAG, the engine (scripts on the probe),
+  Cortex-M and e200 debug and flash, boundary scan, `dory check`. `cargo test` passes (190 tests on the fake probes).
+- Firmware (`firmware/`, debugprobe 262f962 plus Dory's interface): the fold2 image (4baca5d) is on both bench
+  Dorys: SWD and JTAG on PIO, a third USB-serial port for RTT and SWO. The last-good UF2s are in `out/` (not in git).
+- CI: `.github/workflows/ci.yml` and `scripts/ci-local.sh` (cargo test, clippy as errors, the two firmware host
+  tests, both firmware builds, `scripts/check_usb_desc.py`, UF2 artifacts). It hasn't run on GitHub: nothing has
+  been pushed since 2026-11-28. `scripts/ci-local.sh` runs the same steps on the desk.
+- Decided, not built: dulse-design docs/147 (part files) and docs/148 (command table, `dory serve`, `dory mcp`, the
+  lock, WebUSB). The sessions are in dulse-bench `briefs/dory-agents-and-parts.md`.
+- Two Dorys on this PC: D63AAE3CF3F431C4 on the NUCLEO-F429ZI, 1C3EB85637B5D9F5 on the TRK-MPC560xB.
+
 ## Where to start (2026-11-30 evening)
 
 Everything from the 29-30 Nov rounds is on `master` (a40c65f and on): no Dory branch is left unmerged, nothing is
@@ -11,7 +24,7 @@ UF2s are in `out/`.
 
 Read in this order:
 1. This file's sections below, newest last: e200 over OnCE, board checks on the MPC5606BK, Cortex-M on the F429, one
-   `dory bs` for every target, `dory check` with the e200 survey, then "Next" (the open list, G6796 included).
+   `dory bs` for every target, `dory check` with the e200 survey, then "Open" (the open list, G6796 included).
 2. `outbox/2026-11-30-*.md`, one per round, with the numbers and the owner's decisions:
    - `mpc-e-next`: TCK auto with a probe-RAM cache, `--reset-after`, shadow flags, PIO JTAG firmware, G6787.
    - `mpc-e-q`: wire-error step-down (to a 100 kHz floor), the fast auto search, the e200 core-clock cap, the
@@ -40,25 +53,50 @@ Read in this order:
 4. dulse-bench `POWERPC-STATUS.md` and `MPC5606BK-NEXT.md` for how Dory fits the MPC5606BK work, and the open bench
    items (G6920 wedge test on hold, J17, the TRK power cycle).
 
+- Session D (CI), 2026-11-30: `.github/workflows/ci.yml` and `scripts/ci-local.sh` (host tests + clippy as errors, firmware tests, both firmware builds, descriptor check, UF2s); not pushed, so no GitHub run yet. DORY-NEXT is split (Status, Open, Journal); merged branches and worktrees removed. `outbox/2026-11-30-dory-d-ci.md`.
+- Session F (WebUSB spike, docs/148 W0), 2026-11-30: `web/` (wasm crate, page, JSPI and two-worker transports, fake WebUSB, `serve.py` with COOP/COEP) and `host/src/web.rs` (the host lib builds for wasm again, `ci-local.sh wasm` guards it). Both transports pass on the fake in headless Chrome 158; JSPI is on by default from Chrome 137; fold2's descriptors need no change for W0. NOT run on the real Dory: `python web/serve.py` and one click in Chrome's chooser (the owner's). `outbox/2026-11-30-dory-f-webusb.md`, Q1 (which transport) blocks W1.
+
 Known open, in short: G6920 (MPC Dory deaf on the ASMedia/VIA port; host no longer cancels reads, not proven), G6796
 (later, F429 Dory first), engine scripts (`read`, watch, profile) don't step down on wire errors, JTAG-DP wire errors
 tested on fakes only, the e200z7 parts (MPC5777C, MPC5676R) and the MPC5748G not reached by Dory yet.
 
-## State, 2026-11-25
+## Open
 
-| Commit | What | Checked how |
-|---|---|---|
-| 7ce7fe7 | debugprobe 262f962 moved under `firmware/`, top-level README, LICENSE, NOTICE | upstream firmware builds for Pico and Pico 2 |
-| 59b450a | Second USB-serial port (uart0, GP12/GP13) on Pico and Pico 2 | builds; `scripts/check_usb_desc.py` on both ELFs |
-| aa4e000 | JTAG on GPIO through ARM's JTAG_DP.c | builds without warnings; JTAG functions in both images |
-| cb3d958 | `host/`: the `dory` crate, discovery with no model, fake probe | 16 tests on the fake; `dory list` enumerates on Windows |
+Done and gone from this list (the journal below has them): the host USB timeouts, the ROM table walk, JTAG on PIO,
+the dulse `debug scan` side, the two-port enumeration, `dory scan` against pyOCD's DPIDR and AP IDR, pyOCD and
+OpenOCD over SWD through Dory.
 
-2026-11-28, first board (RP2350, serial D63AAE3CF3F431C4, on this PC): Dory enumerates as
-2E8A:000C with the CMSIS-DAP v2 interface, two COM ports (COM94, COM95) and the reset interface;
-`dory scan` talks CMSIS-DAP to it (capabilities swd + jtag; no target wired, so no TAP / no ACK);
-`dory bootsel` + `scripts/reflash.ps1` reflash it with no button. Not checked yet: a target, the
-UARTs carrying data, the classic Pico. debugprobe answers the DAP_Info strings empty, so `dory
-scan` fills product, serial and version from USB.
+1. Bench, needs hardware: a classic Pico flashed as Dory (every build is made for it and passes the descriptor
+   check; nothing has run on one); the two UART ports carrying data both ways with BREAK working on each (the
+   RTT and SWO port is checked); pyOCD over JTAG on a two-TAP chain (fails, see `upstream/pyocd-jtag-one-tap.md`);
+   the JTAG clock at or below what was asked, with a scope on TCK.
+2. Host: CMSIS-DAP v1 (HID) transport if older probes are wanted; RISC-V debug module discovery (DTM over JTAG,
+   `dmstatus`); multi-drop SWD (RP2040 and RP2350 need the dormant wake, not the JTAG-to-SWD switch).
+3. dulse side: dulse branch `dory-debug` (worktree C:/dwt/dulse-dory) isn't merged. The remote suite servers and
+   bench clones can't fetch this private repo for it: a deploy key, the repo public, or the remote script shipping
+   ~/.cargo/git. A WSL fetch of a new pin needs Windows git's credentials (variables in the journal: "dulse side and the first target").
+4. Firmware: cJTAG; how the classic Pico's restriction is built (docs/141 Q3); DAP_Transfer over JTAG still takes
+   ARM's slow macro path.
+5. Q10, the USB VID/PID (docs/141 �141.9): proposed 1209:0001 on the bench, NewAE 0x2B3E later. The owner's.
+6. **G6796, later, F429 Dory first (owner, 2026-11-30, Q10): a DAP_SWJ_Sequence that hangs the probe after a failed
+   fast read.** On the F429's Dory (fold2), right after a block read at 37.5 MHz fails with ACK
+   0x00 in `dory doctor`'s step 7, the next DAP_SWJ_Sequence (the line reset: 51 ones) gets no answer, and the
+   CMSIS-DAP and Dory interfaces stop answering until `dory reboot`. It happens at 20 MHz and at 1 MHz alike.
+   Plain DAP_Transfers still answer in that state (with ACK 0x00). The host works around it
+   (dap.rs `resync`: DAP_Disconnect + DAP_Connect before the line reset); the firmware cause is unknown.
+   - Reproduce: comment out the disconnect/connect at the top of `Dap::resync` (host/src/dap.rs), build, then
+     under nucleo-f429.lock `dory doctor --probe D63AAE3CF3F431C4 --khz 40000`. Step 7 prints the wire error,
+     and the probe hangs; `dory reboot` brings it back.
+   - Not reproduced outside doctor: a bare program failing the same read at 40 MHz sees ACK 0x03, and its line
+     reset is fine. Doctor's steps 4-6 run engine scripts and change pads and the input synchroniser first, so
+     look at the PIO state (the SWD program, the FIFOs, a stalled `in`) after an ACK 0x00 at divider 1.
+   - Needs a flash session on the F429 Dory (ask the coordinator), the MPC Dory only after.
+7. G6920 (MPC Dory deaf on the ASMedia/VIA port; the host no longer cancels reads, not proven): the wedge test is
+   on hold (dulse-bench `MPC5606BK-NEXT.md`).
+8. Not done or not checked, from the journal: SPI flash over boundary scan has never seen a real flash; RTT down
+   direction; RTT or SWO while another debugger uses the CMSIS-DAP interface; `dory doctor`'s searches on a board
+   that is really miswired; flash-f4 bank 2; engine scripts (`read`, watch, profile) don't step down on wire
+   errors; JTAG-DP wire errors tested on fakes only; the e200z7 parts (MPC5777C, MPC5676R) and the MPC5748G.
 
 ## Pins (Pico and Pico 2, `firmware/include/board_pico_config.h`)
 
@@ -86,6 +124,24 @@ cd host && cargo test && cargo run -- scan --fake
 
 On this PC the WSL pico-sdk in `~/pico-sdk` is 1.5.1, too old (no RP2350, and the firmware wants
 2.3.0 or newer); 2.3 is in `~/dory/pico-sdk`.
+
+## Journal (dated, oldest first; each section keeps its date and branch)
+
+## State, 2026-11-25
+
+| Commit | What | Checked how |
+|---|---|---|
+| 7ce7fe7 | debugprobe 262f962 moved under `firmware/`, top-level README, LICENSE, NOTICE | upstream firmware builds for Pico and Pico 2 |
+| 59b450a | Second USB-serial port (uart0, GP12/GP13) on Pico and Pico 2 | builds; `scripts/check_usb_desc.py` on both ELFs |
+| aa4e000 | JTAG on GPIO through ARM's JTAG_DP.c | builds without warnings; JTAG functions in both images |
+| cb3d958 | `host/`: the `dory` crate, discovery with no model, fake probe | 16 tests on the fake; `dory list` enumerates on Windows |
+
+2026-11-28, first board (RP2350, serial D63AAE3CF3F431C4, on this PC): Dory enumerates as
+2E8A:000C with the CMSIS-DAP v2 interface, two COM ports (COM94, COM95) and the reset interface;
+`dory scan` talks CMSIS-DAP to it (capabilities swd + jtag; no target wired, so no TAP / no ACK);
+`dory bootsel` + `scripts/reflash.ps1` reflash it with no button. Not checked yet: a target, the
+UARTs carrying data, the classic Pico. debugprobe answers the DAP_Info strings empty, so `dory
+scan` fills product, serial and version from USB.
 
 ## Overnight 2026-11-28/29 (dulse-design docs/142, owner away, decisions in §142.8)
 
@@ -177,6 +233,41 @@ Not done or not checked yet:
 - dulse side: `dulsec debug scan` doesn't use any of tonight's work yet (it scans; the doctor, watch, capture,
   flash and boundary-scan commands are `dory` only, with the board's safe pins given by hand, not from the
   board file).
+
+## dulse side and the first target (Q8, 2026-11-28, dulse branch dory-debug)
+
+Built on dulse branch `dory-debug` (worktree C:/dwt/dulse-dory, not merged):
+`[debug]` in protocols and board files, checked at load (E8200-E8206), `dulsec hw DIR debug
+[--json]`, the STM32F429 and NUCLEO-F429ZI filled from RM0090 rev 22 and UM1974 rev 11
+(dulse-bench G6200-G6202). 2026-11-28: `dulsec debug scan DIR [--probe S | --fake] [--json]`
+links this crate (pinned at 5c7343b) and checks the scan, on the board's wire, against the
+part's `[debug]` (E8207-E8211). On the fake it matches the F429; on the real Dory with nothing
+wired it says E8211.
+FIRST TARGET, 2026-11-28: NUCLEO-F429ZI on SWD (GND, PA13, PA14, NRST; CN4 off). `dulsec debug
+scan` matches: DPIDR 0x2BA01477, AP0 AHB3-AP. Through Dory, pyOCD reads DBGMCU_IDCODE
+0x20036419 (DEV_ID 0x419, REV_ID 0x2003) and CPUID 0x410FC241 (Cortex-M4 r0p1), and a pin-only
+reset (reset_type=hw, halted at the vector) puts RCC_AHB1ENR back to 0x00100000, so nRESET
+on GP1 works. Before the board was powered, Dory, upstream debugprobe and pyOCD all said No
+ACK: the three agreeing is what put the fault on the target side.
+The F429 model has no `[core] cpuid`: 0x410FC241 is the reading its core errata (752770,
+838869: r0p0/r0p1) need.
+JTAG, same board (PA15 TDI, PB3 TDO added): `dory scan --jtag-only` finds 0x4BA00477 then
+0x06419041 (nearest TDO first), IR capture 9 bits with the one split [4, 5], 10/10 at 1 MHz
+and 5/5 at 4 MHz; `dulsec debug scan` with the board's wire set to jtag matches the model
+(RM0090 Figure 487's order and �38.5's IR lengths, now seen on silicon). Through the JTAG-DP
+(`cargo run --example jtagdp -- SERIAL 4,5 E0042000 E000ED00`): debug power-up acked, AP0
+AHB3-AP, DBGMCU_IDCODE and CPUID read as over SWD; DPIDR reads 0 (the Cortex-M4's JTAG-DP
+identifies itself through the TAP IDCODE). pyOCD over JTAG fails ("Unexpected ACK 0"); it
+seems to set up a one-TAP chain, which this two-TAP chain doesn't fit. Not looked into.
+The first JTAG scan of the session found nothing; every one after found the chain (the
+wiring was probably still going on).
+Fetching the private repo: Windows git has credentials; WSL does not, so the first WSL fetch
+of a new pin runs with `CARGO_NET_GIT_FETCH_WITH_CLI=true GIT_CONFIG_COUNT=1
+GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0="/mnt/c/Program\ Files/Git/mingw64/bin/git-credential-manager.exe"`
+(nothing written to git config); after that the pin is in ~/.cargo/git and builds offline.
+The remote suite servers and bench clones have no GitHub access for it: open (dulse
+`dory-debug` merge needs one of a deploy key, the repo public, or the remote script shipping
+~/.cargo/git).
 
 ## e200 over OnCE (docs/141 P5, 2026-11-29, branch mpc-c-once)
 
@@ -363,8 +454,7 @@ The found-halted e200 case, done on silicon 2026-11-30 after the owner's power c
 - After `check`, `e200 status` showed the core still halted at the same PC; `e200 go` then resumed it, as it was found.
 - No DAP request stalled: 150 responses, all Ok, 243-360 ms per command. That's one short run, so it doesn't show
   G6920 is fixed.
-
-## Next
+## Board checks through the debug port (docs/144, 2026-11-29)
 
 - dulse-design docs/144 (decided 2026-11-29): board checks through the debug port. Steps 1-3 built 2026-11-29
   (§144.11): `dory pins` (pull pass + walking test, 0.02 s / 3.6 s on the F429), `dory bs pins` (IDR against
@@ -375,65 +465,6 @@ The found-halted e200 case, done on silicon 2026-11-30 after the owner's power c
   (port, function, control cell, off value), 199 cells marked not measured; IDCODE 0x06419041, IR 5, 490 cells, all
   measured. Opcodes still come from ST's file. Open: SPI NOR and I2C stubs (need parts wired). The IR's other
   instructions and their register lengths (§144.8) are probed by `dory bs ir` on both boards.
-
-1. Bench: needs hardware. A Pico 2 and a classic Pico to flash as Dory, separate from the Pico
-   that is bench-d9f801's RP2350 debugprobe. Then, on a 3.3 V target:
-   - both CDC ports enumerate (Windows and Linux), carry data both ways, and BREAK works on each;
-   - `dory list`, then `dory scan` over SWD gives the same DPIDR and AP IDR that pyocd reads;
-   - `dory scan` over JTAG on an F4 gives two TAPs, and the IR split against the model (docs/141
-     §141.5 example);
-   - pyocd and OpenOCD still work through Dory's CMSIS-DAP (SWD and JTAG);
-   - the JTAG clock really is at or below what was asked (scope on TCK).
-2. Host: timeouts on the USB bulk calls; CMSIS-DAP v1 (HID) transport if older probes are
-   wanted; the ROM table walk after the AP scan; RISC-V debug module discovery (DTM over JTAG,
-   `dmstatus`); multi-drop SWD (RP2040 and RP2350 need the dormant wake, not the JTAG-to-SWD switch).
-3. dulse side (Q8): built on dulse branch `dory-debug` (worktree C:/dwt/dulse-dory, not merged):
-   `[debug]` in protocols and board files, checked at load (E8200-E8206), `dulsec hw DIR debug
-   [--json]`, the STM32F429 and NUCLEO-F429ZI filled from RM0090 rev 22 and UM1974 rev 11
-   (dulse-bench G6200-G6202). 2026-11-28: `dulsec debug scan DIR [--probe S | --fake] [--json]`
-   links this crate (pinned at 5c7343b) and checks the scan, on the board's wire, against the
-   part's `[debug]` (E8207-E8211). On the fake it matches the F429; on the real Dory with nothing
-   wired it says E8211.
-   FIRST TARGET, 2026-11-28: NUCLEO-F429ZI on SWD (GND, PA13, PA14, NRST; CN4 off). `dulsec debug
-   scan` matches: DPIDR 0x2BA01477, AP0 AHB3-AP. Through Dory, pyOCD reads DBGMCU_IDCODE
-   0x20036419 (DEV_ID 0x419, REV_ID 0x2003) and CPUID 0x410FC241 (Cortex-M4 r0p1), and a pin-only
-   reset (reset_type=hw, halted at the vector) puts RCC_AHB1ENR back to 0x00100000, so nRESET
-   on GP1 works. Before the board was powered, Dory, upstream debugprobe and pyOCD all said No
-   ACK: the three agreeing is what put the fault on the target side.
-   The F429 model has no `[core] cpuid`: 0x410FC241 is the reading its core errata (752770,
-   838869: r0p0/r0p1) need.
-   JTAG, same board (PA15 TDI, PB3 TDO added): `dory scan --jtag-only` finds 0x4BA00477 then
-   0x06419041 (nearest TDO first), IR capture 9 bits with the one split [4, 5], 10/10 at 1 MHz
-   and 5/5 at 4 MHz; `dulsec debug scan` with the board's wire set to jtag matches the model
-   (RM0090 Figure 487's order and §38.5's IR lengths, now seen on silicon). Through the JTAG-DP
-   (`cargo run --example jtagdp -- SERIAL 4,5 E0042000 E000ED00`): debug power-up acked, AP0
-   AHB3-AP, DBGMCU_IDCODE and CPUID read as over SWD; DPIDR reads 0 (the Cortex-M4's JTAG-DP
-   identifies itself through the TAP IDCODE). pyOCD over JTAG fails ("Unexpected ACK 0"); it
-   seems to set up a one-TAP chain, which this two-TAP chain doesn't fit. Not looked into.
-   The first JTAG scan of the session found nothing; every one after found the chain (the
-   wiring was probably still going on).
-   Fetching the private repo: Windows git has credentials; WSL does not, so the first WSL fetch
-   of a new pin runs with `CARGO_NET_GIT_FETCH_WITH_CLI=true GIT_CONFIG_COUNT=1
-   GIT_CONFIG_KEY_0=credential.helper GIT_CONFIG_VALUE_0="/mnt/c/Program\ Files/Git/mingw64/bin/git-credential-manager.exe"`
-   (nothing written to git config); after that the pin is in ~/.cargo/git and builds offline.
-   The remote suite servers and bench clones have no GitHub access for it: open (dulse
-   `dory-debug` merge needs one of a deploy key, the repo public, or the remote script shipping
-   ~/.cargo/git).
-4. Firmware: JTAG on PIO; cJTAG; how the classic Pico's restriction is built (Q3).
-5. Q10, the USB VID/PID (docs/141 §141.9): proposed 1209:0001 on the bench, NewAE 0x2B3E later.
-6. **OPEN, later, F429 Dory first (owner, 2026-11-30, Q10): G6796, a DAP_SWJ_Sequence that hangs the probe
-   after a failed fast read.** On the F429's Dory (fold2), right after a block read at 37.5 MHz fails with ACK
-   0x00 in `dory doctor`'s step 7, the next DAP_SWJ_Sequence (the line reset: 51 ones) gets no answer, and the
-   CMSIS-DAP and Dory interfaces stop answering until `dory reboot`. It happens at 20 MHz and at 1 MHz alike.
-   Plain DAP_Transfers still answer in that state (with ACK 0x00). The host works around it
-   (dap.rs `resync`: DAP_Disconnect + DAP_Connect before the line reset); the firmware cause is unknown.
-   - Reproduce: comment out the disconnect/connect at the top of `Dap::resync` (host/src/dap.rs), build, then
-     under nucleo-f429.lock `dory doctor --probe D63AAE3CF3F431C4 --khz 40000`. Step 7 prints the wire error,
-     and the probe hangs; `dory reboot` brings it back.
-   - Not reproduced outside doctor: a bare program failing the same read at 40 MHz sees ACK 0x03, and its line
-     reset is fine. Doctor's steps 4-6 run engine scripts and change pads and the input synchroniser first, so
-     look at the PIO state (the SWD program, the FIFOs, a stalled `in`) after an ACK 0x00 at divider 1.
-   - Needs a flash session on the F429 Dory (ask the coordinator), the MPC Dory only after.
 
 ## Things found on the way
 

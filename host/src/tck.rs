@@ -298,7 +298,7 @@ pub struct Loop {
 /// length), then `n` pattern bits and 32 zeros through DR, TDO kept. `expect` is the delay to score against
 /// (from a run at a slow clock); without it the delay with the fewest errors is used.
 pub fn bypass_loopback<T: Transport>(dap: &mut Dap<T>, n: usize, seed: u32, expect: Option<usize>) -> Result<Loop, Error> {
-    jtag::shift(dap, true, &vec![true; 128])?;
+    jtag::shift(dap, true, &[true; 128])?;
     let p = pattern(n, seed);
     let mut tdi = p.clone();
     tdi.extend([false; 32]);

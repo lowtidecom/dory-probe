@@ -1,0 +1,40 @@
+# Runs scripts/ci-local.sh, so what runs here is what runs on the desk. Nothing has been pushed yet: the first run
+# on GitHub is still to come (see outbox/2026-11-30-dory-d-ci.md).
+name: ci
+on:
+  push:
+  pull_request:
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            host
+            web
+      - run: scripts/ci-local.sh host wasm
+
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib python3
+      - name: pico-sdk 2.3.1
+        run: git clone --depth 1 --branch 2.3.1 --recurse-submodules --shallow-submodules https://github.com/raspberrypi/pico-sdk "$HOME/dory/pico-sdk"
+      - run: scripts/ci-local.sh fwtests fwbuild
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dory-uf2
+          path: ~/dory/ci-out/uf2/*.uf2

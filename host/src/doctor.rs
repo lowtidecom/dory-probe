@@ -95,7 +95,7 @@ pub fn clk_sys(d: &mut dyn Link) -> Result<u32, Error> {
 /// The SWCLK the probe really runs for a request of `hz` (probe.c's rounding: the divider rounds up)
 pub fn actual_swclk(clk_sys: u32, hz: u32) -> u32 {
     let (sys_khz, khz) = (clk_sys / 1000, (hz / 1000).max(1));
-    let div = (sys_khz.div_ceil(khz) + 3) / 4;
+    let div = sys_khz.div_ceil(khz).div_ceil(4);
     clk_sys / (4 * div.clamp(1, 65535))
 }
 

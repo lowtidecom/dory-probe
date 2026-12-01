@@ -1,0 +1,18 @@
+[package]
+name = "dory-web"
+version = "0.1.0"
+edition = "2021"
+description = "Dory's host crate in a page, over WebUSB (dulse-design docs/148, step W0: the transport spike)"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+path = "src/lib.rs"
+
+[dependencies]
+dory-probe = { path = "../host" }
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"

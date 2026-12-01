@@ -36,7 +36,6 @@ pub struct Stm32f4Bs<T: Transport> {
     /// A second BSDL for the DP's TAP (ST's CortexMx.bsd), for `ir`
     pub dp_bsdl: Option<Bsdl>,
     /// The probe's engine interface, for on-probe scan programs
-    #[cfg(not(target_family = "wasm"))]
     pub engine: Option<Box<dyn crate::link::Link>>,
     /// The DP is powered and the core halted: `cpu` works
     cpu_up: bool,
@@ -80,7 +79,6 @@ impl<T: Transport> Stm32f4Bs<T> {
             compliance: bsdl.compliance.clone(),
             dp,
             dp_bsdl: None,
-            #[cfg(not(target_family = "wasm"))]
             engine: None,
             cpu_up: false,
             was_running: false,
@@ -193,7 +191,6 @@ impl<T: Transport> Target for Stm32f4Bs<T> {
         Ok(out)
     }
 
-    #[cfg(not(target_family = "wasm"))]
     fn probe_program(&mut self, start: &[bool], scans: &[(Vec<bool>, Option<usize>)]) -> Result<Vec<bool>, Error> {
         let off = self.pos.dr_offset();
         let chain: Vec<(Vec<bool>, Option<usize>)> = scans.iter().map(|(i, k)| (self.pos.dr_bits(i), k.map(|k| k + off))).collect();

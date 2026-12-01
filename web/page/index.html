@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dory WebUSB spike (W0)</title>
+<style>
+  body { font: 14px/1.4 system-ui, sans-serif; margin: 2em; max-width: 60em; }
+  pre { background: #f4f4f4; padding: 0.8em; overflow-x: auto; white-space: pre-wrap; }
+  button { font-size: 1.1em; padding: 0.4em 1em; }
+  .ok { color: #070; } .fail { color: #a00; }
+</style>
+</head>
+<body>
+<h1>Dory WebUSB spike (docs/148 step W0)</h1>
+<p>Reads <code>DAP_Info</code> and the Dory engine version from one Dory, twice: by JSPI on this page, and by
+two workers with a shared buffer. Nothing is written to the target. Only the probe with serial
+<code id="serial"></code> is asked for.</p>
+<p><button id="grant">Grant the Dory (opens Chrome's USB chooser)</button>
+<button id="run" disabled>Run both again</button></p>
+<p id="env"></p>
+<h2>JSPI</h2><pre id="jspi">not run</pre>
+<h2>Two workers</h2><pre id="workers">not run</pre>
+<h2>Log</h2><pre id="log"></pre>
+<script type="module" src="main.js"></script>
+</body>
+</html>

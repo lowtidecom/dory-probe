@@ -519,8 +519,8 @@ mod tests {
     // e_stw r3,4(r4); e_b . (0x78000000)
     fn program() -> Vec<u8> {
         let li_r3 = 0x7060_0000u32 | (0x1234 >> 11 & 0x1F) << 16 | (0x1234 & 0x7FF);
-        let lis_r4 = 0x7080_E000u32 | (0x4000 >> 11 & 0x1F) << 16 | (0x4000 & 0x7FF);
-        let or2i_r4 = 0x7080_C000u32 | (0x6000 >> 11 & 0x1F) << 16 | (0x6000 & 0x7FF);
+        let lis_r4 = 0x7080_E000u32 | (0x4000 >> 11 & 0x1F) << 16;
+        let or2i_r4 = 0x7080_C000u32 | (0x6000 >> 11 & 0x1F) << 16;
         let stw = 0x5464_0004u32;
         [li_r3, lis_r4, or2i_r4, stw, 0x7800_0000].iter().flat_map(|w| w.to_be_bytes()).collect()
     }
