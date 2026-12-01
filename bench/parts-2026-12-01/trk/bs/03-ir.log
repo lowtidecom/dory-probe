@@ -1,0 +1,14 @@
+TCK 1000 kHz (the default auto needs the OnCE on an e200 chain; `dory e200 status` finds and caches one, then pass it with --khz)
+part mpc5606b (IDCODE 0x06a4401d)
+MPC5606BK (e200z0h) (e200-jtagc-once: the JTAGC and the e200's OnCE on one TAP): chain IDCODEs 0x06a4401d
+boundary TAP (IR 5, opcodes from the mpc5606b part file: MPC5606BK RM Rev. 2 Table 35-3 (BYPASS, EXTEST, SAMPLE, SAMPLE/PRELOAD, IDCODE; their registers' lengths measured by `dory bs ir`: 1, 288, 288, 288, 32); §35.8.4.5-6 (SAMPLE turns the weak pulls off), §35.8.4.3 (EXTEST resets the MCU). No NXP BSDL fits this part: the cell map is the measured one (bench/mpc5606bk/results-2026-11-29/mpc5606bk_lqfp144_measured.bsd)): Capture-IR 00001 (MSB first), IDCODE 0x06a4401d
+  00001 IDCODE                    32 bits  (zeros then ones shifted through)
+  00010 SAMPLE/PRELOAD           288 bits  (zeros then ones shifted through)
+  00011 SAMPLE                   288 bits  (zeros then ones shifted through)
+  00100 EXTEST                   288 bits  (a marker then the safe image, the part held as for EXTEST)
+  11111 BYPASS                     1 bits  (zeros then ones shifted through)
+  10001 ACCESS_AUX_TAP_ONCE             -  (not loaded: hands the TAP to the OnCE: only the core access loads it)
+  the cell map says 288 cells
+  EXTEST with the safe image captured 11 ones in 288 cells
+0.05 s
+(left with IDCODE loaded and EXTEST off; the part reset to run)

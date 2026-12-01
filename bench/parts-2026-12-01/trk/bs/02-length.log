@@ -1,0 +1,5 @@
+TCK 1000 kHz (the default auto needs the OnCE on an e200 chain; `dory e200 status` finds and caches one, then pass it with --khz)
+part mpc5606b (IDCODE 0x06a4401d)
+MPC5606BK (e200z0h) (e200-jtagc-once: the JTAGC and the e200's OnCE on one TAP): chain IDCODEs 0x06a4401d
+boundary register: 288 cells, measured by shifting (MPC5606BK_LQFP144_MEASURED says 288)
+(left with IDCODE loaded and EXTEST off; the part reset to run)

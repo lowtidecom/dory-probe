@@ -1,0 +1,8 @@
+TCK 1000 kHz (the default auto needs the OnCE on an e200 chain; `dory e200 status` finds and caches one, then pass it with --khz)
+part mpc5606b (IDCODE 0x06a4401d)
+MPC5606BK (e200z0h) (e200-jtagc-once: the JTAGC and the e200's OnCE on one TAP): chain IDCODEs 0x06a4401d
+measured from the chain: IDCODE 0x06a4401d, IR 5 bits (capture 00001), boundary register 288 cells
+96 pins mapped (73 floating, 8 held, 15 pull only): cells learned by SAMPLE in 7.3 s; under EXTEST 81 driven high and low by their own cells in 0.2 s
+cells that moved with nothing driven: []
+81 pins came out as one bidirectional cell (the drive moved only the input cell) and a control cell
+(left with IDCODE loaded and EXTEST off; the part reset to run)

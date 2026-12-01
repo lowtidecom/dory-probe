@@ -1,0 +1,5 @@
+probe Dory on Pico 2 (CMSIS-DAP) (1C3EB85637B5D9F5), firmware d.03 (USB bcdDevice), wires: swd jtag
+jtag: 1 TAP(s), nearest TDO first: 0x06a4401d MPC5606BK (e200z0h)
+      IR 5 bits in total, split 5 (the only split the capture pattern allows; a model confirms it)
+swd:  not tried: the JTAG chain has an e200 JTAGC (no SWD; `dory e200` or `dory bs`)
+part mpc5606b (IDCODE 0x06a4401d)

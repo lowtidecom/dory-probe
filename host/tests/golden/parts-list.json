@@ -57,7 +57,7 @@
           "part_source": "builtin",
           "sections": [
             {
-              "checked": "bench 2026-11-29, TRK-MPC560xB: IDCODE 0x06A4401D",
+              "checked": "bench 2026-11-29, TRK-MPC560xB: IDCODE 0x06A4401D; 2026-12-01 picked by it (scan --jtag-only, bs)",
               "section": "identify"
             },
             {
@@ -73,7 +73,7 @@
               "section": "pins"
             },
             {
-              "checked": "bench 2026-11-30, TRK-MPC560xB (bs-unify reruns: length 288, ir, survey 162/162, measure)",
+              "checked": "bench 2026-12-01, TRK-MPC560xB, through this file: length 288, ir as bs-unify's, survey 188/188 against the committed measured BSDL, measure --held twice 81 driven, every pin bs-unify mapped with the same cells",
               "section": "bscan"
             }
           ],

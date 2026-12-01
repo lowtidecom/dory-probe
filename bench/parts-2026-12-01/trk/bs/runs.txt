@@ -1,0 +1,6 @@
+rc=0 0s: dory scan --jtag-only
+rc=0 1s: dory bs length --bsdl bench/mpc5606bk/results-2026-11-29/mpc5606bk_lqfp144_measured.bsd
+rc=0 0s: dory bs ir --bsdl bench/mpc5606bk/results-2026-11-29/mpc5606bk_lqfp144_measured.bsd --out /c/dwt/dory-b-parts/bench/parts-2026-12-01/trk/bs/ir.json
+rc=0 1s: dory bs survey --board bench/mpc5606bk/trk-pins.csv --bsdl bench/mpc5606bk/results-2026-11-29/mpc5606bk_lqfp144_measured.bsd
+rc=0 8s: dory bs measure --board bench/mpc5606bk/trk-pins.csv --held --out /c/dwt/dory-b-parts/bench/parts-2026-12-01/trk/bs/measure1.json
+rc=0 8s: dory bs measure --board bench/mpc5606bk/trk-pins.csv --held --out /c/dwt/dory-b-parts/bench/parts-2026-12-01/trk/bs/measure2.json

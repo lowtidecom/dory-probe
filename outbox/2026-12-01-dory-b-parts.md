@@ -118,7 +118,30 @@ new EXTEST pins).
 The first try passed no `--bsdl` and every `bs` command stopped with "the opcodes come from the part's BSDL: --bsdl
 FILE" (logs in `bs/try1-no-bsdl/`). That's how master was before B too (8ab26ed says the same), not a regression;
 `cells = "bsdl"` in the part file means the user's file. So step 3 on the F429 is done: picking the adapter from the
-part file changes nothing on the chain. The e200 reruns on the TRK wait for W8 (Q1).
+part file changes nothing on the chain. The e200 reruns on the TRK waited for W8 (Q1), below.
+
+TRK bs reruns, 2026-12-01 after W8 (the TRK power-cycled 10:10, healthy since). From master 3102042, under
+`trk-mpc5606b.lock`, `--probe 1C3EB85637B5D9F5`, the part with no `--part`, the committed measured BSDL
+(`bench/mpc5606bk/results-2026-11-29/mpc5606bk_lqfp144_measured.bsd`) and `bench/mpc5606bk/trk-pins.csv`. Only the
+Q1 runs: no `check` (it would read the BAM's PCs), no other EXTEST than measure's. The script stopped if `scan`
+didn't show the JTAGC. Logs in `bench/parts-2026-12-01/trk/bs/`.
+
+| Run | Result |
+|---|---|
+| `scan --jtag-only` | `0x06a4401d MPC5606BK (e200z0h)`, `part mpc5606b (IDCODE 0x06a4401d)`, SWD not tried |
+| `bs length` | 288 (TCK 1 MHz: auto needs the OnCE on an e200 chain) |
+| `bs ir` | IDCODE 32, SAMPLE/PRELOAD, SAMPLE and EXTEST 288, BYPASS 1, ACCESS_AUX_TAP_ONCE not loaded; capture 00001; EXTEST with the safe image captured 11 ones: all as bs-unify's; the opcodes now from the part file |
+| `bs survey --board` | 188 agree, 0 differ, 23 pins with no input cell (bs-unify: 162, 0, 36) |
+| `bs measure --board --held`, twice | 97 and 96 pins mapped (73 floating, 8 held, 16 and 15 pull only), 81 driven under EXTEST each time, no noisy cells |
+| the maps against bs-unify's measure1/2.json | all 95 pins bs-unify mapped: the same cells; IDCODE, IR, length, safe image the same. New entries: PAD_19 (both runs) and PAD_42 (run 1), pull-only pads whose pulls moved no cell |
+| against 2026-11-29's measure3.json | the same cells for every pin; only the `extest` wording differs ("board"/"list", "pad"/"pin"), plus PAD_42 |
+
+The survey's 13 extra pins (PA1, PB8, PB9, PC6, PC7, PD0, PD1, PG6-PG9, PH1, PH2) are pull-only pads. The committed
+BSDL has an INPUT cell for each (PA1 = PAD_1 cell 213, PB8 = PAD_24 cell 150, ...), and all 26 readings agree. The
+port names are the same as before B (PA1 to PAD_1 both ways), so I think bs-unify's survey ran on an older measured
+BSDL ("measure2's BSDL" in its outbox) that didn't have the pull-only input cells yet. That file isn't in the repo,
+so not checked. Each `bs` command leaves the part reset to run, as before (G7066 is about the reset into debug at
+the start). So step 3 is done on both boards.
 
 TRK (1C3EB85637B5D9F5), one try under `trk-mpc5606b.lock` at 23:37, no reset, no halt planned (`scan --jtag-only`,
 then `check --samples 0`, which needs neither). The chain read ONE TAP, ID 0x07C1C01D, IR 10 bits. That's the
@@ -159,12 +182,12 @@ in; conflicts in `cli.rs` (Ctx has C's `level` and this `part`), `commands.rs`, 
 - No measured cell maps shipped (Q7 allows it): `cells = "bsdl"` in both files, `--bsdl`/`--map` as before.
 - `quirks` in `[bscan]` is data only: the e200 shape's code still has those behaviours built in.
 - `[after_debug_reset]`, `[clocks]`, `[flash]`, `[[dangerous]]`: later steps or other sessions.
-- docs/147 step 1's "bench: both boards picked": the F429 only, over SWD and JTAG (the TRK's chain showed only its
-  OnCE, G7064; power-cycled since, its run waits for W8).
+- docs/147 step 1's "bench: both boards picked": done 2026-12-01, the F429 over SWD and JTAG, the TRK over JTAG
+  after its power cycle (the night before, its chain showed only its OnCE, G7064).
 
 ## Questions
 
-**Q1 summary:** the step-3 reruns on the TRK, after the owner's power cycle (blocks the e200 reruns)
+**Q1 summary:** DONE 2026-12-01 (see the TRK table above). Was: the step-3 reruns on the TRK, after the owner's power cycle
 - Proposed: once the TRK is power-cycled and `dory scan --jtag-only` shows the JTAGC again, rerun `bs length/ir/
   survey/measure` there and compare with bs-unify's maps cell for cell.
 - Detail: at 23:37 the chain showed only the OnCE TAP (G7064, the G7032 state). Nothing was reset or retried.

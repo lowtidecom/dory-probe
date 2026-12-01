@@ -1,0 +1,46 @@
+{
+  "boundary": {
+    "boundary_length": 288,
+    "capture": "00001",
+    "idcode": "0x06a4401d",
+    "rows": [
+      {
+        "how": "zeros then ones shifted through",
+        "len": 32,
+        "name": "IDCODE",
+        "opcode": "00001"
+      },
+      {
+        "how": "zeros then ones shifted through",
+        "len": 288,
+        "name": "SAMPLE/PRELOAD",
+        "opcode": "00010"
+      },
+      {
+        "how": "zeros then ones shifted through",
+        "len": 288,
+        "name": "SAMPLE",
+        "opcode": "00011"
+      },
+      {
+        "how": "a marker then the safe image, the part held as for EXTEST",
+        "len": 288,
+        "name": "EXTEST",
+        "opcode": "00100"
+      },
+      {
+        "how": "zeros then ones shifted through",
+        "len": 1,
+        "name": "BYPASS",
+        "opcode": "11111"
+      },
+      {
+        "how": "not loaded: hands the TAP to the OnCE: only the core access loads it",
+        "len": null,
+        "name": "ACCESS_AUX_TAP_ONCE",
+        "opcode": "10001"
+      }
+    ]
+  },
+  "others": []
+}
