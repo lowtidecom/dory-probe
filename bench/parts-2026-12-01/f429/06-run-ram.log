@@ -1,0 +1,2 @@
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 56 ms)
+808 bytes at 0x20000000, running (VTOR, SP and PC from its vector table)

@@ -1,0 +1,56 @@
+> [09, 01, 00]
+< Ok([09, 00])
+> [00, 01]
+< Ok([00, 00])
+> [00, 02]
+< Ok([00, 00])
+> [00, 03]
+< Ok([00, 00])
+> [00, 09]
+< Ok([00, 00])
+> [00, f0]
+< Ok([00, 01, 33])
+> [02, 02]
+< Ok([02, 02])
+> [11, 40, 42, 0f, 00]
+< Ok([11, 00])
+> [12, 33, ff, ff, ff, ff, ff, ff, ff]
+< Ok([12, 00])
+> [12, 10, 3c, e7]
+< Ok([12, 00])
+> [12, 08, ff]
+< Ok([12, 00])
+> [14, 02, 46, ff, 01, ff]
+< Ok([14, 00])
+> [14, 08, 41, ff, 02, ff, 80, ff, ff, ff, ff, ff, ff, ff, ff, 80, ff, ff, ff, ff, ff, ff, ff, ff, 80, ff, ff, ff, ff, ff, ff, ff, ff, 80, ff, ff, ff, ff, ff, ff, ff, ff, 80, ff, ff, ff, ff, ff, ff, ff, ff, 80, ff, ff, ff, ff, ff, ff, ff, ff]
+< Ok([14, 00, 1d, c0, c1, 07, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff])
+> [14, 06, 80, ff, ff, ff, ff, ff, ff, ff, ff, 80, ff, ff, ff, ff, ff, ff, ff, ff, 9f, ff, ff, ff, 7f, c1, 01, 41, ff, 01, ff]
+< Ok([14, 00, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, 7f, 01])
+> [14, 02, 46, ff, 01, ff]
+< Ok([14, 00])
+> [14, 09, 41, ff, 41, ff, 02, ff, 80, ff, ff, ff, ff, ff, ff, ff, ff, 80, ff, ff, ff, ff, ff, ff, ff, ff, 80, ff, ff, ff, ff, ff, ff, ff, ff, 80, ff, ff, ff, ff, ff, ff, ff, ff, 80, 00, 00, 00, 00, 00, 00, 00, 00, 80, 00, 00, 00, 00, 00, 00, 00, 00]
+< Ok([14, 00, 01, fe, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, 03, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00])
+> [14, 09, 80, 00, 00, 00, 00, 00, 00, 00, 00, 80, 00, 00, 00, 00, 00, 00, 00, 00, 80, ff, ff, ff, ff, ff, ff, ff, ff, 80, ff, ff, ff, ff, ff, ff, ff, ff, 80, ff, ff, ff, ff, ff, ff, ff, ff, bf, ff, ff, ff, ff, ff, ff, ff, 7f, c1, 01, 41, ff, 01, ff]
+< Ok([14, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, 00, fc, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, ff, 7f, 01])
+> [14, 02, 46, ff, 01, ff]
+< Ok([14, 00])
+> [11, 40, 42, 0f, 00]
+< Ok([11, 00])
+> [02, 01]
+< Ok([02, 01])
+> [04, 00, 40, 00, 00, 00]
+< Ok([04, 00])
+> [12, 33, ff, ff, ff, ff, ff, ff, ff]
+< Ok([12, 00])
+> [12, 10, 9e, e7]
+< Ok([12, 00])
+> [12, 33, ff, ff, ff, ff, ff, ff, ff]
+< Ok([12, 00])
+> [12, 08, 00]
+< Ok([12, 00])
+> [05, 00, 01, 02]
+< Ok([05, 00, 07])
+> [03]
+< Ok([03, 00])
+dory check: no SWD debug port with a MEM-AP
+  (dory doctor)

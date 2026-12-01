@@ -1,0 +1,5 @@
+probe Dory on Pico 2 (CMSIS-DAP) (1C3EB85637B5D9F5), firmware d.03 (USB bcdDevice), wires: swd jtag
+jtag: 1 TAP(s), nearest TDO first: 0x07c1c01d
+      IR 10 bits in total, split 10 (the only split the capture pattern allows; a model confirms it)
+swd:  not scanned
+part: no part file names IDCODE 0x07c1c01d (dory parts list)

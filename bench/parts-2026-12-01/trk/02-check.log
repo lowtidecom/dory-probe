@@ -1,0 +1,5 @@
+1. the wire
+   JTAG: 1 TAP(s): 0x07c1c01d
+   SWD: transfer stopped after 0 request(s): no ACK (0x07)
+findings (0.05 s):
+  - no SWD debug port with a MEM-AP: check power, GND and the wiring (dory doctor), then the reset line

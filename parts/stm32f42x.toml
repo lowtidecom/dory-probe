@@ -19,7 +19,7 @@ dpidr = 0x2BA01477
 rom = { designer = 0x020, part = 0x411 }
 reads = [{ addr = 0xE0042000, mask = 0x00000FFF, value = 0x419, what = "DBGMCU_IDCODE DEV_ID" }]
 cite = "RM0090 §38.6.1 DBGMCU_IDCODE (read only, no read effect); the boundary TAP's IDCODE in ST's BSDL; DPIDR and the ROM table's PIDR as read on the NUCLEO-F429ZI (bench, 2026-11-29: designer 0x020, part 0x411, not the DEV_ID)"
-checked = "not run"
+checked = "bench 2026-12-01, NUCLEO-F429ZI: picked over SWD by DEV_ID 0x419 (scan, check, swo, pins); the JTAG IDCODE pick on the fake only (the probe's lock refused raw JTAG)"
 
 [debug]
 jtag = [
@@ -44,7 +44,7 @@ cite = "RM0090 §2.3 (memory map), §3.4 Table 6 (2 MB dual bank organisation: s
 checked = "flash: flash-f4 on the NUCLEO-F429ZI since 2026-11-28; the boot ROM range: not run"
 
 [survey]
-checked = "not run"
+checked = "bench 2026-12-01, NUCLEO-F429ZI: dory check, RDP level 0, no write protection, 2048 KB, DEV_ID 0x419 REV_ID 0x2003"
 
 [[survey.read]]
 name = "FLASH_OPTCR"
@@ -83,11 +83,11 @@ fields = [
 [trace]
 swo_enable = [{ addr = 0xE0042004, mask = 0x000000E0, value = 0x00000020, what = "DBGMCU_CR: TRACE_IOEN on, TRACE_MODE asynchronous (SWO on PB3)" }]
 cite = "RM0090 §38.16.3 (DBGMCU_CR)"
-checked = "bench 2026-11-29, NUCLEO-F429ZI: dory swo, 38 lines in 4 s"
+checked = "bench 2026-12-01, NUCLEO-F429ZI: dory swo through this file, 34-39 lines in 4 s with ramtest, a few bytes garbled at the same rate as master's swo (G7063)"
 
 [pins]
 cite = "DS_STM32F429 rev 14 §2 Table 2 (114 GPIOs in the LQFP144 column; port H has PH0 and PH1 only); RM0090 §8.4 (GPIOx_MODER, OTYPER, PUPDR, IDR, ODR at +0x00, +0x04, +0x0C, +0x10, +0x14), §6.3.10 (RCC_AHB1ENR); dulse model STM32F429 via dulsec debug pins"
-checked = "bench 2026-11-29, NUCLEO-F429ZI: dory pins with dulsec's list, planted faults found"
+checked = "bench 2026-12-01, NUCLEO-F429ZI: dory pins with this file and bench/f429/nucleo-f429zi-pins.csv, the same classes as master's binary with dulsec's list"
 setup = [{ addr = 0x40023830, mask = 0x00000001, value = 0x00000001 }, { addr = 0x40023830, mask = 0x00000002, value = 0x00000002 }, { addr = 0x40023830, mask = 0x00000004, value = 0x00000004 }, { addr = 0x40023830, mask = 0x00000008, value = 0x00000008 }, { addr = 0x40023830, mask = 0x00000010, value = 0x00000010 }, { addr = 0x40023830, mask = 0x00000020, value = 0x00000020 }, { addr = 0x40023830, mask = 0x00000040, value = 0x00000040 }, { addr = 0x40023830, mask = 0x00000080, value = 0x00000080 }]
 registers = [
     0x40020014, 0x40020004, 0x4002000C, 0x40020000, 0x40020414, 0x40020404,

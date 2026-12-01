@@ -1,0 +1,5 @@
+probe Dory on Pico 2 (CMSIS-DAP) (D63AAE3CF3F431C4), firmware d.03 (USB bcdDevice), wires: swd jtag
+jtag: probe returned DAP_ERROR for command 0x14
+swd:  DPIDR 0x2ba01477 (DPv1, designer 0x23b, rev 2)
+      AP0 AHB3-AP (IDR 0x24770011)
+part stm32f42x (DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000)

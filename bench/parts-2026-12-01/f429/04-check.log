@@ -1,0 +1,16 @@
+1. the wire
+   JTAG: probe returned DAP_ERROR for command 0x14
+   SWD: DPIDR 0x2ba01477, AP0 AHB3-AP
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 58 ms)
+part stm32f42x (DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000)
+2. the survey (read only)
+   core Cortex-M4 r0p1 (running), CPUID 0x410fc241
+   ROM table: designer 0x020, part 0x411
+   256 of 256 PC samples valid; commonest: 0x08000034 (40%), 0x08000032 (39%), 0x08000030 (19%)
+   the part's reads (stm32f42x, part file):
+   FLASH_OPTCR (0x40023c14 = 0x0fffaaed): RDP 0xaa (level 0), nWRP 0xfff (no bank 1 sector protected), SPRMOD 0x0 (nWRP is write protection), BOR_LEV 0x3 (BOR off)
+   FLASH_OPTCR1 (0x40023c18 = 0x0fff0000): nWRP 0xfff (no bank 2 sector protected)
+   FLASH_SIZE (0x1fff7a20 = 0x0800c000): F_SIZE 2048 KB
+   DBGMCU_IDCODE (0xe0042000 = 0x20036419): DEV_ID 0x419 (STM32F42x/43x), REV_ID 0x2003
+findings (0.42 s):
+  - every PC sample is in 0x08000030-0x08000034: the firmware is in a tight loop there (waiting on a flag?)

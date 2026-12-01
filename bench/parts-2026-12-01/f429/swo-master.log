@@ -1,0 +1,2 @@
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 50 ms)
+SWO at 1000000 baud (16000000 Hz core / 16): ITM port 0's text is on the Dory data port
