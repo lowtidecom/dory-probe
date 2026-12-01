@@ -18,6 +18,21 @@ Read in this order:
      dwell after a Go (2 TCKs, and why calibrating it isn't worth it).
    - `mpc-e-r`: auto as the default (with the core-halt NOTE), `dory e200 clocks`, G6796 flagged.
    - `bs-unify`, `check-e200-survey`, `f429-openocd`.
+   - `review`: a read-only critical review (competitors, what to build next, architecture and practices), with
+     the owner's answers to its Q1-Q3 (2026-11-30): Dory is stand-alone (works with no `dulsec`); part knowledge
+     moves to data files in `parts/`, generated from the Dulse models and loaded at run time, Rust at the
+     architecture level only; the carrier comes later (maybe an off-the-shelf board), 3.3 V only targets are
+     fine for now. Nothing is built from these yet. The `parts/` design is dulse-design docs/147 (3ff785c, not pushed;
+     decided 2026-11-30): TOML part files built into the binary (`--parts DIR` overrides), the part
+     picked from what the target reads as, pins pad by pad, one `dory flash` over a routine with FLM's entry
+     points (no recipe language yet), `dory check` printing part reads again from the file, a small dory
+     board file, measured cell maps shipped, two named family behaviours in Rust. Its step 7 (a second
+     Cortex-M part with no Rust change) is the test. The agent side is dulse-design docs/148 (same commit), decided
+     2026-11-30: a command table and one result shape, `dory serve`, `dory mcp` on the computer with about a
+     dozen tools, the UART as a timestamped tap on Dory's own interface, a WebUSB page with no target writes
+     (waits on docs/141 Q10), and a lock the firmware keeps: levels `inspect`, `pintest`, `debug` (flash
+     programming works, a part's known dangerous writes are refused), `full`; raised only by the probe's
+     button, a fresh probe at `full` for now. `debug` is built and red-teamed first. Nothing is built yet.
 3. `upstream/pyocd-jtag-one-tap.md`: the pyOCD bug, ready for the owner to submit.
 4. dulse-bench `POWERPC-STATUS.md` and `MPC5606BK-NEXT.md` for how Dory fits the MPC5606BK work, and the open bench
    items (G6920 wedge test on hold, J17, the TRK power cycle).
@@ -227,6 +242,8 @@ pulls (WPE/WPS don't stick in their PCRs, RM Table 20-10's type I pad), and with
 VIL (ADC_0 0x078-0x13B). The Arm path's guard against the e200 is done. Open: `trk-pins.csv` stays the board's pad
 table until `dulsec debug pins` writes SIUL lists, then it moves into the dulse board file as `[pinscan]` (owner,
 2026-11-30, Q4); Dulse-written stubs wait for VLE codegen (V6-V8) and PowerPC relocations in stubimg.rs.
+docs/147 Q6 (decided 2026-11-30): dory-probe gets its own small board file for the pin checks, which `dulsec`
+writes from `[pinscan]`; `trk-pins.csv` is that shape already.
 
 ## Cortex-M, 2026-11-29/30 (branch f429-arm-next)
 
@@ -310,6 +327,8 @@ The owner took BS Q3 as proposed and asked for the e200 survey. check.rs reads o
   STM32F42x/43x's option bytes and their findings (RDP level, write protection / PCROP sectors), the flash size
   (0x1FFF7A22), DBGMCU_IDCODE (0xE0042000, read when the ROM table's designer was ST), and "a PC in 0x1FFFxxxx is the
   boot loader (BOOT0, or no valid image)". The code that decodes them stays in flash_f4.rs (`dory ob` uses it).
+  docs/147 Q2 (decided 2026-11-30): these come back to `dory check` as data, read from the part file when
+  one matches the target; check.rs still holds no part code.
 - Kept (ARM-architected): DHCSR, DFSR, CFSR/HFSR, CPUID, the ROM table's outer PIDR, DWT_PCSR samples.
 - The e200 survey (`check::survey_e200`, check stage 2 on an e200 chain), core and OnCE architecture only: the OSR
   as found (running, halted in debug, waiting, stopped, checkstop, held in reset); PVR and SVR; the JTAGC IDCODE from
