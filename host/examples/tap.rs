@@ -5,6 +5,7 @@
 //!   cargo run --example tap -- SERIAL off
 use dory_probe::dap::{Dap, Port};
 use dory_probe::engine::{self, Event, Script};
+use dory_probe::link::Link;
 use dory_probe::uart_tap::*;
 use dory_probe::usb::{DoryIface, UsbProbe};
 use std::time::{Duration, Instant};

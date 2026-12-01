@@ -20,6 +20,13 @@ pub trait Link {
             if f.first() == payload.first() {
                 return Ok(f);
             }
+            // the lock refused it (firmware dory_engine.c: PADS and PINDRIVE answer op | 0x80 below full)
+            if payload.first().is_some_and(|&op| op < 0x80 && f.first() == Some(&(op | 0x80))) {
+                return Err(Error::Transport(format!(
+                    "the probe's lock refused Dory op {:#04x} (a pin op on a debug pin below full: dory lock status)",
+                    payload[0]
+                )));
+            }
         }
     }
 }

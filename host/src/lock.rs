@@ -286,6 +286,7 @@ pub fn set_words(status: u8) -> &'static str {
 pub mod usb {
     use super::*;
     use crate::dap::Error;
+    use crate::link::Link;
     use crate::usb::DoryIface;
 
     fn ask(d: &mut DoryIface, req: &[u8]) -> Result<Vec<u8>, Error> {
