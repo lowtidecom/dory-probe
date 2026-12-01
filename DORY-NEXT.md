@@ -33,6 +33,9 @@ Read in this order:
      (waits on docs/141 Q10), and a lock the firmware keeps: levels `inspect`, `pintest`, `debug` (flash
      programming works, a part's known dangerous writes are refused), `full`; raised only by the probe's
      button, a fresh probe at `full` for now. `debug` is built and red-teamed first. Nothing is built yet.
+   - What to hand a new session: dulse-bench `briefs/dory-agents-and-parts.md` (the rules, and sessions A-F:
+     the command table first, then part files and the session/MCP, with CI, firmware and the WebUSB spike
+     beside them). Not committed in dulse-bench: read it at its path.
 3. `upstream/pyocd-jtag-one-tap.md`: the pyOCD bug, ready for the owner to submit.
 4. dulse-bench `POWERPC-STATUS.md` and `MPC5606BK-NEXT.md` for how Dory fits the MPC5606BK work, and the open bench
    items (G6920 wedge test on hold, J17, the TRK power cycle).
