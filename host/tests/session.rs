@@ -58,6 +58,11 @@ fn serve_says_the_standing_facts_once_and_holds_a_halt() {
     assert_eq!(a[0]["result"]["tck"]["source"], "scanned");
     assert_eq!(a[3]["result"]["tck"]["source"], "session");
     assert_eq!(a[6]["result"]["clock_checks"], 1);
+    // the left-over-script flush (a 50 ms wait on the fake) runs once a session: the first command, not the ones after
+    assert!(a[0]["elapsed_ms"].as_u64().unwrap() >= 50, "{}", a[0]);
+    for v in &a[1..6] {
+        assert!(v["elapsed_ms"].as_u64().unwrap() < 45, "{v}");
+    }
 }
 
 #[test]
