@@ -54,6 +54,7 @@ Read in this order:
    items (G6920 wedge test on hold, J17, the TRK power cycle).
 
 - Session D (CI), 2026-11-30: `.github/workflows/ci.yml` and `scripts/ci-local.sh` (host tests + clippy as errors, firmware tests, both firmware builds, descriptor check, UF2s); not pushed, so no GitHub run yet. DORY-NEXT is split (Status, Open, Journal); merged branches and worktrees removed. `outbox/2026-11-30-dory-d-ci.md`.
+- Session F (WebUSB spike, docs/148 W0), 2026-11-30: `web/` (wasm crate, page, JSPI and two-worker transports, fake WebUSB, `serve.py` with COOP/COEP) and `host/src/web.rs` (the host lib builds for wasm again, `ci-local.sh wasm` guards it). Both transports pass on the fake in headless Chrome 158; JSPI is on by default from Chrome 137; fold2's descriptors need no change for W0. NOT run on the real Dory: `python web/serve.py` and one click in Chrome's chooser (the owner's). `outbox/2026-11-30-dory-f-webusb.md`, Q1 (which transport) blocks W1.
 
 Known open, in short: G6920 (MPC Dory deaf on the ASMedia/VIA port; host no longer cancels reads, not proven), G6796
 (later, F429 Dory first), engine scripts (`read`, watch, profile) don't step down on wire errors, JTAG-DP wire errors
