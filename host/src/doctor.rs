@@ -10,7 +10,8 @@ use crate::adi;
 use crate::dap::{Dap, Error, Port};
 use crate::engine::{self, Event, Script};
 use crate::jtag;
-use crate::usb::{DoryIface, UsbProbe};
+use crate::link::Link;
+use crate::dap::Transport;
 use std::time::Duration;
 
 /// Dory's debug pins on a Pico: (GPIO, name)
@@ -37,7 +38,7 @@ impl PinState {
     }
 }
 
-pub fn pads(d: &mut DoryIface, mask: u32, pull: u8, settle_us: u16) -> Result<u32, Error> {
+pub fn pads(d: &mut dyn Link, mask: u32, pull: u8, settle_us: u16) -> Result<u32, Error> {
     let mut req = vec![0x03];
     req.extend(mask.to_le_bytes());
     req.push(pull);
@@ -50,7 +51,7 @@ pub fn pads(d: &mut DoryIface, mask: u32, pull: u8, settle_us: u16) -> Result<u3
 }
 
 /// Each pin's state, by pull-up-release-read then pull-down-release-read
-pub fn pin_states(d: &mut DoryIface, pins: &[u8]) -> Result<Vec<(u8, PinState)>, Error> {
+pub fn pin_states(d: &mut dyn Link, pins: &[u8]) -> Result<Vec<(u8, PinState)>, Error> {
     let mask = pins.iter().fold(0u32, |m, p| m | 1 << p);
     pads(d, mask, 1, 200)?;
     let up = pads(d, mask, 0, 200)?;
@@ -71,7 +72,7 @@ pub fn pin_states(d: &mut DoryIface, pins: &[u8]) -> Result<Vec<(u8, PinState)>,
 }
 
 /// Set the debug pins for the next connect (0xFF keeps one); the probe refuses while a port is connected
-pub fn pinmap(d: &mut DoryIface, swclk: u8, swdio: u8, tdi: u8, tdo: u8) -> Result<(), Error> {
+pub fn pinmap(d: &mut dyn Link, swclk: u8, swdio: u8, tdi: u8, tdo: u8) -> Result<(), Error> {
     let f = d.request(&[0x06, swclk, swdio, tdi, tdo])?;
     match f.get(1) {
         Some(0) => Ok(()),
@@ -82,7 +83,7 @@ pub fn pinmap(d: &mut DoryIface, swclk: u8, swdio: u8, tdi: u8, tdo: u8) -> Resu
 pub const DEFAULT_MAP: (u8, u8, u8, u8) = (2, 3, 6, 7);
 
 /// The probe's clk_sys (Dory INFO); SWCLK is clk_sys / (4 n) for a whole n (firmware probe.c)
-pub fn clk_sys(d: &mut DoryIface) -> Result<u32, Error> {
+pub fn clk_sys(d: &mut dyn Link) -> Result<u32, Error> {
     let f = d.request(&[0x00])?;
     if f.len() >= 15 {
         Ok(u32::from_le_bytes([f[11], f[12], f[13], f[14]]))
@@ -114,7 +115,7 @@ mod tests {
 }
 
 /// SWD answered: its DPIDR
-pub fn try_swd(dap: &mut Dap<UsbProbe>, hz: u32) -> Result<u32, Error> {
+pub fn try_swd(dap: &mut Dap<impl Transport>, hz: u32) -> Result<u32, Error> {
     dap.swj_clock(hz)?;
     let r = adi::scan_swd(dap).map(|s| s.dpidr.raw);
     let _ = dap.disconnect();
@@ -122,7 +123,7 @@ pub fn try_swd(dap: &mut Dap<UsbProbe>, hz: u32) -> Result<u32, Error> {
 }
 
 /// The JTAG chain's IDCODEs, empty when no TAP answered
-pub fn try_jtag(dap: &mut Dap<UsbProbe>, hz: u32) -> Result<Vec<Option<u32>>, Error> {
+pub fn try_jtag(dap: &mut Dap<impl Transport>, hz: u32) -> Result<Vec<Option<u32>>, Error> {
     dap.connect(Port::Jtag)?;
     dap.swj_clock(hz)?;
     dap.jtag_from_swd()?;
@@ -143,7 +144,7 @@ pub struct SweepPoint {
 }
 
 /// Read `words` words at `addr` `reads` times at `hz` through the engine; compare with `reference`
-pub fn sweep_point(dap: &mut Dap<UsbProbe>, d: &mut DoryIface, hz: u32, addr: u32, words: u32, reads: u32, reference: &[u32]) -> Result<SweepPoint, Error> {
+pub fn sweep_point(dap: &mut Dap<impl Transport>, d: &mut dyn Link, hz: u32, addr: u32, words: u32, reads: u32, reference: &[u32]) -> Result<SweepPoint, Error> {
     let mut p = SweepPoint { hz, reads, failed: 0, wrong_words: 0, first_error: None };
     dap.swj_clock(hz)?;
     if let Err(e) = adi::scan_swd(dap) {
@@ -186,7 +187,7 @@ pub fn sweep_point(dap: &mut Dap<UsbProbe>, d: &mut DoryIface, hz: u32, addr: u3
 }
 
 /// Run a script and collect every record's data until it ends
-pub fn run_collect(d: &mut DoryIface, script: &[u8]) -> Result<Vec<Vec<u8>>, Error> {
+pub fn run_collect(d: &mut dyn Link, script: &[u8]) -> Result<Vec<Vec<u8>>, Error> {
     let f = d.request(&[&[0x01u8][..], script].concat())?;
     if f.get(1) != Some(&0) {
         return Err(Error::Transport(format!("script refused: {f:02x?}")));
@@ -202,7 +203,7 @@ pub fn run_collect(d: &mut DoryIface, script: &[u8]) -> Result<Vec<Vec<u8>>, Err
 }
 
 /// Set drive strength (0-3: 2, 4, 8, 12 mA), fast slew and the Schmitt trigger on Dory's SWCLK and SWDIO
-pub fn padcfg(d: &mut DoryIface, pins: &[u8], drive: u8, fast: bool, schmitt: bool) -> Result<(), Error> {
+pub fn padcfg(d: &mut dyn Link, pins: &[u8], drive: u8, fast: bool, schmitt: bool) -> Result<(), Error> {
     for &p in pins {
         d.request(&[0x04, p, drive, fast as u8, schmitt as u8])?;
     }
@@ -210,13 +211,13 @@ pub fn padcfg(d: &mut DoryIface, pins: &[u8], drive: u8, fast: bool, schmitt: bo
 }
 
 /// The PIO's input synchroniser on `pin`: bypassed (sample now) or not (sample 2 clk_sys cycles late)
-pub fn insync(d: &mut DoryIface, pin: u8, bypass: bool) -> Result<(), Error> {
+pub fn insync(d: &mut dyn Link, pin: u8, bypass: bool) -> Result<(), Error> {
     d.request(&[0x07, pin, bypass as u8])?;
     Ok(())
 }
 
 /// A slow reference read of `words` words at `addr`
-pub fn reference(dap: &mut Dap<UsbProbe>, d: &mut DoryIface, addr: u32, words: u32) -> Result<Vec<u32>, Error> {
+pub fn reference(dap: &mut Dap<impl Transport>, d: &mut dyn Link, addr: u32, words: u32) -> Result<Vec<u32>, Error> {
     dap.swj_clock(500_000)?;
     adi::scan_swd(dap)?;
     let mut s = Script::new();

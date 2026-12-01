@@ -324,7 +324,7 @@ pub fn capture<J: Jtag>(o: &mut Once<J>, addr: u32, count: usize, timeout: Durat
             o.resume()?;
             let Some(s) = wait(o, timeout)? else {
                 o.halt()?;
-                return Err(err(format!("no store to {addr:#010x} in {timeout:?} (after {} hits)", hits.len())));
+                return Err(Error::Timeout(format!("no store to {addr:#010x} in {timeout:?} (after {} hits)", hits.len())));
             };
             let lr = o.read_spr(spr::LR)?;
             let value = o.read32_mem(addr)?;
@@ -483,13 +483,13 @@ pub fn tck_plan<T: Transport, R: crate::e200_fast::Runner<T>>(
 
 /// A runner that may be Dory's interface (where `--khz auto` keeps its record)
 pub trait MaybeDory {
-    fn dory(&mut self) -> Option<&mut crate::usb::DoryIface> {
+    fn dory(&mut self) -> Option<&mut (dyn crate::link::Link + 'static)> {
         None
     }
 }
-impl MaybeDory for crate::usb::DoryIface {
-    fn dory(&mut self) -> Option<&mut crate::usb::DoryIface> {
-        Some(self)
+impl MaybeDory for Box<dyn crate::link::Link> {
+    fn dory(&mut self) -> Option<&mut (dyn crate::link::Link + 'static)> {
+        Some(&mut **self)
     }
 }
 impl MaybeDory for crate::e200_fast::ModelRunner {}
@@ -658,7 +658,7 @@ impl<T: Transport, R: crate::e200_fast::Runner<T> + MaybeDory> crate::tck_cache:
     fn set_khz(&mut self, khz: u32) -> Result<(), Error> {
         self.o.as_mut().ok_or_else(|| err("no OnCE"))?.j.dap.swj_clock(khz * 1000)
     }
-    fn dory(&mut self) -> Option<&mut crate::usb::DoryIface> {
+    fn dory(&mut self) -> Option<&mut (dyn crate::link::Link + 'static)> {
         self.o.as_mut()?.j.runner.dory()
     }
     fn halted_core(&self) -> bool {

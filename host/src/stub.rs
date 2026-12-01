@@ -82,7 +82,7 @@ pub fn call<T: Transport>(dap: &mut Dap<T>, img: &Image, name: &str, args: &[u32
         if t.elapsed() > timeout {
             halt(dap)?;
             let pc = read_reg(dap, REG_PC)?;
-            return Err(Error::Transport(format!("{name} didn't return in {timeout:?}; halted at pc {pc:#010x}")));
+            return Err(Error::Timeout(format!("{name} didn't return in {timeout:?}; halted at pc {pc:#010x}")));
         }
     }
     let pc = read_reg(dap, REG_PC)?;

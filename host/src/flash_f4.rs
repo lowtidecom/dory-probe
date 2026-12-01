@@ -22,7 +22,7 @@ use crate::adi::DP_SELECT;
 use crate::cortexm::*;
 use crate::dap::{Access, Dap, Error, Transport};
 use crate::engine::{self, transfer, Script, CSW_WORD_INC, NO_EMIT};
-use crate::usb::DoryIface;
+use crate::link::Link;
 use std::time::{Duration, Instant};
 
 #[allow(clippy::all)]
@@ -147,7 +147,7 @@ const BUF: [u32; 2] = [0x2000_1000, 0x2000_5000];
 const BUF_BYTES: usize = 16 * 1024;
 const STACK_TOP: u32 = 0x2000_F000;
 
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Default, Clone, serde::Serialize)]
 pub struct Report {
     pub sectors_same: Vec<u32>,
     pub sectors_erase_only: Vec<u32>,
@@ -205,7 +205,7 @@ pub fn erase_sector<T: Transport>(dap: &mut Dap<T>, snb: u32) -> Result<(), Erro
 }
 
 /// Fill a target RAM buffer through the engine: 1 KB block writes in one script
-fn fill<T: Transport>(_dap: &mut Dap<T>, d: &mut DoryIface, at: u32, words: &[u32]) -> Result<(), Error> {
+fn fill<T: Transport>(_dap: &mut Dap<T>, d: &mut dyn Link, at: u32, words: &[u32]) -> Result<(), Error> {
     let mut s = Script::new();
     s.dap(NO_EMIT, &transfer(&[Access::DpWrite(DP_SELECT, 0), Access::ApWrite(0x0, CSW_WORD_INC)]));
     for (k, chunk) in words.chunks(256).enumerate() {
@@ -256,7 +256,7 @@ fn wait_prog<T: Transport>(dap: &mut Dap<T>) -> Result<(), Error> {
 
 /// Program `image` at `addr` (both banks on a 2 MB part), reading first and skipping what is already there.
 /// The sectors in the report are RM0090's numbers (0-23).
-pub fn flash<T: Transport>(dap: &mut Dap<T>, d: &mut DoryIface, addr: u32, image: &[u8]) -> Result<Report, Error> {
+pub fn flash<T: Transport>(dap: &mut Dap<T>, d: &mut dyn Link, addr: u32, image: &[u8]) -> Result<Report, Error> {
     use crate::flashplan::{self, Action, Current, Outside, Sector};
     let mut rep = Report::default();
     let end = addr + image.len() as u32;
@@ -265,7 +265,7 @@ pub fn flash<T: Transport>(dap: &mut Dap<T>, d: &mut DoryIface, addr: u32, image
     let top = all.last().map(|(_, a, n)| a + n).unwrap_or(0x0800_0000);
     let touched: Vec<(u32, u32, u32)> = all.into_iter().filter(|(_, a, n)| *a < end && a + n > addr).collect();
     if touched.is_empty() || end > top || addr < 0x0800_0000 {
-        return Err(Error::Transport(format!("{addr:#010x}..{end:#010x} is not inside the flash (0x08000000-{:#010x}, FLASH_SIZE {size_kb} KB)", top - 1)));
+        return Err(Error::Refused(format!("{addr:#010x}..{end:#010x} is not inside the flash (0x08000000-{:#010x}, FLASH_SIZE {size_kb} KB)", top - 1)));
     }
     let first = touched[0].1;
     let span = touched.iter().map(|t| t.2).sum::<u32>();
@@ -347,7 +347,7 @@ pub fn flash<T: Transport>(dap: &mut Dap<T>, d: &mut DoryIface, addr: u32, image
 }
 
 /// `n` bytes from `addr` (both word aligned) through the engine's fast read
-fn read_bytes(d: &mut DoryIface, addr: u32, n: u32) -> Result<Vec<u8>, Error> {
+fn read_bytes(d: &mut dyn Link, addr: u32, n: u32) -> Result<Vec<u8>, Error> {
     let mut s = Script::new();
     engine::read_script(&mut s, 0, addr, n / 4, false);
     let mut out = vec![];

@@ -1,0 +1,67 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "pads",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "pins": [
+        {
+          "after_down": 1,
+          "after_up": 1,
+          "gp": 1,
+          "name": "nRESET",
+          "state": "held_high"
+        },
+        {
+          "after_down": 0,
+          "after_up": 0,
+          "gp": 2,
+          "name": "SWCLK/TCK",
+          "state": "held_low"
+        },
+        {
+          "after_down": 1,
+          "after_up": 1,
+          "gp": 3,
+          "name": "SWDIO/TMS",
+          "state": "held_high"
+        },
+        {
+          "after_down": 1,
+          "after_up": 1,
+          "gp": 6,
+          "name": "TDI",
+          "state": "held_high"
+        },
+        {
+          "after_down": 0,
+          "after_up": 1,
+          "gp": 7,
+          "name": "TDO",
+          "state": "floating"
+        },
+        {
+          "after_down": 0,
+          "after_up": 1,
+          "gp": 8,
+          "name": "(control)",
+          "state": "floating"
+        },
+        {
+          "after_down": 0,
+          "after_up": 1,
+          "gp": 9,
+          "name": "(control)",
+          "state": "floating"
+        }
+      ]
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

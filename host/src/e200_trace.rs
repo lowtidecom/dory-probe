@@ -69,31 +69,13 @@ pub struct Opts {
 }
 
 impl Opts {
-    /// From `dory e200 trace FILE ...`'s arguments; `addr` parses an address as the other e200 commands do
-    pub fn from_args(args: &[String], path: &str, addr: fn(&str) -> u32) -> Result<Opts, String> {
-        let value = |f: &str| args.iter().position(|a| a == f).and_then(|i| args.get(i + 1)).map(String::as_str);
-        let values = |f: &str| -> Vec<&str> { args.windows(2).filter(|w| w[0] == f).map(|w| w[1].as_str()).collect() };
-        let size = |s: &str| match s.strip_prefix("0x") {
-            Some(h) => u32::from_str_radix(h, 16).ok(),
-            None => s.parse().ok(),
-        };
-        let region = |s: &str| -> Result<(u32, u32), String> {
-            let (a, n) = s.split_once(':').ok_or_else(|| format!("{s}: want ADDR:BYTES"))?;
-            let n = size(n).ok_or_else(|| format!("{s}: BYTES isn't a number"))?;
-            Ok((addr(a), n))
-        };
-        let image = std::fs::read(path).map_err(|e| format!("{path}: {e}"))?;
-        let at = addr(value("--at").ok_or("--at ADDR is needed")?);
-        let entry = value("--entry").map(addr).unwrap_or(at);
-        let steps = value("--steps").ok_or("--steps N is needed")?.parse().map_err(|_| "--steps wants a decimal count")?;
-        let fills = values("--fill").into_iter().map(region).collect::<Result<Vec<_>, _>>()?;
-        let windows = values("--window").into_iter().map(region).collect::<Result<Vec<_>, _>>()?;
-        let names: Vec<String> = match value("--spr") {
+    /// The SPRs recorded: `spr` is `--spr NAME,..` (names, or decimal numbers), None for [`DEFAULT_SPRS`]
+    pub fn sprs(spr: Option<&str>) -> Result<Vec<(String, u32)>, String> {
+        let names: Vec<String> = match spr {
             Some(l) => l.split(',').filter(|x| !x.is_empty()).map(|x| x.to_ascii_lowercase()).collect(),
             None => DEFAULT_SPRS.iter().map(|x| x.to_string()).collect(),
         };
-        let sprs = names.into_iter().map(|n| spr_number(&n).map(|k| (n.clone(), k)).ok_or(format!("{n}: not an SPR this knows (a name, or its decimal number)"))).collect::<Result<Vec<_>, _>>()?;
-        Ok(Opts { image, at, entry, steps, fills, windows, sprs, through_exceptions: args.iter().any(|a| a == "--through-exceptions") })
+        names.into_iter().map(|n| spr_number(&n).map(|k| (n.clone(), k)).ok_or(format!("{n}: not an SPR this knows (a name, or its decimal number)"))).collect()
     }
 }
 

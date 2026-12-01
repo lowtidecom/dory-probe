@@ -1,0 +1,131 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "check",
+    "elapsed_ms": 0,
+    "findings": [
+      "every PC sample is in 0x00000000-0x00000000: the firmware is in a tight loop there (waiting on a flag?)"
+    ],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "scan": {
+        "jtag": {
+          "ok": {
+            "ir": {
+              "candidates": [
+                [
+                  4,
+                  5
+                ]
+              ],
+              "capture": [
+                true,
+                false,
+                false,
+                false,
+                true,
+                false,
+                false,
+                false,
+                false
+              ],
+              "total": 9
+            },
+            "taps": [
+              {
+                "idcode": "0x4ba00477",
+                "index": 0
+              },
+              {
+                "idcode": "0x06419041",
+                "index": 1
+              }
+            ],
+            "tdo_stuck_low": false
+          }
+        },
+        "probe": {
+          "capabilities": {
+            "atomic": false,
+            "jtag": true,
+            "swd": true,
+            "swo_manchester": false,
+            "swo_streaming": false,
+            "swo_uart": false,
+            "test_domain_timer": false
+          },
+          "firmware": "fake",
+          "product": "Dory fake (CMSIS-DAP)",
+          "serial": "FAKE0001",
+          "vendor": "Dulse"
+        },
+        "swd": {
+          "ok": {
+            "aps": [
+              {
+                "idr": "0x24770011",
+                "index": 0,
+                "kind": "AHB3-AP"
+              }
+            ],
+            "dpidr": {
+              "designer": 571,
+              "partno": 186,
+              "raw": "0x2ba01477",
+              "revision": 2,
+              "version": 1
+            },
+            "powered_up": true
+          }
+        }
+      },
+      "survey": {
+        "cfsr": "0x00000000",
+        "core": "Cortex-M4 r0p1",
+        "cpuid": "0x410fc241",
+        "dfsr": 0,
+        "dhcsr": "0x00010001",
+        "faults": [],
+        "halted_pc": null,
+        "hfsr": "0x00000000",
+        "pc_span": [
+          0,
+          0
+        ],
+        "rom_designer": null,
+        "rom_part": null,
+        "samples": 8,
+        "samples_invalid": 0,
+        "state": [
+          "running"
+        ],
+        "top_pcs": [
+          [
+            0,
+            8
+          ]
+        ]
+      },
+      "tck": {
+        "capped": null,
+        "check": null,
+        "check_ms": null,
+        "halted_core": false,
+        "highest_clean_khz": 40000,
+        "id": "swd 2ba01477 0:24770011",
+        "khz": 20000,
+        "lowered_from": null,
+        "plan": "search",
+        "scan_ms": 0,
+        "source": "scanned",
+        "store": "probe RAM",
+        "why": "nothing cached"
+      }
+    },
+    "tck_khz": 20000,
+    "warnings": []
+  }
+}

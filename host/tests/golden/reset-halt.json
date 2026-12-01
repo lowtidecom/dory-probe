@@ -1,0 +1,23 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "reset",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "by": "sysresetreq",
+      "halted": {
+        "pc": "0x08000102",
+        "reasons": [
+          "HALTED (halt request or step)"
+        ]
+      }
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

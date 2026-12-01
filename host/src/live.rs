@@ -12,7 +12,7 @@ use crate::adi::DP_SELECT;
 use crate::cortexm::*;
 use crate::dap::{Access, Dap, Error, Transport};
 use crate::engine::{self, transfer, Event, Script, CSW_WORD, CSW_WORD_INC, NO_EMIT};
-use crate::usb::DoryIface;
+use crate::link::Link;
 use std::time::Duration;
 
 fn rd(addr: u32) -> [Access; 2] {
@@ -28,7 +28,7 @@ fn head(csw: u32) -> Vec<Access> {
 }
 
 /// Start a script and call `on` for each event until it ends (or `on` returns false, which stops it)
-pub fn run(d: &mut DoryIface, s: &Script, timeout: Duration, mut on: impl FnMut(&Event) -> bool) -> Result<Event, Error> {
+pub fn run(d: &mut dyn Link, s: &Script, timeout: Duration, mut on: impl FnMut(&Event) -> bool) -> Result<Event, Error> {
     let f = d.request(&[&[0x01u8][..], &s.0].concat())?;
     if f.get(1) != Some(&0) {
         return Err(Error::Transport(format!("script refused: {f:02x?}")));

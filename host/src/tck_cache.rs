@@ -11,7 +11,7 @@
 
 use crate::dap::Error;
 use crate::tck::{Point, Sweep};
-use crate::usb::DoryIface;
+use crate::link::Link;
 use serde::Serialize;
 use std::path::PathBuf;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -81,11 +81,11 @@ fn no_iface() -> Error {
 
 impl Where {
     /// The probe's RAM when its firmware has op 0x0A (engine version 2 or later), else the host file for it
-    pub fn for_probe(d: &mut DoryIface) -> Result<Where, Error> {
+    pub fn for_probe(d: &mut dyn Link) -> Result<Where, Error> {
         if engine_version(d)? >= 2 {
             Ok(Where::Probe)
         } else {
-            Ok(Where::File(FileStore::for_probe(d.found.serial.as_deref().unwrap_or("unknown"))))
+            Ok(Where::File(FileStore::for_probe(&d.serial().unwrap_or_else(|| "unknown".into()))))
         }
     }
     pub fn name(&self) -> &'static str {
@@ -95,7 +95,7 @@ impl Where {
             Where::Mem(_) => "memory",
         }
     }
-    pub fn get(&mut self, d: Option<&mut DoryIface>) -> Result<Option<Vec<u8>>, Error> {
+    pub fn get(&mut self, d: Option<&mut (dyn Link + 'static)>) -> Result<Option<Vec<u8>>, Error> {
         match self {
             Where::Probe => {
                 let f = d.ok_or_else(no_iface)?.request(&[0x0A, 0])?;
@@ -106,7 +106,7 @@ impl Where {
             Where::Mem(m) => Ok(m.0.clone()),
         }
     }
-    pub fn set(&mut self, d: Option<&mut DoryIface>, b: &[u8]) -> Result<(), Error> {
+    pub fn set(&mut self, d: Option<&mut (dyn Link + 'static)>, b: &[u8]) -> Result<(), Error> {
         match self {
             Where::Probe => d.ok_or_else(no_iface)?.request(&[&[0x0A, 1][..], b].concat()).map(|_| ()),
             Where::File(f) => f.set(b),
@@ -116,7 +116,7 @@ impl Where {
             }
         }
     }
-    pub fn clear(&mut self, d: Option<&mut DoryIface>) -> Result<(), Error> {
+    pub fn clear(&mut self, d: Option<&mut (dyn Link + 'static)>) -> Result<(), Error> {
         match self {
             Where::Probe => d.ok_or_else(no_iface)?.request(&[0x0A, 2]).map(|_| ()),
             Where::File(f) => f.clear(),
@@ -159,7 +159,7 @@ impl FileStore {
 pub struct MemStore(pub Option<Vec<u8>>);
 
 /// The Dory interface's engine version (INFO): 2 and later keep the record in the probe
-pub fn engine_version(d: &mut DoryIface) -> Result<u8, Error> {
+pub fn engine_version(d: &mut dyn Link) -> Result<u8, Error> {
     let f = d.request(&[0x00])?;
     Ok(*f.get(1).unwrap_or(&0))
 }
@@ -200,7 +200,7 @@ pub trait Prober {
     fn full(&mut self) -> Result<Sweep, Error>;
     fn set_khz(&mut self, khz: u32) -> Result<(), Error>;
     /// The Dory interface, for a record kept in the probe
-    fn dory(&mut self) -> Option<&mut DoryIface> {
+    fn dory(&mut self) -> Option<&mut (dyn Link + 'static)> {
         None
     }
     /// A ceiling on the clock chosen, in kHz, and why (an e200's core clock: tck::search finds the OnCE's limit
@@ -361,7 +361,7 @@ fn choose_uncapped(p: &mut dyn Prober, store: &mut Where, kind: Kind, id: &str, 
 }
 
 /// Keep a sweep's pick for a target (what `dory tck-scan` found, for a later `--khz auto`)
-pub fn store_sweep(store: &mut Where, d: Option<&mut DoryIface>, kind: Kind, id: &str, s: &Sweep) -> Result<(), Error> {
+pub fn store_sweep(store: &mut Where, d: Option<&mut (dyn Link + 'static)>, kind: Kind, id: &str, s: &Sweep) -> Result<(), Error> {
     match s.chosen_khz {
         Some(khz) => store.set(d, &Record { kind: kind as u8, id: id_hash(id), khz, highest_khz: s.highest_clean_khz.unwrap_or(khz), at_s: now_s() }.to_bytes()),
         None => Ok(()),
@@ -388,7 +388,7 @@ pub fn describe(b: Option<&[u8]>) -> String {
 pub struct JtagChain<'a, T: crate::dap::Transport> {
     pub dap: &'a mut crate::dap::Dap<T>,
     pub clk_sys: u32,
-    pub dory: Option<&'a mut DoryIface>,
+    pub dory: Option<&'a mut (dyn Link + 'static)>,
 }
 
 impl<T: crate::dap::Transport> JtagChain<'_, T> {
@@ -401,7 +401,7 @@ impl<T: crate::dap::Transport> JtagChain<'_, T> {
 }
 
 impl<T: crate::dap::Transport> Prober for JtagChain<'_, T> {
-    fn dory(&mut self) -> Option<&mut DoryIface> {
+    fn dory(&mut self) -> Option<&mut (dyn Link + 'static)> {
         self.dory.as_deref_mut()
     }
     fn quick(&mut self, khz: u32) -> Result<Point, Error> {
@@ -423,7 +423,7 @@ impl<T: crate::dap::Transport> Prober for JtagChain<'_, T> {
 pub struct SwdTarget<'a, T: crate::dap::Transport> {
     pub dap: &'a mut crate::dap::Dap<T>,
     pub clk_sys: u32,
-    pub dory: Option<&'a mut DoryIface>,
+    pub dory: Option<&'a mut (dyn Link + 'static)>,
 }
 
 impl<T: crate::dap::Transport> SwdTarget<'_, T> {
@@ -436,7 +436,7 @@ impl<T: crate::dap::Transport> SwdTarget<'_, T> {
 }
 
 impl<T: crate::dap::Transport> Prober for SwdTarget<'_, T> {
-    fn dory(&mut self) -> Option<&mut DoryIface> {
+    fn dory(&mut self) -> Option<&mut (dyn Link + 'static)> {
         self.dory.as_deref_mut()
     }
     fn quick(&mut self, khz: u32) -> Result<Point, Error> {

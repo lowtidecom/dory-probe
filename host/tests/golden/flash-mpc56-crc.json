@@ -1,0 +1,21 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "flash-mpc56 crc",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "at": "0x00000000",
+      "bytes": 16,
+      "crc": "0x3fb3c61a",
+      "idcode": "0x06a4401d",
+      "was_running": true
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

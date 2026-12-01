@@ -1,0 +1,203 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "bs ir",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "adapter": "stm32f4",
+      "chain": [
+        "0x4ba00477",
+        "0x3d0c50fd"
+      ],
+      "ir": {
+        "boundary": {
+          "boundary_length": 29,
+          "capture": "0001",
+          "idcode": "0x3d0c50fd",
+          "rows": [
+            {
+              "how": "a marker then the safe image, the part held as for EXTEST",
+              "len": 29,
+              "name": "EXTEST",
+              "opcode": "0000"
+            },
+            {
+              "how": "zeros then ones shifted through",
+              "len": 29,
+              "name": "SAMPLE",
+              "opcode": "0010"
+            },
+            {
+              "how": "the same opcode as above",
+              "len": 29,
+              "name": "PRELOAD",
+              "opcode": "0010"
+            },
+            {
+              "how": "zeros then ones shifted through",
+              "len": 32,
+              "name": "IDCODE",
+              "opcode": "0001"
+            },
+            {
+              "how": "a marker then the safe image, the part held as for EXTEST",
+              "len": 1,
+              "name": "CLAMP",
+              "opcode": "0100"
+            },
+            {
+              "how": "a marker then the safe image, the part held as for EXTEST",
+              "len": 1,
+              "name": "HIGHZ",
+              "opcode": "0101"
+            },
+            {
+              "how": "zeros then ones shifted through",
+              "len": 1,
+              "name": "BYPASS",
+              "opcode": "1111"
+            },
+            {
+              "how": "a marker then the safe image, the part held as for EXTEST",
+              "len": 1,
+              "name": "BYPASS",
+              "opcode": "1110"
+            }
+          ]
+        },
+        "others": [
+          {
+            "ir": 4,
+            "rows": [
+              {
+                "doc": {
+                  "drives_pins": false,
+                  "len": 35,
+                  "name": "ABORT",
+                  "opcode": 8,
+                  "register": "ABORT",
+                  "source": "ADIv5 JTAG-DP"
+                },
+                "measured": {
+                  "capture": [
+                    false
+                  ],
+                  "len": 1
+                },
+                "skipped": null
+              },
+              {
+                "doc": {
+                  "drives_pins": false,
+                  "len": 35,
+                  "name": "DPACC",
+                  "opcode": 10,
+                  "register": "DPACC",
+                  "source": "ADIv5 JTAG-DP"
+                },
+                "measured": {
+                  "capture": [
+                    false
+                  ],
+                  "len": 1
+                },
+                "skipped": null
+              },
+              {
+                "doc": {
+                  "drives_pins": false,
+                  "len": 35,
+                  "name": "APACC",
+                  "opcode": 11,
+                  "register": "APACC",
+                  "source": "ADIv5 JTAG-DP"
+                },
+                "measured": {
+                  "capture": [
+                    false
+                  ],
+                  "len": 1
+                },
+                "skipped": null
+              },
+              {
+                "doc": {
+                  "drives_pins": false,
+                  "len": 32,
+                  "name": "IDCODE",
+                  "opcode": 14,
+                  "register": "IDCODE",
+                  "source": "ADIv5 JTAG-DP"
+                },
+                "measured": {
+                  "capture": [
+                    true,
+                    true,
+                    true,
+                    false,
+                    true,
+                    true,
+                    true,
+                    false,
+                    false,
+                    false,
+                    true,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    false,
+                    true,
+                    false,
+                    true,
+                    true,
+                    true,
+                    false,
+                    true,
+                    false,
+                    false,
+                    true,
+                    false
+                  ],
+                  "len": 32
+                },
+                "skipped": null
+              },
+              {
+                "doc": {
+                  "drives_pins": false,
+                  "len": 1,
+                  "name": "BYPASS",
+                  "opcode": 15,
+                  "register": "BYPASS",
+                  "source": "ADIv5 JTAG-DP"
+                },
+                "measured": {
+                  "capture": [
+                    false
+                  ],
+                  "len": 1
+                },
+                "skipped": null
+              }
+            ],
+            "tap": 0
+          }
+        ]
+      },
+      "left_as": "the core resumed if it was running"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

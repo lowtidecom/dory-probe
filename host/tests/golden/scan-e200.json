@@ -1,0 +1,80 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "scan",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "scan": {
+        "jtag": {
+          "ok": {
+            "ir": {
+              "candidates": [
+                [
+                  5
+                ]
+              ],
+              "capture": [
+                true,
+                false,
+                false,
+                false,
+                false
+              ],
+              "total": 5
+            },
+            "taps": [
+              {
+                "idcode": "0x06a4401d",
+                "index": 0
+              }
+            ],
+            "tdo_stuck_low": false
+          }
+        },
+        "probe": {
+          "capabilities": {
+            "atomic": false,
+            "jtag": true,
+            "swd": true,
+            "swo_manchester": false,
+            "swo_streaming": false,
+            "swo_uart": false,
+            "test_domain_timer": false
+          },
+          "firmware": "fake",
+          "product": "Dory fake (CMSIS-DAP)",
+          "serial": "FAKE0001",
+          "vendor": "Dulse"
+        },
+        "swd": {
+          "error": "not tried: the JTAG chain has an e200 JTAGC (no SWD; `dory e200` or `dory bs`)"
+        }
+      },
+      "topology": {
+        "aps": [],
+        "chain": [
+          {
+            "idcode": "0x06a4401d",
+            "ir_len": 5,
+            "ir_len_from": "discovery",
+            "what": "MPC5606BK (e200z0h; `dory e200` debugs it over OnCE)"
+          }
+        ],
+        "dpidr": null
+      },
+      "wire": {
+        "errors": 0,
+        "last": null,
+        "slow": false,
+        "steps": []
+      }
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

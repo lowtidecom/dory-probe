@@ -1,0 +1,32 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "bs measure",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "adapter": "stm32f4",
+      "chain": [
+        "0x4ba00477",
+        "0x3d0c50fd"
+      ],
+      "left_as": "the core resumed if it was running",
+      "map": {
+        "boundary_length": 29,
+        "idcode": "0x3d0c50fd",
+        "ir_capture": "0001",
+        "ir_length": 4,
+        "noisy": [],
+        "pins": [],
+        "safe_image": "01010110110110110110011101101",
+        "safe_image_differs_at": []
+      }
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 read",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "addr": "0xc3f90004",
+      "bytes": 8,
+      "hex": "5606340030004210",
+      "idcode": "0x06a4401d",
+      "was_running": true
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

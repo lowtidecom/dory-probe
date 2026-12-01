@@ -1,0 +1,18 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "poke",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "addr": "0x20000020",
+      "written": "0x12345678"
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

@@ -1,0 +1,4334 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "commands",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": null,
+    "result": {
+      "commands": [
+        {
+          "args": [
+            {
+              "help": "the README's table",
+              "how": "flag",
+              "name": "--markdown",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "commands",
+          "level": "-",
+          "level_note": "",
+          "summary": "every command: its arguments, level and summary"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "list",
+          "level": "-",
+          "level_note": "",
+          "summary": "the CMSIS-DAP probes attached, and any Pico in BOOTSEL"
+        },
+        {
+          "args": [
+            {
+              "help": "skip SWD",
+              "how": "flag",
+              "name": "--jtag-only",
+              "type": "text"
+            },
+            {
+              "help": "skip JTAG",
+              "how": "flag",
+              "name": "--swd-only",
+              "type": "text"
+            },
+            {
+              "help": "the scan clock in kHz (1000)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "scan",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "the JTAG chain (IDCODEs, IR lengths) and the SWD DP and APs, with no model"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "info",
+          "level": "-",
+          "level_note": "",
+          "summary": "Dory's engine version, its limits, the probe's chip"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "pads",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "each debug pin pulled up then down by Dory: held by the target, or floating"
+        },
+        {
+          "args": [
+            {
+              "help": "where the speed sweep reads (0x08000000)",
+              "how": "opt",
+              "name": "--addr",
+              "type": "number"
+            },
+            {
+              "help": "1 KB reads at each clock (50)",
+              "how": "opt",
+              "name": "--reads",
+              "type": "number"
+            },
+            {
+              "help": "the GP pins the board is wired to (2,3,6,7)",
+              "how": "opt",
+              "name": "--map",
+              "type": "text"
+            },
+            {
+              "help": "step 7's clock (4000)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "doctor",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "the wiring: pins, SWD and JTAG (swapped and moved wires found), the speed sweep, pads, sample point"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "bootsel",
+          "level": "full",
+          "level_note": "",
+          "summary": "restart the probe into its boot ROM (UF2 drive), to reflash it with no button"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "reboot",
+          "level": "-",
+          "level_note": "",
+          "summary": "the probe restarts its own firmware: a watchdog reboot, no reflash"
+        },
+        {
+          "args": [
+            {
+              "help": "over SWD (else JTAG, the chain or an e200)",
+              "how": "flag",
+              "name": "--swd",
+              "type": "text"
+            },
+            {
+              "help": "target RAM in the full checks (saved and put back)",
+              "how": "opt",
+              "name": "--ram",
+              "type": "text"
+            },
+            {
+              "help": "every step upward, every check, until the first failure",
+              "how": "flag",
+              "name": "--thorough",
+              "type": "text"
+            },
+            {
+              "help": "with --thorough: repeats a step (3)",
+              "how": "opt",
+              "name": "--repeats",
+              "type": "number"
+            },
+            {
+              "help": "BYPASS loopback length (8192)",
+              "how": "opt",
+              "name": "--bits",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "tck-scan",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "find the highest clean debug clock and pick half of it (what --khz auto does)"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "tck-cache",
+          "level": "-",
+          "level_note": "",
+          "summary": "what --khz auto has kept for this probe (its RAM, or a host file with older firmware)"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "tck-cache clear",
+          "level": "-",
+          "level_note": "",
+          "summary": "forget it"
+        },
+        {
+          "args": [
+            {
+              "help": "the first byte",
+              "how": "pos",
+              "name": "ADDR",
+              "type": "number"
+            },
+            {
+              "help": "how many",
+              "how": "pos",
+              "name": "BYTES",
+              "type": "number"
+            },
+            {
+              "help": "to a file, not a hex dump",
+              "how": "opt",
+              "name": "--out",
+              "type": "file"
+            },
+            {
+              "help": "the clock (4000)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "read",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "a fast read through the engine (block reads, split at 1 KB)"
+        },
+        {
+          "args": [
+            {
+              "help": "a word's address",
+              "how": "pos",
+              "name": "ADDR",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "peek",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "read a word"
+        },
+        {
+          "args": [
+            {
+              "help": "a word's address",
+              "how": "pos",
+              "name": "ADDR",
+              "type": "number"
+            },
+            {
+              "help": "the word",
+              "how": "pos",
+              "name": "VALUE",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "poke",
+          "level": "debug",
+          "level_note": "",
+          "summary": "write a word"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "halt",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "halt the core; its pc"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "go",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "resume the core"
+        },
+        {
+          "args": [
+            {
+              "help": "instructions (1)",
+              "how": "posopt",
+              "name": "N",
+              "type": "number"
+            },
+            {
+              "help": "let interrupts in while stepping",
+              "how": "flag",
+              "name": "--ints",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "step",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "single-step, halting first"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "regs",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "the core registers (halted for the read and resumed, if it was running)"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "why",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "the core's state, DFSR, and the breakpoints and watchpoints set"
+        },
+        {
+          "args": [
+            {
+              "help": "how long to wait (10)",
+              "how": "opt",
+              "name": "--seconds",
+              "type": "decimal"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "cont",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "resume and wait for a halt (exit 3 if it is still running)"
+        },
+        {
+          "args": [
+            {
+              "help": "stop at the reset vector",
+              "how": "flag",
+              "name": "--halt",
+              "type": "text"
+            },
+            {
+              "help": "by nRESET (Dory GP1), not SYSRESETREQ",
+              "how": "flag",
+              "name": "--pin",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "reset",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "reset the target"
+        },
+        {
+          "args": [
+            {
+              "help": "set one at each",
+              "how": "posany",
+              "name": "ADDR",
+              "type": "number"
+            },
+            {
+              "help": "list them (also with no address)",
+              "how": "flag",
+              "name": "--list",
+              "type": "text"
+            },
+            {
+              "help": "clear those given, or all",
+              "how": "flag",
+              "name": "--clear",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "bp",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "FPB breakpoints"
+        },
+        {
+          "args": [
+            {
+              "help": "set one at each",
+              "how": "posany",
+              "name": "ADDR",
+              "type": "number"
+            },
+            {
+              "help": "bytes watched (4)",
+              "how": "opt",
+              "name": "--size",
+              "type": "number"
+            },
+            {
+              "help": "reads",
+              "how": "flag",
+              "name": "--read",
+              "type": "text"
+            },
+            {
+              "help": "writes (the default)",
+              "how": "flag",
+              "name": "--write",
+              "type": "text"
+            },
+            {
+              "help": "both",
+              "how": "flag",
+              "name": "--rw",
+              "type": "text"
+            },
+            {
+              "help": "list them",
+              "how": "flag",
+              "name": "--list",
+              "type": "text"
+            },
+            {
+              "help": "clear those given, or all",
+              "how": "flag",
+              "name": "--clear",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "wp",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "DWT watchpoints"
+        },
+        {
+          "args": [
+            {
+              "help": "words to watch",
+              "how": "posmany",
+              "name": "ADDR",
+              "type": "number"
+            },
+            {
+              "help": "read period (1000)",
+              "how": "opt",
+              "name": "--every-us",
+              "type": "number"
+            },
+            {
+              "help": "how long (2)",
+              "how": "opt",
+              "name": "--seconds",
+              "type": "decimal"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "watch",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "words read on the probe while the core runs; only changes come back, timestamped"
+        },
+        {
+          "args": [
+            {
+              "help": "the word",
+              "how": "pos",
+              "name": "ADDR",
+              "type": "number"
+            },
+            {
+              "help": "hits (10)",
+              "how": "opt",
+              "name": "--count",
+              "type": "number"
+            },
+            {
+              "help": "driven from the host instead, for comparison",
+              "how": "flag",
+              "name": "--host",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "capture",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "a write watchpoint; at each hit the engine reads PC, LR, r0-r3 and the word and resumes"
+        },
+        {
+          "args": [
+            {
+              "help": "how long (1)",
+              "how": "opt",
+              "name": "--seconds",
+              "type": "decimal"
+            },
+            {
+              "help": "\"name 0xaddr\" lines, for functions",
+              "how": "opt",
+              "name": "--syms",
+              "type": "file"
+            },
+            {
+              "help": "the histogram's start (0x20000000)",
+              "how": "opt",
+              "name": "--base",
+              "type": "number"
+            },
+            {
+              "help": "bucket size as a power of two (2)",
+              "how": "opt",
+              "name": "--shift",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "profile",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "DWT_PCSR sampled on the probe into a histogram"
+        },
+        {
+          "args": [
+            {
+              "help": "how long to wait (10)",
+              "how": "opt",
+              "name": "--seconds",
+              "type": "decimal"
+            },
+            {
+              "help": "for the faulting pc's function",
+              "how": "opt",
+              "name": "--syms",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "faults",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "a vector catch on HardFault: CFSR, HFSR, the fault addresses and the stacked frame"
+        },
+        {
+          "args": [
+            {
+              "help": "an image with a vector table",
+              "how": "pos",
+              "name": "FILE",
+              "type": "file"
+            },
+            {
+              "help": "where (0x20000000)",
+              "how": "opt",
+              "name": "--at",
+              "type": "number"
+            },
+            {
+              "help": "skip the reset first",
+              "how": "flag",
+              "name": "--no-reset",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "run-ram",
+          "level": "debug",
+          "level_note": "",
+          "summary": "load an image into RAM and run it from its vector table"
+        },
+        {
+          "args": [
+            {
+              "help": "a placed stub (dulsec debug stub)",
+              "how": "need",
+              "name": "--image",
+              "type": "file"
+            },
+            {
+              "help": "NAME[:ARG..], numbers by the one rule",
+              "how": "posmany",
+              "name": "CALL",
+              "type": "text"
+            },
+            {
+              "help": "halt only, no reset first",
+              "how": "flag",
+              "name": "--no-reset",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "stub",
+          "level": "debug",
+          "level_note": "",
+          "summary": "load a stub into RAM and call its exports in order; r0 of each"
+        },
+        {
+          "args": [
+            {
+              "help": "the pin list (dulsec debug pins, or dory bs list)",
+              "how": "need",
+              "name": "--list",
+              "type": "file"
+            },
+            {
+              "help": "pins left out",
+              "how": "opt",
+              "name": "--skip",
+              "type": "text"
+            },
+            {
+              "help": "the pull pass only",
+              "how": "flag",
+              "name": "--no-walk",
+              "type": "text"
+            },
+            {
+              "help": "time a pull is given",
+              "how": "opt",
+              "name": "--settle-us",
+              "type": "number"
+            },
+            {
+              "help": "the report, for --against later",
+              "how": "opt",
+              "name": "--out",
+              "type": "file"
+            },
+            {
+              "help": "a known-good board's --out",
+              "how": "opt",
+              "name": "--against",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "pins",
+          "level": "pintest",
+          "level_note": "",
+          "summary": "the pull pass and the walking test through the core (docs/144)"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "rom",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "each MEM-AP's ROM table, walked"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "ob",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "an STM32F4's option bytes, flash size and unique ID (read only)"
+        },
+        {
+          "args": [
+            {
+              "help": "a binary",
+              "how": "pos",
+              "name": "FILE",
+              "type": "file"
+            },
+            {
+              "help": "where in flash",
+              "how": "pos",
+              "name": "ADDR",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "flash-f4",
+          "level": "debug",
+          "level_note": "",
+          "summary": "an STM32F4's flash, either bank: reads first, skips what is there, verifies"
+        },
+        {
+          "args": [
+            {
+              "help": "(1000000)",
+              "how": "opt",
+              "name": "--baud",
+              "type": "number"
+            },
+            {
+              "help": "the core clock (16000000)",
+              "how": "opt",
+              "name": "--cpu-hz",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "swo",
+          "level": "debug",
+          "level_note": "",
+          "summary": "SWO in UART mode, ITM port 0, to the Dory data port (ST's DBGMCU)"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "swo off",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "the Dory data port back to RTT"
+        },
+        {
+          "args": [
+            {
+              "help": "add the pin pull pass",
+              "how": "opt",
+              "name": "--list",
+              "type": "file"
+            },
+            {
+              "help": "with --list: the walking test too",
+              "how": "flag",
+              "name": "--walk",
+              "type": "text"
+            },
+            {
+              "help": "with --list: a known-good board's pins",
+              "how": "opt",
+              "name": "--against",
+              "type": "file"
+            },
+            {
+              "help": "the part's BSDL: the cell map (and on the stm32f4, the opcodes)",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "a cell map `dory bs measure --out` wrote",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "the adapter, when the IDCODEs don't pick one",
+              "how": "opt",
+              "name": "--target",
+              "type": "one of stm32f4|mpc5606b"
+            },
+            {
+              "help": "PC samples (256; 32 on an e200, each one a halt)",
+              "how": "opt",
+              "name": "--samples",
+              "type": "number"
+            },
+            {
+              "help": "\"name 0xaddr\" lines, for the PCs",
+              "how": "opt",
+              "name": "--syms",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "check",
+          "level": "inspect",
+          "level_note": "with --list: pintest",
+          "summary": "a board's quick status with no test: the wire, the core, the pins, the boundary TAP"
+        },
+        {
+          "args": [
+            {
+              "help": "whose board file",
+              "how": "need",
+              "name": "--target",
+              "type": "one of stm32f4|mpc5606b"
+            },
+            {
+              "help": "the board file",
+              "how": "need",
+              "name": "--board",
+              "type": "file"
+            },
+            {
+              "help": "the pin list",
+              "how": "need",
+              "name": "--out",
+              "type": "file"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "bs list",
+          "level": "-",
+          "level_note": "",
+          "summary": "a pin list from an adapter's board file (no probe)"
+        },
+        {
+          "args": [
+            {
+              "help": "the part's BSDL: the cell map (and on the stm32f4, the opcodes)",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "a cell map `dory bs measure --out` wrote",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "the adapter, when the IDCODEs don't pick one",
+              "how": "opt",
+              "name": "--target",
+              "type": "one of stm32f4|mpc5606b"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "bs length",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "the boundary register's length, by shifting"
+        },
+        {
+          "args": [
+            {
+              "help": "pins to show (all if none)",
+              "how": "posany",
+              "name": "PIN",
+              "type": "text"
+            },
+            {
+              "help": "the part's BSDL: the cell map (and on the stm32f4, the opcodes)",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "a cell map `dory bs measure --out` wrote",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "the adapter, when the IDCODEs don't pick one",
+              "how": "opt",
+              "name": "--target",
+              "type": "one of stm32f4|mpc5606b"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "bs sample",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "SAMPLE: each pin's level"
+        },
+        {
+          "args": [
+            {
+              "help": "longest register looked for (1024)",
+              "how": "opt",
+              "name": "--max",
+              "type": "number"
+            },
+            {
+              "help": "the table",
+              "how": "opt",
+              "name": "--out",
+              "type": "file"
+            },
+            {
+              "help": "the part's BSDL: the cell map (and on the stm32f4, the opcodes)",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "a cell map `dory bs measure --out` wrote",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "a BSDL for the JTAG-DP's TAP (ST's CortexMx.bsd), for `bs ir`",
+              "how": "opt",
+              "name": "--dp-bsdl",
+              "type": "file"
+            },
+            {
+              "help": "the adapter, when the IDCODEs don't pick one",
+              "how": "opt",
+              "name": "--target",
+              "type": "one of stm32f4|mpc5606b"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "bs ir",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "every instruction's register length, on each TAP"
+        },
+        {
+          "args": [
+            {
+              "help": "the pin list (dulsec debug pins, or dory bs list)",
+              "how": "need",
+              "name": "--list",
+              "type": "file"
+            },
+            {
+              "help": "the result",
+              "how": "opt",
+              "name": "--out",
+              "type": "file"
+            },
+            {
+              "help": "the part's BSDL: the cell map (and on the stm32f4, the opcodes)",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "a cell map `dory bs measure --out` wrote",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "the adapter, when the IDCODEs don't pick one",
+              "how": "opt",
+              "name": "--target",
+              "type": "one of stm32f4|mpc5606b"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "bs survey",
+          "level": "pintest",
+          "level_note": "",
+          "summary": "the CPU's input register against SAMPLE, pulled up then down"
+        },
+        {
+          "args": [
+            {
+              "help": "the pin list (dulsec debug pins, or dory bs list)",
+              "how": "need",
+              "name": "--list",
+              "type": "file"
+            },
+            {
+              "help": "the result",
+              "how": "opt",
+              "name": "--out",
+              "type": "file"
+            },
+            {
+              "help": "the part's BSDL: the cell map (and on the stm32f4, the opcodes)",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "a cell map `dory bs measure --out` wrote",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "the adapter, when the IDCODEs don't pick one",
+              "how": "opt",
+              "name": "--target",
+              "type": "one of stm32f4|mpc5606b"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "bs pulls-off",
+          "level": "pintest",
+          "level_note": "",
+          "summary": "how long floating pins keep a level with SAMPLE loaded"
+        },
+        {
+          "args": [
+            {
+              "help": "the pin list (dulsec debug pins, or dory bs list)",
+              "how": "need",
+              "name": "--list",
+              "type": "file"
+            },
+            {
+              "help": "the pull pass only",
+              "how": "flag",
+              "name": "--no-walk",
+              "type": "text"
+            },
+            {
+              "help": "time a pull is given",
+              "how": "opt",
+              "name": "--settle-us",
+              "type": "number"
+            },
+            {
+              "help": "the report",
+              "how": "opt",
+              "name": "--out",
+              "type": "file"
+            },
+            {
+              "help": "a known-good board's --out",
+              "how": "opt",
+              "name": "--against",
+              "type": "file"
+            },
+            {
+              "help": "the part's BSDL: the cell map (and on the stm32f4, the opcodes)",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "a cell map `dory bs measure --out` wrote",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "the adapter, when the IDCODEs don't pick one",
+              "how": "opt",
+              "name": "--target",
+              "type": "one of stm32f4|mpc5606b"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "bs pins",
+          "level": "pintest",
+          "level_note": "",
+          "summary": "the pull pass and walking test through the adapter"
+        },
+        {
+          "args": [
+            {
+              "help": "the pin list (dulsec debug pins, or dory bs list)",
+              "how": "need",
+              "name": "--list",
+              "type": "file"
+            },
+            {
+              "help": "drive held pins too",
+              "how": "flag",
+              "name": "--held",
+              "type": "text"
+            },
+            {
+              "help": "SAMPLE only",
+              "how": "flag",
+              "name": "--no-extest",
+              "type": "text"
+            },
+            {
+              "help": "the measured cell map",
+              "how": "opt",
+              "name": "--out",
+              "type": "file"
+            },
+            {
+              "help": "the part's BSDL: the cell map (and on the stm32f4, the opcodes)",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "a cell map `dory bs measure --out` wrote",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "the adapter, when the IDCODEs don't pick one",
+              "how": "opt",
+              "name": "--target",
+              "type": "one of stm32f4|mpc5606b"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "bs measure",
+          "level": "pintest",
+          "level_note": "",
+          "summary": "learn the cell map from the chain: each pin's input, output and control cells"
+        },
+        {
+          "args": [
+            {
+              "help": "PIN=0 or PIN=1",
+              "how": "posmany",
+              "name": "PIN=LEVEL",
+              "type": "text"
+            },
+            {
+              "help": "the pins the board allows driving (all others refused)",
+              "how": "opt",
+              "name": "--safe",
+              "type": "text"
+            },
+            {
+              "help": "a pin the drive policy refuses, allowed for this run",
+              "how": "opt",
+              "name": "--allow",
+              "type": "text"
+            },
+            {
+              "help": "the part's BSDL: the cell map (and on the stm32f4, the opcodes)",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "a cell map `dory bs measure --out` wrote",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "the adapter, when the IDCODEs don't pick one",
+              "how": "opt",
+              "name": "--target",
+              "type": "one of stm32f4|mpc5606b"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "bs drive",
+          "level": "pintest",
+          "level_note": "",
+          "summary": "EXTEST: drive pins and read them back"
+        },
+        {
+          "args": [
+            {
+              "help": "the pin",
+              "how": "pos",
+              "name": "PIN",
+              "type": "text"
+            },
+            {
+              "help": "(1000)",
+              "how": "opt",
+              "name": "--scans",
+              "type": "number"
+            },
+            {
+              "help": "the pins the board allows driving (all others refused)",
+              "how": "opt",
+              "name": "--safe",
+              "type": "text"
+            },
+            {
+              "help": "a pin the drive policy refuses, allowed for this run",
+              "how": "opt",
+              "name": "--allow",
+              "type": "text"
+            },
+            {
+              "help": "the part's BSDL: the cell map (and on the stm32f4, the opcodes)",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "a cell map `dory bs measure --out` wrote",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "the adapter, when the IDCODEs don't pick one",
+              "how": "opt",
+              "name": "--target",
+              "type": "one of stm32f4|mpc5606b"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "bs toggle",
+          "level": "pintest",
+          "level_note": "",
+          "summary": "EXTEST: toggle a pin, host-driven and on the probe, and compare"
+        },
+        {
+          "args": [
+            {
+              "help": "measure's map",
+              "how": "need",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "opcodes and package pins from here",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "the entity's name",
+              "how": "opt",
+              "name": "--entity",
+              "type": "text"
+            },
+            {
+              "help": "the BSDL",
+              "how": "need",
+              "name": "--out",
+              "type": "file"
+            },
+            {
+              "help": "the adapter, when the IDCODEs don't pick one",
+              "how": "opt",
+              "name": "--target",
+              "type": "one of stm32f4|mpc5606b"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "bs write-bsdl",
+          "level": "-",
+          "level_note": "",
+          "summary": "a BSDL from a measured map, with nothing in it that wasn't measured (no probe)"
+        },
+        {
+          "args": [
+            {
+              "help": "the measured one",
+              "how": "need",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "the reference",
+              "how": "need",
+              "name": "--ref",
+              "type": "file"
+            },
+            {
+              "help": "every port difference, not the first 12",
+              "how": "flag",
+              "name": "--all",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "bs diff",
+          "level": "-",
+          "level_note": "",
+          "summary": "a measured BSDL against a reference, by cell and by port (no probe)"
+        },
+        {
+          "args": [
+            {
+              "help": "TCK for the checks (1000)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 doctor",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "the JTAGC, the OnCE hand-over, the core, SRAM, and the speed sweep"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 id",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "the JTAGC IDCODE, OnCE JTAG ID, SIUL MIDR and PFCR0"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 status",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "the OSR, and the CPUSCR if halted"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 halt",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "halt the core"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 go",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "resume the core"
+        },
+        {
+          "args": [
+            {
+              "help": "instructions (1)",
+              "how": "posopt",
+              "name": "N",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 step",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "single-step"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 regs",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "the GPRs, CR, LR, CTR, XER and the exception SPRs"
+        },
+        {
+          "args": [
+            {
+              "help": "the new pc",
+              "how": "pos",
+              "name": "ADDR",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 set-pc",
+          "level": "debug",
+          "level_note": "",
+          "summary": "set the pc of the halted core"
+        },
+        {
+          "args": [
+            {
+              "help": "into debug mode",
+              "how": "flag",
+              "name": "--halt",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 reset",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "reset the part"
+        },
+        {
+          "args": [
+            {
+              "help": "the instruction",
+              "how": "pos",
+              "name": "ADDR",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 break",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "an IAC breakpoint (kept until clear, or a --tlr)"
+        },
+        {
+          "args": [
+            {
+              "help": "the address",
+              "how": "pos",
+              "name": "ADDR",
+              "type": "number"
+            },
+            {
+              "help": "reads only",
+              "how": "flag",
+              "name": "--read",
+              "type": "text"
+            },
+            {
+              "help": "writes only",
+              "how": "flag",
+              "name": "--write",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 watchpoint",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "a DAC watchpoint"
+        },
+        {
+          "args": [
+            {
+              "help": "an address, or all (the default)",
+              "how": "posopt",
+              "name": "WHAT",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 clear",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "clear breakpoints and watchpoints"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 breaks",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "the breakpoints and watchpoints set"
+        },
+        {
+          "args": [
+            {
+              "help": "(10)",
+              "how": "opt",
+              "name": "--seconds",
+              "type": "decimal"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 wait",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "wait for a halt (exit 3 if still running)"
+        },
+        {
+          "args": [
+            {
+              "help": "the STM measurement (1)",
+              "how": "opt",
+              "name": "--seconds",
+              "type": "decimal"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 clocks",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "MPC5606BK: the core clock from ME/CGM, measured with the STM, and the crystal it implies"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 faults",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "the exception registers and the reset flags"
+        },
+        {
+          "args": [
+            {
+              "help": "(200)",
+              "how": "opt",
+              "name": "--samples",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 profile",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "PC samples, each by halting the core"
+        },
+        {
+          "args": [
+            {
+              "help": "words",
+              "how": "posmany",
+              "name": "ADDR",
+              "type": "number"
+            },
+            {
+              "help": "(10)",
+              "how": "opt",
+              "name": "--count",
+              "type": "number"
+            },
+            {
+              "help": "over this long",
+              "how": "opt",
+              "name": "--seconds",
+              "type": "decimal"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 sample",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "words read at intervals, halting the core for each"
+        },
+        {
+          "args": [
+            {
+              "help": "the word",
+              "how": "pos",
+              "name": "ADDR",
+              "type": "number"
+            },
+            {
+              "help": "(10)",
+              "how": "opt",
+              "name": "--count",
+              "type": "number"
+            },
+            {
+              "help": "(5)",
+              "how": "opt",
+              "name": "--seconds",
+              "type": "decimal"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 capture",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "a write watchpoint: pc, lr and the word at each hit"
+        },
+        {
+          "args": [
+            {
+              "help": "the first word",
+              "how": "pos",
+              "name": "ADDR",
+              "type": "number"
+            },
+            {
+              "help": "how many (1)",
+              "how": "posopt",
+              "name": "WORDS",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 peek",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "read words"
+        },
+        {
+          "args": [
+            {
+              "help": "the first word",
+              "how": "pos",
+              "name": "ADDR",
+              "type": "number"
+            },
+            {
+              "help": "words",
+              "how": "posmany",
+              "name": "VALUE",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 poke",
+          "level": "debug",
+          "level_note": "",
+          "summary": "write words, read back"
+        },
+        {
+          "args": [
+            {
+              "help": "the first byte",
+              "how": "pos",
+              "name": "ADDR",
+              "type": "number"
+            },
+            {
+              "help": "how many",
+              "how": "pos",
+              "name": "BYTES",
+              "type": "number"
+            },
+            {
+              "help": "to a file",
+              "how": "opt",
+              "name": "--out",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 read",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "read bytes"
+        },
+        {
+          "args": [
+            {
+              "help": "big-endian words",
+              "how": "pos",
+              "name": "FILE",
+              "type": "file"
+            },
+            {
+              "help": "where",
+              "how": "need",
+              "name": "--at",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 load",
+          "level": "debug",
+          "level_note": "",
+          "summary": "write a file into RAM and read it back"
+        },
+        {
+          "args": [
+            {
+              "help": "big-endian words",
+              "how": "pos",
+              "name": "FILE",
+              "type": "file"
+            },
+            {
+              "help": "where",
+              "how": "need",
+              "name": "--at",
+              "type": "number"
+            },
+            {
+              "help": "where it starts (--at)",
+              "how": "opt",
+              "name": "--entry",
+              "type": "number"
+            },
+            {
+              "help": "halt there",
+              "how": "opt",
+              "name": "--stop",
+              "type": "number"
+            },
+            {
+              "help": "with --stop: how long to wait (2)",
+              "how": "opt",
+              "name": "--seconds",
+              "type": "decimal"
+            },
+            {
+              "help": "the software watchdog off first",
+              "how": "flag",
+              "name": "--swt-off",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 run-ram",
+          "level": "debug",
+          "level_note": "",
+          "summary": "load code into RAM and run it"
+        },
+        {
+          "args": [
+            {
+              "help": "a placed stub",
+              "how": "need",
+              "name": "--image",
+              "type": "file"
+            },
+            {
+              "help": "NAME[:ARG..]",
+              "how": "posmany",
+              "name": "CALL",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 stub",
+          "level": "debug",
+          "level_note": "",
+          "summary": "load a stub and call its exports in order"
+        },
+        {
+          "args": [
+            {
+              "help": "big-endian words",
+              "how": "pos",
+              "name": "FILE",
+              "type": "file"
+            },
+            {
+              "help": "where",
+              "how": "need",
+              "name": "--at",
+              "type": "number"
+            },
+            {
+              "help": "where it starts (--at)",
+              "how": "opt",
+              "name": "--entry",
+              "type": "number"
+            },
+            {
+              "help": "instructions",
+              "how": "need",
+              "name": "--steps",
+              "type": "number"
+            },
+            {
+              "help": "zeroed first, read at the end",
+              "how": "many",
+              "name": "--fill",
+              "type": "text"
+            },
+            {
+              "help": "recorded after each step",
+              "how": "many",
+              "name": "--window",
+              "type": "text"
+            },
+            {
+              "help": "the SPRs recorded",
+              "how": "opt",
+              "name": "--spr",
+              "type": "text"
+            },
+            {
+              "help": "record a step onto a vector and go on",
+              "how": "flag",
+              "name": "--through-exceptions",
+              "type": "text"
+            },
+            {
+              "help": "the trace (dory-e200-trace/1)",
+              "how": "need",
+              "name": "--out",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 trace",
+          "level": "debug",
+          "level_note": "",
+          "summary": "reset into debug, load, and step one instruction at a time, recording the state after each"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "flash-mpc56 info",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "the flash modules' registers, the locked sectors, PFCR (ERR006620)"
+        },
+        {
+          "args": [
+            {
+              "help": "a binary",
+              "how": "pos",
+              "name": "FILE",
+              "type": "file"
+            },
+            {
+              "help": "where",
+              "how": "need",
+              "name": "--at",
+              "type": "number"
+            },
+            {
+              "help": "every byte read back as well as the CRCs",
+              "how": "flag",
+              "name": "--read-verify",
+              "type": "text"
+            },
+            {
+              "help": "a reset, running, at the end",
+              "how": "flag",
+              "name": "--reset-after",
+              "type": "text"
+            },
+            {
+              "help": "no reset into debug first",
+              "how": "flag",
+              "name": "--no-reset",
+              "type": "text"
+            },
+            {
+              "help": "the shadow sector's user area (0x200000-0x203DCF)",
+              "how": "flag",
+              "name": "--shadow",
+              "type": "text"
+            },
+            {
+              "help": "with --shadow: its NVPWD/NVSCC/NVPFAPR/NVUSRO words, or a shadow erase while they hold a value",
+              "how": "flag",
+              "name": "--i-understand-censorship",
+              "type": "text"
+            },
+            {
+              "help": "as well, when the new words close JTAG (both states are printed first)",
+              "how": "flag",
+              "name": "--i-accept-debug-lockout",
+              "type": "text"
+            },
+            {
+              "help": "TestFlash's OTP areas and NVLML/NVHBL/NVSLL (never erased, programmed once)",
+              "how": "flag",
+              "name": "--i-understand-otp",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "flash-mpc56 write",
+          "level": "debug",
+          "level_note": "the shadow sector and OTP: full",
+          "summary": "program the flash: reads first, skips what is there, checksums every byte on the target"
+        },
+        {
+          "args": [
+            {
+              "help": "a binary",
+              "how": "pos",
+              "name": "FILE",
+              "type": "file"
+            },
+            {
+              "help": "where",
+              "how": "need",
+              "name": "--at",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "flash-mpc56 verify",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "the flash against a file"
+        },
+        {
+          "args": [
+            {
+              "help": "the module",
+              "how": "pos",
+              "name": "MODULE",
+              "type": "one of cflash|dflash"
+            },
+            {
+              "help": "sector numbers, or shadow alone (cflash)",
+              "how": "posmany",
+              "name": "SECTOR",
+              "type": "text"
+            },
+            {
+              "help": "a reset, running, at the end",
+              "how": "flag",
+              "name": "--reset-after",
+              "type": "text"
+            },
+            {
+              "help": "no reset into debug first",
+              "how": "flag",
+              "name": "--no-reset",
+              "type": "text"
+            },
+            {
+              "help": "the shadow sector's user area (0x200000-0x203DCF)",
+              "how": "flag",
+              "name": "--shadow",
+              "type": "text"
+            },
+            {
+              "help": "with --shadow: its NVPWD/NVSCC/NVPFAPR/NVUSRO words, or a shadow erase while they hold a value",
+              "how": "flag",
+              "name": "--i-understand-censorship",
+              "type": "text"
+            },
+            {
+              "help": "as well, when the new words close JTAG (both states are printed first)",
+              "how": "flag",
+              "name": "--i-accept-debug-lockout",
+              "type": "text"
+            },
+            {
+              "help": "TestFlash's OTP areas and NVLML/NVHBL/NVSLL (never erased, programmed once)",
+              "how": "flag",
+              "name": "--i-understand-otp",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "flash-mpc56 erase",
+          "level": "debug",
+          "level_note": "the shadow sector: full",
+          "summary": "erase sectors"
+        },
+        {
+          "args": [
+            {
+              "help": "how many",
+              "how": "pos",
+              "name": "BYTES",
+              "type": "number"
+            },
+            {
+              "help": "where",
+              "how": "need",
+              "name": "--at",
+              "type": "number"
+            },
+            {
+              "help": "compare with this file's",
+              "how": "opt",
+              "name": "--file",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "flash-mpc56 crc",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "the target's CRC-32 of a range"
+        }
+      ]
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

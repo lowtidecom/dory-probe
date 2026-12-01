@@ -1,0 +1,28 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 stub",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "calls": [
+        {
+          "call": "add:40:2",
+          "r3": "0x0000002a"
+        },
+        {
+          "call": "add:0x10:0x20",
+          "r3": "0x00000030"
+        }
+      ],
+      "idcode": "0x06a4401d",
+      "part": "mpc5606bk"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

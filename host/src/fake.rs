@@ -148,6 +148,11 @@ impl FakeProbe {
         )
     }
 
+    /// The port connected: 0 none, 1 SWD, 2 JTAG
+    pub fn port(&self) -> u8 {
+        self.port
+    }
+
     fn tap_reset(&mut self) {
         for (k, t) in self.chain.iter().enumerate() {
             self.ir[k] = if t.idcode.is_some() { t.idcode_opcode } else { (1u64 << t.ir_len) - 1 };

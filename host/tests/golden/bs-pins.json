@@ -1,0 +1,49 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "bs pins",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "adapter": "stm32f4",
+      "chain": [
+        "0x4ba00477",
+        "0x3d0c50fd"
+      ],
+      "left_as": "the core resumed if it was running",
+      "report": {
+        "driven": 0,
+        "findings": [],
+        "one_way": [],
+        "part": "fake",
+        "pins": [
+          {
+            "class": "L",
+            "down_ones": 0,
+            "name": "P0",
+            "settle_us": 0,
+            "slow": false,
+            "up_ones": 0,
+            "walk": "not floating"
+          },
+          {
+            "class": "L",
+            "down_ones": 0,
+            "name": "P1",
+            "settle_us": 0,
+            "slow": false,
+            "up_ones": 0,
+            "walk": "not floating"
+          }
+        ],
+        "shorts": []
+      }
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

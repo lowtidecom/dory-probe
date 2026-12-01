@@ -1,0 +1,281 @@
+//! The command table (dulse-design docs/148 §148.2 item 1): every `dory` command, its arguments with their types,
+//! the level it needs, and the function it runs. The parser, the usage text, `dory commands` and the README's table
+//! are made from this; tests/cli.rs checks the README against it and runs every command on a fake.
+
+use crate::cli::groups::{CLOCK, E200, PROBE};
+use crate::cli::Level::{self, *};
+use crate::cli::Ty::*;
+use crate::cli::{flag, many, need, opt, pos, pos_any, pos_many, pos_opt, Arg, Cmd, Run};
+use crate::{arm_cli as arm, bscan_cli as bs, check_cli, e200_cli as e2, tck_cli};
+
+const fn c(path: &'static [&'static str], args: &'static [Arg], groups: &'static [&'static [Arg]], level: Level, summary: &'static str, run: Run) -> Cmd {
+    Cmd { path, args, groups, level, level_note: "", summary, run }
+}
+
+const SWD: &[&[Arg]] = &[PROBE, CLOCK];
+const JT: &[&[Arg]] = &[PROBE, E200];
+const NOPROBE: &[&[Arg]] = &[];
+
+const BS_TARGET: Arg = opt("--target", Choice(&["stm32f4", "mpc5606b"]), "ADAPTER", "the adapter, when the IDCODEs don't pick one");
+const BS_BSDL: Arg = opt("--bsdl", File, "", "the part's BSDL: the cell map (and on the stm32f4, the opcodes)");
+const BS_MAP: Arg = opt("--map", File, "MAP.json", "a cell map `dory bs measure --out` wrote");
+const BS_DP_BSDL: Arg = opt("--dp-bsdl", File, "", "a BSDL for the JTAG-DP's TAP (ST's CortexMx.bsd), for `bs ir`");
+const LIST: Arg = need("--list", File, "LIST.json", "the pin list (dulsec debug pins, or dory bs list)");
+const SAFE: Arg = opt("--safe", Text, "P,Q", "the pins the board allows driving (all others refused)");
+const ALLOW: Arg = opt("--allow", Text, "P", "a pin the drive policy refuses, allowed for this run");
+const FLASH_ALLOW: [Arg; 4] = [
+    flag("--shadow", "the shadow sector's user area (0x200000-0x203DCF)"),
+    flag("--i-understand-censorship", "with --shadow: its NVPWD/NVSCC/NVPFAPR/NVUSRO words, or a shadow erase while they hold a value"),
+    flag("--i-accept-debug-lockout", "as well, when the new words close JTAG (both states are printed first)"),
+    flag("--i-understand-otp", "TestFlash's OTP areas and NVLML/NVHBL/NVSLL (never erased, programmed once)"),
+];
+
+pub static TABLE: &[Cmd] = &[
+    c(&["commands"], &[flag("--markdown", "the README's table")], NOPROBE, None, "every command: its arguments, level and summary", crate::cmd_commands),
+    // ---- the probe
+    c(&["list"], &[], &[PROBE], None, "the CMSIS-DAP probes attached, and any Pico in BOOTSEL", crate::cmd_list),
+    c(
+        &["scan"],
+        &[flag("--jtag-only", "skip SWD"), flag("--swd-only", "skip JTAG"), opt("--khz", Num, "N", "the scan clock in kHz (1000)")],
+        &[PROBE],
+        Inspect,
+        "the JTAG chain (IDCODEs, IR lengths) and the SWD DP and APs, with no model",
+        crate::cmd_scan,
+    ),
+    c(&["info"], &[], &[PROBE], None, "Dory's engine version, its limits, the probe's chip", crate::cmd_info),
+    c(&["pads"], &[], &[PROBE], Inspect, "each debug pin pulled up then down by Dory: held by the target, or floating", crate::cmd_pads),
+    c(
+        &["doctor"],
+        &[
+            opt("--addr", Num, "ADDR", "where the speed sweep reads (0x08000000)"),
+            opt("--reads", Num, "N", "1 KB reads at each clock (50)"),
+            opt("--map", Text, "SWCLK,SWDIO,TDI,TDO", "the GP pins the board is wired to (2,3,6,7)"),
+            opt("--khz", Num, "N", "step 7's clock (4000)"),
+        ],
+        &[PROBE],
+        Inspect,
+        "the wiring: pins, SWD and JTAG (swapped and moved wires found), the speed sweep, pads, sample point",
+        crate::cmd_doctor,
+    ),
+    c(&["bootsel"], &[], &[PROBE], Full, "restart the probe into its boot ROM (UF2 drive), to reflash it with no button", crate::cmd_bootsel),
+    c(&["reboot"], &[], &[PROBE], None, "the probe restarts its own firmware: a watchdog reboot, no reflash", crate::cmd_reboot),
+    c(&["tck-scan"], &[
+        flag("--swd", "over SWD (else JTAG, the chain or an e200)"),
+        opt("--ram", Text, "ADDR:WORDS", "target RAM in the full checks (saved and put back)"),
+        flag("--thorough", "every step upward, every check, until the first failure"),
+        opt("--repeats", Num, "N", "with --thorough: repeats a step (3)"),
+        opt("--bits", Num, "N", "BYPASS loopback length (8192)"),
+    ], &[PROBE], Inspect, "find the highest clean debug clock and pick half of it (what --khz auto does)", tck_cli::scan),
+    c(&["tck-cache"], &[], &[PROBE], None, "what --khz auto has kept for this probe (its RAM, or a host file with older firmware)", tck_cli::cache),
+    c(&["tck-cache", "clear"], &[], &[PROBE], None, "forget it", tck_cli::cache_clear),
+    // ---- a Cortex-M over SWD
+    c(&["read"], &[pos("ADDR", Num, "the first byte"), pos("BYTES", Num, "how many"), opt("--out", File, "", "to a file, not a hex dump"), opt("--khz", Num, "N", "the clock (4000)")], &[PROBE], Inspect, "a fast read through the engine (block reads, split at 1 KB)", crate::cmd_read),
+    c(&["peek"], &[pos("ADDR", Num, "a word's address")], SWD, Inspect, "read a word", arm::peek),
+    c(&["poke"], &[pos("ADDR", Num, "a word's address"), pos("VALUE", Num, "the word")], SWD, Debug, "write a word", arm::poke),
+    c(&["halt"], &[], SWD, Inspect, "halt the core; its pc", arm::halt),
+    c(&["go"], &[], SWD, Inspect, "resume the core", arm::go),
+    c(&["step"], &[pos_opt("N", Num, "instructions (1)"), flag("--ints", "let interrupts in while stepping")], SWD, Inspect, "single-step, halting first", arm::step),
+    c(&["regs"], &[], SWD, Inspect, "the core registers (halted for the read and resumed, if it was running)", arm::regs),
+    c(&["why"], &[], SWD, Inspect, "the core's state, DFSR, and the breakpoints and watchpoints set", arm::why),
+    c(&["cont"], &[opt("--seconds", Float, "", "how long to wait (10)")], SWD, Inspect, "resume and wait for a halt (exit 3 if it is still running)", arm::cont),
+    c(&["reset"], &[flag("--halt", "stop at the reset vector"), flag("--pin", "by nRESET (Dory GP1), not SYSRESETREQ")], SWD, Inspect, "reset the target", arm::reset),
+    c(&["bp"], &[pos_any("ADDR", Num, "set one at each"), flag("--list", "list them (also with no address)"), flag("--clear", "clear those given, or all")], SWD, Inspect, "FPB breakpoints", arm::bp),
+    c(
+        &["wp"],
+        &[pos_any("ADDR", Num, "set one at each"), opt("--size", Num, "N", "bytes watched (4)"), flag("--read", "reads"), flag("--write", "writes (the default)"), flag("--rw", "both"), flag("--list", "list them"), flag("--clear", "clear those given, or all")],
+        SWD,
+        Inspect,
+        "DWT watchpoints",
+        arm::wp,
+    ),
+    c(&["watch"], &[pos_many("ADDR", Num, "words to watch"), opt("--every-us", Num, "N", "read period (1000)"), opt("--seconds", Float, "", "how long (2)")], SWD, Inspect, "words read on the probe while the core runs; only changes come back, timestamped", arm::watch),
+    c(&["capture"], &[pos("ADDR", Num, "the word"), opt("--count", Num, "N", "hits (10)"), flag("--host", "driven from the host instead, for comparison")], SWD, Inspect, "a write watchpoint; at each hit the engine reads PC, LR, r0-r3 and the word and resumes", arm::capture),
+    c(
+        &["profile"],
+        &[opt("--seconds", Float, "", "how long (1)"), opt("--syms", File, "", "\"name 0xaddr\" lines, for functions"), opt("--base", Num, "ADDR", "the histogram's start (0x20000000)"), opt("--shift", Num, "N", "bucket size as a power of two (2)")],
+        SWD,
+        Inspect,
+        "DWT_PCSR sampled on the probe into a histogram",
+        arm::profile,
+    ),
+    c(&["faults"], &[opt("--seconds", Float, "", "how long to wait (10)"), opt("--syms", File, "", "for the faulting pc's function")], SWD, Inspect, "a vector catch on HardFault: CFSR, HFSR, the fault addresses and the stacked frame", arm::faults),
+    c(&["run-ram"], &[pos("FILE", File, "an image with a vector table"), opt("--at", Num, "ADDR", "where (0x20000000)"), flag("--no-reset", "skip the reset first")], SWD, Debug, "load an image into RAM and run it from its vector table", arm::run_ram),
+    c(
+        &["stub"],
+        &[need("--image", File, "", "a placed stub (dulsec debug stub)"), pos_many("CALL", Text, "NAME[:ARG..], numbers by the one rule"), flag("--no-reset", "halt only, no reset first")],
+        SWD,
+        Debug,
+        "load a stub into RAM and call its exports in order; r0 of each",
+        arm::stub,
+    ),
+    c(
+        &["pins"],
+        &[
+            LIST,
+            opt("--skip", Text, "PIN,..", "pins left out"),
+            flag("--no-walk", "the pull pass only"),
+            opt("--settle-us", Num, "N", "time a pull is given"),
+            opt("--out", File, "", "the report, for --against later"),
+            opt("--against", File, "GOOD.json", "a known-good board's --out"),
+        ],
+        SWD,
+        Pintest,
+        "the pull pass and the walking test through the core (docs/144)",
+        arm::pins,
+    ),
+    c(&["rom"], &[], SWD, Inspect, "each MEM-AP's ROM table, walked", arm::rom),
+    c(&["ob"], &[], SWD, Inspect, "an STM32F4's option bytes, flash size and unique ID (read only)", arm::ob),
+    c(&["flash-f4"], &[pos("FILE", File, "a binary"), pos("ADDR", Num, "where in flash")], SWD, Debug, "an STM32F4's flash, either bank: reads first, skips what is there, verifies", arm::flash_f4),
+    c(&["swo"], &[opt("--baud", Num, "B", "(1000000)"), opt("--cpu-hz", Num, "H", "the core clock (16000000)")], SWD, Debug, "SWO in UART mode, ITM port 0, to the Dory data port (ST's DBGMCU)", arm::swo),
+    c(&["swo", "off"], &[], SWD, Inspect, "the Dory data port back to RTT", arm::swo_off),
+    Cmd {
+        path: &["check"],
+        args: &[
+            opt("--list", File, "LIST.json", "add the pin pull pass"),
+            flag("--walk", "with --list: the walking test too"),
+            opt("--against", File, "GOOD.json", "with --list: a known-good board's pins"),
+            BS_BSDL,
+            BS_MAP,
+            BS_TARGET,
+            opt("--samples", Num, "N", "PC samples (256; 32 on an e200, each one a halt)"),
+            opt("--syms", File, "", "\"name 0xaddr\" lines, for the PCs"),
+        ],
+        groups: SWD,
+        level: Inspect,
+        level_note: "with --list: pintest",
+        summary: "a board's quick status with no test: the wire, the core, the pins, the boundary TAP",
+        run: check_cli::run,
+    },
+    // ---- boundary scan
+    c(&["bs", "list"], &[need("--target", Choice(&["stm32f4", "mpc5606b"]), "ADAPTER", "whose board file"), need("--board", File, "BOARD.csv", "the board file"), need("--out", File, "LIST.json", "the pin list")], NOPROBE, None, "a pin list from an adapter's board file (no probe)", bs::bs_list),
+    c(&["bs", "length"], &[BS_BSDL, BS_MAP, BS_TARGET], SWD, Inspect, "the boundary register's length, by shifting", bs::bs_length),
+    c(&["bs", "sample"], &[pos_any("PIN", Text, "pins to show (all if none)"), BS_BSDL, BS_MAP, BS_TARGET], SWD, Inspect, "SAMPLE: each pin's level", bs::bs_sample),
+    c(&["bs", "ir"], &[opt("--max", Num, "N", "longest register looked for (1024)"), opt("--out", File, "F.json", "the table"), BS_BSDL, BS_MAP, BS_DP_BSDL, BS_TARGET], SWD, Inspect, "every instruction's register length, on each TAP", bs::bs_ir),
+    c(&["bs", "survey"], &[LIST, opt("--out", File, "", "the result"), BS_BSDL, BS_MAP, BS_TARGET], SWD, Pintest, "the CPU's input register against SAMPLE, pulled up then down", bs::bs_survey),
+    c(&["bs", "pulls-off"], &[LIST, opt("--out", File, "", "the result"), BS_BSDL, BS_MAP, BS_TARGET], SWD, Pintest, "how long floating pins keep a level with SAMPLE loaded", bs::bs_pulls_off),
+    c(
+        &["bs", "pins"],
+        &[LIST, flag("--no-walk", "the pull pass only"), opt("--settle-us", Num, "N", "time a pull is given"), opt("--out", File, "R.json", "the report"), opt("--against", File, "GOOD.json", "a known-good board's --out"), BS_BSDL, BS_MAP, BS_TARGET],
+        SWD,
+        Pintest,
+        "the pull pass and walking test through the adapter",
+        bs::bs_pins,
+    ),
+    c(
+        &["bs", "measure"],
+        &[LIST, flag("--held", "drive held pins too"), flag("--no-extest", "SAMPLE only"), opt("--out", File, "MAP.json", "the measured cell map"), BS_BSDL, BS_MAP, BS_TARGET],
+        SWD,
+        Pintest,
+        "learn the cell map from the chain: each pin's input, output and control cells",
+        bs::bs_measure,
+    ),
+    c(&["bs", "drive"], &[pos_many("PIN=LEVEL", Text, "PIN=0 or PIN=1"), SAFE, ALLOW, BS_BSDL, BS_MAP, BS_TARGET], SWD, Pintest, "EXTEST: drive pins and read them back", bs::bs_drive),
+    c(&["bs", "toggle"], &[pos("PIN", Text, "the pin"), opt("--scans", Num, "N", "(1000)"), SAFE, ALLOW, BS_BSDL, BS_MAP, BS_TARGET], SWD, Pintest, "EXTEST: toggle a pin, host-driven and on the probe, and compare", bs::bs_toggle),
+    c(
+        &["bs", "write-bsdl"],
+        &[need("--map", File, "MAP.json", "measure's map"), opt("--bsdl", File, "REF", "opcodes and package pins from here"), opt("--entity", Text, "NAME", "the entity's name"), need("--out", File, "F.bsd", "the BSDL"), BS_TARGET],
+        NOPROBE,
+        None,
+        "a BSDL from a measured map, with nothing in it that wasn't measured (no probe)",
+        bs::bs_write_bsdl,
+    ),
+    c(&["bs", "diff"], &[need("--bsdl", File, "MEASURED.bsd", "the measured one"), need("--ref", File, "REF.bsd", "the reference"), flag("--all", "every port difference, not the first 12")], NOPROBE, None, "a measured BSDL against a reference, by cell and by port (no probe)", bs::bs_diff),
+    // ---- an e200 over JTAG and the OnCE
+    c(&["e200", "doctor"], &[opt("--khz", Num, "N", "TCK for the checks (1000)")], &[PROBE], Inspect, "the JTAGC, the OnCE hand-over, the core, SRAM, and the speed sweep", e2::doctor),
+    c(&["e200", "id"], &[], JT, Inspect, "the JTAGC IDCODE, OnCE JTAG ID, SIUL MIDR and PFCR0", e2::id),
+    c(&["e200", "status"], &[], JT, Inspect, "the OSR, and the CPUSCR if halted", e2::status),
+    c(&["e200", "halt"], &[], JT, Inspect, "halt the core", e2::halt),
+    c(&["e200", "go"], &[], JT, Inspect, "resume the core", e2::go),
+    c(&["e200", "step"], &[pos_opt("N", Num, "instructions (1)")], JT, Inspect, "single-step", e2::step),
+    c(&["e200", "regs"], &[], JT, Inspect, "the GPRs, CR, LR, CTR, XER and the exception SPRs", e2::regs),
+    c(&["e200", "set-pc"], &[pos("ADDR", Num, "the new pc")], JT, Debug, "set the pc of the halted core", e2::set_pc),
+    c(&["e200", "reset"], &[flag("--halt", "into debug mode")], JT, Inspect, "reset the part", e2::reset),
+    c(&["e200", "break"], &[pos("ADDR", Num, "the instruction")], JT, Inspect, "an IAC breakpoint (kept until clear, or a --tlr)", e2::set_break),
+    c(&["e200", "watchpoint"], &[pos("ADDR", Num, "the address"), flag("--read", "reads only"), flag("--write", "writes only")], JT, Inspect, "a DAC watchpoint", e2::watchpoint),
+    c(&["e200", "clear"], &[pos_opt("WHAT", Text, "an address, or all (the default)")], JT, Inspect, "clear breakpoints and watchpoints", e2::clear),
+    c(&["e200", "breaks"], &[], JT, Inspect, "the breakpoints and watchpoints set", e2::breaks),
+    c(&["e200", "wait"], &[opt("--seconds", Float, "", "(10)")], JT, Inspect, "wait for a halt (exit 3 if still running)", e2::wait),
+    c(&["e200", "clocks"], &[opt("--seconds", Float, "", "the STM measurement (1)")], JT, Inspect, "MPC5606BK: the core clock from ME/CGM, measured with the STM, and the crystal it implies", e2::clocks),
+    c(&["e200", "faults"], &[], JT, Inspect, "the exception registers and the reset flags", e2::faults),
+    c(&["e200", "profile"], &[opt("--samples", Num, "N", "(200)")], JT, Inspect, "PC samples, each by halting the core", e2::profile),
+    c(&["e200", "sample"], &[pos_many("ADDR", Num, "words"), opt("--count", Num, "N", "(10)"), opt("--seconds", Float, "", "over this long")], JT, Inspect, "words read at intervals, halting the core for each", e2::sample),
+    c(&["e200", "capture"], &[pos("ADDR", Num, "the word"), opt("--count", Num, "N", "(10)"), opt("--seconds", Float, "", "(5)")], JT, Inspect, "a write watchpoint: pc, lr and the word at each hit", e2::capture),
+    c(&["e200", "peek"], &[pos("ADDR", Num, "the first word"), pos_opt("WORDS", Num, "how many (1)")], JT, Inspect, "read words", e2::peek),
+    c(&["e200", "poke"], &[pos("ADDR", Num, "the first word"), pos_many("VALUE", Num, "words")], JT, Debug, "write words, read back", e2::poke),
+    c(&["e200", "read"], &[pos("ADDR", Num, "the first byte"), pos("BYTES", Num, "how many"), opt("--out", File, "", "to a file")], JT, Inspect, "read bytes", e2::read),
+    c(&["e200", "load"], &[pos("FILE", File, "big-endian words"), need("--at", Num, "ADDR", "where")], JT, Debug, "write a file into RAM and read it back", e2::load),
+    c(
+        &["e200", "run-ram"],
+        &[
+            pos("FILE", File, "big-endian words"),
+            need("--at", Num, "ADDR", "where"),
+            opt("--entry", Num, "ADDR", "where it starts (--at)"),
+            opt("--stop", Num, "ADDR", "halt there"),
+            opt("--seconds", Float, "", "with --stop: how long to wait (2)"),
+            flag("--swt-off", "the software watchdog off first"),
+        ],
+        JT,
+        Debug,
+        "load code into RAM and run it",
+        e2::run_ram,
+    ),
+    c(&["e200", "stub"], &[need("--image", File, "", "a placed stub"), pos_many("CALL", Text, "NAME[:ARG..]")], JT, Debug, "load a stub and call its exports in order", e2::stub),
+    c(
+        &["e200", "trace"],
+        &[
+            pos("FILE", File, "big-endian words"),
+            need("--at", Num, "ADDR", "where"),
+            opt("--entry", Num, "ADDR", "where it starts (--at)"),
+            need("--steps", Num, "N", "instructions"),
+            many("--fill", Text, "ADDR:BYTES", "zeroed first, read at the end"),
+            many("--window", Text, "ADDR:BYTES", "recorded after each step"),
+            opt("--spr", Text, "NAME,..", "the SPRs recorded"),
+            flag("--through-exceptions", "record a step onto a vector and go on"),
+            need("--out", File, "FILE.json", "the trace (dory-e200-trace/1)"),
+        ],
+        JT,
+        Debug,
+        "reset into debug, load, and step one instruction at a time, recording the state after each",
+        e2::trace,
+    ),
+    c(&["flash-mpc56", "info"], &[], JT, Inspect, "the flash modules' registers, the locked sectors, PFCR (ERR006620)", e2::flash_info),
+    Cmd {
+        path: &["flash-mpc56", "write"],
+        args: &[
+            pos("FILE", File, "a binary"),
+            need("--at", Num, "ADDR", "where"),
+            flag("--read-verify", "every byte read back as well as the CRCs"),
+            flag("--reset-after", "a reset, running, at the end"),
+            flag("--no-reset", "no reset into debug first"),
+            FLASH_ALLOW[0],
+            FLASH_ALLOW[1],
+            FLASH_ALLOW[2],
+            FLASH_ALLOW[3],
+        ],
+        groups: JT,
+        level: Debug,
+        level_note: "the shadow sector and OTP: full",
+        summary: "program the flash: reads first, skips what is there, checksums every byte on the target",
+        run: e2::flash_write,
+    },
+    c(&["flash-mpc56", "verify"], &[pos("FILE", File, "a binary"), need("--at", Num, "ADDR", "where")], JT, Inspect, "the flash against a file", e2::flash_verify),
+    Cmd {
+        path: &["flash-mpc56", "erase"],
+        args: &[
+            pos("MODULE", Choice(&["cflash", "dflash"]), "the module"),
+            pos_many("SECTOR", Text, "sector numbers, or shadow alone (cflash)"),
+            flag("--reset-after", "a reset, running, at the end"),
+            flag("--no-reset", "no reset into debug first"),
+            FLASH_ALLOW[0],
+            FLASH_ALLOW[1],
+            FLASH_ALLOW[2],
+            FLASH_ALLOW[3],
+        ],
+        groups: JT,
+        level: Debug,
+        level_note: "the shadow sector: full",
+        summary: "erase sectors",
+        run: e2::flash_erase,
+    },
+    c(&["flash-mpc56", "crc"], &[pos("BYTES", Num, "how many"), need("--at", Num, "ADDR", "where"), opt("--file", File, "", "compare with this file's")], JT, Inspect, "the target's CRC-32 of a range", e2::flash_crc),
+];

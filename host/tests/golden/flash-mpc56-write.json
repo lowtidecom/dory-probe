@@ -1,0 +1,37 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "flash-mpc56 write",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "idcode": "0x06a4401d",
+      "report": {
+        "bytes_programmed": 8,
+        "crc_s": 0,
+        "erase_s": [],
+        "load_s": 0,
+        "module": "CFlash",
+        "program_s": 0,
+        "read_s": 0,
+        "sectors_erased": [],
+        "sectors_programmed": [
+          6
+        ],
+        "sectors_read": [
+          6
+        ],
+        "sectors_same": [],
+        "shadow": null,
+        "verify_s": 0
+      },
+      "seconds": 0
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "bs sample",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "adapter": "stm32f4",
+      "chain": [
+        "0x4ba00477",
+        "0x3d0c50fd"
+      ],
+      "left_as": "the core resumed if it was running",
+      "levels": {
+        "IN0": 1,
+        "P0": 1
+      }
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

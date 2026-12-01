@@ -1,0 +1,131 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "tck-scan",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "seconds": 0,
+      "sweep": {
+        "chosen_hz": 18750000,
+        "chosen_khz": 20000,
+        "highest_clean_hz": 37500000,
+        "highest_clean_khz": 40000,
+        "points": [
+          {
+            "actual_hz": 250000,
+            "asked_khz": 250,
+            "clean": true,
+            "outcomes": [
+              {
+                "check": "dpidr",
+                "detail": "0x2ba01477",
+                "ok": true
+              }
+            ]
+          },
+          {
+            "actual_hz": 4687500,
+            "asked_khz": 5000,
+            "clean": true,
+            "outcomes": [
+              {
+                "check": "dpidr",
+                "detail": "0x2ba01477",
+                "ok": true
+              }
+            ]
+          },
+          {
+            "actual_hz": 9375000,
+            "asked_khz": 10000,
+            "clean": true,
+            "outcomes": [
+              {
+                "check": "dpidr",
+                "detail": "0x2ba01477",
+                "ok": true
+              }
+            ]
+          },
+          {
+            "actual_hz": 18750000,
+            "asked_khz": 20000,
+            "clean": true,
+            "outcomes": [
+              {
+                "check": "dpidr",
+                "detail": "0x2ba01477",
+                "ok": true
+              }
+            ]
+          },
+          {
+            "actual_hz": 37500000,
+            "asked_khz": 40000,
+            "clean": true,
+            "outcomes": [
+              {
+                "check": "dpidr",
+                "detail": "0x2ba01477",
+                "ok": true
+              }
+            ]
+          },
+          {
+            "actual_hz": 37500000,
+            "asked_khz": 40000,
+            "clean": true,
+            "outcomes": [
+              {
+                "check": "dpidr",
+                "detail": "0x2ba01477",
+                "ok": true
+              },
+              {
+                "check": "tar",
+                "detail": "16 words back",
+                "ok": true
+              },
+              {
+                "check": "ram",
+                "detail": "16 words back",
+                "ok": true
+              }
+            ]
+          },
+          {
+            "actual_hz": 18750000,
+            "asked_khz": 20000,
+            "clean": true,
+            "outcomes": [
+              {
+                "check": "dpidr",
+                "detail": "0x2ba01477",
+                "ok": true
+              },
+              {
+                "check": "tar",
+                "detail": "16 words back",
+                "ok": true
+              },
+              {
+                "check": "ram",
+                "detail": "16 words back",
+                "ok": true
+              }
+            ]
+          }
+        ],
+        "repeats": 1
+      },
+      "what": "SWD (DPIDR, TAR patterns, RAM), searched: cheap checks, full at the pick"
+    },
+    "tck_khz": 20000,
+    "warnings": []
+  }
+}

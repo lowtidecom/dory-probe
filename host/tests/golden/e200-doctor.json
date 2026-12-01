@@ -1,0 +1,78 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 doctor",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "checks": [
+        {
+          "check": "chain",
+          "detail": "1 TAP, IR 5 bits, 0x06a4401d",
+          "status": "ok"
+        },
+        {
+          "check": "capture-ir",
+          "detail": "0b00001: as the 0N13E silicon (RM rev 2 says 0b10101)",
+          "status": "ok"
+        },
+        {
+          "check": "idcode",
+          "detail": "0x06A4401D (MPC5606BK) expected: 1 MHz 0/20 wrong (last 0x06a4401d), 4 MHz 0/20 wrong (last 0x06a4401d), 8 MHz 0/20 wrong (last 0x06a4401d)",
+          "status": "ok"
+        },
+        {
+          "check": "once",
+          "detail": "OnCE JTAG ID 0x07c1c01d (0x07C1C01D on this board), OSR 0x201 [MCLK], nRESET high",
+          "status": "ok"
+        },
+        {
+          "check": "pc",
+          "detail": "0x00003000, CFlash the core was running (halted for this, resumed after)",
+          "status": "ok"
+        },
+        {
+          "check": "swt",
+          "detail": "SWT_CR 0x8000011b: on, frozen while halted; a program left running is reset in ms (`--swt-off`; the BAM turns it off when it runs)",
+          "status": "warn"
+        },
+        {
+          "check": "resets",
+          "detail": "RGM_FES 0x0000 RGM_DES 0x8000: F_POR",
+          "status": "ok"
+        },
+        {
+          "check": "flash",
+          "detail": "CFlash MCR 0x03200600; LML 0x0013ffff SLL 0x0013ffff; unlocked sectors []; TSLK set",
+          "status": "ok"
+        },
+        {
+          "check": "flash",
+          "detail": "DFlash MCR 0x03200600; LML 0x0013ffff SLL 0x0013ffff; unlocked sectors []; TSLK set",
+          "status": "ok"
+        },
+        {
+          "check": "pfcr",
+          "detail": "PFCR0 0x18c780ed PFCR1 0x18c78081: APC = RWSC (ERR006620: unequal turns flash ECC reporting off)",
+          "status": "ok"
+        },
+        {
+          "check": "fast-path",
+          "detail": "engine reads match: N B/s against N B/s one word at a time",
+          "status": "ok"
+        },
+        {
+          "check": "tck",
+          "detail": "highest clean 37.50 MHz over 2 repeats (every step); chose --khz 20000 (18.75 MHz, half or less) (--khz auto would use it; this run stays at 1000 kHz)",
+          "status": "ok"
+        }
+      ]
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 load",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "at": "0x40000000",
+      "bytes": 8,
+      "idcode": "0x06a4401d",
+      "same": true,
+      "was_running": true
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

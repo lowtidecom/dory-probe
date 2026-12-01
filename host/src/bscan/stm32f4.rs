@@ -37,7 +37,7 @@ pub struct Stm32f4Bs<T: Transport> {
     pub dp_bsdl: Option<Bsdl>,
     /// The probe's engine interface, for on-probe scan programs
     #[cfg(not(target_family = "wasm"))]
-    pub engine: Option<crate::usb::DoryIface>,
+    pub engine: Option<Box<dyn crate::link::Link>>,
     /// The DP is powered and the core halted: `cpu` works
     cpu_up: bool,
     was_running: bool,

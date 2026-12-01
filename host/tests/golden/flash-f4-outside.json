@@ -1,0 +1,20 @@
+{
+  "exit": 1,
+  "json": {
+    "command": "flash-f4",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "refused_by_policy",
+      "message": "0x20000000..0x2000000c is not inside the flash (0x08000000-0x081fffff, FLASH_SIZE 2048 KB)"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {},
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

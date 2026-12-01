@@ -1,0 +1,17 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "tck-cache clear",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "store": "probe RAM"
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

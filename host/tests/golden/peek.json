@@ -1,0 +1,33 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "peek",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "addr": "0xe000ed00",
+      "tck": {
+        "capped": null,
+        "check": null,
+        "check_ms": null,
+        "halted_core": false,
+        "highest_clean_khz": 40000,
+        "id": "swd 2ba01477 0:24770011",
+        "khz": 20000,
+        "lowered_from": null,
+        "plan": "search",
+        "scan_ms": 0,
+        "source": "scanned",
+        "store": "probe RAM",
+        "why": "nothing cached"
+      },
+      "value": "0x410fc241"
+    },
+    "tck_khz": 20000,
+    "warnings": []
+  }
+}

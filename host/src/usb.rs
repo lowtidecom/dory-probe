@@ -56,12 +56,12 @@ fn pick(serial: Option<&str>) -> Result<nusb::DeviceInfo, Error> {
         .filter(|d| serial.is_none_or(|s| d.serial_number() == Some(s)))
         .collect();
     match matches.len() {
-        0 => Err(Error::Transport(match serial {
+        0 => Err(Error::NoProbe(match serial {
             Some(s) => format!("no CMSIS-DAP probe with serial {s}"),
             None => "no CMSIS-DAP probe attached".into(),
         })),
         1 => Ok(matches.remove(0)),
-        n => Err(Error::Transport(format!("{n} CMSIS-DAP probes attached: pick one with --probe SERIAL (dory list)"))),
+        n => Err(Error::NoProbe(format!("{n} CMSIS-DAP probes attached: pick one with --probe SERIAL (dory list)"))),
     }
 }
 
@@ -107,7 +107,7 @@ pub fn bootsel(serial: Option<&str>, wait: Duration) -> Result<(Found, Found), E
         .find(|a| a.class() == 0xFF && a.subclass() == 0x00 && a.protocol() == 0x01 && a.num_endpoints() == 0)
         .map(|a| a.interface_number())
         .ok_or_else(|| Error::Transport("no reset interface on the probe (not a Dory or pico-sdk firmware?)".into()))?;
-    let iface = dev.claim_interface(n).map_err(usb_err)?;
+    let iface = dev.claim_interface(n).map_err(|e| Error::ProbeBusy(format!("{e} (another program has the probe open?)")))?;
     let control = Control { control_type: ControlType::Class, recipient: Recipient::Interface, request: 0x01, value: 0, index: n as u16 };
     let sent = iface.control_out_blocking(control, &[], Duration::from_millis(500));
     if std::env::var_os("DORY_DEBUG").is_some() {
@@ -149,7 +149,7 @@ pub fn reboot(serial: Option<&str>, wait: Duration) -> Result<Found, Error> {
         .find(|a| a.class() == 0xFF && a.subclass() == 0x00 && a.protocol() == 0x01 && a.num_endpoints() == 0)
         .map(|a| a.interface_number())
         .ok_or_else(|| Error::Transport("no reset interface on the probe (not a Dory or pico-sdk firmware?)".into()))?;
-    let iface = dev.claim_interface(n).map_err(usb_err)?;
+    let iface = dev.claim_interface(n).map_err(|e| Error::ProbeBusy(format!("{e} (another program has the probe open?)")))?;
     let control = Control { control_type: ControlType::Class, recipient: Recipient::Interface, request: 0x02, value: 0, index: n as u16 };
     let sent = iface.control_out_blocking(control, &[], Duration::from_millis(500));
     if std::env::var_os("DORY_DEBUG").is_some() {
@@ -254,7 +254,7 @@ impl UsbProbe {
             }
         }
         let (n, ep_out, ep_in) = pick.ok_or_else(|| Error::Transport("no CMSIS-DAP v2 (bulk) interface on the probe".into()))?;
-        let iface = dev.claim_interface(n).map_err(usb_err)?;
+        let iface = dev.claim_interface(n).map_err(|e| Error::ProbeBusy(format!("{e} (another program has the probe open?)")))?;
         let inq = iface.bulk_in_queue(ep_in);
         let mut p = UsbProbe { iface, ep_out, ep_in, inq, found, timeout: default_timeout() };
         if let Err(e) = p.sync() {
@@ -301,7 +301,7 @@ impl UsbProbe {
             let ms = self.timeout.as_millis();
             last = self
                 .read_in(self.timeout)
-                .ok_or_else(|| Error::Transport(format!("no answer from the probe within {ms} ms (DORY_USB_TIMEOUT_MS)")))?
+                .ok_or_else(|| Error::Timeout(format!("no answer from the probe within {ms} ms (DORY_USB_TIMEOUT_MS)")))?
                 .map_err(usb_err)?;
         }
         // a stale answer can be a DAP_Delay's too (an earlier sync's): whatever else turns up in the next 10 ms is
@@ -328,7 +328,7 @@ impl Transport for UsbProbe {
             eprintln!("> {request:02x?}");
         }
         let ms = self.timeout.as_millis();
-        let late = |what: &str| Error::Transport(format!("the probe didn't take the {what} within {ms} ms (DORY_USB_TIMEOUT_MS)"));
+        let late = |what: &str| Error::Timeout(format!("the probe didn't take the {what} within {ms} ms (DORY_USB_TIMEOUT_MS)"));
         with_timeout(self.iface.bulk_out(self.ep_out, request.to_vec()), self.timeout)
             .ok_or_else(|| late("request"))?
             .into_result()
@@ -336,7 +336,7 @@ impl Transport for UsbProbe {
         let ms = self.timeout.as_millis();
         let r = self
             .read_in(self.timeout)
-            .ok_or_else(|| Error::Transport(format!("no answer from the probe within {ms} ms (DORY_USB_TIMEOUT_MS)")))
+            .ok_or_else(|| Error::Timeout(format!("no answer from the probe within {ms} ms (DORY_USB_TIMEOUT_MS)")))
             .and_then(|c| c.map_err(usb_err));
         if trace {
             eprintln!("< {r:02x?}");
@@ -375,7 +375,7 @@ impl DoryIface {
             }
         }
         let (n, ep_out, ep_in) = pick.ok_or_else(|| Error::Transport("no Dory interface on the probe (firmware before Dory 0.2, or not a Dory)".into()))?;
-        let iface = dev.claim_interface(n).map_err(usb_err)?;
+        let iface = dev.claim_interface(n).map_err(|e| Error::ProbeBusy(format!("{e} (another program has the probe open?)")))?;
         let mut queue = iface.bulk_in_queue(ep_in);
         for _ in 0..IN_FLIGHT {
             queue.submit(RequestBuffer::new(IN_SIZE));
@@ -383,18 +383,25 @@ impl DoryIface {
         Ok(DoryIface { iface, ep_out, queue, rx: vec![], found })
     }
 
-    pub fn send(&mut self, payload: &[u8]) -> Result<(), Error> {
+}
+
+impl crate::link::Link for DoryIface {
+    fn serial(&self) -> Option<String> {
+        self.found.serial.clone()
+    }
+
+    fn send(&mut self, payload: &[u8]) -> Result<(), Error> {
         let mut f = (payload.len() as u16).to_le_bytes().to_vec();
         f.extend_from_slice(payload);
         with_timeout(self.iface.bulk_out(self.ep_out, f), default_timeout())
-            .ok_or_else(|| Error::Transport("the probe didn't take a frame on the Dory interface (DORY_USB_TIMEOUT_MS)".into()))?
+            .ok_or_else(|| Error::Timeout("the probe didn't take a frame on the Dory interface (DORY_USB_TIMEOUT_MS)".into()))?
             .into_result()
             .map_err(usb_err)?;
         Ok(())
     }
 
     /// The next frame from the probe, waiting at most `timeout`
-    pub fn recv(&mut self, timeout: Duration) -> Result<Vec<u8>, Error> {
+    fn recv(&mut self, timeout: Duration) -> Result<Vec<u8>, Error> {
         let start = Instant::now();
         loop {
             if self.rx.len() >= 2 {
@@ -405,7 +412,7 @@ impl DoryIface {
                     return Ok(f);
                 }
             }
-            let left = timeout.checked_sub(start.elapsed()).ok_or_else(|| Error::Transport("timed out waiting for the Dory interface".into()))?;
+            let left = timeout.checked_sub(start.elapsed()).ok_or_else(|| Error::Timeout("timed out waiting for the Dory interface".into()))?;
             let queue = &mut self.queue;
             match with_timeout(queue.next_complete(), left) {
                 Some(c) => {
@@ -413,18 +420,7 @@ impl DoryIface {
                     self.rx.extend_from_slice(&data);
                     self.queue.submit(RequestBuffer::reuse(data, IN_SIZE));
                 }
-                None => return Err(Error::Transport("timed out waiting for the Dory interface".into())),
-            }
-        }
-    }
-
-    /// Send a command and wait for the frame that answers it (its first byte is the command's)
-    pub fn request(&mut self, payload: &[u8]) -> Result<Vec<u8>, Error> {
-        self.send(payload)?;
-        loop {
-            let f = self.recv(Duration::from_secs(2))?;
-            if f.first() == payload.first() {
-                return Ok(f);
+                None => return Err(Error::Timeout("timed out waiting for the Dory interface".into())),
             }
         }
     }

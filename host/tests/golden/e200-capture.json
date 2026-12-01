@@ -1,0 +1,22 @@
+{
+  "exit": 3,
+  "json": {
+    "command": "e200 capture",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "timeout",
+      "message": "transport: no store to 0x40000000 in 50ms (after 0 hits)"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "idcode": "0x06a4401d"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

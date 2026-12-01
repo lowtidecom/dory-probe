@@ -1,0 +1,17 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "halt",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "pc": "0x08000102"
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

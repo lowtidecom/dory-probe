@@ -261,7 +261,7 @@ fn sample_count(steps: &[Step]) -> usize {
 
 #[cfg(not(target_family = "wasm"))]
 pub struct EngineRunner<'a> {
-    pub d: &'a mut crate::usb::DoryIface,
+    pub d: &'a mut dyn crate::link::Link,
 }
 
 #[cfg(not(target_family = "wasm"))]

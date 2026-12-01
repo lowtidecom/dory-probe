@@ -9,6 +9,12 @@ pub trait Transport {
     fn command(&mut self, request: &[u8]) -> Result<Vec<u8>, Error>;
 }
 
+impl<T: Transport + ?Sized> Transport for Box<T> {
+    fn command(&mut self, request: &[u8]) -> Result<Vec<u8>, Error> {
+        (**self).command(request)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Error {
     /// The transport failed (USB, or no probe).
@@ -23,6 +29,35 @@ pub enum Error {
     Unsupported(String),
     /// Wire errors (parity, a garbled ACK) went on after the clock was halved twice (Dap::transfer)
     Wire(String),
+    /// No probe attached, or not the one asked for, or several and none picked
+    NoProbe(String),
+    /// The probe is there but another program holds its interface
+    ProbeBusy(String),
+    /// The probe or the target didn't answer in time
+    Timeout(String),
+    /// Refused before anything was sent: a guarded area, or a pin the board's policy doesn't allow driving
+    Refused(String),
+    /// The target took the access and refused it (an e200 load or store pre-empted by an exception)
+    Fault(String),
+}
+
+impl Error {
+    /// The `kind` an agent branches on (dulse-design docs/148 §148.2): one of a fixed list
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Error::NoProbe(_) => "no_probe",
+            Error::ProbeBusy(_) => "probe_busy",
+            Error::Timeout(_) => "timeout",
+            Error::Unsupported(_) => "unsupported",
+            Error::Refused(_) => "refused_by_policy",
+            Error::Fault(_) => "target_fault",
+            // FAULT: the target answered and refused the access; no ACK at all: nothing there
+            Error::Transfer { ack, .. } if ack.0 & 0x0F == 0x04 => "target_fault",
+            Error::Transfer { ack, .. } if ack.0 & 0x0F == 0x07 => "no_target",
+            Error::Transfer { ack, .. } if ack.0 & 0x0F == 0x02 => "timeout",
+            Error::Transfer { .. } | Error::Wire(_) | Error::Malformed { .. } | Error::Status { .. } | Error::Transport(_) => "wire_error",
+        }
+    }
 }
 
 impl fmt::Display for Error {
@@ -36,6 +71,8 @@ impl fmt::Display for Error {
             Error::Transfer { done, ack } => write!(f, "transfer stopped after {done} request(s): {ack}"),
             Error::Unsupported(s) => write!(f, "unsupported: {s}"),
             Error::Wire(s) => write!(f, "wire errors: {s}"),
+            Error::NoProbe(s) | Error::ProbeBusy(s) | Error::Timeout(s) | Error::Fault(s) => write!(f, "transport: {s}"),
+            Error::Refused(s) => write!(f, "{s}"),
         }
     }
 }

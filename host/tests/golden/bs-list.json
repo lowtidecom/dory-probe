@@ -1,0 +1,21 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "bs list",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": null,
+    "result": {
+      "driven_when_floating": 1,
+      "out": "board-list.json",
+      "pins": 3,
+      "pulled_only": 1,
+      "skipped": 1
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

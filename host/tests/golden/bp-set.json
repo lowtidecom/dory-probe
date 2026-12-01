@@ -1,0 +1,22 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "bp",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "set": [
+        {
+          "addr": "0x08000104",
+          "comparator": 0
+        }
+      ]
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

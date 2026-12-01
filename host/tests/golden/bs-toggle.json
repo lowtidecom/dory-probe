@@ -1,0 +1,33 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "bs toggle",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "adapter": "stm32f4",
+      "chain": [
+        "0x4ba00477",
+        "0x3d0c50fd"
+      ],
+      "host": {
+        "as_expected": 7,
+        "of": 7,
+        "seconds": 0
+      },
+      "left_as": "the core resumed if it was running",
+      "probe": {
+        "as_expected": 7,
+        "of": 7,
+        "same_as_host": true,
+        "seconds": 0
+      }
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

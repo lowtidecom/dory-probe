@@ -1,0 +1,261 @@
+//! The fake benches `--fake NAME` runs against (the CLI, and its tests in tests/cli.rs): a probe and a target in
+//! one [`Transport`], which the CMSIS-DAP side and the Dory interface's fake ([`crate::fake_link`]) share.
+//!
+//! - `f4`: the STM32F4-like chain and DP of [`FakeProbe::stm32f4_like`], with a Cortex-M core and its memory
+//!   ([`FakeCore`]) behind the MEM-AP: run control, breakpoints, watchpoints, the option bytes' registers.
+//! - `e200`: the MPC5606BK of [`crate::fake_e200::FakeE200`]: the JTAGC, the OnCE, a little VLE, the flash modules.
+//! - `bs-t8`: a JTAG-DP-like TAP and the DORY_T8 of tests/data/dory_t8.bsd (a hand-written test part, no
+//!   vendor's), for `dory bs` on the stm32f4 adapter with `--bsdl` that file.
+
+use crate::dap::{info, Error, Transport, ID_INFO, ID_TRANSFER};
+use crate::fake::FakeProbe;
+use crate::fake_core::FakeCore;
+
+pub const SERIAL: &str = "FAKE0001";
+
+/// (name, what it is)
+pub const BENCHES: &[(&str, &str)] = &[
+    ("f4", "an STM32F4-like chain, SWD DP and Cortex-M core"),
+    ("e200", "an MPC5606BK: the JTAGC and the e200z0h's OnCE"),
+    ("bs-t8", "a JTAG-DP and the DORY_T8 test part of tests/data/dory_t8.bsd"),
+];
+
+pub fn bench(name: &str) -> Option<Box<dyn Transport>> {
+    Some(match name {
+        "f4" => Box::new(FakeF4::new()),
+        "e200" => {
+            let mut f = crate::fake_e200::FakeE200::new();
+            // the engine model sends a whole script's commands at once
+            f.max_request = 1040;
+            // the flash routines run long (flash_mpc56.rs's tests)
+            f.run_limit = 10_000_000;
+            Box::new(Named(f))
+        }
+        "bs-t8" => {
+            use crate::fake::FakeTap;
+            use crate::fake_bs::{ChainDevice, FakeBsDevice, FakeBsProbe, PlainTap};
+            let t8 = crate::bscan::bsdl::Bsdl::parse(T8).expect("tests/data/dory_t8.bsd");
+            let dp = PlainTap::new(FakeTap { ir_len: 4, ir_capture: 0b0001, idcode: Some(0x4BA0_0477), idcode_opcode: 0b1110 });
+            let chain = Named(FakeBsProbe::new(vec![ChainDevice::Plain(dp), ChainDevice::Bs(Box::new(FakeBsDevice::new(t8)))], "RSTN"));
+            // DAP_Transfer through the JTAG-DP to a core: the stm32f4 adapter powers the DP and halts the core
+            Box::new(FakeF4::with(chain, Some(0x4BA0_0477)))
+        }
+        _ => return None,
+    })
+}
+
+const T8: &str = include_str!("../tests/data/dory_t8.bsd");
+
+/// A fake with DAP_Info's strings answered the way a Dory answers them
+pub struct Named<T: Transport>(pub T);
+
+fn info_reply(req: &[u8]) -> Option<Vec<u8>> {
+    let s = |v: &str| {
+        let mut out = vec![ID_INFO, v.len() as u8 + 1];
+        out.extend(v.as_bytes());
+        out.push(0);
+        out
+    };
+    match (req.first(), req.get(1)) {
+        (Some(&ID_INFO), Some(&info::VENDOR)) => Some(s("Dulse")),
+        (Some(&ID_INFO), Some(&info::PRODUCT)) => Some(s("Dory fake (CMSIS-DAP)")),
+        (Some(&ID_INFO), Some(&info::SERIAL)) => Some(s(SERIAL)),
+        (Some(&ID_INFO), Some(&info::FIRMWARE_VERSION)) => Some(s("fake")),
+        _ => None,
+    }
+}
+
+impl<T: Transport> Transport for Named<T> {
+    fn command(&mut self, req: &[u8]) -> Result<Vec<u8>, Error> {
+        match info_reply(req) {
+            Some(r) => Ok(r),
+            None => self.0.command(req),
+        }
+    }
+}
+
+/// A probe that also sees what the probe side of the bench does: whether its SWD port is connected
+pub trait Wires: Transport {
+    /// DAP_Transfer can reach the DP now
+    fn transfers(&self) -> bool;
+}
+
+impl Wires for FakeProbe {
+    fn transfers(&self) -> bool {
+        self.port() == 1
+    }
+}
+
+impl Wires for Named<crate::fake_bs::FakeBsProbe> {
+    fn transfers(&self) -> bool {
+        true
+    }
+}
+
+/// A probe for the wires (DAP_Info, JTAG, and on the `f4` bench the DP and the AP's IDR) and [`FakeCore`] for what
+/// is behind the MEM-AP (its CSW, TAR, DRW and BASE): each access of a DAP_Transfer goes to the one it is for. With
+/// `own_dp` (a JTAG-DP's DPIDR) the DP is answered here, for a probe that has no DP of its own (`bs-t8`).
+pub struct FakeF4<P: Wires = FakeProbe> {
+    pub probe: P,
+    pub core: FakeCore,
+    select: u32,
+    own_dp: Option<u32>,
+    ctrl_stat: u32,
+}
+
+impl Default for FakeF4 {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FakeF4 {
+    pub fn new() -> Self {
+        FakeF4::with(FakeProbe::stm32f4_like(), None)
+    }
+}
+
+impl<P: Wires> FakeF4<P> {
+    pub fn with(probe: P, own_dp: Option<u32>) -> Self {
+        // a loop of four instructions in flash; the third stores to 0x20000010 (for `capture`)
+        let mut core = FakeCore::new(vec![0x0800_0100, 0x0800_0102, 0x0800_0104, 0x0800_0106], vec![(2, 0x2000_0010)]);
+        for (a, v) in [
+            (0xE000_ED00, 0x410F_C241), // CPUID: Cortex-M4 r0p1
+            (0x4002_3C14, 0x0FFF_AAED), // FLASH_OPTCR: RDP level 0, no write protection
+            (0x4002_3C18, 0x0FFF_0000), // FLASH_OPTCR1
+            (0x1FFF_7A20, 0x0800_0000), // flash size, 2048 KB, in the upper half
+            (0x1FFF_7A10, 0x0034_0021),
+            (0x1FFF_7A14, 0x3436_5111),
+            (0x1FFF_7A18, 0x3138_3332),
+            (0x2000_0010, 0x0000_002A),
+        ] {
+            core.mem.mem.insert(a, v);
+        }
+        // debug enabled, as a debugger's earlier session leaves it: a watchpoint halts the core only then
+        core.mem.mem.insert(crate::cortexm::DHCSR, crate::cortexm::C_DEBUGEN);
+        FakeF4 { probe, core, select: 0, own_dp, ctrl_stat: 0 }
+    }
+
+    /// The DP's registers when this bench answers them: DPIDR, CTRL/STAT with the power-up acknowledged, SELECT,
+    /// RDBUFF; and the AP's IDR
+    fn dp(&mut self, dpidr: u32, ap: bool, addr: u8, value: Option<u32>) -> Option<u32> {
+        match (ap, addr, value) {
+            (false, 0x0, None) => Some(dpidr),
+            (false, 0x4, Some(v)) => {
+                self.ctrl_stat = v;
+                None
+            }
+            (false, 0x4, None) => {
+                let mut cs = self.ctrl_stat;
+                if cs & (1 << 28) != 0 {
+                    cs |= 1 << 29;
+                }
+                if cs & (1 << 30) != 0 {
+                    cs |= 1 << 31;
+                }
+                Some(cs)
+            }
+            (true, 0xC, None) => Some(if self.select >> 24 == 0 { 0x2477_0011 } else { 0 }),
+            (_, _, None) => Some(0),
+            _ => None,
+        }
+    }
+
+    fn one(&mut self, r: u8, value: Option<u32>) -> Result<(u8, Option<u32>), Error> {
+        let (ap, addr) = (r & 1 != 0, r & 0x0C);
+        if !ap && addr == 0x8 {
+            if let Some(v) = value {
+                self.select = v;
+            }
+        }
+        let to_core = ap && (self.select >> 4) & 0xF != 0xF;
+        if !self.probe.transfers() {
+            return Ok((0x07, None));
+        }
+        if let (Some(dpidr), false) = (self.own_dp, to_core) {
+            return Ok((0x01, self.dp(dpidr, ap, addr, value)));
+        }
+        let mut req = vec![ID_TRANSFER, 0, 1, r];
+        if let Some(v) = value {
+            req.extend(v.to_le_bytes());
+        }
+        let resp = if to_core { self.core.command(&req)? } else { self.probe.command(&req)? };
+        let ack = resp.get(2).copied().unwrap_or(0x07);
+        let data = (resp.len() >= 7).then(|| u32::from_le_bytes([resp[3], resp[4], resp[5], resp[6]]));
+        Ok((ack, data))
+    }
+}
+
+impl<P: Wires> Transport for FakeF4<P> {
+    fn command(&mut self, req: &[u8]) -> Result<Vec<u8>, Error> {
+        // a running core moves on between the debugger's looks
+        self.core.tick();
+        match req.first() {
+            Some(&ID_TRANSFER) => {
+                let count = req[2] as usize;
+                let (mut i, mut done, mut ack, mut data) = (3, 0u8, 0x01u8, vec![]);
+                for _ in 0..count {
+                    let r = req[i];
+                    i += 1;
+                    let value = if r & 2 == 0 {
+                        let v = u32::from_le_bytes([req[i], req[i + 1], req[i + 2], req[i + 3]]);
+                        i += 4;
+                        Some(v)
+                    } else {
+                        None
+                    };
+                    let (a, d) = self.one(r, value)?;
+                    ack = a;
+                    if a != 0x01 {
+                        break;
+                    }
+                    if let Some(d) = d {
+                        data.extend(d.to_le_bytes());
+                    }
+                    done += 1;
+                }
+                let mut out = vec![ID_TRANSFER, done, ack];
+                out.extend(data);
+                Ok(out)
+            }
+            // DAP_TransferBlock: only ever the MEM-AP's DRW
+            Some(0x06) => {
+                if !self.probe.transfers() {
+                    return Ok(vec![0x06, 0, 0, 0x07]);
+                }
+                self.core.command(req)
+            }
+            // DAP_TransferConfigure, DAP_JTAG_Configure: nothing to keep
+            Some(&c) if self.own_dp.is_some() && (c == 0x04 || c == 0x15) => Ok(vec![c, 0]),
+            // DAP_SWJ_Pins: nRESET reads high (the bs bench's chain has its own)
+            Some(0x10) if self.own_dp.is_none() => Ok(vec![0x10, 0x80]),
+            _ => self.probe.command(req),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dap::Dap;
+
+    #[test]
+    fn the_f4_bench_scans_and_reads_memory() {
+        let mut dap = Dap::new(FakeF4::new());
+        let s = crate::scan(&mut dap, crate::ScanOptions::default()).unwrap();
+        assert!(matches!(&s.jtag, Some(Ok(c)) if c.taps.len() == 2));
+        assert!(matches!(&s.swd, Some(Ok(w)) if w.aps.len() == 1));
+        crate::adi::scan_swd(&mut dap).unwrap();
+        assert_eq!(crate::cortexm::read32(&mut dap, 0xE000_ED00).unwrap(), 0x410F_C241);
+        crate::cortexm::halt(&mut dap).unwrap();
+        assert_eq!(crate::cortexm::read_reg(&mut dap, crate::cortexm::REG_PC).unwrap() & 0xFFFF_FF00, 0x0800_0100);
+    }
+
+    #[test]
+    fn every_bench_answers_info() {
+        for (n, _) in BENCHES {
+            let mut dap = Dap::new(bench(n).unwrap());
+            assert_eq!(dap.info_string(info::SERIAL).unwrap(), SERIAL, "{n}");
+        }
+    }
+}

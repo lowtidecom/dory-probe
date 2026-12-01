@@ -1,0 +1,29 @@
+{
+  "exit": 1,
+  "json": {
+    "command": "flash-mpc56 verify",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "target_fault",
+      "message": "0x00040000 reads 0xff, e200.bin has 0x78"
+    },
+    "findings": [
+      "0x00040000 reads 0xff, e200.bin has 0x78"
+    ],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "at": "0x00040000",
+      "bytes": 8,
+      "first_difference": "0x00040000",
+      "idcode": "0x06a4401d",
+      "same": false,
+      "was_running": true
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

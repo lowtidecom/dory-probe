@@ -1,0 +1,373 @@
+//! The command line, end to end on the fake benches (src/fake_bench.rs): every command in the table has a golden
+//! `--json` result (tests/golden/), an unknown flag is a `usage` error with exit code 2 on every one of them, and the
+//! README's command table is the one the table makes.
+//!
+//! The goldens are the whole result shape (docs/148 §148.2) with the timings zeroed. After a change that is meant to
+//! change them: `DORY_BLESS=1 cargo test --test cli`, then read the diff of tests/golden before committing it.
+
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+const DORY: &str = env!("CARGO_BIN_EXE_dory");
+
+/// A folder of fixtures the commands read, written fresh for each run (no binaries and no vendor files committed)
+fn fixtures() -> PathBuf {
+    let d = std::env::temp_dir().join(format!("dory-cli-{}", std::process::id()));
+    if d.exists() {
+        return d;
+    }
+    std::fs::create_dir_all(&d).unwrap();
+    let w = |n: &str, b: &[u8]| std::fs::write(d.join(n), b).unwrap();
+    w("t8.bsd", include_bytes!("data/dory_t8.bsd"));
+    // a Cortex-M image: SP, then the reset vector (Thumb), then a word
+    let img: Vec<u8> = [0x2000_1000u32, 0x2000_0009, 0xE7FE_E7FE].iter().flat_map(|v| v.to_le_bytes()).collect();
+    w("m4.bin", &img);
+    // e200 code, big-endian words: e_b . (a branch to itself), twice
+    w("e200.bin", &[0x78, 0, 0, 0, 0x78, 0, 0, 0]);
+    // the e200 fake's two-instruction stub (src/e200.rs's test): add(a, b), then the stop
+    w("e200-stub.json", br#"{"part":"mpc5606bk","load":"0x40001000","bytes":"04430004000000000000","zero_from":"0x40001010","zero_len":16,"stop":"0x40001004","stack_top":"0x40002000","functions":{"add":{"addr":"0x40001000"}}}"#);
+    w("m4-stub.json", br#"{"part":"fake","load":"0x20000100","bytes":"7047000000be0000","zero_from":"0x20000108","zero_len":0,"stop":"0x20000104","stack_top":"0x20001000","functions":{"ret":{"addr":"0x20000101"}}}"#);
+    w("syms.txt", b"main 0x08000100\nloop 0x08000104\n");
+    // two pins of the fake F4's GPIOA, STM32-style (tests/pins.rs)
+    let pin = |n: u32| {
+        let f2 = |v: u32| (format!("{:#x}", 3u32 << (2 * n)), format!("{:#x}", v << (2 * n)));
+        let op = |a: u32, (m, v): (String, String)| format!(r#"{{"addr":"{a:#010x}","mask":"{m}","value":"{v}"}}"#);
+        let b = |v: u32| (format!("{:#x}", 1u32 << n), format!("{:#x}", v << n));
+        format!(
+            r#"{{"name":"PA{n}","read":"0x40020010","bit":{n},"ops":{{"pull_up":[{},{}],"pull_down":[{},{}],"drive_high":[{},{},{}],"drive_low":[{},{},{}]}}}}"#,
+            op(0x4002_0000, f2(0)),
+            op(0x4002_000C, f2(1)),
+            op(0x4002_0000, f2(0)),
+            op(0x4002_000C, f2(2)),
+            op(0x4002_0014, b(1)),
+            op(0x4002_000C, f2(0)),
+            op(0x4002_0000, f2(1)),
+            op(0x4002_0014, b(0)),
+            op(0x4002_000C, f2(0)),
+            op(0x4002_0000, f2(1)),
+        )
+    };
+    let list = format!(r#"{{"part":"fake","source":"tests/cli.rs","setup":[{{"addr":"0x40023830","mask":"0x1","value":"0x1"}}],"registers":["0x40020014","0x4002000c","0x40020000"],"pins":[{},{}]}}"#, pin(9), pin(10));
+    w("f4-pins.json", list.as_bytes());
+    // the T8's pins by their BSDL names, with the same STM32-style ops: the stm32f4 adapter runs them on its core
+    w("t8-pins.json", list.replace("PA9", "P0").replace("PA10", "P1").as_bytes());
+    w("board.csv", b"port,class,test,net,why\nPE9,F,yes,N1,\nPE10,F,pull,N2,a pull-up only\nPE11,F,skip,,the debugger's\n");
+    d
+}
+
+struct Out {
+    code: i32,
+    stdout: String,
+    stderr: String,
+}
+
+/// `dory ARGS` in the fixtures folder; one that runs past a minute is killed (a hang fails its case, not the run)
+fn dory(args: &[&str]) -> Out {
+    use std::io::Read;
+    use std::process::Stdio;
+    let mut child = Command::new(DORY).args(args).current_dir(fixtures()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let (mut so, mut se) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
+    let t_out = std::thread::spawn(move || {
+        let mut s = String::new();
+        let _ = so.read_to_string(&mut s);
+        s
+    });
+    let t_err = std::thread::spawn(move || {
+        let mut s = String::new();
+        let _ = se.read_to_string(&mut s);
+        s
+    });
+    let t0 = std::time::Instant::now();
+    let code = loop {
+        if let Some(st) = child.try_wait().unwrap() {
+            break st.code().unwrap_or(-1);
+        }
+        if t0.elapsed() > std::time::Duration::from_secs(60) {
+            let _ = child.kill();
+            let _ = child.wait();
+            break -2;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    Out { code, stdout: t_out.join().unwrap(), stderr: t_err.join().unwrap() }
+}
+
+/// A number followed by a unit of time or speed, in text, as N: "402136 B/s in 3 ms" -> "N B/s in N ms"
+fn timeless(s: &str) -> String {
+    let words: Vec<&str> = s.split(' ').collect();
+    let unit = |w: &str| ["B/s", "KB/s", "ms", "s", "us"].iter().any(|u| w.trim_end_matches([')', ',', ';', ':']) == *u);
+    words
+        .iter()
+        .enumerate()
+        .map(|(i, w)| {
+            let num = !w.is_empty() && w.trim_start_matches('(').chars().all(|c| c.is_ascii_digit() || c == '.');
+            if num && words.get(i + 1).is_some_and(|n| unit(n)) {
+                if w.starts_with('(') { "(N".to_string() } else { "N".to_string() }
+            } else {
+                w.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Timings zeroed: they differ run to run
+fn normalise(v: &mut Value) {
+    if let Value::String(s) = v {
+        *s = timeless(s);
+        return;
+    }
+    match v {
+        Value::Object(m) => {
+            for (k, x) in m.iter_mut() {
+                let timing = ["elapsed_ms", "seconds", "us", "secs"].contains(&k.as_str()) || k.ends_with("_s") || k.ends_with("_ms") || k.ends_with("_us") || k.ends_with("_secs");
+                if timing && x.is_number() {
+                    *x = Value::from(0);
+                } else if timing && x.is_array() {
+                    // erase_s: [[sector, seconds]..]
+                    for e in x.as_array_mut().unwrap() {
+                        if let Some(a) = e.as_array_mut() {
+                            if let Some(last) = a.last_mut() {
+                                *last = Value::from(0);
+                            }
+                        }
+                    }
+                } else {
+                    normalise(x);
+                }
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(normalise),
+        _ => {}
+    }
+}
+
+/// The cases: a name (the golden file's) and the arguments, `--json` added. Every command in the table is in here
+/// at least once (checked by `every_command_has_a_case`).
+const CASES: &[(&str, &[&str])] = &[
+    ("commands", &["commands"]),
+    ("list", &["list", "--fake", "f4"]),
+    ("scan-f4", &["scan", "--fake", "f4"]),
+    ("scan-e200", &["scan", "--fake", "e200"]),
+    ("scan-swd-only", &["scan", "--fake", "f4", "--swd-only", "--khz", "4000"]),
+    ("info", &["info", "--fake", "f4"]),
+    ("pads", &["pads", "--fake", "f4"]),
+    ("doctor", &["doctor", "--fake", "f4", "--reads", "1"]),
+    ("bootsel", &["bootsel", "--fake", "f4"]),
+    ("reboot", &["reboot", "--fake", "f4"]),
+    ("tck-scan-jtag", &["tck-scan", "--fake", "f4"]),
+    ("tck-scan-swd", &["tck-scan", "--fake", "f4", "--swd", "--ram", "0x20000000:16"]),
+    ("tck-scan-e200", &["tck-scan", "--fake", "e200", "--bits", "256"]),
+    ("tck-cache", &["tck-cache", "--fake", "f4"]),
+    ("tck-cache-clear", &["tck-cache", "clear", "--fake", "f4"]),
+    ("read", &["read", "0x20000010", "8", "--fake", "f4"]),
+    ("peek", &["peek", "0xE000ED00", "--fake", "f4"]),
+    ("peek-decimal", &["peek", "536870928", "--fake", "f4", "--khz", "4000"]),
+    ("poke", &["poke", "0x20000020", "0x12345678", "--fake", "f4", "--khz", "4000"]),
+    ("halt", &["halt", "--fake", "f4", "--khz", "4000"]),
+    ("go", &["go", "--fake", "f4", "--khz", "4000"]),
+    ("step", &["step", "2", "--fake", "f4", "--khz", "4000"]),
+    ("regs", &["regs", "--fake", "f4", "--khz", "4000"]),
+    ("why", &["why", "--fake", "f4", "--khz", "4000"]),
+    ("cont-timeout", &["cont", "--seconds", "0.1", "--fake", "f4", "--khz", "4000"]),
+    ("reset-halt", &["reset", "--halt", "--fake", "f4", "--khz", "4000"]),
+    ("reset-pin", &["reset", "--pin", "--fake", "f4", "--khz", "4000"]),
+    ("bp-set", &["bp", "0x08000104", "--fake", "f4", "--khz", "4000"]),
+    ("bp-list", &["bp", "--list", "--fake", "f4", "--khz", "4000"]),
+    ("bp-clear", &["bp", "--clear", "--fake", "f4", "--khz", "4000"]),
+    ("wp-set", &["wp", "0x20000010", "--write", "--fake", "f4", "--khz", "4000"]),
+    ("wp-list", &["wp", "--list", "--fake", "f4", "--khz", "4000"]),
+    ("wp-clear", &["wp", "--clear", "0x20000010", "--fake", "f4", "--khz", "4000"]),
+    ("watch", &["watch", "0x20000010", "0xE000ED00", "--seconds", "0.002", "--every-us", "1000", "--fake", "f4", "--khz", "4000"]),
+    ("capture", &["capture", "0x20000010", "--count", "2", "--fake", "f4", "--khz", "4000"]),
+    ("capture-host", &["capture", "0x20000010", "--count", "2", "--host", "--fake", "f4", "--khz", "4000"]),
+    ("profile", &["profile", "--seconds", "0.001", "--base", "0x08000000", "--syms", "syms.txt", "--fake", "f4", "--khz", "4000"]),
+    ("faults", &["faults", "--seconds", "0.001", "--fake", "f4", "--khz", "4000"]),
+    ("run-ram", &["run-ram", "m4.bin", "--fake", "f4", "--khz", "4000"]),
+    ("stub-unknown-call", &["stub", "--image", "m4-stub.json", "nope", "--fake", "f4", "--khz", "4000"]),
+    ("pins", &["pins", "--list", "f4-pins.json", "--fake", "f4", "--khz", "4000"]),
+    ("rom", &["rom", "--fake", "f4", "--khz", "4000"]),
+    ("ob", &["ob", "--fake", "f4", "--khz", "4000"]),
+    ("flash-f4-outside", &["flash-f4", "m4.bin", "0x20000000", "--fake", "f4", "--khz", "4000"]),
+    ("swo", &["swo", "--fake", "f4", "--khz", "4000"]),
+    ("swo-off", &["swo", "off", "--fake", "f4", "--khz", "4000"]),
+    ("check-f4", &["check", "--fake", "f4", "--samples", "8"]),
+    ("check-f4-pins", &["check", "--fake", "f4", "--samples", "8", "--list", "f4-pins.json", "--walk"]),
+    ("check-e200", &["check", "--fake", "e200", "--samples", "2"]),
+    ("check-bs-t8", &["check", "--fake", "bs-t8", "--bsdl", "t8.bsd"]),
+    ("bs-list", &["bs", "list", "--target", "mpc5606b", "--board", "board.csv", "--out", "board-list.json"]),
+    ("bs-length", &["bs", "length", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("bs-sample", &["bs", "sample", "P0", "IN0", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("bs-sample-all", &["bs", "sample", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("bs-ir", &["bs", "ir", "--max", "64", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("bs-survey", &["bs", "survey", "--list", "t8-pins.json", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("bs-pulls-off", &["bs", "pulls-off", "--list", "t8-pins.json", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("bs-pins", &["bs", "pins", "--list", "t8-pins.json", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("bs-measure", &["bs", "measure", "--list", "t8-pins.json", "--out", "t8-map.json", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("bs-drive", &["bs", "drive", "P0=1", "P1=0", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("bs-drive-refused", &["bs", "drive", "P0=1", "--safe", "P1", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("bs-toggle", &["bs", "toggle", "P0", "--scans", "8", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("bs-write-bsdl", &["bs", "write-bsdl", "--map", "t8-map.json", "--bsdl", "t8.bsd", "--out", "t8-measured.bsd"]),
+    ("bs-diff", &["bs", "diff", "--bsdl", "t8.bsd", "--ref", "t8.bsd"]),
+    ("e200-doctor", &["e200", "doctor", "--fake", "e200"]),
+    ("e200-id", &["e200", "id", "--fake", "e200", "--khz", "1000"]),
+    ("e200-status-auto", &["e200", "status", "--fake", "e200"]),
+    ("e200-halt", &["e200", "halt", "--fake", "e200", "--khz", "1000"]),
+    ("e200-go", &["e200", "go", "--fake", "e200", "--khz", "1000"]),
+    ("e200-step", &["e200", "step", "2", "--fake", "e200", "--khz", "1000"]),
+    ("e200-regs", &["e200", "regs", "--fake", "e200", "--khz", "1000"]),
+    ("e200-set-pc", &["e200", "set-pc", "0x40000000", "--fake", "e200", "--khz", "1000"]),
+    ("e200-reset", &["e200", "reset", "--fake", "e200", "--khz", "1000"]),
+    ("e200-reset-halt", &["e200", "reset", "--halt", "--fake", "e200", "--khz", "1000"]),
+    ("e200-break", &["e200", "break", "0x00003000", "--fake", "e200", "--khz", "1000"]),
+    ("e200-watchpoint", &["e200", "watchpoint", "0x40000000", "--write", "--fake", "e200", "--khz", "1000"]),
+    ("e200-clear", &["e200", "clear", "all", "--fake", "e200", "--khz", "1000"]),
+    ("e200-breaks", &["e200", "breaks", "--fake", "e200", "--khz", "1000"]),
+    ("e200-wait-timeout", &["e200", "wait", "--seconds", "0.05", "--fake", "e200", "--khz", "1000"]),
+    ("e200-clocks", &["e200", "clocks", "--seconds", "0.05", "--fake", "e200", "--khz", "1000"]),
+    ("e200-faults", &["e200", "faults", "--fake", "e200", "--khz", "1000"]),
+    ("e200-profile", &["e200", "profile", "--samples", "3", "--fake", "e200", "--khz", "1000"]),
+    ("e200-sample", &["e200", "sample", "0xC3F90004", "--count", "2", "--seconds", "0.01", "--fake", "e200", "--khz", "1000"]),
+    ("e200-capture", &["e200", "capture", "0x40000000", "--count", "1", "--seconds", "0.05", "--fake", "e200", "--khz", "1000"]),
+    ("e200-peek", &["e200", "peek", "0xC3F90004", "2", "--fake", "e200", "--khz", "1000"]),
+    ("e200-poke", &["e200", "poke", "0x40000000", "0x11223344", "0x55667788", "--fake", "e200", "--khz", "1000"]),
+    ("e200-read", &["e200", "read", "0xC3F90004", "8", "--fake", "e200", "--khz", "1000"]),
+    ("e200-load", &["e200", "load", "e200.bin", "--at", "0x40000000", "--fake", "e200", "--khz", "1000"]),
+    ("e200-run-ram", &["e200", "run-ram", "e200.bin", "--at", "0x40000000", "--fake", "e200", "--khz", "1000"]),
+    ("e200-stub", &["e200", "stub", "--image", "e200-stub.json", "add:40:2", "add:0x10:0x20", "--fake", "e200", "--khz", "1000"]),
+    ("e200-trace", &["e200", "trace", "e200.bin", "--at", "0x40000000", "--steps", "2", "--fill", "0x40000100:16", "--out", "trace.json", "--fake", "e200", "--khz", "1000"]),
+    ("flash-mpc56-info", &["flash-mpc56", "info", "--fake", "e200", "--khz", "1000"]),
+    ("flash-mpc56-write", &["flash-mpc56", "write", "e200.bin", "--at", "0x00040000", "--fake", "e200", "--khz", "1000"]),
+    ("flash-mpc56-write-shadow-refused", &["flash-mpc56", "write", "e200.bin", "--at", "0x00203E00", "--fake", "e200", "--khz", "1000"]),
+    ("flash-mpc56-verify", &["flash-mpc56", "verify", "e200.bin", "--at", "0x00040000", "--fake", "e200", "--khz", "1000"]),
+    ("flash-mpc56-erase", &["flash-mpc56", "erase", "dflash", "0", "--fake", "e200", "--khz", "1000"]),
+    ("flash-mpc56-crc", &["flash-mpc56", "crc", "16", "--at", "0x00000000", "--fake", "e200", "--khz", "1000"]),
+];
+
+fn golden_path(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("golden").join(format!("{name}.json"))
+}
+
+#[test]
+fn every_command_has_a_golden_json_result() {
+    let bless = std::env::var("DORY_BLESS").is_ok();
+    let mut bad = vec![];
+    for (name, args) in CASES {
+        let mut a: Vec<&str> = args.to_vec();
+        a.push("--json");
+        let o = dory(&a);
+        let mut v: Value = match serde_json::from_str(o.stdout.trim()) {
+            Ok(v) => v,
+            Err(e) => {
+                bad.push(format!("{name}: stdout isn't one JSON object ({e}): {:?} (stderr {:?})", o.stdout, o.stderr));
+                continue;
+            }
+        };
+        normalise(&mut v);
+        // the shape, on every result
+        for k in ["ok", "command", "probe", "part", "level", "tck_khz", "result", "findings", "warnings", "elapsed_ms"] {
+            if v.get(k).is_none() {
+                bad.push(format!("{name}: no {k} in the result"));
+            }
+        }
+        if v["ok"] == Value::Bool(false) {
+            let kind = v["error"]["kind"].as_str().unwrap_or("");
+            if !["usage", "no_probe", "probe_busy", "no_target", "wire_error", "target_fault", "timeout", "refused_by_level", "refused_by_policy", "unsupported"].contains(&kind) {
+                bad.push(format!("{name}: error kind {kind:?} is not in the list"));
+            }
+        }
+        let got = serde_json::json!({"exit": o.code, "json": v});
+        let path = golden_path(name);
+        let text = serde_json::to_string_pretty(&got).unwrap() + "\n";
+        if bless {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, &text).unwrap();
+            continue;
+        }
+        match std::fs::read_to_string(&path) {
+            Ok(want) if want.replace("\r\n", "\n") == text => {}
+            Ok(want) => bad.push(format!("{name}: differs from {}\n--- want\n{want}\n--- got\n{text}", path.display())),
+            Err(_) => bad.push(format!("{name}: no golden file {} (DORY_BLESS=1 makes it)", path.display())),
+        }
+    }
+    assert!(bad.is_empty(), "{} of {} cases:\n{}", bad.len(), CASES.len(), bad.join("\n"));
+}
+
+fn table() -> Vec<Value> {
+    let o = dory(&["commands", "--json"]);
+    let v: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+    v["result"]["commands"].as_array().unwrap().clone()
+}
+
+#[test]
+fn every_command_has_a_case() {
+    let names: Vec<String> = table().iter().map(|c| c["command"].as_str().unwrap().to_string()).collect();
+    assert!(names.len() > 70, "{} commands", names.len());
+    // the command a case runs: the longest name whose words start its arguments, as the parser picks it
+    let ran: Vec<&String> = CASES
+        .iter()
+        .filter_map(|(_, a)| names.iter().filter(|n| n.split(' ').zip(a.iter()).all(|(x, y)| x == *y) && n.split(' ').count() <= a.len()).max_by_key(|n| n.split(' ').count()))
+        .collect();
+    let missing: Vec<&String> = names.iter().filter(|n| !ran.contains(n)).collect();
+    assert!(missing.is_empty(), "no golden case for {missing:?}");
+}
+
+#[test]
+fn an_unknown_flag_is_a_usage_error_on_every_command() {
+    for c in table() {
+        let name = c["command"].as_str().unwrap();
+        let mut a: Vec<&str> = name.split(' ').collect();
+        a.extend(["--no-such-flag", "--json"]);
+        let o = dory(&a);
+        assert_eq!(o.code, 2, "dory {name} --no-such-flag: exit {} ({})", o.code, o.stdout);
+        let v: Value = serde_json::from_str(o.stdout.trim()).unwrap_or_else(|e| panic!("dory {name}: {e}: {:?}", o.stdout));
+        assert_eq!(v["ok"], false);
+        assert_eq!(v["error"]["kind"], "usage", "dory {name}");
+        assert!(v["error"]["message"].as_str().unwrap().contains("--no-such-flag"), "dory {name}: {v}");
+    }
+    // and without --json: the message and the usage line on stderr, nothing on stdout
+    let o = dory(&["flash-f4", "m4.bin", "0x08000000", "--no-rest", "--fake", "f4"]);
+    assert_eq!(o.code, 2);
+    assert!(o.stdout.is_empty() && o.stderr.contains("--no-rest is not an option") && o.stderr.contains("usage: dory flash-f4 FILE ADDR"), "{}", o.stderr);
+}
+
+#[test]
+fn numbers_are_hex_with_0x_and_decimal_without() {
+    // the same word, both ways
+    let a = dory(&["peek", "0x20000010", "--fake", "f4", "--khz", "4000", "--json"]);
+    let b = dory(&["peek", "536870928", "--fake", "f4", "--khz", "4000", "--json"]);
+    let va: Value = serde_json::from_str(&a.stdout).unwrap();
+    let vb: Value = serde_json::from_str(&b.stdout).unwrap();
+    assert_eq!(va["result"]["value"], "0x0000002a");
+    assert_eq!(va["result"], vb["result"]);
+    // hex digits with no 0x are refused, not read as hex
+    for bad in ["20000010a", "ff", "0x", "-4", "1.5"] {
+        let o = dory(&["peek", bad, "--fake", "f4", "--json"]);
+        assert_eq!(o.code, 2, "peek {bad}");
+    }
+    let o = dory(&["e200", "peek", "c3f90004", "--fake", "e200", "--json"]);
+    assert_eq!(o.code, 2, "e200 peek without 0x: {}", o.stdout);
+}
+
+#[test]
+fn missing_and_extra_arguments_are_usage_errors() {
+    for a in [&["peek", "--fake", "f4"][..], &["peek", "0x0", "0x4", "--fake", "f4"], &["e200", "load", "e200.bin", "--fake", "e200"], &["e200"], &["nosuch"], &["bs", "drive", "--fake", "bs-t8"], &["scan", "--fake", "f4", "--fake", "f4"], &["scan", "--fake", "f5"]] {
+        let mut v = a.to_vec();
+        v.push("--json");
+        let o = dory(&v);
+        assert_eq!(o.code, 2, "{a:?}: {}", o.stdout);
+        let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+        assert_eq!(j["error"]["kind"], "usage", "{a:?}");
+    }
+}
+
+#[test]
+fn the_readme_command_table_is_the_one_the_table_makes() {
+    let readme = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("README.md")).unwrap().replace("\r\n", "\n");
+    let (begin, end) = ("<!-- dory commands --markdown: begin -->\n", "<!-- dory commands --markdown: end -->");
+    let a = readme.find(begin).expect("the README's begin marker") + begin.len();
+    let b = readme.find(end).expect("the README's end marker");
+    let made = dory(&["commands", "--markdown"]).stdout.replace("\r\n", "\n");
+    assert!(readme[a..b] == made, "README.md's command table has drifted from the command table: paste `dory commands --markdown` between the markers\n--- README\n{}\n--- the table\n{made}", &readme[a..b]);
+}

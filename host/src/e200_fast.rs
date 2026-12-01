@@ -491,9 +491,8 @@ impl<T: Transport> Runner<T> for ModelRunner {
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
-impl Runner<crate::usb::UsbProbe> for crate::usb::DoryIface {
-    fn run(&mut self, _t: &mut crate::usb::UsbProbe, script: &[u8]) -> Result<Vec<Vec<u8>>, Error> {
+impl<T: Transport> Runner<T> for Box<dyn crate::link::Link> {
+    fn run(&mut self, _t: &mut T, script: &[u8]) -> Result<Vec<Vec<u8>>, Error> {
         crate::doctor::run_collect(self, script)
     }
 }

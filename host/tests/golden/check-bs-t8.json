@@ -1,0 +1,75 @@
+{
+  "exit": 1,
+  "json": {
+    "command": "check",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": "dory doctor",
+      "kind": "no_target",
+      "message": "no SWD debug port with a MEM-AP"
+    },
+    "findings": [
+      "no SWD debug port with a MEM-AP: check power, GND and the wiring (dory doctor), then the reset line"
+    ],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "scan": {
+        "jtag": {
+          "ok": {
+            "ir": {
+              "candidates": [
+                [
+                  4,
+                  4
+                ]
+              ],
+              "capture": [
+                true,
+                false,
+                false,
+                false,
+                true,
+                false,
+                false,
+                false
+              ],
+              "total": 8
+            },
+            "taps": [
+              {
+                "idcode": "0x4ba00477",
+                "index": 0
+              },
+              {
+                "idcode": "0x3d0c50fd",
+                "index": 1
+              }
+            ],
+            "tdo_stuck_low": false
+          }
+        },
+        "probe": {
+          "capabilities": {
+            "atomic": false,
+            "jtag": true,
+            "swd": false,
+            "swo_manchester": false,
+            "swo_streaming": false,
+            "swo_uart": false,
+            "test_domain_timer": false
+          },
+          "firmware": "fake",
+          "product": "Dory fake (CMSIS-DAP)",
+          "serial": "FAKE0001",
+          "vendor": "Dulse"
+        },
+        "swd": null
+      }
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

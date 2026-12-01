@@ -1,0 +1,21 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "bs diff",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": null,
+    "result": {
+      "cell_differences": [],
+      "cells_same": 28,
+      "port_differences": [],
+      "ports_not_in_reference": [],
+      "ports_same": 11
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

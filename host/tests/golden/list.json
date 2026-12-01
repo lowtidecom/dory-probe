@@ -1,0 +1,25 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "list",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": null,
+    "result": {
+      "boot_roms": [],
+      "probes": [
+        {
+          "pid": "0x000c",
+          "product": "Dory fake (CMSIS-DAP)",
+          "serial": "FAKE0001",
+          "vid": "0x2e8a"
+        }
+      ]
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

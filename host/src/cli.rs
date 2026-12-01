@@ -1,0 +1,672 @@
+//! The command table's machinery (dulse-design docs/148 §148.2 items 1 and 2): what a command is ([`Cmd`]), the
+//! parser that reads a command line against it, the usage text and the README's table made from it, and the one
+//! result shape every command prints with `--json`. The table itself is in commands.rs.
+//!
+//! The rules, for every command:
+//!
+//! - A flag the command doesn't list is refused, as is a missing argument or one too many: a `usage` error,
+//!   exit code 2.
+//! - A number is hex with `0x` and decimal without (`0x20000000`, `4096`). Addresses too.
+//! - With `--json` stdout is one JSON object, [`envelope`]; errors carry a `kind` from [`KINDS`].
+//! - Exit codes: 0 done, 1 failed, 2 usage, 3 timed out (a core still running when the command waited for a halt).
+
+use dory_probe::dap::{Dap, Error, Transport};
+use dory_probe::link::Link;
+use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
+use std::time::Instant;
+
+/// The level a command needs on a probe with the lock (docs/148 §148.4). Nothing enforces it yet: the lock is
+/// firmware that isn't built. The table says it so the lock, `dory serve` and the MCP tool list use the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Level {
+    /// Touches no target: the probe itself, or files
+    None,
+    Inspect,
+    Pintest,
+    Debug,
+    Full,
+}
+
+impl Level {
+    pub fn name(self) -> &'static str {
+        match self {
+            Level::None => "-",
+            Level::Inspect => "inspect",
+            Level::Pintest => "pintest",
+            Level::Debug => "debug",
+            Level::Full => "full",
+        }
+    }
+}
+
+/// What a value is, checked when the line is parsed
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ty {
+    /// A whole number: hex with 0x, decimal without
+    Num,
+    /// A decimal number with a fraction allowed (seconds)
+    Float,
+    /// A file
+    File,
+    /// Words the command reads itself (a pin name, NAME:ARG, PIN=1); numbers inside follow [`Ty::Num`]'s rule
+    Text,
+    /// kHz as a number, `auto` or `auto-thorough`
+    Khz,
+    /// One of these words
+    Choice(&'static [&'static str]),
+}
+
+impl Ty {
+    fn check(self, v: &str) -> Result<(), String> {
+        match self {
+            Ty::Num => num(v).map(|_| ()),
+            Ty::Float => v.parse::<f64>().ok().filter(|x| x.is_finite() && *x >= 0.0 && !v.starts_with("0x")).map(|_| ()).ok_or(format!("{v} is not a decimal number")),
+            Ty::File | Ty::Text => Ok(()),
+            Ty::Khz => match v {
+                "auto" | "auto-thorough" => Ok(()),
+                _ => num(v).map(|_| ()).map_err(|_| format!("{v}: a clock in kHz, auto, or auto-thorough")),
+            },
+            Ty::Choice(c) => c.contains(&v).then_some(()).ok_or(format!("{v}: one of {}", c.join(", "))),
+        }
+    }
+
+    fn meta(self) -> &'static str {
+        match self {
+            Ty::Num => "N",
+            Ty::Float => "S",
+            Ty::File => "FILE",
+            Ty::Text => "X",
+            Ty::Khz => "N|auto|auto-thorough",
+            Ty::Choice(_) => "WORD",
+        }
+    }
+}
+
+/// How an argument is given
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum How {
+    /// A word in its place, needed
+    Pos,
+    /// A word in its place, may be left out (only at the end)
+    PosOpt,
+    /// One or more words (only last)
+    PosMany,
+    /// None or more words (only last)
+    PosAny,
+    /// `--name VALUE`
+    Opt,
+    /// `--name VALUE`, needed
+    Need,
+    /// `--name VALUE`, as often as wanted
+    Many,
+    /// `--name`
+    Flag,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Arg {
+    /// `ADDR` for a word, `--at` for an option
+    pub name: &'static str,
+    pub ty: Ty,
+    pub how: How,
+    /// The value's name in the usage line (`ADDR`, `FILE`); empty: from the type
+    pub meta: &'static str,
+    pub help: &'static str,
+}
+
+pub const fn pos(name: &'static str, ty: Ty, help: &'static str) -> Arg {
+    Arg { name, ty, how: How::Pos, meta: "", help }
+}
+pub const fn pos_opt(name: &'static str, ty: Ty, help: &'static str) -> Arg {
+    Arg { name, ty, how: How::PosOpt, meta: "", help }
+}
+pub const fn pos_many(name: &'static str, ty: Ty, help: &'static str) -> Arg {
+    Arg { name, ty, how: How::PosMany, meta: "", help }
+}
+pub const fn pos_any(name: &'static str, ty: Ty, help: &'static str) -> Arg {
+    Arg { name, ty, how: How::PosAny, meta: "", help }
+}
+pub const fn opt(name: &'static str, ty: Ty, meta: &'static str, help: &'static str) -> Arg {
+    Arg { name, ty, how: How::Opt, meta, help }
+}
+pub const fn need(name: &'static str, ty: Ty, meta: &'static str, help: &'static str) -> Arg {
+    Arg { name, ty, how: How::Need, meta, help }
+}
+pub const fn many(name: &'static str, ty: Ty, meta: &'static str, help: &'static str) -> Arg {
+    Arg { name, ty, how: How::Many, meta, help }
+}
+pub const fn flag(name: &'static str, help: &'static str) -> Arg {
+    Arg { name, ty: Ty::Text, how: How::Flag, meta: "", help }
+}
+
+impl Arg {
+    /// How the argument reads in a usage line: `ADDR`, `[--at ADDR]`
+    pub fn word(&self) -> String {
+        let meta = if self.meta.is_empty() { self.ty.meta() } else { self.meta };
+        match self.how {
+            How::Pos => self.name.to_string(),
+            How::PosOpt => format!("[{}]", self.name),
+            How::PosMany => format!("{}..", self.name),
+            How::PosAny => format!("[{}..]", self.name),
+            How::Opt => format!("[{} {meta}]", self.name),
+            How::Need => format!("{} {meta}", self.name),
+            How::Many => format!("[{} {meta}]..", self.name),
+            How::Flag => format!("[{}]", self.name),
+        }
+    }
+}
+
+/// What a command's run function gets and fills
+pub type Run = fn(&mut Ctx) -> Result<(), Fail>;
+
+pub struct Cmd {
+    /// The words that name it: `["peek"]`, `["e200", "peek"]`
+    pub path: &'static [&'static str],
+    pub args: &'static [Arg],
+    /// Shared option groups: the connection, the clock (see [`groups`])
+    pub groups: &'static [&'static [Arg]],
+    pub level: Level,
+    /// When a flag raises the level (`check --list`: pintest)
+    pub level_note: &'static str,
+    pub summary: &'static str,
+    pub run: Run,
+}
+
+impl Cmd {
+    pub fn name(&self) -> String {
+        self.path.join(" ")
+    }
+
+    pub fn all_args(&self) -> impl Iterator<Item = &Arg> {
+        self.args.iter().chain(self.groups.iter().flat_map(|g| g.iter())).chain(groups::ALWAYS.iter())
+    }
+
+    /// One usage line: `dory peek ADDR [--probe SERIAL] ..`
+    pub fn usage_line(&self) -> String {
+        let mut s = format!("dory {}", self.name());
+        for a in self.all_args() {
+            s.push(' ');
+            s.push_str(&a.word());
+        }
+        s
+    }
+}
+
+/// The option groups commands share
+pub mod groups {
+    use super::*;
+
+    /// Every command
+    pub const ALWAYS: &[Arg] = &[flag("--json", "one JSON object on stdout: the result shape of docs/148 §148.2")];
+    /// A probe by serial, or a fake bench
+    pub const PROBE: &[Arg] = &[
+        opt("--probe", Ty::Text, "SERIAL", "the probe (dory list); needed when more than one is attached"),
+        opt("--fake", Ty::Choice(&["f4", "e200", "bs-t8"]), "BENCH", "a simulated probe and target (src/fake_bench.rs)"),
+    ];
+    /// The clock, found by `auto`
+    pub const CLOCK: &[Arg] = &[
+        opt("--khz", Ty::Khz, "", "the debug clock; auto (the default) reuses or finds one"),
+        flag("--rescan", "with auto: search again instead of using the cached clock"),
+    ];
+    /// The e200's JTAG connection
+    pub const E200: &[Arg] = &[
+        opt("--khz", Ty::Khz, "", "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)"),
+        flag("--rescan", "with auto: search again"),
+        flag("--tlr", "a Test-Logic-Reset first (forgets the OnCE's breakpoints)"),
+        flag("--slow", "no engine: every word by plain CMSIS-DAP, for timing the two"),
+    ];
+}
+
+/// Why a command failed: `kind` from [`KINDS`]
+#[derive(Debug)]
+pub struct Fail {
+    pub kind: &'static str,
+    pub message: String,
+    pub hint: Option<String>,
+}
+
+/// The kinds an agent branches on (docs/148 §148.2). refused_by_level waits for the lock (firmware).
+pub const KINDS: &[&str] = &["usage", "no_probe", "probe_busy", "no_target", "wire_error", "target_fault", "timeout", "refused_by_level", "refused_by_policy", "unsupported"];
+
+impl Fail {
+    pub fn new(kind: &'static str, message: impl Into<String>) -> Fail {
+        debug_assert!(KINDS.contains(&kind));
+        Fail { kind, message: message.into(), hint: None }
+    }
+    pub fn usage(message: impl Into<String>) -> Fail {
+        Fail::new("usage", message)
+    }
+    /// A file the command was given that can't be read or parsed
+    pub fn file(path: &str, e: impl std::fmt::Display) -> Fail {
+        Fail::usage(format!("{path}: {e}"))
+    }
+    pub fn hint(mut self, h: impl Into<String>) -> Fail {
+        self.hint = Some(h.into());
+        self
+    }
+    pub fn exit_code(&self) -> i32 {
+        match self.kind {
+            "usage" => 2,
+            "timeout" => 3,
+            _ => 1,
+        }
+    }
+}
+
+impl From<Error> for Fail {
+    fn from(e: Error) -> Fail {
+        Fail::new(e.kind(), e.to_string())
+    }
+}
+
+/// A number: hex with 0x, decimal without
+pub fn num(s: &str) -> Result<u32, String> {
+    let r = match s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
+        Some(h) => u32::from_str_radix(h, 16),
+        None => s.parse::<u32>(),
+    };
+    r.map_err(|_| format!("{s} is not a number (hex with 0x, decimal without)"))
+}
+
+/// ADDR:N, both numbers
+pub fn pair(s: &str, what: &str) -> Result<(u32, u32), Fail> {
+    let (a, n) = s.split_once(':').ok_or_else(|| Fail::usage(format!("{s}: want {what}")))?;
+    Ok((num(a).map_err(Fail::usage)?, num(n).map_err(Fail::usage)?))
+}
+
+type DapB = Dap<Box<dyn Transport>>;
+
+/// Where a command's probe and target are: USB, or a fake bench shared by both handles
+pub struct Bench {
+    serial: Option<String>,
+    fake: Option<dory_probe::fake_link::Shared<Box<dyn Transport>>>,
+    /// The serial of the probe opened, once one is
+    pub opened: Option<String>,
+}
+
+impl Bench {
+    pub fn new(serial: Option<&str>, fake: Option<&str>) -> Bench {
+        let fake = fake.and_then(dory_probe::fake_bench::bench).map(|t| dory_probe::fake_link::Shared(std::rc::Rc::new(std::cell::RefCell::new(t))));
+        Bench { serial: serial.map(str::to_string), fake, opened: None }
+    }
+
+    pub fn is_fake(&self) -> bool {
+        self.fake.is_some()
+    }
+
+    pub fn serial(&self) -> Option<&str> {
+        self.serial.as_deref()
+    }
+
+    /// CMSIS-DAP
+    pub fn dap(&mut self) -> Result<Dap<Box<dyn Transport>>, Error> {
+        match &self.fake {
+            Some(s) => {
+                self.opened = Some(dory_probe::fake_bench::SERIAL.into());
+                Ok(Dap::new(Box::new(s.clone())))
+            }
+            None => {
+                let p = dory_probe::usb::UsbProbe::open(self.serial.as_deref())?;
+                self.opened = p.found.serial.clone().or(self.opened.take());
+                Ok(Dap::new(Box::new(p)))
+            }
+        }
+    }
+
+    /// CMSIS-DAP, and what USB says of the probe (for `scan`'s probe line)
+    pub fn dap_usb(&mut self) -> Result<(DapB, Option<dory_probe::usb::Found>), Error> {
+        match &self.fake {
+            Some(_) => Ok((self.dap()?, None)),
+            None => {
+                let p = dory_probe::usb::UsbProbe::open(self.serial.as_deref())?;
+                self.opened = p.found.serial.clone();
+                let f = p.found.clone();
+                Ok((Dap::new(Box::new(p)), Some(f)))
+            }
+        }
+    }
+
+    /// Dory's own interface
+    pub fn link(&mut self) -> Result<Box<dyn Link>, Error> {
+        match &self.fake {
+            Some(s) => {
+                self.opened = Some(dory_probe::fake_bench::SERIAL.into());
+                Ok(Box::new(dory_probe::fake_link::FakeDory::new(s.clone(), dory_probe::fake_bench::SERIAL)))
+            }
+            None => {
+                let d = dory_probe::usb::DoryIface::open(self.serial.as_deref())?;
+                self.opened = d.serial().or(self.opened.take());
+                Ok(Box::new(d))
+            }
+        }
+    }
+}
+
+/// A parsed command line, the bench, and what the command reports
+pub struct Ctx {
+    pub cmd: &'static Cmd,
+    pub json: bool,
+    vals: BTreeMap<&'static str, Vec<String>>,
+    pub bench: Bench,
+    pub result: Map<String, Value>,
+    pub findings: Vec<String>,
+    pub warnings: Vec<String>,
+    pub tck_khz: Option<u32>,
+}
+
+impl Ctx {
+    /// A line for a person: printed now, or left out with --json (the result has the facts)
+    pub fn say(&self, line: impl AsRef<str>) {
+        if !self.json {
+            println!("{}", line.as_ref());
+        }
+    }
+
+    /// A line on stderr for a person (timings, what was left as it was); left out with --json
+    pub fn note(&self, line: impl AsRef<str>) {
+        if !self.json {
+            eprintln!("{}", line.as_ref());
+        }
+    }
+
+    /// A warning that bears on this command: on stderr, or in the result's `warnings`
+    pub fn warn(&mut self, line: impl Into<String>) {
+        let l = line.into();
+        if !self.json {
+            eprintln!("{l}");
+        }
+        self.warnings.push(l);
+    }
+
+    /// A field of the result
+    pub fn put(&mut self, k: &str, v: impl serde::Serialize) {
+        self.result.insert(k.into(), serde_json::to_value(v).unwrap_or(Value::Null));
+    }
+
+    pub fn has(&self, name: &str) -> bool {
+        self.vals.contains_key(name)
+    }
+
+    pub fn flag(&self, name: &str) -> bool {
+        self.has(name)
+    }
+
+    pub fn get(&self, name: &str) -> Option<&str> {
+        self.vals.get(name).and_then(|v| v.first()).map(String::as_str)
+    }
+
+    pub fn all(&self, name: &str) -> Vec<&str> {
+        self.vals.get(name).map(|v| v.iter().map(String::as_str).collect()).unwrap_or_default()
+    }
+
+    /// A value the parser has checked is there (a `Pos` or `Need`)
+    pub fn req(&self, name: &str) -> &str {
+        self.get(name).unwrap_or_else(|| panic!("{name}: the table says it is needed"))
+    }
+
+    pub fn num(&self, name: &str) -> Option<u32> {
+        self.get(name).map(|v| num(v).expect("checked by the parser"))
+    }
+
+    pub fn num_or(&self, name: &str, default: u32) -> u32 {
+        self.num(name).unwrap_or(default)
+    }
+
+    pub fn nums(&self, name: &str) -> Vec<u32> {
+        self.all(name).iter().map(|v| num(v).expect("checked by the parser")).collect()
+    }
+
+    pub fn float_or(&self, name: &str, default: f64) -> f64 {
+        self.get(name).map(|v| v.parse().expect("checked by the parser")).unwrap_or(default)
+    }
+
+    pub fn khz(&self, default: dory_probe::tck::Khz) -> dory_probe::tck::Khz {
+        dory_probe::tck::parse_khz(self.get("--khz").map(|k| if k.starts_with("auto") { k.to_string() } else { num(k).unwrap().to_string() }).as_deref(), default).expect("checked by the parser")
+    }
+
+    /// A file's bytes
+    pub fn read_file(&self, path: &str) -> Result<Vec<u8>, Fail> {
+        std::fs::read(path).map_err(|e| Fail::file(path, e))
+    }
+
+    pub fn read_text(&self, path: &str) -> Result<String, Fail> {
+        std::fs::read_to_string(path).map_err(|e| Fail::file(path, e))
+    }
+
+    pub fn write_file(&self, path: &str, bytes: impl AsRef<[u8]>) -> Result<(), Fail> {
+        std::fs::write(path, bytes).map_err(|e| Fail::file(path, e))
+    }
+}
+
+/// Which command a line names: the longest path that matches its first words
+pub fn find(table: &'static [Cmd], words: &[String]) -> Option<&'static Cmd> {
+    table.iter().filter(|c| c.path.len() <= words.len() && c.path.iter().zip(words).all(|(p, w)| p == w)).max_by_key(|c| c.path.len())
+}
+
+/// The arguments after the command's name, checked against its table entry
+pub fn parse(cmd: &'static Cmd, rest: &[String]) -> Result<BTreeMap<&'static str, Vec<String>>, Fail> {
+    let name = cmd.name();
+    let bad = |m: String| Fail::usage(format!("dory {name}: {m}"));
+    let mut vals: BTreeMap<&'static str, Vec<String>> = BTreeMap::new();
+    let positional: Vec<&Arg> = cmd.args.iter().filter(|a| matches!(a.how, How::Pos | How::PosOpt | How::PosMany | How::PosAny)).collect();
+    let mut words = vec![];
+    let mut i = 0;
+    while i < rest.len() {
+        let w = &rest[i];
+        if w.starts_with("--") {
+            let a = cmd.all_args().find(|a| a.name == w && !matches!(a.how, How::Pos | How::PosOpt | How::PosMany | How::PosAny)).ok_or_else(|| bad(format!("{w} is not an option of this command")))?;
+            match a.how {
+                How::Flag => {
+                    if vals.insert(a.name, vec![]).is_some() {
+                        return Err(bad(format!("{w} given twice")));
+                    }
+                }
+                _ => {
+                    let v = rest.get(i + 1).ok_or_else(|| bad(format!("{w} needs a value")))?;
+                    a.ty.check(v).map_err(|e| bad(format!("{w}: {e}")))?;
+                    let e = vals.entry(a.name).or_default();
+                    if !e.is_empty() && a.how != How::Many {
+                        return Err(bad(format!("{w} given twice")));
+                    }
+                    e.push(v.clone());
+                    i += 1;
+                }
+            }
+        } else {
+            words.push(w.clone());
+        }
+        i += 1;
+    }
+    let mut k = 0;
+    for a in &positional {
+        match a.how {
+            How::Pos | How::PosOpt => {
+                if let Some(w) = words.get(k) {
+                    a.ty.check(w).map_err(|e| bad(format!("{}: {e}", a.name)))?;
+                    vals.insert(a.name, vec![w.clone()]);
+                    k += 1;
+                } else if a.how == How::Pos {
+                    return Err(bad(format!("{} is needed", a.name)));
+                }
+            }
+            _ => {
+                let v: Vec<String> = words[k.min(words.len())..].to_vec();
+                if v.is_empty() && a.how == How::PosMany {
+                    return Err(bad(format!("{} is needed (one or more)", a.name)));
+                }
+                for w in &v {
+                    a.ty.check(w).map_err(|e| bad(format!("{}: {e}", a.name)))?;
+                }
+                k += v.len();
+                if !v.is_empty() {
+                    vals.insert(a.name, v);
+                }
+            }
+        }
+    }
+    if k < words.len() {
+        return Err(bad(format!("{} is more than this command takes", words[k..].join(" "))));
+    }
+    for a in cmd.all_args().filter(|a| a.how == How::Need) {
+        if !vals.contains_key(a.name) {
+            return Err(bad(format!("{} is needed", a.name)));
+        }
+    }
+    Ok(vals)
+}
+
+/// The result shape of docs/148 §148.2
+pub fn envelope(ctx: &Ctx, elapsed_ms: u64, err: Option<&Fail>) -> Value {
+    let mut v = json!({
+        "ok": err.is_none(),
+        "command": ctx.cmd.name(),
+        "probe": ctx.bench.opened,
+        // no part files yet (docs/147), and no lock (docs/148 §148.4): said here once, not in every warning
+        "part": Value::Null,
+        "level": Value::Null,
+        "tck_khz": ctx.tck_khz,
+        "result": Value::Object(ctx.result.clone()),
+        "findings": ctx.findings,
+        "warnings": ctx.warnings,
+        "elapsed_ms": elapsed_ms,
+    });
+    if let Some(e) = err {
+        v["error"] = json!({"kind": e.kind, "message": e.message, "hint": e.hint});
+    }
+    v
+}
+
+/// A usage error before any command was found
+fn early(message: String, json: bool, table: &'static [Cmd]) -> ! {
+    if json {
+        println!("{}", json!({"ok": false, "command": Value::Null, "error": {"kind": "usage", "message": message, "hint": "dory commands"}}));
+    } else {
+        eprintln!("{message}\n\n{}", usage_text(table));
+    }
+    std::process::exit(2)
+}
+
+pub fn usage_text(table: &'static [Cmd]) -> String {
+    let mut s = String::from("usage (each command's options: dory COMMAND --help; all of them: dory commands):\n");
+    for c in table {
+        s.push_str(&format!("  dory {:<22} {}\n", c.name(), c.summary));
+    }
+    s.push_str("numbers are hex with 0x and decimal without; --json gives one JSON object; exit 0 done, 1 failed, 2 usage, 3 timed out");
+    s
+}
+
+/// One command's help: its usage line and each argument
+pub fn help(c: &Cmd) -> String {
+    let mut s = format!("{}\n  {} (level: {}{})\n", c.usage_line(), c.summary, c.level.name(), if c.level_note.is_empty() { String::new() } else { format!("; {}", c.level_note) });
+    for a in c.all_args() {
+        s.push_str(&format!("  {:<14} {}\n", a.name, a.help));
+    }
+    s.pop();
+    s
+}
+
+pub fn main(table: &'static [Cmd]) {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let json = args.iter().any(|a| a == "--json");
+    let words: Vec<String> = args.iter().take_while(|a| !a.starts_with("--")).cloned().collect();
+    let Some(cmd) = find(table, &words) else {
+        early(
+            if words.is_empty() { "dory: no command".into() } else { format!("dory: {} is not a command", words.join(" ")) },
+            json,
+            table,
+        )
+    };
+    let rest = &args[cmd.path.len()..];
+    if rest.iter().any(|a| a == "--help") {
+        println!("{}", help(cmd));
+        return;
+    }
+    let t0 = Instant::now();
+    let parsed = parse(cmd, rest);
+    let vals = match parsed {
+        Ok(v) => v,
+        Err(e) => {
+            if json {
+                let ctx = Ctx { cmd, json, vals: BTreeMap::new(), bench: Bench::new(None, None), result: Map::new(), findings: vec![], warnings: vec![], tck_khz: None };
+                println!("{}", envelope(&ctx, 0, Some(&e.hint(format!("dory {} --help", cmd.name())))));
+            } else {
+                eprintln!("{}\nusage: {}", e.message, cmd.usage_line());
+            }
+            std::process::exit(2)
+        }
+    };
+    let bench = Bench::new(vals.get("--probe").and_then(|v| v.first()).map(String::as_str), vals.get("--fake").and_then(|v| v.first()).map(String::as_str));
+    let mut ctx = Ctx { cmd, json, vals, bench, result: Map::new(), findings: vec![], warnings: vec![], tck_khz: None };
+    let r = (cmd.run)(&mut ctx);
+    let ms = t0.elapsed().as_millis() as u64;
+    match r {
+        Ok(()) => {
+            if json {
+                println!("{}", envelope(&ctx, ms, None));
+            }
+        }
+        Err(e) => {
+            if json {
+                println!("{}", envelope(&ctx, ms, Some(&e)));
+            } else {
+                eprintln!("dory {}: {}", cmd.name(), e.message);
+                if let Some(h) = &e.hint {
+                    eprintln!("  ({h})");
+                }
+            }
+            std::process::exit(e.exit_code())
+        }
+    }
+}
+
+/// The table as Markdown, for the README (tests/cli.rs checks the README's copy). `--probe`, `--fake` and `--json`
+/// are left out of the rows: the README says them once.
+pub fn markdown(table: &'static [Cmd]) -> String {
+    let mut s = String::from("| Command | Arguments | Level | What it does |\n|---|---|---|---|\n");
+    for c in table {
+        let args: Vec<String> = c.all_args().filter(|a| !["--probe", "--fake", "--json"].contains(&a.name)).map(|a| a.word()).collect();
+        let args = args.join(" ").replace('|', r"\|");
+        let level = if c.level_note.is_empty() { c.level.name().to_string() } else { format!("{} ({})", c.level.name(), c.level_note) };
+        s.push_str(&format!("| `dory {}` | {} | {} | {} |\n", c.name(), if args.is_empty() { String::new() } else { format!("`{args}`") }, level, c.summary.replace('|', r"\|")));
+    }
+    s
+}
+
+/// The table as JSON (`dory commands --json`): what `dory serve` and `dory mcp` are to be made from
+pub fn table_json(table: &'static [Cmd]) -> Value {
+    Value::Array(
+        table
+            .iter()
+            .map(|c| {
+                json!({
+                    "command": c.name(),
+                    "summary": c.summary,
+                    "level": c.level.name(),
+                    "level_note": c.level_note,
+                    "args": c.all_args().map(|a| json!({
+                        "name": a.name,
+                        "type": match a.ty { Ty::Num => "number".to_string(), Ty::Float => "decimal".into(), Ty::File => "file".into(), Ty::Text => "text".into(), Ty::Khz => "khz".into(), Ty::Choice(c) => format!("one of {}", c.join("|")) },
+                        "how": format!("{:?}", a.how).to_lowercase(),
+                        "help": a.help,
+                    })).collect::<Vec<_>>(),
+                })
+            })
+            .collect(),
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_number_rule() {
+        assert_eq!(num("0x20000000"), Ok(0x2000_0000));
+        assert_eq!(num("4096"), Ok(4096));
+        assert!(num("20000000a").is_err());
+        assert!(num("ff").is_err(), "hex needs its 0x");
+        assert!(num("-1").is_err());
+        assert!(num("0x").is_err());
+    }
+}

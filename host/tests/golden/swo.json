@@ -1,0 +1,18 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "swo",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "baud": 1000000,
+      "cpu_hz": 16000000
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

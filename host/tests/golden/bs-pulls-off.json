@@ -1,0 +1,110 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "bs pulls-off",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "adapter": "stm32f4",
+      "chain": [
+        "0x4ba00477",
+        "0x3d0c50fd"
+      ],
+      "left_as": "the core resumed if it was running",
+      "pulls_off": [
+        {
+          "kept": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              10,
+              0
+            ],
+            [
+              30,
+              0
+            ],
+            [
+              100,
+              0
+            ],
+            [
+              300,
+              0
+            ],
+            [
+              1000,
+              0
+            ],
+            [
+              3000,
+              0
+            ]
+          ],
+          "lost": [],
+          "pads": 0,
+          "up": true
+        },
+        {
+          "kept": [
+            [
+              0,
+              0
+            ],
+            [
+              1,
+              0
+            ],
+            [
+              3,
+              0
+            ],
+            [
+              10,
+              0
+            ],
+            [
+              30,
+              0
+            ],
+            [
+              100,
+              0
+            ],
+            [
+              300,
+              0
+            ],
+            [
+              1000,
+              0
+            ],
+            [
+              3000,
+              0
+            ]
+          ],
+          "lost": [],
+          "pads": 0,
+          "up": false
+        }
+      ]
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

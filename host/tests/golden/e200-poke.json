@@ -1,0 +1,23 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 poke",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "addr": "0x40000000",
+      "idcode": "0x06a4401d",
+      "read_back": [
+        "0x11223344",
+        "0x55667788"
+      ],
+      "was_running": true
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

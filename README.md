@@ -53,8 +53,21 @@ Note OpenOCD's JTAG reads stay at about 17.5 KiB/s from 4 to 20 MHz, so the cloc
 
 ## Commands
 
-All take `--probe SERIAL` (from `dory list`) when more than one probe is attached, and most take
-`--khz N` for the debug clock. Addresses are hex.
+Every command is one entry in a table in `host/src/commands.rs`: its name, its arguments and their types, the
+level it needs (for the lock of dulse-design docs/148, which isn't built yet) and the function it runs. The parser,
+`dory COMMAND --help`, `dory commands` and the table below all come from it. The rules, the same for every command:
+
+- A flag the command doesn't take is refused, and so is a missing argument or one too many: exit code 2.
+- A number is hex with `0x` and decimal without, addresses too: `0x20000000` or `536870912`. A bare `20000000`
+  is twenty million.
+- `--probe SERIAL` (from `dory list`) when more than one probe is attached; `--fake f4|e200|bs-t8` runs against a
+  simulated probe and target instead (`host/src/fake_bench.rs`).
+- `--json` prints one JSON object on stdout and nothing else there:
+  `{"ok", "command", "probe", "part", "level", "tck_khz", "result", "findings", "warnings", "elapsed_ms"}`, and
+  `"error": {"kind", "message", "hint"}` when `ok` is false. `kind` is one of `usage`, `no_probe`, `probe_busy`,
+  `no_target`, `wire_error`, `target_fault`, `timeout`, `refused_by_level`, `refused_by_policy`, `unsupported`.
+  `part` and `level` are null until part files (docs/147) and the lock (docs/148) exist.
+- Exit codes: 0 done, 1 failed, 2 usage, 3 timed out (a core still running when the command waited for a halt).
 
 How the clock is chosen: `--khz auto` is the default for JTAG, the e200 and SWD (`--khz N` is a fixed clock;
 `dory read` and doctor's step 7 keep a fixed 4 MHz; `dory bs` on an e200 chain, where the search needs the
@@ -73,10 +86,10 @@ above the core clock (9.4 MHz TCK on its 8 MHz crystal), so on an e200 it is the
 limit, and the pick is also held to half the core clock read from ME_GS and the FMPLL (the crystal taken as
 8 MHz, `DORY_FXOSC_HZ` otherwise; `dory e200 clocks` measures it). Measured: `--khz auto` searches in 0.1-0.3 s on the F429 (JTAG chain or
 SWD) and 1.2 s on the MPC5606BK, against 0.5-0.9 s and 18.8 s for the sweep. Every command prints the
-clock it used (`TCK 4000 kHz (cached in probe RAM, ...)`, or `{"tck": ...}` with `--json`). When the check
-halted a running core (the e200's SRAM check does, for about 250 ms), it adds
+clock it used (`TCK 4000 kHz (cached in probe RAM, ...)` on stderr; with `--json`, `tck_khz` and the result's
+`tck`). When the check halted a running core (the e200's SRAM check does, for about 250 ms), it adds
 `NOTE: Core halted for check, specify connect frequency with --khz to avoid this` (`halted_core` in the
-JSON). The probe keeps one record: on a board used over both SWD and JTAG, switching between them searches
+JSON, and the NOTE as a warning). The probe keeps one record: on a board used over both SWD and JTAG, switching between them searches
 again (0.1 s on the F429).
 
 Wire errors: a DAP_Transfer that ends in a parity error, an ACK that isn't one, or no ACK once the link has
@@ -86,52 +99,146 @@ command carries on at the lower clock, a line says so, and the next `--khz auto`
 from the lower clock. It halves again on each error, down to 100 kHz; below 1 MHz it warns once that the
 link is slow and points at the wiring and `dory doctor`. Only errors at 100 kHz end the command, with a
 `wire errors:` message.
-`dory doctor` step 7 counts them at the default clock; `dory scan --json` carries a `wire` object. The
+`dory doctor` step 7 counts them at the default clock; `dory scan --json` carries a `wire` object in its result. The
 sweeps and doctor's measuring steps turn this off: there the errors are the measurement.
 
-| Command | What it does |
+### The command table
+
+Made by `dory commands --markdown` from the table in `host/src/commands.rs`; `cargo test` fails if this copy differs.
+Every command takes `--json`, and every one that opens a probe takes `--probe SERIAL` and `--fake BENCH`. Level is
+what the command will need once the lock is in (docs/148 §148.4); `-` touches no target.
+
+<!-- dory commands --markdown: begin -->
+| Command | Arguments | Level | What it does |
+|---|---|---|---|
+| `dory commands` | `[--markdown]` | - | every command: its arguments, level and summary |
+| `dory list` |  | - | the CMSIS-DAP probes attached, and any Pico in BOOTSEL |
+| `dory scan` | `[--jtag-only] [--swd-only] [--khz N]` | inspect | the JTAG chain (IDCODEs, IR lengths) and the SWD DP and APs, with no model |
+| `dory info` |  | - | Dory's engine version, its limits, the probe's chip |
+| `dory pads` |  | inspect | each debug pin pulled up then down by Dory: held by the target, or floating |
+| `dory doctor` | `[--addr ADDR] [--reads N] [--map SWCLK,SWDIO,TDI,TDO] [--khz N]` | inspect | the wiring: pins, SWD and JTAG (swapped and moved wires found), the speed sweep, pads, sample point |
+| `dory bootsel` |  | full | restart the probe into its boot ROM (UF2 drive), to reflash it with no button |
+| `dory reboot` |  | - | the probe restarts its own firmware: a watchdog reboot, no reflash |
+| `dory tck-scan` | `[--swd] [--ram ADDR:WORDS] [--thorough] [--repeats N] [--bits N]` | inspect | find the highest clean debug clock and pick half of it (what --khz auto does) |
+| `dory tck-cache` |  | - | what --khz auto has kept for this probe (its RAM, or a host file with older firmware) |
+| `dory tck-cache clear` |  | - | forget it |
+| `dory read` | `ADDR BYTES [--out FILE] [--khz N]` | inspect | a fast read through the engine (block reads, split at 1 KB) |
+| `dory peek` | `ADDR [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | read a word |
+| `dory poke` | `ADDR VALUE [--khz N\|auto\|auto-thorough] [--rescan]` | debug | write a word |
+| `dory halt` | `[--khz N\|auto\|auto-thorough] [--rescan]` | inspect | halt the core; its pc |
+| `dory go` | `[--khz N\|auto\|auto-thorough] [--rescan]` | inspect | resume the core |
+| `dory step` | `[N] [--ints] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | single-step, halting first |
+| `dory regs` | `[--khz N\|auto\|auto-thorough] [--rescan]` | inspect | the core registers (halted for the read and resumed, if it was running) |
+| `dory why` | `[--khz N\|auto\|auto-thorough] [--rescan]` | inspect | the core's state, DFSR, and the breakpoints and watchpoints set |
+| `dory cont` | `[--seconds S] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | resume and wait for a halt (exit 3 if it is still running) |
+| `dory reset` | `[--halt] [--pin] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | reset the target |
+| `dory bp` | `[ADDR..] [--list] [--clear] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | FPB breakpoints |
+| `dory wp` | `[ADDR..] [--size N] [--read] [--write] [--rw] [--list] [--clear] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | DWT watchpoints |
+| `dory watch` | `ADDR.. [--every-us N] [--seconds S] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | words read on the probe while the core runs; only changes come back, timestamped |
+| `dory capture` | `ADDR [--count N] [--host] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | a write watchpoint; at each hit the engine reads PC, LR, r0-r3 and the word and resumes |
+| `dory profile` | `[--seconds S] [--syms FILE] [--base ADDR] [--shift N] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | DWT_PCSR sampled on the probe into a histogram |
+| `dory faults` | `[--seconds S] [--syms FILE] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | a vector catch on HardFault: CFSR, HFSR, the fault addresses and the stacked frame |
+| `dory run-ram` | `FILE [--at ADDR] [--no-reset] [--khz N\|auto\|auto-thorough] [--rescan]` | debug | load an image into RAM and run it from its vector table |
+| `dory stub` | `--image FILE CALL.. [--no-reset] [--khz N\|auto\|auto-thorough] [--rescan]` | debug | load a stub into RAM and call its exports in order; r0 of each |
+| `dory pins` | `--list LIST.json [--skip PIN,..] [--no-walk] [--settle-us N] [--out FILE] [--against GOOD.json] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | the pull pass and the walking test through the core (docs/144) |
+| `dory rom` | `[--khz N\|auto\|auto-thorough] [--rescan]` | inspect | each MEM-AP's ROM table, walked |
+| `dory ob` | `[--khz N\|auto\|auto-thorough] [--rescan]` | inspect | an STM32F4's option bytes, flash size and unique ID (read only) |
+| `dory flash-f4` | `FILE ADDR [--khz N\|auto\|auto-thorough] [--rescan]` | debug | an STM32F4's flash, either bank: reads first, skips what is there, verifies |
+| `dory swo` | `[--baud B] [--cpu-hz H] [--khz N\|auto\|auto-thorough] [--rescan]` | debug | SWO in UART mode, ITM port 0, to the Dory data port (ST's DBGMCU) |
+| `dory swo off` | `[--khz N\|auto\|auto-thorough] [--rescan]` | inspect | the Dory data port back to RTT |
+| `dory check` | `[--list LIST.json] [--walk] [--against GOOD.json] [--bsdl FILE] [--map MAP.json] [--target ADAPTER] [--samples N] [--syms FILE] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect (with --list: pintest) | a board's quick status with no test: the wire, the core, the pins, the boundary TAP |
+| `dory bs list` | `--target ADAPTER --board BOARD.csv --out LIST.json` | - | a pin list from an adapter's board file (no probe) |
+| `dory bs length` | `[--bsdl FILE] [--map MAP.json] [--target ADAPTER] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | the boundary register's length, by shifting |
+| `dory bs sample` | `[PIN..] [--bsdl FILE] [--map MAP.json] [--target ADAPTER] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | SAMPLE: each pin's level |
+| `dory bs ir` | `[--max N] [--out F.json] [--bsdl FILE] [--map MAP.json] [--dp-bsdl FILE] [--target ADAPTER] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | every instruction's register length, on each TAP |
+| `dory bs survey` | `--list LIST.json [--out FILE] [--bsdl FILE] [--map MAP.json] [--target ADAPTER] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | the CPU's input register against SAMPLE, pulled up then down |
+| `dory bs pulls-off` | `--list LIST.json [--out FILE] [--bsdl FILE] [--map MAP.json] [--target ADAPTER] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | how long floating pins keep a level with SAMPLE loaded |
+| `dory bs pins` | `--list LIST.json [--no-walk] [--settle-us N] [--out R.json] [--against GOOD.json] [--bsdl FILE] [--map MAP.json] [--target ADAPTER] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | the pull pass and walking test through the adapter |
+| `dory bs measure` | `--list LIST.json [--held] [--no-extest] [--out MAP.json] [--bsdl FILE] [--map MAP.json] [--target ADAPTER] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | learn the cell map from the chain: each pin's input, output and control cells |
+| `dory bs drive` | `PIN=LEVEL.. [--safe P,Q] [--allow P] [--bsdl FILE] [--map MAP.json] [--target ADAPTER] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | EXTEST: drive pins and read them back |
+| `dory bs toggle` | `PIN [--scans N] [--safe P,Q] [--allow P] [--bsdl FILE] [--map MAP.json] [--target ADAPTER] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | EXTEST: toggle a pin, host-driven and on the probe, and compare |
+| `dory bs write-bsdl` | `--map MAP.json [--bsdl REF] [--entity NAME] --out F.bsd [--target ADAPTER]` | - | a BSDL from a measured map, with nothing in it that wasn't measured (no probe) |
+| `dory bs diff` | `--bsdl MEASURED.bsd --ref REF.bsd [--all]` | - | a measured BSDL against a reference, by cell and by port (no probe) |
+| `dory e200 doctor` | `[--khz N]` | inspect | the JTAGC, the OnCE hand-over, the core, SRAM, and the speed sweep |
+| `dory e200 id` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | the JTAGC IDCODE, OnCE JTAG ID, SIUL MIDR and PFCR0 |
+| `dory e200 status` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | the OSR, and the CPUSCR if halted |
+| `dory e200 halt` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | halt the core |
+| `dory e200 go` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | resume the core |
+| `dory e200 step` | `[N] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | single-step |
+| `dory e200 regs` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | the GPRs, CR, LR, CTR, XER and the exception SPRs |
+| `dory e200 set-pc` | `ADDR [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | debug | set the pc of the halted core |
+| `dory e200 reset` | `[--halt] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | reset the part |
+| `dory e200 break` | `ADDR [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | an IAC breakpoint (kept until clear, or a --tlr) |
+| `dory e200 watchpoint` | `ADDR [--read] [--write] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | a DAC watchpoint |
+| `dory e200 clear` | `[WHAT] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | clear breakpoints and watchpoints |
+| `dory e200 breaks` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | the breakpoints and watchpoints set |
+| `dory e200 wait` | `[--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | wait for a halt (exit 3 if still running) |
+| `dory e200 clocks` | `[--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | MPC5606BK: the core clock from ME/CGM, measured with the STM, and the crystal it implies |
+| `dory e200 faults` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | the exception registers and the reset flags |
+| `dory e200 profile` | `[--samples N] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | PC samples, each by halting the core |
+| `dory e200 sample` | `ADDR.. [--count N] [--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | words read at intervals, halting the core for each |
+| `dory e200 capture` | `ADDR [--count N] [--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | a write watchpoint: pc, lr and the word at each hit |
+| `dory e200 peek` | `ADDR [WORDS] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | read words |
+| `dory e200 poke` | `ADDR VALUE.. [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | debug | write words, read back |
+| `dory e200 read` | `ADDR BYTES [--out FILE] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | read bytes |
+| `dory e200 load` | `FILE --at ADDR [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | debug | write a file into RAM and read it back |
+| `dory e200 run-ram` | `FILE --at ADDR [--entry ADDR] [--stop ADDR] [--seconds S] [--swt-off] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | debug | load code into RAM and run it |
+| `dory e200 stub` | `--image FILE CALL.. [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | debug | load a stub and call its exports in order |
+| `dory e200 trace` | `FILE --at ADDR [--entry ADDR] --steps N [--fill ADDR:BYTES].. [--window ADDR:BYTES].. [--spr NAME,..] [--through-exceptions] --out FILE.json [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | debug | reset into debug, load, and step one instruction at a time, recording the state after each |
+| `dory flash-mpc56 info` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | the flash modules' registers, the locked sectors, PFCR (ERR006620) |
+| `dory flash-mpc56 write` | `FILE --at ADDR [--read-verify] [--reset-after] [--no-reset] [--shadow] [--i-understand-censorship] [--i-accept-debug-lockout] [--i-understand-otp] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | debug (the shadow sector and OTP: full) | program the flash: reads first, skips what is there, checksums every byte on the target |
+| `dory flash-mpc56 verify` | `FILE --at ADDR [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | the flash against a file |
+| `dory flash-mpc56 erase` | `MODULE SECTOR.. [--reset-after] [--no-reset] [--shadow] [--i-understand-censorship] [--i-accept-debug-lockout] [--i-understand-otp] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | debug (the shadow sector: full) | erase sectors |
+| `dory flash-mpc56 crc` | `BYTES --at ADDR [--file FILE] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | the target's CRC-32 of a range |
+<!-- dory commands --markdown: end -->
+
+### More about the commands
+
+What the table's one line leaves out: how each works, and what it measured on the bench.
+
+| Command | More about it |
 |---|---|
 | `dory list`, `dory info` | Probes attached; the firmware, the probe chip and its clock |
 | `dory pads` | Each debug pin pulled up, then down, then released and read: held by the target, or not |
-| `dory doctor [--map ..]` | Pins, SWD (and swapped), JTAG (and every pin arrangement), a speed sweep with error counts at each real clock step, pad settings, the sample point |
+| `dory doctor` | Pins, SWD (and swapped), JTAG (and every pin arrangement), a speed sweep with error counts at each real clock step, pad settings, the sample point |
 | `dory scan` | The JTAG chain (IDCODEs, the IR split) and the SWD DP and APs |
-| `dory read ADDR BYTES [--out F]` | A fast read through the probe's engine (437 KB/s at 37.5 MHz on an F429) |
+| `dory read` | A fast read through the probe's engine (437 KB/s at 37.5 MHz on an F429) |
 | `dory peek`, `poke`, `halt`, `go` | One word, the core |
-| `dory run-ram FILE [--at ADDR]` | Reset, load an image into RAM, run it from its vector table |
-| `dory watch ADDR.. [--every-us N] [--seconds S]` | Words read on the probe while the core runs; only changes come back |
-| `dory capture ADDR [--count N] [--host]` | A DWT write watchpoint; on each hit the probe reads PC, LR, r0-r3 and the word, and resumes |
-| `dory profile [--seconds S] [--syms F]` | PC sampling (DWT_PCSR) into a histogram on the probe; by function with a symbol file |
-| `dory faults [--seconds S] [--syms F]` | A HardFault caught: CFSR/HFSR decoded, the stacked frame, the faulting function |
-| `dory flash-f4 FILE ADDR` | STM32F42x/43x flash, both banks on a 2 MB part: reads first, skips unchanged sectors, erases only what changes, verifies |
+| `dory run-ram` | Reset, load an image into RAM, run it from its vector table |
+| `dory watch` | Words read on the probe while the core runs; only changes come back |
+| `dory capture` | A DWT write watchpoint; on each hit the probe reads PC, LR, r0-r3 and the word, and resumes |
+| `dory profile` | PC sampling (DWT_PCSR) into a histogram on the probe; by function with a symbol file |
+| `dory faults` | A HardFault caught: CFSR/HFSR decoded, the stacked frame, the faulting function |
+| `dory flash-f4` | STM32F42x/43x flash, both banks on a 2 MB part: reads first, skips unchanged sectors, erases only what changes, verifies |
 | `dory ob` | The STM32F4's option bytes (RDP level, write protection, BOR, user bits), flash size and unique ID. Read only |
-| `dory regs`, `step [N]`, `why`, `cont [--seconds S]` | Cortex-M core registers; one instruction at a time (off a breakpoint too); the run state and why it halted (DFSR); run until it halts |
-| `dory bp ADDR.. \| --list \| --clear [ADDR]` | FPB breakpoints (version 1: code below 0x20000000 only, so not in SRAM on a Cortex-M4) |
-| `dory wp ADDR [--size N] [--read \| --write \| --rw] \| --list \| --clear` | DWT watchpoints: the core halts on the access |
-| `dory reset [--halt] [--pin]` | SYSRESETREQ, or the nRESET pin; `--halt` stops at the reset vector |
+| `dory regs`, `step`, `why`, `cont` | Cortex-M core registers; one instruction at a time (off a breakpoint too); the run state and why it halted (DFSR); run until it halts |
+| `dory bp` | FPB breakpoints (version 1: code below 0x20000000 only, so not in SRAM on a Cortex-M4); `--clear` with addresses clears those, alone it clears all |
+| `dory wp` | DWT watchpoints: the core halts on the access |
+| `dory reset` | SYSRESETREQ, or the nRESET pin; `--halt` stops at the reset vector |
 | `dory rom` | Each MEM-AP's ROM table walked: every CoreSight component with its CIDR/PIDR, ARM's Cortex-M parts named |
 | `dory bs ...` | Boundary scan and the board checks through it: one command set over a target adapter, picked from the chain's IDCODEs (`--target stm32f4\|mpc5606b` overrides). The cell map is `--bsdl F` (the part's BSDL) or `--map M.json` (a measured map); the STM32F4 adapter takes its opcodes from the BSDL, the MPC5606B adapter has RM Table 35-3's. A command the adapter can't do says so. Every run ends with EXTEST off, IDCODE loaded and the core as it was found (the MPC5606BK reset to run) |
-| `dory bs length / sample [PIN..] / ir [--dp-bsdl F]` | The boundary register's length by shifting; the pins as SAMPLE sees them; every documented instruction of every TAP loaded and its register's length measured (an instruction that takes the pins only with the safe image, the part held as for EXTEST; nothing undocumented is ever loaded) |
-| `dory bs survey / pulls-off / pins --list F` | The CPU's input register against SAMPLE, every pin pulled up then down; how long floating pins keep a level with SAMPLE loaded; the pull pass and walking test through the adapter's core access (`dory pins` without the boundary-scan chain) |
-| `dory bs measure --list F [--held] [--no-extest] [--out M.json]` | Each floating pin's input, output and control cells learned by SAMPLE while the core drives it (`--held`: held pins the list lets be driven, too; pull-only pins by their input cell), then each pin driven by its own cells under EXTEST for one scan high and one low; the map against the cell map. The map also records IDCODE, IR length and capture, the boundary register's length, the safe image |
-| `dory bs drive PIN=0\|1.. / toggle PIN [--safe P,Q] [--allow P]` | EXTEST by pin (with `--safe` pins from the board and `--allow`), read back; a toggle every scan from the host and, where the adapter has one, as a program on the probe |
-| `dory bs list --target mpc5606b --board F.csv --out L.json`, `write-bsdl --map M.json [--bsdl REF] --out F.bsd`, `diff --bsdl M.bsd --ref R.bsd` | No probe: a pin list from the adapter's board file; a BSDL from a measured map (measured cells only, opcodes from REF, else the adapter's, else BYPASS only; read back through the parser before it's written); two BSDLs compared by cell and by port |
-| `dory check [--list F [--walk] [--against GOOD]] [--bsdl F \| --map M] [--target K] [--samples N] [--syms F]` | A board's quick status with no test (docs/144 §144.7), model-free: only what the core and debug architecture and the `dory bs` adapter give (part-specific reads are `dulsec debug survey`'s). The wire (no SWD tried on an e200 chain); the survey: on a Cortex-M over SWD the core state, fault status (CFSR/HFSR), CPUID, ROM table and DWT_PCSR samples (the core not stopped); on an e200 the OnCE status, PVR/SVR, the exception registers when the core is found halted (left halted), and PC samples that halt the core for each one (32 by default, about 11 ms each at 1 MHz; the core left running). Then the pin pull pass (`--list`; on the e200 through the adapter's reset into debug) and the boundary-scan TAP through the adapter; findings at the end |
-| `dory reboot` | The probe restarts its own firmware (pico-sdk RESET_REQUEST_FLASH). The image has the handler, but on 2026-11-29 the request came back with a stall and the probe didn't seem to restart; why isn't settled (see DORY-NEXT), so `scripts/reflash.ps1` with the same image is the sure way for now |
-| `dory swo [--baud B --cpu-hz H]`, `dory swo off` | SWO (UART mode) to the Dory data port, ITM port 0 decoded on the probe; off returns it to RTT |
-| `dory pins --list F [--skip ..] [--no-walk] [--out F] [--against GOOD]` | Each pin pulled up, then down: floating, held high, held low or active; then each floating pin driven in turn to find shorts. `--against` lists what differs from a saved run of a good board. The list comes from `dulsec debug pins` (dulse-design docs/144) |
-| `dory stub --image F [--no-reset] NAME[:ARG..]..` | A stub from `dulsec debug stub` loaded into RAM (after a reset) and its exports called in order, r0 printed |
-| `dory e200 id / status / halt / go / step [N] / regs / set-pc / reset [--halt]` | An e200 (MPC56xx) over JTAG and OnCE: the JTAGC's IDCODE, the OnCE ID and status, SIUL MIDR1/2 and PFCR0; run control; GPRs and SPRs. Works on the MPC5606BK (TRK-MPC560xB); a command that needs a halt and finds the core running halts it and resumes after |
-| `dory e200 peek / poke / read ADDR .. / load FILE --at ADDR` | Memory through the core (VLE loads and stores through the CPU scan register: the e200z0h has no Nexus read/write block). Blocks go through Dory's script engine: 1 MB of CFlash at 4 MHz in 27.7 s (37.8 KB/s); 1 KB SRAM write-and-read at 1, 4 and 8 MHz: 8.3/11.5, 15.3/32.6 and 17.7/41.1 KB/s on the MPC5606BK. After each injected instruction the TAP spends 2 TCKs in Run-Test/Idle: with none, the OnCE sometimes lost the instruction (one word per USB trip: 3.4-4.7 KB/s, `--slow`) |
-| `dory e200 trace FILE --at ADDR --steps N [--fill A:B].. [--window A:B].. [--spr ..] --out F.json` | A program in SRAM stepped one instruction at a time after a reset into debug (SWT off, fills zeroed, image read back), PC, MSR, r0-r31, CR, SPRs and memory windows recorded after each step into JSON (`dory-e200-trace/1`), up to a branch to itself or an exception; the part is reset running after. The oracle for dulse's VLE simulator. About 15 ms a step at 4 MHz (12 SPRs, 8 window words) through the engine, 39 ms with `--slow` |
-| `dory e200 clocks [--seconds S]` | The MPC5606BK's clock: the source and the core clock from ME_GS and FMPLL_CR, the system clock measured with the STM over S seconds (1 by default; the core halted meanwhile, then left as found, the STM put back), and the crystal that implies against the 8 MHz taken, with the `DORY_FXOSC_HZ` to set when they disagree. On the TRK-MPC5606B: 7.9994 MHz, agrees |
+| `dory bs length`, `bs sample`, `bs ir` | The boundary register's length by shifting; the pins as SAMPLE sees them; every documented instruction of every TAP loaded and its register's length measured (an instruction that takes the pins only with the safe image, the part held as for EXTEST; nothing undocumented is ever loaded) |
+| `dory bs survey`, `bs pulls-off`, `bs pins` | The CPU's input register against SAMPLE, every pin pulled up then down; how long floating pins keep a level with SAMPLE loaded; the pull pass and walking test through the adapter's core access (`dory pins` without the boundary-scan chain) |
+| `dory bs measure` | Each floating pin's input, output and control cells learned by SAMPLE while the core drives it (`--held`: held pins the list lets be driven, too; pull-only pins by their input cell), then each pin driven by its own cells under EXTEST for one scan high and one low; the map against the cell map. The map also records IDCODE, IR length and capture, the boundary register's length, the safe image |
+| `dory bs drive`, `bs toggle` | EXTEST by pin (with `--safe` pins from the board and `--allow`), read back; a toggle every scan from the host and, where the adapter has one, as a program on the probe |
+| `dory bs list`, `bs write-bsdl`, `bs diff` | No probe: a pin list from the adapter's board file; a BSDL from a measured map (measured cells only, opcodes from REF, else the adapter's, else BYPASS only; read back through the parser before it's written); two BSDLs compared by cell and by port |
+| `dory check` | A board's quick status with no test (docs/144 §144.7), model-free: only what the core and debug architecture and the `dory bs` adapter give (part-specific reads are `dulsec debug survey`'s). The wire (no SWD tried on an e200 chain); the survey: on a Cortex-M over SWD the core state, fault status (CFSR/HFSR), CPUID, ROM table and DWT_PCSR samples (the core not stopped); on an e200 the OnCE status, PVR/SVR, the exception registers when the core is found halted (left halted), and PC samples that halt the core for each one (32 by default, about 11 ms each at 1 MHz; the core left running). Then the pin pull pass (`--list`; on the e200 through the adapter's reset into debug) and the boundary-scan TAP through the adapter; findings at the end |
+| `dory reboot` | The probe restarts its own firmware (pico-sdk RESET_REQUEST_FLASH). Firmware with reset-to-flash stalls the request and then reboots, so the probe leaving the bus is what says it worked, not the stall (62696cf). `scripts/reflash.ps1` reflashes it |
+| `dory swo`, `swo off` | SWO (UART mode) to the Dory data port, ITM port 0 decoded on the probe; off returns it to RTT |
+| `dory pins` | Each pin pulled up, then down: floating, held high, held low or active; then each floating pin driven in turn to find shorts. `--against` lists what differs from a saved run of a good board. The list comes from `dulsec debug pins` (dulse-design docs/144) |
+| `dory stub` | A stub from `dulsec debug stub` loaded into RAM (after a reset) and its exports called in order, r0 printed |
+| `dory e200 id`, `status`, `halt`, `go`, `step`, `regs`, `set-pc`, `reset` | An e200 (MPC56xx) over JTAG and OnCE: the JTAGC's IDCODE, the OnCE ID and status, SIUL MIDR1/2 and PFCR0; run control; GPRs and SPRs. Works on the MPC5606BK (TRK-MPC560xB); a command that needs a halt and finds the core running halts it and resumes after |
+| `dory e200 peek`, `poke`, `read`, `load` | Memory through the core (VLE loads and stores through the CPU scan register: the e200z0h has no Nexus read/write block). Blocks go through Dory's script engine: 1 MB of CFlash at 4 MHz in 27.7 s (37.8 KB/s); 1 KB SRAM write-and-read at 1, 4 and 8 MHz: 8.3/11.5, 15.3/32.6 and 17.7/41.1 KB/s on the MPC5606BK. After each injected instruction the TAP spends 2 TCKs in Run-Test/Idle: with none, the OnCE sometimes lost the instruction (one word per USB trip: 3.4-4.7 KB/s, `--slow`) |
+| `dory e200 trace` | A program in SRAM stepped one instruction at a time after a reset into debug (SWT off, fills zeroed, image read back), PC, MSR, r0-r31, CR, SPRs and memory windows recorded after each step into JSON (`dory-e200-trace/1`), up to a branch to itself or an exception; the part is reset running after. The oracle for dulse's VLE simulator. About 15 ms a step at 4 MHz (12 SPRs, 8 window words) through the engine, 39 ms with `--slow` |
+| `dory e200 clocks` | The MPC5606BK's clock: the source and the core clock from ME_GS and FMPLL_CR, the system clock measured with the STM over S seconds (1 by default; the core halted meanwhile, then left as found, the STM put back), and the crystal that implies against the 8 MHz taken, with the `DORY_FXOSC_HZ` to set when they disagree. On the TRK-MPC5606B: 7.9994 MHz, agrees |
 | `dory e200 doctor` | A JTAG-only e200 chain checked in order: the TAP (and the OnCE still holding it, which a Test-Logic-Reset doesn't undo), Capture-IR, IDCODE at 1/4/8 MHz, the OnCE ID and OSR, nRESET, then halted a moment: the PC's region (BAM ROM means J17 at FAB), the SWT, RGM's reset flags, the flash controllers, PFCR0/1 (ERR006620), the engine path against the plain one, and the speed `--khz auto` would pick |
-| `dory tck-scan [--swd] [--ram ADDR:WORDS] [--thorough [--repeats N]]` | The clock search above on its own (`--thorough`: the sweep): a table of every point run (asked and real clock, each check), the highest clean speed, the pick and the time taken |
-| `--khz auto` again, `--rescan`, `dory tck-cache [clear]` | `--khz auto` keeps its pick with the target's ID (IDCODEs and IR lengths, or DPIDR and AP IDRs, or an e200's two IDs); the next run with the same ID checks that clock once (about 250 ms on the MPC5606BK, 55 ms on the F429 over SWD) instead of searching, and says so (`TCK 4000 kHz (cached in probe RAM, ID matched, check ok in 256 ms)`), with why it was held lower when it was (`held from 6000 kHz to half the core clock, ...`). The record is in the probe's RAM (unplugging forgets it), or a host file with firmware older than engine version 2 |
-| `dory e200 break ADDR / watchpoint ADDR [--read/--write] / clear [ADDR/all] / breaks / wait` | Hardware breakpoints (IAC1-4) and data watchpoints (DAC1-2), kept by every later command until cleared; `wait` says what stopped the core (DBSR) |
-| `dory e200 faults / profile / sample ADDR.. / capture ADDR` | SRR0/1, CSRR0/1, ESR, DEAR, MCSR, IVPR and RGM's reset flags; PC samples, memory samples and store captures by halting the core for each (the z0h can't be read while it runs) |
-| `dory flash-mpc56 info / write FILE --at ADDR / verify / erase cflash/dflash N.. / crc` | MPC5606B CFlash and DFlash: the locks unlocked by their passwords for the sectors touched only (TSLK kept), erase, a program routine in SRAM (about 330 KB/s), each buffer checksummed on the target before it is programmed, planned and verified by a CRC-32 the target computes (1 MB in 5 s). 128 KB in 8.4 s at 4 MHz. The core is left halted at reset; `--reset-after` resets it running instead |
-| `dory flash-mpc56 write ... --shadow` and the louder flags | Every other flash area, each behind its flag, checked before any DAP command: the shadow sector's user area (`--shadow`); its NVPWD/NVSCC/NVPFAPR/NVUSRO words, or any shadow erase while they hold a value (`--i-understand-censorship` too); new words that close JTAG by RM Table 5-4 (`--i-accept-debug-lockout` too); TestFlash's OTP areas and NVLML/NVHBL/NVSLL (`--i-understand-otp`: programmed once, never erased). The censorship state before and after is printed first. Additions to erased double words are programmed in place with no erase; reserved space is refused |
-| `dory e200 run-ram FILE --at ADDR [--stop ADDR] [--swt-off]`, `dory e200 stub --image F NAME[:ARG..]..` | A raw image into SRAM and run (or run until IAC1 at `--stop`); a stub's exports called with EABI arguments in r3-r10, r3 printed. `--swt-off` turns off the watchdog a reset into debug leaves on |
+| `dory tck-scan` | The clock search above on its own (`--thorough`: the sweep): a table of every point run (asked and real clock, each check), the highest clean speed, the pick and the time taken |
+| `--khz auto` again, `--rescan`, `dory tck-cache`, `tck-cache clear` | `--khz auto` keeps its pick with the target's ID (IDCODEs and IR lengths, or DPIDR and AP IDRs, or an e200's two IDs); the next run with the same ID checks that clock once (about 250 ms on the MPC5606BK, 55 ms on the F429 over SWD) instead of searching, and says so (`TCK 4000 kHz (cached in probe RAM, ID matched, check ok in 256 ms)`), with why it was held lower when it was (`held from 6000 kHz to half the core clock, ...`). The record is in the probe's RAM (unplugging forgets it), or a host file with firmware older than engine version 2 |
+| `dory e200 break`, `watchpoint`, `clear`, `breaks`, `wait` | Hardware breakpoints (IAC1-4) and data watchpoints (DAC1-2), kept by every later command until cleared; `wait` says what stopped the core (DBSR) |
+| `dory e200 faults`, `profile`, `sample`, `capture` | SRR0/1, CSRR0/1, ESR, DEAR, MCSR, IVPR and RGM's reset flags; PC samples, memory samples and store captures by halting the core for each (the z0h can't be read while it runs) |
+| `dory flash-mpc56 info`, `write`, `verify`, `erase`, `crc` | MPC5606B CFlash and DFlash: the locks unlocked by their passwords for the sectors touched only (TSLK kept), erase, a program routine in SRAM (about 330 KB/s), each buffer checksummed on the target before it is programmed, planned and verified by a CRC-32 the target computes (1 MB in 5 s). 128 KB in 8.4 s at 4 MHz. The core is left halted at reset; `--reset-after` resets it running instead |
+| `dory flash-mpc56 write --shadow` and the louder flags | Every other flash area, each behind its flag, checked before any DAP command: the shadow sector's user area (`--shadow`); its NVPWD/NVSCC/NVPFAPR/NVUSRO words, or any shadow erase while they hold a value (`--i-understand-censorship` too); new words that close JTAG by RM Table 5-4 (`--i-accept-debug-lockout` too); TestFlash's OTP areas and NVLML/NVHBL/NVSLL (`--i-understand-otp`: programmed once, never erased). The censorship state before and after is printed first. Additions to erased double words are programmed in place with no erase; reserved space is refused |
+| `dory e200 run-ram`, `e200 stub` | A raw image into SRAM and run (or run until IAC1 at `--stop`); a stub's exports called with EABI arguments in r3-r10, r3 printed. `--swt-off` turns off the watchdog a reset into debug leaves on |
 | `dory bootsel` | The probe into BOOTSEL mode for reflashing (`scripts/reflash.ps1` does the whole reflash) |
 
 ## Building the firmware

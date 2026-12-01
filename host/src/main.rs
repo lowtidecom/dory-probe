@@ -1,65 +1,41 @@
 //! `dory`: the probe on its own, with no chip model (dulse-design docs/141 §141.5).
 //!
-//!     dory list [--json]
-//!     dory scan [--probe SERIAL | --fake] [--jtag-only | --swd-only] [--khz N] [--json]
-//!     dory bootsel [--probe SERIAL] [--json]
-//!     dory info [--probe SERIAL]
-//!     dory doctor [--probe SERIAL] [--addr ADDR] [--reads N] [--map SWCLK,SWDIO,TDI,TDO]
-//!     dory peek ADDR | poke ADDR VALUE | halt | go | run-ram FILE [--at ADDR]
-//!     dory watch ADDR... [--every-us N] [--seconds S]
-//!     dory capture ADDR [--count N]
-//!     dory profile [--seconds S] [--syms FILE] [--base ADDR] [--shift N]
-//!     dory faults [--seconds S]
-//!     dory swo [--baud B] [--cpu-hz H] | swo off   (SWO, UART mode, to the Dory data port)
-//!     dory flash-f4 FILE ADDR   (STM32F4 bank 1: reads first, skips what is there, verifies)
-//!     dory bs list | length | sample | ir | survey | pulls-off | pins | measure | drive | toggle | write-bsdl | diff
-//!         (one command set; the target adapter picked from the chain's IDCODEs, or --target stm32f4|mpc5606b)
-//!     dory e200 id | status | halt | go | step | regs | peek | poke | read | reset | run-ram | stub | trace   (an e200 over JTAG + OnCE)
-//! (all with [--probe SERIAL] [--khz N]; addresses in hex)
-//!     dory pads [--probe SERIAL]
-//!     dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]
+//! Every command is one entry of the table in commands.rs (name, typed arguments, the level it needs, the function
+//! it runs); the parser, `dory COMMAND --help`, `dory commands` and the README's command table are made from it
+//! (cli.rs). `dory commands` lists them all. A few, by what they're for:
 //!
-//! `bootsel` restarts a running Dory into its boot ROM (BOOTSEL mode, with its UF2 drive), so it can
-//! be reflashed without the button: scripts/reflash.ps1.
-//! `--fake` runs against the simulated probe and target in src/fake.rs.
+//!     dory list | scan | doctor | check            what is attached and how it's wired
+//!     dory peek | read | regs | watch | profile    a Cortex-M over SWD
+//!     dory flash-f4 FILE ADDR                      an STM32F4's flash, either bank: reads first, skips what is
+//!                                                  there, verifies
+//!     dory bs ...                                  boundary scan, over the adapter the chain's IDCODEs pick
+//!     dory e200 ... | flash-mpc56 ...              an e200 (MPC56xx) over JTAG and the OnCE
+//!
+//! Numbers are hex with 0x and decimal without. `--fake BENCH` runs against a simulated probe and target
+//! (src/fake_bench.rs). `bootsel` restarts a running Dory into its boot ROM so it can be reflashed with no button
+//! (scripts/reflash.ps1).
 
-mod bscan_cli;
 mod arm_cli;
+mod bscan_cli;
 mod check_cli;
+mod cli;
+mod commands;
 mod e200_cli;
 mod tck_cli;
 
-use dory_probe::dap::Dap;
-use dory_probe::{fake, scan, topology_from_scan, Scan, ScanOptions};
-use std::process::exit;
+use cli::{Ctx, Fail};
+use dory_probe::dap::{Dap, Error, Transport};
+use dory_probe::link::Link;
+use dory_probe::{scan, topology_from_scan, Scan, ScanOptions};
 
-fn usage() -> ! {
-    eprintln!("usage: dory list [--json]\n       dory scan [--probe SERIAL | --fake] [--jtag-only | --swd-only] [--khz N] [--json]
-       dory bootsel [--probe SERIAL] [--json]\n       dory info | pads | doctor [--probe SERIAL]\n       dory peek ADDR | poke ADDR VALUE | halt | go | run-ram FILE [--at ADDR]\n       dory watch ADDR... [--every-us N] [--seconds S] | capture ADDR [--count N]\n       dory profile [--seconds S] [--syms FILE] [--base ADDR] [--shift N] | faults [--seconds S]\n       dory read ADDR BYTES [--probe SERIAL] [--out FILE] [--khz N]
-         (peek, poke, halt, go, run-ram, watch, capture, profile, faults: SWD at --khz N|auto|auto-thorough,
-          auto by default: the clock cached for this target after a quick check, or a search on its first run;
-          a wire error halves the clock and retries, down to 100 kHz. dory read and doctor: 4 MHz unless --khz)
-       dory stub --image FILE [--no-reset] NAME[:ARG..]..
-       dory pins --list FILE [--skip PIN,..] [--no-walk] [--settle-us N] [--out FILE] [--against GOOD.json] [--json]
-{}
-{}
-{}
-{}", arm_cli::USAGE, e200_cli::USAGE, bscan_cli::USAGE, tck_cli::USAGE);
-    exit(2)
+fn main() {
+    cli::main(commands::TABLE)
 }
 
-fn flag(args: &[String], f: &str) -> bool {
-    args.iter().any(|a| a == f)
-}
-
-fn value<'a>(args: &'a [String], f: &str) -> Option<&'a str> {
-    args.iter().position(|a| a == f).and_then(|i| args.get(i + 1)).map(String::as_str)
-}
-
-fn print_pins(r: &dory_probe::pins::Report, list: &dory_probe::pins::PinList, secs: f64) {
+pub fn print_pins(ctx: &Ctx, r: &dory_probe::pins::Report, list: &dory_probe::pins::PinList, secs: f64) {
     use dory_probe::pins::Class;
     let skipped: Vec<String> = list.pins.iter().filter_map(|p| p.skip.as_ref().map(|w| format!("{} ({w})", p.name))).collect();
-    println!("{}: {} pins tested, {} skipped, {} driven by the walking test; the core left halted, registers put back ({secs:.2} s)", r.part, r.pins.len(), skipped.len(), r.driven);
+    ctx.say(format!("{}: {} pins tested, {} skipped, {} driven by the walking test; the core left halted, registers put back ({secs:.2} s)", r.part, r.pins.len(), skipped.len(), r.driven));
     for c in [Class::F, Class::H, Class::L, Class::A, Class::Odd] {
         let names: Vec<String> = r.pins.iter().filter(|p| p.class == c).map(|p| format!("{}{}", p.name, if p.slow { format!("(slow, {} ms)", p.settle_us / 1000) } else { String::new() })).collect();
         if !names.is_empty() {
@@ -70,29 +46,29 @@ fn print_pins(r: &dory_probe::pins::Report, list: &dory_probe::pins::PinList, se
                 Class::A => "active",
                 Class::Odd => "odd",
             };
-            println!("  {} {what:9} {:3}: {}", c.letter(), names.len(), names.join(" "));
+            ctx.say(format!("  {} {what:9} {:3}: {}", c.letter(), names.len(), names.join(" ")));
         }
     }
     if !skipped.is_empty() {
-        println!("  skipped: {}", skipped.join(", "));
+        ctx.say(format!("  skipped: {}", skipped.join(", ")));
     }
     if r.driven > 0 {
         if r.shorts.is_empty() {
-            println!("shorts: none among the floating pins");
+            ctx.say("shorts: none among the floating pins");
         }
         for g in &r.shorts {
-            println!("short: {}", g.join(" - "));
+            ctx.say(format!("short: {}", g.join(" - ")));
         }
         for (d, q, why) in &r.one_way {
-            println!("one way: {q} with {d} driven: {why}");
+            ctx.say(format!("one way: {q} with {d} driven: {why}"));
         }
     }
     for f in &r.findings {
-        println!("finding: {}", f.text);
+        ctx.say(format!("finding: {}", f.text));
     }
 }
 
-fn print_scan(s: &Scan) {
+fn print_scan(ctx: &Ctx, s: &Scan) {
     let p = &s.probe;
     let mut wires = vec![];
     if p.capabilities.swd {
@@ -101,12 +77,12 @@ fn print_scan(s: &Scan) {
     if p.capabilities.jtag {
         wires.push("jtag");
     }
-    println!("probe {} ({}), firmware {}, wires: {}", p.product, p.serial, p.firmware, wires.join(" "));
+    ctx.say(format!("probe {} ({}), firmware {}, wires: {}", p.product, p.serial, p.firmware, wires.join(" ")));
     match &s.jtag {
-        None => println!("jtag: not scanned"),
-        Some(Err(e)) => println!("jtag: {e}"),
-        Some(Ok(c)) if c.tdo_stuck_low => println!("jtag: TDO reads all zeros (stuck low, or the target is unpowered)"),
-        Some(Ok(c)) if c.taps.is_empty() => println!("jtag: no TAP answered"),
+        None => ctx.say("jtag: not scanned"),
+        Some(Err(e)) => ctx.say(format!("jtag: {e}")),
+        Some(Ok(c)) if c.tdo_stuck_low => ctx.say("jtag: TDO reads all zeros (stuck low, or the target is unpowered)"),
+        Some(Ok(c)) if c.taps.is_empty() => ctx.say("jtag: no TAP answered"),
         Some(Ok(c)) => {
             let ids: Vec<String> = c
                 .taps
@@ -119,922 +95,540 @@ fn print_scan(s: &Scan) {
                     None => "BYPASS".into(),
                 })
                 .collect();
-            println!("jtag: {} TAP(s), nearest TDO first: {}", c.taps.len(), ids.join(", "));
+            ctx.say(format!("jtag: {} TAP(s), nearest TDO first: {}", c.taps.len(), ids.join(", ")));
             match &c.ir {
-                None => println!("      IR length: not found"),
+                None => ctx.say("      IR length: not found"),
                 Some(ir) => match ir.guess() {
-                    Some(g) => println!(
+                    Some(g) => ctx.say(format!(
                         "      IR {} bits in total, split {} (the only split the capture pattern allows; a model confirms it)",
                         ir.total,
                         g.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(" + ")
-                    ),
-                    None => println!("      IR {} bits in total, {} possible splits: a model is needed", ir.total, ir.candidates.len()),
+                    )),
+                    None => ctx.say(format!("      IR {} bits in total, {} possible splits: a model is needed", ir.total, ir.candidates.len())),
                 },
             }
         }
     }
     match &s.swd {
-        None => println!("swd:  not scanned"),
-        Some(Err(e)) => println!("swd:  {e}"),
+        None => ctx.say("swd:  not scanned"),
+        Some(Err(e)) => ctx.say(format!("swd:  {e}")),
         Some(Ok(w)) => {
-            println!("swd:  DPIDR {:#010x} (DPv{}, designer {:#05x}, rev {})", w.dpidr.raw, w.dpidr.version, w.dpidr.designer, w.dpidr.revision);
+            ctx.say(format!("swd:  DPIDR {:#010x} (DPv{}, designer {:#05x}, rev {})", w.dpidr.raw, w.dpidr.version, w.dpidr.designer, w.dpidr.revision));
             if !w.powered_up {
-                println!("      debug power-up not acknowledged: APs not read");
+                ctx.say("      debug power-up not acknowledged: APs not read");
             }
             for ap in &w.aps {
-                println!("      AP{} {} (IDR {:#010x})", ap.index, ap.kind, ap.idr);
+                ctx.say(format!("      AP{} {} (IDR {:#010x})", ap.index, ap.kind, ap.idr));
             }
         }
     }
 }
 
-fn hex(s: &str) -> u32 {
-    u32::from_str_radix(s.trim_start_matches("0x"), 16).unwrap_or_else(|_| usage())
+pub type DapB = Dap<Box<dyn Transport>>;
+
+/// A script left running by an earlier host (killed, say) would share the wire with this one: stopped, and its
+/// records drained
+pub fn flush(d: &mut dyn Link) -> Result<(), Error> {
+    d.request(&[0x02])?;
+    std::thread::sleep(std::time::Duration::from_millis(50));
+    while d.recv(std::time::Duration::from_millis(100)).is_ok() {}
+    Ok(())
 }
 
 /// CMSIS-DAP connected over SWD (powered up) and Dory's interface open, at `--khz` (default tck::SWD_DEFAULT)
-fn connect(args: &[String]) -> Result<(Dap<dory_probe::usb::UsbProbe>, dory_probe::usb::DoryIface), dory_probe::dap::Error> {
+pub fn connect(ctx: &mut Ctx) -> Result<(DapB, Box<dyn Link>), Fail> {
     use dory_probe::tck::Khz;
-    let serial = value(args, "--probe");
-    let mode = dory_probe::tck::parse_khz(value(args, "--khz"), dory_probe::tck::SWD_DEFAULT).unwrap_or_else(|| usage());
-    let auto = mode.is_auto();
+    let mode = ctx.khz(dory_probe::tck::SWD_DEFAULT);
     let khz: u32 = match mode {
         Khz::Fixed(k) => k,
         _ => dory_probe::tck::START_KHZ,
     };
-    let mut d = dory_probe::usb::DoryIface::open(serial)?;
-    // a script left running by an earlier host (killed, say) would share the wire with this one
-    d.request(&[0x02])?;
-    std::thread::sleep(std::time::Duration::from_millis(50));
-    while d.recv(std::time::Duration::from_millis(100)).is_ok() {}
-    let sys = dory_probe::doctor::clk_sys(&mut d)?;
-    dory_probe::doctor::insync(&mut d, dory_probe::doctor::DEFAULT_MAP.1, dory_probe::doctor::actual_swclk(sys, khz * 1000) > 20_000_000)?;
-    let mut dap = Dap::new(dory_probe::usb::UsbProbe::open(serial)?);
+    let mut d = ctx.bench.link()?;
+    flush(&mut *d)?;
+    let sys = dory_probe::doctor::clk_sys(&mut *d)?;
+    dory_probe::doctor::insync(&mut *d, dory_probe::doctor::DEFAULT_MAP.1, dory_probe::doctor::actual_swclk(sys, khz * 1000) > 20_000_000)?;
+    let mut dap = ctx.bench.dap()?;
     dap.swj_clock(khz * 1000)?;
     dory_probe::adi::scan_swd(&mut dap)?;
-    if auto {
+    ctx.tck_khz = Some(khz);
+    if mode.is_auto() {
         // the clock found before for this target (DPIDR, AP IDRs), checked, or a sweep (tck_cache.rs)
-        let mut w = dory_probe::tck_cache::Where::for_probe(&mut d)?;
+        let mut w = dory_probe::tck_cache::Where::for_probe(&mut *d)?;
         let mut t = dory_probe::tck_cache::SwdTarget { dap: &mut dap, clk_sys: sys, dory: Some(&mut d) };
         let id = t.id()?;
-        let c = dory_probe::tck_cache::choose(&mut t, &mut w, dory_probe::tck_cache::Kind::Swd, &id, flag(args, "--rescan"), mode == Khz::AutoThorough)?;
-        tck_cli::report(&c, flag(args, "--json"));
-        dap.step_note = Some(dory_probe::dap::StepNote { serial: dap.transport.found.serial.clone().unwrap_or_default(), kind: dory_probe::tck_cache::Kind::Swd as u8, id });
+        let c = dory_probe::tck_cache::choose(&mut t, &mut w, dory_probe::tck_cache::Kind::Swd, &id, ctx.flag("--rescan"), mode == Khz::AutoThorough)?;
+        tck_cli::report(ctx, &c);
+        dap.step_note = Some(dory_probe::dap::StepNote { serial: ctx.bench.opened.clone().unwrap_or_default(), kind: dory_probe::tck_cache::Kind::Swd as u8, id });
     }
     Ok((dap, d))
 }
 
 /// name -> address, from a file of "name 0xaddr" lines (bench/f429/build.sh writes one)
-fn syms(path: &str) -> Vec<(String, u32)> {
-    let text = std::fs::read_to_string(path).unwrap_or_else(|e| {
-        eprintln!("dory: {path}: {e}");
-        exit(1)
-    });
-    let mut v: Vec<(String, u32)> = text.lines().filter_map(|l| {
-        let mut it = l.split_whitespace();
-        Some((it.next()?.to_string(), u32::from_str_radix(it.next()?.trim_start_matches("0x"), 16).ok()?))
-    }).collect();
+pub fn syms(ctx: &Ctx, path: &str) -> Result<Vec<(String, u32)>, Fail> {
+    let text = ctx.read_text(path)?;
+    let mut v: Vec<(String, u32)> = text
+        .lines()
+        .filter_map(|l| {
+            let mut it = l.split_whitespace();
+            Some((it.next()?.to_string(), u32::from_str_radix(it.next()?.trim_start_matches("0x"), 16).ok()?))
+        })
+        .collect();
     v.sort_by_key(|x| x.1);
-    v
+    Ok(v)
 }
 
 /// What differs from a saved `pins --out` run of a board known to be good (docs/144 §144.3)
-fn pins_against(g: &str, rep: &dory_probe::pins::Report) {
-    let good: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(g).unwrap_or_else(|e| {
-        eprintln!("dory pins: {g}: {e}");
-        exit(1)
-    }))
-    .unwrap_or_else(|e| {
-        eprintln!("dory pins: {g}: {e}");
-        exit(1)
-    });
+pub fn pins_against(ctx: &mut Ctx, g: &str, rep: &dory_probe::pins::Report) -> Result<(), Fail> {
+    let good: serde_json::Value = serde_json::from_str(&ctx.read_text(g)?).map_err(|e| Fail::file(g, e))?;
     let now = serde_json::to_value(rep).unwrap();
     let classes = |v: &serde_json::Value| -> std::collections::BTreeMap<String, String> {
         v["pins"].as_array().into_iter().flatten().map(|p| (p["name"].as_str().unwrap_or("").to_string(), p["class"].as_str().unwrap_or("").to_string())).collect()
     };
     let shorts = |v: &serde_json::Value| -> Vec<Vec<String>> { serde_json::from_value(v["shorts"].clone()).unwrap_or_default() };
     let (cg, cn) = (classes(&good), classes(&now));
-    let mut n = 0;
-    println!("against {g}:");
+    let mut diffs = vec![];
+    ctx.say(format!("against {g}:"));
     for (pin, c) in &cn {
         match cg.get(pin) {
-            Some(o) if o != c => {
-                println!("  {pin}: {o} on the good board, {c} here");
-                n += 1;
-            }
-            None => println!("  {pin}: not in the good board's run"),
+            Some(o) if o != c => diffs.push(format!("{pin}: {o} on the good board, {c} here")),
+            None => ctx.say(format!("  {pin}: not in the good board's run")),
             _ => {}
         }
     }
     let (sg, sn) = (shorts(&good), shorts(&now));
     for s in sn.iter().filter(|s| !sg.contains(s)) {
-        println!("  short {} here, not on the good board", s.join(" - "));
-        n += 1;
+        diffs.push(format!("short {} here, not on the good board", s.join(" - ")));
     }
     for s in sg.iter().filter(|s| !sn.contains(s)) {
-        println!("  {} joined on the good board, not here: open?", s.join(" - "));
-        n += 1;
+        diffs.push(format!("{} joined on the good board, not here: open?", s.join(" - ")));
     }
-    if n == 0 {
-        println!("  no differences");
+    for d in &diffs {
+        ctx.say(format!("  {d}"));
     }
+    if diffs.is_empty() {
+        ctx.say("  no differences");
+    }
+    ctx.put("against", serde_json::json!({"good": g, "differences": diffs}));
+    ctx.findings.extend(diffs);
+    Ok(())
 }
 
-fn die(e: dory_probe::dap::Error) -> ! {
-    eprintln!("dory: {e}");
-    exit(1)
+// ---- the commands that are about the probe ----------------------------------------------------------------
+
+pub fn cmd_commands(ctx: &mut Ctx) -> Result<(), Fail> {
+    if ctx.flag("--markdown") {
+        print!("{}", cli::markdown(commands::TABLE));
+        return Ok(());
+    }
+    if ctx.json {
+        ctx.put("commands", cli::table_json(commands::TABLE));
+        return Ok(());
+    }
+    for c in commands::TABLE {
+        println!("{}", cli::help(c));
+    }
+    Ok(())
 }
 
-fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    let json = flag(&args, "--json");
-    match args.first().map(String::as_str) {
-        Some("list") => match dory_probe::usb::list() {
-            Ok(found) => {
-                if json {
-                    let v: Vec<_> = found
-                        .iter()
-                        .map(|f| serde_json::json!({"vid": f.vendor_id, "pid": f.product_id, "product": f.product, "serial": f.serial}))
-                        .collect();
-                    println!("{}", serde_json::to_string(&v).unwrap());
-                } else {
-                    if found.is_empty() {
-                        println!("no CMSIS-DAP probe attached");
-                    }
-                    for f in found {
-                        println!("{:04x}:{:04x} {} {}", f.vendor_id, f.product_id, f.serial.as_deref().unwrap_or("(no serial)"), f.product);
-                    }
-                    for r in dory_probe::usb::boot_roms().unwrap_or_default() {
-                        println!("{:04x}:{:04x} {} (boot ROM: a Pico in BOOTSEL mode)", r.vendor_id, r.product_id, r.serial.as_deref().unwrap_or("(no serial)"));
-                    }
-                }
-            }
-            Err(e) => {
-                eprintln!("dory: {e}");
-                exit(1)
-            }
-        },
-        Some("scan") => {
-            let mut opts = ScanOptions::default();
-            if flag(&args, "--jtag-only") {
-                opts.swd = false;
-            }
-            if flag(&args, "--swd-only") {
-                opts.jtag = false;
-            }
-            if let Some(k) = value(&args, "--khz") {
-                opts.clock_hz = k.parse::<u32>().unwrap_or_else(|_| usage()) * 1000;
-            }
-            let mut wire = dory_probe::dap::WireLog::default();
-            let result = if flag(&args, "--fake") {
-                scan(&mut Dap::new(fake::FakeProbe::stm32f4_like()), opts)
-            } else {
-                match dory_probe::usb::UsbProbe::open(value(&args, "--probe")) {
-                    Ok(p) => {
-                        let usb = p.found.clone();
-                        let mut dap = Dap::new(p);
-                        let r = scan(&mut dap, opts).map(|mut s| {
-                            dory_probe::usb::fill_from_usb(&mut s.probe, &usb);
-                            s
-                        });
-                        wire = dap.wire.clone();
-                        r
-                    }
-                    Err(e) => Err(e),
-                }
-            };
-            match result {
-                Ok(s) => {
-                    if json {
-                        let out = serde_json::json!({"scan": s, "topology": topology_from_scan(&s), "wire": wire});
-                        println!("{}", serde_json::to_string(&out).unwrap());
-                    } else {
-                        print_scan(&s);
-                    }
-                }
-                Err(e) => {
-                    if json {
-                        println!("{}", serde_json::json!({"error": e.to_string()}));
-                    } else {
-                        eprintln!("dory: {e}");
-                    }
-                    exit(1)
-                }
-            }
-        }
-        Some("doctor") => {
-            use dory_probe::doctor::*;
-            let serial = value(&args, "--probe");
-            let addr = value(&args, "--addr").map(|a| u32::from_str_radix(a.trim_start_matches("0x"), 16).unwrap_or_else(|_| usage())).unwrap_or(0x0800_0000);
-            let reads: u32 = value(&args, "--reads").and_then(|r| r.parse().ok()).unwrap_or(50);
-            let r = (|| -> Result<(), dory_probe::dap::Error> {
-                let mut d = dory_probe::usb::DoryIface::open(serial)?;
-                let mut dap = Dap::new(dory_probe::usb::UsbProbe::open(serial)?);
-                let _ = dap.disconnect();
-                // steps 1-6 measure errors: the wire-error step-down (dap.rs) stays off until step 7
-                dap.wire_retry = false;
-                // --map SWCLK,SWDIO,TDI,TDO: the pins the board is said to be wired to (default Dory's 2,3,6,7); a
-                // wrong map is how the swap and pin searches are checked on a correctly wired bench
-                let (c, io, i, o) = match value(&args, "--map") {
-                    Some(m) => {
-                        let v: Vec<u8> = m.split(',').map(|x| x.parse().unwrap_or_else(|_| usage())).collect();
-                        if v.len() != 4 {
-                            usage();
-                        }
-                        (v[0], v[1], v[2], v[3])
-                    }
-                    None => DEFAULT_MAP,
-                };
-                pinmap(&mut d, c, io, i, o)?;
-                // 1. the pins
-                println!("1. pins, each pulled up then down by Dory and released:");
-                let all: Vec<u8> = PINS.iter().map(|p| p.0).chain(CONTROLS).collect();
-                let states = pin_states(&mut d, &all)?;
-                for (p, st) in &states {
-                    let name = PINS.iter().find(|x| x.0 == *p).map(|x| x.1).unwrap_or("(control, nothing of Dory's)");
-                    println!("   GP{p:<2} {name:28} {}", st.words());
-                }
-                let held = states.iter().filter(|(p, s)| PINS.iter().any(|x| x.0 == *p) && *s != PinState::Floating).count();
-                if held == 0 {
-                    println!("   nothing holds any debug pin: the target is unpowered or not connected; check its power and GND first");
-                }
-                if states.iter().any(|(p, s)| CONTROLS.contains(p) && *s != PinState::Floating) {
-                    println!("   a control pin is held: the readback can't be trusted on this Pico");
-                }
-                // 2. SWD, then swapped
-                println!("2. SWD at 100 kHz:");
-                let swd = match try_swd(&mut dap, 100_000) {
-                    Ok(id) => {
-                        println!("   DPIDR {id:#010x} on SWCLK GP{c}, SWDIO GP{io}");
-                        true
-                    }
-                    Err(e) => {
-                        println!("   no answer on SWCLK GP{c}, SWDIO GP{io} ({e}); trying them swapped");
-                        pinmap(&mut d, io, c, 0xFF, 0xFF)?;
-                        let swapped = try_swd(&mut dap, 100_000);
-                        pinmap(&mut d, c, io, 0xFF, 0xFF)?;
-                        match swapped {
-                            Ok(id) => println!("   SWCLK and SWDIO are swapped: DPIDR {id:#010x} with SWCLK on GP{io} and SWDIO on GP{c}; swap the two wires"),
-                            Err(_) => println!("   no answer swapped either: check power, GND, and that no other debugger drives the lines"),
-                        }
-                        false
-                    }
-                };
-                // 3. JTAG, then every assignment of the four pins
-                println!("3. JTAG at 100 kHz:");
-                let taps = try_jtag(&mut dap, 100_000)?;
-                if !taps.is_empty() {
-                    println!("   {} TAP(s): {}", taps.len(), taps.iter().map(|t| t.map(|i| format!("{i:#010x}")).unwrap_or("BYPASS".into())).collect::<Vec<_>>().join(", "));
-                } else {
-                    println!("   no TAP on TCK GP{c}, TMS GP{io}, TDI GP{i}, TDO GP{o}; trying the other 23 assignments of those pins");
-                    let pins = [c, io, i, o];
-                    let mut found = None;
-                    for a in 0..4 {
-                        for b in 0..4 {
-                            for x in 0..4 {
-                                for y in 0..4 {
-                                    let m = [pins[a], pins[b], pins[x], pins[y]];
-                                    if [a, b, x, y].iter().collect::<std::collections::BTreeSet<_>>().len() < 4 || m == pins {
-                                        continue;
-                                    }
-                                    pinmap(&mut d, m[0], m[1], m[2], m[3])?;
-                                    if let Ok(t) = try_jtag(&mut dap, 100_000) {
-                                        if !t.is_empty() && found.is_none() {
-                                            found = Some((m, t));
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    pinmap(&mut d, c, io, i, o)?;
-                    match found {
-                        Some((m, t)) => println!("   a chain answers with TCK on GP{}, TMS on GP{}, TDI on GP{}, TDO on GP{} ({} TAP(s)): rewire to the expected pins", m[0], m[1], m[2], m[3], t.len()),
-                        None => println!("   no assignment answers: JTAG may not be wired, or the target is SWD only"),
-                    }
-                }
-                if !swd {
-                    return Ok(());
-                }
-                // 4. speed sweep
-                println!("4. reads of 1 KB at {addr:#010x}, {reads} times at each clock (errors: failed transfers / wrong words):");
-                let words = 256;
-                let refw = reference(&mut dap, &mut d, addr, words)?;
-                let sys = clk_sys(&mut d)?;
-                println!("   (the probe's SWCLK is {:.1} MHz / 4n for a whole n: those are the steps)", sys as f64 / 1e6);
-                let (mut best, mut first_bad) = (0u32, None);
-                for n in [38u32, 16, 8, 6, 5, 4, 3, 2, 1] {
-                    let hz = sys / (4 * n);
-                    let p = sweep_point(&mut dap, &mut d, hz, addr, words, reads, &refw)?;
-                    let ok = p.failed == 0 && p.wrong_words == 0;
-                    println!("   {:>8.3} MHz: {:>3} failed, {:>5} wrong words{}", hz as f64 / 1e6, p.failed, p.wrong_words, p.first_error.as_ref().map(|e| format!("  ({e})")).unwrap_or_default());
-                    if ok {
-                        best = hz;
-                    } else {
-                        first_bad = Some(hz);
-                        break;
-                    }
-                }
-                println!("   fastest clean clock: {:.3} MHz{}", best as f64 / 1e6, if first_bad.is_none() { " (the probe's top step)" } else { "" });
-                // 5. pad settings at the first clock that failed (or the fastest one)
-                let hz = first_bad.unwrap_or(best);
-                println!("5. pad settings on SWCLK and SWDIO at {:.3} MHz:", hz as f64 / 1e6);
-                for (drive, ma) in [(0u8, 2), (1, 4), (2, 8), (3, 12)] {
-                    for fast in [false, true] {
-                        padcfg(&mut d, &[c, io], drive, fast, true)?;
-                        let p = sweep_point(&mut dap, &mut d, hz, addr, words, reads.min(20), &refw)?;
-                        println!("   {:>2} mA, {} slew: {:>3} failed, {:>5} wrong words", ma, if fast { "fast" } else { "slow" }, p.failed, p.wrong_words);
-                    }
-                }
-                padcfg(&mut d, &[c, io], 1, false, true)?; // back to the reset default (4 mA, slow)
-                // 6. the sample point: with the input synchroniser bypassed, SWDIO is sampled 2 clk_sys cycles
-                // later (13 ns at 150 MHz), which is margin a slow target's output needs at a fast clock
-                println!("6. sample point at {:.3} MHz: SWDIO sampled 2 clk_sys cycles later (input synchroniser bypassed):", hz as f64 / 1e6);
-                insync(&mut d, io, true)?;
-                let p = sweep_point(&mut dap, &mut d, hz, addr, words, reads, &refw)?;
-                println!("   {:>3} failed, {:>5} wrong words{}", p.failed, p.wrong_words, p.first_error.as_ref().map(|e| format!("  ({e})")).unwrap_or_default());
-                if p.failed == 0 && p.wrong_words == 0 && first_bad.is_some() {
-                    println!("   clean: the limit was the sample point, not the wire; `dory read` bypasses the synchroniser above 20 MHz");
-                }
-                insync(&mut d, io, false)?;
-                // 7. what a command at the default clock would see: the same reads with the step-down on
-                let khz = match dory_probe::tck::parse_khz(value(&args, "--khz"), dory_probe::tck::SWD_DEFAULT) {
-                    Some(dory_probe::tck::Khz::Fixed(k)) => k,
-                    _ => dory_probe::tck::SWD_FIXED_KHZ,
-                };
-                println!("7. wire errors at {khz} kHz asked ({:.3} MHz run), the step-down on as a command has it:", actual_swclk(sys, khz * 1000) as f64 / 1e6);
-                dap.wire_retry = true;
-                dap.wire = Default::default();
-                dap.swj_clock(khz * 1000)?;
-                let mut wrong = 0;
-                let mut failed = None;
-                for _ in 0..reads {
-                    match dory_probe::cortexm::read_words(&mut dap, addr, words as usize) {
-                        Ok(w) => wrong += w.iter().zip(&refw).filter(|(a, b)| a != b).count(),
-                        Err(e) => {
-                            failed = Some(e);
-                            break;
-                        }
-                    }
-                }
-                let w = &dap.wire;
-                println!(
-                    "   {} wire error(s){}; {} step(s) down{}; {wrong} wrong words{}",
-                    w.errors,
-                    w.last.as_ref().map(|l| format!(" (last: {l})")).unwrap_or_default(),
-                    w.steps.len(),
-                    if w.steps.is_empty() { String::new() } else { format!(", now {:.3} MHz asked", dap.hz as f64 / 1e6) },
-                    failed.map(|e| format!("; stopped: {e}")).unwrap_or_default()
-                );
-                if flag(&args, "--json") {
-                    println!("{}", serde_json::json!({"wire": w, "khz_asked": khz, "hz_now": dap.hz}));
-                }
-                Ok(())
-            })();
-            // whatever happened, the probe ends on its own pins (a --map run, or a search, moved them)
-            if let Ok(mut d) = dory_probe::usb::DoryIface::open(serial) {
-                let (c, io, i, o) = DEFAULT_MAP;
-                let _ = pinmap(&mut d, c, io, i, o);
-            }
-            if let Err(e) = r {
-                eprintln!("dory: {e}");
-                exit(1)
-            }
-        }
-        Some("peek") => {
-            let a = hex(args.get(1).map(String::as_str).unwrap_or_else(|| usage()));
-            let (mut dap, _) = connect(&args).unwrap_or_else(|e| die(e));
-            println!("{a:#010x}: {:#010x}", dory_probe::cortexm::read32(&mut dap, a).unwrap_or_else(|e| die(e)));
-        }
-        Some("poke") => {
-            let a = hex(args.get(1).map(String::as_str).unwrap_or_else(|| usage()));
-            let v = hex(args.get(2).map(String::as_str).unwrap_or_else(|| usage()));
-            let (mut dap, _) = connect(&args).unwrap_or_else(|e| die(e));
-            dory_probe::cortexm::write32(&mut dap, a, v).unwrap_or_else(|e| die(e));
-        }
-        Some("halt") | Some("go") => {
-            let (mut dap, _) = connect(&args).unwrap_or_else(|e| die(e));
-            let r = if args[0] == "halt" { dory_probe::cortexm::halt(&mut dap) } else { dory_probe::cortexm::resume(&mut dap) };
-            r.unwrap_or_else(|e| die(e));
-            if args[0] == "halt" {
-                println!("halted at pc {:#010x}", dory_probe::cortexm::read_reg(&mut dap, dory_probe::cortexm::REG_PC).unwrap_or_else(|e| die(e)));
-            }
-        }
-        Some("run-ram") => {
-            let f = args.get(1).unwrap_or_else(|| usage());
-            let at = value(&args, "--at").map(hex).unwrap_or(0x2000_0000);
-            let image = std::fs::read(f).unwrap_or_else(|e| {
-                eprintln!("dory: {f}: {e}");
-                exit(1)
-            });
-            let (mut dap, _) = connect(&args).unwrap_or_else(|e| die(e));
-            // from a reset: whatever ran before may have set up the MPU, interrupts or clocks
-            if !flag(&args, "--no-reset") {
-                dory_probe::cortexm::reset_halt(&mut dap).unwrap_or_else(|e| die(e));
-            }
-            dory_probe::cortexm::load_and_run(&mut dap, at, &image).unwrap_or_else(|e| die(e));
-            println!("{} bytes at {at:#010x}, running (VTOR, SP and PC from its vector table)", image.len());
-        }
-        Some("watch") => {
-            let addrs: Vec<u32> = args[1..].iter().take_while(|a| !a.starts_with("--")).map(|a| hex(a)).collect();
-            if addrs.is_empty() {
-                usage();
-            }
-            let every: u32 = value(&args, "--every-us").and_then(|v| v.parse().ok()).unwrap_or(1000);
-            let secs: f64 = value(&args, "--seconds").and_then(|v| v.parse().ok()).unwrap_or(2.0);
-            let (_dap, mut d) = connect(&args).unwrap_or_else(|e| die(e));
-            let s = dory_probe::live::watch_script(&addrs, every, secs);
-            let mut t0 = None;
-            let mut changes = 0;
-            let done = dory_probe::live::run(&mut d, &s, std::time::Duration::from_secs_f64(secs + 5.0), |ev| {
-                if let dory_probe::engine::Event::Record { ts_us, data, .. } = ev {
-                    let t = *t0.get_or_insert(*ts_us);
-                    match dory_probe::engine::transfer_words(data) {
-                        Ok(w) => {
-                            changes += 1;
-                            println!("{:>10.6} s  {}", ts_us.wrapping_sub(t) as f64 / 1e6, addrs.iter().zip(&w).map(|(a, v)| format!("[{a:#010x}] = {v:#010x}")).collect::<Vec<_>>().join("  "));
-                        }
-                        Err(e) => println!("read failed: {e}"),
-                    }
-                }
-                true
-            }).unwrap_or_else(|e| die(e));
-            if let dory_probe::engine::Event::Done { iterations, us, .. } = done {
-                eprintln!("{changes} change(s) in {iterations} reads over {:.3} s ({:.0} reads/s)", us as f64 / 1e6, iterations as f64 / (us as f64 / 1e6));
-            }
-        }
-        Some("capture") => {
-            let a = hex(args.get(1).map(String::as_str).unwrap_or_else(|| usage()));
-            let count: u32 = value(&args, "--count").and_then(|v| v.parse().ok()).unwrap_or(10);
-            let (mut dap, mut d) = connect(&args).unwrap_or_else(|e| die(e));
-            dory_probe::live::arm_write_watch(&mut dap, a).unwrap_or_else(|e| die(e));
-            // --host: the same capture driven from the host over CMSIS-DAP, for comparison
-            if flag(&args, "--host") {
-                use dory_probe::cortexm::*;
-                let t0 = std::time::Instant::now();
-                let mut times = vec![];
-                for _ in 0..count {
-                    while read32(&mut dap, DHCSR).unwrap_or_else(|e| die(e)) & S_HALT == 0 {}
-                    let mut regs = vec![];
-                    for (r, _) in dory_probe::live::CAPTURE_REGS {
-                        regs.push(read_reg(&mut dap, r).unwrap_or_else(|e| die(e)));
-                    }
-                    let v = read32(&mut dap, a).unwrap_or_else(|e| die(e));
-                    write32(&mut dap, DFSR, 0x1F).unwrap_or_else(|e| die(e));
-                    resume(&mut dap).unwrap_or_else(|e| die(e));
-                    times.push(t0.elapsed().as_micros() as u64);
-                    println!("hit: pc={:#010x} [{a:#010x}] = {v:#010x}", regs[0]);
-                }
-                let _ = dory_probe::live::disarm_watch(&mut dap);
-                let mut gaps: Vec<u64> = times.windows(2).map(|w| w[1] - w[0]).collect();
-                gaps.sort();
-                eprintln!("host-driven: {count} hit(s); median gap between hits {} us", gaps.get(gaps.len() / 2).copied().unwrap_or(0));
-                return;
-            }
-            let s = dory_probe::live::capture_script(a, count, 5_000_000);
-            let mut last = None;
-            let mut gaps = vec![];
-            let done = dory_probe::live::run(&mut d, &s, std::time::Duration::from_secs(10), |ev| {
-                if let dory_probe::engine::Event::Record { ts_us, data, .. } = ev {
-                    if let Ok(w) = dory_probe::engine::transfer_words(data) {
-                        if let Some(l) = last {
-                            gaps.push(ts_us.wrapping_sub(l));
-                        }
-                        last = Some(*ts_us);
-                        let regs: Vec<String> = dory_probe::live::CAPTURE_REGS.iter().zip(&w).map(|((_, n), v)| format!("{n}={v:#010x}")).collect();
-                        println!("hit at {ts_us} us: {}  [{a:#010x}] = {:#010x}", regs.join(" "), w.get(dory_probe::live::CAPTURE_REGS.len()).copied().unwrap_or(0));
-                    }
-                }
-                true
-            }).unwrap_or_else(|e| die(e));
-            let _ = dory_probe::live::disarm_watch(&mut dap);
-            let _ = dory_probe::cortexm::resume(&mut dap);
-            if let dory_probe::engine::Event::Done { reason, iterations, us } = done {
-                eprintln!("{} hit(s) in {:.3} s ({}); median gap between hits {} us", iterations, us as f64 / 1e6, dory_probe::engine::done_reason(reason), {
-                    gaps.sort();
-                    gaps.get(gaps.len() / 2).copied().unwrap_or(0)
-                });
-            }
-        }
-        Some("profile") => {
-            let secs: f64 = value(&args, "--seconds").and_then(|v| v.parse().ok()).unwrap_or(1.0);
-            let base = value(&args, "--base").map(hex).unwrap_or(0x2000_0000);
-            let shift: u8 = value(&args, "--shift").and_then(|v| v.parse().ok()).unwrap_or(2);
-            let buckets: u16 = 256;
-            let (mut dap, mut d) = connect(&args).unwrap_or_else(|e| die(e));
-            let demcr = dory_probe::cortexm::read32(&mut dap, dory_probe::cortexm::DEMCR).unwrap_or_else(|e| die(e));
-            dory_probe::cortexm::write32(&mut dap, dory_probe::cortexm::DEMCR, demcr | dory_probe::cortexm::DEMCR_TRCENA).unwrap_or_else(|e| die(e));
-            // calibrate: how many rounds of 200 samples in `secs`
-            let per = 200;
-            let probe = dory_probe::live::profile_script(20, per, base, shift, buckets);
-            let mut us = 1;
-            if let Ok(dory_probe::engine::Event::Done { us: u, .. }) = dory_probe::live::run(&mut d, &probe, std::time::Duration::from_secs(10), |_| true) {
-                us = u.max(1);
-            }
-            let rounds = ((secs * 1e6) / (us as f64 / 20.0)).max(1.0) as u32;
-            let s = dory_probe::live::profile_script(rounds, per, base, shift, buckets);
-            let mut hist = vec![];
-            let done = dory_probe::live::run(&mut d, &s, std::time::Duration::from_secs_f64(secs * 3.0 + 10.0), |ev| {
-                if let dory_probe::engine::Event::Record { data, .. } = ev {
-                    hist = data.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
-                }
-                true
-            }).unwrap_or_else(|e| die(e));
-            let total: u64 = hist.iter().map(|&c| c as u64).sum();
-            if let dory_probe::engine::Event::Done { us, .. } = done {
-                eprintln!("{total} PC samples in {:.3} s ({:.0} samples/s)", us as f64 / 1e6, total as f64 / (us as f64 / 1e6));
-            }
-            let sy = value(&args, "--syms").map(syms);
-            let name = |addr: u32| -> String {
-                sy.as_ref().and_then(|v| v.iter().rev().find(|(_, a)| *a <= addr).map(|(n, a)| format!("{n}+{:#x}", addr - a))).unwrap_or_default()
-            };
-            let mut by_fn: std::collections::BTreeMap<String, u64> = Default::default();
-            for (i, &c) in hist.iter().enumerate() {
-                if c == 0 {
-                    continue;
-                }
-                let addr = base + ((i as u32) << shift);
-                if i == hist.len() - 1 {
-                    println!("  outside {base:#010x}..: {c}");
-                    continue;
-                }
-                let n = name(addr);
-                *by_fn.entry(n.split('+').next().unwrap_or("").to_string()).or_default() += c as u64;
-            }
-            for (f, c) in &by_fn {
-                println!("  {:>5.1}%  {}", 100.0 * *c as f64 / total.max(1) as f64, if f.is_empty() { "(no symbol)" } else { f });
-            }
-        }
-        // `dory stub --image FILE [--no-reset] CALL..`: a placed stub (`dulsec debug stub`) loaded into RAM and its
-        // exports called in order, each CALL `NAME[:ARG[:ARG..]]` (hex or decimal), r0 printed (dulse-design docs/144)
-        Some("stub") => {
-            let path = value(&args, "--image").unwrap_or_else(|| usage());
-            let img: dory_probe::stub::Image = serde_json::from_str(&std::fs::read_to_string(path).unwrap_or_else(|e| {
-                eprintln!("dory stub: {path}: {e}");
-                exit(1)
-            }))
-            .unwrap_or_else(|e| {
-                eprintln!("dory stub: {path}: {e}");
-                exit(1)
-            });
-            let calls: Vec<&String> = args[1..].iter().filter(|a| !a.starts_with("--")).filter(|a| {
-                let i = args.iter().position(|x| x == *a).unwrap();
-                !matches!(args[i - 1].as_str(), "--image" | "--probe" | "--khz")
-            }).collect();
-            let (mut dap, _d) = connect(&args).unwrap_or_else(|e| die(e));
-            // the exports' `requires` are reset states, unless the stub says otherwise
-            if !flag(&args, "--no-reset") {
-                dory_probe::cortexm::reset_halt(&mut dap).unwrap_or_else(|e| die(e));
-            } else {
-                dory_probe::cortexm::halt(&mut dap).unwrap_or_else(|e| die(e));
-            }
-            let t = std::time::Instant::now();
-            dory_probe::stub::load(&mut dap, &img).unwrap_or_else(|e| die(e));
-            println!("{}: {} bytes at {:#010x} ({} ms)", img.part, img.bytes.len() / 2, img.load, t.elapsed().as_millis());
-            for c in calls {
-                let mut it = c.split(':');
-                let name = it.next().unwrap();
-                let a: Vec<u32> = it.map(|x| {
-                    let r = match x.strip_prefix("0x") {
-                        Some(h) => u32::from_str_radix(h, 16),
-                        None => x.parse(),
-                    };
-                    r.unwrap_or_else(|_| {
-                        eprintln!("dory stub: {c}: {x} is not a number");
-                        exit(2)
-                    })
-                }).collect();
-                if let Some(f) = img.functions.get(name) {
-                    if !f.requires.is_empty() {
-                        println!("  {name} requires {}", f.requires);
-                    }
-                }
-                let t = std::time::Instant::now();
-                match dory_probe::stub::call(&mut dap, &img, name, &a, std::time::Duration::from_secs(5)) {
-                    Ok(r) => println!("{c} = {r:#010x} ({r}) in {:.1} ms", t.elapsed().as_secs_f64() * 1e3),
-                    Err(e) => {
-                        eprintln!("{c}: {e}");
-                        exit(1)
-                    }
-                }
-            }
-        }
-        // `dory pins --list FILE`: the pull pass and the walking test (dulse-design docs/144); the list from
-        // `dulsec board pins`, or by hand
-        Some("pins") => {
-            let path = value(&args, "--list").unwrap_or_else(|| usage());
-            let text = std::fs::read_to_string(path).unwrap_or_else(|e| {
-                eprintln!("dory pins: {path}: {e}");
-                exit(1)
-            });
-            let mut list: dory_probe::pins::PinList = serde_json::from_str(&text).unwrap_or_else(|e| {
-                eprintln!("dory pins: {path}: {e}");
-                exit(1)
-            });
-            if let Some(sk) = value(&args, "--skip") {
-                for n in sk.split(',').map(str::trim).filter(|n| !n.is_empty()) {
-                    match list.pins.iter_mut().find(|p| p.name.eq_ignore_ascii_case(n)) {
-                        Some(p) => p.skip = Some("--skip on the command line".into()),
-                        None => {
-                            eprintln!("dory pins: --skip {n}: no such pin in {path}");
-                            exit(1)
-                        }
-                    }
-                }
-            }
-            let mut set = dory_probe::pins::Settings { walk: !flag(&args, "--no-walk"), ..Default::default() };
-            if let Some(v) = value(&args, "--settle-us").and_then(|v| v.parse().ok()) {
-                set.settle_us = v;
-            }
-            let (mut dap, mut d) = connect(&args).unwrap_or_else(|e| die(e));
-            dory_probe::cortexm::halt(&mut dap).unwrap_or_else(|e| die(e));
-            let t = std::time::Instant::now();
-            let rep = dory_probe::pins::check(&list, &mut dory_probe::pins::EngineRunner { d: &mut d }, set).unwrap_or_else(|e| die(e));
-            let secs = t.elapsed().as_secs_f64();
-            if let Some(out) = value(&args, "--out") {
-                std::fs::write(out, serde_json::to_string_pretty(&rep).unwrap()).unwrap_or_else(|e| {
-                    eprintln!("dory pins: {out}: {e}");
-                    exit(1)
-                });
-            }
-            if flag(&args, "--json") {
-                println!("{}", serde_json::to_string_pretty(&rep).unwrap());
-            } else {
-                print_pins(&rep, &list, secs);
-            }
-            // `--against GOOD.json`: what differs from a saved run (--out) of a board known to be good (docs/144 §144.3)
-            if let Some(g) = value(&args, "--against") {
-                pins_against(g, &rep);
-            }
-        }
-        Some("faults") => {
-            let secs: f64 = value(&args, "--seconds").and_then(|v| v.parse().ok()).unwrap_or(10.0);
-            let (mut dap, mut d) = connect(&args).unwrap_or_else(|e| die(e));
-            let demcr = dory_probe::cortexm::read32(&mut dap, dory_probe::cortexm::DEMCR).unwrap_or_else(|e| die(e));
-            dory_probe::cortexm::write32(&mut dap, dory_probe::cortexm::DEMCR, demcr | dory_probe::cortexm::VC_HARDERR | dory_probe::cortexm::DEMCR_TRCENA).unwrap_or_else(|e| die(e));
-            let s = dory_probe::live::fault_script((secs * 1e6) as u32);
-            let mut regs = vec![];
-            let mut frame = vec![];
-            let done = dory_probe::live::run(&mut d, &s, std::time::Duration::from_secs_f64(secs + 5.0), |ev| {
-                if let dory_probe::engine::Event::Record { slot, data, .. } = ev {
-                    if let Ok(w) = dory_probe::engine::transfer_words(data) {
-                        if *slot == 0 {
-                            regs = w;
-                        } else {
-                            frame = w;
-                        }
-                    }
-                }
-                true
-            }).unwrap_or_else(|e| die(e));
-            match done {
-                dory_probe::engine::Event::Done { reason: 3, .. } => println!("no HardFault in {secs} s"),
-                _ if regs.len() >= 5 && frame.len() >= 8 => {
-                    println!("HardFault caught (the core is halted at the handler's first instruction):");
-                    println!("  CFSR  {:#010x} {}", regs[0], dory_probe::cortexm::cfsr_names(regs[0]).join(" "));
-                    println!("  HFSR  {:#010x}{}{}", regs[1], if regs[1] & (1 << 30) != 0 { " FORCED" } else { "" }, if regs[1] & (1 << 1) != 0 { " VECTTBL" } else { "" });
-                    let valid = |bit: u32, v: u32| if regs[0] & (1 << bit) != 0 { format!("{v:#010x}") } else { "(not valid: MMARVALID/BFARVALID clear)".into() };
-                    println!("  MMFAR {}  BFAR {}", valid(7, regs[2]), valid(15, regs[3]));
-                    println!("  stacked at sp {:#010x}: r0 {:#010x} r1 {:#010x} r2 {:#010x} r3 {:#010x} r12 {:#010x} lr {:#010x} pc {:#010x} xpsr {:#010x}", regs[4], frame[0], frame[1], frame[2], frame[3], frame[4], frame[5], frame[6], frame[7]);
-                    if let Some(sy) = value(&args, "--syms").map(syms) {
-                        if let Some((n, a)) = sy.iter().rev().find(|(_, a)| *a <= frame[6]) {
-                            println!("  the faulting pc is {n}+{:#x}", frame[6] - a);
-                        }
-                    }
-                }
-                other => println!("ended without a full record: {other:?}"),
-            }
-            let _ = dory_probe::cortexm::write32(&mut dap, dory_probe::cortexm::DEMCR, demcr);
-        }
-        Some("flash-f4") => {
-            let f = args.get(1).unwrap_or_else(|| usage());
-            let at = hex(args.get(2).map(String::as_str).unwrap_or_else(|| usage()));
-            let image = std::fs::read(f).unwrap_or_else(|e| {
-                eprintln!("dory: {f}: {e}");
-                exit(1)
-            });
-            let (mut dap, mut d) = connect(&args).unwrap_or_else(|e| die(e));
-            let t = std::time::Instant::now();
-            let r = dory_probe::flash_f4::flash(&mut dap, &mut d, at, &image).unwrap_or_else(|e| die(e));
-            println!("{} bytes at {at:#010x} in {:.2} s (read {:.2}, erase {:.2}, program {:.2}, verify {:.2})", image.len(), t.elapsed().as_secs_f64(), r.read_s, r.erase_s, r.program_s, r.verify_s);
-            println!(
-                "  sectors unchanged {:?}, erased only {:?}, erased and programmed {:?}, programmed without an erase (blank) {:?}; {} bytes written, {} blank 256-byte pages left out",
-                r.sectors_same, r.sectors_erase_only, r.sectors_programmed, r.sectors_program_only, r.bytes_written, r.blank_pages_left_out
-            );
-        }
-        // `dory bs ...`: boundary scan and the board checks through it, over a target adapter (src/bscan_cli.rs)
-        Some("bs") => bscan_cli::run(&args),
-        // SWO in UART mode on the target's trace pin (TDO's, PB3 on an STM32F4), to the Dory data port:
-        // TRCENA, the trace pin on (DBGMCU_CR TRACE_IOEN, async), the TPIU in NRZ at cpu_hz / baud, the ITM
-        // unlocked and on with stimulus port 0 (Armv7-M C1.10, the Cortex-M4 TRM's TPIU, RM0090 §38.16.3)
-        Some("swo") => {
-            let off = args.get(1).map(String::as_str) == Some("off");
-            let baud: u32 = value(&args, "--baud").and_then(|v| v.parse().ok()).unwrap_or(1_000_000);
-            let cpu: u32 = value(&args, "--cpu-hz").and_then(|v| v.parse().ok()).unwrap_or(16_000_000);
-            let (mut dap, mut d) = connect(&args).unwrap_or_else(|e| die(e));
-            if off {
-                d.request(&[&[0x09u8][..], &0u32.to_le_bytes()].concat()).unwrap_or_else(|e| die(e));
-                println!("the Dory data port carries RTT again");
-                return;
-            }
-            use dory_probe::cortexm::{read32, write32, DEMCR, DEMCR_TRCENA};
-            let w = |dap: &mut Dap<dory_probe::usb::UsbProbe>, a: u32, v: u32| write32(dap, a, v).unwrap_or_else(|e| die(e));
-            let demcr = read32(&mut dap, DEMCR).unwrap_or_else(|e| die(e));
-            w(&mut dap, DEMCR, demcr | DEMCR_TRCENA);
-            let dbg = read32(&mut dap, 0xE004_2004).unwrap_or_else(|e| die(e));
-            w(&mut dap, 0xE004_2004, (dbg & !(3 << 6)) | (1 << 5)); // TRACE_IOEN, TRACE_MODE async
-            w(&mut dap, 0xE004_0004, 1); // TPI_CSPSR: port size 1
-            w(&mut dap, 0xE004_00F0, 2); // TPI_SPPR: NRZ (UART)
-            w(&mut dap, 0xE004_0010, (cpu / baud).saturating_sub(1)); // TPI_ACPR
-            w(&mut dap, 0xE004_0304, 0x100); // TPI_FFCR: formatter off
-            w(&mut dap, 0xE000_0FB0, 0xC5AC_CE55); // ITM_LAR
-            w(&mut dap, 0xE000_0E80, 0x0001_0005); // ITM_TCR: TraceBusID 1, SYNCENA, ITMENA
-            w(&mut dap, 0xE000_0E40, 0); // ITM_TPR
-            w(&mut dap, 0xE000_0E00, 1); // ITM_TER: port 0
-            d.request(&[&[0x09u8][..], &baud.to_le_bytes()].concat()).unwrap_or_else(|e| die(e));
-            println!("SWO at {baud} baud ({} Hz core / {}): ITM port 0's text is on the Dory data port", cpu, cpu / baud);
-        }
-        Some("info") => {
-            let r = dory_probe::usb::DoryIface::open(value(&args, "--probe")).and_then(|mut d| d.request(&[0x00]));
-            match r {
-                Ok(f) if f.len() >= 7 => {
-                    println!(
-                        "Dory engine v{}: script up to {} bytes, {} slots, {} byte response buffer",
-                        f[1],
-                        u16::from_le_bytes([f[2], f[3]]),
-                        f[4],
-                        u16::from_le_bytes([f[5], f[6]])
-                    );
-                    if f.len() >= 11 {
-                        let id = u32::from_le_bytes([f[7], f[8], f[9], f[10]]);
-                        println!("chip: SYSINFO CHIP_ID {id:#010x} (part {:#06x}, revision {})", (id >> 12) & 0xFFFF, id >> 28);
-                    }
-                }
-                Ok(f) => {
-                    eprintln!("dory: short INFO reply {f:02x?}");
-                    exit(1)
-                }
-                Err(e) => {
-                    eprintln!("dory: {e}");
-                    exit(1)
-                }
-            }
-        }
-        // Each debug pin with Dory's pull-up, then its pull-down: a pin that follows Dory's pull has nothing
-        // holding it; one that stays is held by the target (docs/142 §142.3 step 1)
-        Some("pads") => {
-            let r = dory_probe::usb::DoryIface::open(value(&args, "--probe")).and_then(|mut d| {
-                // GP8 and GP9: nothing of Dory's on them, the control (a pin nothing holds must follow both pulls)
-                let mask: u32 = (1 << 1) | (1 << 2) | (1 << 3) | (1 << 6) | (1 << 7) | (1 << 8) | (1 << 9);
-                let mut pads = |pull: u8| -> Result<u32, dory_probe::dap::Error> {
-                    let mut req = vec![0x03];
-                    req.extend(mask.to_le_bytes());
-                    req.push(pull);
-                    req.extend(200u16.to_le_bytes());
-                    let f = d.request(&req)?;
-                    Ok(u32::from_le_bytes([f[1], f[2], f[3], f[4]]))
-                };
-                // Pull up, release and read; pull down, release and read. A pin nothing holds keeps the level
-                // it was left at (its own capacitance); a pin the target holds goes back to the target's level.
-                // Released, not fighting: the target's pulls (STM32 about 40 kOhm) and Dory's (about 50) are too
-                // close for a tug of war to read cleanly.
-                pads(1)?;
-                let after_up = pads(0)?;
-                pads(2)?;
-                let after_down = pads(0)?;
-                Ok((after_up, after_down))
-            });
-            match r {
-                Ok((after_up, after_down)) => {
-                    let mut held = 0;
-                    for (pin, name) in [(1, "nRESET"), (2, "SWCLK/TCK"), (3, "SWDIO/TMS"), (6, "TDI"), (7, "TDO"), (8, "(control)"), (9, "(control)")] {
-                        let (u, d) = ((after_up >> pin) & 1, (after_down >> pin) & 1);
-                        let what = match (u, d) {
-                            (1, 0) => "keeps what Dory left: nothing holds it (unconnected, or the target unpowered)",
-                            (1, 1) => "the target holds it high",
-                            (0, 0) => "the target holds it low",
-                            _ => "goes opposite to what Dory left: oscillating or noisy",
-                        };
-                        if pin < 8 && u == d {
-                            held += 1;
-                        }
-                        println!("GP{pin:<2} {name:10} after pull-up {u}, after pull-down {d}: {what}");
-                    }
-                    println!(
-                        "{}",
-                        if held == 0 {
-                            "nothing holds any debug pin: check the target's power and GND before anything else"
-                        } else {
-                            "an STM32 in its reset state holds SWDIO/TMS and TDI high, SWCLK/TCK low, and NRST high"
-                        }
-                    );
-                }
-                Err(e) => {
-                    eprintln!("dory: {e}");
-                    exit(1)
-                }
-            }
-        }
-        // A fast read through the engine: SWD connect, then block reads of up to 254 words, split at 1 KB
-        Some("read") => {
-            let parse = |s: &str| u32::from_str_radix(s.trim_start_matches("0x"), 16).unwrap_or_else(|_| usage());
-            let addr = parse(args.get(1).map(String::as_str).unwrap_or_else(|| usage()));
-            let bytes: u32 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or_else(|| usage());
-            let khz: u32 = value(&args, "--khz").map(|k| k.parse().unwrap_or_else(|_| usage())).unwrap_or(4000);
-            let serial = value(&args, "--probe");
-            let t0 = std::time::Instant::now();
-            let actual_hz = std::cell::Cell::new(0u32);
-            let r = (|| -> Result<Vec<u8>, dory_probe::dap::Error> {
-                // above 20 MHz the sample point needs the input synchroniser out of the way (dory doctor step 6)
-                {
-                    let mut d = dory_probe::usb::DoryIface::open(serial)?;
-                    let sys = dory_probe::doctor::clk_sys(&mut d)?;
-                    dory_probe::doctor::insync(&mut d, dory_probe::doctor::DEFAULT_MAP.1, dory_probe::doctor::actual_swclk(sys, khz * 1000) > 20_000_000)?;
-                }
-                // connect and power up through CMSIS-DAP, as `dory scan` does
-                let mut dap = Dap::new(dory_probe::usb::UsbProbe::open(serial)?);
-                dap.swj_clock(khz * 1000)?;
-                dory_probe::adi::scan_swd(&mut dap)?;
-                drop(dap);
-                let mut d = dory_probe::usb::DoryIface::open(serial)?;
-                if let Ok(sys) = dory_probe::doctor::clk_sys(&mut d) {
-                    actual_hz.set(dory_probe::doctor::actual_swclk(sys, khz * 1000));
-                }
-                let mut s = dory_probe::engine::Script::new();
-                dory_probe::engine::read_script(&mut s, 0, addr, bytes.div_ceil(4), false);
-                let f = d.request(&[&[0x01u8][..], &s.0].concat())?;
-                if f.get(1) != Some(&0) {
-                    return Err(dory_probe::dap::Error::Transport(format!("script refused: {f:02x?}")));
-                }
-                let mut out = vec![];
-                loop {
-                    match dory_probe::engine::decode(&d.recv(std::time::Duration::from_secs(10))?) {
-                        Some(dory_probe::engine::Event::Record { data, .. }) => {
-                            for w in dory_probe::engine::block_words(&data)? {
-                                out.extend(w.to_le_bytes());
-                            }
-                        }
-                        Some(dory_probe::engine::Event::Done { reason, .. }) => {
-                            if reason != 0 {
-                                return Err(dory_probe::dap::Error::Transport(format!("script ended: {}", dory_probe::engine::done_reason(reason))));
-                            }
-                            break;
-                        }
-                        None => {}
-                    }
-                }
-                out.truncate(bytes as usize);
-                Ok(out)
-            })();
-            match r {
-                Ok(data) => {
-                    let secs = t0.elapsed().as_secs_f64();
-                    eprintln!("read {} bytes at {:#010x} in {:.3} s ({:.0} KB/s, SWD {:.3} MHz asked {} kHz)", data.len(), addr, secs, data.len() as f64 / 1024.0 / secs, actual_hz.get() as f64 / 1e6, khz);
-                    if let Some(f) = value(&args, "--out") {
-                        std::fs::write(f, &data).unwrap_or_else(|e| {
-                            eprintln!("dory: {f}: {e}");
-                            exit(1)
-                        });
-                    } else {
-                        for (i, c) in data.chunks(16).enumerate() {
-                            println!("{:08x}: {}", addr as usize + i * 16, c.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" "));
-                        }
-                    }
-                }
-                Err(e) => {
-                    eprintln!("dory: {e}");
-                    exit(1)
-                }
-            }
-        }
-        Some("e200") => e200_cli::run(&args),
-        Some("flash-mpc56") => e200_cli::run_flash(&args),
-        Some("tck-scan") => tck_cli::run(&args),
-        Some("tck-cache") => tck_cli::run_cache(&args),
-        Some(c) if arm_cli::COMMANDS.contains(&c) => arm_cli::run(&args),
-        Some("bootsel") => match dory_probe::usb::bootsel(value(&args, "--probe"), std::time::Duration::from_secs(10)) {
-            Ok((probe, rom)) => {
-                if json {
-                    println!("{}", serde_json::json!({"probe": probe.serial, "boot_rom": {"vid": rom.vendor_id, "pid": rom.product_id, "serial": rom.serial}}));
-                } else {
-                    println!(
-                        "{} is in BOOTSEL mode: boot ROM {:04x}:{:04x} {}",
-                        probe.serial.as_deref().unwrap_or("(no serial)"),
-                        rom.vendor_id,
-                        rom.product_id,
-                        rom.serial.as_deref().unwrap_or("(no serial)")
-                    );
-                }
-            }
-            Err(e) => {
-                if json {
-                    println!("{}", serde_json::json!({"error": e.to_string()}));
-                } else {
-                    eprintln!("dory: {e}");
-                }
-                exit(1)
-            }
-        },
-        _ => usage(),
+pub fn cmd_list(ctx: &mut Ctx) -> Result<(), Fail> {
+    let (found, roms) = if ctx.bench.is_fake() {
+        (vec![dory_probe::usb::Found { vendor_id: 0x2E8A, product_id: 0x000C, device_version: 0, product: "Dory fake (CMSIS-DAP)".into(), serial: Some(dory_probe::fake_bench::SERIAL.into()) }], vec![])
+    } else {
+        (dory_probe::usb::list()?, dory_probe::usb::boot_roms().unwrap_or_default())
+    };
+    let j = |f: &dory_probe::usb::Found| serde_json::json!({"vid": format!("{:#06x}", f.vendor_id), "pid": format!("{:#06x}", f.product_id), "product": f.product, "serial": f.serial});
+    ctx.put("probes", found.iter().map(j).collect::<Vec<_>>());
+    ctx.put("boot_roms", roms.iter().map(j).collect::<Vec<_>>());
+    if found.is_empty() {
+        ctx.say("no CMSIS-DAP probe attached");
     }
+    for f in &found {
+        ctx.say(format!("{:04x}:{:04x} {} {}", f.vendor_id, f.product_id, f.serial.as_deref().unwrap_or("(no serial)"), f.product));
+    }
+    for r in &roms {
+        ctx.say(format!("{:04x}:{:04x} {} (boot ROM: a Pico in BOOTSEL mode)", r.vendor_id, r.product_id, r.serial.as_deref().unwrap_or("(no serial)")));
+    }
+    Ok(())
+}
+
+pub fn cmd_scan(ctx: &mut Ctx) -> Result<(), Fail> {
+    let mut opts = ScanOptions::default();
+    if ctx.flag("--jtag-only") && ctx.flag("--swd-only") {
+        return Err(Fail::usage("--jtag-only and --swd-only together scan nothing"));
+    }
+    if ctx.flag("--jtag-only") {
+        opts.swd = false;
+    }
+    if ctx.flag("--swd-only") {
+        opts.jtag = false;
+    }
+    if let Some(k) = ctx.num("--khz") {
+        opts.clock_hz = k * 1000;
+    }
+    ctx.tck_khz = Some(opts.clock_hz / 1000);
+    let (mut dap, usb) = ctx.bench.dap_usb()?;
+    let r = scan(&mut dap, opts);
+    let wire = dap.wire.clone();
+    let mut s = r?;
+    if let Some(u) = &usb {
+        dory_probe::usb::fill_from_usb(&mut s.probe, u);
+    }
+    print_scan(ctx, &s);
+    ctx.put("scan", &s);
+    ctx.put("topology", topology_from_scan(&s));
+    ctx.put("wire", wire);
+    Ok(())
+}
+
+pub fn cmd_bootsel(ctx: &mut Ctx) -> Result<(), Fail> {
+    if ctx.bench.is_fake() {
+        return Err(Fail::new("unsupported", "the fake probe has no boot ROM"));
+    }
+    let (probe, rom) = dory_probe::usb::bootsel(ctx.bench.serial(), std::time::Duration::from_secs(10))?;
+    ctx.bench.opened = probe.serial.clone();
+    ctx.put("boot_rom", serde_json::json!({"vid": format!("{:#06x}", rom.vendor_id), "pid": format!("{:#06x}", rom.product_id), "serial": rom.serial}));
+    ctx.say(format!("{} is in BOOTSEL mode: boot ROM {:04x}:{:04x} {}", probe.serial.as_deref().unwrap_or("(no serial)"), rom.vendor_id, rom.product_id, rom.serial.as_deref().unwrap_or("(no serial)")));
+    Ok(())
+}
+
+pub fn cmd_reboot(ctx: &mut Ctx) -> Result<(), Fail> {
+    if ctx.bench.is_fake() {
+        return Err(Fail::new("unsupported", "the fake probe has no reset interface"));
+    }
+    let t = std::time::Instant::now();
+    let p = dory_probe::usb::reboot(ctx.bench.serial(), std::time::Duration::from_secs(10))?;
+    ctx.bench.opened = p.serial.clone();
+    let s = t.elapsed().as_secs_f64();
+    ctx.put("back_after_s", s);
+    ctx.say(format!("{} rebooted and back in {:.1} s", p.serial.unwrap_or_default(), s));
+    Ok(())
+}
+
+pub fn cmd_info(ctx: &mut Ctx) -> Result<(), Fail> {
+    let f = ctx.bench.link()?.request(&[0x00])?;
+    if f.len() < 7 {
+        return Err(Fail::new("wire_error", format!("short INFO reply {f:02x?}")));
+    }
+    let (ver, script, slots, rbuf) = (f[1], u16::from_le_bytes([f[2], f[3]]), f[4], u16::from_le_bytes([f[5], f[6]]));
+    ctx.say(format!("Dory engine v{ver}: script up to {script} bytes, {slots} slots, {rbuf} byte response buffer"));
+    ctx.put("engine", serde_json::json!({"version": ver, "script_max": script, "slots": slots, "response_buffer": rbuf}));
+    if f.len() >= 11 {
+        let id = u32::from_le_bytes([f[7], f[8], f[9], f[10]]);
+        ctx.say(format!("chip: SYSINFO CHIP_ID {id:#010x} (part {:#06x}, revision {})", (id >> 12) & 0xFFFF, id >> 28));
+        ctx.put("chip_id", format!("{id:#010x}"));
+    }
+    if f.len() >= 15 {
+        ctx.put("clk_sys_hz", u32::from_le_bytes([f[11], f[12], f[13], f[14]]));
+    }
+    Ok(())
+}
+
+/// Each debug pin with Dory's pull-up, then its pull-down: a pin that follows Dory's pull has nothing holding it;
+/// one that stays is held by the target (docs/142 §142.3 step 1)
+pub fn cmd_pads(ctx: &mut Ctx) -> Result<(), Fail> {
+    let mut d = ctx.bench.link()?;
+    // GP8 and GP9: nothing of Dory's on them, the control (a pin nothing holds must follow both pulls)
+    let mask: u32 = (1 << 1) | (1 << 2) | (1 << 3) | (1 << 6) | (1 << 7) | (1 << 8) | (1 << 9);
+    // Pull up, release and read; pull down, release and read. A pin nothing holds keeps the level it was left
+    // at (its own capacitance); a pin the target holds goes back to the target's level. Released, not fighting:
+    // the target's pulls (STM32 about 40 kOhm) and Dory's (about 50) are too close for a tug of war to read cleanly.
+    dory_probe::doctor::pads(&mut *d, mask, 1, 200)?;
+    let after_up = dory_probe::doctor::pads(&mut *d, mask, 0, 200)?;
+    dory_probe::doctor::pads(&mut *d, mask, 2, 200)?;
+    let after_down = dory_probe::doctor::pads(&mut *d, mask, 0, 200)?;
+    let mut held = 0;
+    let mut pins = vec![];
+    for (pin, name) in [(1, "nRESET"), (2, "SWCLK/TCK"), (3, "SWDIO/TMS"), (6, "TDI"), (7, "TDO"), (8, "(control)"), (9, "(control)")] {
+        let (u, dn) = ((after_up >> pin) & 1, (after_down >> pin) & 1);
+        let (state, what) = match (u, dn) {
+            (1, 0) => ("floating", "keeps what Dory left: nothing holds it (unconnected, or the target unpowered)"),
+            (1, 1) => ("held_high", "the target holds it high"),
+            (0, 0) => ("held_low", "the target holds it low"),
+            _ => ("odd", "goes opposite to what Dory left: oscillating or noisy"),
+        };
+        if pin < 8 && u == dn {
+            held += 1;
+        }
+        ctx.say(format!("GP{pin:<2} {name:10} after pull-up {u}, after pull-down {dn}: {what}"));
+        pins.push(serde_json::json!({"gp": pin, "name": name, "after_up": u, "after_down": dn, "state": state}));
+    }
+    ctx.put("pins", pins);
+    if held == 0 {
+        ctx.findings.push("nothing holds any debug pin: check the target's power and GND before anything else".into());
+        ctx.say("nothing holds any debug pin: check the target's power and GND before anything else");
+    } else {
+        ctx.say("an STM32 in its reset state holds SWDIO/TMS and TDI high, SWCLK/TCK low, and NRST high");
+    }
+    Ok(())
+}
+
+pub fn cmd_doctor(ctx: &mut Ctx) -> Result<(), Fail> {
+    let r = doctor(ctx);
+    // whatever happened, the probe ends on its own pins (a --map run, or a search, moved them)
+    if let Ok(mut d) = ctx.bench.link() {
+        let (c, io, i, o) = dory_probe::doctor::DEFAULT_MAP;
+        let _ = dory_probe::doctor::pinmap(&mut *d, c, io, i, o);
+    }
+    r
+}
+
+fn doctor(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::doctor::*;
+    let addr = ctx.num_or("--addr", 0x0800_0000);
+    let reads = ctx.num_or("--reads", 50);
+    // --map SWCLK,SWDIO,TDI,TDO: the pins the board is said to be wired to (default Dory's 2,3,6,7); a wrong map
+    // is how the swap and pin searches are checked on a correctly wired bench
+    let (c, io, i, o) = match ctx.get("--map") {
+        Some(m) => {
+            let v: Vec<u8> = m.split(',').map(|x| cli::num(x).ok().and_then(|n| u8::try_from(n).ok()).ok_or_else(|| Fail::usage(format!("--map {m}: four GP numbers, SWCLK,SWDIO,TDI,TDO")))).collect::<Result<_, _>>()?;
+            if v.len() != 4 {
+                return Err(Fail::usage(format!("--map {m}: four GP numbers, SWCLK,SWDIO,TDI,TDO")));
+            }
+            (v[0], v[1], v[2], v[3])
+        }
+        None => DEFAULT_MAP,
+    };
+    let mut d = ctx.bench.link()?;
+    let mut dap = ctx.bench.dap()?;
+    let _ = dap.disconnect();
+    // steps 1-6 measure errors: the wire-error step-down (dap.rs) stays off until step 7
+    dap.wire_retry = false;
+    pinmap(&mut *d, c, io, i, o)?;
+    let mut steps = serde_json::Map::new();
+    // 1. the pins
+    ctx.say("1. pins, each pulled up then down by Dory and released:");
+    let all: Vec<u8> = PINS.iter().map(|p| p.0).chain(CONTROLS).collect();
+    let states = pin_states(&mut *d, &all)?;
+    for (p, st) in &states {
+        let name = PINS.iter().find(|x| x.0 == *p).map(|x| x.1).unwrap_or("(control, nothing of Dory's)");
+        ctx.say(format!("   GP{p:<2} {name:28} {}", st.words()));
+    }
+    steps.insert("pins".into(), serde_json::json!(states.iter().map(|(p, s)| serde_json::json!({"gp": p, "state": format!("{s:?}")})).collect::<Vec<_>>()));
+    let held = states.iter().filter(|(p, s)| PINS.iter().any(|x| x.0 == *p) && *s != PinState::Floating).count();
+    if held == 0 {
+        ctx.findings.push("nothing holds any debug pin: the target is unpowered or not connected; check its power and GND first".into());
+        ctx.say("   nothing holds any debug pin: the target is unpowered or not connected; check its power and GND first");
+    }
+    if states.iter().any(|(p, s)| CONTROLS.contains(p) && *s != PinState::Floating) {
+        ctx.say("   a control pin is held: the readback can't be trusted on this Pico");
+        ctx.warnings.push("a control pin is held: the readback can't be trusted on this Pico".into());
+    }
+    // 2. SWD, then swapped
+    ctx.say("2. SWD at 100 kHz:");
+    let swd = match try_swd(&mut dap, 100_000) {
+        Ok(id) => {
+            ctx.say(format!("   DPIDR {id:#010x} on SWCLK GP{c}, SWDIO GP{io}"));
+            steps.insert("swd".into(), serde_json::json!({"dpidr": format!("{id:#010x}"), "swapped": false}));
+            true
+        }
+        Err(e) => {
+            ctx.say(format!("   no answer on SWCLK GP{c}, SWDIO GP{io} ({e}); trying them swapped"));
+            pinmap(&mut *d, io, c, 0xFF, 0xFF)?;
+            let swapped = try_swd(&mut dap, 100_000);
+            pinmap(&mut *d, c, io, 0xFF, 0xFF)?;
+            match swapped {
+                Ok(id) => {
+                    let f = format!("SWCLK and SWDIO are swapped: DPIDR {id:#010x} with SWCLK on GP{io} and SWDIO on GP{c}; swap the two wires");
+                    ctx.say(format!("   {f}"));
+                    ctx.findings.push(f);
+                    steps.insert("swd".into(), serde_json::json!({"dpidr": format!("{id:#010x}"), "swapped": true}));
+                }
+                Err(_) => {
+                    let f = "no answer swapped either: check power, GND, and that no other debugger drives the lines";
+                    ctx.say(format!("   {f}"));
+                    ctx.findings.push(format!("SWD: {f}"));
+                    steps.insert("swd".into(), serde_json::Value::Null);
+                }
+            }
+            false
+        }
+    };
+    // 3. JTAG, then every assignment of the four pins
+    ctx.say("3. JTAG at 100 kHz:");
+    let taps = try_jtag(&mut dap, 100_000)?;
+    if !taps.is_empty() {
+        ctx.say(format!("   {} TAP(s): {}", taps.len(), taps.iter().map(|t| t.map(|i| format!("{i:#010x}")).unwrap_or("BYPASS".into())).collect::<Vec<_>>().join(", ")));
+        steps.insert("jtag".into(), serde_json::json!({"taps": taps.iter().map(|t| t.map(|i| format!("{i:#010x}"))).collect::<Vec<_>>()}));
+    } else {
+        ctx.say(format!("   no TAP on TCK GP{c}, TMS GP{io}, TDI GP{i}, TDO GP{o}; trying the other 23 assignments of those pins"));
+        let pins = [c, io, i, o];
+        let mut found = None;
+        for a in 0..4 {
+            for b in 0..4 {
+                for x in 0..4 {
+                    for y in 0..4 {
+                        let m = [pins[a], pins[b], pins[x], pins[y]];
+                        if [a, b, x, y].iter().collect::<std::collections::BTreeSet<_>>().len() < 4 || m == pins {
+                            continue;
+                        }
+                        pinmap(&mut *d, m[0], m[1], m[2], m[3])?;
+                        if let Ok(t) = try_jtag(&mut dap, 100_000) {
+                            if !t.is_empty() && found.is_none() {
+                                found = Some((m, t));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        pinmap(&mut *d, c, io, i, o)?;
+        match found {
+            Some((m, t)) => {
+                let f = format!("a chain answers with TCK on GP{}, TMS on GP{}, TDI on GP{}, TDO on GP{} ({} TAP(s)): rewire to the expected pins", m[0], m[1], m[2], m[3], t.len());
+                ctx.say(format!("   {f}"));
+                ctx.findings.push(format!("JTAG: {f}"));
+            }
+            None => ctx.say("   no assignment answers: JTAG may not be wired, or the target is SWD only"),
+        }
+        steps.insert("jtag".into(), serde_json::Value::Null);
+    }
+    if !swd {
+        ctx.put("steps", steps);
+        return Ok(());
+    }
+    // 4. speed sweep
+    ctx.say(format!("4. reads of 1 KB at {addr:#010x}, {reads} times at each clock (errors: failed transfers / wrong words):"));
+    let words = 256;
+    let refw = reference(&mut dap, &mut *d, addr, words)?;
+    let sys = clk_sys(&mut *d)?;
+    ctx.say(format!("   (the probe's SWCLK is {:.1} MHz / 4n for a whole n: those are the steps)", sys as f64 / 1e6));
+    let (mut best, mut first_bad) = (0u32, None);
+    let mut sweep = vec![];
+    for n in [38u32, 16, 8, 6, 5, 4, 3, 2, 1] {
+        let hz = sys / (4 * n);
+        let p = sweep_point(&mut dap, &mut *d, hz, addr, words, reads, &refw)?;
+        let ok = p.failed == 0 && p.wrong_words == 0;
+        ctx.say(format!("   {:>8.3} MHz: {:>3} failed, {:>5} wrong words{}", hz as f64 / 1e6, p.failed, p.wrong_words, p.first_error.as_ref().map(|e| format!("  ({e})")).unwrap_or_default()));
+        sweep.push(serde_json::json!({"hz": hz, "failed": p.failed, "wrong_words": p.wrong_words, "first_error": p.first_error}));
+        if ok {
+            best = hz;
+        } else {
+            first_bad = Some(hz);
+            break;
+        }
+    }
+    ctx.say(format!("   fastest clean clock: {:.3} MHz{}", best as f64 / 1e6, if first_bad.is_none() { " (the probe's top step)" } else { "" }));
+    steps.insert("sweep".into(), serde_json::json!({"points": sweep, "fastest_clean_hz": best}));
+    // 5. pad settings at the first clock that failed (or the fastest one)
+    let hz = first_bad.unwrap_or(best);
+    ctx.say(format!("5. pad settings on SWCLK and SWDIO at {:.3} MHz:", hz as f64 / 1e6));
+    let mut pads = vec![];
+    for (drive, ma) in [(0u8, 2), (1, 4), (2, 8), (3, 12)] {
+        for fast in [false, true] {
+            padcfg(&mut *d, &[c, io], drive, fast, true)?;
+            let p = sweep_point(&mut dap, &mut *d, hz, addr, words, reads.min(20), &refw)?;
+            ctx.say(format!("   {:>2} mA, {} slew: {:>3} failed, {:>5} wrong words", ma, if fast { "fast" } else { "slow" }, p.failed, p.wrong_words));
+            pads.push(serde_json::json!({"ma": ma, "fast": fast, "failed": p.failed, "wrong_words": p.wrong_words}));
+        }
+    }
+    padcfg(&mut *d, &[c, io], 1, false, true)?; // back to the reset default (4 mA, slow)
+    steps.insert("pads".into(), serde_json::json!({"hz": hz, "settings": pads}));
+    // 6. the sample point: with the input synchroniser bypassed, SWDIO is sampled 2 clk_sys cycles later (13 ns at
+    // 150 MHz), which is margin a slow target's output needs at a fast clock
+    ctx.say(format!("6. sample point at {:.3} MHz: SWDIO sampled 2 clk_sys cycles later (input synchroniser bypassed):", hz as f64 / 1e6));
+    insync(&mut *d, io, true)?;
+    let p = sweep_point(&mut dap, &mut *d, hz, addr, words, reads, &refw)?;
+    ctx.say(format!("   {:>3} failed, {:>5} wrong words{}", p.failed, p.wrong_words, p.first_error.as_ref().map(|e| format!("  ({e})")).unwrap_or_default()));
+    if p.failed == 0 && p.wrong_words == 0 && first_bad.is_some() {
+        ctx.say("   clean: the limit was the sample point, not the wire; `dory read` bypasses the synchroniser above 20 MHz");
+    }
+    steps.insert("sample_point".into(), serde_json::json!({"hz": hz, "failed": p.failed, "wrong_words": p.wrong_words}));
+    insync(&mut *d, io, false)?;
+    // 7. what a command at the default clock would see: the same reads with the step-down on
+    let khz = match ctx.khz(dory_probe::tck::SWD_DEFAULT) {
+        dory_probe::tck::Khz::Fixed(k) => k,
+        _ => dory_probe::tck::SWD_FIXED_KHZ,
+    };
+    ctx.say(format!("7. wire errors at {khz} kHz asked ({:.3} MHz run), the step-down on as a command has it:", actual_swclk(sys, khz * 1000) as f64 / 1e6));
+    dap.wire_retry = true;
+    dap.wire = Default::default();
+    dap.swj_clock(khz * 1000)?;
+    let mut wrong = 0;
+    let mut failed = None;
+    for _ in 0..reads {
+        match dory_probe::cortexm::read_words(&mut dap, addr, words as usize) {
+            Ok(w) => wrong += w.iter().zip(&refw).filter(|(a, b)| a != b).count(),
+            Err(e) => {
+                failed = Some(e);
+                break;
+            }
+        }
+    }
+    let w = &dap.wire;
+    ctx.say(format!(
+        "   {} wire error(s){}; {} step(s) down{}; {wrong} wrong words{}",
+        w.errors,
+        w.last.as_ref().map(|l| format!(" (last: {l})")).unwrap_or_default(),
+        w.steps.len(),
+        if w.steps.is_empty() { String::new() } else { format!(", now {:.3} MHz asked", dap.hz as f64 / 1e6) },
+        failed.as_ref().map(|e| format!("; stopped: {e}")).unwrap_or_default()
+    ));
+    ctx.tck_khz = Some(khz);
+    steps.insert("default_clock".into(), serde_json::json!({"wire": w, "khz_asked": khz, "hz_now": dap.hz, "wrong_words": wrong, "stopped": failed.map(|e| e.to_string())}));
+    ctx.put("steps", steps);
+    Ok(())
+}
+
+/// A fast read through the engine: SWD connect, then block reads of up to 254 words, split at 1 KB
+pub fn cmd_read(ctx: &mut Ctx) -> Result<(), Fail> {
+    let addr = ctx.num("ADDR").unwrap();
+    let bytes = ctx.num("BYTES").unwrap();
+    let khz = ctx.num_or("--khz", 4000);
+    ctx.tck_khz = Some(khz);
+    let t0 = std::time::Instant::now();
+    // above 20 MHz the sample point needs the input synchroniser out of the way (dory doctor step 6)
+    {
+        let mut d = ctx.bench.link()?;
+        let sys = dory_probe::doctor::clk_sys(&mut *d)?;
+        dory_probe::doctor::insync(&mut *d, dory_probe::doctor::DEFAULT_MAP.1, dory_probe::doctor::actual_swclk(sys, khz * 1000) > 20_000_000)?;
+    }
+    // connect and power up through CMSIS-DAP, as `dory scan` does
+    let mut dap = ctx.bench.dap()?;
+    dap.swj_clock(khz * 1000)?;
+    dory_probe::adi::scan_swd(&mut dap)?;
+    drop(dap);
+    let mut d = ctx.bench.link()?;
+    let mut actual_hz = 0;
+    if let Ok(sys) = dory_probe::doctor::clk_sys(&mut *d) {
+        actual_hz = dory_probe::doctor::actual_swclk(sys, khz * 1000);
+    }
+    let mut s = dory_probe::engine::Script::new();
+    dory_probe::engine::read_script(&mut s, 0, addr, bytes.div_ceil(4), false);
+    let f = d.request(&[&[0x01u8][..], &s.0].concat())?;
+    if f.get(1) != Some(&0) {
+        return Err(Error::Transport(format!("script refused: {f:02x?}")).into());
+    }
+    let mut data = vec![];
+    loop {
+        match dory_probe::engine::decode(&d.recv(std::time::Duration::from_secs(10))?) {
+            Some(dory_probe::engine::Event::Record { data: r, .. }) => {
+                for w in dory_probe::engine::block_words(&r)? {
+                    data.extend(w.to_le_bytes());
+                }
+            }
+            Some(dory_probe::engine::Event::Done { reason, .. }) => {
+                if reason != 0 {
+                    return Err(Error::Transport(format!("script ended: {}", dory_probe::engine::done_reason(reason))).into());
+                }
+                break;
+            }
+            None => {}
+        }
+    }
+    data.truncate(bytes as usize);
+    let secs = t0.elapsed().as_secs_f64();
+    ctx.note(format!("read {} bytes at {:#010x} in {:.3} s ({:.0} KB/s, SWD {:.3} MHz asked {} kHz)", data.len(), addr, secs, data.len() as f64 / 1024.0 / secs, actual_hz as f64 / 1e6, khz));
+    ctx.put("addr", format!("{addr:#010x}"));
+    ctx.put("bytes", data.len());
+    ctx.put("swd_hz", actual_hz);
+    if let Some(f) = ctx.get("--out").map(str::to_string) {
+        ctx.write_file(&f, &data)?;
+        ctx.put("out", f);
+    } else {
+        for (i, c) in data.chunks(16).enumerate() {
+            ctx.say(format!("{:08x}: {}", addr as usize + i * 16, c.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ")));
+        }
+        ctx.put("hex", data.iter().map(|b| format!("{b:02x}")).collect::<String>());
+    }
+    Ok(())
 }

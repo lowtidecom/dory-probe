@@ -35,7 +35,7 @@ impl<T: Transport> Runner for ModelRunner<'_, T> {
 
 #[cfg(not(target_family = "wasm"))]
 pub struct EngineRunner<'a> {
-    pub d: &'a mut crate::usb::DoryIface,
+    pub d: &'a mut dyn crate::link::Link,
     /// probe round trips, for timing
     pub runs: usize,
 }

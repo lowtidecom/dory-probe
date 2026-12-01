@@ -1,0 +1,20 @@
+{
+  "exit": 2,
+  "json": {
+    "command": "stub",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "usage",
+      "message": "nope: the stub has no nope (it has ret)"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": null,
+    "result": {},
+    "tck_khz": null,
+    "warnings": []
+  }
+}

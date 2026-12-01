@@ -157,7 +157,7 @@ pub fn reset_halt<T: Transport>(dap: &mut Dap<T>) -> Result<(), Error> {
             return Ok(());
         }
     }
-    Err(Error::Transport("no halt after the reset".into()))
+    Err(Error::Timeout("no halt after the reset".into()))
 }
 
 /// CFSR's set bits by name (ARM DDI 0403E §B3.2.15)

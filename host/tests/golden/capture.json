@@ -1,0 +1,40 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "capture",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "ended": "end",
+      "hits": [
+        {
+          "lr": "0x00000000",
+          "pc": "0x08000106",
+          "r0": "0x00000000",
+          "r1": "0x00000000",
+          "r2": "0x00000000",
+          "r3": "0x00000000",
+          "ts_us": 0,
+          "value": "0x0000002a"
+        },
+        {
+          "lr": "0x00000000",
+          "pc": "0x08000106",
+          "r0": "0x00000000",
+          "r1": "0x00000000",
+          "r2": "0x00000000",
+          "r3": "0x00000000",
+          "ts_us": 0,
+          "value": "0x0000002a"
+        }
+      ],
+      "median_gap_us": 0
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

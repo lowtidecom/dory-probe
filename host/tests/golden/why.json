@@ -1,0 +1,24 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "why",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "breakpoints": [],
+      "dfsr": "0x00",
+      "dfsr_bits": [],
+      "pc": null,
+      "state": [
+        "running"
+      ],
+      "watchpoints": []
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

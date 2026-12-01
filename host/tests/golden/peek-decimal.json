@@ -1,0 +1,18 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "peek",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "addr": "0x20000010",
+      "value": "0x0000002a"
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

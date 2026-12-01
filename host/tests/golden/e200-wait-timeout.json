@@ -1,0 +1,23 @@
+{
+  "exit": 3,
+  "json": {
+    "command": "e200 wait",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "timeout",
+      "message": "still running after N s"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "idcode": "0x06a4401d",
+      "running": true
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

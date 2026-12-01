@@ -94,6 +94,20 @@ impl FakeCore {
         }
     }
 
+    /// One instruction of a running core, with its breakpoint and watchpoint: what time passing looks like to a
+    /// debugger polling it (fake_bench.rs calls it once per probe command)
+    pub fn tick(&mut self) {
+        if self.halted {
+            return;
+        }
+        if self.breakpoint_at(self.pc()) {
+            self.halt_with(1 << 1);
+        } else if let Some(b) = self.exec_one() {
+            self.halt_with(b);
+        }
+        self.publish();
+    }
+
     fn halt_with(&mut self, dfsr_bit: u32) {
         self.halted = true;
         self.dfsr |= dfsr_bit;

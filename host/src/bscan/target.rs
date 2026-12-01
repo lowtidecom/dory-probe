@@ -754,7 +754,7 @@ pub fn drive<P: Target + ?Sized>(p: &mut P, bsdl: &Bsdl, policy: &DrivePolicy, p
     }
     let mut warnings = vec![];
     for pin in driven_pins(bsdl, &img) {
-        if let Some(w) = policy.check(&pin).map_err(|e| err(e.to_string()))? {
+        if let Some(w) = policy.check(&pin).map_err(|e| Error::Refused(e.to_string()))? {
             warnings.push(w);
         }
     }
@@ -780,7 +780,7 @@ pub fn toggle<P: Target + ?Sized>(p: &mut P, bsdl: &Bsdl, policy: &DrivePolicy, 
     let mut hi = lo.clone();
     set_pin(bsdl, &mut hi, &port, Drive::High).map_err(|e| err(e.to_string()))?;
     for pin in driven_pins(bsdl, &hi) {
-        policy.check(&pin).map_err(|e| err(e.to_string()))?;
+        policy.check(&pin).map_err(|e| Error::Refused(e.to_string()))?;
     }
     let imgs: Vec<(Vec<bool>, Option<usize>)> = (0..scans).map(|k| (if k % 2 == 0 { hi.clone() } else { lo.clone() }, Some(input))).collect();
     let (pre, ext, id) = (p.ops().preload, p.ops().extest, p.ops().idcode);

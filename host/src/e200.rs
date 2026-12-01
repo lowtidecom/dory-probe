@@ -610,7 +610,7 @@ impl<J: Jtag> Once<J> {
             s = self.wait_debug("an injected instruction")?;
         }
         if s.err() {
-            return Err(err(format!("instruction {insn:#010x} was pre-empted by an exception (OSR {s})")));
+            return Err(Error::Fault(format!("instruction {insn:#010x} was pre-empted by an exception (OSR {s})")));
         }
         Ok(())
     }
@@ -708,7 +708,7 @@ impl<J: Jtag> Once<J> {
                 self.last_osr = s;
                 if !s.debug() || s.err() {
                     // redo this one alone, so a late or failed load is reported for its address
-                    let c = self.exec(vle::E_LWZ_R31_R30, a, true).map_err(|e| err(format!("read at {a:#010x}: {e}")))?;
+                    let c = self.exec(vle::E_LWZ_R31_R30, a, true).map_err(|e| match e { Error::Fault(m) => Error::Fault(format!("read at {a:#010x}: transport: {m}")), e => err(format!("read at {a:#010x}: {e}")) })?;
                     out.push(c.wbbr_lo);
                     continue;
                 }
@@ -816,7 +816,7 @@ impl<J: Jtag> Once<J> {
         let n = self.read_cpuscr()?;
         self.entry = Some(n);
         if s.err() {
-            return Err(err(format!("the step was pre-empted by an exception; now at pc {:#010x} (OSR {s})", n.pc)));
+            return Err(Error::Fault(format!("the step was pre-empted by an exception; now at pc {:#010x} (OSR {s})", n.pc)));
         }
         Ok(n)
     }
@@ -859,7 +859,7 @@ impl<J: Jtag> Once<J> {
             }
             if t.elapsed() > timeout {
                 let h = self.halt()?;
-                return Err(err(format!("no stop at {stop:#010x} in {timeout:?}; halted at pc {:#010x} (OSR {s})", h.pc)));
+                return Err(Error::Timeout(format!("no stop at {stop:#010x} in {timeout:?}; halted at pc {:#010x} (OSR {s})", h.pc)));
             }
         };
         let h = self.read_cpuscr()?;

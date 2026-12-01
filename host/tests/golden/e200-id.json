@@ -1,0 +1,32 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 id",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "idcode": "0x06a4401d",
+      "known_part": "MPC5606BK (e200z0h; `dory e200` debugs it over OnCE)",
+      "midr": {
+        "data_flash": true,
+        "flash_kb": 1024,
+        "major_mask": 0,
+        "midr1": "0x56063400",
+        "midr2": "0x30004210",
+        "minor_mask": 0,
+        "package": "144-pin LQFP",
+        "part": "MPC5606B"
+      },
+      "once_jtag_id": "0x07c1c01d",
+      "osr": "0x201",
+      "pfcr0": "0x18c780ed",
+      "was_running": true
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

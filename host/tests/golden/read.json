@@ -1,0 +1,20 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "read",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "addr": "0x20000010",
+      "bytes": 8,
+      "hex": "2a00000000000000",
+      "swd_hz": 3750000
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

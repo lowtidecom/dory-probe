@@ -1,0 +1,19 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "profile",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "by_function": [],
+      "outside": 200000,
+      "samples": 200000
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

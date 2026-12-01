@@ -1,0 +1,21 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 break",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "breakpoint": {
+        "addr": "0x00003000",
+        "n": 2
+      },
+      "idcode": "0x06a4401d"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

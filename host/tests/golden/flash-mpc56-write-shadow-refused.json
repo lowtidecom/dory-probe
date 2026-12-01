@@ -1,0 +1,20 @@
+{
+  "exit": 1,
+  "json": {
+    "command": "flash-mpc56 write",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "refused_by_policy",
+      "message": "0x00203e00..0x00203e08 reaches NVPFAPR, flash access protection for the bus masters at 0x00203e00: refused without --shadow --i-understand-censorship (they decide whether JTAG ever opens again)"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": null,
+    "result": {},
+    "tck_khz": null,
+    "warnings": []
+  }
+}

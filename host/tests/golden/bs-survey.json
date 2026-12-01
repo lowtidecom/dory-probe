@@ -1,0 +1,37 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "bs survey",
+    "elapsed_ms": 0,
+    "findings": [
+      "P0 pulled up: input register 0 SAMPLE 1",
+      "P1 pulled up: input register 0 SAMPLE 1",
+      "P0 pulled down: input register 0 SAMPLE 1",
+      "P1 pulled down: input register 0 SAMPLE 1"
+    ],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "adapter": "stm32f4",
+      "chain": [
+        "0x4ba00477",
+        "0x3d0c50fd"
+      ],
+      "left_as": "the core resumed if it was running",
+      "survey": {
+        "agree": 0,
+        "differ": [
+          "P0 pulled up: input register 0 SAMPLE 1",
+          "P1 pulled up: input register 0 SAMPLE 1",
+          "P0 pulled down: input register 0 SAMPLE 1",
+          "P1 pulled down: input register 0 SAMPLE 1"
+        ],
+        "no_cell": []
+      }
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

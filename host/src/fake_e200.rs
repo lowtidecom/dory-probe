@@ -163,6 +163,9 @@ impl FakeE200 {
             e200::SWT_CR => Some(self.swt_cr),
             // RGM_FES (high half), RGM_DES (low): a power-on reset
             0xC3FE_4000 => Some(0x0000_8000),
+            // ME_GS on the FMPLL (S_SYSCLK 4), and FMPLL_CR as the bench read it 2026-11-30 (8 MHz x 64 / 2 / 4)
+            0xC3FD_C000 => Some(0x0000_00F4),
+            0xC3FE_00A0 => Some(0x0240_0100),
             _ => None,
         };
         if let Some(w) = periph {

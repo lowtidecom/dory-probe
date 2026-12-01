@@ -1,0 +1,18 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 reset",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "idcode": "0x06a4401d",
+      "osr": "0x201"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

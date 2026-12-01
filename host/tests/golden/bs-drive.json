@@ -1,0 +1,38 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "bs drive",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "adapter": "stm32f4",
+      "chain": [
+        "0x4ba00477",
+        "0x3d0c50fd"
+      ],
+      "left_as": "the core resumed if it was running",
+      "pins": [
+        {
+          "driven": 1,
+          "pin": "P0",
+          "reads_back": 1
+        },
+        {
+          "driven": 0,
+          "pin": "P1",
+          "reads_back": 0
+        }
+      ]
+    },
+    "tck_khz": 1000,
+    "warnings": [
+      "warning: no board model: driving P7 unchecked",
+      "warning: no board model: driving P0 unchecked",
+      "warning: no board model: driving P1 unchecked"
+    ]
+  }
+}

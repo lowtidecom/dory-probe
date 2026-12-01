@@ -1,0 +1,192 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "doctor",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "steps": {
+        "default_clock": {
+          "hz_now": 2000000,
+          "khz_asked": 4000,
+          "stopped": null,
+          "wire": {
+            "errors": 1,
+            "last": "no ACK (0x07)",
+            "slow": false,
+            "steps": [
+              [
+                4000000,
+                2000000
+              ]
+            ]
+          },
+          "wrong_words": 0
+        },
+        "jtag": {
+          "taps": [
+            "0x4ba00477",
+            "0x06419041"
+          ]
+        },
+        "pads": {
+          "hz": 37500000,
+          "settings": [
+            {
+              "failed": 0,
+              "fast": false,
+              "ma": 2,
+              "wrong_words": 0
+            },
+            {
+              "failed": 0,
+              "fast": true,
+              "ma": 2,
+              "wrong_words": 0
+            },
+            {
+              "failed": 0,
+              "fast": false,
+              "ma": 4,
+              "wrong_words": 0
+            },
+            {
+              "failed": 0,
+              "fast": true,
+              "ma": 4,
+              "wrong_words": 0
+            },
+            {
+              "failed": 0,
+              "fast": false,
+              "ma": 8,
+              "wrong_words": 0
+            },
+            {
+              "failed": 0,
+              "fast": true,
+              "ma": 8,
+              "wrong_words": 0
+            },
+            {
+              "failed": 0,
+              "fast": false,
+              "ma": 12,
+              "wrong_words": 0
+            },
+            {
+              "failed": 0,
+              "fast": true,
+              "ma": 12,
+              "wrong_words": 0
+            }
+          ]
+        },
+        "pins": [
+          {
+            "gp": 1,
+            "state": "HeldHigh"
+          },
+          {
+            "gp": 2,
+            "state": "HeldLow"
+          },
+          {
+            "gp": 3,
+            "state": "HeldHigh"
+          },
+          {
+            "gp": 6,
+            "state": "HeldHigh"
+          },
+          {
+            "gp": 7,
+            "state": "Floating"
+          },
+          {
+            "gp": 8,
+            "state": "Floating"
+          },
+          {
+            "gp": 9,
+            "state": "Floating"
+          }
+        ],
+        "sample_point": {
+          "failed": 0,
+          "hz": 37500000,
+          "wrong_words": 0
+        },
+        "swd": {
+          "dpidr": "0x2ba01477",
+          "swapped": false
+        },
+        "sweep": {
+          "fastest_clean_hz": 37500000,
+          "points": [
+            {
+              "failed": 0,
+              "first_error": null,
+              "hz": 986842,
+              "wrong_words": 0
+            },
+            {
+              "failed": 0,
+              "first_error": null,
+              "hz": 2343750,
+              "wrong_words": 0
+            },
+            {
+              "failed": 0,
+              "first_error": null,
+              "hz": 4687500,
+              "wrong_words": 0
+            },
+            {
+              "failed": 0,
+              "first_error": null,
+              "hz": 6250000,
+              "wrong_words": 0
+            },
+            {
+              "failed": 0,
+              "first_error": null,
+              "hz": 7500000,
+              "wrong_words": 0
+            },
+            {
+              "failed": 0,
+              "first_error": null,
+              "hz": 9375000,
+              "wrong_words": 0
+            },
+            {
+              "failed": 0,
+              "first_error": null,
+              "hz": 12500000,
+              "wrong_words": 0
+            },
+            {
+              "failed": 0,
+              "first_error": null,
+              "hz": 18750000,
+              "wrong_words": 0
+            },
+            {
+              "failed": 0,
+              "first_error": null,
+              "hz": 37500000,
+              "wrong_words": 0
+            }
+          ]
+        }
+      }
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}
