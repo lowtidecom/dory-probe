@@ -32,6 +32,7 @@ pub mod jtag_ir;
 pub mod link;
 pub mod live;
 pub mod pins;
+pub mod probe_state;
 pub mod romtable;
 pub mod runctl;
 pub mod stub;

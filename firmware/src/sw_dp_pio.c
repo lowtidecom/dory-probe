@@ -51,6 +51,8 @@ void SWJ_Sequence (uint32_t count, const uint8_t *data) {
   uint32_t bits;
   uint32_t n;
 
+  probe_trace(0x100u | (count & 0xffu) | ((uint32_t)data[0] << 16));
+
 #if PROBE_JTAG
   if (jtag_gpio_active) {
     /* As ARM's SW_DP.c: TMS from the data, LSB first, one TCK cycle per bit */
@@ -101,6 +103,8 @@ void SWD_Sequence (uint32_t info, const uint8_t *swdo, uint8_t *swdi) {
   uint32_t bits;
   uint32_t n;
 
+  probe_trace(0x200u | (info & 0xffu));
+
   if (DAP_Data.clock_delay != cached_delay) {
     probe_set_swclk_freq(MAKE_KHZ(DAP_Data.clock_delay));
     cached_delay = DAP_Data.clock_delay;
@@ -138,7 +142,17 @@ void SWD_Sequence (uint32_t info, const uint8_t *swdo, uint8_t *swdi) {
 //   request: A[3:2] RnW APnDP
 //   data:    DATA[31:0]
 //   return:  ACK[2:0]
+static uint8_t swd_transfer(uint32_t request, uint32_t *data);
+
+/* Dory (G6796): each transfer's request and ACK go into probe.c's trail, for the stall snapshot */
 uint8_t SWD_Transfer (uint32_t request, uint32_t *data) {
+  probe_trace(0x300u | (request & 0xffu));
+  uint8_t ack = swd_transfer(request, data);
+  probe_trace_ack(ack);
+  return ack;
+}
+
+static uint8_t swd_transfer(uint32_t request, uint32_t *data) {
   uint8_t prq = 0;
   uint8_t ack;
   uint8_t bit;

@@ -224,6 +224,49 @@ void tud_hid_set_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t rep
 #if (PROBE_DEBUG_PROTOCOL == PROTO_DAP_V2)
 extern uint8_t const desc_ms_os_20[];
 
+/* Dory (G6796): the SWD engine's state, and a way to unstick it, answered by this (the USB) task, so they work
+ * while the DAP task is stuck in a wire call. Vendor request 0x44 to the device, IN:
+ *   wValue 0: read; wValue 1: reset the SWD state machine first (at once when nothing holds the wire, else the
+ *   holder's wait ends at its next check, src/probe.c)
+ * Answer (u32 little-endian words): 'D','G', version 1 (u16); stalls; kicks; last_where; 16 words of the state
+ * now; 16 at the last stall (or unstick); the 8 wire calls before it (probe.h); the wire held (1/0); wire calls
+ * dropped because the engine was off */
+#define DORY_REQ_PROBE 0x44
+static uint32_t dory_probe_answer[4 + 16 + 16 + 8 + 2];
+
+static bool dory_probe_request(uint8_t rhport, tusb_control_request_t const *request)
+{
+  if (request->bmRequestType_bit.direction != TUSB_DIR_IN) return false;
+  if (request->wValue == 1) {
+    if (xSemaphoreTake(dap_wire, 0) == pdTRUE) {
+      if (probe_initted()) {
+        probe_snapshot(probe_diag.last);
+        for (int i = 0; i < 8; i++) probe_diag.trail[i] = probe_trail[(probe_trail_n + i) & 7];
+        probe_diag.last_where = 0x200;
+        probe_diag.kicks++;
+        probe_sm_reset();
+      }
+      xSemaphoreGive(dap_wire);
+    } else {
+      probe_kick = true;
+    }
+  } else if (request->wValue != 0) {
+    return false;
+  }
+  uint32_t *w = dory_probe_answer;
+  w[0] = 'D' | ('G' << 8) | (1u << 16);
+  w[1] = probe_diag.stalls;
+  w[2] = probe_diag.kicks;
+  w[3] = probe_diag.last_where;
+  probe_snapshot(w + 4);
+  memcpy(w + 20, probe_diag.last, sizeof probe_diag.last);
+  memcpy(w + 36, probe_diag.trail, sizeof probe_diag.trail);
+  w[44] = xSemaphoreGetMutexHolder(dap_wire) != NULL;
+  w[45] = probe_diag.off_calls;
+  uint16_t len = sizeof dory_probe_answer;
+  return tud_control_xfer(rhport, request, w, len < request->wLength ? len : request->wLength);
+}
+
 bool tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const * request)
 {
   // nothing to with DATA & ACK stage
@@ -246,6 +289,9 @@ bool tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_requ
           {
             return false;
           }
+
+        case DORY_REQ_PROBE:
+          return dory_probe_request(rhport, request);
 
         default: break;
       }

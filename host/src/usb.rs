@@ -189,6 +189,37 @@ pub fn reboot(serial: Option<&str>, wait: Duration) -> Result<Found, Error> {
     )))
 }
 
+/// The probe's SWD engine state, from its USB task (firmware main.c vendor request 0x44, G6796), with `unstick` the
+/// SWD state machine reset first. Works while the probe's DAP side is stuck and another process holds the CMSIS-DAP
+/// interface: it goes through the reset interface, which nothing else claims. Firmware without the request stalls
+/// it; that is said as such.
+pub fn probe_state(serial: Option<&str>, unstick: bool) -> Result<crate::probe_state::ProbeState, Error> {
+    let info = pick(serial)?;
+    let dev = info.open().map_err(usb_err)?;
+    let cfg = dev.active_configuration().map_err(usb_err)?;
+    let n = cfg
+        .interface_alt_settings()
+        .find(|a| a.class() == 0xFF && a.subclass() == 0x00 && a.protocol() == 0x01 && a.num_endpoints() == 0)
+        .map(|a| a.interface_number())
+        .ok_or_else(|| Error::Transport("no reset interface on the probe (not a Dory or pico-sdk firmware?)".into()))?;
+    let iface = dev.claim_interface(n).map_err(usb_err)?;
+    let control = Control {
+        control_type: ControlType::Vendor,
+        recipient: Recipient::Device,
+        request: crate::probe_state::REQUEST,
+        value: if unstick { crate::probe_state::UNSTICK } else { crate::probe_state::READ },
+        index: 0,
+    };
+    let mut buf = [0u8; 256];
+    match iface.control_in_blocking(control, &mut buf, Duration::from_millis(500)) {
+        Ok(k) => crate::probe_state::ProbeState::decode(&buf[..k]).map_err(Error::Transport),
+        Err(nusb::transfer::TransferError::Stall) => {
+            Err(Error::Transport("the probe's firmware doesn't know the probe-state request (older than dory-e-firmware)".into()))
+        }
+        Err(e) => Err(usb_err(e)),
+    }
+}
+
 /// CMSIS-DAP lets a probe answer the DAP_Info strings empty and leave them to USB, and debugprobe does: fill
 /// those from the USB descriptor (the firmware version from bcdDevice).
 pub fn fill_from_usb(info: &mut crate::ProbeInfo, usb: &Found) {
