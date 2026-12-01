@@ -53,6 +53,8 @@ Read in this order:
 4. dulse-bench `POWERPC-STATUS.md` and `MPC5606BK-NEXT.md` for how Dory fits the MPC5606BK work, and the open bench
    items (G6920 wedge test on hold, J17, the TRK power cycle).
 
+- Session D (CI), 2026-11-30: `.github/workflows/ci.yml` and `scripts/ci-local.sh` (host tests + clippy as errors, firmware tests, both firmware builds, descriptor check, UF2s); not pushed, so no GitHub run yet. DORY-NEXT is split (Status, Open, Journal); merged branches and worktrees removed. `outbox/2026-11-30-dory-d-ci.md`.
+
 Known open, in short: G6920 (MPC Dory deaf on the ASMedia/VIA port; host no longer cancels reads, not proven), G6796
 (later, F429 Dory first), engine scripts (`read`, watch, profile) don't step down on wire errors, JTAG-DP wire errors
 tested on fakes only, the e200z7 parts (MPC5777C, MPC5676R) and the MPC5748G not reached by Dory yet.
