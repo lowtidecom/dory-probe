@@ -43,4 +43,14 @@ bool cdc_task(void);
 
 extern TaskHandle_t uart_taskhandle[CDC_UART_PORTS];
 
+/* Dory (docs/148 U1): the UART tap on Dory's interface (dory_engine.c), and what it asks of the ports */
+#include <stdbool.h>
+#include <stdint.h>
+void dory_tap_put(uint8_t port, const uint8_t *d, uint32_t n);
+void cdc_uart_baud(uint8_t itf, uint32_t baud);
+uint32_t cdc_uart_send(uint8_t itf, const uint8_t *d, uint32_t n);
+void cdc_uart_loopback(uint8_t itf, bool on);
+bool dory_tap_on(uint8_t port);
+void cdc_uart_tap_changed(uint8_t mask);
+
 #endif

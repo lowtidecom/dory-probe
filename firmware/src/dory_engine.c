@@ -22,6 +22,20 @@
  *        the PIO samples the pin as it is now, not two clk_sys cycles ago: a later sample point, which is
  *        what a fast SWCLK on a slow target needs (docs/142 3.3 step 5)                -> 0x07
  *   0x0B LOCK: the lock's level, set, raise, show (src/dory_lock.c)
+ *   0x0C TAP mask u8, baud0 u32, baud1 u32: the UART tap (docs/148 U1, Q6) on for the ports in mask, off for the
+ *        rest; a baud that isn't 0 sets that port (8N1)                                -> 0x0C
+ *   0x0D UARTTX port u8, bytes: send on the target's UART, as many as its FIFO takes now (up to 32); n says how
+ *        many, the host sends the rest again (a terminal on the COM port can send too; the two interleave)
+ *                                                                                     -> 0x0D n u16
+ *   0x0E RSTCAP mask u8, low_ms u16: the tap on for mask, then nRESET low for low_ms and released, so the first
+ *        byte the target sends after its reset is in the tap                         -> 0x0E ts_us u32 (released)
+ *   0x0F TAPLOOP port u8, on u8: the UART's own loopback (TX to RX inside the RP2350), a self-test of the tap
+ *        with nothing wired                                                           -> 0x0F
+ * Probe to host, while the tap is on (any time, not only while a script runs; request() skips them):
+ *   0x12 TAP port u8, ts_us u32, drops u32, data: bytes the target sent. ts_us: when the probe took the first of
+ *        them from the UART's FIFO, which it empties every half FIFO's time (16 bytes; 1.4 ms at 115200), so a
+ *        byte can be up to that much older; drops: bytes lost so far on that port because the tap's buffer
+ *        was full (USB not keeping up)
  * Below full with a part's list, PADS and PINDRIVE on the debug pins answer op | 0x80 and do nothing, PINMAP
  * answers status 2, and a script's BSPROG ends it with DONE reason 4 (src/dory_lock.c).
  * Probe to host, while a script runs:
@@ -89,6 +103,7 @@
 #include "probe_config.h"
 #include "dory_engine.h"
 #include "dory_lock.h"
+#include "cdc_uart.h"
 #include "jtag_gpio.h"
 #include "swo_rx.pio.h"
 
@@ -153,6 +168,72 @@ static void send_frame(const uint8_t *hdr, uint32_t hn, const uint8_t *body, uin
     if (bn) tx_all(body, bn);
     tud_vendor_write_flush();
     xSemaphoreGive(tx_lock);
+}
+
+/* --- the UART tap (docs/148 U1): cdc_uart.c hands every byte it takes from a UART to dory_tap_put --- */
+
+#define TAP_ENTRIES 128
+struct tap_entry { uint32_t ts; uint8_t port, len; uint8_t d[32]; };
+static struct tap_entry tap_ring[TAP_ENTRIES];
+static volatile uint32_t tap_head, tap_tail;
+static volatile uint8_t tap_mask;
+static volatile uint32_t tap_drops[2];
+static TaskHandle_t tap_h;
+
+bool dory_tap_on(uint8_t port) { return (tap_mask >> port) & 1; }
+
+void dory_tap_put(uint8_t port, const uint8_t *d, uint32_t n)
+{
+    if (!(tap_mask & (1u << port)) || !n) return;
+    uint32_t ts = time_us_32();
+    taskENTER_CRITICAL();
+    while (n) {
+        uint32_t k = n > 32 ? 32 : n;
+        if (tap_head - tap_tail >= TAP_ENTRIES) {
+            tap_drops[port & 1] += n;
+            break;
+        }
+        struct tap_entry *e = &tap_ring[tap_head % TAP_ENTRIES];
+        e->ts = ts;
+        e->port = port;
+        e->len = (uint8_t)k;
+        memcpy(e->d, d, k);
+        tap_head++;
+        d += k;
+        n -= k;
+    }
+    taskEXIT_CRITICAL();
+    if (tap_h) xTaskNotifyGive(tap_h);
+}
+
+static void tap_task(void *arg)
+{
+    (void)arg;
+    static uint8_t body[16 * 32];
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5));
+        while (tap_tail != tap_head) {
+            /* one record per run of entries from the same port, up to 512 bytes */
+            uint8_t h[10];
+            uint32_t n = 0;
+            struct tap_entry *e = &tap_ring[tap_tail % TAP_ENTRIES];
+            const uint8_t port = e->port;
+            h[0] = 0x12;
+            h[1] = port;
+            wr32(h + 2, e->ts);
+            while (tap_tail != tap_head && n + 32 <= sizeof body) {
+                e = &tap_ring[tap_tail % TAP_ENTRIES];
+                if (e->port != port) break;
+                memcpy(body + n, e->d, e->len);
+                n += e->len;
+                taskENTER_CRITICAL();
+                tap_tail++;
+                taskEXIT_CRITICAL();
+            }
+            wr32(h + 6, tap_drops[port & 1]);
+            if (tud_vendor_mounted()) send_frame(h, 10, body, n);
+        }
+    }
 }
 
 static void emit(uint8_t slot, const uint8_t *data, uint16_t n)
@@ -583,6 +664,48 @@ static void handle(const uint8_t *f, uint32_t n)
         send_frame(lo, k, NULL, 0);
         break;
     }
+    case 0x0C:
+        if (n < 10) return;
+        if (rd32(f + 2)) cdc_uart_baud(0, rd32(f + 2));
+        if (n >= 14 && rd32(f + 6) && CDC_UART_PORTS > 1) cdc_uart_baud(1, rd32(f + 6));
+        tap_mask = f[1] & ((1u << CDC_UART_PORTS) - 1);
+        cdc_uart_tap_changed(tap_mask);
+        out[0] = 0x0C;
+        send_frame(out, 1, NULL, 0);
+        break;
+    case 0x0D: {
+        if (n < 2 || f[1] >= CDC_UART_PORTS) return;
+        uint32_t k = cdc_uart_send(f[1], f + 2, n - 2);
+        out[0] = 0x0D;
+        wr16(out + 1, (uint16_t)k);
+        send_frame(out, 3, NULL, 0);
+        break;
+    }
+    case 0x0E: {
+        if (n < 4) return;
+        tap_mask = f[1] & ((1u << CDC_UART_PORTS) - 1);
+        cdc_uart_tap_changed(tap_mask);
+        uint32_t ms = rd16(f + 2);
+        xSemaphoreTake(dap_wire, portMAX_DELAY);
+        gpio_set_function(PROBE_PIN_RESET, GPIO_FUNC_SIO);
+        gpio_pull_up(PROBE_PIN_RESET);
+        gpio_put(PROBE_PIN_RESET, 0);
+        gpio_set_dir(PROBE_PIN_RESET, GPIO_OUT);
+        vTaskDelay(pdMS_TO_TICKS(ms ? ms : 1));
+        gpio_set_dir(PROBE_PIN_RESET, GPIO_IN); /* open drain: released, the pull-up and the target's take it */
+        uint32_t ts = time_us_32();
+        xSemaphoreGive(dap_wire);
+        out[0] = 0x0E;
+        wr32(out + 1, ts);
+        send_frame(out, 5, NULL, 0);
+        break;
+    }
+    case 0x0F:
+        if (n < 3 || f[1] >= CDC_UART_PORTS) return;
+        cdc_uart_loopback(f[1], f[2] != 0);
+        out[0] = 0x0F;
+        send_frame(out, 1, NULL, 0);
+        break;
     case 0x09:
         if (n < 5) return;
         swo_baud = rd32(f + 1);
@@ -852,9 +975,11 @@ void dory_engine_start(void)
     xTaskCreate(job, "DORYJOB", 512, NULL, tskIDLE_PRIORITY + 2, &job_task);
     TaskHandle_t rtt_h;
     xTaskCreate(rtt_task, "DORYRTT", 512, NULL, tskIDLE_PRIORITY + 1, &rtt_h);
+    xTaskCreate(tap_task, "DORYTAP", 512, NULL, tskIDLE_PRIORITY + 2, &tap_h);
 #if (configNUMBER_OF_CORES > 1)
     vTaskCoreAffinitySet(rx_h, (1 << 1));
     vTaskCoreAffinitySet(job_task, (1 << 1));
     vTaskCoreAffinitySet(rtt_h, (1 << 1));
+    vTaskCoreAffinitySet(tap_h, (1 << 1));
 #endif
 }

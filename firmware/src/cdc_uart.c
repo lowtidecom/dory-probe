@@ -139,6 +139,8 @@ static bool cdc_port_task(uint8_t itf)
     while(uart_is_readable(p->uart) && (rx_len < sizeof(p->rx_buf))) {
         p->rx_buf[rx_len++] = uart_getc(p->uart);
     }
+    /* Dory: the same bytes to the UART tap on Dory's interface (docs/148 U1), whether or not the COM port is open */
+    dory_tap_put(itf, p->rx_buf, rx_len);
 
     if (tud_cdc_n_connected(itf)) {
         p->was_connected = 1;
@@ -247,6 +249,41 @@ static void cdc_uart_set_baudrate(uint8_t itf, uint32_t baudrate) {
   tud_cdc_n_read_flush(itf);
 
   uart_init(p->uart, baudrate);
+}
+
+/* Dory (docs/148 U1): the tap's baud, sends and loopback, from Dory's interface (dory_engine.c) */
+void cdc_uart_baud(uint8_t itf, uint32_t baud)
+{
+  if (itf >= CDC_UART_PORTS) return;
+  cdc_uart_set_baudrate(itf, baud);
+  uart_set_format(ports[itf].uart, 8, 1, UART_PARITY_NONE);
+}
+
+uint32_t cdc_uart_send(uint8_t itf, const uint8_t *d, uint32_t n)
+{
+  if (itf >= CDC_UART_PORTS) return 0;
+  /* only what the FIFO takes now: Dory's receive task mustn't wait on the line */
+  uint32_t k = 0;
+  while (k < n && uart_is_writable(ports[itf].uart))
+    uart_putc_raw(ports[itf].uart, d[k++]);
+  return k;
+}
+
+/* The tap went on or off: a port it reads keeps its polling task running with no terminal on the COM port */
+void cdc_uart_tap_changed(uint8_t mask)
+{
+  for (uint8_t i = 0; i < CDC_UART_PORTS; i++) {
+    if (!uart_taskhandle[i]) continue;
+    if (mask & (1u << i)) vTaskResume(uart_taskhandle[i]);
+    else if (!tud_cdc_n_connected(i)) vTaskSuspend(uart_taskhandle[i]);
+  }
+}
+
+void cdc_uart_loopback(uint8_t itf, bool on)
+{
+  if (itf >= CDC_UART_PORTS) return;
+  if (on) hw_set_bits(&uart_get_hw(ports[itf].uart)->cr, UART_UARTCR_LBE_BITS);
+  else hw_clear_bits(&uart_get_hw(ports[itf].uart)->cr, UART_UARTCR_LBE_BITS);
 }
 
 /* ptr is the port number, cast: (void *)0 or (void *)1. */
@@ -366,8 +403,8 @@ void tud_cdc_line_state_cb(uint8_t itf, bool dtr, bool rts)
   (void)rts;
 
   /* CDC drivers use linestate as a bodge to activate/deactivate the interface.
-   * Resume our UART polling on activate, stop on deactivate */
-  if (!dtr) {
+   * Resume our UART polling on activate, stop on deactivate (Dory: not while the tap reads this port) */
+  if (!dtr && !dory_tap_on(itf)) {
     vTaskSuspend(uart_taskhandle[itf]);
     if (itf == 0) {
 #ifdef PROBE_UART_RX_LED
