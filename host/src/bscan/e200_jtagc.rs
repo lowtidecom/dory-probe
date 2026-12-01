@@ -1,6 +1,9 @@
-//! The MPC5606B adapter for `dory bs` ([`super::target`]): the MPC5606BK on the TRK-MPC560xB.
+//! The `e200-jtagc-once` chain shape for `dory bs` ([`super::target`]): an MPC56xx whose JTAGC and e200 OnCE share
+//! one TAP (the MPC5606BK on the TRK-MPC560xB, `parts/mpc5606b.toml`). The instructions the JTAGC may load, and the
+//! pins' BSDL port names, come from the part file; what follows is how this shape works.
 //!
-//! What's different from the STM32F4 (where the core's JTAG-DP and the boundary-scan TAP are two TAPs on one chain):
+//! What's different from an Arm part (`adi_tap`: the core's JTAG-DP and the boundary-scan TAP are two TAPs on one
+//! chain):
 //!
 //! - One TAP. The JTAGC owns it until ACCESS_AUX_TAP_ONCE hands it to the core's OnCE, and gets it back only through
 //!   a DR scan that passes Pause-DR (RM Rev. 2 §35.5.2.2). Test-Logic-Reset doesn't take it back on this part (bench,
@@ -8,65 +11,35 @@
 //!   keeps track of who owns the TAP and moves it: core memory goes through the OnCE (instructions stuffed through
 //!   CPUSCR, [`crate::e200`]), boundary scan through the JTAGC. No DAP transfer is ever made: a JTAG-DP's DPACC,
 //!   0b1010, would load 01010 here, a factory-debug code.
-//! - The IR is the JTAGC's 5 bits, and only RM Table 35-3's documented instructions are ever loaded ([`opcodes`]):
-//!   not the factory codes (00101, 00110, 01010) or the reserved 10010. `tap` refuses anything else, and refuses
-//!   ACCESS_AUX_TAP_ONCE too (only `cpu` hands the TAP over).
+//! - The IR is the JTAGC's 5 bits, and only the part file's documented instructions are ever loaded (RM Table 35-3
+//!   on the MPC5606BK): not the factory codes (00101, 00110, 01010) or the reserved 10010. `tap` refuses anything
+//!   else, and refuses ACCESS_AUX_TAP_ONCE too (only `cpu` hands the TAP over, with e200.rs's opcode for it).
 //! - SAMPLE and SAMPLE/PRELOAD turn the pads' weak pulls off while they are loaded (RM §35.8.4.5-6), so every SAMPLE
 //!   is one IR scan, one DR scan and IDCODE loaded again, in one probe command ([`super::target::sample`]).
 //! - EXTEST asserts the MCU's internal reset (RM §35.8.4.3): the core leaves debug mode and the SIUL resets, so
 //!   `extest_end` resets into debug. Nothing has to be held for it.
-//! - After a reset into debug the SIUL is frozen until the mode entry module runs it ([`siul_clock_on`]).
+//! - After a reset into debug the SIUL is frozen until the mode entry module runs it ([`siul_clock_on`]). That and the
+//!   SWT are still the MPC5606BK's registers in Rust here: docs/147 §147.4's `[after_debug_reset]`, not built yet.
 //! - The pads are bidirectional cells (one cell captures the pad and drives it) with a control cell each.
 
-use super::siul;
 use super::target::{err, unsupported, Opcodes, Target, J};
 use crate::dap::{Dap, Error, Transport};
 use crate::e200::{self, Jtag, Once, Scan};
+use crate::parts::PartFile;
 use crate::pins::Step;
 use std::time::Duration;
 
-/// RM Rev. 2 Table 35-3
-pub mod op {
-    pub const IDCODE: u64 = 0b00001;
-    pub const SAMPLE_PRELOAD: u64 = 0b00010;
-    pub const SAMPLE: u64 = 0b00011;
-    pub const EXTEST: u64 = 0b00100;
-    pub const ACCESS_AUX_TAP_ONCE: u64 = 0b10001;
-    pub const BYPASS: u64 = 0b11111;
-}
+/// The JTAGC's instruction that hands the TAP to the OnCE (e200 architecture, AN4365)
+const ACCESS_AUX_TAP_ONCE: u64 = e200::IR_ACCESS_AUX_TAP_ONCE as u64;
 
-pub const IR_LEN: usize = 5;
-
-/// RM Table 35-3's instructions for customer use. ACCESS_AUX_TAP_ONCE is listed but only the core access loads it.
-pub fn opcodes() -> Opcodes {
-    Opcodes {
-        ir_len: IR_LEN,
-        idcode: op::IDCODE,
-        sample: op::SAMPLE,
-        preload: op::SAMPLE_PRELOAD,
-        extest: op::EXTEST,
-        bypass: op::BYPASS,
-        loadable: vec![
-            ("IDCODE".into(), op::IDCODE),
-            ("SAMPLE/PRELOAD".into(), op::SAMPLE_PRELOAD),
-            ("SAMPLE".into(), op::SAMPLE),
-            ("EXTEST".into(), op::EXTEST),
-            ("BYPASS".into(), op::BYPASS),
-        ],
-        not_loaded: vec![("ACCESS_AUX_TAP_ONCE".into(), op::ACCESS_AUX_TAP_ONCE, "hands the TAP to the OnCE: only the core access loads it".into())],
-        source: "MPC5606BK RM Rev. 2 Table 35-3 (BYPASS, EXTEST, SAMPLE, SAMPLE/PRELOAD, IDCODE; their registers' lengths measured by `dory bs ir`: 1, 288, 288, 288, 32)".into(),
-    }
-}
-
-/// The BSDL's port for a pin list name ("PB4" -> "PAD_20"); other names as they are
-pub fn bsdl_name(pin: &str) -> String {
-    siul::pcr_of(pin).map(siul::bsdl_port).unwrap_or_else(|| pin.to_string())
-}
-
-/// The MPC5606BK through a Dory: the OnCE for memory, the JTAGC for boundary scan, the TAP moved between them
+/// An MPC56xx through a Dory: the OnCE for memory, the JTAGC for boundary scan, the TAP moved between them
 pub struct OnceBs<T: Transport> {
     pub o: Once<Dap<T>>,
     ops: Opcodes,
+    /// the part's title, for messages
+    title: String,
+    /// pin name to BSDL port, from the part file
+    ports: Vec<(String, String)>,
     in_once: bool,
     /// The IR the JTAGC was left holding (EXTEST: the part is in reset and the core can't be reached)
     pub last_ir: Option<u64>,
@@ -79,31 +52,34 @@ pub struct OnceBs<T: Transport> {
 impl<T: Transport> OnceBs<T> {
     /// The OnCE attached (no Test-Logic-Reset) and the part reset into debug with the SIUL running. `dap` is in JTAG
     /// at its clock with the JTAGC holding IDCODE; nothing has been sent to it but scans.
-    pub fn connect(dap: Dap<T>) -> Result<Self, Error> {
-        let mut b = OnceBs::new(Once::attach(dap, false)?);
+    pub fn connect(dap: Dap<T>, part: &PartFile) -> Result<Self, Error> {
+        let mut b = OnceBs::new(Once::attach(dap, false)?, part)?;
         b.reset_halt()?;
         Ok(b)
     }
 
-    /// From an attached session (the OnCE owns the TAP)
-    pub fn new(o: Once<Dap<T>>) -> Self {
-        OnceBs { o, ops: opcodes(), in_once: true, last_ir: None, reset_hold: Duration::from_millis(20), reset_at_end: true }
+    /// From an attached session (the OnCE owns the TAP), with the part file's opcodes and port names
+    pub fn new(o: Once<Dap<T>>, part: &PartFile) -> Result<Self, Error> {
+        let b = part.bscan.as_ref().ok_or_else(|| unsupported(&part.part.name, "no [bscan] in the part file"))?;
+        let ops = Opcodes::from_part(b, &part.part.name).map_err(Error::Unsupported)?;
+        let ports = part.pins.iter().flat_map(|p| &p.pin).filter_map(|d| d.port.clone().map(|x| (d.name.clone(), x))).collect();
+        Ok(OnceBs { o, ops, title: part.part.title.clone(), ports, in_once: true, last_ir: None, reset_hold: Duration::from_millis(20), reset_at_end: true })
     }
 
     fn enter(&mut self) -> Result<(), Error> {
         if self.in_once {
             return Ok(());
         }
-        if self.last_ir == Some(op::EXTEST) {
+        if self.last_ir == Some(self.ops.extest) {
             return Err(err("EXTEST is loaded (the MCU is held in reset): reset into debug first"));
         }
-        let r = self.o.j.scans(&[Scan::ir(op::ACCESS_AUX_TAP_ONCE, IR_LEN)])?;
+        let r = self.o.j.scans(&[Scan::ir(ACCESS_AUX_TAP_ONCE, self.ops.ir_len)])?;
         let cap = e200::value(&r[0]) as u32;
         if cap & 0b11 != 0b01 {
             return Err(err(format!("the JTAGC's IR captured {cap:#07b} handing over to the OnCE")));
         }
         self.in_once = true;
-        self.last_ir = Some(op::ACCESS_AUX_TAP_ONCE);
+        self.last_ir = Some(ACCESS_AUX_TAP_ONCE);
         let s = self.o.status()?;
         if !s.valid() {
             return Err(err(format!("OnCE status {s} after the hand-over")));
@@ -122,9 +98,9 @@ impl<T: Transport> OnceBs<T> {
 
     /// Reset into debug: the core halted before its first instruction, the SIUL running
     pub fn reset_halt(&mut self) -> Result<(), Error> {
-        if !self.in_once && self.last_ir == Some(op::EXTEST) {
-            self.o.j.scans(&[Scan::ir(op::IDCODE, IR_LEN)])?;
-            self.last_ir = Some(op::IDCODE);
+        if !self.in_once && self.last_ir == Some(self.ops.extest) {
+            self.o.j.scans(&[Scan::ir(self.ops.idcode, self.ops.ir_len)])?;
+            self.last_ir = Some(self.ops.idcode);
         }
         self.enter()?;
         self.o.reset_halt(self.reset_hold)?;
@@ -134,7 +110,7 @@ impl<T: Transport> OnceBs<T> {
 
 impl<T: Transport> Target for OnceBs<T> {
     fn name(&self) -> String {
-        "mpc5606b (MPC5606BK: the JTAGC and the e200z0h's OnCE on one TAP)".into()
+        format!("{} (e200-jtagc-once: the JTAGC and the e200's OnCE on one TAP)", self.title)
     }
 
     fn ops(&self) -> &Opcodes {
@@ -168,7 +144,7 @@ impl<T: Transport> Target for OnceBs<T> {
         let scans: Vec<Scan> = ops
             .iter()
             .map(|o| match o {
-                J::Ir(v) => Scan::ir(*v, IR_LEN),
+                J::Ir(v) => Scan::ir(*v, self.ops.ir_len),
                 J::Dr(b) => Scan { ir: false, tdi: b.clone() },
             })
             .collect();
@@ -190,7 +166,7 @@ impl<T: Transport> Target for OnceBs<T> {
     }
 
     fn bsdl_port(&self, pin: &str) -> String {
-        bsdl_name(pin)
+        self.ports.iter().find(|(n, _)| n.eq_ignore_ascii_case(pin.trim())).map(|(_, p)| p.clone()).unwrap_or_else(|| pin.to_string())
     }
 
     fn left_as(&self) -> &'static str {
@@ -202,28 +178,28 @@ impl<T: Transport> Target for OnceBs<T> {
     }
 
     fn probe_program(&mut self, _start: &[bool], _scans: &[(Vec<bool>, Option<usize>)]) -> Result<Vec<bool>, Error> {
-        Err(unsupported("mpc5606b", "no on-probe scan program for the JTAGC yet; the host-driven run is the only one"))
+        Err(unsupported("e200-jtagc-once", "no on-probe scan program for the JTAGC yet; the host-driven run is the only one"))
     }
 
     /// The JTAGC holding IDCODE (EXTEST off) and nRESET pulsed with no debug request, so the part boots as it would;
     /// without `reset_at_end` only IDCODE, the core as it was
     fn finish(&mut self) -> Result<(), Error> {
-        if !self.reset_at_end && self.last_ir != Some(op::EXTEST) {
+        if !self.reset_at_end && self.last_ir != Some(self.ops.extest) {
             self.leave()?;
-            self.o.j.scans(&[Scan::ir(op::IDCODE, IR_LEN)])?;
-            self.last_ir = Some(op::IDCODE);
+            self.o.j.scans(&[Scan::ir(self.ops.idcode, self.ops.ir_len)])?;
+            self.last_ir = Some(self.ops.idcode);
             return Ok(());
         }
         if !self.in_once {
             // EXTEST off first: IDCODE releases the internal reset
-            self.o.j.scans(&[Scan::ir(op::IDCODE, IR_LEN)])?;
-            self.last_ir = Some(op::IDCODE);
+            self.o.j.scans(&[Scan::ir(self.ops.idcode, self.ops.ir_len)])?;
+            self.last_ir = Some(self.ops.idcode);
             self.enter()?;
         }
         self.o.reset_run(self.reset_hold)?;
         self.leave()?;
-        self.o.j.scans(&[Scan::ir(op::IDCODE, IR_LEN)])?;
-        self.last_ir = Some(op::IDCODE);
+        self.o.j.scans(&[Scan::ir(self.ops.idcode, self.ops.ir_len)])?;
+        self.last_ir = Some(self.ops.idcode);
         Ok(())
     }
 }

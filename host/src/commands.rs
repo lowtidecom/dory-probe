@@ -16,11 +16,11 @@ const SWD: &[&[Arg]] = &[PROBE, CLOCK];
 const JT: &[&[Arg]] = &[PROBE, E200];
 const NOPROBE: &[&[Arg]] = &[];
 
-const BS_TARGET: Arg = opt("--target", Choice(&["stm32f4", "mpc5606b"]), "ADAPTER", "the adapter, when the IDCODEs don't pick one");
-const BS_BSDL: Arg = opt("--bsdl", File, "", "the part's BSDL: the cell map (and on the stm32f4, the opcodes)");
+const BS_BSDL: Arg = opt("--bsdl", File, "", "the part's BSDL: the cell map (and on an Arm part, the opcodes)");
 const BS_MAP: Arg = opt("--map", File, "MAP.json", "a cell map `dory bs measure --out` wrote");
 const BS_DP_BSDL: Arg = opt("--dp-bsdl", File, "", "a BSDL for the JTAG-DP's TAP (ST's CortexMx.bsd), for `bs ir`");
-const LIST: Arg = need("--list", File, "LIST.json", "the pin list (dulsec debug pins, or dory bs list)");
+const LIST: Arg = opt("--list", File, "LIST.json", "a pin list (dulsec debug pins) instead of the part file's pins");
+const BOARD: Arg = opt("--board", File, "BOARD.csv", "the board file: pins to skip, never drive, expect (docs/147 §147.7)");
 const PARTS_DIR: Arg = opt("--parts", File, "DIR", "part files that add to the built-in set or replace one of it");
 const SAFE: Arg = opt("--safe", Text, "P,Q", "the pins the board allows driving (all others refused)");
 const ALLOW: Arg = opt("--allow", Text, "P", "a pin the drive policy refuses, allowed for this run");
@@ -115,6 +115,7 @@ pub static TABLE: &[Cmd] = &[
         &["pins"],
         &[
             LIST,
+            BOARD,
             opt("--skip", Text, "PIN,..", "pins left out"),
             flag("--no-walk", "the pull pass only"),
             opt("--settle-us", Num, "N", "time a pull is given"),
@@ -134,31 +135,31 @@ pub static TABLE: &[Cmd] = &[
     Cmd {
         path: &["check"],
         args: &[
-            opt("--list", File, "LIST.json", "add the pin pull pass"),
-            flag("--walk", "with --list: the walking test too"),
-            opt("--against", File, "GOOD.json", "with --list: a known-good board's pins"),
+            flag("--pins", "add the pin pull pass on the part file's pins"),
+            opt("--board", File, "BOARD.csv", "add the pin pull pass, with the board file's limits"),
+            opt("--list", File, "LIST.json", "add the pin pull pass on a pin list (dulsec debug pins)"),
+            flag("--walk", "with the pin pass: the walking test too"),
+            opt("--against", File, "GOOD.json", "with the pin pass: a known-good board's pins"),
             BS_BSDL,
             BS_MAP,
-            BS_TARGET,
             opt("--samples", Num, "N", "PC samples (256; 32 on an e200, each one a halt)"),
             opt("--syms", File, "", "\"name 0xaddr\" lines, for the PCs"),
         ],
         groups: SWD,
         level: Inspect,
-        level_note: "with --list: pintest",
+        level_note: "with the pin pass: pintest",
         summary: "a board's quick status with no test: the wire, the core, the pins, the boundary TAP",
         run: check_cli::run,
     },
     // ---- boundary scan
-    c(&["bs", "list"], &[need("--target", Choice(&["stm32f4", "mpc5606b"]), "ADAPTER", "whose board file"), need("--board", File, "BOARD.csv", "the board file"), need("--out", File, "LIST.json", "the pin list")], NOPROBE, None, "a pin list from an adapter's board file (no probe)", bs::bs_list),
-    c(&["bs", "length"], &[BS_BSDL, BS_MAP, BS_TARGET], SWD, Inspect, "the boundary register's length, by shifting", bs::bs_length),
-    c(&["bs", "sample"], &[pos_any("PIN", Text, "pins to show (all if none)"), BS_BSDL, BS_MAP, BS_TARGET], SWD, Inspect, "SAMPLE: each pin's level", bs::bs_sample),
-    c(&["bs", "ir"], &[opt("--max", Num, "N", "longest register looked for (1024)"), opt("--out", File, "F.json", "the table"), BS_BSDL, BS_MAP, BS_DP_BSDL, BS_TARGET], SWD, Inspect, "every instruction's register length, on each TAP", bs::bs_ir),
-    c(&["bs", "survey"], &[LIST, opt("--out", File, "", "the result"), BS_BSDL, BS_MAP, BS_TARGET], SWD, Pintest, "the CPU's input register against SAMPLE, pulled up then down", bs::bs_survey),
-    c(&["bs", "pulls-off"], &[LIST, opt("--out", File, "", "the result"), BS_BSDL, BS_MAP, BS_TARGET], SWD, Pintest, "how long floating pins keep a level with SAMPLE loaded", bs::bs_pulls_off),
+    c(&["bs", "length"], &[BS_BSDL, BS_MAP], SWD, Inspect, "the boundary register's length, by shifting", bs::bs_length),
+    c(&["bs", "sample"], &[pos_any("PIN", Text, "pins to show (all if none)"), BS_BSDL, BS_MAP], SWD, Inspect, "SAMPLE: each pin's level", bs::bs_sample),
+    c(&["bs", "ir"], &[opt("--max", Num, "N", "longest register looked for (1024)"), opt("--out", File, "F.json", "the table"), BS_BSDL, BS_MAP, BS_DP_BSDL], SWD, Inspect, "every instruction's register length, on each TAP", bs::bs_ir),
+    c(&["bs", "survey"], &[LIST, BOARD, opt("--out", File, "", "the result"), BS_BSDL, BS_MAP], SWD, Pintest, "the CPU's input register against SAMPLE, pulled up then down", bs::bs_survey),
+    c(&["bs", "pulls-off"], &[LIST, BOARD, opt("--out", File, "", "the result"), BS_BSDL, BS_MAP], SWD, Pintest, "how long floating pins keep a level with SAMPLE loaded", bs::bs_pulls_off),
     c(
         &["bs", "pins"],
-        &[LIST, flag("--no-walk", "the pull pass only"), opt("--settle-us", Num, "N", "time a pull is given"), opt("--out", File, "R.json", "the report"), opt("--against", File, "GOOD.json", "a known-good board's --out"), BS_BSDL, BS_MAP, BS_TARGET],
+        &[LIST, BOARD, flag("--no-walk", "the pull pass only"), opt("--settle-us", Num, "N", "time a pull is given"), opt("--out", File, "R.json", "the report"), opt("--against", File, "GOOD.json", "a known-good board's --out"), BS_BSDL, BS_MAP],
         SWD,
         Pintest,
         "the pull pass and walking test through the adapter",
@@ -166,17 +167,17 @@ pub static TABLE: &[Cmd] = &[
     ),
     c(
         &["bs", "measure"],
-        &[LIST, flag("--held", "drive held pins too"), flag("--no-extest", "SAMPLE only"), opt("--out", File, "MAP.json", "the measured cell map"), BS_BSDL, BS_MAP, BS_TARGET],
+        &[LIST, BOARD, flag("--held", "drive held pins too"), flag("--no-extest", "SAMPLE only"), opt("--out", File, "MAP.json", "the measured cell map"), BS_BSDL, BS_MAP],
         SWD,
         Pintest,
         "learn the cell map from the chain: each pin's input, output and control cells",
         bs::bs_measure,
     ),
-    c(&["bs", "drive"], &[pos_many("PIN=LEVEL", Text, "PIN=0 or PIN=1"), SAFE, ALLOW, BS_BSDL, BS_MAP, BS_TARGET], SWD, Pintest, "EXTEST: drive pins and read them back", bs::bs_drive),
-    c(&["bs", "toggle"], &[pos("PIN", Text, "the pin"), opt("--scans", Num, "N", "(1000)"), SAFE, ALLOW, BS_BSDL, BS_MAP, BS_TARGET], SWD, Pintest, "EXTEST: toggle a pin, host-driven and on the probe, and compare", bs::bs_toggle),
+    c(&["bs", "drive"], &[pos_many("PIN=LEVEL", Text, "PIN=0 or PIN=1"), SAFE, ALLOW, BS_BSDL, BS_MAP], SWD, Pintest, "EXTEST: drive pins and read them back", bs::bs_drive),
+    c(&["bs", "toggle"], &[pos("PIN", Text, "the pin"), opt("--scans", Num, "N", "(1000)"), SAFE, ALLOW, BS_BSDL, BS_MAP], SWD, Pintest, "EXTEST: toggle a pin, host-driven and on the probe, and compare", bs::bs_toggle),
     c(
         &["bs", "write-bsdl"],
-        &[need("--map", File, "MAP.json", "measure's map"), opt("--bsdl", File, "REF", "opcodes and package pins from here"), opt("--entity", Text, "NAME", "the entity's name"), need("--out", File, "F.bsd", "the BSDL"), BS_TARGET],
+        &[need("--map", File, "MAP.json", "measure's map"), opt("--bsdl", File, "REF", "opcodes and package pins from here"), opt("--entity", Text, "NAME", "the entity's name"), need("--out", File, "F.bsd", "the BSDL")],
         NOPROBE,
         None,
         "a BSDL from a measured map, with nothing in it that wasn't measured (no probe)",

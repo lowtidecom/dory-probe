@@ -1,0 +1,22 @@
+# NUCLEO-F429ZI (MB1137): the board's half of the pin checks (dulse-design docs/147 §147.7). The part's half is
+# parts/stm32f42x.toml. Written from `dulsec debug pins examples/nucleo_f429zi_eth` (dulse eb3015ca): the pins it
+# never drives, and its labels. PA13/PA14 (the SWD wire) and PA15/PB3/PB4 over JTAG are left alone by their roles in
+# the part file. test: yes = pulled, and driven when it floats; pull = pulled and read only; skip = not touched
+pin,test,net,expect,why
+PA1,yes,,,RMII_REF_CLK: 50 MHz from the PHY (UM1974 §7.11 table 11; SB13 ON)
+PA2,yes,,,RMII_MDIO: SB160 ON
+PA7,yes,,,RMII_CRS_DV: JP6 ON (conflicts with Zio D11)
+PB0,yes,,,"LD1: green user LED, on when high (UM1974 §7.5; SB120 ON, SB119 OFF)"
+PB7,yes,,,"LD2: blue user LED, on when high (UM1974 §7.5)"
+PB13,yes,,,RMII_TXD1: JP7 ON (conflicts with I2S_A_CK)
+PB14,yes,,,"LD3: red user LED, on when high (UM1974 §7.5)"
+PC1,yes,,,RMII_MDC: SB164 ON
+PC4,yes,,,RMII_RXD0: SB178 ON
+PC5,yes,,,RMII_RXD1: SB181 ON
+PC13,yes,,,"B1: user button (UM1974 §7.6; PC13 with SB173 ON, SB180 OFF)"
+PD8,yes,,,VCP_TX: ST-LINK virtual COM port (UM1974 §7.9 table 9; SB5 ON)
+PD9,yes,,,VCP_RX: ST-LINK virtual COM port (SB6 ON)
+PG6,pull,,,"UM1974 rev 11 §7.10 (USB OTG FS) names PG6 and PG7 with U12, the VBUS power switch; PG6 is probably its enable. The section's text isn't ingested, so unchecked: never driven until it is"
+PG11,yes,,,RMII_TX_EN: SB183 ON
+PG13,yes,,,RMII_TXD0: SB182 ON
+PH0,pull,,,"OSC_IN: the ST-LINK's 8 MHz MCO drives it (UM1974 rev 11 §7.8.1, default solder bridges)"

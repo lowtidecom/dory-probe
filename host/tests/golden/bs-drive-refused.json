@@ -14,12 +14,12 @@
     "part": null,
     "probe": "FAKE0001",
     "result": {
-      "adapter": "stm32f4",
       "chain": [
         "0x4ba00477",
         "0x3d0c50fd"
       ],
-      "left_as": "the core resumed if it was running"
+      "left_as": "the core resumed if it was running",
+      "shape": "adi-jtagdp-plus-boundary-tap"
     },
     "tck_khz": 1000,
     "warnings": []

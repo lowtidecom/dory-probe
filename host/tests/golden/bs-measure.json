@@ -9,7 +9,6 @@
     "part": null,
     "probe": "FAKE0001",
     "result": {
-      "adapter": "stm32f4",
       "chain": [
         "0x4ba00477",
         "0x3d0c50fd"
@@ -24,7 +23,8 @@
         "pins": [],
         "safe_image": "01010110110110110110011101101",
         "safe_image_differs_at": []
-      }
+      },
+      "shape": "adi-jtagdp-plus-boundary-tap"
     },
     "tck_khz": 1000,
     "warnings": []

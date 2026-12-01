@@ -1,23 +1,26 @@
 //! `dory bs ...`: boundary scan and the board checks through it (dulse-design docs/144), one command set over a
-//! target adapter (src/bscan/target.rs). The adapter is picked from the chain's IDCODEs (`--target` overrides):
-//! `stm32f4` (src/bscan/stm32f4.rs) or `mpc5606b` (src/bscan/mpc5606b.rs). Every command that touches the part
-//! ends with the adapter's `finish`, whatever happened: EXTEST off, IDCODE loaded, the core as it was found (the
-//! STM32F4 resumed if it was running; the MPC5606BK reset to run).
+//! target adapter (src/bscan/target.rs). The part comes from the chain's IDCODEs (`--part` overrides), and its file's
+//! `[bscan] shape` picks the adapter (docs/147 §147.10 step 3): `adi-jtagdp-plus-boundary-tap`
+//! (src/bscan/adi_tap.rs) or `e200-jtagc-once` (src/bscan/e200_jtagc.rs). A chain no part file names gets the Arm
+//! shape when the `--bsdl` given matches one of its TAPs. Every command that touches the part ends with the adapter's
+//! `finish`, whatever happened: EXTEST off, IDCODE loaded, the core as it was found (an Arm core resumed if it was
+//! running; the MPC5606BK reset to run).
 //!
 //! The cell map comes from `--bsdl FILE` (the part's BSDL) or `--map MAP.json` (a map `measure --out` wrote). On the
-//! STM32F4 the BSDL is also where the opcodes come from, so `--bsdl` is needed there; the MPC5606B adapter has RM
-//! Table 35-3's.
+//! Arm shape the BSDL is also where the opcodes come from, so `--bsdl` is needed there; an e200 part file has its
+//! JTAGC's table. The pins come from the part file (with `--board`) or `--list`.
 
 use crate::cli::{Ctx, Fail};
 use crate::DapB;
 use dory_probe::bscan::bsdl::Bsdl;
 use dory_probe::bscan::measured::{self, MeasuredMap};
-use dory_probe::bscan::mpc5606b::OnceBs;
-use dory_probe::bscan::stm32f4::Stm32f4Bs;
-use dory_probe::bscan::target::{self as tg, CpuRunner, Kind, MeasureOpts, Target};
+use dory_probe::bscan::adi_tap::AdiTapBs;
+use dory_probe::bscan::e200_jtagc::OnceBs;
+use dory_probe::bscan::target::{self as tg, CpuRunner, MeasureOpts, Opcodes, Target};
 use dory_probe::bscan::{safe_image, Drive, DrivePolicy};
 use dory_probe::dap::{Error, Port as DapPort};
 use dory_probe::link::Link;
+use dory_probe::parts::{Loaded, Shape, Wire};
 use dory_probe::pins::{self, PinList};
 use serde_json::json;
 use std::time::{Duration, Instant};
@@ -26,21 +29,24 @@ fn bsdl(ctx: &Ctx, p: &str) -> Result<Bsdl, Fail> {
     Bsdl::parse(&ctx.read_text(p)?).map_err(|e| Fail::file(p, format!("{e:?}")))
 }
 
-fn list(ctx: &Ctx, p: &str) -> Result<PinList, Fail> {
-    let l: PinList = serde_json::from_str(&ctx.read_text(p)?).map_err(|e| Fail::file(p, e))?;
-    l.check().map_err(|e| Fail::file(p, e))?;
-    Ok(l)
+/// The pins for a check on a connected adapter: the part file's (with `--board`), or `--list`
+fn list(ctx: &mut Ctx, r: &mut Run) -> Result<PinList, Fail> {
+    let x = crate::part_cli::pin_list(ctx, r.part, Wire::Jtag);
+    if x.is_err() {
+        let _ = r.finish(ctx);
+    }
+    x
 }
 
 fn file_name(p: &str) -> String {
     std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-pub(crate) fn forced(ctx: &Ctx) -> Result<Option<Kind>, Fail> {
-    match ctx.get("--target") {
-        None => Ok(None),
-        Some(t) => Kind::from_name(t).map(Some).ok_or_else(|| Fail::usage(format!("--target {t}: one of {}", Kind::ALL.map(Kind::name).join(", ")))),
-    }
+/// The opcodes a part file has for its boundary TAP (an e200 JTAGC's); none for a part whose BSDL gives them
+pub(crate) fn file_opcodes(part: Option<&Loaded>) -> Option<Opcodes> {
+    let l = part?;
+    let b = l.file.bscan.as_ref().filter(|b| b.shape == Shape::E200JtagcOnce)?;
+    Opcodes::from_part(b, &l.file.part.name).ok()
 }
 
 fn policy(ctx: &Ctx) -> DrivePolicy {
@@ -103,15 +109,15 @@ pub(crate) fn open(ctx: &mut Ctx) -> Result<(DapB, Vec<dory_probe::jtag::Scanned
     Ok((dap, taps))
 }
 
-/// The cell map: --map (a measured map, as a BSDL with the adapter's opcodes) or --bsdl
-pub(crate) fn cells(ctx: &Ctx, kind: Kind) -> Result<Option<Bsdl>, Fail> {
+/// The cell map: --map (a measured map, as a BSDL with the part file's opcodes) or --bsdl
+pub(crate) fn cells(ctx: &Ctx, part: Option<&Loaded>) -> Result<Option<Bsdl>, Fail> {
     if let Some(m) = ctx.get("--map") {
         let map: MeasuredMap = serde_json::from_str(&ctx.read_text(m)?).map_err(|e| Fail::file(m, e))?;
         let reference = match ctx.get("--bsdl") {
             Some(b) => Some(bsdl(ctx, b)?),
             None => None,
         };
-        let ops = kind.builtin_opcodes();
+        let ops = file_opcodes(part);
         let text = measured::write_bsdl_with(&map, reference.as_ref(), ops.as_ref().map(|o| o.for_bsdl()).as_ref(), "MEASURED_MAP", &format!("map {}", file_name(m))).map_err(|e| Fail::file(m, e))?;
         return Ok(Some(Bsdl::parse(&text).map_err(|e| Fail::file(m, format!("{e:?}")))?));
     }
@@ -123,12 +129,14 @@ pub(crate) fn cells(ctx: &Ctx, kind: Kind) -> Result<Option<Bsdl>, Fail> {
 
 pub(crate) struct Run {
     t: Option<Box<dyn Target>>,
-    pub(crate) kind: Kind,
+    /// the part file picked, if one names the chain
+    pub(crate) part: Option<&'static Loaded>,
+    pub(crate) shape: Shape,
 }
 
 impl Run {
-    pub(crate) fn new(t: Box<dyn Target>, kind: Kind) -> Run {
-        Run { t: Some(t), kind }
+    pub(crate) fn new(t: Box<dyn Target>, part: Option<&'static Loaded>, shape: Shape) -> Run {
+        Run { t: Some(t), part, shape }
     }
 
     pub(crate) fn p(&mut self) -> &mut dyn Target {
@@ -161,22 +169,33 @@ impl Run {
     }
 }
 
-/// The adapter for the chain, connected
+/// The adapter for the chain, connected: the part from the IDCODEs (or `--part`), its file's shape
 pub(crate) fn connect(ctx: &mut Ctx) -> Result<Run, Fail> {
     let (dap, taps) = open(ctx)?;
     let b = match ctx.get("--bsdl") {
         Some(p) => Some(bsdl(ctx, p)?),
         None => None,
     };
-    // no IDCODE names an adapter but the BSDL given matches a TAP: the stm32f4 adapter is the one for a Cortex-M's
+    let ids: Vec<u32> = taps.iter().filter_map(|t| t.idcode).collect();
+    let chain: Vec<String> = taps.iter().map(|t| t.idcode.map(|v| format!("{v:#010x}")).unwrap_or("BYPASS".into())).collect();
+    let part = crate::part_cli::pick_jtag(ctx, &ids)?;
+    // no part file names the chain, but the BSDL given matches a TAP: the Arm shape is the one for a Cortex-M's
     // JTAG-DP beside a BSDL-described TAP (it checks both from the chain)
     let bsdl_fits = b.as_ref().is_some_and(|b| taps.iter().any(|t| t.idcode.is_some_and(|i| b.idcode.is_some_and(|p| p.matches(i as u64)))));
-    let kind = Kind::pick(&taps, forced(ctx)?).or_else(|e| if bsdl_fits { Ok(Kind::Stm32f4) } else { Err(e) }).map_err(|e| Fail::new("no_target", e))?;
-    let ids: Vec<String> = taps.iter().map(|t| t.idcode.map(|v| format!("{v:#010x}")).unwrap_or("BYPASS".into())).collect();
-    let t: Box<dyn Target> = match kind {
-        Kind::Stm32f4 => {
-            let b = b.ok_or_else(|| Fail::usage("stm32f4: the opcodes come from the part's BSDL: --bsdl FILE"))?;
-            let mut s = Stm32f4Bs::connect(dap, &taps, &b)?;
+    let shape = match part.and_then(|l| l.file.bscan.as_ref()) {
+        Some(x) => x.shape,
+        None if part.is_none() && bsdl_fits => Shape::AdiJtagdpPlusBoundaryTap,
+        None => {
+            return Err(match part {
+                Some(l) => Fail::new("unsupported", format!("{}: the part file has no [bscan]", l.file.part.name)),
+                None => crate::part_cli::none(&format!("the chain's IDCODEs ({})", chain.join(" "))).hint("`dory parts list`, `--part NAME`, or the part's BSDL with --bsdl"),
+            })
+        }
+    };
+    let t: Box<dyn Target> = match shape {
+        Shape::AdiJtagdpPlusBoundaryTap => {
+            let b = b.ok_or_else(|| Fail::usage(format!("{}: the opcodes come from the part's BSDL: --bsdl FILE", shape.name())))?;
+            let mut s = AdiTapBs::connect(dap, &taps, &b)?;
             s.dp_bsdl = match ctx.get("--dp-bsdl") {
                 Some(p) => Some(bsdl(ctx, p)?),
                 None => None,
@@ -184,17 +203,17 @@ pub(crate) fn connect(ctx: &mut Ctx) -> Result<Run, Fail> {
             s.engine = ctx.bench.link().ok();
             Box::new(s)
         }
-        Kind::Mpc5606b => {
-            if !taps.iter().any(|t| t.idcode.is_some_and(dory_probe::jtag::is_e200)) {
-                return Err(Fail::new("no_target", format!("mpc5606b: no e200 JTAGC on the chain (IDCODEs {})", ids.join(" "))));
+        Shape::E200JtagcOnce => {
+            if !ids.iter().any(|&i| dory_probe::jtag::is_e200(i)) {
+                return Err(Fail::new("no_target", format!("{}: no e200 JTAGC on the chain (IDCODEs {})", shape.name(), chain.join(" "))));
             }
-            Box::new(OnceBs::connect(dap)?)
+            Box::new(OnceBs::connect(dap, &part.expect("an e200 shape comes from a part file").file)?)
         }
     };
-    ctx.note(format!("{}: chain IDCODEs {}", t.name(), ids.join(" ")));
-    ctx.put("adapter", kind.name());
-    ctx.put("chain", &ids);
-    Ok(Run { t: Some(t), kind })
+    ctx.note(format!("{}: chain IDCODEs {}", t.name(), chain.join(" ")));
+    ctx.put("shape", shape.name());
+    ctx.put("chain", &chain);
+    Ok(Run { t: Some(t), part, shape })
 }
 
 /// The boundary TAP checked against the cell map, if any: its IDCODE and the boundary register's length by shifting.
@@ -222,18 +241,22 @@ pub(crate) fn chain_check(ctx: &mut Ctx, r: &mut Run, map: Option<&Bsdl>) -> Res
         len.map(|n| format!("{n} cells")).unwrap_or("?".into()),
         map.map(|b| format!(" ({} says {} cells)", b.entity, b.boundary_length)).unwrap_or(" (no cell map to compare with)".into())
     );
-    Ok((line, findings, json!({"adapter": r.kind.name(), "idcode": format!("{id:#010x}"), "ir_capture": cap, "boundary_length": len, "cell_map": map.map(|b| b.entity.clone())})))
+    Ok((line, findings, json!({"shape": r.shape.name(), "part": r.part.map(|l| l.file.part.name.clone()), "idcode": format!("{id:#010x}"), "ir_capture": cap, "boundary_length": len, "cell_map": map.map(|b| b.entity.clone())})))
 }
 
-/// The kind for a command with no probe: --target, else the map's IDCODE
-fn offline_kind(ctx: &Ctx, idcode: Option<&str>) -> Result<Option<Kind>, Fail> {
-    Ok(forced(ctx)?.or_else(|| idcode.and_then(|s| u32::from_str_radix(s.trim_start_matches("0x"), 16).ok()).and_then(Kind::of_idcode)))
+/// The part for a command with no probe: --part, else the map's IDCODE
+fn offline_part(ctx: &Ctx, idcode: Option<&str>) -> Result<Option<&'static Loaded>, Fail> {
+    let set = dory_probe::parts::active();
+    if let Some(n) = ctx.get("--part") {
+        return set.get(n).map(Some).ok_or_else(|| Fail::usage(format!("--part {n}: no such part file (dory parts list: {})", set.names().join(", "))));
+    }
+    Ok(idcode.and_then(|s| u32::from_str_radix(s.trim_start_matches("0x"), 16).ok()).and_then(|i| set.by_idcode(i)))
 }
 
 /// A connected adapter and its cell map, which this command needs
 fn with_cells(ctx: &mut Ctx, what: &str) -> Result<(Run, Bsdl), Fail> {
     let mut r = connect(ctx)?;
-    match cells(ctx, r.kind) {
+    match cells(ctx, r.part) {
         Ok(Some(b)) => Ok((r, b)),
         Ok(None) => {
             r.finish(ctx)?;
@@ -255,24 +278,8 @@ fn finishing<T>(ctx: &mut Ctx, r: &mut Run, f: impl FnOnce(&mut Ctx, &mut Run) -
     Ok(v)
 }
 
-pub fn bs_list(ctx: &mut Ctx) -> Result<(), Fail> {
-    let kind = forced(ctx)?.ok_or_else(|| Fail::usage("list: --target names the adapter whose board file this is"))?;
-    let board = ctx.req("--board").to_string();
-    let l = kind.board_list(&ctx.read_text(&board)?, &file_name(&board)).map_err(|e| Fail::file(&board, e))?;
-    ctx.write_file(ctx.req("--out"), serde_json::to_string_pretty(&l).unwrap())?;
-    let n = |f: &dyn Fn(&pins::Pin) -> bool| l.pins.iter().filter(|p| f(p)).count();
-    let (driven, pulled, skipped) = (n(&|p| p.skip.is_none() && p.never_drive.is_none()), n(&|p| p.never_drive.is_some()), n(&|p| p.skip.is_some()));
-    ctx.say(format!("{} pins: {driven} driven when floating, {pulled} pulled only, {skipped} skipped", l.pins.len()));
-    ctx.put("pins", l.pins.len());
-    ctx.put("driven_when_floating", driven);
-    ctx.put("pulled_only", pulled);
-    ctx.put("skipped", skipped);
-    ctx.put("out", ctx.req("--out").to_string());
-    Ok(())
-}
-
 /// A BSDL from measure's map, with nothing in its boundary register that wasn't measured; opcodes (and package pins)
-/// from REF when given, else the adapter's own (the MPC5606B's RM table), else BYPASS only
+/// from REF when given, else the part file's (an e200 JTAGC's table from its RM), else BYPASS only
 pub fn bs_write_bsdl(ctx: &mut Ctx) -> Result<(), Fail> {
     let map_path = ctx.req("--map").to_string();
     let out = ctx.req("--out").to_string();
@@ -281,7 +288,7 @@ pub fn bs_write_bsdl(ctx: &mut Ctx) -> Result<(), Fail> {
         Some(b) => Some(bsdl(ctx, b)?),
         None => None,
     };
-    let builtin = offline_kind(ctx, map.idcode.as_deref())?.and_then(Kind::builtin_opcodes);
+    let builtin = file_opcodes(offline_part(ctx, map.idcode.as_deref())?);
     let entity = ctx.get("--entity").map(str::to_string).unwrap_or_else(|| match &reference {
         Some(r) => format!("{}_MEASURED", r.entity),
         None => "MEASURED_PART".into(),
@@ -354,7 +361,7 @@ pub fn bs_diff(ctx: &mut Ctx) -> Result<(), Fail> {
 pub fn bs_length(ctx: &mut Ctx) -> Result<(), Fail> {
     let mut r = connect(ctx)?;
     finishing(ctx, &mut r, |ctx, r| {
-        let map = cells(ctx, r.kind)?;
+        let map = cells(ctx, r.part)?;
         let max = map.as_ref().map(|b| b.boundary_length.max(64) * 2).unwrap_or(1024);
         let smp = r.p().ops().sample;
         let n = tg::dr_length(r.p(), smp, max)?;
@@ -411,7 +418,7 @@ pub fn bs_ir(ctx: &mut Ctx) -> Result<(), Fail> {
     let max = ctx.num_or("--max", 1024) as usize;
     let mut r = connect(ctx)?;
     finishing(ctx, &mut r, |ctx, r| {
-        let b = cells(ctx, r.kind)?;
+        let b = cells(ctx, r.part)?;
         let safe = b.as_ref().map(safe_image);
         let t0 = Instant::now();
         let p = tg::probe_ir(r.p(), safe.as_deref(), max)?;
@@ -461,8 +468,8 @@ pub fn bs_ir(ctx: &mut Ctx) -> Result<(), Fail> {
 }
 
 pub fn bs_survey(ctx: &mut Ctx) -> Result<(), Fail> {
-    let l = list(ctx, ctx.req("--list"))?;
     let (mut r, b) = with_cells(ctx, "survey")?;
+    let l = list(ctx, &mut r)?;
     finishing(ctx, &mut r, |ctx, r| {
         let t = Instant::now();
         let s = tg::survey(r.p(), &l, &b, Duration::from_millis(5))?;
@@ -487,12 +494,12 @@ pub fn bs_survey(ctx: &mut Ctx) -> Result<(), Fail> {
 }
 
 pub fn bs_pins(ctx: &mut Ctx) -> Result<(), Fail> {
-    let l = list(ctx, ctx.req("--list"))?;
     let mut set = pins::Settings { walk: !ctx.flag("--no-walk"), ..Default::default() };
     if let Some(v) = ctx.num("--settle-us") {
         set.settle_us = v;
     }
     let mut r = connect(ctx)?;
+    let l = list(ctx, &mut r)?;
     finishing(ctx, &mut r, |ctx, r| {
         let t = Instant::now();
         let rep = pins::check(&l, &mut CpuRunner(r.p()), set)?;
@@ -511,8 +518,8 @@ pub fn bs_pins(ctx: &mut Ctx) -> Result<(), Fail> {
 }
 
 pub fn bs_pulls_off(ctx: &mut Ctx) -> Result<(), Fail> {
-    let l = list(ctx, ctx.req("--list"))?;
     let (mut r, b) = with_cells(ctx, "pulls-off")?;
+    let l = list(ctx, &mut r)?;
     finishing(ctx, &mut r, |ctx, r| {
         let rep = pins::check(&l, &mut CpuRunner(r.p()), pins::Settings { walk: false, ..Default::default() })?;
         let floating: Vec<&pins::Pin> = l.pins.iter().filter(|p| p.skip.is_none() && rep.pins.iter().any(|x| x.name == p.name && x.class == pins::Class::F)).collect();
@@ -537,10 +544,10 @@ pub fn bs_pulls_off(ctx: &mut Ctx) -> Result<(), Fail> {
 }
 
 pub fn bs_measure(ctx: &mut Ctx) -> Result<(), Fail> {
-    let l = list(ctx, ctx.req("--list"))?;
     let mut r = connect(ctx)?;
+    let l = list(ctx, &mut r)?;
     finishing(ctx, &mut r, |ctx, r| {
-        let b = cells(ctx, r.kind)?;
+        let b = cells(ctx, r.part)?;
         let (cap, id) = tg::idcode(r.p())?;
         let smp = r.p().ops().sample;
         let len = tg::dr_length(r.p(), smp, 4096)?.ok_or_else(|| Fail::new("no_target", "measure: no boundary register under SAMPLE (longer than 4096?)"))?;

@@ -4,9 +4,10 @@
 //! (only the instructions a document lists: [`Opcodes`]), the core's register access for the pin checks, and what
 //! EXTEST needs around it (a compliance pin held, a reset after it).
 //!
-//! Adapters: [`super::stm32f4`] (the JTAG-DP and the boundary TAP as two TAPs on one chain, NRST held for EXTEST)
-//! and [`super::mpc5606b`] (one TAP shared by the JTAGC and the e200 OnCE). [`Kind::pick`] chooses one from the
-//! chain's IDCODEs.
+//! Adapters, one per chain shape a part file can name (`[bscan] shape`, dulse-design docs/147): [`super::adi_tap`]
+//! (an Arm JTAG-DP and a boundary TAP as two TAPs on one chain, NRST held for EXTEST) and [`super::e200_jtagc`] (one
+//! TAP shared by an MPC56xx JTAGC and the e200 OnCE). The part comes from the chain's IDCODEs (`--part` overrides);
+//! nothing here names a part.
 //!
 //! Every check here goes through [`Target::tap`] and [`Target::cpu`] only, so the fakes (`fake_mpc`, `fake_bs`)
 //! run them in CI. Pins are named as the pin list names them; [`Target::bsdl_port`] turns a name into the BSDL's.
@@ -15,7 +16,6 @@ use super::bsdl::{Bsdl, CellFunction};
 use super::measured::{self, MeasuredPin};
 use super::{driven_pins, set_pin, Drive, DrivePolicy};
 use crate::dap::Error;
-use crate::jtag::ScannedTap;
 use crate::pins::{self, Class, Hold, Pin, PinList, Runner, Settings, Step};
 use serde::Serialize;
 use std::time::{Duration, Instant};
@@ -69,6 +69,25 @@ impl Opcodes {
             loadable: b.instructions.iter().flat_map(|i| i.opcodes.iter().map(move |&o| (i.name.to_ascii_uppercase(), o))).collect(),
             not_loaded: vec![],
             source: source.to_string(),
+        })
+    }
+
+    /// From a part file's `[bscan]` (an e200 JTAGC's table, from the reference manual): the loadable instructions in
+    /// the manual's order, those never loaded and why. PRELOAD is SAMPLE/PRELOAD where the manual has that.
+    pub fn from_part(b: &crate::parts::Bscan, part: &str) -> Result<Opcodes, String> {
+        let ir_len = b.ir_len.ok_or_else(|| format!("{part}: [bscan] has no ir_len (the opcodes come from a BSDL for this part)"))?;
+        let need = |n: &str| b.opcode(n).ok_or_else(|| format!("{part}: [bscan] has no {n}"));
+        let sample = need("SAMPLE")?;
+        Ok(Opcodes {
+            ir_len,
+            idcode: need("IDCODE")?,
+            sample,
+            preload: b.opcode("SAMPLE/PRELOAD").or(b.opcode("PRELOAD")).unwrap_or(sample),
+            extest: need("EXTEST")?,
+            bypass: need("BYPASS")?,
+            loadable: b.opcodes.iter().map(|o| (o.name.clone(), o.opcode)).collect(),
+            not_loaded: b.not_loaded.iter().map(|x| (x.name.clone(), x.opcode, x.why.clone())).collect(),
+            source: format!("the {part} part file: {}", b.cite),
         })
     }
 
@@ -156,94 +175,6 @@ pub struct CpuRunner<'a, P: Target + ?Sized>(pub &'a mut P);
 impl<P: Target + ?Sized> Runner for CpuRunner<'_, P> {
     fn run(&mut self, steps: &[Step]) -> Result<Vec<Vec<u32>>, Error> {
         self.0.cpu(steps)
-    }
-}
-
-// ------------------------------------------------------------------ which adapter
-
-/// The adapters
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub enum Kind {
-    Stm32f4,
-    Mpc5606b,
-}
-
-/// Boundary-scan IDCODEs that name an adapter (version nibble ignored). Only what has been read on a bench.
-pub const KNOWN: &[(u32, Kind, &str)] = &[
-    // NUCLEO-F429ZI: the boundary TAP beside the JTAG-DP (0x4BA00477); ST's BSDL for the F42x/43x
-    (0x0641_9041, Kind::Stm32f4, "STM32F42x/43x"),
-    // TRK-MPC560xB, 2026-11-29; RM Rev. 2 Table 35-2
-    (0x06A4_401D, Kind::Mpc5606b, "MPC5606BK"),
-];
-
-impl Kind {
-    pub const ALL: [Kind; 2] = [Kind::Stm32f4, Kind::Mpc5606b];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Kind::Stm32f4 => "stm32f4",
-            Kind::Mpc5606b => "mpc5606b",
-        }
-    }
-
-    pub fn from_name(s: &str) -> Option<Kind> {
-        Kind::ALL.into_iter().find(|k| k.name().eq_ignore_ascii_case(s))
-    }
-
-    pub fn of_idcode(id: u32) -> Option<Kind> {
-        if crate::jtag::is_e200(id) {
-            return Some(Kind::Mpc5606b);
-        }
-        KNOWN.iter().find(|k| k.0 & 0x0FFF_FFFF == id & 0x0FFF_FFFF).map(|k| k.1)
-    }
-
-    /// The adapter for a chain: `forced` (`--target`) when given, else the one a scanned IDCODE names. Errs when no
-    /// IDCODE names one, or two different ones are named.
-    pub fn pick(taps: &[ScannedTap], forced: Option<Kind>) -> Result<Kind, String> {
-        if let Some(k) = forced {
-            return Ok(k);
-        }
-        let mut found: Vec<Kind> = taps.iter().filter_map(|t| t.idcode.and_then(Kind::of_idcode)).collect();
-        found.dedup();
-        let ids: Vec<String> = taps.iter().map(|t| t.idcode.map(|v| format!("{v:#010x}")).unwrap_or("BYPASS".into())).collect();
-        match found.as_slice() {
-            [k] => Ok(*k),
-            [] => Err(format!(
-                "no adapter knows this chain (IDCODEs {}); --target {} picks one",
-                if ids.is_empty() { "none".into() } else { ids.join(" ") },
-                Kind::ALL.map(Kind::name).join("|")
-            )),
-            _ => Err(format!("the chain's IDCODEs ({}) name more than one adapter; --target picks one", ids.join(" "))),
-        }
-    }
-
-    /// The opcodes the adapter has without a BSDL (from the reference manual), where it has them
-    pub fn builtin_opcodes(self) -> Option<Opcodes> {
-        match self {
-            Kind::Stm32f4 => None,
-            Kind::Mpc5606b => Some(super::mpc5606b::opcodes()),
-        }
-    }
-
-    /// A pin list from the adapter's board file (`dory bs list`)
-    pub fn board_list(self, text: &str, source: &str) -> Result<PinList, String> {
-        match self {
-            Kind::Stm32f4 => Err("stm32f4: pin lists come from `dulsec debug pins` (JSON); there is no board file reader".into()),
-            Kind::Mpc5606b => {
-                let rows = super::siul::read_board(text)?;
-                let l = super::siul::pin_list("mpc5606bk", &rows, &format!("dory bs list from {source} (SIUL PCR/PGPDO/PGPDI, MPC5606BK RM Rev. 2 ch. 20)"));
-                l.check()?;
-                Ok(l)
-            }
-        }
-    }
-
-    /// The pin list's name for a pin as the BSDL names it, with no probe (write-bsdl, diff)
-    pub fn bsdl_port(self, pin: &str) -> String {
-        match self {
-            Kind::Stm32f4 => pin.to_string(),
-            Kind::Mpc5606b => super::mpc5606b::bsdl_name(pin),
-        }
     }
 }
 

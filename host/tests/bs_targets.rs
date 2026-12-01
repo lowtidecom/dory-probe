@@ -1,15 +1,16 @@
-//! `dory bs`'s target adapters (src/bscan/target.rs): which adapter a chain gets, and the STM32F4 adapter's scans on
-//! the fake chain in src/fake_bs.rs (a JTAG-DP-like TAP, the DORY_T8 of tests/data/dory_t8.bsd, another TAP). The
-//! MPC5606B side runs against src/bscan/fake_mpc.rs in its own tests.
+//! `dory bs`'s target adapters (src/bscan/target.rs): which part and chain shape a chain gets from the part files, and
+//! the Arm shape's scans on the fake chain in src/fake_bs.rs (a JTAG-DP-like TAP, the DORY_T8 of
+//! tests/data/dory_t8.bsd, another TAP). The e200 shape runs against src/bscan/fake_mpc.rs in its own tests.
 
 use dory_probe::bscan::bsdl::Bsdl;
-use dory_probe::bscan::stm32f4::{chain_of, Stm32f4Bs};
-use dory_probe::bscan::target::{self as tg, Kind, Target, J};
+use dory_probe::bscan::adi_tap::{chain_of, AdiTapBs};
+use dory_probe::bscan::target::{self as tg, Opcodes, Target, J};
 use dory_probe::bscan::{ChainPos, Drive, DrivePolicy};
 use dory_probe::dap::{Dap, Error, Port};
 use dory_probe::fake::FakeTap;
 use dory_probe::fake_bs::{ChainDevice, FakeBsDevice, FakeBsProbe, PlainTap};
-use dory_probe::jtag::{self, ScannedTap};
+use dory_probe::jtag;
+use dory_probe::parts::{Set, Shape};
 
 const T8: &str = include_str!("data/dory_t8.bsd");
 
@@ -30,40 +31,37 @@ fn chain(more: Vec<ChainDevice>) -> Dap<FakeBsProbe> {
     dap
 }
 
-fn tap(id: u32) -> ScannedTap {
-    ScannedTap { index: 0, idcode: Some(id) }
-}
-
 #[test]
-fn the_idcodes_pick_the_adapter() {
-    let f429 = [tap(0x4BA0_0477), ScannedTap { index: 1, idcode: Some(0x0641_9041) }];
-    assert_eq!(Kind::pick(&f429, None), Ok(Kind::Stm32f4));
+fn the_idcodes_pick_the_part_and_its_shape() {
+    let s = Set::builtin().unwrap();
+    let shape = |ids: &[u32]| s.pick_jtag(ids, None).unwrap().map(|(l, _)| l.file.bscan.as_ref().unwrap().shape);
+    assert_eq!(shape(&[0x4BA0_0477, 0x0641_9041]), Some(Shape::AdiJtagdpPlusBoundaryTap));
     // another silicon revision: the version nibble is ignored
-    assert_eq!(Kind::pick(&[tap(0x2641_9041)], None), Ok(Kind::Stm32f4));
-    assert_eq!(Kind::pick(&[tap(0x06A4_401D)], None), Ok(Kind::Mpc5606b));
-    assert_eq!(Kind::pick(&[tap(0x16A4_401D)], None), Ok(Kind::Mpc5606b));
-    // a JTAG-DP alone names no part, and BYPASS names nothing
-    let e = Kind::pick(&[tap(0x4BA0_0477), ScannedTap { index: 1, idcode: None }], None).unwrap_err();
-    assert!(e.contains("--target") && e.contains("0x4ba00477") && e.contains("BYPASS"), "{e}");
-    assert!(Kind::pick(&[], None).is_err());
-    // --target wins
-    assert_eq!(Kind::pick(&f429, Some(Kind::Mpc5606b)), Ok(Kind::Mpc5606b));
-    assert_eq!(Kind::from_name("STM32F4"), Some(Kind::Stm32f4));
-    assert_eq!(Kind::from_name("f4"), None);
+    assert_eq!(shape(&[0x2641_9041]), Some(Shape::AdiJtagdpPlusBoundaryTap));
+    assert_eq!(shape(&[0x06A4_401D]), Some(Shape::E200JtagcOnce));
+    assert_eq!(shape(&[0x16A4_401D]), Some(Shape::E200JtagcOnce));
+    // a JTAG-DP alone names no part
+    assert_eq!(shape(&[0x4BA0_0477]), None);
+    assert_eq!(shape(&[]), None);
+    // --part wins
+    assert_eq!(s.pick_jtag(&[0x4BA0_0477, 0x0641_9041], Some("mpc5606b")).unwrap().unwrap().0.file.part.name, "mpc5606b");
+    assert!(s.pick_jtag(&[], Some("f4")).is_err());
 }
 
 #[test]
-fn the_offline_adapter_parts() {
-    assert!(Kind::Stm32f4.builtin_opcodes().is_none(), "the STM32F4's opcodes come from its BSDL");
-    let o = Kind::Mpc5606b.builtin_opcodes().unwrap();
+fn the_offline_part_file_parts() {
+    let s = Set::builtin().unwrap();
+    let f4 = &s.get("stm32f42x").unwrap().file;
+    assert!(f4.bscan.as_ref().unwrap().opcodes.is_empty(), "the STM32F42x's opcodes come from its BSDL");
+    let mpc = &s.get("mpc5606b").unwrap().file;
+    let o = Opcodes::from_part(mpc.bscan.as_ref().unwrap(), "mpc5606b").unwrap();
     assert_eq!((o.ir_len, o.idcode, o.extest, o.sample, o.preload, o.bypass), (5, 0b00001, 0b00100, 0b00011, 0b00010, 0b11111));
     // the factory codes and the reserved one are refused, and so is ACCESS_AUX_TAP_ONCE
     for v in [0b00101, 0b00110, 0b01010, 0b10010, 0b10001] {
         assert!(o.check(&[J::Ir(v)]).is_err(), "{v:#07b}");
     }
-    assert_eq!(Kind::Mpc5606b.bsdl_port("PB4"), "PAD_20");
-    assert_eq!(Kind::Stm32f4.bsdl_port("PB4"), "PB4");
-    assert!(Kind::Stm32f4.board_list("", "x").unwrap_err().contains("dulsec debug pins"));
+    assert_eq!(mpc.bsdl_port("PB4"), "PAD_20");
+    assert_eq!(f4.bsdl_port("PB4"), "PB4");
 }
 
 #[test]
@@ -80,10 +78,10 @@ fn the_chain_from_the_bsdl_and_the_dp() {
     assert!(e.contains("TAP 2") && e.contains("0x12345679"), "{e}");
 }
 
-fn adapter() -> Stm32f4Bs<FakeBsProbe> {
+fn adapter() -> AdiTapBs<FakeBsProbe> {
     let c = PlainTap::new(FakeTap { ir_len: 5, ir_capture: 0b00001, idcode: Some(0x1234_5679), idcode_opcode: 0b00001 });
     let dap = chain(vec![ChainDevice::Plain(c)]);
-    Stm32f4Bs::new(dap, ChainPos { index: 1, ir_lens: vec![4, 4, 5] }, Some(0), &t8()).unwrap()
+    AdiTapBs::new(dap, ChainPos { index: 1, ir_lens: vec![4, 4, 5] }, Some(0), &t8()).unwrap()
 }
 
 #[test]
@@ -100,7 +98,7 @@ fn scans_reach_the_boundary_tap_alone() {
     assert_eq!(a.dap.transport.log.len(), sent);
     // no DP on this connection: the core can't be reached, and the error says so
     match a.cpu(&[]) {
-        Err(Error::Unsupported(s)) => assert!(s.contains("stm32f4"), "{s}"),
+        Err(Error::Unsupported(s)) => assert!(s.contains("adi-jtagdp-plus-boundary-tap"), "{s}"),
         other => panic!("{other:?}"),
     }
 }

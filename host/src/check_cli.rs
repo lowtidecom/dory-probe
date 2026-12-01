@@ -1,27 +1,34 @@
-//! `dory check`: a board's quick status with no test written (dulse-design docs/144 §144.7), model-free: only what
-//! the probe and the `dory bs` target adapter (src/bscan/target.rs) find; part-specific reads stay in `dulsec debug
-//! survey`. In order, each stage only if the one before it got through:
+//! `dory check`: a board's quick status with no test written (dulse-design docs/144 §144.7). check.rs is model-free;
+//! what is part-specific comes from the part file picked (docs/147 Q2): its survey reads, its boot ROM, its pins and
+//! its boundary-scan shape. In order, each stage only if the one before it got through:
 //!
 //! 1. the wire: `dory scan` (the JTAG chain, and the SWD DP and APs unless the chain is an e200's);
 //! 2. the survey, the core left as found (src/check.rs): a Cortex-M over SWD (read only, DWT_PCSR samples), or an
 //!    e200 over JTAG and the OnCE (OSR, PVR/SVR, the exception registers when found halted, PC samples that halt the
-//!    core for each one: `--samples`, 32 by default). Model-free: nothing part-specific (`dulsec debug survey`);
-//! 3. with `--list` (from `dulsec debug pins`, or `dory bs list`): the pull pass, the core halted and every register
-//!    put back; `--walk` adds the walking test, `--against` the known-good diff. On a Cortex-M over SWD on the probe's
-//!    engine, resumed after if it was running; on the e200 through the adapter, which resets into debug first and
-//!    resets the part to run at the end;
-//! 4. the boundary-scan TAP through the adapter (picked from the IDCODEs, `--target` overrides): its IDCODE and the
-//!    boundary register's length, against `--bsdl`/`--map` when given. On a Cortex-M it needs `--bsdl` (the adapter's
-//!    opcodes); the MPC5606B adapter has its own.
+//!    core for each one: `--samples`, 32 by default); then the part file's reads, decoded, and a finding when the PC
+//!    is in the part's boot ROM;
+//! 3. with `--pins` (the part file's pins), `--board` (with a board file's limits) or `--list` (a list from `dulsec
+//!    debug pins`): the pull pass, the core halted and every register put back; `--walk` adds the walking test,
+//!    `--against` the known-good diff. On a Cortex-M over SWD on the probe's engine, resumed after if it was running;
+//!    on the e200 through the adapter, which resets into debug first and resets the part to run at the end;
+//! 4. the boundary-scan TAP through the adapter (the part file's shape): its IDCODE and the boundary register's
+//!    length, against `--bsdl`/`--map` when given. On a Cortex-M it needs `--bsdl` (its opcodes); an e200 part file
+//!    has its own.
 
 use crate::bscan_cli;
 use crate::cli::{Ctx, Fail};
 use crate::{connect, syms};
-use dory_probe::bscan::target::{CpuRunner, Kind};
+use dory_probe::bscan::target::CpuRunner;
+use dory_probe::parts::{Shape, Wire};
+
+/// Stage 3 asked for
+fn pins_asked(ctx: &Ctx) -> bool {
+    ctx.has("--pins") || ctx.has("--board") || ctx.has("--list")
+}
 
 pub fn run(ctx: &mut Ctx) -> Result<(), Fail> {
-    if ctx.has("--walk") && !ctx.has("--list") || ctx.has("--against") && !ctx.has("--list") {
-        return Err(Fail::usage("--walk and --against go with --list"));
+    if (ctx.has("--walk") || ctx.has("--against")) && !pins_asked(ctx) {
+        return Err(Fail::usage("--walk and --against go with the pin pass: --pins, --board or --list"));
     }
     let t0 = std::time::Instant::now();
     // 1. the wire
@@ -111,8 +118,8 @@ fn arm_check(ctx: &mut Ctx, part: Option<&'static dory_probe::parts::Loaded>) ->
         crate::part_cli::boot_rom(ctx, l, &pcs);
     }
     // 3. the pins
-    if let Some(path) = ctx.get("--list").map(str::to_string) {
-        let list = crate::arm_cli::read_list(ctx, &path)?;
+    if pins_asked(ctx) {
+        let list = crate::part_cli::pin_list(ctx, part, Wire::Swd)?;
         let was_running = s.halted_pc.is_none();
         dory_probe::cortexm::halt(&mut dap)?;
         let set = dory_probe::pins::Settings { walk: ctx.flag("--walk"), ..Default::default() };
@@ -195,21 +202,28 @@ fn e200_check(ctx: &mut Ctx, taps: &[dory_probe::jtag::ScannedTap], part: Option
         };
         crate::part_cli::boot_rom(ctx, l, &pcs);
     }
-    if let Some(path) = ctx.get("--list").map(str::to_string) {
+    if pins_asked(ctx) {
         drop(o);
-        ctx.say("   (the pin pull pass needs the core halted at reset: the mpc5606b adapter resets into debug now, and the part is reset to run at the end)");
+        ctx.say("   (the pin pull pass needs the core halted at reset: the adapter resets into debug now, and the part is reset to run at the end)");
         let mut r = bscan_cli::connect(ctx)?;
         let set = dory_probe::pins::Settings { walk: ctx.flag("--walk"), ..Default::default() };
-        let list = crate::arm_cli::read_list(ctx, &path)?;
+        let list = match crate::part_cli::pin_list(ctx, r.part, Wire::Jtag) {
+            Ok(l) => l,
+            Err(e) => {
+                let _ = r.finish(ctx);
+                return Err(e);
+            }
+        };
         let res = dory_probe::pins::check(&list, &mut CpuRunner(r.p()), set);
         let rep = r.or_finish(ctx, res)?;
         let p = report_pins(ctx, &rep, set.walk).and_then(|_| boundary(ctx, &mut r));
         r.finish(ctx)?;
         p?;
     } else {
-        let mut b = dory_probe::bscan::mpc5606b::OnceBs::new(o);
+        let l = part.ok_or_else(|| crate::part_cli::none(&format!("the e200 JTAGC {idcode:#010x}")))?;
+        let mut b = dory_probe::bscan::e200_jtagc::OnceBs::new(o, &l.file)?;
         b.reset_at_end = false;
-        let mut r = bscan_cli::Run::new(Box::new(b), Kind::Mpc5606b);
+        let mut r = bscan_cli::Run::new(Box::new(b), part, Shape::E200JtagcOnce);
         let x = boundary(ctx, &mut r);
         r.finish(ctx)?;
         x?;
@@ -254,9 +268,9 @@ fn report_pins(ctx: &mut Ctx, rep: &dory_probe::pins::Report, walk: bool) -> Res
 
 /// Stage 4 on a connected adapter
 fn boundary(ctx: &mut Ctx, r: &mut bscan_cli::Run) -> Result<(), Fail> {
-    let map = bscan_cli::cells(ctx, r.kind)?;
+    let map = bscan_cli::cells(ctx, r.part)?;
     let (line, f, v) = bscan_cli::chain_check(ctx, r, map.as_ref())?;
-    ctx.say(format!("4. boundary scan ({} adapter): {line}", r.kind.name()));
+    ctx.say(format!("4. boundary scan ({}): {line}", r.shape.name()));
     ctx.findings.extend(f);
     ctx.put("boundary", v);
     Ok(())

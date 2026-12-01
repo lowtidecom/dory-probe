@@ -17,11 +17,12 @@
     "probe": "FAKE0001",
     "result": {
       "boundary": {
-        "adapter": "mpc5606b",
         "boundary_length": 1,
         "cell_map": null,
         "idcode": "0x06a4401d",
-        "ir_capture": "00001"
+        "ir_capture": "00001",
+        "part": "mpc5606b",
+        "shape": "e200-jtagc-once"
       },
       "left_as": "the core as found",
       "scan": {

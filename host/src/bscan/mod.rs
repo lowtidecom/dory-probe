@@ -14,14 +14,13 @@
 //! which is also the order the bits are shifted in and come out.
 
 pub mod bsdl;
-pub mod mpc5606b;
-pub mod stm32f4;
+pub mod adi_tap;
+pub mod e200_jtagc;
 pub mod target;
 pub mod fake_mpc;
 pub mod engine_runner;
 pub mod learn;
 pub mod measured;
-pub mod siul;
 pub mod spi;
 
 use crate::dap::{self, Dap, Transport};

@@ -50,9 +50,10 @@ fn fixtures() -> PathBuf {
     };
     let list = format!(r#"{{"part":"fake","source":"tests/cli.rs","setup":[{{"addr":"0x40023830","mask":"0x1","value":"0x1"}}],"registers":["0x40020014","0x4002000c","0x40020000"],"pins":[{},{}]}}"#, pin(9), pin(10));
     w("f4-pins.json", list.as_bytes());
-    // the T8's pins by their BSDL names, with the same STM32-style ops: the stm32f4 adapter runs them on its core
+    // the T8's pins by their BSDL names, with the same STM32-style ops: the Arm shape's adapter runs them on its core
     w("t8-pins.json", list.replace("PA9", "P0").replace("PA10", "P1").as_bytes());
-    w("board.csv", b"port,class,test,net,why\nPE9,F,yes,N1,\nPE10,F,pull,N2,a pull-up only\nPE11,F,skip,,the debugger's\n");
+    // a board file (docs/147 §147.7) for the f4 bench's part file
+    w("board.csv", b"pin,test,net,expect,why\nPE9,yes,N1,,\nPE10,pull,N2,,a pull-up only\nPE11,skip,,,the debugger's\n");
     d
 }
 
@@ -190,6 +191,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("run-ram", &["run-ram", "m4.bin", "--fake", "f4", "--khz", "4000"]),
     ("stub-unknown-call", &["stub", "--image", "m4-stub.json", "nope", "--fake", "f4", "--khz", "4000"]),
     ("pins", &["pins", "--list", "f4-pins.json", "--fake", "f4", "--khz", "4000"]),
+    ("pins-part-file", &["pins", "--board", "board.csv", "--no-walk", "--fake", "f4", "--khz", "4000"]),
     ("rom", &["rom", "--fake", "f4", "--khz", "4000"]),
     ("ob", &["ob", "--fake", "f4", "--khz", "4000"]),
     ("flash-f4-outside", &["flash-f4", "m4.bin", "0x20000000", "--fake", "f4", "--khz", "4000"]),
@@ -199,7 +201,6 @@ const CASES: &[(&str, &[&str])] = &[
     ("check-f4-pins", &["check", "--fake", "f4", "--samples", "8", "--list", "f4-pins.json", "--walk"]),
     ("check-e200", &["check", "--fake", "e200", "--samples", "2"]),
     ("check-bs-t8", &["check", "--fake", "bs-t8", "--bsdl", "t8.bsd"]),
-    ("bs-list", &["bs", "list", "--target", "mpc5606b", "--board", "board.csv", "--out", "board-list.json"]),
     ("bs-length", &["bs", "length", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
     ("bs-sample", &["bs", "sample", "P0", "IN0", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
     ("bs-sample-all", &["bs", "sample", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),

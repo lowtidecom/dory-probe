@@ -10,12 +10,57 @@
 //! - Only documented instructions: every IR value loaded is logged, and loading another is an error here.
 //!
 //! [`FakeMpc::bsdl_text`] writes a BSDL for the fake's own register, for the tests to check measure against.
+//!
+//! The silicon is modelled here from the RM on its own ([`siul`], [`op`]): the part file (parts/mpc5606b.toml) is
+//! what the checks drive it with, so a wrong address or opcode in that file fails against this fake.
 
-use super::mpc5606b::{bsdl_name, op, opcodes};
 use super::target::{Opcodes, Target, J};
-use super::siul::{self, pcr};
 use crate::dap::Error;
 use crate::pins::Step;
+
+/// RM Rev. 2 Table 35-3: the JTAGC's documented instructions
+pub mod op {
+    pub const IDCODE: u64 = 0b00001;
+    pub const SAMPLE_PRELOAD: u64 = 0b00010;
+    pub const SAMPLE: u64 = 0b00011;
+    pub const EXTEST: u64 = 0b00100;
+    pub const ACCESS_AUX_TAP_ONCE: u64 = 0b10001;
+    pub const BYPASS: u64 = 0b11111;
+}
+
+/// RM Rev. 2 ch. 20: PCR[n] 16 bits at SIUL + 0x40 + 2n (big-endian, two to a word), PGPDO/PGPDI at + 0xC00/0xC40
+/// (the first pad of a word its MSB)
+pub mod siul {
+    pub const PCR0: u32 = 0xC3F9_0040;
+    pub const PGPDO0: u32 = 0xC3F9_0C00;
+    pub const PGPDI0: u32 = 0xC3F9_0C40;
+    pub const PCRS: u16 = 149;
+
+    pub mod pcr {
+        pub const OBE: u16 = 1 << 9;
+        pub const IBE: u16 = 1 << 8;
+        pub const WPE: u16 = 1 << 1;
+        pub const WPS: u16 = 1 << 0;
+    }
+}
+use siul::pcr;
+
+/// "PB4" to the BSDL's "PAD_20" (pad = port * 16 + bit), the NXP BSDL's names
+fn bsdl_name(pin: &str) -> String {
+    let b = pin.trim().as_bytes();
+    if b.len() >= 3 && b[0].eq_ignore_ascii_case(&b'P') && b[1].is_ascii_alphabetic() {
+        if let Ok(bit) = pin.trim()[2..].parse::<u16>() {
+            return format!("PAD_{}", (b[1].to_ascii_uppercase() - b'A') as u16 * 16 + bit);
+        }
+    }
+    pin.to_string()
+}
+
+/// The adapter's opcodes as the shipped part file gives them
+fn opcodes() -> Opcodes {
+    let f = &crate::parts::active().get("mpc5606b").expect("the built-in mpc5606b part file").file;
+    Opcodes::from_part(f.bscan.as_ref().expect("its [bscan]"), "mpc5606b").unwrap()
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ext {
@@ -384,10 +429,9 @@ impl Target for FakeMpc {
 #[cfg(test)]
 mod tests {
     use super::super::bsdl::Bsdl;
-    use super::super::mpc5606b::opcodes;
+
     use super::super::target::*;
     use super::super::measured::{write_bsdl, MeasuredMap};
-    use super::super::siul::{pin_list, BoardPad};
     use super::*;
     use crate::pins::Class;
     use std::time::Duration;
@@ -410,16 +454,27 @@ mod tests {
             (21, Ext::Clock, true),
         ];
         let f = FakeMpc::new(&pads);
-        let row = |p: &str, c: &str, t: &str| BoardPad { port: p.into(), class: c.into(), test: t.into(), net: String::new(), why: String::new(), expect: String::new() };
-        let mut b: Vec<BoardPad> = (0..6).map(|i| row(&format!("PA{i}"), "free", "yes")).collect();
-        b.push(row("PA6", "led", "yes"));
-        b.push(row("PA7", "sbc_out", "pull"));
-        b.push(row("PA8", "free", "yes"));
-        b.push(row("PA9", "free", "yes"));
-        b.push(row("PB4", "pot", "pull"));
-        b.push(row("PB5", "osc", "pull"));
-        b.push(row("PC0", "jtag", "skip"));
-        let l = pin_list("mpc5606bk", &b, "fake");
+        // the shipped part file's pins, with a board file; only the pads this fake board has, and PC0 (TDI, left
+        // alone by its role on the JTAG wire)
+        let board = "pin,test,net,expect,why
+PA0,yes,,,
+PA1,yes,,,
+PA2,yes,,,
+PA3,yes,,,
+PA4,yes,,,
+PA5,yes,,,
+PA6,yes,,,led
+PA7,pull,,,sbc_out
+PA8,yes,,,
+PA9,yes,,,
+PB4,pull,,,pot
+PB5,pull,,,osc
+";
+        let b = crate::parts::Board::parse(board, "fake").unwrap();
+        let part = &crate::parts::active().get("mpc5606b").unwrap().file;
+        let mut l = part.pin_list(Some(&b), Some(crate::parts::Wire::Jtag)).unwrap();
+        l.pins.retain(|p| p.name == "PC0" || b.rows.iter().any(|r| r.pin == p.name));
+        assert!(l.pins.iter().find(|p| p.name == "PC0").unwrap().skip.is_some());
         (f, l)
     }
 

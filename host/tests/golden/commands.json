@@ -1665,9 +1665,15 @@
         {
           "args": [
             {
-              "help": "the pin list (dulsec debug pins, or dory bs list)",
-              "how": "need",
+              "help": "a pin list (dulsec debug pins) instead of the part file's pins",
+              "how": "opt",
               "name": "--list",
+              "type": "file"
+            },
+            {
+              "help": "the board file: pins to skip, never drive, expect (docs/147 §147.7)",
+              "how": "opt",
+              "name": "--board",
               "type": "file"
             },
             {
@@ -2025,25 +2031,37 @@
         {
           "args": [
             {
-              "help": "add the pin pull pass",
+              "help": "add the pin pull pass on the part file's pins",
+              "how": "flag",
+              "name": "--pins",
+              "type": "text"
+            },
+            {
+              "help": "add the pin pull pass, with the board file's limits",
+              "how": "opt",
+              "name": "--board",
+              "type": "file"
+            },
+            {
+              "help": "add the pin pull pass on a pin list (dulsec debug pins)",
               "how": "opt",
               "name": "--list",
               "type": "file"
             },
             {
-              "help": "with --list: the walking test too",
+              "help": "with the pin pass: the walking test too",
               "how": "flag",
               "name": "--walk",
               "type": "text"
             },
             {
-              "help": "with --list: a known-good board's pins",
+              "help": "with the pin pass: a known-good board's pins",
               "how": "opt",
               "name": "--against",
               "type": "file"
             },
             {
-              "help": "the part's BSDL: the cell map (and on the stm32f4, the opcodes)",
+              "help": "the part's BSDL: the cell map (and on an Arm part, the opcodes)",
               "how": "opt",
               "name": "--bsdl",
               "type": "file"
@@ -2053,12 +2071,6 @@
               "how": "opt",
               "name": "--map",
               "type": "file"
-            },
-            {
-              "help": "the adapter, when the IDCODEs don't pick one",
-              "how": "opt",
-              "name": "--target",
-              "type": "one of stm32f4|mpc5606b"
             },
             {
               "help": "PC samples (256; 32 on an e200, each one a halt)",
@@ -2117,45 +2129,13 @@
           ],
           "command": "check",
           "level": "inspect",
-          "level_note": "with --list: pintest",
+          "level_note": "with the pin pass: pintest",
           "summary": "a board's quick status with no test: the wire, the core, the pins, the boundary TAP"
         },
         {
           "args": [
             {
-              "help": "whose board file",
-              "how": "need",
-              "name": "--target",
-              "type": "one of stm32f4|mpc5606b"
-            },
-            {
-              "help": "the board file",
-              "how": "need",
-              "name": "--board",
-              "type": "file"
-            },
-            {
-              "help": "the pin list",
-              "how": "need",
-              "name": "--out",
-              "type": "file"
-            },
-            {
-              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
-              "how": "flag",
-              "name": "--json",
-              "type": "text"
-            }
-          ],
-          "command": "bs list",
-          "level": "-",
-          "level_note": "",
-          "summary": "a pin list from an adapter's board file (no probe)"
-        },
-        {
-          "args": [
-            {
-              "help": "the part's BSDL: the cell map (and on the stm32f4, the opcodes)",
+              "help": "the part's BSDL: the cell map (and on an Arm part, the opcodes)",
               "how": "opt",
               "name": "--bsdl",
               "type": "file"
@@ -2165,12 +2145,6 @@
               "how": "opt",
               "name": "--map",
               "type": "file"
-            },
-            {
-              "help": "the adapter, when the IDCODEs don't pick one",
-              "how": "opt",
-              "name": "--target",
-              "type": "one of stm32f4|mpc5606b"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",
@@ -2229,7 +2203,7 @@
               "type": "text"
             },
             {
-              "help": "the part's BSDL: the cell map (and on the stm32f4, the opcodes)",
+              "help": "the part's BSDL: the cell map (and on an Arm part, the opcodes)",
               "how": "opt",
               "name": "--bsdl",
               "type": "file"
@@ -2239,12 +2213,6 @@
               "how": "opt",
               "name": "--map",
               "type": "file"
-            },
-            {
-              "help": "the adapter, when the IDCODEs don't pick one",
-              "how": "opt",
-              "name": "--target",
-              "type": "one of stm32f4|mpc5606b"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",
@@ -2309,7 +2277,7 @@
               "type": "file"
             },
             {
-              "help": "the part's BSDL: the cell map (and on the stm32f4, the opcodes)",
+              "help": "the part's BSDL: the cell map (and on an Arm part, the opcodes)",
               "how": "opt",
               "name": "--bsdl",
               "type": "file"
@@ -2325,12 +2293,6 @@
               "how": "opt",
               "name": "--dp-bsdl",
               "type": "file"
-            },
-            {
-              "help": "the adapter, when the IDCODEs don't pick one",
-              "how": "opt",
-              "name": "--target",
-              "type": "one of stm32f4|mpc5606b"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",
@@ -2383,9 +2345,15 @@
         {
           "args": [
             {
-              "help": "the pin list (dulsec debug pins, or dory bs list)",
-              "how": "need",
+              "help": "a pin list (dulsec debug pins) instead of the part file's pins",
+              "how": "opt",
               "name": "--list",
+              "type": "file"
+            },
+            {
+              "help": "the board file: pins to skip, never drive, expect (docs/147 §147.7)",
+              "how": "opt",
+              "name": "--board",
               "type": "file"
             },
             {
@@ -2395,7 +2363,7 @@
               "type": "file"
             },
             {
-              "help": "the part's BSDL: the cell map (and on the stm32f4, the opcodes)",
+              "help": "the part's BSDL: the cell map (and on an Arm part, the opcodes)",
               "how": "opt",
               "name": "--bsdl",
               "type": "file"
@@ -2405,12 +2373,6 @@
               "how": "opt",
               "name": "--map",
               "type": "file"
-            },
-            {
-              "help": "the adapter, when the IDCODEs don't pick one",
-              "how": "opt",
-              "name": "--target",
-              "type": "one of stm32f4|mpc5606b"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",
@@ -2463,9 +2425,15 @@
         {
           "args": [
             {
-              "help": "the pin list (dulsec debug pins, or dory bs list)",
-              "how": "need",
+              "help": "a pin list (dulsec debug pins) instead of the part file's pins",
+              "how": "opt",
               "name": "--list",
+              "type": "file"
+            },
+            {
+              "help": "the board file: pins to skip, never drive, expect (docs/147 §147.7)",
+              "how": "opt",
+              "name": "--board",
               "type": "file"
             },
             {
@@ -2475,7 +2443,7 @@
               "type": "file"
             },
             {
-              "help": "the part's BSDL: the cell map (and on the stm32f4, the opcodes)",
+              "help": "the part's BSDL: the cell map (and on an Arm part, the opcodes)",
               "how": "opt",
               "name": "--bsdl",
               "type": "file"
@@ -2485,12 +2453,6 @@
               "how": "opt",
               "name": "--map",
               "type": "file"
-            },
-            {
-              "help": "the adapter, when the IDCODEs don't pick one",
-              "how": "opt",
-              "name": "--target",
-              "type": "one of stm32f4|mpc5606b"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",
@@ -2543,9 +2505,15 @@
         {
           "args": [
             {
-              "help": "the pin list (dulsec debug pins, or dory bs list)",
-              "how": "need",
+              "help": "a pin list (dulsec debug pins) instead of the part file's pins",
+              "how": "opt",
               "name": "--list",
+              "type": "file"
+            },
+            {
+              "help": "the board file: pins to skip, never drive, expect (docs/147 §147.7)",
+              "how": "opt",
+              "name": "--board",
               "type": "file"
             },
             {
@@ -2573,7 +2541,7 @@
               "type": "file"
             },
             {
-              "help": "the part's BSDL: the cell map (and on the stm32f4, the opcodes)",
+              "help": "the part's BSDL: the cell map (and on an Arm part, the opcodes)",
               "how": "opt",
               "name": "--bsdl",
               "type": "file"
@@ -2583,12 +2551,6 @@
               "how": "opt",
               "name": "--map",
               "type": "file"
-            },
-            {
-              "help": "the adapter, when the IDCODEs don't pick one",
-              "how": "opt",
-              "name": "--target",
-              "type": "one of stm32f4|mpc5606b"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",
@@ -2641,9 +2603,15 @@
         {
           "args": [
             {
-              "help": "the pin list (dulsec debug pins, or dory bs list)",
-              "how": "need",
+              "help": "a pin list (dulsec debug pins) instead of the part file's pins",
+              "how": "opt",
               "name": "--list",
+              "type": "file"
+            },
+            {
+              "help": "the board file: pins to skip, never drive, expect (docs/147 §147.7)",
+              "how": "opt",
+              "name": "--board",
               "type": "file"
             },
             {
@@ -2665,7 +2633,7 @@
               "type": "file"
             },
             {
-              "help": "the part's BSDL: the cell map (and on the stm32f4, the opcodes)",
+              "help": "the part's BSDL: the cell map (and on an Arm part, the opcodes)",
               "how": "opt",
               "name": "--bsdl",
               "type": "file"
@@ -2675,12 +2643,6 @@
               "how": "opt",
               "name": "--map",
               "type": "file"
-            },
-            {
-              "help": "the adapter, when the IDCODEs don't pick one",
-              "how": "opt",
-              "name": "--target",
-              "type": "one of stm32f4|mpc5606b"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",
@@ -2751,7 +2713,7 @@
               "type": "text"
             },
             {
-              "help": "the part's BSDL: the cell map (and on the stm32f4, the opcodes)",
+              "help": "the part's BSDL: the cell map (and on an Arm part, the opcodes)",
               "how": "opt",
               "name": "--bsdl",
               "type": "file"
@@ -2761,12 +2723,6 @@
               "how": "opt",
               "name": "--map",
               "type": "file"
-            },
-            {
-              "help": "the adapter, when the IDCODEs don't pick one",
-              "how": "opt",
-              "name": "--target",
-              "type": "one of stm32f4|mpc5606b"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",
@@ -2843,7 +2799,7 @@
               "type": "text"
             },
             {
-              "help": "the part's BSDL: the cell map (and on the stm32f4, the opcodes)",
+              "help": "the part's BSDL: the cell map (and on an Arm part, the opcodes)",
               "how": "opt",
               "name": "--bsdl",
               "type": "file"
@@ -2853,12 +2809,6 @@
               "how": "opt",
               "name": "--map",
               "type": "file"
-            },
-            {
-              "help": "the adapter, when the IDCODEs don't pick one",
-              "how": "opt",
-              "name": "--target",
-              "type": "one of stm32f4|mpc5606b"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",
@@ -2933,12 +2883,6 @@
               "how": "need",
               "name": "--out",
               "type": "file"
-            },
-            {
-              "help": "the adapter, when the IDCODEs don't pick one",
-              "how": "opt",
-              "name": "--target",
-              "type": "one of stm32f4|mpc5606b"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",

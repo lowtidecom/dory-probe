@@ -232,3 +232,29 @@ pub fn boot_rom(ctx: &mut Ctx, l: &Loaded, pcs: &[u32]) {
         ctx.findings.push(format!("the PC is in {} ({:#010x}-{:#010x}): {}", b.name, b.base, b.base as u64 + b.len() - 1, b.what));
     }
 }
+
+/// The pin checks' list: `--list FILE` (a list as `dulsec debug pins` writes it), or the part file's pins with the
+/// board file `--board` on top, the debug wire's own pins left alone
+pub fn pin_list(ctx: &mut Ctx, part: Option<&Loaded>, wire: parts::Wire) -> Result<dory_probe::pins::PinList, Fail> {
+    if let Some(p) = ctx.get("--list").map(str::to_string) {
+        if ctx.has("--board") {
+            return Err(Fail::usage("--list or --board: a pin list already has the board's limits in it"));
+        }
+        let l: dory_probe::pins::PinList = serde_json::from_str(&ctx.read_text(&p)?).map_err(|e| Fail::file(&p, e))?;
+        l.check().map_err(|e| Fail::file(&p, e))?;
+        return Ok(l);
+    }
+    let l = part.ok_or_else(|| Fail::new("no_target", "no part file was picked, so there are no pins to check").hint("`--part NAME`, `--parts DIR`, or a pin list with `--list FILE`"))?;
+    let board = match ctx.get("--board").map(str::to_string) {
+        Some(b) => {
+            let name = std::path::Path::new(&b).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            Some(parts::Board::parse(&ctx.read_text(&b)?, &name).map_err(|e| Fail::file(&b, e))?)
+        }
+        None => None,
+    };
+    let list = l.file.pin_list(board.as_ref(), Some(wire)).map_err(|e| Fail::new("unsupported", e))?;
+    if board.is_none() {
+        ctx.note(format!("pins: every pin of {} (no --board: nothing marked never-drive; only pins found floating are driven)", l.file.part.name));
+    }
+    Ok(list)
+}

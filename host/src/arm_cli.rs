@@ -434,28 +434,24 @@ pub fn stub(ctx: &mut Ctx) -> Result<(), Fail> {
     Ok(())
 }
 
-pub fn read_list(ctx: &Ctx, path: &str) -> Result<dory_probe::pins::PinList, Fail> {
-    serde_json::from_str(&ctx.read_text(path)?).map_err(|e| Fail::file(path, e))
-}
-
-/// `dory pins --list FILE`: the pull pass and the walking test (dulse-design docs/144); the list from `dulsec board
-/// pins`, or by hand
+/// `dory pins`: the pull pass and the walking test (dulse-design docs/144) on the part file's pins (docs/147), with a
+/// board file's limits (`--board`), or on a pin list from `dulsec debug pins` (`--list`)
 pub fn pins(ctx: &mut Ctx) -> Result<(), Fail> {
-    let path = ctx.req("--list").to_string();
-    let mut list = read_list(ctx, &path)?;
-    if let Some(sk) = ctx.get("--skip") {
-        for n in sk.split(',').map(str::trim).filter(|n| !n.is_empty()) {
-            match list.pins.iter_mut().find(|p| p.name.eq_ignore_ascii_case(n)) {
-                Some(p) => p.skip = Some("--skip on the command line".into()),
-                None => return Err(Fail::usage(format!("--skip {n}: no such pin in {path}"))),
-            }
-        }
-    }
     let mut set = dory_probe::pins::Settings { walk: !ctx.flag("--no-walk"), ..Default::default() };
     if let Some(v) = ctx.num("--settle-us") {
         set.settle_us = v;
     }
     let (mut dap, mut d) = connect(ctx)?;
+    let part = if ctx.has("--list") { None } else { crate::part_cli::pick_swd(ctx, &mut dap)?.0 };
+    let mut list = crate::part_cli::pin_list(ctx, part, dory_probe::parts::Wire::Swd)?;
+    if let Some(sk) = ctx.get("--skip") {
+        for n in sk.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+            match list.pins.iter_mut().find(|p| p.name.eq_ignore_ascii_case(n)) {
+                Some(p) => p.skip = Some("--skip on the command line".into()),
+                None => return Err(Fail::usage(format!("--skip {n}: no such pin in the list"))),
+            }
+        }
+    }
     cortexm::halt(&mut dap)?;
     let t = std::time::Instant::now();
     let rep = dory_probe::pins::check(&list, &mut dory_probe::pins::EngineRunner { d: &mut *d }, set)?;

@@ -142,24 +142,23 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory faults` | `[--seconds S] [--syms FILE] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | a vector catch on HardFault: CFSR, HFSR, the fault addresses and the stacked frame |
 | `dory run-ram` | `FILE [--at ADDR] [--no-reset] [--khz N\|auto\|auto-thorough] [--rescan]` | debug | load an image into RAM and run it from its vector table |
 | `dory stub` | `--image FILE CALL.. [--no-reset] [--khz N\|auto\|auto-thorough] [--rescan]` | debug | load a stub into RAM and call its exports in order; r0 of each |
-| `dory pins` | `--list LIST.json [--skip PIN,..] [--no-walk] [--settle-us N] [--out FILE] [--against GOOD.json] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | the pull pass and the walking test through the core (docs/144) |
+| `dory pins` | `[--list LIST.json] [--board BOARD.csv] [--skip PIN,..] [--no-walk] [--settle-us N] [--out FILE] [--against GOOD.json] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | the pull pass and the walking test through the core (docs/144) |
 | `dory rom` | `[--khz N\|auto\|auto-thorough] [--rescan]` | inspect | each MEM-AP's ROM table, walked |
 | `dory ob` | `[--khz N\|auto\|auto-thorough] [--rescan]` | inspect | an STM32F4's option bytes, flash size and unique ID (read only) |
 | `dory flash-f4` | `FILE ADDR [--khz N\|auto\|auto-thorough] [--rescan]` | debug | an STM32F4's flash, either bank: reads first, skips what is there, verifies |
 | `dory swo` | `[--baud B] [--cpu-hz H] [--khz N\|auto\|auto-thorough] [--rescan]` | debug | SWO in UART mode, ITM port 0, to the Dory data port (the pin routed by the part file's [trace]) |
 | `dory swo off` | `[--khz N\|auto\|auto-thorough] [--rescan]` | inspect | the Dory data port back to RTT |
-| `dory check` | `[--list LIST.json] [--walk] [--against GOOD.json] [--bsdl FILE] [--map MAP.json] [--target ADAPTER] [--samples N] [--syms FILE] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect (with --list: pintest) | a board's quick status with no test: the wire, the core, the pins, the boundary TAP |
-| `dory bs list` | `--target ADAPTER --board BOARD.csv --out LIST.json` | - | a pin list from an adapter's board file (no probe) |
-| `dory bs length` | `[--bsdl FILE] [--map MAP.json] [--target ADAPTER] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | the boundary register's length, by shifting |
-| `dory bs sample` | `[PIN..] [--bsdl FILE] [--map MAP.json] [--target ADAPTER] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | SAMPLE: each pin's level |
-| `dory bs ir` | `[--max N] [--out F.json] [--bsdl FILE] [--map MAP.json] [--dp-bsdl FILE] [--target ADAPTER] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | every instruction's register length, on each TAP |
-| `dory bs survey` | `--list LIST.json [--out FILE] [--bsdl FILE] [--map MAP.json] [--target ADAPTER] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | the CPU's input register against SAMPLE, pulled up then down |
-| `dory bs pulls-off` | `--list LIST.json [--out FILE] [--bsdl FILE] [--map MAP.json] [--target ADAPTER] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | how long floating pins keep a level with SAMPLE loaded |
-| `dory bs pins` | `--list LIST.json [--no-walk] [--settle-us N] [--out R.json] [--against GOOD.json] [--bsdl FILE] [--map MAP.json] [--target ADAPTER] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | the pull pass and walking test through the adapter |
-| `dory bs measure` | `--list LIST.json [--held] [--no-extest] [--out MAP.json] [--bsdl FILE] [--map MAP.json] [--target ADAPTER] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | learn the cell map from the chain: each pin's input, output and control cells |
-| `dory bs drive` | `PIN=LEVEL.. [--safe P,Q] [--allow P] [--bsdl FILE] [--map MAP.json] [--target ADAPTER] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | EXTEST: drive pins and read them back |
-| `dory bs toggle` | `PIN [--scans N] [--safe P,Q] [--allow P] [--bsdl FILE] [--map MAP.json] [--target ADAPTER] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | EXTEST: toggle a pin, host-driven and on the probe, and compare |
-| `dory bs write-bsdl` | `--map MAP.json [--bsdl REF] [--entity NAME] --out F.bsd [--target ADAPTER]` | - | a BSDL from a measured map, with nothing in it that wasn't measured (no probe) |
+| `dory check` | `[--pins] [--board BOARD.csv] [--list LIST.json] [--walk] [--against GOOD.json] [--bsdl FILE] [--map MAP.json] [--samples N] [--syms FILE] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect (with the pin pass: pintest) | a board's quick status with no test: the wire, the core, the pins, the boundary TAP |
+| `dory bs length` | `[--bsdl FILE] [--map MAP.json] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | the boundary register's length, by shifting |
+| `dory bs sample` | `[PIN..] [--bsdl FILE] [--map MAP.json] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | SAMPLE: each pin's level |
+| `dory bs ir` | `[--max N] [--out F.json] [--bsdl FILE] [--map MAP.json] [--dp-bsdl FILE] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | every instruction's register length, on each TAP |
+| `dory bs survey` | `[--list LIST.json] [--board BOARD.csv] [--out FILE] [--bsdl FILE] [--map MAP.json] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | the CPU's input register against SAMPLE, pulled up then down |
+| `dory bs pulls-off` | `[--list LIST.json] [--board BOARD.csv] [--out FILE] [--bsdl FILE] [--map MAP.json] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | how long floating pins keep a level with SAMPLE loaded |
+| `dory bs pins` | `[--list LIST.json] [--board BOARD.csv] [--no-walk] [--settle-us N] [--out R.json] [--against GOOD.json] [--bsdl FILE] [--map MAP.json] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | the pull pass and walking test through the adapter |
+| `dory bs measure` | `[--list LIST.json] [--board BOARD.csv] [--held] [--no-extest] [--out MAP.json] [--bsdl FILE] [--map MAP.json] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | learn the cell map from the chain: each pin's input, output and control cells |
+| `dory bs drive` | `PIN=LEVEL.. [--safe P,Q] [--allow P] [--bsdl FILE] [--map MAP.json] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | EXTEST: drive pins and read them back |
+| `dory bs toggle` | `PIN [--scans N] [--safe P,Q] [--allow P] [--bsdl FILE] [--map MAP.json] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | EXTEST: toggle a pin, host-driven and on the probe, and compare |
+| `dory bs write-bsdl` | `--map MAP.json [--bsdl REF] [--entity NAME] --out F.bsd` | - | a BSDL from a measured map, with nothing in it that wasn't measured (no probe) |
 | `dory bs diff` | `--bsdl MEASURED.bsd --ref REF.bsd [--all]` | - | a measured BSDL against a reference, by cell and by port (no probe) |
 | `dory e200 doctor` | `[--khz N]` | inspect | the JTAGC, the OnCE hand-over, the core, SRAM, and the speed sweep |
 | `dory e200 id` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | the JTAGC IDCODE, OnCE JTAG ID, SIUL MIDR and PFCR0 |

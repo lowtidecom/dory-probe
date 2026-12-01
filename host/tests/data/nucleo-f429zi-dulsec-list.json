@@ -1,0 +1,8651 @@
+{
+  "part": "STM32F429 on NUCLEO-F429ZI",
+  "source": "dulse model STM32F429 and board file [pinscan] (DS_STM32F429 rev 14 §2 Table 2 (GPIOs: 114 in the LQFP144 column); §4: the LQFP144 has PH0 and PH1 only of port H, no I, J or K (PR-GPIO-04 in stm32f429.protocols.toml))",
+  "setup": [
+    {
+      "addr": "0x40023830",
+      "mask": "0x1",
+      "value": "0x1"
+    },
+    {
+      "addr": "0x40023830",
+      "mask": "0x2",
+      "value": "0x2"
+    },
+    {
+      "addr": "0x40023830",
+      "mask": "0x4",
+      "value": "0x4"
+    },
+    {
+      "addr": "0x40023830",
+      "mask": "0x8",
+      "value": "0x8"
+    },
+    {
+      "addr": "0x40023830",
+      "mask": "0x10",
+      "value": "0x10"
+    },
+    {
+      "addr": "0x40023830",
+      "mask": "0x20",
+      "value": "0x20"
+    },
+    {
+      "addr": "0x40023830",
+      "mask": "0x40",
+      "value": "0x40"
+    },
+    {
+      "addr": "0x40023830",
+      "mask": "0x80",
+      "value": "0x80"
+    }
+  ],
+  "registers": [
+    "0x40020014",
+    "0x40020004",
+    "0x4002000c",
+    "0x40020000",
+    "0x40020414",
+    "0x40020404",
+    "0x4002040c",
+    "0x40020400",
+    "0x40020814",
+    "0x40020804",
+    "0x4002080c",
+    "0x40020800",
+    "0x40020c14",
+    "0x40020c04",
+    "0x40020c0c",
+    "0x40020c00",
+    "0x40021014",
+    "0x40021004",
+    "0x4002100c",
+    "0x40021000",
+    "0x40021414",
+    "0x40021404",
+    "0x4002140c",
+    "0x40021400",
+    "0x40021814",
+    "0x40021804",
+    "0x4002180c",
+    "0x40021800",
+    "0x40021c14",
+    "0x40021c04",
+    "0x40021c0c",
+    "0x40021c00"
+  ],
+  "pins": [
+    {
+      "name": "PA0",
+      "read": "0x40020010",
+      "bit": 0,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020000",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020000",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x3",
+            "value": "0x2"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x1",
+            "value": "0x1"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PA1",
+      "read": "0x40020010",
+      "bit": 1,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020000",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020000",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc",
+            "value": "0x8"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x2",
+            "value": "0x2"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ]
+      },
+      "label": "RMII_REF_CLK: 50 MHz from the PHY (UM1974 §7.11 table 11; SB13 ON)"
+    },
+    {
+      "name": "PA2",
+      "read": "0x40020010",
+      "bit": 2,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020000",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x30",
+            "value": "0x10"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020000",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x30",
+            "value": "0x20"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x4",
+            "value": "0x4"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x4",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0x30",
+            "value": "0x10"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x4",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x4",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0x30",
+            "value": "0x10"
+          }
+        ]
+      },
+      "label": "RMII_MDIO: SB160 ON"
+    },
+    {
+      "name": "PA3",
+      "read": "0x40020010",
+      "bit": 3,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020000",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc0",
+            "value": "0x40"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020000",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc0",
+            "value": "0x80"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x8",
+            "value": "0x8"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x8",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0xc0",
+            "value": "0x40"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x8",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x8",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0xc0",
+            "value": "0x40"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PA4",
+      "read": "0x40020010",
+      "bit": 4,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020000",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x300",
+            "value": "0x100"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020000",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x300",
+            "value": "0x200"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x10",
+            "value": "0x10"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x10",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0x300",
+            "value": "0x100"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x10",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x10",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0x300",
+            "value": "0x100"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PA5",
+      "read": "0x40020010",
+      "bit": 5,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020000",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc00",
+            "value": "0x400"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020000",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc00",
+            "value": "0x800"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x20",
+            "value": "0x20"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x20",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0xc00",
+            "value": "0x400"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x20",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x20",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0xc00",
+            "value": "0x400"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PA6",
+      "read": "0x40020010",
+      "bit": 6,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020000",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x3000",
+            "value": "0x1000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020000",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x3000",
+            "value": "0x2000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x40",
+            "value": "0x40"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x40",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0x3000",
+            "value": "0x1000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x40",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x40",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0x3000",
+            "value": "0x1000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PA7",
+      "read": "0x40020010",
+      "bit": 7,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020000",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc000",
+            "value": "0x4000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020000",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc000",
+            "value": "0x8000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x80",
+            "value": "0x80"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x80",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0xc000",
+            "value": "0x4000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x80",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x80",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0xc000",
+            "value": "0x4000"
+          }
+        ]
+      },
+      "label": "RMII_CRS_DV: JP6 ON (conflicts with Zio D11)"
+    },
+    {
+      "name": "PA8",
+      "read": "0x40020010",
+      "bit": 8,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020000",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x30000",
+            "value": "0x10000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020000",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x30000",
+            "value": "0x20000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x100",
+            "value": "0x100"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x100",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0x30000",
+            "value": "0x10000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x100",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x100",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0x30000",
+            "value": "0x10000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PA9",
+      "read": "0x40020010",
+      "bit": 9,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020000",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc0000",
+            "value": "0x40000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020000",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc0000",
+            "value": "0x80000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x200",
+            "value": "0x200"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x200",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0xc0000",
+            "value": "0x40000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x200",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x200",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0xc0000",
+            "value": "0x40000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PA10",
+      "read": "0x40020010",
+      "bit": 10,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020000",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x300000",
+            "value": "0x100000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020000",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x300000",
+            "value": "0x200000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x400",
+            "value": "0x400"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x400",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0x300000",
+            "value": "0x100000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x400",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x400",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0x300000",
+            "value": "0x100000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PA11",
+      "read": "0x40020010",
+      "bit": 11,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020000",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc00000",
+            "value": "0x400000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020000",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc00000",
+            "value": "0x800000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x800",
+            "value": "0x800"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x800",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0xc00000",
+            "value": "0x400000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x800",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x800",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0xc00000",
+            "value": "0x400000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PA12",
+      "read": "0x40020010",
+      "bit": 12,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020000",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x3000000",
+            "value": "0x1000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020000",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x3000000",
+            "value": "0x2000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x1000",
+            "value": "0x1000"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x1000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0x3000000",
+            "value": "0x1000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x1000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x1000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0x3000000",
+            "value": "0x1000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PA13",
+      "read": "0x40020010",
+      "bit": 13,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020000",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc000000",
+            "value": "0x4000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020000",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc000000",
+            "value": "0x8000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x2000",
+            "value": "0x2000"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x2000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0xc000000",
+            "value": "0x4000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x2000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x2000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0xc000000",
+            "value": "0x4000000"
+          }
+        ]
+      },
+      "skip": "JTMS-SWDIO: the board's debug wire is swd"
+    },
+    {
+      "name": "PA14",
+      "read": "0x40020010",
+      "bit": 14,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020000",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x30000000",
+            "value": "0x10000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020000",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x30000000",
+            "value": "0x20000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x4000",
+            "value": "0x4000"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x4000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0x30000000",
+            "value": "0x10000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x4000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x4000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0x30000000",
+            "value": "0x10000000"
+          }
+        ]
+      },
+      "skip": "JTCK-SWCLK: the board's debug wire is swd"
+    },
+    {
+      "name": "PA15",
+      "read": "0x40020010",
+      "bit": 15,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020000",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc0000000",
+            "value": "0x40000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020000",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc0000000",
+            "value": "0x80000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x8000",
+            "value": "0x8000"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x8000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0xc0000000",
+            "value": "0x40000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020014",
+            "mask": "0x8000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020004",
+            "mask": "0x8000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002000c",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020000",
+            "mask": "0xc0000000",
+            "value": "0x40000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PB0",
+      "read": "0x40020410",
+      "bit": 0,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020400",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020400",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x3",
+            "value": "0x2"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x1",
+            "value": "0x1"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ]
+      },
+      "label": "LD1: green user LED, on when high (UM1974 §7.5; SB120 ON, SB119 OFF)"
+    },
+    {
+      "name": "PB1",
+      "read": "0x40020410",
+      "bit": 1,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020400",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020400",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc",
+            "value": "0x8"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x2",
+            "value": "0x2"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PB2",
+      "read": "0x40020410",
+      "bit": 2,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020400",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x30",
+            "value": "0x10"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020400",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x30",
+            "value": "0x20"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x4",
+            "value": "0x4"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x4",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0x30",
+            "value": "0x10"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x4",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x4",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0x30",
+            "value": "0x10"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PB3",
+      "read": "0x40020410",
+      "bit": 3,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020400",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc0",
+            "value": "0x40"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020400",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc0",
+            "value": "0x80"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x8",
+            "value": "0x8"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x8",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0xc0",
+            "value": "0x40"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x8",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x8",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0xc0",
+            "value": "0x40"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PB4",
+      "read": "0x40020410",
+      "bit": 4,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020400",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x300",
+            "value": "0x100"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020400",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x300",
+            "value": "0x200"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x10",
+            "value": "0x10"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x10",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0x300",
+            "value": "0x100"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x10",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x10",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0x300",
+            "value": "0x100"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PB5",
+      "read": "0x40020410",
+      "bit": 5,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020400",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc00",
+            "value": "0x400"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020400",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc00",
+            "value": "0x800"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x20",
+            "value": "0x20"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x20",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0xc00",
+            "value": "0x400"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x20",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x20",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0xc00",
+            "value": "0x400"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PB6",
+      "read": "0x40020410",
+      "bit": 6,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020400",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x3000",
+            "value": "0x1000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020400",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x3000",
+            "value": "0x2000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x40",
+            "value": "0x40"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x40",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0x3000",
+            "value": "0x1000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x40",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x40",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0x3000",
+            "value": "0x1000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PB7",
+      "read": "0x40020410",
+      "bit": 7,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020400",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc000",
+            "value": "0x4000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020400",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc000",
+            "value": "0x8000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x80",
+            "value": "0x80"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x80",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0xc000",
+            "value": "0x4000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x80",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x80",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0xc000",
+            "value": "0x4000"
+          }
+        ]
+      },
+      "label": "LD2: blue user LED, on when high (UM1974 §7.5)"
+    },
+    {
+      "name": "PB8",
+      "read": "0x40020410",
+      "bit": 8,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020400",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x30000",
+            "value": "0x10000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020400",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x30000",
+            "value": "0x20000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x100",
+            "value": "0x100"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x100",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0x30000",
+            "value": "0x10000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x100",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x100",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0x30000",
+            "value": "0x10000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PB9",
+      "read": "0x40020410",
+      "bit": 9,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020400",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc0000",
+            "value": "0x40000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020400",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc0000",
+            "value": "0x80000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x200",
+            "value": "0x200"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x200",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0xc0000",
+            "value": "0x40000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x200",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x200",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0xc0000",
+            "value": "0x40000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PB10",
+      "read": "0x40020410",
+      "bit": 10,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020400",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x300000",
+            "value": "0x100000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020400",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x300000",
+            "value": "0x200000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x400",
+            "value": "0x400"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x400",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0x300000",
+            "value": "0x100000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x400",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x400",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0x300000",
+            "value": "0x100000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PB11",
+      "read": "0x40020410",
+      "bit": 11,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020400",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc00000",
+            "value": "0x400000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020400",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc00000",
+            "value": "0x800000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x800",
+            "value": "0x800"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x800",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0xc00000",
+            "value": "0x400000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x800",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x800",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0xc00000",
+            "value": "0x400000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PB12",
+      "read": "0x40020410",
+      "bit": 12,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020400",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x3000000",
+            "value": "0x1000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020400",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x3000000",
+            "value": "0x2000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x1000",
+            "value": "0x1000"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x1000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0x3000000",
+            "value": "0x1000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x1000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x1000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0x3000000",
+            "value": "0x1000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PB13",
+      "read": "0x40020410",
+      "bit": 13,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020400",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc000000",
+            "value": "0x4000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020400",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc000000",
+            "value": "0x8000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x2000",
+            "value": "0x2000"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x2000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0xc000000",
+            "value": "0x4000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x2000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x2000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0xc000000",
+            "value": "0x4000000"
+          }
+        ]
+      },
+      "label": "RMII_TXD1: JP7 ON (conflicts with I2S_A_CK)"
+    },
+    {
+      "name": "PB14",
+      "read": "0x40020410",
+      "bit": 14,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020400",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x30000000",
+            "value": "0x10000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020400",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x30000000",
+            "value": "0x20000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x4000",
+            "value": "0x4000"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x4000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0x30000000",
+            "value": "0x10000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x4000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x4000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0x30000000",
+            "value": "0x10000000"
+          }
+        ]
+      },
+      "label": "LD3: red user LED, on when high (UM1974 §7.5)"
+    },
+    {
+      "name": "PB15",
+      "read": "0x40020410",
+      "bit": 15,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020400",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc0000000",
+            "value": "0x40000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020400",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc0000000",
+            "value": "0x80000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x8000",
+            "value": "0x8000"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x8000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0xc0000000",
+            "value": "0x40000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020414",
+            "mask": "0x8000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020404",
+            "mask": "0x8000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002040c",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020400",
+            "mask": "0xc0000000",
+            "value": "0x40000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PC0",
+      "read": "0x40020810",
+      "bit": 0,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020800",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020800",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x3",
+            "value": "0x2"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x1",
+            "value": "0x1"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PC1",
+      "read": "0x40020810",
+      "bit": 1,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020800",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020800",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc",
+            "value": "0x8"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x2",
+            "value": "0x2"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ]
+      },
+      "label": "RMII_MDC: SB164 ON"
+    },
+    {
+      "name": "PC2",
+      "read": "0x40020810",
+      "bit": 2,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020800",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x30",
+            "value": "0x10"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020800",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x30",
+            "value": "0x20"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x4",
+            "value": "0x4"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x4",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0x30",
+            "value": "0x10"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x4",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x4",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0x30",
+            "value": "0x10"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PC3",
+      "read": "0x40020810",
+      "bit": 3,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020800",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc0",
+            "value": "0x40"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020800",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc0",
+            "value": "0x80"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x8",
+            "value": "0x8"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x8",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0xc0",
+            "value": "0x40"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x8",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x8",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0xc0",
+            "value": "0x40"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PC4",
+      "read": "0x40020810",
+      "bit": 4,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020800",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x300",
+            "value": "0x100"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020800",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x300",
+            "value": "0x200"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x10",
+            "value": "0x10"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x10",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0x300",
+            "value": "0x100"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x10",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x10",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0x300",
+            "value": "0x100"
+          }
+        ]
+      },
+      "label": "RMII_RXD0: SB178 ON"
+    },
+    {
+      "name": "PC5",
+      "read": "0x40020810",
+      "bit": 5,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020800",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc00",
+            "value": "0x400"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020800",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc00",
+            "value": "0x800"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x20",
+            "value": "0x20"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x20",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0xc00",
+            "value": "0x400"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x20",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x20",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0xc00",
+            "value": "0x400"
+          }
+        ]
+      },
+      "label": "RMII_RXD1: SB181 ON"
+    },
+    {
+      "name": "PC6",
+      "read": "0x40020810",
+      "bit": 6,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020800",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x3000",
+            "value": "0x1000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020800",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x3000",
+            "value": "0x2000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x40",
+            "value": "0x40"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x40",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0x3000",
+            "value": "0x1000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x40",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x40",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0x3000",
+            "value": "0x1000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PC7",
+      "read": "0x40020810",
+      "bit": 7,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020800",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc000",
+            "value": "0x4000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020800",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc000",
+            "value": "0x8000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x80",
+            "value": "0x80"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x80",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0xc000",
+            "value": "0x4000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x80",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x80",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0xc000",
+            "value": "0x4000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PC8",
+      "read": "0x40020810",
+      "bit": 8,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020800",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x30000",
+            "value": "0x10000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020800",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x30000",
+            "value": "0x20000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x100",
+            "value": "0x100"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x100",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0x30000",
+            "value": "0x10000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x100",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x100",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0x30000",
+            "value": "0x10000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PC9",
+      "read": "0x40020810",
+      "bit": 9,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020800",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc0000",
+            "value": "0x40000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020800",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc0000",
+            "value": "0x80000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x200",
+            "value": "0x200"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x200",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0xc0000",
+            "value": "0x40000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x200",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x200",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0xc0000",
+            "value": "0x40000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PC10",
+      "read": "0x40020810",
+      "bit": 10,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020800",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x300000",
+            "value": "0x100000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020800",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x300000",
+            "value": "0x200000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x400",
+            "value": "0x400"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x400",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0x300000",
+            "value": "0x100000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x400",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x400",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0x300000",
+            "value": "0x100000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PC11",
+      "read": "0x40020810",
+      "bit": 11,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020800",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc00000",
+            "value": "0x400000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020800",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc00000",
+            "value": "0x800000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x800",
+            "value": "0x800"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x800",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0xc00000",
+            "value": "0x400000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x800",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x800",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0xc00000",
+            "value": "0x400000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PC12",
+      "read": "0x40020810",
+      "bit": 12,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020800",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x3000000",
+            "value": "0x1000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020800",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x3000000",
+            "value": "0x2000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x1000",
+            "value": "0x1000"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x1000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0x3000000",
+            "value": "0x1000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x1000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x1000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0x3000000",
+            "value": "0x1000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PC13",
+      "read": "0x40020810",
+      "bit": 13,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020800",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc000000",
+            "value": "0x4000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020800",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc000000",
+            "value": "0x8000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x2000",
+            "value": "0x2000"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x2000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0xc000000",
+            "value": "0x4000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x2000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x2000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0xc000000",
+            "value": "0x4000000"
+          }
+        ]
+      },
+      "label": "B1: user button (UM1974 §7.6; PC13 with SB173 ON, SB180 OFF)"
+    },
+    {
+      "name": "PC14",
+      "read": "0x40020810",
+      "bit": 14,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020800",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x30000000",
+            "value": "0x10000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020800",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x30000000",
+            "value": "0x20000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x4000",
+            "value": "0x4000"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x4000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0x30000000",
+            "value": "0x10000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x4000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x4000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0x30000000",
+            "value": "0x10000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PC15",
+      "read": "0x40020810",
+      "bit": 15,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020800",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc0000000",
+            "value": "0x40000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020800",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc0000000",
+            "value": "0x80000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x8000",
+            "value": "0x8000"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x8000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0xc0000000",
+            "value": "0x40000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020814",
+            "mask": "0x8000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020804",
+            "mask": "0x8000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002080c",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020800",
+            "mask": "0xc0000000",
+            "value": "0x40000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PD0",
+      "read": "0x40020c10",
+      "bit": 0,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x3",
+            "value": "0x2"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x1",
+            "value": "0x1"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PD1",
+      "read": "0x40020c10",
+      "bit": 1,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc",
+            "value": "0x8"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x2",
+            "value": "0x2"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PD2",
+      "read": "0x40020c10",
+      "bit": 2,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x30",
+            "value": "0x10"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x30",
+            "value": "0x20"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x4",
+            "value": "0x4"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x4",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0x30",
+            "value": "0x10"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x4",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x4",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0x30",
+            "value": "0x10"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PD3",
+      "read": "0x40020c10",
+      "bit": 3,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc0",
+            "value": "0x40"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc0",
+            "value": "0x80"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x8",
+            "value": "0x8"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x8",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc0",
+            "value": "0x40"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x8",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x8",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc0",
+            "value": "0x40"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PD4",
+      "read": "0x40020c10",
+      "bit": 4,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x300",
+            "value": "0x100"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x300",
+            "value": "0x200"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x10",
+            "value": "0x10"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x10",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0x300",
+            "value": "0x100"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x10",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x10",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0x300",
+            "value": "0x100"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PD5",
+      "read": "0x40020c10",
+      "bit": 5,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc00",
+            "value": "0x400"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc00",
+            "value": "0x800"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x20",
+            "value": "0x20"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x20",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc00",
+            "value": "0x400"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x20",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x20",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc00",
+            "value": "0x400"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PD6",
+      "read": "0x40020c10",
+      "bit": 6,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x3000",
+            "value": "0x1000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x3000",
+            "value": "0x2000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x40",
+            "value": "0x40"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x40",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0x3000",
+            "value": "0x1000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x40",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x40",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0x3000",
+            "value": "0x1000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PD7",
+      "read": "0x40020c10",
+      "bit": 7,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc000",
+            "value": "0x4000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc000",
+            "value": "0x8000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x80",
+            "value": "0x80"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x80",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc000",
+            "value": "0x4000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x80",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x80",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc000",
+            "value": "0x4000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PD8",
+      "read": "0x40020c10",
+      "bit": 8,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x30000",
+            "value": "0x10000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x30000",
+            "value": "0x20000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x100",
+            "value": "0x100"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x100",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0x30000",
+            "value": "0x10000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x100",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x100",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0x30000",
+            "value": "0x10000"
+          }
+        ]
+      },
+      "label": "VCP_TX: ST-LINK virtual COM port (UM1974 §7.9 table 9; SB5 ON)"
+    },
+    {
+      "name": "PD9",
+      "read": "0x40020c10",
+      "bit": 9,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc0000",
+            "value": "0x40000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc0000",
+            "value": "0x80000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x200",
+            "value": "0x200"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x200",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc0000",
+            "value": "0x40000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x200",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x200",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc0000",
+            "value": "0x40000"
+          }
+        ]
+      },
+      "label": "VCP_RX: ST-LINK virtual COM port (SB6 ON)"
+    },
+    {
+      "name": "PD10",
+      "read": "0x40020c10",
+      "bit": 10,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x300000",
+            "value": "0x100000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x300000",
+            "value": "0x200000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x400",
+            "value": "0x400"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x400",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0x300000",
+            "value": "0x100000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x400",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x400",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0x300000",
+            "value": "0x100000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PD11",
+      "read": "0x40020c10",
+      "bit": 11,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc00000",
+            "value": "0x400000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc00000",
+            "value": "0x800000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x800",
+            "value": "0x800"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x800",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc00000",
+            "value": "0x400000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x800",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x800",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc00000",
+            "value": "0x400000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PD12",
+      "read": "0x40020c10",
+      "bit": 12,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x3000000",
+            "value": "0x1000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x3000000",
+            "value": "0x2000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x1000",
+            "value": "0x1000"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x1000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0x3000000",
+            "value": "0x1000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x1000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x1000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0x3000000",
+            "value": "0x1000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PD13",
+      "read": "0x40020c10",
+      "bit": 13,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc000000",
+            "value": "0x4000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc000000",
+            "value": "0x8000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x2000",
+            "value": "0x2000"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x2000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc000000",
+            "value": "0x4000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x2000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x2000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc000000",
+            "value": "0x4000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PD14",
+      "read": "0x40020c10",
+      "bit": 14,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x30000000",
+            "value": "0x10000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x30000000",
+            "value": "0x20000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x4000",
+            "value": "0x4000"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x4000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0x30000000",
+            "value": "0x10000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x4000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x4000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0x30000000",
+            "value": "0x10000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PD15",
+      "read": "0x40020c10",
+      "bit": 15,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc0000000",
+            "value": "0x40000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc0000000",
+            "value": "0x80000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x8000",
+            "value": "0x8000"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x8000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc0000000",
+            "value": "0x40000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40020c14",
+            "mask": "0x8000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c04",
+            "mask": "0x8000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c0c",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40020c00",
+            "mask": "0xc0000000",
+            "value": "0x40000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PE0",
+      "read": "0x40021010",
+      "bit": 0,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021000",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021000",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x3",
+            "value": "0x2"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x1",
+            "value": "0x1"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PE1",
+      "read": "0x40021010",
+      "bit": 1,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021000",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021000",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc",
+            "value": "0x8"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x2",
+            "value": "0x2"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PE2",
+      "read": "0x40021010",
+      "bit": 2,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021000",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x30",
+            "value": "0x10"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021000",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x30",
+            "value": "0x20"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x4",
+            "value": "0x4"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x4",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0x30",
+            "value": "0x10"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x4",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x4",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0x30",
+            "value": "0x10"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PE3",
+      "read": "0x40021010",
+      "bit": 3,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021000",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc0",
+            "value": "0x40"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021000",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc0",
+            "value": "0x80"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x8",
+            "value": "0x8"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x8",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0xc0",
+            "value": "0x40"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x8",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x8",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0xc0",
+            "value": "0x40"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PE4",
+      "read": "0x40021010",
+      "bit": 4,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021000",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x300",
+            "value": "0x100"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021000",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x300",
+            "value": "0x200"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x10",
+            "value": "0x10"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x10",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0x300",
+            "value": "0x100"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x10",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x10",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0x300",
+            "value": "0x100"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PE5",
+      "read": "0x40021010",
+      "bit": 5,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021000",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc00",
+            "value": "0x400"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021000",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc00",
+            "value": "0x800"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x20",
+            "value": "0x20"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x20",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0xc00",
+            "value": "0x400"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x20",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x20",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0xc00",
+            "value": "0x400"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PE6",
+      "read": "0x40021010",
+      "bit": 6,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021000",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x3000",
+            "value": "0x1000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021000",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x3000",
+            "value": "0x2000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x40",
+            "value": "0x40"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x40",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0x3000",
+            "value": "0x1000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x40",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x40",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0x3000",
+            "value": "0x1000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PE7",
+      "read": "0x40021010",
+      "bit": 7,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021000",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc000",
+            "value": "0x4000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021000",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc000",
+            "value": "0x8000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x80",
+            "value": "0x80"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x80",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0xc000",
+            "value": "0x4000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x80",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x80",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0xc000",
+            "value": "0x4000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PE8",
+      "read": "0x40021010",
+      "bit": 8,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021000",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x30000",
+            "value": "0x10000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021000",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x30000",
+            "value": "0x20000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x100",
+            "value": "0x100"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x100",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0x30000",
+            "value": "0x10000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x100",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x100",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0x30000",
+            "value": "0x10000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PE9",
+      "read": "0x40021010",
+      "bit": 9,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021000",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc0000",
+            "value": "0x40000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021000",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc0000",
+            "value": "0x80000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x200",
+            "value": "0x200"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x200",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0xc0000",
+            "value": "0x40000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x200",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x200",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0xc0000",
+            "value": "0x40000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PE10",
+      "read": "0x40021010",
+      "bit": 10,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021000",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x300000",
+            "value": "0x100000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021000",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x300000",
+            "value": "0x200000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x400",
+            "value": "0x400"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x400",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0x300000",
+            "value": "0x100000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x400",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x400",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0x300000",
+            "value": "0x100000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PE11",
+      "read": "0x40021010",
+      "bit": 11,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021000",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc00000",
+            "value": "0x400000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021000",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc00000",
+            "value": "0x800000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x800",
+            "value": "0x800"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x800",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0xc00000",
+            "value": "0x400000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x800",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x800",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0xc00000",
+            "value": "0x400000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PE12",
+      "read": "0x40021010",
+      "bit": 12,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021000",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x3000000",
+            "value": "0x1000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021000",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x3000000",
+            "value": "0x2000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x1000",
+            "value": "0x1000"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x1000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0x3000000",
+            "value": "0x1000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x1000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x1000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0x3000000",
+            "value": "0x1000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PE13",
+      "read": "0x40021010",
+      "bit": 13,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021000",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc000000",
+            "value": "0x4000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021000",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc000000",
+            "value": "0x8000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x2000",
+            "value": "0x2000"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x2000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0xc000000",
+            "value": "0x4000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x2000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x2000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0xc000000",
+            "value": "0x4000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PE14",
+      "read": "0x40021010",
+      "bit": 14,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021000",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x30000000",
+            "value": "0x10000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021000",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x30000000",
+            "value": "0x20000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x4000",
+            "value": "0x4000"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x4000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0x30000000",
+            "value": "0x10000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x4000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x4000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0x30000000",
+            "value": "0x10000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PE15",
+      "read": "0x40021010",
+      "bit": 15,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021000",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc0000000",
+            "value": "0x40000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021000",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc0000000",
+            "value": "0x80000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x8000",
+            "value": "0x8000"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x8000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0xc0000000",
+            "value": "0x40000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021014",
+            "mask": "0x8000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021004",
+            "mask": "0x8000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002100c",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021000",
+            "mask": "0xc0000000",
+            "value": "0x40000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PF0",
+      "read": "0x40021410",
+      "bit": 0,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021400",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021400",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x3",
+            "value": "0x2"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x1",
+            "value": "0x1"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PF1",
+      "read": "0x40021410",
+      "bit": 1,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021400",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021400",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc",
+            "value": "0x8"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x2",
+            "value": "0x2"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PF2",
+      "read": "0x40021410",
+      "bit": 2,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021400",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x30",
+            "value": "0x10"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021400",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x30",
+            "value": "0x20"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x4",
+            "value": "0x4"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x4",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0x30",
+            "value": "0x10"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x4",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x4",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0x30",
+            "value": "0x10"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PF3",
+      "read": "0x40021410",
+      "bit": 3,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021400",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc0",
+            "value": "0x40"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021400",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc0",
+            "value": "0x80"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x8",
+            "value": "0x8"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x8",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0xc0",
+            "value": "0x40"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x8",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x8",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0xc0",
+            "value": "0x40"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PF4",
+      "read": "0x40021410",
+      "bit": 4,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021400",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x300",
+            "value": "0x100"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021400",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x300",
+            "value": "0x200"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x10",
+            "value": "0x10"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x10",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0x300",
+            "value": "0x100"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x10",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x10",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0x300",
+            "value": "0x100"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PF5",
+      "read": "0x40021410",
+      "bit": 5,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021400",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc00",
+            "value": "0x400"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021400",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc00",
+            "value": "0x800"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x20",
+            "value": "0x20"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x20",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0xc00",
+            "value": "0x400"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x20",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x20",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0xc00",
+            "value": "0x400"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PF6",
+      "read": "0x40021410",
+      "bit": 6,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021400",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x3000",
+            "value": "0x1000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021400",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x3000",
+            "value": "0x2000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x40",
+            "value": "0x40"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x40",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0x3000",
+            "value": "0x1000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x40",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x40",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0x3000",
+            "value": "0x1000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PF7",
+      "read": "0x40021410",
+      "bit": 7,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021400",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc000",
+            "value": "0x4000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021400",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc000",
+            "value": "0x8000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x80",
+            "value": "0x80"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x80",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0xc000",
+            "value": "0x4000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x80",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x80",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0xc000",
+            "value": "0x4000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PF8",
+      "read": "0x40021410",
+      "bit": 8,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021400",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x30000",
+            "value": "0x10000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021400",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x30000",
+            "value": "0x20000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x100",
+            "value": "0x100"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x100",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0x30000",
+            "value": "0x10000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x100",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x100",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0x30000",
+            "value": "0x10000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PF9",
+      "read": "0x40021410",
+      "bit": 9,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021400",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc0000",
+            "value": "0x40000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021400",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc0000",
+            "value": "0x80000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x200",
+            "value": "0x200"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x200",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0xc0000",
+            "value": "0x40000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x200",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x200",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0xc0000",
+            "value": "0x40000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PF10",
+      "read": "0x40021410",
+      "bit": 10,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021400",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x300000",
+            "value": "0x100000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021400",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x300000",
+            "value": "0x200000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x400",
+            "value": "0x400"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x400",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0x300000",
+            "value": "0x100000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x400",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x400",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0x300000",
+            "value": "0x100000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PF11",
+      "read": "0x40021410",
+      "bit": 11,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021400",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc00000",
+            "value": "0x400000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021400",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc00000",
+            "value": "0x800000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x800",
+            "value": "0x800"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x800",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0xc00000",
+            "value": "0x400000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x800",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x800",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0xc00000",
+            "value": "0x400000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PF12",
+      "read": "0x40021410",
+      "bit": 12,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021400",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x3000000",
+            "value": "0x1000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021400",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x3000000",
+            "value": "0x2000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x1000",
+            "value": "0x1000"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x1000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0x3000000",
+            "value": "0x1000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x1000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x1000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0x3000000",
+            "value": "0x1000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PF13",
+      "read": "0x40021410",
+      "bit": 13,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021400",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc000000",
+            "value": "0x4000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021400",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc000000",
+            "value": "0x8000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x2000",
+            "value": "0x2000"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x2000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0xc000000",
+            "value": "0x4000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x2000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x2000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0xc000000",
+            "value": "0x4000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PF14",
+      "read": "0x40021410",
+      "bit": 14,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021400",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x30000000",
+            "value": "0x10000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021400",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x30000000",
+            "value": "0x20000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x4000",
+            "value": "0x4000"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x4000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0x30000000",
+            "value": "0x10000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x4000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x4000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0x30000000",
+            "value": "0x10000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PF15",
+      "read": "0x40021410",
+      "bit": 15,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021400",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc0000000",
+            "value": "0x40000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021400",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc0000000",
+            "value": "0x80000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x8000",
+            "value": "0x8000"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x8000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0xc0000000",
+            "value": "0x40000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021414",
+            "mask": "0x8000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021404",
+            "mask": "0x8000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002140c",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021400",
+            "mask": "0xc0000000",
+            "value": "0x40000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PG0",
+      "read": "0x40021810",
+      "bit": 0,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021800",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021800",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x3",
+            "value": "0x2"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x1",
+            "value": "0x1"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PG1",
+      "read": "0x40021810",
+      "bit": 1,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021800",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021800",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc",
+            "value": "0x8"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x2",
+            "value": "0x2"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PG2",
+      "read": "0x40021810",
+      "bit": 2,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021800",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x30",
+            "value": "0x10"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021800",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x30",
+            "value": "0x20"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x4",
+            "value": "0x4"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x4",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0x30",
+            "value": "0x10"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x4",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x4",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x30",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0x30",
+            "value": "0x10"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PG3",
+      "read": "0x40021810",
+      "bit": 3,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021800",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc0",
+            "value": "0x40"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021800",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc0",
+            "value": "0x80"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x8",
+            "value": "0x8"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x8",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0xc0",
+            "value": "0x40"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x8",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x8",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc0",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0xc0",
+            "value": "0x40"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PG4",
+      "read": "0x40021810",
+      "bit": 4,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021800",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x300",
+            "value": "0x100"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021800",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x300",
+            "value": "0x200"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x10",
+            "value": "0x10"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x10",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0x300",
+            "value": "0x100"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x10",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x10",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x300",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0x300",
+            "value": "0x100"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PG5",
+      "read": "0x40021810",
+      "bit": 5,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021800",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc00",
+            "value": "0x400"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021800",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc00",
+            "value": "0x800"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x20",
+            "value": "0x20"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x20",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0xc00",
+            "value": "0x400"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x20",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x20",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc00",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0xc00",
+            "value": "0x400"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PG6",
+      "read": "0x40021810",
+      "bit": 6,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021800",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x3000",
+            "value": "0x1000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021800",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x3000",
+            "value": "0x2000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x40",
+            "value": "0x40"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x40",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0x3000",
+            "value": "0x1000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x40",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x40",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x3000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0x3000",
+            "value": "0x1000"
+          }
+        ]
+      },
+      "never_drive": "UM1974 rev 11 §7.10 (USB OTG FS) names PG6 and PG7 with U12, the VBUS power switch; PG6 is probably its enable. The section's text isn't ingested, so unchecked: never driven until it is"
+    },
+    {
+      "name": "PG7",
+      "read": "0x40021810",
+      "bit": 7,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021800",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc000",
+            "value": "0x4000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021800",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc000",
+            "value": "0x8000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x80",
+            "value": "0x80"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x80",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0xc000",
+            "value": "0x4000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x80",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x80",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0xc000",
+            "value": "0x4000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PG8",
+      "read": "0x40021810",
+      "bit": 8,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021800",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x30000",
+            "value": "0x10000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021800",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x30000",
+            "value": "0x20000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x100",
+            "value": "0x100"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x100",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0x30000",
+            "value": "0x10000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x100",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x100",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x30000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0x30000",
+            "value": "0x10000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PG9",
+      "read": "0x40021810",
+      "bit": 9,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021800",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc0000",
+            "value": "0x40000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021800",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc0000",
+            "value": "0x80000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x200",
+            "value": "0x200"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x200",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0xc0000",
+            "value": "0x40000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x200",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x200",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc0000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0xc0000",
+            "value": "0x40000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PG10",
+      "read": "0x40021810",
+      "bit": 10,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021800",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x300000",
+            "value": "0x100000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021800",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x300000",
+            "value": "0x200000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x400",
+            "value": "0x400"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x400",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0x300000",
+            "value": "0x100000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x400",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x400",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x300000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0x300000",
+            "value": "0x100000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PG11",
+      "read": "0x40021810",
+      "bit": 11,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021800",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc00000",
+            "value": "0x400000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021800",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc00000",
+            "value": "0x800000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x800",
+            "value": "0x800"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x800",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0xc00000",
+            "value": "0x400000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x800",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x800",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc00000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0xc00000",
+            "value": "0x400000"
+          }
+        ]
+      },
+      "label": "RMII_TX_EN: SB183 ON"
+    },
+    {
+      "name": "PG12",
+      "read": "0x40021810",
+      "bit": 12,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021800",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x3000000",
+            "value": "0x1000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021800",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x3000000",
+            "value": "0x2000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x1000",
+            "value": "0x1000"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x1000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0x3000000",
+            "value": "0x1000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x1000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x1000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x3000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0x3000000",
+            "value": "0x1000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PG13",
+      "read": "0x40021810",
+      "bit": 13,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021800",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc000000",
+            "value": "0x4000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021800",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc000000",
+            "value": "0x8000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x2000",
+            "value": "0x2000"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x2000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0xc000000",
+            "value": "0x4000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x2000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x2000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0xc000000",
+            "value": "0x4000000"
+          }
+        ]
+      },
+      "label": "RMII_TXD0: SB182 ON"
+    },
+    {
+      "name": "PG14",
+      "read": "0x40021810",
+      "bit": 14,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021800",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x30000000",
+            "value": "0x10000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021800",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x30000000",
+            "value": "0x20000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x4000",
+            "value": "0x4000"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x4000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0x30000000",
+            "value": "0x10000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x4000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x4000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0x30000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0x30000000",
+            "value": "0x10000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PG15",
+      "read": "0x40021810",
+      "bit": 15,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021800",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc0000000",
+            "value": "0x40000000"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021800",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc0000000",
+            "value": "0x80000000"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x8000",
+            "value": "0x8000"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x8000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0xc0000000",
+            "value": "0x40000000"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021814",
+            "mask": "0x8000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021804",
+            "mask": "0x8000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x4002180c",
+            "mask": "0xc0000000",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021800",
+            "mask": "0xc0000000",
+            "value": "0x40000000"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PH0",
+      "read": "0x40021c10",
+      "bit": 0,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021c00",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021c0c",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021c00",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021c0c",
+            "mask": "0x3",
+            "value": "0x2"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021c14",
+            "mask": "0x1",
+            "value": "0x1"
+          },
+          {
+            "addr": "0x40021c04",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021c0c",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021c00",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021c14",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021c04",
+            "mask": "0x1",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021c0c",
+            "mask": "0x3",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021c00",
+            "mask": "0x3",
+            "value": "0x1"
+          }
+        ]
+      },
+      "never_drive": "OSC_IN: the ST-LINK's 8 MHz MCO drives it (UM1974 rev 11 §7.8.1, default solder bridges)"
+    },
+    {
+      "name": "PH1",
+      "read": "0x40021c10",
+      "bit": 1,
+      "ops": {
+        "pull_up": [
+          {
+            "addr": "0x40021c00",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021c0c",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ],
+        "pull_down": [
+          {
+            "addr": "0x40021c00",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021c0c",
+            "mask": "0xc",
+            "value": "0x8"
+          }
+        ],
+        "drive_high": [
+          {
+            "addr": "0x40021c14",
+            "mask": "0x2",
+            "value": "0x2"
+          },
+          {
+            "addr": "0x40021c04",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021c0c",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021c00",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ],
+        "drive_low": [
+          {
+            "addr": "0x40021c14",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021c04",
+            "mask": "0x2",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021c0c",
+            "mask": "0xc",
+            "value": "0x0"
+          },
+          {
+            "addr": "0x40021c00",
+            "mask": "0xc",
+            "value": "0x4"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,9 +1,10 @@
-//! The STM32F4 adapter for `dory bs` ([`super::target`]): a Cortex-M4's JTAG-DP and ST's boundary-scan TAP, two
-//! TAPs on one chain (the NUCLEO-F429ZI: the DP, IR 4, nearest TDO; the boundary TAP, IR 5, after it).
+//! The `adi-jtagdp-plus-boundary-tap` chain shape for `dory bs` ([`super::target`]): an Arm core's JTAG-DP and the
+//! part's boundary-scan TAP, two TAPs on one chain (the NUCLEO-F429ZI: the DP, IR 4, nearest TDO; ST's boundary TAP,
+//! IR 5, after it; `parts/stm32f42x.toml`). Nothing here names a part: the opcodes and cells are the BSDL's.
 //!
 //! - The chain: the boundary TAP is the one whose IDCODE matches the BSDL's IDCODE_REGISTER, the JTAG-DP the one
 //!   with ARM's JEP106 code (IR 4, ADIv5). Any other TAP is refused: its IR length isn't known.
-//! - The opcodes are the BSDL's (ST's file for the part): it is the cell map and the instruction table at once.
+//! - The opcodes are the BSDL's (the vendor's file for the part): it is the cell map and the instruction table at once.
 //! - The core: halted through the DP on connect, and resumed at the end if it was running. The pin checks' register
 //!   steps go through the DP's MEM-AP (DAP_Transfer, which leaves the boundary TAP in BYPASS: every boundary-scan
 //!   command starts with an IR scan).
@@ -25,7 +26,7 @@ use crate::pins::{DapRunner, Runner as _, Step};
 /// ARM's JEP106 code in an IDCODE's bits 11:0 (manufacturer 0x23B, the LSB 1): a JTAG-DP, IR 4
 pub const ARM_IDCODE_LOW: u32 = 0x477;
 
-pub struct Stm32f4Bs<T: Transport> {
+pub struct AdiTapBs<T: Transport> {
     pub dap: Dap<T>,
     pub pos: ChainPos,
     ops: Opcodes,
@@ -58,13 +59,13 @@ pub fn chain_of(taps: &[ScannedTap], bsdl: &Bsdl) -> Result<(ChainPos, Option<us
             ir_lens.push(4);
             dp = Some(t.index);
         } else {
-            return Err(err(format!("TAP {} (IDCODE {}): its IR length isn't known to the stm32f4 adapter", t.index, t.idcode.map(|v| format!("{v:#010x}")).unwrap_or("none, BYPASS".into()))));
+            return Err(err(format!("TAP {} (IDCODE {}): its IR length isn't known to the adi-jtagdp-plus-boundary-tap adapter", t.index, t.idcode.map(|v| format!("{v:#010x}")).unwrap_or("none, BYPASS".into()))));
         }
     }
     Ok((ChainPos { index, ir_lens }, dp))
 }
 
-impl<T: Transport> Stm32f4Bs<T> {
+impl<T: Transport> AdiTapBs<T> {
     /// No transfers: the boundary TAP only (tests, and a chain with no DP). Test-Logic-Reset to start from.
     pub fn new(mut dap: Dap<T>, pos: ChainPos, dp: Option<usize>, bsdl: &Bsdl) -> Result<Self, Error> {
         jtag::reset_to_idle(&mut dap)?;
@@ -72,7 +73,7 @@ impl<T: Transport> Stm32f4Bs<T> {
             return Err(err(format!("the boundary TAP's IR is {:?} on the chain, the BSDL says {}", pos.ir_lens.get(pos.index), bsdl.instruction_length)));
         }
         let ops = Opcodes::from_bsdl(bsdl, &format!("{}'s BSDL", bsdl.entity)).map_err(err)?;
-        Ok(Stm32f4Bs {
+        Ok(AdiTapBs {
             dap,
             pos,
             ops,
@@ -91,11 +92,11 @@ impl<T: Transport> Stm32f4Bs<T> {
     pub fn connect(mut dap: Dap<T>, taps: &[ScannedTap], bsdl: &Bsdl) -> Result<Self, Error> {
         let (pos, dp) = chain_of(taps, bsdl)?;
         if dp != Some(0) {
-            return Err(err("the stm32f4 adapter needs the JTAG-DP as CMSIS-DAP device 0 (nearest TDO), where DAP_Transfer goes"));
+            return Err(err("the adi-jtagdp-plus-boundary-tap adapter needs the JTAG-DP as CMSIS-DAP device 0 (nearest TDO), where DAP_Transfer goes"));
         }
         let irs: Vec<u8> = pos.ir_lens.iter().map(|&x| x as u8).collect();
         jtag::arm_dp_up(&mut dap, &irs)?;
-        let mut b = Stm32f4Bs::new(dap, pos, dp, bsdl)?;
+        let mut b = AdiTapBs::new(dap, pos, dp, bsdl)?;
         b.was_running = cortexm::read32(&mut b.dap, cortexm::DHCSR)? & cortexm::S_HALT == 0;
         cortexm::halt(&mut b.dap)?;
         b.cpu_up = true;
@@ -103,9 +104,9 @@ impl<T: Transport> Stm32f4Bs<T> {
     }
 }
 
-impl<T: Transport> Target for Stm32f4Bs<T> {
+impl<T: Transport> Target for AdiTapBs<T> {
     fn name(&self) -> String {
-        "stm32f4 (Cortex-M4 JTAG-DP and ST's boundary-scan TAP on one chain)".into()
+        "adi-jtagdp-plus-boundary-tap (an Arm JTAG-DP and the part's boundary-scan TAP on one chain)".into()
     }
 
     fn ops(&self) -> &Opcodes {
@@ -139,7 +140,7 @@ impl<T: Transport> Target for Stm32f4Bs<T> {
 
     fn cpu(&mut self, steps: &[Step]) -> Result<Vec<Vec<u32>>, Error> {
         if !self.cpu_up {
-            return Err(unsupported("stm32f4", "no core access: the JTAG-DP isn't powered up on this connection"));
+            return Err(unsupported("adi-jtagdp-plus-boundary-tap", "no core access: the JTAG-DP isn't powered up on this connection"));
         }
         DapRunner { dap: &mut self.dap }.run(steps)
     }
@@ -195,7 +196,7 @@ impl<T: Transport> Target for Stm32f4Bs<T> {
         let off = self.pos.dr_offset();
         let chain: Vec<(Vec<bool>, Option<usize>)> = scans.iter().map(|(i, k)| (self.pos.dr_bits(i), k.map(|k| k + off))).collect();
         let prog = Program::from_images(self.pos.dr_bits(start), &chain).map_err(|e| err(e.to_string()))?;
-        let d = self.engine.as_mut().ok_or_else(|| unsupported("stm32f4", "no Dory engine interface on this connection"))?;
+        let d = self.engine.as_mut().ok_or_else(|| unsupported("adi-jtagdp-plus-boundary-tap", "no Dory engine interface on this connection"))?;
         EngineRunner { d, runs: 0 }.run(&prog).map_err(|e| err(e.to_string()))
     }
 
