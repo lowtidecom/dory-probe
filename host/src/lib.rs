@@ -37,6 +37,10 @@ pub mod tck_cache;
 pub mod topology;
 #[cfg(not(target_family = "wasm"))]
 pub mod usb;
+/// On wasm the page does the USB, through WebUSB (step W0 of dulse-design docs/148)
+#[cfg(target_family = "wasm")]
+#[path = "web.rs"]
+pub mod usb;
 
 use dap::{Capabilities, Dap, Error, Port, Transport};
 use serde::Serialize;
