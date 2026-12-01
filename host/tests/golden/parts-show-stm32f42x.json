@@ -13,7 +13,7 @@
       "part_file": {
         "bscan": {
           "cells": "bsdl",
-          "checked": "bench 2026-11-30, NUCLEO-F429ZI (bs-unify: length 490, ir, survey, measure 97/99 against ST's BSDL)",
+          "checked": "bench 2026-12-01, NUCLEO-F429ZI, through this file: length 490, ir as bs-unify's, survey 215/218 (PA1, PH0: clocks), measure twice 99 learned 97 driven, the map byte for byte bs-unify's of 2026-11-30",
           "cite": "the opcodes and the cell map from ST's BSDL for the STM32F42x/43x (the user's file, ST copyright, never shipped) or a measured map (`dory bs measure`); NRST held low by the probe while EXTEST is loaded",
           "ir_len": null,
           "not_loaded": [],
@@ -46,7 +46,7 @@
         },
         "format": 1,
         "identify": {
-          "checked": "bench 2026-12-01, NUCLEO-F429ZI: picked over SWD by DEV_ID 0x419 (scan, check, swo, pins); the JTAG IDCODE pick on the fake only (the probe's lock refused raw JTAG)",
+          "checked": "bench 2026-12-01, NUCLEO-F429ZI: picked over SWD by DEV_ID 0x419 (scan, check, swo, pins), and by JTAG IDCODE (scan --jtag-only, bs) once the probe was back at level full",
           "cite": "RM0090 §38.6.1 DBGMCU_IDCODE (read only, no read effect); the boundary TAP's IDCODE in ST's BSDL; DPIDR and the ROM table's PIDR as read on the NUCLEO-F429ZI (bench, 2026-11-29: designer 0x020, part 0x411, not the DEV_ID)",
           "dpidr": 731911287,
           "jtag": [

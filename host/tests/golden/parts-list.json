@@ -18,7 +18,7 @@
           "part_source": "builtin",
           "sections": [
             {
-              "checked": "bench 2026-12-01, NUCLEO-F429ZI: picked over SWD by DEV_ID 0x419 (scan, check, swo, pins); the JTAG IDCODE pick on the fake only (the probe's lock refused raw JTAG)",
+              "checked": "bench 2026-12-01, NUCLEO-F429ZI: picked over SWD by DEV_ID 0x419 (scan, check, swo, pins), and by JTAG IDCODE (scan --jtag-only, bs) once the probe was back at level full",
               "section": "identify"
             },
             {
@@ -42,7 +42,7 @@
               "section": "pins"
             },
             {
-              "checked": "bench 2026-11-30, NUCLEO-F429ZI (bs-unify: length 490, ir, survey, measure 97/99 against ST's BSDL)",
+              "checked": "bench 2026-12-01, NUCLEO-F429ZI, through this file: length 490, ir as bs-unify's, survey 215/218 (PA1, PH0: clocks), measure twice 99 learned 97 driven, the map byte for byte bs-unify's of 2026-11-30",
               "section": "bscan"
             }
           ],

@@ -96,9 +96,29 @@ F429 (D63AAE3CF3F431C4, lock level `debug`), under `nucleo-f429.lock`, SWD only,
 | `dory swo` (ramtest in SRAM, COM96 read 4 s) | 38 `slow=N` values in 4 s, as on 2026-11-29, but 3 bytes garbled |
 | swo A/B, master 8ab26ed vs branch, 3 reads each | master 38/34/38 good lines, 0-3 bad bytes; branch 36/39/38, 0-1 bad bytes: same on both (G7063) |
 | `dory pins`: master's binary on dulsec's list, then the branch on the part file + board file `--against` it | the same 112 tested, 100 F, 5 H, 5 L, 2 A, the PA3-PA6 RC net; "no differences"; 3.60 / 3.70 s |
-| bs reruns (`length`, `ir`, `survey`, `measure`) | NOT run: raw JTAG is refused at level `debug` |
+| bs reruns (`length`, `ir`, `survey`, `measure`) | not run that night (raw JTAG refused at level `debug`); run 2026-12-01 late morning, below |
 
-The JTAG IDCODE pick on the F429 is only checked on the fake, for the same reason.
+F429 bs reruns, 2026-12-01 late morning. The owner's BOOTSEL press put the F429 Dory back at level `full` (10:44).
+From master 06ae7d7 (B merged), under `nucleo-f429.lock`, `--probe D63AAE3CF3F431C4`, the part with no `--part`.
+Logs in `bench/parts-2026-12-01/f429/bs/`. The same board file, ST's LQFP144 BSDL and drive policy as bs-unify (no
+new EXTEST pins).
+
+| Run | Result |
+|---|---|
+| `scan --jtag-only` | `part stm32f42x (IDCODE 0x06419041)`: the JTAG IDCODE pick, on silicon now |
+| `bs length` | 490 (the BSDL says 490), TCK 10 MHz |
+| `bs ir` (`--dp-bsdl CortexMx.bsd`) | the boundary TAP BYPASS 1, EXTEST/SAMPLE/PRELOAD 490, IDCODE 32, capture 11101; the DP's 14 rows as documented; EXTEST with the safe image captured 211 ones (210 on 2026-11-30) |
+| `bs sample` | 110 pins, 99 high |
+| `bs survey --board` | 215 agree, 3 differ: PA1 up and down, PH0 up (both clocks, `check` calls them active; 217/218 on 2026-11-30, PA1 only) |
+| `bs measure --board`, twice | 99 learned, 97 driven under EXTEST, 97/99 against ST's BSDL (PA3, PA6: the RC net), noisy [388, 409]; 8 s each |
+| measure1.json against bs-unify's measure1.json (2026-11-30) | byte for byte the same file |
+| measure2.json against it | the same pins and cells; the safe image differs only at the noisy cells 388 and 409 |
+| `check --samples 0` | no findings, 0.36 s |
+
+The first try passed no `--bsdl` and every `bs` command stopped with "the opcodes come from the part's BSDL: --bsdl
+FILE" (logs in `bs/try1-no-bsdl/`). That's how master was before B too (8ab26ed says the same), not a regression;
+`cells = "bsdl"` in the part file means the user's file. So step 3 on the F429 is done: picking the adapter from the
+part file changes nothing on the chain. The e200 reruns on the TRK wait for W8 (Q1).
 
 TRK (1C3EB85637B5D9F5), one try under `trk-mpc5606b.lock` at 23:37, no reset, no halt planned (`scan --jtag-only`,
 then `check --samples 0`, which needs neither). The chain read ONE TAP, ID 0x07C1C01D, IR 10 bits. That's the
@@ -139,7 +159,8 @@ in; conflicts in `cli.rs` (Ctx has C's `level` and this `part`), `commands.rs`, 
 - No measured cell maps shipped (Q7 allows it): `cells = "bsdl"` in both files, `--bsdl`/`--map` as before.
 - `quirks` in `[bscan]` is data only: the e200 shape's code still has those behaviours built in.
 - `[after_debug_reset]`, `[clocks]`, `[flash]`, `[[dangerous]]`: later steps or other sessions.
-- docs/147 step 1's "bench: both boards picked": the F429 only (the TRK's chain showed only its OnCE, G7064).
+- docs/147 step 1's "bench: both boards picked": the F429 only, over SWD and JTAG (the TRK's chain showed only its
+  OnCE, G7064; power-cycled since, its run waits for W8).
 
 ## Questions
 

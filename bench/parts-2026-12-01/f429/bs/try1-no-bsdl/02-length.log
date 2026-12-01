@@ -1,0 +1,3 @@
+TCK 10000 kHz (searched in 0.1 s: the target's ID differs from the cached one's; highest clean 20000 kHz; kept in probe RAM)
+part stm32f42x (IDCODE 0x06419041)
+dory bs length: adi-jtagdp-plus-boundary-tap: the opcodes come from the part's BSDL: --bsdl FILE

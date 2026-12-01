@@ -1,0 +1,3 @@
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 19 ms)
+part stm32f42x (IDCODE 0x06419041)
+dory bs survey: adi-jtagdp-plus-boundary-tap: the opcodes come from the part's BSDL: --bsdl FILE

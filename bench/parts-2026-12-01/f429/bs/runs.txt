@@ -1,0 +1,7 @@
+rc=0 1s: dory bs length --bsdl bsdl/st/STM32F42x_43x_LQFP144.bsd
+rc=0 0s: dory bs ir --bsdl bsdl/st/STM32F42x_43x_LQFP144.bsd --dp-bsdl bsdl/st/CortexMx.bsd --out /c/dev/dulselang/dulse-dory/bench/parts-2026-12-01/f429/bs/ir.json
+rc=0 0s: dory bs sample --bsdl bsdl/st/STM32F42x_43x_LQFP144.bsd
+rc=0 1s: dory bs survey --board /c/dev/dulselang/dulse-dory/bench/f429/nucleo-f429zi-pins.csv --bsdl bsdl/st/STM32F42x_43x_LQFP144.bsd
+rc=0 8s: dory bs measure --board /c/dev/dulselang/dulse-dory/bench/f429/nucleo-f429zi-pins.csv --bsdl bsdl/st/STM32F42x_43x_LQFP144.bsd --out /c/dev/dulselang/dulse-dory/bench/parts-2026-12-01/f429/bs/measure1.json
+rc=0 9s: dory bs measure --board /c/dev/dulselang/dulse-dory/bench/f429/nucleo-f429zi-pins.csv --bsdl bsdl/st/STM32F42x_43x_LQFP144.bsd --out /c/dev/dulselang/dulse-dory/bench/parts-2026-12-01/f429/bs/measure2.json
+rc=0 0s: dory check --samples 0

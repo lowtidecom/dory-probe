@@ -1,0 +1,14 @@
+1. the wire
+   JTAG: 2 TAP(s): 0x4ba00477, 0x06419041
+   SWD: DPIDR 0x2ba01477, AP0 AHB3-AP
+part stm32f42x (IDCODE 0x06419041)
+TCK 10000 kHz (searched in 0.1 s: the target's ID differs from the cached one's; highest clean 20000 kHz; kept in probe RAM)
+2. the survey (read only)
+   core Cortex-M4 r0p1 (running, reset since last read), CPUID 0x410fc241
+   ROM table: designer 0x020, part 0x411
+   the part's reads (stm32f42x, part file):
+   FLASH_OPTCR (0x40023c14 = 0x0fffaaed): RDP 0xaa (level 0), nWRP 0xfff (no bank 1 sector protected), SPRMOD 0x0 (nWRP is write protection), BOR_LEV 0x3 (BOR off)
+   FLASH_OPTCR1 (0x40023c18 = 0x0fff0000): nWRP 0xfff (no bank 2 sector protected)
+   FLASH_SIZE (0x1fff7a20 = 0x0800c000): F_SIZE 2048 KB
+   DBGMCU_IDCODE (0xe0042000 = 0x20036419): DEV_ID 0x419 (STM32F42x/43x), REV_ID 0x2003
+findings: none (0.36 s)

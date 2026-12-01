@@ -1,0 +1,23 @@
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 18 ms)
+part stm32f42x (IDCODE 0x06419041)
+adi-jtagdp-plus-boundary-tap (an Arm JTAG-DP and the part's boundary-scan TAP on one chain): chain IDCODEs 0x4ba00477 0x06419041
+boundary TAP (IR 5, opcodes from STM32F42x_43x_LQFP144's BSDL): Capture-IR 11101 (MSB first), IDCODE 0x06419041
+  11111 BYPASS                     1 bits  (zeros then ones shifted through)
+  00000 EXTEST                   490 bits  (a marker then the safe image, the part held as for EXTEST)
+  00010 SAMPLE                   490 bits  (zeros then ones shifted through)
+  00010 PRELOAD                  490 bits  (the same opcode as above)
+  00001 IDCODE                    32 bits  (zeros then ones shifted through)
+  the cell map says 490 cells
+  EXTEST with the safe image captured 211 ones in 490 cells
+TAP 0 (IR 4):
+  1000 ABORT      ABORT     35 bits (as documented; ADIv5 JTAG-DP)
+  1010 DPACC      DPACC     35 bits (as documented; ADIv5 JTAG-DP)
+  1011 APACC      APACC     35 bits (as documented; ADIv5 JTAG-DP)
+  1110 IDCODE     IDCODE    32 bits (as documented; ADIv5 JTAG-DP)
+  1111 BYPASS     BYPASS    1 bits (as documented; ADIv5 JTAG-DP)
+  0000 EXTEST     BOUNDARY  1 bits (as documented; second BSDL)
+  0001 INTEST     BOUNDARY  1 bits (as documented; second BSDL)
+  0010 SAMPLE     BOUNDARY  1 bits (as documented; second BSDL)
+  0010 PRELOAD    BOUNDARY  1 bits (as documented; second BSDL)
+0.03 s
+(left with IDCODE loaded and EXTEST off; the core resumed if it was running)

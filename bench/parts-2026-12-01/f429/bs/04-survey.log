@@ -1,0 +1,8 @@
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 18 ms)
+part stm32f42x (IDCODE 0x06419041)
+adi-jtagdp-plus-boundary-tap (an Arm JTAG-DP and the part's boundary-scan TAP on one chain): chain IDCODEs 0x4ba00477 0x06419041
+215 pin readings agree between the input register and SAMPLE, 3 differ (0 pins with no input cell in the cell map); 0.0 s
+  PA1 pulled up: input register 1 SAMPLE 0
+  PH0 pulled up: input register 0 SAMPLE 1
+  PA1 pulled down: input register 1 SAMPLE 0
+(left with IDCODE loaded and EXTEST off; the core resumed if it was running)

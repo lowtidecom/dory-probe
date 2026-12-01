@@ -1,0 +1,8 @@
+rc=0 0s: dory scan --jtag-only
+rc=2 0s: dory bs length
+rc=2 1s: dory bs ir --out /c/dev/dulselang/dulse-dory/bench/parts-2026-12-01/f429/bs/ir.json
+rc=2 0s: dory bs sample
+rc=2 0s: dory bs survey --board /c/dev/dulselang/dulse-dory/bench/f429/nucleo-f429zi-pins.csv
+rc=2 0s: dory bs measure --board /c/dev/dulselang/dulse-dory/bench/f429/nucleo-f429zi-pins.csv --out /c/dev/dulselang/dulse-dory/bench/parts-2026-12-01/f429/bs/measure1.json
+rc=2 1s: dory bs measure --board /c/dev/dulselang/dulse-dory/bench/f429/nucleo-f429zi-pins.csv --out /c/dev/dulselang/dulse-dory/bench/parts-2026-12-01/f429/bs/measure2.json
+rc=0 0s: dory check --samples 0

@@ -1,0 +1,333 @@
+{
+  "boundary": {
+    "boundary_length": 490,
+    "capture": "11101",
+    "idcode": "0x06419041",
+    "rows": [
+      {
+        "how": "zeros then ones shifted through",
+        "len": 1,
+        "name": "BYPASS",
+        "opcode": "11111"
+      },
+      {
+        "how": "a marker then the safe image, the part held as for EXTEST",
+        "len": 490,
+        "name": "EXTEST",
+        "opcode": "00000"
+      },
+      {
+        "how": "zeros then ones shifted through",
+        "len": 490,
+        "name": "SAMPLE",
+        "opcode": "00010"
+      },
+      {
+        "how": "the same opcode as above",
+        "len": 490,
+        "name": "PRELOAD",
+        "opcode": "00010"
+      },
+      {
+        "how": "zeros then ones shifted through",
+        "len": 32,
+        "name": "IDCODE",
+        "opcode": "00001"
+      }
+    ]
+  },
+  "others": [
+    {
+      "ir": 4,
+      "rows": [
+        {
+          "doc": {
+            "drives_pins": false,
+            "len": 35,
+            "name": "ABORT",
+            "opcode": 8,
+            "register": "ABORT",
+            "source": "ADIv5 JTAG-DP"
+          },
+          "measured": {
+            "capture": [
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false
+            ],
+            "len": 35
+          },
+          "skipped": null
+        },
+        {
+          "doc": {
+            "drives_pins": false,
+            "len": 35,
+            "name": "DPACC",
+            "opcode": 10,
+            "register": "DPACC",
+            "source": "ADIv5 JTAG-DP"
+          },
+          "measured": {
+            "capture": [
+              false,
+              true,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false
+            ],
+            "len": 35
+          },
+          "skipped": null
+        },
+        {
+          "doc": {
+            "drives_pins": false,
+            "len": 35,
+            "name": "APACC",
+            "opcode": 11,
+            "register": "APACC",
+            "source": "ADIv5 JTAG-DP"
+          },
+          "measured": {
+            "capture": [
+              false,
+              true,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              true,
+              true,
+              true,
+              true
+            ],
+            "len": 35
+          },
+          "skipped": null
+        },
+        {
+          "doc": {
+            "drives_pins": false,
+            "len": 32,
+            "name": "IDCODE",
+            "opcode": 14,
+            "register": "IDCODE",
+            "source": "ADIv5 JTAG-DP"
+          },
+          "measured": {
+            "capture": [
+              true,
+              true,
+              true,
+              false,
+              true,
+              true,
+              true,
+              false,
+              false,
+              false,
+              true,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              false,
+              true,
+              false,
+              true,
+              true,
+              true,
+              false,
+              true,
+              false,
+              false,
+              true,
+              false
+            ],
+            "len": 32
+          },
+          "skipped": null
+        },
+        {
+          "doc": {
+            "drives_pins": false,
+            "len": 1,
+            "name": "BYPASS",
+            "opcode": 15,
+            "register": "BYPASS",
+            "source": "ADIv5 JTAG-DP"
+          },
+          "measured": {
+            "capture": [
+              false
+            ],
+            "len": 1
+          },
+          "skipped": null
+        },
+        {
+          "doc": {
+            "drives_pins": false,
+            "len": 1,
+            "name": "EXTEST",
+            "opcode": 0,
+            "register": "BOUNDARY",
+            "source": "second BSDL"
+          },
+          "measured": {
+            "capture": [
+              false
+            ],
+            "len": 1
+          },
+          "skipped": null
+        },
+        {
+          "doc": {
+            "drives_pins": false,
+            "len": 1,
+            "name": "INTEST",
+            "opcode": 1,
+            "register": "BOUNDARY",
+            "source": "second BSDL"
+          },
+          "measured": {
+            "capture": [
+              false
+            ],
+            "len": 1
+          },
+          "skipped": null
+        },
+        {
+          "doc": {
+            "drives_pins": false,
+            "len": 1,
+            "name": "SAMPLE",
+            "opcode": 2,
+            "register": "BOUNDARY",
+            "source": "second BSDL"
+          },
+          "measured": {
+            "capture": [
+              false
+            ],
+            "len": 1
+          },
+          "skipped": null
+        },
+        {
+          "doc": {
+            "drives_pins": false,
+            "len": 1,
+            "name": "PRELOAD",
+            "opcode": 2,
+            "register": "BOUNDARY",
+            "source": "second BSDL"
+          },
+          "measured": {
+            "capture": [
+              false
+            ],
+            "len": 1
+          },
+          "skipped": null
+        }
+      ],
+      "tap": 0
+    }
+  ]
+}
