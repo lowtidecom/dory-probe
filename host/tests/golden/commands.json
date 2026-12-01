@@ -2275,6 +2275,62 @@
         {
           "args": [
             {
+              "help": "the Pico pins the target's unknown pins are wired to (Dory's own refused by name)",
+              "how": "need",
+              "name": "--pins",
+              "type": "text"
+            },
+            {
+              "help": "the search clock (1000; slow for unknown wiring)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "number"
+            },
+            {
+              "help": "skip the JTAG search",
+              "how": "flag",
+              "name": "--swd-only",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "pins find",
+          "level": "full",
+          "level_note": "",
+          "summary": "which listed pins SWD (then JTAG) is on, JTAGulator style; drives every listed pin, so wire through ~100 R"
+        },
+        {
+          "args": [
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",

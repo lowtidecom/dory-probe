@@ -180,6 +180,19 @@ impl<T: Transport + ?Sized> FakeDory<T> {
                 f.extend(levels.to_le_bytes());
                 f
             }
+            0x06 if p.len() >= 5 => {
+                // the pins for the next connect: the f4 bench's target answers only on its own (fake_bench::Wired)
+                crate::fake_bench::PINMAP.with(|m| {
+                    let mut v = m.get();
+                    for k in 0..4 {
+                        if p[1 + k] < 30 {
+                            v[k] = p[1 + k];
+                        }
+                    }
+                    m.set(v)
+                });
+                vec![0x06, 0]
+            }
             0x04 | 0x06 | 0x07 | 0x09 => vec![op, 0],
             0x0A => match p.get(1) {
                 Some(0) => {

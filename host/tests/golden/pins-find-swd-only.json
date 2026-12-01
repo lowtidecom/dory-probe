@@ -1,0 +1,44 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "pins find",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "jtag": [],
+      "khz": 1000,
+      "pins": [
+        8,
+        9,
+        10
+      ],
+      "survey": [
+        {
+          "gp": 8,
+          "state": "Floating"
+        },
+        {
+          "gp": 9,
+          "state": "Floating"
+        },
+        {
+          "gp": 10,
+          "state": "Floating"
+        }
+      ],
+      "swd": [],
+      "tries": {
+        "jtag": 0,
+        "swd": 6
+      }
+    },
+    "tck_khz": null,
+    "warnings": [
+      "nothing holds any listed pin: is the target powered, and GND joined to the Pico's?"
+    ]
+  }
+}

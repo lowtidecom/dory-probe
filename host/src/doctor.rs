@@ -76,6 +76,7 @@ pub fn pinmap(d: &mut dyn Link, swclk: u8, swdio: u8, tdi: u8, tdo: u8) -> Resul
     let f = d.request(&[0x06, swclk, swdio, tdi, tdo])?;
     match f.get(1) {
         Some(0) => Ok(()),
+        Some(2) => Err(Error::Transport("PINMAP refused by the probe's lock: it needs level full (dory lock status)".into())),
         _ => Err(Error::Transport("PINMAP refused: a debug port is connected".into())),
     }
 }

@@ -22,7 +22,7 @@ pub const BENCHES: &[(&str, &str)] = &[
 
 pub fn bench(name: &str) -> Option<Box<dyn Transport>> {
     Some(match name {
-        "f4" => Box::new(FakeF4::new()),
+        "f4" => Box::new(Wired::new(Box::new(FakeF4::new()), Some([2, 3, 6, 7]))),
         "e200" => {
             let mut f = crate::fake_e200::FakeE200::new();
             // the engine model sends a whole script's commands at once
@@ -42,6 +42,77 @@ pub fn bench(name: &str) -> Option<Box<dyn Transport>> {
         }
         _ => return None,
     })
+}
+
+thread_local! {
+    /// The fake probe's PINMAP (SWCLK/TCK, SWDIO/TMS, TDI, TDO): [`crate::fake_link::FakeDory`] sets it, [`Wired`]
+    /// reads it. Per thread, so each test has its own.
+    pub static PINMAP: std::cell::Cell<[u8; 4]> = const { std::cell::Cell::new([2, 3, 6, 7]) };
+}
+
+/// A target that answers only on the pins it is wired to (SWCLK/TCK, SWDIO/TMS, TDI, TDO), as a real one does:
+/// with the probe's map elsewhere, SWD reads no ACK, JTAG's TDO reads all ones (Dory's pull-up), and a wrong TDI
+/// leaves the target's own TDI pulled up (ones go in). `None`: the target is unpowered.
+pub struct Wired {
+    pub inner: Box<dyn Transport>,
+    pub wiring: Option<[u8; 4]>,
+}
+
+impl Wired {
+    pub fn new(inner: Box<dyn Transport>, wiring: Option<[u8; 4]>) -> Wired {
+        PINMAP.with(|m| m.set([2, 3, 6, 7]));
+        Wired { inner, wiring }
+    }
+
+    /// (SWCLK and SWDIO reach it, TCK/TMS/TDO reach it, TDI reaches it)
+    fn reach(&self) -> (bool, bool, bool) {
+        let m = PINMAP.with(|m| m.get());
+        match self.wiring {
+            None => (false, false, false),
+            Some(w) => {
+                let clk = m[0] == w[0] && m[1] == w[1];
+                (clk, clk && m[3] == w[3], m[2] == w[2])
+            }
+        }
+    }
+}
+
+impl Transport for Wired {
+    fn command(&mut self, req: &[u8]) -> Result<Vec<u8>, Error> {
+        let (swd, jtag, tdi) = self.reach();
+        match req.first() {
+            // DAP_SWJ_Sequence: never reaches a target that isn't on the pins
+            Some(0x12) if !swd => Ok(vec![0x12, 0]),
+            // DAP_Transfer, DAP_TransferBlock: no ACK
+            Some(&ID_TRANSFER) if !swd => Ok(vec![ID_TRANSFER, 0, 0x07]),
+            Some(0x06) if !swd => Ok(vec![0x06, 0, 0, 0x07]),
+            // DAP_JTAG_Sequence
+            Some(0x14) if !jtag || !tdi => {
+                let mut out = vec![0x14, 0];
+                let mut fixed = req[..2].to_vec();
+                let mut i = 2;
+                for _ in 0..req.get(1).copied().unwrap_or(0) {
+                    let info = req[i];
+                    let n = if info & 0x3F == 0 { 64 } else { (info & 0x3F) as usize };
+                    let b = n.div_ceil(8);
+                    fixed.push(info);
+                    // the target's TDI pulled up: ones go in
+                    fixed.extend(vec![0xFF; b]);
+                    if !jtag && info & 0x80 != 0 {
+                        out.extend(vec![0xFF; b]);
+                    }
+                    i += 1 + b;
+                }
+                if jtag {
+                    self.inner.command(&fixed)
+                } else {
+                    Ok(out)
+                }
+            }
+            Some(0x16) if !jtag => Ok(vec![0x16, 0, 0xFF, 0xFF, 0xFF, 0xFF]),
+            _ => self.inner.command(req),
+        }
+    }
 }
 
 const T8: &str = include_str!("../tests/data/dory_t8.bsd");

@@ -156,6 +156,18 @@ pub static TABLE: &[Cmd] = &[
         "the pull pass and the walking test through the core (docs/144)",
         arm::pins,
     ),
+    c(
+        &["pins", "find"],
+        &[
+            need("--pins", Text, "GP,..", "the Pico pins the target's unknown pins are wired to (Dory's own refused by name)"),
+            opt("--khz", Num, "N", "the search clock (1000; slow for unknown wiring)"),
+            flag("--swd-only", "skip the JTAG search"),
+        ],
+        &[PROBE],
+        Full,
+        "which listed pins SWD (then JTAG) is on, JTAGulator style; drives every listed pin, so wire through ~100 R",
+        crate::find_cli::find,
+    ),
     c(&["rom"], &[], SWD, Inspect, "each MEM-AP's ROM table, walked", arm::rom),
     c(&["ob"], &[], SWD, Inspect, "an STM32F4's option bytes, flash size and unique ID (read only)", arm::ob),
     c(&["flash-f4"], &[pos("FILE", File, "a binary"), pos("ADDR", Num, "where in flash")], SWD, Debug, "an STM32F4's flash, either bank: reads first, skips what is there, verifies", arm::flash_f4),
