@@ -1,0 +1,26 @@
+{
+  "exit": 3,
+  "json": {
+    "command": "uart read",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "timeout",
+      "message": "\"ready\" didn't come in N s"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "bytes": 0,
+      "drops": 0,
+      "lines": [],
+      "text": "",
+      "time_from": "the first byte"
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

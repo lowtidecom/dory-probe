@@ -57,6 +57,8 @@ Read in this order:
 - Session F (WebUSB spike, docs/148 W0), 2026-11-30: `web/` (wasm crate, page, JSPI and two-worker transports, fake WebUSB, `serve.py` with COOP/COEP) and `host/src/web.rs` (the host lib builds for wasm again, `ci-local.sh wasm` guards it). Both transports pass on the fake in headless Chrome 158; JSPI is on by default from Chrome 137; fold2's descriptors need no change for W0. NOT run on the real Dory: `python web/serve.py` and one click in Chrome's chooser (the owner's). `outbox/2026-11-30-dory-f-webusb.md`, Q1 (which transport) blocks W1.
 - Session A (command table, docs/148 A1), 2026-11-30: every command is an entry in `host/src/commands.rs` (79), parsed against it: unknown flags refused (exit 2), hex with 0x and decimal without everywhere, one `--json` result shape with error kinds, exit 3 for a timeout; `--fake f4|e200|bs-t8`; README table generated and tested. Golden `--json` for every command (`host/tests/cli.rs`); `dory scan`/`check` on both boards print what master's did. Merged, not pushed. `outbox/2026-11-30-dory-a-cmdtable.md`, Q1 (bare-number addresses) for the owner. B and C can start.
 - Session E (firmware), 2026-11-30: G6796 is `DAP_SWJ_Sequence` with no port connected (fixed, plus a probe-state/unstick control request the USB task answers); BOOTSEL read at run time (5,000 reads, 18 us); the lock at `debug` with the F429's hand-written list (pyOCD/OpenOCD flash fine, their option-byte writes refused, 437-ish KB/s unchanged); the UART tap (loopback checks pass). NOT run: the L2 red team, the pressed button, U1's boot banner (the UART isn't wired). The F429 Dory runs `out/dory_on_pico2.e5-final-04fb946.uf2` at level `debug`, persisted: one BOOTSEL press brings it back to `full` (Q1). `outbox/2026-11-30-dory-e-firmware.md`.
+- Session C (serve and MCP, docs/148 A2-A3), 2026-12-01: `dory serve` (JSON lines, the probe held: clock checked once, a halt kept, 7-11 ms a request on the F429) and `dory mcp` (17 tools by level, from the table), `dory lock` and `dory uart` in the table; the commands are lib modules now (main.rs's body is base_cli.rs). F429 at debug: MCP `check` ok, a lock refusal comes back as refused_by_level with its reason, a second client gets probe_busy with the pid. `outbox/2026-12-01-dory-c-mcp.md`, Q1-Q3; G7060-G7062.
+- Session B (part files, docs/147 steps 1-3), 2026-12-01: `parts/stm32f42x.toml` and `parts/mpc5606b.toml` built in, `--parts DIR`/`--part`, `dory parts list|show`, the part picked by IDCODE or DPIDR/ROM table/DEV_ID; `check` prints the part's reads again, `swo` routes from the file; pins from the part file plus a board file (`--board`, CSV `pin,test,net,expect,why`); `bs` picks its adapter by `[bscan] shape` (`adi_tap.rs`, `e200_jtagc.rs`). `siul.rs`, `Kind`, `KNOWN`, `--target` and `bs list` are gone. F429: picked over SWD, `pins` the same classes as master's. No bs reruns on silicon (F429 at `debug`; the MPC Dory now sees IDCODE 0x07C1C01D, not the TRK: G7064). Merged, not pushed. `outbox/2026-12-01-dory-b-parts.md`, Q1-Q3; G7063-G7066.
 
 Known open, in short: G6920 (MPC Dory deaf on the ASMedia/VIA port; host no longer cancels reads, not proven), G6796
 (later, F429 Dory first), engine scripts (`read`, watch, profile) don't step down on wire errors, JTAG-DP wire errors
@@ -477,3 +479,14 @@ The found-halted e200 case, done on silicon 2026-11-30 after the owner's power c
   protocol and checks the size at compile time.
 - FreeRTOS's RP2350 port is in a nested submodule: `--recursive` is needed, or the Pico 2 build
   fails with "does not contain a 'rp2350-arm-s' port".
+
+## Part files, steps 1-3 (docs/147, 2026-12-01, branch dory-b-parts)
+
+What a part needs is in `parts/*.toml` now, built into the binary: identity, the debug chain, memory and the boot
+ROM, the survey reads `check` decodes, SWO routing, the pins pad by pad, the boundary-scan shape and (for an e200
+JTAGC) its opcodes. Rust picks by `arch` and `[bscan] shape` only. The board's half of the pin checks is a CSV board
+file (`bench/f429/nucleo-f429zi-pins.csv`, `bench/mpc5606bk/trk-pins.csv`). `scripts/part_pins_from_list.py` makes a
+`[pins]` section from a `dulsec debug pins` list until `dulsec gen dory-part` exists. Still Rust and part-specific:
+the MPC's SWT-off and SIUL clock after a reset into debug, `core_hz`, the two flashers (docs/147 steps 4-6).
+Planted-error tests: a twin IDCODE fails the set, a wrong GPIOA PUPDR offset fails the fake board, a moved PCR word
+fails fake_mpc. Bench and numbers in `outbox/2026-12-01-dory-b-parts.md`.

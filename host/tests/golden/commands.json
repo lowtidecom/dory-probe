@@ -33,6 +33,106 @@
         {
           "args": [
             {
+              "help": "the session goes no higher, whatever the probe allows (full)",
+              "how": "opt",
+              "name": "--max-level",
+              "type": "one of inspect|pintest|debug|full"
+            },
+            {
+              "help": "the core the tools talk to (cortex-m; e200 on --fake e200)",
+              "how": "opt",
+              "name": "--core",
+              "type": "one of cortex-m|e200"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "serve",
+          "level": "-",
+          "level_note": "",
+          "summary": "a session on JSON lines (stdin, stdout) that holds the probe open: one request a line, one answer a line"
+        },
+        {
+          "args": [
+            {
+              "help": "the session goes no higher, whatever the probe allows (full)",
+              "how": "opt",
+              "name": "--max-level",
+              "type": "one of inspect|pintest|debug|full"
+            },
+            {
+              "help": "the core the tools talk to (cortex-m; e200 on --fake e200)",
+              "how": "opt",
+              "name": "--core",
+              "type": "one of cortex-m|e200"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "mcp",
+          "level": "-",
+          "level_note": "",
+          "summary": "an MCP server on stdio over the same session: about a dozen tools by intent, those the level allows"
+        },
+        {
+          "args": [
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -533,6 +633,424 @@
           "level": "-",
           "level_note": "",
           "summary": "forget it"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "lock status",
+          "level": "-",
+          "level_note": "",
+          "summary": "the probe's level, what it refuses, the last refusal"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "lock show",
+          "level": "-",
+          "level_note": "",
+          "summary": "the level and the dangerous list the probe keeps"
+        },
+        {
+          "args": [
+            {
+              "help": "the level",
+              "how": "pos",
+              "name": "LEVEL",
+              "type": "one of inspect|pintest|debug|full"
+            },
+            {
+              "help": "the dangerous list to keep with it (none)",
+              "how": "opt",
+              "name": "--list",
+              "type": "one of stm32f42x|none"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "lock set",
+          "level": "-",
+          "level_note": "",
+          "summary": "lower the probe's level (no button)"
+        },
+        {
+          "args": [
+            {
+              "help": "the level",
+              "how": "pos",
+              "name": "LEVEL",
+              "type": "one of inspect|pintest|debug|full"
+            },
+            {
+              "help": "the dangerous list to keep with it (none)",
+              "how": "opt",
+              "name": "--list",
+              "type": "one of stm32f42x|none"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "lock raise",
+          "level": "full",
+          "level_note": "",
+          "summary": "ask to raise it: somebody presses the probe's BOOTSEL button within N s"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe's UART (0)",
+              "how": "opt",
+              "name": "--port",
+              "type": "one of 0|1"
+            },
+            {
+              "help": "(115200)",
+              "how": "opt",
+              "name": "--baud",
+              "type": "number"
+            },
+            {
+              "help": "how long (1)",
+              "how": "opt",
+              "name": "--seconds",
+              "type": "decimal"
+            },
+            {
+              "help": "stop when this comes (timeout if it doesn't)",
+              "how": "opt",
+              "name": "--until",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "uart read",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "what the target sends on a UART, from the probe's tap, with the probe's microsecond times"
+        },
+        {
+          "args": [
+            {
+              "help": "the bytes (\\r \\n \\t as escapes)",
+              "how": "pos",
+              "name": "TEXT",
+              "type": "text"
+            },
+            {
+              "help": "the probe's UART (0)",
+              "how": "opt",
+              "name": "--port",
+              "type": "one of 0|1"
+            },
+            {
+              "help": "(115200)",
+              "how": "opt",
+              "name": "--baud",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "uart send",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "send bytes on a UART"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe's UART (0)",
+              "how": "opt",
+              "name": "--port",
+              "type": "one of 0|1"
+            },
+            {
+              "help": "(115200)",
+              "how": "opt",
+              "name": "--baud",
+              "type": "number"
+            },
+            {
+              "help": "how long after the reset (2)",
+              "how": "opt",
+              "name": "--seconds",
+              "type": "decimal"
+            },
+            {
+              "help": "nRESET held low (20)",
+              "how": "opt",
+              "name": "--low-ms",
+              "type": "number"
+            },
+            {
+              "help": "stop when this comes",
+              "how": "opt",
+              "name": "--until",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "uart reset-capture",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "the boot log: the tap armed on the probe, then nRESET pulsed by it, times from the release"
+        },
+        {
+          "args": [
+            {
+              "help": "the probe's UART (0)",
+              "how": "opt",
+              "name": "--port",
+              "type": "one of 0|1"
+            },
+            {
+              "help": "(115200)",
+              "how": "opt",
+              "name": "--baud",
+              "type": "number"
+            },
+            {
+              "help": "(1024)",
+              "how": "opt",
+              "name": "--bytes",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "uart selftest",
+          "level": "-",
+          "level_note": "",
+          "summary": "the UART's own loopback inside the probe: every byte back in the tap?"
         },
         {
           "args": [

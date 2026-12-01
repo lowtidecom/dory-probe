@@ -1,6 +1,7 @@
 //! A fake of Dory's own interface (firmware src/dory_engine.c), for `--fake` and the command tests: INFO, scripts
 //! run by the engine model (engine_model.rs) over the same fake target the CMSIS-DAP side drives, STOP, the pad
-//! reads, PADCFG, PINMAP, INSYNC, SWO and the TCK record. The target is shared ([`Shared`]) so a halt made through
+//! reads, PADCFG, PINMAP, INSYNC, SWO, the TCK record, the LOCK op (status, show, set and a raise nobody presses)
+//! and the UART tap (records from a UART's loopback, and a boot banner after RSTCAP). The target is shared ([`Shared`]) so a halt made through
 //! CMSIS-DAP is seen by a script and the other way round, as on a real probe.
 
 use crate::dap::{Error, Transport};
@@ -38,6 +39,17 @@ pub struct FakeDory<T: Transport + ?Sized> {
     last_pull: u32,
     cache: Option<Vec<u8>>,
     out: VecDeque<Vec<u8>>,
+    /// The lock's level (lock::Level as u8; 3 full, a fresh probe's)
+    pub level: u8,
+    raise_state: u8,
+    raise_level: u8,
+    /// Ports the tap is on for (bit n port n), and each UART's own loopback
+    tap_mask: u8,
+    loopback: [bool; 2],
+    /// What the target prints on port 0 after RSTCAP releases its reset
+    pub banner: Vec<u8>,
+    /// The probe's microsecond clock: moves 100 us a request
+    us: u32,
     /// Every request seen, for tests
     pub log: Vec<Vec<u8>>,
 }
@@ -56,6 +68,14 @@ impl<T: Transport + ?Sized> FakeDory<T> {
             last_pull: 0,
             cache: None,
             out: VecDeque::new(),
+            level: 3,
+            raise_state: 0,
+            raise_level: 0,
+            tap_mask: 0,
+            loopback: [false; 2],
+            banner: b"fake target: boot
+".to_vec(),
+            us: 0,
             log: vec![],
         }
     }
@@ -79,8 +99,56 @@ impl<T: Transport + ?Sized> FakeDory<T> {
         }
     }
 
+    fn tap(&mut self, port: u8, data: &[u8]) {
+        if self.tap_mask & (1 << port) != 0 && !data.is_empty() {
+            let mut f = vec![0x12, port];
+            f.extend(self.us.to_le_bytes());
+            f.extend(0u32.to_le_bytes());
+            f.extend(data);
+            self.out.push_back(f);
+        }
+    }
+
+    /// The LOCK op (firmware dory_lock.c): status, set (a lowering), raise (nobody presses on a fake), show
+    fn lock(&mut self, p: &[u8]) -> Vec<u8> {
+        match p.get(1) {
+            Some(0) => {
+                let mut f = vec![0x0B, 0x00, self.level, 0, 0, 0, 0, self.raise_state, self.raise_level, 1];
+                f.extend([0u8; 30]);
+                f
+            }
+            Some(1) => {
+                let want = p.get(2).copied().unwrap_or(0xFF);
+                let st = if want > 3 {
+                    2
+                } else if want > self.level {
+                    1
+                } else if want < 2 {
+                    3
+                } else {
+                    self.level = want;
+                    0
+                };
+                vec![0x0B, 0x01, st]
+            }
+            Some(2) => {
+                self.raise_level = p.get(2).copied().unwrap_or(0);
+                // the LED blinks and nobody is there
+                self.raise_state = 3;
+                vec![0x0B, 0x02, 0]
+            }
+            Some(3) => {
+                let mut f = vec![0x0B, 0x03, self.level];
+                f.extend([0u8; 32]);
+                f
+            }
+            _ => vec![0x0B, 0xFF],
+        }
+    }
+
     fn answer(&mut self, p: &[u8]) -> Vec<u8> {
         let op = p[0];
+        self.us = self.us.wrapping_add(100);
         match op {
             0x00 => {
                 let mut f = vec![0x00, self.engine_version];
@@ -134,6 +202,39 @@ impl<T: Transport + ?Sized> FakeDory<T> {
                     vec![0x0A, 0]
                 }
             },
+            0x0B => self.lock(p),
+            0x0C if p.len() >= 2 => {
+                self.tap_mask = p[1] & 3;
+                // as the firmware: the op alone
+                vec![0x0C]
+            }
+            0x0D if p.len() >= 2 && p[1] < 2 => {
+                let n = (p.len() - 2).min(32);
+                if self.loopback[p[1] as usize] {
+                    let d = p[2..2 + n].to_vec();
+                    self.tap(p[1], &d);
+                }
+                let mut f = vec![0x0D];
+                f.extend((n as u16).to_le_bytes());
+                f
+            }
+            0x0E if p.len() >= 4 => {
+                self.tap_mask |= p[1] & 3;
+                let low_ms = u16::from_le_bytes([p[2], p[3]]) as u32;
+                self.us = self.us.wrapping_add(low_ms * 1000);
+                let t = self.us;
+                let mut f = vec![0x0E];
+                f.extend(t.to_le_bytes());
+                // the target boots and prints, a little after the release
+                self.us = self.us.wrapping_add(1500);
+                let b = self.banner.clone();
+                self.tap(0, &b);
+                f
+            }
+            0x0F if p.len() >= 3 && p[1] < 2 => {
+                self.loopback[p[1] as usize] = p[2] != 0;
+                vec![0x0F]
+            }
             _ => vec![op, 0xFF],
         }
     }
@@ -145,15 +246,12 @@ impl<T: Transport + ?Sized> Link for FakeDory<T> {
         if payload.is_empty() {
             return Err(Error::Transport("an empty frame".into()));
         }
+        // an answer goes out before the records its request started (a script's, the tap's), as on the probe
+        let before = self.out.len();
         let a = self.answer(payload);
-        // a script's answer goes out before its records, as on the probe
-        if payload[0] == 0x01 {
-            let records = std::mem::take(&mut self.out);
-            self.out.push_back(a);
-            self.out.extend(records);
-        } else {
-            self.out.push_back(a);
-        }
+        let records: Vec<Vec<u8>> = self.out.drain(before..).collect();
+        self.out.push_back(a);
+        self.out.extend(records);
         Ok(())
     }
 

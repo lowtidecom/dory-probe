@@ -9,7 +9,7 @@ use crate::cli::{flag, many, need, opt, pos, pos_any, pos_many, pos_opt, Arg, Cm
 use crate::{arm_cli as arm, bscan_cli as bs, check_cli, e200_cli as e2, part_cli, tck_cli};
 
 const fn c(path: &'static [&'static str], args: &'static [Arg], groups: &'static [&'static [Arg]], level: Level, summary: &'static str, run: Run) -> Cmd {
-    Cmd { path, args, groups, level, level_note: "", summary, run }
+    Cmd { path, args, groups, level, level_note: "", flag_levels: &[], summary, run }
 }
 
 const SWD: &[&[Arg]] = &[PROBE, CLOCK];
@@ -31,22 +31,35 @@ const FLASH_ALLOW: [Arg; 4] = [
     flag("--i-understand-otp", "TestFlash's OTP areas and NVLML/NVHBL/NVSLL (never erased, programmed once)"),
 ];
 
+const SESSION: [Arg; 2] = [
+    opt("--max-level", Choice(&["inspect", "pintest", "debug", "full"]), "LEVEL", "the session goes no higher, whatever the probe allows (full)"),
+    opt("--core", Choice(&["cortex-m", "e200"]), "CORE", "the core the tools talk to (cortex-m; e200 on --fake e200)"),
+];
+
+const LEVEL: Arg = pos("LEVEL", Choice(&["inspect", "pintest", "debug", "full"]), "the level");
+const LOCK_LIST: Arg = opt("--list", Choice(&["stm32f42x", "none"]), "LIST", "the dangerous list to keep with it (none)");
+const UART_PORT: Arg = opt("--port", Choice(&["0", "1"]), "N", "the probe's UART (0)");
+const UART_BAUD: Arg = opt("--baud", Num, "B", "(115200)");
+
 pub static TABLE: &[Cmd] = &[
-    c(&["commands"], &[flag("--markdown", "the README's table")], NOPROBE, None, "every command: its arguments, level and summary", crate::cmd_commands),
+    c(&["commands"], &[flag("--markdown", "the README's table")], NOPROBE, None, "every command: its arguments, level and summary", crate::base_cli::cmd_commands),
+    // ---- a session
+    c(&["serve"], &SESSION, &[PROBE], None, "a session on JSON lines (stdin, stdout) that holds the probe open: one request a line, one answer a line", crate::serve::cmd_serve),
+    c(&["mcp"], &SESSION, &[PROBE], None, "an MCP server on stdio over the same session: about a dozen tools by intent, those the level allows", crate::mcp::cmd_mcp),
     // ---- the probe
-    c(&["list"], &[], &[PROBE], None, "the CMSIS-DAP probes attached, and any Pico in BOOTSEL", crate::cmd_list),
+    c(&["list"], &[], &[PROBE], None, "the CMSIS-DAP probes attached, and any Pico in BOOTSEL", crate::base_cli::cmd_list),
     c(
         &["scan"],
         &[flag("--jtag-only", "skip SWD"), flag("--swd-only", "skip JTAG"), opt("--khz", Num, "N", "the scan clock in kHz (1000)")],
         &[PROBE],
         Inspect,
         "the JTAG chain (IDCODEs, IR lengths) and the SWD DP and APs, with no model",
-        crate::cmd_scan,
+        crate::base_cli::cmd_scan,
     ),
     c(&["parts", "list"], &[PARTS_DIR], NOPROBE, None, "the part files this dory knows (built in, and --parts), and how far each section has been checked", part_cli::list),
     c(&["parts", "show"], &[pos("NAME", Text, "the part (dory parts list)"), flag("--pins", "the pin table too, in --json"), PARTS_DIR], NOPROBE, None, "one part file as dory read it", part_cli::show),
-    c(&["info"], &[], &[PROBE], None, "Dory's engine version, its limits, the probe's chip", crate::cmd_info),
-    c(&["pads"], &[], &[PROBE], Inspect, "each debug pin pulled up then down by Dory: held by the target, or floating", crate::cmd_pads),
+    c(&["info"], &[], &[PROBE], None, "Dory's engine version, its limits, the probe's chip", crate::base_cli::cmd_info),
+    c(&["pads"], &[], &[PROBE], Inspect, "each debug pin pulled up then down by Dory: held by the target, or floating", crate::base_cli::cmd_pads),
     c(
         &["doctor"],
         &[
@@ -58,10 +71,10 @@ pub static TABLE: &[Cmd] = &[
         &[PROBE],
         Inspect,
         "the wiring: pins, SWD and JTAG (swapped and moved wires found), the speed sweep, pads, sample point",
-        crate::cmd_doctor,
+        crate::base_cli::cmd_doctor,
     ),
-    c(&["bootsel"], &[], &[PROBE], Full, "restart the probe into its boot ROM (UF2 drive), to reflash it with no button", crate::cmd_bootsel),
-    c(&["reboot"], &[], &[PROBE], None, "the probe restarts its own firmware: a watchdog reboot, no reflash", crate::cmd_reboot),
+    c(&["bootsel"], &[], &[PROBE], Full, "restart the probe into its boot ROM (UF2 drive), to reflash it with no button", crate::base_cli::cmd_bootsel),
+    c(&["reboot"], &[], &[PROBE], None, "the probe restarts its own firmware: a watchdog reboot, no reflash", crate::base_cli::cmd_reboot),
     c(&["tck-scan"], &[
         flag("--swd", "over SWD (else JTAG, the chain or an e200)"),
         opt("--ram", Text, "ADDR:WORDS", "target RAM in the full checks (saved and put back)"),
@@ -71,8 +84,24 @@ pub static TABLE: &[Cmd] = &[
     ], &[PROBE], Inspect, "find the highest clean debug clock and pick half of it (what --khz auto does)", tck_cli::scan),
     c(&["tck-cache"], &[], &[PROBE], None, "what --khz auto has kept for this probe (its RAM, or a host file with older firmware)", tck_cli::cache),
     c(&["tck-cache", "clear"], &[], &[PROBE], None, "forget it", tck_cli::cache_clear),
+    // ---- the probe's lock (docs/148 §148.4) and the UART tap (Q6)
+    c(&["lock", "status"], &[], &[PROBE], None, "the probe's level, what it refuses, the last refusal", crate::lock_cli::status),
+    c(&["lock", "show"], &[], &[PROBE], None, "the level and the dangerous list the probe keeps", crate::lock_cli::show),
+    c(&["lock", "set"], &[LEVEL, LOCK_LIST], &[PROBE], None, "lower the probe's level (no button)", crate::lock_cli::set),
+    c(&["lock", "raise"], &[LEVEL, LOCK_LIST], &[PROBE], Full, "ask to raise it: somebody presses the probe's BOOTSEL button within 10 s", crate::lock_cli::raise),
+    c(&["uart", "read"], &[UART_PORT, UART_BAUD, opt("--seconds", Float, "", "how long (1)"), opt("--until", Text, "TEXT", "stop when this comes (timeout if it doesn't)")], &[PROBE], Inspect, "what the target sends on a UART, from the probe's tap, with the probe's microsecond times", crate::lock_cli::read),
+    c(&["uart", "send"], &[pos("TEXT", Text, r"the bytes (\r \n \t as escapes)"), UART_PORT, UART_BAUD], &[PROBE], Inspect, "send bytes on a UART", crate::lock_cli::send),
+    c(
+        &["uart", "reset-capture"],
+        &[UART_PORT, UART_BAUD, opt("--seconds", Float, "", "how long after the reset (2)"), opt("--low-ms", Num, "MS", "nRESET held low (20)"), opt("--until", Text, "TEXT", "stop when this comes")],
+        &[PROBE],
+        Inspect,
+        "the boot log: the tap armed on the probe, then nRESET pulsed by it, times from the release",
+        crate::lock_cli::reset_capture,
+    ),
+    c(&["uart", "selftest"], &[UART_PORT, UART_BAUD, opt("--bytes", Num, "N", "(1024)")], &[PROBE], None, "the UART's own loopback inside the probe: every byte back in the tap?", crate::lock_cli::selftest),
     // ---- a Cortex-M over SWD
-    c(&["read"], &[pos("ADDR", Num, "the first byte"), pos("BYTES", Num, "how many"), opt("--out", File, "", "to a file, not a hex dump"), opt("--khz", Num, "N", "the clock (4000)")], &[PROBE], Inspect, "a fast read through the engine (block reads, split at 1 KB)", crate::cmd_read),
+    c(&["read"], &[pos("ADDR", Num, "the first byte"), pos("BYTES", Num, "how many"), opt("--out", File, "", "to a file, not a hex dump"), opt("--khz", Num, "N", "the clock (4000)")], &[PROBE], Inspect, "a fast read through the engine (block reads, split at 1 KB)", crate::base_cli::cmd_read),
     c(&["peek"], &[pos("ADDR", Num, "a word's address")], SWD, Inspect, "read a word", arm::peek),
     c(&["poke"], &[pos("ADDR", Num, "a word's address"), pos("VALUE", Num, "the word")], SWD, Debug, "write a word", arm::poke),
     c(&["halt"], &[], SWD, Inspect, "halt the core; its pc", arm::halt),
@@ -148,6 +177,7 @@ pub static TABLE: &[Cmd] = &[
         groups: SWD,
         level: Inspect,
         level_note: "with the pin pass: pintest",
+        flag_levels: &[("--pins", Pintest), ("--board", Pintest), ("--list", Pintest)],
         summary: "a board's quick status with no test: the wire, the core, the pins, the boundary TAP",
         run: check_cli::run,
     },
@@ -259,6 +289,7 @@ pub static TABLE: &[Cmd] = &[
         groups: JT,
         level: Debug,
         level_note: "the shadow sector and OTP: full",
+        flag_levels: &[("--shadow", Full), ("--i-understand-otp", Full)],
         summary: "program the flash: reads first, skips what is there, checksums every byte on the target",
         run: e2::flash_write,
     },
@@ -278,6 +309,7 @@ pub static TABLE: &[Cmd] = &[
         groups: JT,
         level: Debug,
         level_note: "the shadow sector: full",
+        flag_levels: &[("--shadow", Full)],
         summary: "erase sectors",
         run: e2::flash_erase,
     },

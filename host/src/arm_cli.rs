@@ -2,7 +2,7 @@
 //! faults), SWO, the ROM table, the STM32F4's option bytes and flash, a placed stub, the pin pass.
 
 use crate::cli::{Ctx, Fail};
-use crate::{connect, syms};
+use crate::base_cli::{connect, syms};
 use dory_probe::cortexm::{self, read32};
 use dory_probe::runctl::{self, Access};
 use serde_json::json;
@@ -459,13 +459,13 @@ pub fn pins(ctx: &mut Ctx) -> Result<(), Fail> {
     if let Some(out) = ctx.get("--out") {
         ctx.write_file(out, serde_json::to_string_pretty(&rep).unwrap())?;
     }
-    crate::print_pins(ctx, &rep, &list, secs);
+    crate::base_cli::print_pins(ctx, &rep, &list, secs);
     ctx.findings.extend(rep.shorts.iter().map(|g| format!("short: {}", g.join(" - "))));
     ctx.findings.extend(rep.findings.iter().map(|f| f.text.clone()));
     ctx.put("report", &rep);
     // `--against GOOD.json`: what differs from a saved run (--out) of a board known to be good (docs/144 §144.3)
     if let Some(g) = ctx.get("--against").map(str::to_string) {
-        crate::pins_against(ctx, &g, &rep)?;
+        crate::base_cli::pins_against(ctx, &g, &rep)?;
     }
     Ok(())
 }

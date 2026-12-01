@@ -17,7 +17,7 @@
 
 use crate::bscan_cli;
 use crate::cli::{Ctx, Fail};
-use crate::{connect, syms};
+use crate::base_cli::{connect, syms};
 use dory_probe::bscan::target::CpuRunner;
 use dory_probe::parts::{Shape, Wire};
 

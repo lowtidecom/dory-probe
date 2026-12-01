@@ -11,7 +11,7 @@
 //! JTAGC's table. The pins come from the part file (with `--board`) or `--list`.
 
 use crate::cli::{Ctx, Fail};
-use crate::DapB;
+use crate::base_cli::DapB;
 use dory_probe::bscan::bsdl::Bsdl;
 use dory_probe::bscan::measured::{self, MeasuredMap};
 use dory_probe::bscan::adi_tap::AdiTapBs;
@@ -98,7 +98,7 @@ fn tck(ctx: &mut Ctx, dap: &mut DapB, d: &mut Box<dyn Link>, taps: &[dory_probe:
 pub(crate) fn open(ctx: &mut Ctx) -> Result<(DapB, Vec<dory_probe::jtag::ScannedTap>), Fail> {
     let mut d = ctx.bench.link()?;
     // a script left running by an earlier host would share the wire
-    crate::flush(&mut *d)?;
+    crate::base_cli::settle(&mut ctx.bench, &mut *d)?;
     let mut dap = ctx.bench.dap()?;
     let _ = dap.disconnect();
     dap.connect(DapPort::Jtag)?;
@@ -503,7 +503,7 @@ pub fn bs_pins(ctx: &mut Ctx) -> Result<(), Fail> {
     finishing(ctx, &mut r, |ctx, r| {
         let t = Instant::now();
         let rep = pins::check(&l, &mut CpuRunner(r.p()), set)?;
-        crate::print_pins(ctx, &rep, &l, t.elapsed().as_secs_f64());
+        crate::base_cli::print_pins(ctx, &rep, &l, t.elapsed().as_secs_f64());
         ctx.findings.extend(rep.shorts.iter().map(|g| format!("short: {}", g.join(" - "))));
         ctx.findings.extend(rep.findings.iter().map(|f| f.text.clone()));
         if let Some(out) = ctx.get("--out") {
@@ -511,7 +511,7 @@ pub fn bs_pins(ctx: &mut Ctx) -> Result<(), Fail> {
         }
         ctx.put("report", &rep);
         if let Some(g) = ctx.get("--against").map(str::to_string) {
-            crate::pins_against(ctx, &g, &rep)?;
+            crate::base_cli::pins_against(ctx, &g, &rep)?;
         }
         Ok(())
     })

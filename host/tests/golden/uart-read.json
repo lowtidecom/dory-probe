@@ -1,0 +1,21 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "uart read",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "bytes": 0,
+      "drops": 0,
+      "lines": [],
+      "text": "",
+      "time_from": "the first byte"
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

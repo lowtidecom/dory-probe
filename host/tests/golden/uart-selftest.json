@@ -1,0 +1,21 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "uart selftest",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "drops": 0,
+      "got": 100,
+      "same": true,
+      "seconds": 0,
+      "sent": 100
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

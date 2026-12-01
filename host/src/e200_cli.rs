@@ -4,7 +4,7 @@
 //! core halted and finds it running halts it, and resumes it after. `dory flash-mpc56 ...` is here too.
 
 use crate::cli::{Ctx, Fail};
-use crate::DapB;
+use crate::base_cli::DapB;
 use dory_probe::dap::{Error, Port};
 use dory_probe::e200::{self, Once};
 use dory_probe::e200_debug as dbg;
@@ -28,7 +28,11 @@ fn connect(ctx: &mut Ctx) -> Result<(O, u32), Fail> {
     let id = e200::idcode(&mut j)?;
     let mut o = Once::attach(j, false)?;
     let mode = ctx.khz(dory_probe::tck::JTAG_DEFAULT);
-    if mode.is_auto() {
+    if let (true, false, Some(k)) = (mode.is_auto(), ctx.flag("--rescan"), ctx.bench.kept_clock("e200")) {
+        // a session picked it already: no check, so no halt of a running core (dory serve)
+        o.j.dap.swj_clock(k * 1000)?;
+        crate::tck_cli::kept(ctx, k);
+    } else if mode.is_auto() {
         // the clock found before for this target, checked, or a sweep (tck_cache.rs)
         let sys = dory_probe::doctor::clk_sys(&mut *o.j.runner)?;
         let mut w = dory_probe::tck_cache::Where::for_probe(&mut *o.j.runner)?;
@@ -36,6 +40,7 @@ fn connect(ctx: &mut Ctx) -> Result<(O, u32), Fail> {
         let tid = t.id(id)?;
         let c = dory_probe::tck_cache::choose(&mut t, &mut w, dory_probe::tck_cache::Kind::E200, &tid, ctx.flag("--rescan"), mode == Khz::AutoThorough)?;
         crate::tck_cli::report(ctx, &c);
+        ctx.bench.chose_clock("e200", c.khz);
         o = t.o.take().unwrap();
     }
     ctx.put("idcode", hex(id));
@@ -46,7 +51,7 @@ fn connect(ctx: &mut Ctx) -> Result<(O, u32), Fail> {
 fn engine(ctx: &mut Ctx) -> Result<J, Fail> {
     // a script left running by an earlier host would share the wire (as main.rs's connect)
     let mut iface = ctx.bench.link()?;
-    crate::flush(&mut *iface)?;
+    crate::base_cli::settle(&mut ctx.bench, &mut *iface)?;
     let mut dap: DapB = ctx.bench.dap()?;
     let _ = dap.disconnect();
     dap.connect(Port::Jtag)?;

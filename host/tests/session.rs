@@ -1,0 +1,241 @@
+//! `dory serve` and `dory mcp` as a client sees them: the binary on the fake benches, JSON lines on stdin and
+//! stdout (dulse-design docs/148 §148.8 A2 and A3).
+
+use dory_probe::mcp::Client;
+use serde_json::{json, Value};
+use std::io::{BufRead, BufReader, Write};
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+fn dory() -> std::path::PathBuf {
+    env!("CARGO_BIN_EXE_dory").into()
+}
+
+/// `dory serve ARGS` fed `requests`, one a line: the session's first line and every answer
+fn serve(args: &[&str], requests: &[Value]) -> (Value, Vec<Value>) {
+    let mut c = Command::new(dory()).arg("serve").args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+    let mut tx = c.stdin.take().unwrap();
+    for r in requests {
+        writeln!(tx, "{r}").unwrap();
+    }
+    drop(tx);
+    let lines: Vec<Value> = BufReader::new(c.stdout.take().unwrap()).lines().map(|l| serde_json::from_str(&l.unwrap()).expect("every stdout line is JSON")).collect();
+    assert!(c.wait().unwrap().success());
+    let (hello, rest) = lines.split_first().unwrap();
+    assert_eq!(rest.len(), requests.len(), "one answer a request");
+    (hello.clone(), rest.to_vec())
+}
+
+#[test]
+fn serve_says_the_standing_facts_once_and_holds_a_halt() {
+    let (hello, a) = serve(
+        &["--fake", "f4"],
+        &[
+            json!({"id": 1, "command": "halt"}),
+            json!({"id": 2, "command": "why"}),
+            json!({"id": "x", "command": "peek", "args": {"addr": "0x20000010"}}),
+            json!({"id": 4, "command": "why"}),
+            json!({"id": 5, "command": "go"}),
+            json!({"id": 6, "command": "why"}),
+            json!({"id": 7, "command": "session"}),
+        ],
+    );
+    assert_eq!(hello["session"]["probe"], "FAKE0001");
+    assert_eq!(hello["session"]["level"], "full");
+    assert!(hello["session"]["said"].as_array().unwrap().len() >= 3);
+    for (i, v) in a.iter().enumerate() {
+        assert_eq!(v["ok"], true, "{i}: {v}");
+        // a standing fact isn't repeated in each answer
+        assert!(v.get("said").is_none() && v["warnings"].as_array().is_none_or(|w| w.is_empty()), "{v}");
+    }
+    assert_eq!(a[0]["id"], 1);
+    assert_eq!(a[2]["id"], "x");
+    assert_eq!(a[1]["result"]["state"], json!(["halted"]));
+    assert_eq!(a[3]["result"]["state"], json!(["halted"]), "the peek between didn't resume it");
+    assert_ne!(a[5]["result"]["state"], json!(["halted"]));
+    assert_eq!(a[2]["result"]["value"], "0x0000002a");
+    // the clock: found by the first command, kept for the rest
+    assert_eq!(a[0]["result"]["tck"]["source"], "scanned");
+    assert_eq!(a[3]["result"]["tck"]["source"], "session");
+    assert_eq!(a[6]["result"]["clock_checks"], 1);
+    // the left-over-script flush (a 50 ms wait on the fake) runs once a session: the first command, not the ones after
+    assert!(a[0]["elapsed_ms"].as_u64().unwrap() >= 50, "{}", a[0]);
+    for v in &a[1..6] {
+        assert!(v["elapsed_ms"].as_u64().unwrap() < 45, "{v}");
+    }
+}
+
+#[test]
+fn serve_refuses_what_a_session_cant_do() {
+    let (_, a) = serve(
+        &["--fake", "f4", "--max-level", "inspect"],
+        &[
+            json!({"id": 1, "command": "peek", "args": {"addr": "0x20000010", "probe": "X"}}),
+            json!({"id": 2, "command": "poke", "args": {"addr": "0x20000010", "value": 1}}),
+            json!({"id": 3, "command": "serve"}),
+            json!({"id": 4, "command": "no such"}),
+            json!({"id": 5, "command": "peek", "args": {"addr": "20000010a"}}),
+            json!({"id": 6, "command": "peek", "args": {"nope": 1}}),
+            json!({"id": 7}),
+            json!({"id": 8, "command": "check", "args": {"list": "pins.json"}}),
+            json!({"id": 9, "command": "peek", "args": ["0x20000010"]}),
+        ],
+    );
+    let kinds: Vec<&str> = a.iter().map(|v| v["error"]["kind"].as_str().unwrap_or("ok")).collect();
+    assert_eq!(kinds, ["usage", "refused_by_level", "usage", "usage", "usage", "usage", "usage", "refused_by_level", "ok"], "{a:#?}");
+    assert!(a[1]["error"]["message"].as_str().unwrap().contains("--max-level"));
+}
+
+#[test]
+fn serve_on_the_e200_checks_the_clock_once_in_ten_requests() {
+    let reqs: Vec<Value> = [
+        json!({"command": "e200 id"}),
+        json!({"command": "e200 status"}),
+        json!({"command": "e200 halt"}),
+        json!({"command": "e200 regs"}),
+        json!({"command": "e200 step"}),
+        json!({"command": "e200 peek", "args": {"addr": "0x40000000"}}),
+        json!({"command": "e200 poke", "args": {"addr": "0x40000000", "value": "0x12345678"}}),
+        json!({"command": "e200 peek", "args": {"addr": "0x40000000"}}),
+        json!({"command": "e200 go"}),
+        json!({"command": "e200 status"}),
+        json!({"command": "session"}),
+    ]
+    .into_iter()
+    .enumerate()
+    .map(|(i, mut r)| {
+        r["id"] = json!(i);
+        r
+    })
+    .collect();
+    let (hello, a) = serve(&["--fake", "e200"], &reqs);
+    assert_eq!(hello["session"]["core"], "e200");
+    for v in &a {
+        assert_eq!(v["ok"], true, "{v}");
+    }
+    let checked: Vec<&Value> = a[..10].iter().map(|v| &v["result"]["tck"]["source"]).collect();
+    assert_eq!(checked.iter().filter(|s| **s != "session").count(), 1, "{checked:?}");
+    assert_eq!(a[10]["result"]["clock_checks"], 1);
+    assert_eq!(a[7]["result"]["words"], json!(["0x12345678"]));
+}
+
+fn names(tools: &[Value]) -> Vec<String> {
+    tools.iter().map(|t| t["name"].as_str().unwrap().to_string()).collect()
+}
+
+#[test]
+fn mcp_lists_the_tools_each_level_allows_and_runs_check() {
+    let mut seen: Vec<Vec<String>> = vec![];
+    for level in ["inspect", "pintest", "debug", "full"] {
+        let (mut c, init) = Client::start(&dory(), &["mcp", "--fake", "f4", "--max-level", level]).unwrap();
+        assert_eq!(init["serverInfo"]["name"], "dory");
+        assert!(init["instructions"].as_str().unwrap().contains("FAKE0001"));
+        let tools = c.tools().unwrap();
+        let n = names(&tools);
+        // every tool's ops are at the level or below, and the schema is an object
+        for t in &tools {
+            assert_eq!(t["inputSchema"]["type"], "object", "{t}");
+            let d = t["description"].as_str().unwrap();
+            for above in ["pintest", "debug", "full"].iter().skip_while(|l| **l != level).skip(1) {
+                assert!(!d.contains(&format!("level {above}")), "{level}: {} lists an op at {above}", t["name"]);
+            }
+        }
+        if level == "inspect" {
+            for t in ["probes", "scan", "check", "read_memory", "run_control", "uart", "lock_status"] {
+                assert!(n.contains(&t.to_string()), "{t} at inspect: {n:?}");
+            }
+            for t in ["pins", "write_memory", "run_ram", "stub_call"] {
+                assert!(!n.contains(&t.to_string()), "{t} at inspect: {n:?}");
+            }
+            // bscan's SAMPLE drives nothing (inspect in the table); EXTEST and the surveys move pins (pintest)
+            let bs = tools.iter().find(|t| t["name"] == "bscan").unwrap();
+            assert_eq!(bs["inputSchema"]["properties"]["op"]["enum"], json!(["sample", "length"]), "{bs}");
+            // one a tool hides is still refused if called: by the session, before the probe
+            let r = c.call("write_memory", json!({"addr": "0x20000010", "value": 1}), Duration::from_secs(30)).unwrap();
+            assert_eq!(r["error"]["kind"], "refused_by_level", "{r}");
+        }
+        if level == "pintest" {
+            assert!(n.contains(&"pins".to_string()) && n.contains(&"bscan".to_string()) && !n.contains(&"write_memory".to_string()), "{n:?}");
+        }
+        if level == "debug" {
+            assert!(n.contains(&"write_memory".to_string()) && n.contains(&"stub_call".to_string()), "{n:?}");
+        }
+        // check, at every level
+        let r = c.call("check", json!({}), Duration::from_secs(60)).unwrap();
+        assert_eq!(r["ok"], true, "{level}: {r}");
+        assert_eq!(r["command"], "check");
+        assert!(c.finish().unwrap().success());
+        seen.push(n);
+    }
+    // each level lists at least what the one below it does, and more
+    for w in seen.windows(2) {
+        assert!(w[0].iter().all(|t| w[1].contains(t)), "{w:?}");
+        assert!(w[1].len() > w[0].len() || w[1] == w[0], "{w:?}");
+    }
+    assert!(seen[0].len() < seen[3].len());
+}
+
+#[test]
+fn mcp_tools_run_through_the_session() {
+    let (mut c, _) = Client::start(&dory(), &["mcp", "--fake", "f4"]).unwrap();
+    let t = Duration::from_secs(30);
+    assert_eq!(c.call("run_control", json!({"op": "halt"}), t).unwrap()["ok"], true);
+    let w = c.call("run_control", json!({"op": "why"}), t).unwrap();
+    assert_eq!(w["result"]["state"], json!(["halted"]), "{w}");
+    let p = c.call("read_memory", json!({"op": "word", "addr": 536870928}), t).unwrap();
+    assert_eq!(p["result"]["value"], "0x0000002a", "{p}");
+    let u = c.call("uart", json!({"op": "reset_and_capture", "seconds": 0.2}), t).unwrap();
+    assert_eq!(u["result"]["lines"][0]["text"], "fake target: boot", "{u}");
+    let s = c.call("uart", json!({"op": "selftest", "bytes": 256}), t).unwrap();
+    assert_eq!(s["result"]["same"], true, "{s}");
+    let l = c.call("lock_status", json!({}), t).unwrap();
+    assert_eq!(l["result"]["lock"]["level"], "full", "{l}");
+    // mistakes come back as results with a kind, not as protocol errors
+    assert_eq!(c.call("run_control", json!({}), t).unwrap()["error"]["kind"], "usage");
+    assert_eq!(c.call("run_control", json!({"op": "fly"}), t).unwrap()["error"]["kind"], "usage");
+    assert_eq!(c.call("read_memory", json!({"op": "word", "address": 1}), t).unwrap()["error"]["kind"], "usage");
+    assert_eq!(c.call("read_memory", json!({"op": "word", "addr": "ff"}), t).unwrap()["error"]["kind"], "usage");
+    // an unknown tool is a protocol error
+    assert!(c.call("no_such_tool", json!({}), t).is_err());
+    assert!(c.request("no/such/method", json!({}), t).is_err());
+    assert!(c.finish().unwrap().success());
+}
+
+#[test]
+fn mcp_on_an_e200_names_its_own_ops() {
+    let (mut c, _) = Client::start(&dory(), &["mcp", "--fake", "e200"]).unwrap();
+    let tools = c.tools().unwrap();
+    let rc = tools.iter().find(|t| t["name"] == "run_control").unwrap();
+    let ops: Vec<&str> = rc["inputSchema"]["properties"]["op"]["enum"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
+    assert!(ops.contains(&"set_pc") && ops.contains(&"clear"), "{ops:?}");
+    assert!(!names(&tools).contains(&"pins".to_string()), "no pin pass through an e200 core");
+    let r = c.call("regs", json!({}), Duration::from_secs(30)).unwrap();
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(r["command"], "e200 regs");
+    assert!(c.finish().unwrap().success());
+}
+
+#[test]
+fn a_lowered_lock_lowers_the_session_and_it_asks_no_raise() {
+    let (hello, a) = serve(
+        &["--fake", "f4"],
+        &[
+            json!({"id": 1, "command": "lock set", "args": {"level": "debug"}}),
+            json!({"id": 2, "command": "lock set", "args": {"level": "full"}}),
+            json!({"id": 3, "command": "lock raise", "args": {"level": "full"}}),
+            json!({"id": 4, "command": "lock status"}),
+            json!({"id": 5, "command": "session"}),
+            json!({"id": 6, "command": "lock raise", "args": {"level": "full"}}),
+        ],
+    );
+    assert_eq!(hello["session"]["level"], "full");
+    assert_eq!(a[0]["ok"], true, "{}", a[0]);
+    assert_eq!(a[1]["error"]["kind"], "refused_by_level", "a set that is a raise: {}", a[1]);
+    // at debug now, so the session doesn't ask to raise at all (the button's timeout: tests/golden/lock-raise-no-press)
+    assert_eq!(a[2]["error"]["kind"], "refused_by_level", "{}", a[2]);
+    assert_eq!(a[3]["result"]["lock"]["level"], "debug");
+    // the session follows the probe down, and then won't ask to raise (lock raise needs full)
+    assert_eq!(a[4]["result"]["level"], "debug", "{}", a[4]);
+    assert_eq!(a[3]["level"], "debug");
+    assert_eq!(a[5]["error"]["kind"], "refused_by_level", "{}", a[5]);
+}

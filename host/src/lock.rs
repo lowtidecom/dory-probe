@@ -282,14 +282,13 @@ pub fn set_words(status: u8) -> &'static str {
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
+/// The LOCK op over Dory's interface: USB, WebUSB or the fake
 pub mod usb {
     use super::*;
     use crate::dap::Error;
     use crate::link::Link;
-    use crate::usb::DoryIface;
 
-    fn ask(d: &mut DoryIface, req: &[u8]) -> Result<Vec<u8>, Error> {
+    fn ask<L: Link + ?Sized>(d: &mut L, req: &[u8]) -> Result<Vec<u8>, Error> {
         let f = d.request(req)?;
         if f.first() != Some(&0x0B) {
             return Err(Error::Transport(format!("the probe doesn't know the LOCK op (firmware without the lock): {f:02x?}")));
@@ -297,16 +296,16 @@ pub mod usb {
         Ok(f)
     }
 
-    pub fn status(d: &mut DoryIface) -> Result<Status, Error> {
+    pub fn status<L: Link + ?Sized>(d: &mut L) -> Result<Status, Error> {
         Status::decode(&ask(d, &[0x0B, 0x00])?).map_err(Error::Transport)
     }
 
-    pub fn show(d: &mut DoryIface) -> Result<Shown, Error> {
+    pub fn show<L: Link + ?Sized>(d: &mut L) -> Result<Shown, Error> {
         Shown::decode(&ask(d, &[0x0B, 0x03])?).map_err(Error::Transport)
     }
 
     /// Set (raise = false) or ask to raise (true): the probe's status byte
-    pub fn change(d: &mut DoryIface, raise: bool, level: Level, blob: &[u8]) -> Result<u8, Error> {
+    pub fn change<L: Link + ?Sized>(d: &mut L, raise: bool, level: Level, blob: &[u8]) -> Result<u8, Error> {
         let mut req = vec![0x0B, if raise { 0x02 } else { 0x01 }, level as u8];
         req.extend_from_slice(blob);
         let f = ask(d, &req)?;

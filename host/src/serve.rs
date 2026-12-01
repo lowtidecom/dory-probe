@@ -1,0 +1,476 @@
+//! `dory serve`: a session over JSON lines (dulse-design docs/148 §148.2 item 3). It holds the probe open, so the
+//! clock `--khz auto` picks is checked once, a halt stays a halt, and the breakpoints are the session's. `dory mcp`
+//! (mcp.rs) is a thin layer over the same [`Session`], and dulsec can hold one too.
+//!
+//! One request a line on stdin, one answer a line on stdout:
+//!
+//! ```text
+//! {"id": 1, "command": "peek", "args": {"addr": "0x20000010"}}
+//! {"id": 1, "ok": true, "command": "peek", "probe": "D63A..", "part": null, "level": "debug", "result": {..}, ..}
+//! ```
+//!
+//! `args` is an object (an argument by its name in `dory COMMAND --help`, any case, with or without `--`; a flag is
+//! `true`; a number can be a JSON number or a string with the one rule, hex with 0x) or a list of the command
+//! line's words. `{"command": "session"}` answers with the session's standing facts. The first line the session
+//! writes, before any request, has them too: they are said once there, not repeated in each answer.
+
+use crate::cli::{self, Bench, Cmd, Ctx, Fail, Level};
+use serde_json::{json, Map, Value};
+use std::io::{BufRead, Write};
+use std::time::Instant;
+
+/// The level a session runs at: the lower of the probe's lock and `--max-level`
+pub fn lock_to_cli(l: crate::lock::Level) -> Level {
+    match l {
+        crate::lock::Level::Inspect => Level::Inspect,
+        crate::lock::Level::Pintest => Level::Pintest,
+        crate::lock::Level::Debug => Level::Debug,
+        crate::lock::Level::Full => Level::Full,
+    }
+}
+
+pub fn parse_level(s: &str) -> Option<Level> {
+    crate::lock::Level::parse(s).map(lock_to_cli)
+}
+
+/// Which core the session's tools talk to (the MCP tools have one name for both)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Core {
+    CortexM,
+    E200,
+}
+
+impl Core {
+    pub fn name(self) -> &'static str {
+        match self {
+            Core::CortexM => "cortex-m",
+            Core::E200 => "e200",
+        }
+    }
+}
+
+pub struct Session {
+    bench: Option<Bench>,
+    table: &'static [Cmd],
+    /// The level the probe's lock reported when the session started; None: firmware without the lock (all of it
+    /// allowed, as full)
+    pub probe_level: Option<Level>,
+    /// `--max-level`: the session never goes above it, whatever the probe allows
+    pub max_level: Level,
+    pub core: Core,
+    /// Requests answered
+    pub requests: u32,
+    /// The probe's refusal counter, read before each command when the probe is below full
+    refusals: Option<u32>,
+    /// Why the probe's lock couldn't be read, if it couldn't
+    lock_note: Option<String>,
+}
+
+/// Commands a session doesn't run: they'd start a session of their own
+const NOT_IN_A_SESSION: &[&str] = &["serve", "mcp"];
+
+/// Commands after which the clock the session kept is forgotten: the target's own clock may have changed
+fn changes_clock(name: &str) -> bool {
+    ["reset", "run-ram", "flash", "stub", "bootsel", "reboot", "e200 reset", "e200 run-ram", "e200 stub", "e200 load"].iter().any(|w| name == *w || name.starts_with(&format!("{w} ")) || name.starts_with("flash"))
+}
+
+impl Session {
+    /// Open a session on a probe (or a fake bench) and read its lock. Nothing on the target is touched.
+    pub fn open(table: &'static [Cmd], probe: Option<&str>, fake: Option<&str>, max_level: Level, core: Option<Core>) -> Result<Session, Fail> {
+        let mut bench = Bench::session(probe, fake);
+        let core = core.unwrap_or(if fake == Some("e200") { Core::E200 } else { Core::CortexM });
+        let mut link = bench.link()?;
+        let (probe_level, lock_note) = match crate::lock::usb::status(&mut *link) {
+            Ok(s) => (s.level.map(lock_to_cli), Some(s.words())),
+            Err(e) => (None, Some(format!("no lock on this probe's firmware ({e}): nothing refused by the probe"))),
+        };
+        drop(link);
+        if let Some(serial) = bench.opened.clone() {
+            holder::claim(&serial);
+        }
+        Ok(Session { bench: Some(bench), table, probe_level, max_level, core, requests: 0, refusals: None, lock_note })
+    }
+
+    /// The level requests are checked against
+    pub fn level(&self) -> Level {
+        self.probe_level.unwrap_or(Level::Full).min(self.max_level)
+    }
+
+    pub fn probe(&self) -> Option<String> {
+        self.bench.as_ref().and_then(|b| b.opened.clone())
+    }
+
+    /// The standing facts, in words once (docs/148 §148.2): the session's first line, `session`, MCP's instructions
+    pub fn facts(&self) -> Value {
+        let b = self.bench.as_ref().unwrap();
+        let mut said = vec![];
+        said.push(format!(
+            "dory session on probe {}{}, core {}",
+            b.opened.as_deref().unwrap_or("?"),
+            b.fake_name().map(|f| format!(" (the simulated bench {f})")).unwrap_or_default(),
+            self.core.name()
+        ));
+        if let Some(n) = &self.lock_note {
+            said.push(format!("probe lock: {n}"));
+        }
+        if self.max_level < self.probe_level.unwrap_or(Level::Full) {
+            said.push(format!("this session goes no higher than {} (--max-level): commands that need more are refused here, before the probe", self.max_level.name()));
+        }
+        said.push("the probe is held open for the session: the debug clock is checked once and kept, a halted core stays halted between requests, and breakpoints and watchpoints set in it stay set until cleared".into());
+        said.push("no part file picked (part is null): parts come with docs/147".into());
+        json!({
+            "probe": b.opened,
+            "fake": b.fake_name(),
+            "core": self.core.name(),
+            "level": self.level().name(),
+            "probe_level": self.probe_level.map(Level::name),
+            "max_level": self.max_level.name(),
+            "part": Value::Null,
+            "clocks": b.clocks,
+            "clock_checks": b.clock_checks,
+            "requests": self.requests,
+            "said": said,
+        })
+    }
+
+    /// The command line's words from a request's `args`
+    pub fn argv(cmd: &'static Cmd, args: &Value) -> Result<Vec<String>, Fail> {
+        let word = |v: &Value| -> Result<String, Fail> {
+            match v {
+                Value::String(s) => Ok(s.clone()),
+                Value::Number(n) if n.is_u64() => Ok(n.to_string()),
+                Value::Number(n) if n.is_f64() => Ok(n.to_string()),
+                _ => Err(Fail::usage(format!("{v}: a value is a string or a number"))),
+            }
+        };
+        match args {
+            Value::Null => Ok(vec![]),
+            Value::Array(a) => a.iter().map(word).collect(),
+            Value::Object(o) => {
+                let mut pos: Vec<(usize, Vec<String>)> = vec![];
+                let mut opts = vec![];
+                let all: Vec<&cli::Arg> = cmd.all_args().collect();
+                for (k, v) in o {
+                    let key = crate::mcp::prop(k);
+                    let (i, a) = all
+                        .iter()
+                        .enumerate()
+                        .find(|(_, a)| crate::mcp::prop(a.name) == key)
+                        .ok_or_else(|| Fail::usage(format!("dory {}: {k} is not an argument of this command", cmd.name())))?;
+                    let vals: Vec<String> = match v {
+                        Value::Bool(false) | Value::Null => continue,
+                        Value::Bool(true) if a.how == cli::How::Flag => vec![],
+                        Value::Bool(true) => return Err(Fail::usage(format!("dory {}: {k} takes a value", cmd.name()))),
+                        Value::Array(xs) => xs.iter().map(word).collect::<Result<_, _>>()?,
+                        x => vec![word(x)?],
+                    };
+                    if a.name.starts_with("--") {
+                        if a.how == cli::How::Flag {
+                            if !vals.is_empty() {
+                                return Err(Fail::usage(format!("dory {}: {k} is a flag (true or false)", cmd.name())));
+                            }
+                            opts.push(a.name.to_string());
+                        } else {
+                            for x in vals {
+                                opts.push(a.name.to_string());
+                                opts.push(x);
+                            }
+                        }
+                    } else {
+                        pos.push((i, vals));
+                    }
+                }
+                pos.sort_by_key(|p| p.0);
+                // a positional left out before one given would shift the words
+                let positional: Vec<usize> = all.iter().enumerate().filter(|(_, a)| !a.name.starts_with("--")).map(|(i, _)| i).collect();
+                if let Some(last) = pos.last().map(|p| p.0) {
+                    if let Some(gap) = positional.iter().find(|i| **i < last && !pos.iter().any(|p| p.0 == **i)) {
+                        return Err(Fail::usage(format!("dory {}: {} is needed before {}", cmd.name(), all[*gap].name, all[last].name)));
+                    }
+                }
+                let mut w: Vec<String> = pos.into_iter().flat_map(|p| p.1).collect();
+                w.extend(opts);
+                Ok(w)
+            }
+            _ => Err(Fail::usage("args is an object (by name) or a list of words")),
+        }
+    }
+
+    /// Run one command of the table in the session; the answer is the result shape of docs/148 §148.2
+    pub fn run(&mut self, command: &str, args: &Value) -> Value {
+        self.requests += 1;
+        let t0 = Instant::now();
+        let words: Vec<String> = command.split_whitespace().map(str::to_string).collect();
+        let Some(cmd) = cli::find(self.table, &words).filter(|c| c.path.len() == words.len()) else {
+            return json!({"ok": false, "command": command, "error": {"kind": "usage", "message": format!("{command} is not a command"), "hint": "dory commands"}});
+        };
+        let parsed = self.check(cmd, args);
+        let bench = self.bench.take().expect("one request at a time");
+        let mut ctx = Ctx::new(cmd, true, parsed.as_ref().cloned().unwrap_or_default(), bench);
+        ctx.level = self.probe_level.map(Level::name);
+        let r = match parsed {
+            Err(e) => Err(e),
+            Ok(_) => {
+                // the probe's refusal counter before, when its lock refuses anything
+                self.refusals = None;
+                if self.probe_level.is_some_and(|l| l < Level::Full) {
+                    if let Ok(mut l) = ctx.bench.link() {
+                        self.refusals = crate::lock::usb::status(&mut *l).ok().map(|s| s.refusals);
+                    }
+                }
+                let r = (cmd.run)(&mut ctx).map_err(|e| self.why_refused(&mut ctx, e));
+                if r.is_ok() {
+                    self.refused_meanwhile(&mut ctx);
+                }
+                r
+            }
+        };
+        if r.is_err() {
+            // a command that failed may have left an engine script running: the next one stops it first
+            ctx.bench.settled = false;
+        }
+        let ms = t0.elapsed().as_millis() as u64;
+        if changes_clock(&cmd.name()) || matches!(&r, Err(e) if e.kind == "wire_error" || e.kind == "timeout") {
+            ctx.bench.forget_clocks();
+        }
+        // the level may have moved: the session follows the probe
+        if cmd.path[0] == "lock" {
+            if let Ok(mut l) = ctx.bench.link() {
+                if let Ok(st) = crate::lock::usb::status(&mut *l) {
+                    self.probe_level = st.level.map(lock_to_cli);
+                    self.lock_note = Some(st.words());
+                }
+            }
+        }
+        let v = cli::envelope(&ctx, ms, r.as_ref().err());
+        self.bench = Some(ctx.bench);
+        v
+    }
+
+    /// The request's arguments parsed against the table, and its level against the session's
+    fn check(&self, cmd: &'static Cmd, args: &Value) -> Result<std::collections::BTreeMap<&'static str, Vec<String>>, Fail> {
+        if NOT_IN_A_SESSION.contains(&cmd.name().as_str()) {
+            return Err(Fail::usage(format!("dory {} starts a session of its own: not in one", cmd.name())));
+        }
+        let argv = Self::argv(cmd, args)?;
+        if let Some(w) = argv.iter().find(|w| ["--probe", "--fake"].contains(&w.as_str())) {
+            return Err(Fail::usage(format!("{w}: the session's probe is set when it starts (dory serve {w} ..)")));
+        }
+        if argv.iter().any(|w| w == "--parts") {
+            return Err(Fail::usage("--parts: the session's part files are set when it starts (dory serve --parts DIR)"));
+        }
+        let argv: Vec<String> = argv.into_iter().filter(|w| w != "--json").collect();
+        let vals = cli::parse(cmd, &argv)?;
+        let need = cmd.level_for(&vals);
+        if need > self.level() {
+            let by_session = self.max_level < self.probe_level.unwrap_or(Level::Full);
+            let by = if by_session { "this session (--max-level)" } else { "the probe's lock" };
+            return Err(Fail::new("refused_by_level", format!("dory {} needs level {}; {by} is at {}", cmd.name(), need.name(), self.level().name())).hint(if by_session {
+                "start the session with a higher --max-level"
+            } else {
+                "dory lock status; raising the probe's level needs somebody at its button"
+            }));
+        }
+        Ok(vals)
+    }
+
+    /// A command that failed while the probe's lock refused something: the lock's reason, as refused_by_level
+    fn why_refused(&mut self, ctx: &mut Ctx, e: Fail) -> Fail {
+        let Some(before) = self.refusals.take() else { return e };
+        if e.kind == "usage" || e.kind == "refused_by_level" {
+            return e;
+        }
+        let Ok(mut l) = ctx.bench.link() else { return e };
+        match crate::lock::usb::status(&mut *l) {
+            Ok(s) if s.refusals > before => Fail::new(
+                "refused_by_level",
+                format!("the probe's lock (level {}) refused it: {} (request {:#04x}, address {:#010x}); the command said: {}", s.level.map(|l| l.name()).unwrap_or("?"), crate::lock::reason_words(s.last_reason), s.last_request, s.last_addr, e.message),
+            )
+            .hint("dory lock status; raising the probe's level needs somebody at its button"),
+            _ => e,
+        }
+    }
+
+    /// A command that worked though the probe's lock refused part of it (check's JTAG stage at debug): one warning,
+    /// since it bears on this result
+    fn refused_meanwhile(&mut self, ctx: &mut Ctx) {
+        let Some(before) = self.refusals.take() else { return };
+        let Ok(mut l) = ctx.bench.link() else { return };
+        if let Ok(s) = crate::lock::usb::status(&mut *l) {
+            if s.refusals > before {
+                ctx.warnings.push(format!(
+                    "the probe's lock (level {}) refused {} request(s) during this; the last: {} (request {:#04x})",
+                    s.level.map(|l| l.name()).unwrap_or("?"),
+                    s.refusals - before,
+                    crate::lock::reason_words(s.last_reason),
+                    s.last_request
+                ));
+            }
+        }
+    }
+
+    /// One request line: `{"id": .., "command": .., "args": ..}`
+    pub fn handle(&mut self, line: &str) -> Value {
+        let req: Value = match serde_json::from_str(line) {
+            Ok(v) => v,
+            Err(e) => return json!({"ok": false, "command": Value::Null, "error": {"kind": "usage", "message": format!("not a JSON request: {e}"), "hint": "{\"id\": 1, \"command\": \"scan\", \"args\": {}}"}}),
+        };
+        let id = req.get("id").cloned().unwrap_or(Value::Null);
+        let mut v = match req.get("command").and_then(Value::as_str) {
+            Some("session") => {
+                self.requests += 1;
+                json!({"ok": true, "command": "session", "result": self.facts()})
+            }
+            Some(c) => self.run(c, req.get("args").unwrap_or(&Value::Null)),
+            None => json!({"ok": false, "command": Value::Null, "error": {"kind": "usage", "message": "a request needs \"command\"", "hint": "dory commands"}}),
+        };
+        if let Value::Object(m) = &mut v {
+            let mut out = Map::new();
+            out.insert("id".into(), id);
+            out.extend(std::mem::take(m));
+            *m = out;
+        }
+        v
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        if let Some(s) = self.probe() {
+            holder::release(&s);
+        }
+    }
+}
+
+/// Which process holds a probe: a file per serial in the temp folder, so a second client's `probe_busy` can name it
+pub mod holder {
+    use std::path::PathBuf;
+
+    fn path(serial: &str) -> PathBuf {
+        std::env::temp_dir().join(format!("dory-session-{}.pid", serial.chars().filter(char::is_ascii_alphanumeric).collect::<String>()))
+    }
+
+    pub fn claim(serial: &str) {
+        let _ = std::fs::write(path(serial), std::process::id().to_string());
+    }
+
+    pub fn release(serial: &str) {
+        if who(serial) == Some(std::process::id()) {
+            let _ = std::fs::remove_file(path(serial));
+        }
+    }
+
+    /// The process that said it holds this probe (it may have gone without saying so)
+    pub fn who(serial: &str) -> Option<u32> {
+        std::fs::read_to_string(path(serial)).ok()?.trim().parse().ok()
+    }
+
+    /// Any session's holder, when the serial isn't known
+    pub fn any() -> Vec<(String, u32)> {
+        let Ok(rd) = std::fs::read_dir(std::env::temp_dir()) else { return vec![] };
+        rd.flatten()
+            .filter_map(|e| {
+                let n = e.file_name().to_string_lossy().into_owned();
+                let s = n.strip_prefix("dory-session-")?.strip_suffix(".pid")?.to_string();
+                let pid = who(&s)?;
+                Some((s, pid))
+            })
+            .collect()
+    }
+}
+
+/// `dory serve`
+pub fn cmd_serve(ctx: &mut Ctx) -> Result<(), Fail> {
+    let (probe, fake, max, core) = session_args(ctx)?;
+    let mut s = Session::open(crate::commands::TABLE, probe.as_deref(), fake.as_deref(), max, core)?;
+    let out = std::io::stdout();
+    let mut out = out.lock();
+    let hello = json!({"session": s.facts()});
+    writeln!(out, "{hello}").map_err(io)?;
+    out.flush().map_err(io)?;
+    for line in std::io::stdin().lock().lines() {
+        let line = line.map_err(io)?;
+        if line.trim().is_empty() {
+            continue;
+        }
+        let v = s.handle(&line);
+        writeln!(out, "{v}").map_err(io)?;
+        out.flush().map_err(io)?;
+    }
+    // stdin closed: the session ends, and the probe is let go. Nothing more on stdout.
+    std::process::exit(0)
+}
+
+fn io(e: std::io::Error) -> Fail {
+    Fail::new("unsupported", format!("stdin/stdout: {e}"))
+}
+
+/// `--probe`, `--fake`, `--max-level`, `--core` for serve and mcp
+pub fn session_args(ctx: &Ctx) -> Result<(Option<String>, Option<String>, Level, Option<Core>), Fail> {
+    let max = ctx.get("--max-level").map(|l| parse_level(l).expect("checked by the parser")).unwrap_or(Level::Full);
+    let core = ctx.get("--core").map(|c| if c == "e200" { Core::E200 } else { Core::CortexM });
+    Ok((ctx.get("--probe").map(str::to_string), ctx.get("--fake").map(str::to_string), max, core))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn args_by_name_become_the_command_line() {
+        let t = crate::commands::TABLE;
+        let peek = cli::find(t, &["peek".into()]).unwrap();
+        assert_eq!(Session::argv(peek, &json!({"addr": "0x20000010", "khz": 4000})).unwrap(), vec!["0x20000010", "--khz", "4000"]);
+        assert_eq!(Session::argv(peek, &json!({"ADDR": 536870928})).unwrap(), vec!["536870928"]);
+        let reset = cli::find(t, &["reset".into()]).unwrap();
+        assert_eq!(Session::argv(reset, &json!({"halt": true, "pin": false})).unwrap(), vec!["--halt"]);
+        assert!(Session::argv(reset, &json!({"halt": "yes"})).is_err());
+        assert!(Session::argv(reset, &json!({"nope": true})).is_err());
+        let poke = cli::find(t, &["poke".into()]).unwrap();
+        assert!(Session::argv(poke, &json!({"value": 1})).is_err(), "ADDR left out before VALUE");
+        let watch = cli::find(t, &["watch".into()]).unwrap();
+        assert_eq!(Session::argv(watch, &json!({"addr": ["0x1", "0x2"], "every_us": 500})).unwrap(), vec!["0x1", "0x2", "--every-us", "500"]);
+    }
+
+    #[test]
+    fn a_halt_lasts_across_requests() {
+        let mut s = Session::open(crate::commands::TABLE, None, Some("f4"), Level::Full, None).unwrap();
+        let h = s.run("halt", &Value::Null);
+        assert_eq!(h["ok"], true, "{h}");
+        for _ in 0..3 {
+            let w = s.run("why", &Value::Null);
+            assert_eq!(w["ok"], true, "{w}");
+            assert_eq!(w["result"]["state"], json!(["halted"]), "{w}");
+        }
+        assert_eq!(s.run("go", &Value::Null)["ok"], true);
+        let w = s.run("why", &Value::Null);
+        assert_ne!(w["result"]["state"], json!(["halted"]), "{w}");
+    }
+
+    #[test]
+    fn the_e200_clock_check_runs_once_in_ten_requests() {
+        let mut s = Session::open(crate::commands::TABLE, None, Some("e200"), Level::Full, None).unwrap();
+        let reqs: [(&str, Value); 10] = [
+            ("e200 id", Value::Null),
+            ("e200 status", Value::Null),
+            ("e200 halt", Value::Null),
+            ("e200 regs", Value::Null),
+            ("e200 step", Value::Null),
+            ("e200 peek", json!({"addr": "0x40000000"})),
+            ("e200 poke", json!({"addr": "0x40000000", "value": "0x12345678"})),
+            ("e200 peek", json!({"addr": "0x40000000"})),
+            ("e200 go", Value::Null),
+            ("e200 status", Value::Null),
+        ];
+        for (c, a) in &reqs {
+            let v = s.run(c, a);
+            assert_eq!(v["ok"], true, "{c}: {v}");
+        }
+        let f = s.facts();
+        assert_eq!(f["clock_checks"], 1, "{f}");
+        assert_eq!(f["requests"], 10);
+        // and the poke is there for the second peek: the session's target is one target
+        let p = s.run("e200 peek", &json!({"addr": "0x40000000"}));
+        assert_eq!(p["result"]["words"], json!(["0x12345678"]), "{p}");
+    }
+}

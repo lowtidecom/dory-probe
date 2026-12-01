@@ -1,0 +1,26 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "uart reset-capture",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "bytes": 18,
+      "drops": 0,
+      "lines": [
+        {
+          "text": "fake target: boot",
+          "us": 0
+        }
+      ],
+      "text": "fake target: boot\n",
+      "time_from": "the reset's release"
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

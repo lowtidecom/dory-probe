@@ -1,0 +1,26 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "lock show",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "show": {
+        "dpidr": "0x00000000",
+        "jtag_ir": [],
+        "jtag_raw_ok": false,
+        "level": "full",
+        "list": null,
+        "mem_ap_mask": 0,
+        "ranges": [],
+        "wrap_bytes": 1024
+      }
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}
