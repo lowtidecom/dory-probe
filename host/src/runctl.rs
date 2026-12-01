@@ -13,7 +13,8 @@
 use crate::cortexm::{self, read32, write32, DBGKEY, C_DEBUGEN, C_HALT, C_MASKINTS, DEMCR, DEMCR_TRCENA, DFSR, DHCSR, DWT_CTRL, S_HALT};
 use crate::dap::{Dap, Error, Transport};
 use serde::Serialize;
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 pub const FP_CTRL: u32 = 0xE000_2000;
 pub const C_STEP: u32 = 1 << 2;
@@ -308,7 +309,7 @@ pub fn wait_halt<T: Transport>(dap: &mut Dap<T>, timeout: Duration) -> Result<Op
         if t.elapsed() >= timeout {
             return Ok(None);
         }
-        std::thread::sleep(Duration::from_millis(1));
+        crate::clock::sleep(Duration::from_millis(1));
     }
 }
 

@@ -12,7 +12,8 @@ use dory_probe::e200_fast::EngineJtag;
 use dory_probe::link::Link;
 use dory_probe::tck::Khz;
 use serde_json::json;
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 type J = EngineJtag<Box<dyn dory_probe::dap::Transport>, Box<dyn Link>>;
 type O = Once<J>;
@@ -491,7 +492,7 @@ pub fn reset(ctx: &mut Ctx) -> Result<(), Fail> {
             ctx.put("cpuscr", cpuscr_json(&e));
         } else {
             o.reset_run(Duration::from_millis(20))?;
-            std::thread::sleep(Duration::from_millis(20));
+            crate::clock::sleep(Duration::from_millis(20));
             let s = o.status()?;
             ctx.say(format!("reset, running (OSR {s})"));
             ctx.put("osr", format!("{:#05x}", s.0));
@@ -724,7 +725,7 @@ fn reset_after(ctx: &mut Ctx, o: &mut O) -> Result<(), Fail> {
         return Ok(());
     }
     o.reset_run(Duration::from_millis(20))?;
-    std::thread::sleep(Duration::from_millis(20));
+    crate::clock::sleep(Duration::from_millis(20));
     let s = o.status()?;
     ctx.say(format!("reset, running (OSR {s})"));
     ctx.put("reset_after", format!("{:#05x}", s.0));

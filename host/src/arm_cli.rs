@@ -84,13 +84,13 @@ pub fn watch(ctx: &mut Ctx) -> Result<(), Fail> {
             match dory_probe::engine::transfer_words(data) {
                 Ok(w) => {
                     if !json {
-                        println!("{:>10.6} s  {}", ts, addrs.iter().zip(&w).map(|(a, v)| format!("[{a:#010x}] = {v:#010x}")).collect::<Vec<_>>().join("  "));
+                        crate::cli::emit(false, &format!("{:>10.6} s  {}", ts, addrs.iter().zip(&w).map(|(a, v)| format!("[{a:#010x}] = {v:#010x}")).collect::<Vec<_>>().join("  ")));
                     }
                     changes.push(json!({"t_s": ts, "values": w.iter().map(|v| hex(*v)).collect::<Vec<_>>()}));
                 }
                 Err(e) => {
                     if !json {
-                        println!("read failed: {e}");
+                        crate::cli::emit(false, &format!("read failed: {e}"));
                     }
                     changes.push(json!({"t_s": ts, "error": e.to_string()}));
                 }
@@ -118,7 +118,7 @@ pub fn capture(ctx: &mut Ctx) -> Result<(), Fail> {
     // --host: the same capture driven from the host over CMSIS-DAP, for comparison
     if ctx.flag("--host") {
         use cortexm::*;
-        let t0 = std::time::Instant::now();
+        let t0 = crate::clock::Instant::now();
         let mut times = vec![];
         for _ in 0..count {
             while read32(&mut dap, DHCSR)? & S_HALT == 0 {}
@@ -156,7 +156,7 @@ pub fn capture(ctx: &mut Ctx) -> Result<(), Fail> {
                 let regs: Vec<String> = dory_probe::live::CAPTURE_REGS.iter().zip(&w).map(|((_, n), v)| format!("{n}={v:#010x}")).collect();
                 let v = w.get(dory_probe::live::CAPTURE_REGS.len()).copied().unwrap_or(0);
                 if !json {
-                    println!("hit at {ts_us} us: {}  [{a:#010x}] = {:#010x}", regs.join(" "), v);
+                    crate::cli::emit(false, &format!("hit at {ts_us} us: {}  [{a:#010x}] = {:#010x}", regs.join(" "), v));
                 }
                 let mut h = serde_json::Map::new();
                 h.insert("ts_us".into(), json!(ts_us));
@@ -313,7 +313,7 @@ pub fn flash_f4(ctx: &mut Ctx) -> Result<(), Fail> {
     let at = ctx.num("ADDR").unwrap();
     let image = ctx.read_file(&f)?;
     let (mut dap, mut d) = connect(ctx)?;
-    let t = std::time::Instant::now();
+    let t = crate::clock::Instant::now();
     let r = dory_probe::flash_f4::flash(&mut dap, &mut *d, at, &image)?;
     ctx.say(format!("{} bytes at {at:#010x} in {:.2} s (read {:.2}, erase {:.2}, program {:.2}, verify {:.2})", image.len(), t.elapsed().as_secs_f64(), r.read_s, r.erase_s, r.program_s, r.verify_s));
     ctx.say(format!(
@@ -406,7 +406,7 @@ pub fn stub(ctx: &mut Ctx) -> Result<(), Fail> {
     } else {
         cortexm::halt(&mut dap)?;
     }
-    let t = std::time::Instant::now();
+    let t = crate::clock::Instant::now();
     dory_probe::stub::load(&mut dap, &img)?;
     ctx.say(format!("{}: {} bytes at {:#010x} ({} ms)", img.part, img.bytes.len() / 2, img.load, t.elapsed().as_millis()));
     let mut out = vec![];
@@ -416,7 +416,7 @@ pub fn stub(ctx: &mut Ctx) -> Result<(), Fail> {
                 ctx.say(format!("  {name} requires {}", f.requires));
             }
         }
-        let t = std::time::Instant::now();
+        let t = crate::clock::Instant::now();
         let r = dory_probe::stub::call(&mut dap, &img, &name, &a, Duration::from_secs(5));
         match r {
             Ok(r) => {
@@ -453,7 +453,7 @@ pub fn pins(ctx: &mut Ctx) -> Result<(), Fail> {
         }
     }
     cortexm::halt(&mut dap)?;
-    let t = std::time::Instant::now();
+    let t = crate::clock::Instant::now();
     let rep = dory_probe::pins::check(&list, &mut dory_probe::pins::EngineRunner { d: &mut *d }, set)?;
     let secs = t.elapsed().as_secs_f64();
     if let Some(out) = ctx.get("--out") {
@@ -562,9 +562,9 @@ pub fn reset(ctx: &mut Ctx) -> Result<(), Fail> {
             cortexm::write32(&mut dap, cortexm::DEMCR, demcr | cortexm::VC_CORERESET)?;
         }
         dap.set_reset(true)?;
-        std::thread::sleep(Duration::from_millis(20));
+        crate::clock::sleep(Duration::from_millis(20));
         dap.set_reset(false)?;
-        std::thread::sleep(Duration::from_millis(20));
+        crate::clock::sleep(Duration::from_millis(20));
         dory_probe::adi::scan_swd(&mut dap)?;
         ctx.put("by", "pin");
         if ctx.flag("--halt") {

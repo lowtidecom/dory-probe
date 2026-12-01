@@ -19,7 +19,8 @@
 use crate::cortexm::{self, read32, CFSR, DEMCR, DEMCR_TRCENA, DFSR, DHCSR, DWT_PCSR, HFSR, S_HALT};
 use crate::dap::{Dap, Error, Transport};
 use crate::e200::{self, osr, Jtag, Once, Osr};
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 use crate::runctl;
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -316,7 +317,7 @@ pub fn survey_e200<J: Jtag>(o: &mut Once<J>, idcode: u32, pc_samples: usize, gap
         back?;
         *counts.entry(e.pc).or_default() += 1;
         s.samples += 1;
-        std::thread::sleep(gap);
+        crate::clock::sleep(gap);
     }
     s.pc_span = counts.keys().next().map(|lo| (*lo, *counts.keys().last().unwrap()));
     let mut top: Vec<(u32, usize)> = counts.into_iter().collect();

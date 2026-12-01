@@ -1,14 +1,15 @@
 //! The `usb` module for wasm builds: the same `UsbProbe` and `DoryIface` the native module has, with
 //! the USB done by the page through WebUSB (dulse-design docs/148 §148.3, step W0).
 //!
-//! The crate's calls are blocking and WebUSB's are promises. The page bridges the two one of two ways,
-//! and this file doesn't know which (`web/` in the repository has the page and both bridges):
-//! - JSPI: the imports below are `WebAssembly.Suspending` functions and the export that calls them is
-//!   wrapped in `WebAssembly.promising`, so wasm stops at the import until the transfer's promise settles.
-//! - Two workers: wasm runs in a worker, and the imports are plain functions that hand the transfer to a
-//!   second worker through a SharedArrayBuffer and block in `Atomics.wait` until it answers.
+//! The crate's calls are blocking and WebUSB's are promises. The page bridges the two with JSPI (the
+//! owner's pick after W0, 2026-12-01): the imports below are `WebAssembly.Suspending` functions and the
+//! export that calls them is wrapped in `WebAssembly.promising`, so wasm stops at the import until the
+//! transfer's promise settles. `web/` in the repository has the page.
 //!
-//! The page has already opened the device and claimed the two interfaces (the chooser needs a click).
+//! The page has already opened the device and claimed the two interfaces (the chooser needs a click), and
+//! says which device that is with [`set_granted`]. `open` is that device; nothing else can be opened from
+//! here, so `list` is that one too, and the commands that re-enumerate the probe (`bootsel`, `reboot`) say
+//! they need the native `dory`.
 //! `Iface` numbers below are the bridge's, not USB interface numbers: the page finds the interfaces by
 //! class, subclass and protocol, as the native module does.
 
@@ -83,6 +84,47 @@ pub struct Found {
     pub device_version: u16,
 }
 
+thread_local! {
+    static GRANTED: std::cell::RefCell<Option<Found>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The device the page opened (None: none)
+pub fn set_granted(found: Option<Found>) {
+    GRANTED.with(|g| *g.borrow_mut() = found);
+}
+
+fn granted_device(serial: Option<&str>) -> Result<Found, Error> {
+    let f = GRANTED.with(|g| g.borrow().clone()).ok_or_else(|| Error::Transport("no Dory: the page hasn't been granted one (click Connect)".into()))?;
+    match serial {
+        Some(s) if f.serial.as_deref() != Some(s) => {
+            Err(Error::Transport(format!("no Dory with serial {s}: the page has {}", f.serial.as_deref().unwrap_or("one with no serial"))))
+        }
+        _ => Ok(f),
+    }
+}
+
+/// The probes there are: from the page, only the one it was granted
+pub fn list() -> Result<Vec<Found>, Error> {
+    Ok(GRANTED.with(|g| g.borrow().clone()).into_iter().collect())
+}
+
+fn native_only(what: &str) -> Error {
+    Error::Transport(format!("{what} re-enumerates the probe, which the page can't follow (a new device needs a new grant): use the native dory"))
+}
+
+/// Boot ROMs on the bus: the page can't see any (it sees only what it was granted)
+pub fn boot_roms() -> Result<Vec<Found>, Error> {
+    Err(native_only("looking for boot ROMs"))
+}
+
+pub fn bootsel(_serial: Option<&str>, _wait: Duration) -> Result<(Found, Found), Error> {
+    Err(native_only("bootsel"))
+}
+
+pub fn reboot(_serial: Option<&str>, _wait: Duration) -> Result<Found, Error> {
+    Err(native_only("reboot"))
+}
+
 /// The empty DAP_Info strings from the USB descriptor, as natively
 pub fn fill_from_usb(info: &mut crate::ProbeInfo, usb: &Found) {
     info.fill_from_descriptor(&usb.product, usb.serial.as_deref(), usb.device_version);
@@ -94,6 +136,11 @@ pub struct UsbProbe {
 }
 
 impl UsbProbe {
+    /// The device the page was granted ([`set_granted`]), checked against `serial`, synced
+    pub fn open(serial: Option<&str>) -> Result<Self, Error> {
+        UsbProbe::granted(granted_device(serial)?)
+    }
+
     /// The probe the page was granted and has opened. Drops answers left unread by an earlier host first,
     /// the way the native `UsbProbe::open` does (a DAP_Delay of 1 us; everything before its answer goes).
     pub fn granted(found: Found) -> Result<Self, Error> {
@@ -133,6 +180,11 @@ pub struct DoryIface {
 const IN_SIZE: usize = 4096;
 
 impl DoryIface {
+    /// The device the page was granted ([`set_granted`]), checked against `serial`
+    pub fn open(serial: Option<&str>) -> Result<Self, Error> {
+        Ok(DoryIface::granted(granted_device(serial)?))
+    }
+
     pub fn granted(found: Found) -> Self {
         DoryIface { rx: vec![], found }
     }
@@ -143,11 +195,12 @@ impl DoryIface {
         out(Iface::Dory, &f)
     }
 
-    /// The next frame from the probe, waiting at most `timeout` for each transfer (no clock here:
-    /// `std::time::Instant` panics on wasm32-unknown-unknown, so the bound is per transfer, not overall)
+    /// The next frame from the probe, waiting at most `timeout` in all
     pub fn recv(&mut self, timeout: Duration) -> Result<Vec<u8>, Error> {
-        let ms = timeout.as_millis().min(u32::MAX as u128) as u32;
+        let end = crate::clock::Instant::now() + timeout;
         loop {
+            let left = end.duration_since(crate::clock::Instant::now());
+            let ms = left.as_millis().clamp(1, u32::MAX as u128) as u32;
             if self.rx.len() >= 2 {
                 let n = u16::from_le_bytes([self.rx[0], self.rx[1]]) as usize;
                 if self.rx.len() >= n + 2 {
@@ -163,17 +216,6 @@ impl DoryIface {
             self.rx.extend_from_slice(&data);
         }
     }
-
-    /// Send a command and wait for the frame that answers it (its first byte is the command's)
-    pub fn request(&mut self, payload: &[u8]) -> Result<Vec<u8>, Error> {
-        self.send(payload)?;
-        loop {
-            let f = self.recv(Duration::from_secs(2))?;
-            if f.first() == payload.first() {
-                return Ok(f);
-            }
-        }
-    }
 }
 
 impl crate::link::Link for DoryIface {
@@ -186,7 +228,5 @@ impl crate::link::Link for DoryIface {
     fn serial(&self) -> Option<String> {
         self.found.serial.clone()
     }
-    fn request(&mut self, payload: &[u8]) -> Result<Vec<u8>, Error> {
-        DoryIface::request(self, payload)
-    }
+    // `request` is the trait's, as natively: it knows the lock's refusal (op | 0x80)
 }

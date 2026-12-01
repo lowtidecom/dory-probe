@@ -18,7 +18,8 @@ use super::{driven_pins, set_pin, Drive, DrivePolicy};
 use crate::dap::Error;
 use crate::pins::{self, Class, Hold, Pin, PinList, Runner, Settings, Step};
 use serde::Serialize;
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 pub(crate) fn err(s: impl Into<String>) -> Error {
     Error::Transport(s.into())
@@ -357,7 +358,7 @@ pub fn survey<P: Target + ?Sized>(p: &mut P, list: &PinList, bsdl: &Bsdl, settle
         let mut s = Survey::default();
         for up in [true, false] {
             pins::hold_pulls(list, &mut CpuRunner(p), &saved, up)?;
-            std::thread::sleep(settle);
+            crate::clock::sleep(settle);
             let idr = pins::inputs(list, &mut CpuRunner(p))?;
             let smp = sample(p, &image)?;
             for (name, v) in idr {
@@ -399,14 +400,14 @@ pub fn pulls_off<P: Target + ?Sized>(p: &mut P, list: &PinList, bsdl: &Bsdl, pad
         let mut out = vec![];
         for up in [true, false] {
             pins::hold_pulls(list, &mut CpuRunner(p), &saved, up)?;
-            std::thread::sleep(Duration::from_millis(5));
+            crate::clock::sleep(Duration::from_millis(5));
             let mut kept = vec![];
             let mut last = vec![];
             // one SAMPLE load: the first scan straight after it, the rest after each wait, the IR untouched between
             p.tap(&[J::Ir(smp)])?;
             let mut waited = 0;
             for &w in std::iter::once(&0).chain(waits_ms) {
-                std::thread::sleep(Duration::from_millis(w.saturating_sub(waited)));
+                crate::clock::sleep(Duration::from_millis(w.saturating_sub(waited)));
                 waited = w;
                 let s = p.tap(&[J::Dr(image.clone())])?.remove(0);
                 kept.push((w, cells.iter().filter(|(_, c)| s[*c] == up).count()));
@@ -506,7 +507,7 @@ pub fn measure<P: Target + ?Sized>(p: &mut P, list: &PinList, image: &[bool], la
             let (inp, _) = learn_pin(p, image, |p, l| {
                 hold.set(&mut CpuRunner(p), if l { &x.ops.pull_up } else { &x.ops.pull_down })?;
                 if let Some(d) = settle {
-                    std::thread::sleep(d);
+                    crate::clock::sleep(d);
                 }
                 Ok(())
             })?;

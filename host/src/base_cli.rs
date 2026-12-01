@@ -106,7 +106,7 @@ pub type DapB = Dap<Box<dyn Transport>>;
 /// records drained
 pub fn flush(d: &mut dyn Link) -> Result<(), Error> {
     d.request(&[0x02])?;
-    std::thread::sleep(std::time::Duration::from_millis(50));
+    crate::clock::sleep(std::time::Duration::from_millis(50));
     while d.recv(std::time::Duration::from_millis(100)).is_ok() {}
     Ok(())
 }
@@ -217,7 +217,7 @@ pub fn cmd_commands(ctx: &mut Ctx) -> Result<(), Fail> {
         return Ok(());
     }
     for c in commands::TABLE {
-        println!("{}", cli::help(c));
+        crate::cli::emit(false, &cli::help(c));
     }
     Ok(())
 }
@@ -323,7 +323,7 @@ pub fn cmd_reboot(ctx: &mut Ctx) -> Result<(), Fail> {
     if ctx.bench.is_fake() {
         return Err(Fail::new("unsupported", "the fake probe has no reset interface"));
     }
-    let t = std::time::Instant::now();
+    let t = crate::clock::Instant::now();
     let p = dory_probe::usb::reboot(ctx.bench.serial(), std::time::Duration::from_secs(10))?;
     ctx.bench.opened = p.serial.clone();
     let s = t.elapsed().as_secs_f64();
@@ -603,7 +603,7 @@ pub fn cmd_read(ctx: &mut Ctx) -> Result<(), Fail> {
     let bytes = ctx.num("BYTES").unwrap();
     let khz = ctx.num_or("--khz", 4000);
     ctx.tck_khz = Some(khz);
-    let t0 = std::time::Instant::now();
+    let t0 = crate::clock::Instant::now();
     // above 20 MHz the sample point needs the input synchroniser out of the way (dory doctor step 6)
     {
         let mut d = ctx.bench.link()?;

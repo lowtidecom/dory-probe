@@ -1,0 +1,8 @@
+# Used by scripts/ci-local.sh's wasm step only (CLIPPY_CONF_DIR). On wasm32-unknown-unknown these panic at
+# run time (no clock, no sleep), so the page would die mid-command: the lib uses host/src/clock.rs instead.
+disallowed-methods = [
+    { path = "std::time::Instant::now", reason = "panics on wasm32: use crate::clock::Instant" },
+    { path = "std::time::SystemTime::now", reason = "panics on wasm32: use crate::clock::unix_secs" },
+    { path = "std::thread::sleep", reason = "panics on wasm32: use crate::clock::sleep" },
+    { path = "std::thread::spawn", reason = "no threads on wasm32" },
+]

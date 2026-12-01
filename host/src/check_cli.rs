@@ -30,7 +30,7 @@ pub fn run(ctx: &mut Ctx) -> Result<(), Fail> {
     if (ctx.has("--walk") || ctx.has("--against")) && !pins_asked(ctx) {
         return Err(Fail::usage("--walk and --against go with the pin pass: --pins, --board or --list"));
     }
-    let t0 = std::time::Instant::now();
+    let t0 = crate::clock::Instant::now();
     // 1. the wire
     let scan = {
         let (mut dap, usb) = ctx.bench.dap_usb()?;
@@ -277,7 +277,7 @@ fn boundary(ctx: &mut Ctx, r: &mut bscan_cli::Run) -> Result<(), Fail> {
     Ok(())
 }
 
-fn finish(ctx: &mut Ctx, t0: std::time::Instant) {
+fn finish(ctx: &mut Ctx, t0: crate::clock::Instant) {
     let secs = t0.elapsed().as_secs_f64();
     if ctx.findings.is_empty() {
         ctx.say(format!("findings: none ({secs:.2} s)"));

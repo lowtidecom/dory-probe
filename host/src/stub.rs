@@ -7,7 +7,8 @@ use crate::cortexm::*;
 use crate::dap::{Dap, Error, Transport};
 use serde::Deserialize;
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Func {

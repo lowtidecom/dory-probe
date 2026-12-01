@@ -6,7 +6,8 @@ use crate::link::Link;
 use crate::lock::{self, Level, List};
 use crate::uart_tap::*;
 use serde_json::json;
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 const RAISE_WORDS: [&str; 5] = ["none", "waiting for the button", "granted", "timed out", "the flash write failed"];
 
@@ -103,7 +104,7 @@ pub fn set(ctx: &mut Ctx) -> Result<(), Fail> {
         let kind = if st == 1 { "refused_by_level" } else { "refused_by_policy" };
         return Err(Fail::new(kind, format!("set {}: {}", level.name(), lock::set_words(st))).hint(if st == 1 { "dory lock raise LEVEL, and press the probe's button" } else { "dory lock status" }));
     }
-    std::thread::sleep(Duration::from_millis(300));
+    crate::clock::sleep(Duration::from_millis(300));
     let s = lock::usb::status(&mut *d)?;
     ctx.say(format!("set {}: done; {}", level.name(), s.words()));
     ctx.put("lock", status_json(&s));
@@ -119,10 +120,10 @@ pub fn raise(ctx: &mut Ctx) -> Result<(), Fail> {
         return Err(Fail::new("refused_by_policy", format!("raise {}: {}", level.name(), lock::set_words(st))));
     }
     // on stderr even with --json: it is for the person at the probe
-    eprintln!("press the button on probe {} within 10 s (the LED blinks three times a second)", ctx.bench.opened.as_deref().unwrap_or("?"));
+    crate::cli::emit(true, &format!("press the button on probe {} within 10 s (the LED blinks three times a second)", ctx.bench.opened.as_deref().unwrap_or("?")));
     let t = Instant::now();
     loop {
-        std::thread::sleep(Duration::from_millis(250));
+        crate::clock::sleep(Duration::from_millis(250));
         let s = lock::usb::status(&mut *d)?;
         if s.raise_state != 1 || t.elapsed() > Duration::from_secs(13) {
             ctx.put("lock", status_json(&s));

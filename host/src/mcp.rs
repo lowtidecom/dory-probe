@@ -299,7 +299,9 @@ pub fn cmd_mcp(ctx: &mut Ctx) -> Result<(), Fail> {
 
 /// A small MCP client over stdio: starts a server process and talks JSON-RPC to it, one line each way. For the
 /// tests, and for trying `dory mcp` on a bench with no agent (examples/mcp_client.rs). It changes no settings or
-/// client configuration anywhere: the server is a child process and goes when the client does.
+/// client configuration anywhere: the server is a child process and goes when the client does. Native only (a
+/// process and a thread).
+#[cfg(not(target_family = "wasm"))]
 pub struct Client {
     child: std::process::Child,
     tx: std::process::ChildStdin,
@@ -307,6 +309,7 @@ pub struct Client {
     next: i64,
 }
 
+#[cfg(not(target_family = "wasm"))]
 impl Client {
     /// Start `program args..` and initialize; the server's `initialize` result is kept in [`Client::server`]
     pub fn start(program: &std::path::Path, args: &[&str]) -> Result<(Client, Value), String> {
@@ -345,9 +348,9 @@ impl Client {
         let id = self.next;
         self.next += 1;
         self.line(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}))?;
-        let end = std::time::Instant::now() + timeout;
+        let end = crate::clock::Instant::now() + timeout;
         loop {
-            let left = end.saturating_duration_since(std::time::Instant::now());
+            let left = end.saturating_duration_since(crate::clock::Instant::now());
             let l = self.rx.recv_timeout(left).map_err(|_| format!("{method}: no answer in {timeout:?}"))?;
             let m: Value = serde_json::from_str(&l).map_err(|e| format!("not JSON on the server's stdout ({e}): {l}"))?;
             if m.get("id") != Some(&json!(id)) {

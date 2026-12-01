@@ -19,7 +19,8 @@
 
 use crate::dap::{Dap, Error, JtagSeq, Transport};
 use crate::jtag;
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 /// JTAGC instructions (RM Table 35-3)
 pub const JTAGC_IR_LEN: usize = 5;
@@ -552,7 +553,7 @@ impl<J: Jtag> Once<J> {
     pub fn reset_halt(&mut self, hold: Duration) -> Result<Cpuscr, Error> {
         self.j.set_reset(true)?;
         self.write32(rs::OCR, ocr::DR | ocr::WKUP)?;
-        std::thread::sleep(hold);
+        crate::clock::sleep(hold);
         self.j.set_reset(false)?;
         self.wait_debug("reset into debug")?;
         let e = self.read_cpuscr()?;
@@ -566,7 +567,7 @@ impl<J: Jtag> Once<J> {
     pub fn reset_run(&mut self, hold: Duration) -> Result<(), Error> {
         self.write32(rs::OCR, 0)?;
         self.j.set_reset(true)?;
-        std::thread::sleep(hold);
+        crate::clock::sleep(hold);
         self.j.set_reset(false)?;
         self.entry = None;
         self.saved.clear();

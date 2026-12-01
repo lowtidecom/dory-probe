@@ -332,7 +332,7 @@ impl<T: Transport> Runner for DapRunner<'_, T> {
                     self.dap.transfer(&acc)?;
                     continue;
                 }
-                Step::Delay(us) => std::thread::sleep(std::time::Duration::from_micros(*us as u64)),
+                Step::Delay(us) => crate::clock::sleep(std::time::Duration::from_micros(*us as u64)),
                 Step::Sample(addrs, times) => {
                     let all: Vec<u32> = (0..*times).flat_map(|_| addrs.iter().copied()).collect();
                     let mut words = vec![];

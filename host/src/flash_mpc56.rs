@@ -42,7 +42,8 @@ use crate::dap::Error;
 use crate::flashplan::{self, Action, Current, Outside};
 pub use crate::flashplan::crc32;
 use serde::Serialize;
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 pub const CFLASH_REGS: u32 = 0xC3F8_8000;
 pub const DFLASH_REGS: u32 = 0xC3F8_C000;
@@ -535,7 +536,7 @@ fn wait_done<J: Jtag>(o: &mut Once<J>, m: &Module, timeout: Duration) -> Result<
         if t.elapsed() > timeout {
             return Err(err(format!("{} still busy after {timeout:?} (MCR {mcr:#010x}); EHV left set", m.name)));
         }
-        std::thread::sleep(Duration::from_millis(2));
+        crate::clock::sleep(Duration::from_millis(2));
     }
 }
 

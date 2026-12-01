@@ -9,7 +9,8 @@
 //             Dory); the page fills product, serial and firmware from the USB descriptor, as native scan does
 //   stale     two old answers wait on the CMSIS-DAP IN endpoint before the first request (the sync drops them)
 //   bad       DAP_Info answers carry the wrong command byte (the crate must call that malformed)
-//   nodory    no Dory interface (DAP_Info works, the engine version fails)
+//   nodory    no Dory interface (CMSIS-DAP works, `info` fails)
+//   locked    the probe's lock below full: PADS (op 0x03) answered 0x83, a refusal, as fold2 at `debug` does
 
 const ITF = (n, c, s, p, eps) => ({
   interfaceNumber: n,
@@ -95,6 +96,8 @@ class FakeDevice {
         // INFO: version 2, then sizes and clocks as fold2 sends them (values here are made up)
         const body = Uint8Array.of(0x00, 2, 0x00, 0x04, 4, 0x00, 0x10, 0x01, 0x20, 0x00, 0x00, 0x00, 0xe1, 0xf5, 0x05);
         this.push(8, new Uint8Array([body.length, 0, ...body]));
+      } else if (f[0] === 0x03 && this.mode === 'locked') {
+        this.push(8, Uint8Array.of(1, 0, 0x83));
       }
     } else {
       throw new DOMException(`no OUT endpoint ${ep}`, 'NotFoundError');

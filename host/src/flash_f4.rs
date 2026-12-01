@@ -23,7 +23,8 @@ use crate::cortexm::*;
 use crate::dap::{Access, Dap, Error, Transport};
 use crate::engine::{self, transfer, Script, CSW_WORD_INC, NO_EMIT};
 use crate::link::Link;
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 #[allow(clippy::all)]
 mod routine {
@@ -183,7 +184,7 @@ fn wait_not_busy<T: Transport>(dap: &mut Dap<T>, timeout: Duration) -> Result<u3
         if t.elapsed() > timeout {
             return Err(Error::Transport(format!("flash still busy after {:?} (FLASH_SR {sr:#010x})", timeout)));
         }
-        std::thread::sleep(Duration::from_millis(5));
+        crate::clock::sleep(Duration::from_millis(5));
     }
 }
 

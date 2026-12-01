@@ -1,62 +1,91 @@
-// The spike's page. Query: ?serial=SERIAL (default the F429's Dory), ?fake=MODE (fake-usb.js: no
-// hardware, runs at once), ?report=1 (POST the results to serve.py's /report).
+// The Dory page (docs/148 step W1). Query: ?serial=SERIAL (default the F429's Dory); ?fake=MODE (fake-usb.js, a
+// fake WebUSB Dory: no hardware); ?bench=NAME (the lib's own fake bench, `--fake NAME` on every command: no USB
+// at all); ?cmds=info,scan --swd-only (run those in turn once connected); ?report=1 (POST the results to
+// serve.py's /report); ?run=ID (tags the report); ?release=1 (close the device after the list, so a native dory
+// can open it); ?nodevice=1 (run the list with no device, to see the commands say so).
 import { F429_DORY, FILTER, findGranted } from './bridge.js';
 import { installFake } from './fake-usb.js';
-import { jspiPresent, runJspi } from './jspi.js';
-import { runWorkers } from './workers.js';
-import { describe } from './wasmio.js';
+import { Dory, describe, jspiPresent } from './dory.js';
 
 const q = new URLSearchParams(location.search);
 const serial = q.get('serial') || F429_DORY;
 const fake = q.get('fake');
+const bench = q.get('bench');
+const cmds = (q.get('cmds') || '').split(',').map(s => s.trim()).filter(Boolean);
 const report = q.get('report') === '1';
+const release = q.get('release') === '1';
+const nodevice = q.get('nodevice') === '1';
 const $ = id => document.getElementById(id);
 
-const lines = [];
 function log(s) {
-  lines.push(s);
-  $('log').textContent = lines.join('\n');
+  console.log(s);
+  $('log').textContent += s + '\n';
+}
+
+function show(argv, r) {
+  const o = $('out');
+  const head = document.createElement('div');
+  head.className = 'cmd';
+  head.textContent = `$ dory ${argv.join(' ')}`;
+  o.append(head);
+  for (const [err, line] of r.out) {
+    const d = document.createElement('div');
+    d.className = err ? 'err' : '';
+    d.textContent = line;
+    o.append(d);
+  }
+  const tail = document.createElement('div');
+  tail.className = r.code ? 'fail' : 'ok';
+  tail.textContent = `exit ${r.code}, ${r.ms} ms`;
+  o.append(tail);
+  o.scrollTop = o.scrollHeight;
 }
 
 $('serial').textContent = serial;
-const ua = navigator.userAgentData ? navigator.userAgentData.brands.map(b => `${b.brand} ${b.version}`).join(', ') : navigator.userAgent;
 const env = {
-  browser: ua,
-  user_agent: navigator.userAgent,
+  browser: navigator.userAgentData ? navigator.userAgentData.brands.map(b => `${b.brand} ${b.version}`).join(', ') : navigator.userAgent,
   jspi: jspiPresent(),
-  cross_origin_isolated: self.crossOriginIsolated,
   webusb: 'usb' in navigator,
   fake: fake || null,
+  bench: bench || null,
 };
-$('env').textContent = `JSPI: ${env.jspi}; cross-origin isolated: ${env.cross_origin_isolated}; WebUSB: ${env.webusb}; ${ua}`;
+$('env').textContent = `JSPI: ${env.jspi}; WebUSB: ${env.webusb}; ${env.browser}`;
+if (fake) installFake(fake, serial);
 
-function show(id, r) {
-  const el = $(id);
-  el.textContent = JSON.stringify(r, null, 2);
-  el.className = r.dap_info ? 'ok' : 'fail';
+let dory = null;
+let connected = null;
+
+async function connect(dev) {
+  try {
+    const claimed = await dory.connect(dev);
+    connected = { usb: describe(dev), claimed };
+    log(`device: ${dev.productName} ${dev.serialNumber} (bcdDevice ${dev.deviceVersionMajor}.${dev.deviceVersionMinor}.${dev.deviceVersionSubminor}), interfaces ${JSON.stringify(claimed)} claimed`);
+    $('state').textContent = `connected: ${dev.productName} ${dev.serialNumber}`;
+  } catch (e) {
+    connected = { error: `${e.name}: ${e.message}` };
+    log(`open: ${e.name}: ${e.message}`);
+  }
 }
 
-let running = false;
-async function runBoth() {
-  if (running) return;
-  running = true;
-  $('run').disabled = true;
-  const dev = await findGranted(serial);
-  if (!dev) {
-    log(`${serial} not granted yet: click Grant`);
-    running = false;
-    return;
-  }
-  log(`device: ${dev.productName} ${dev.serialNumber} (bcdDevice ${dev.deviceVersionMajor}.${dev.deviceVersionMinor}.${dev.deviceVersionSubminor})`);
-  const t0 = performance.now();
-  const jspi = await runJspi(dev, log);
-  const t1 = performance.now();
-  show('jspi', jspi);
-  const workers = await runWorkers(serial, fake, log);
-  const t2 = performance.now();
-  show('workers', workers);
-  const result = { run: q.get('run'), serial, env, usb: describe(dev), jspi, jspi_ms: Math.round(t1 - t0), workers, workers_ms: Math.round(t2 - t1), log: lines };
+async function run(line) {
+  const argv = line.split(/\s+/).filter(Boolean);
+  if (bench) argv.push('--fake', bench);
+  for (const b of document.querySelectorAll('button.c')) b.disabled = true;
+  const r = await dory.run(argv);
+  for (const b of document.querySelectorAll('button.c')) b.disabled = false;
+  show(argv, r);
+  return { argv, ...r };
+}
+
+async function runList() {
+  const results = [];
+  for (const c of cmds) results.push(await run(c));
+  const result = { run: q.get('run'), serial, env, connected, results };
   window.doryResult = result;
+  if (release) {
+    await dory.disconnect();
+    $('state').textContent = 'closed (release=1): the native dory can open it';
+  }
   if (report) {
     try {
       await fetch('/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(result) });
@@ -64,30 +93,40 @@ async function runBoth() {
       log(`report: ${e.message}`);
     }
   }
-  $('run').disabled = false;
-  running = false;
+}
+
+async function start() {
+  if (!env.jspi) {
+    log('no JSPI in this browser (WebAssembly.Suspending is missing): Chrome 137 or later');
+    if (report) await fetch('/report', { method: 'POST', body: JSON.stringify({ run: q.get('run'), env, error: 'no JSPI' }) });
+    return;
+  }
+  dory = await Dory.load(log);
+  for (const b of document.querySelectorAll('button.c')) {
+    b.disabled = false;
+    b.onclick = () => run(b.dataset.cmd);
+  }
+  if (!bench && !nodevice && env.webusb) {
+    const dev = await findGranted(serial);
+    if (dev) await connect(dev);
+    else {
+      log(`${serial} not granted yet: click Connect and pick the Dory`);
+      // serve.py --check says so in the terminal, and keeps waiting
+      if (report && cmds.length) fetch('/report', { method: 'POST', body: JSON.stringify({ run: q.get('run'), waiting: 'not granted yet: click Connect in Chrome and pick the Dory' }) });
+    }
+  }
+  if (cmds.length && (bench || connected || nodevice)) await runList();
 }
 
 $('grant').onclick = async () => {
   try {
     // the serial in the filter keeps every other probe out of the chooser (the MPC5606BK's Dory among them)
-    await navigator.usb.requestDevice({ filters: [{ ...FILTER, serialNumber: serial }] });
-    await runBoth();
+    const dev = await navigator.usb.requestDevice({ filters: [{ ...FILTER, serialNumber: serial }] });
+    await connect(dev);
+    if (cmds.length) await runList();
   } catch (e) {
     log(`chooser: ${e.name}: ${e.message}`);
   }
 };
-$('run').onclick = runBoth;
 
-if (fake) {
-  installFake(fake, serial);
-  runBoth();
-} else if (!env.webusb) {
-  log('no navigator.usb: this needs Chrome or Edge');
-} else {
-  // granted before (one click, once per origin): run straight away
-  findGranted(serial).then(d => {
-    if (d) runBoth();
-    else log('not granted yet: click Grant and pick the Dory');
-  });
-}
+start();

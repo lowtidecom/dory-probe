@@ -12,7 +12,8 @@
 use crate::dap::{Dap, Error, Transport};
 use crate::e200::{self, dbcr0, dbsr, rs, spr, Jtag, Once};
 use serde::Serialize;
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 fn err(s: impl Into<String>) -> Error {
     Error::Transport(s.into())
@@ -156,7 +157,7 @@ pub fn wait<J: Jtag>(o: &mut Once<J>, timeout: Duration) -> Result<Option<Stop>,
         if t.elapsed() > timeout {
             return Ok(None);
         }
-        std::thread::sleep(Duration::from_millis(5));
+        crate::clock::sleep(Duration::from_millis(5));
     }
 }
 
@@ -270,7 +271,7 @@ pub fn profile<J: Jtag>(o: &mut Once<J>, samples: usize, gap: Duration) -> Resul
         let e = o.halt()?;
         *h.entry(e.pc).or_insert(0usize) += 1;
         o.resume()?;
-        std::thread::sleep(gap);
+        crate::clock::sleep(gap);
     }
     let mut v: Vec<(u32, usize)> = h.into_iter().collect();
     v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
@@ -292,7 +293,7 @@ pub fn sample<J: Jtag>(o: &mut Once<J>, addrs: &[u32], every: Duration, count: u
             o.resume()?;
         }
         out.push((t.elapsed().as_secs_f64(), v));
-        std::thread::sleep(every);
+        crate::clock::sleep(every);
     }
     Ok(out)
 }
@@ -568,15 +569,15 @@ pub fn measure_clocks<J: crate::e200::Jtag>(o: &mut Once<J>, idcode: u32, secs: 
         let stm = o.read_words(STM_CR, 2)?;
         let (stm_cr, stm_cnt) = (stm[0], stm[1]);
         o.write_words(STM_CR, &[0x0000_0001])?; // TEN, prescaler 1, FRZ clear
-        let read = |o: &mut Once<J>| -> Result<(u32, std::time::Instant), Error> {
-            let t = std::time::Instant::now();
+        let read = |o: &mut Once<J>| -> Result<(u32, crate::clock::Instant), Error> {
+            let t = crate::clock::Instant::now();
             let c = o.read_words(STM_CNT, 1)?[0];
             let half = t.elapsed() / 2;
             Ok((c, t + half))
         };
         let measured = (|| -> Result<(u32, f64), Error> {
             let (a, ta) = read(o)?;
-            std::thread::sleep(std::time::Duration::from_secs_f64(secs));
+            crate::clock::sleep(std::time::Duration::from_secs_f64(secs));
             let (b, tb) = read(o)?;
             let dt = (tb - ta).as_secs_f64();
             Ok(((b.wrapping_sub(a) as f64 / dt) as u32, dt))

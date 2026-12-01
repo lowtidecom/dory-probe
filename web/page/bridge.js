@@ -1,7 +1,7 @@
-// The USB side of both transports: one opened WebUSB device, its two vendor interfaces found by class,
-// subclass and protocol (as host/src/usb.rs does), and bulk transfers with a timeout. WebUSB can't
-// cancel a transfer, so an IN that times out stays pending and the next IN on that interface takes its
-// data (the native host does the same since G6920). Runs on the page (JSPI) or in a worker.
+// The USB side: one opened WebUSB device, its two vendor interfaces found by class, subclass and protocol
+// (as host/src/usb.rs does), and bulk transfers with a timeout. WebUSB can't cancel a transfer, so an IN
+// that times out stays pending and the next IN on that interface takes its data (the native host does the
+// same since G6920).
 
 export const IFACE_DAP = 0;  // CMSIS-DAP v2: 0xFF / 0x00 / 0x00
 export const IFACE_DORY = 1; // Dory's own: 0xFF / 0x44 / 0x01
@@ -49,6 +49,13 @@ export class Bridge {
     try { await this.dev.close(); } catch (e) { /* closed already, or unplugged */ }
   }
 
+  // the error for an interface the device hasn't got (k: IFACE_DAP or IFACE_DORY)
+  missing(k) {
+    return this.fail(ERR_NO_IFACE, k === IFACE_DORY
+      ? 'the device has no Dory interface (vendor class, subclass 0x44, protocol 0x01): not Dory firmware, or older than it'
+      : 'the device has no CMSIS-DAP v2 interface (vendor class, subclass 0, protocol 0)');
+  }
+
   fail(code, text) {
     this.lastError = text;
     return { code };
@@ -56,7 +63,7 @@ export class Bridge {
 
   async out(k, data) {
     const i = this.ifs[k];
-    if (!i) return this.fail(ERR_NO_IFACE, `interface ${k} not claimed`);
+    if (!i) return this.missing(k);
     try {
       const r = await this.dev.transferOut(i.epOut, data);
       if (r.status !== 'ok') return this.fail(ERR_STATUS, `transferOut: ${r.status}`);
@@ -68,7 +75,7 @@ export class Bridge {
 
   async in(k, cap, ms) {
     const i = this.ifs[k];
-    if (!i) return this.fail(ERR_NO_IFACE, `interface ${k} not claimed`);
+    if (!i) return this.missing(k);
     if (!i.pending) i.pending = this.dev.transferIn(i.epIn, cap);
     let timer;
     const late = new Promise(res => { timer = setTimeout(() => res(null), ms); });

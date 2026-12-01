@@ -10,6 +10,7 @@ extern crate self as dory_probe;
 pub mod adi;
 pub mod bscan;
 pub mod check;
+pub mod clock;
 pub mod cortexm;
 pub mod dap;
 pub mod doctor;
@@ -50,29 +51,17 @@ pub mod usb;
 
 // `dory`'s commands: the table, its parser and result shape (cli.rs), and the commands. In the library so `dory
 // serve` (serve.rs) and `dory mcp` (mcp.rs) run the same table, and so dulsec can hold a session too.
-#[cfg(not(target_family = "wasm"))]
 pub mod arm_cli;
-#[cfg(not(target_family = "wasm"))]
 pub mod base_cli;
-#[cfg(not(target_family = "wasm"))]
 pub mod bscan_cli;
-#[cfg(not(target_family = "wasm"))]
 pub mod check_cli;
-#[cfg(not(target_family = "wasm"))]
 pub mod cli;
-#[cfg(not(target_family = "wasm"))]
 pub mod commands;
-#[cfg(not(target_family = "wasm"))]
 pub mod e200_cli;
-#[cfg(not(target_family = "wasm"))]
 pub mod lock_cli;
-#[cfg(not(target_family = "wasm"))]
 pub mod mcp;
-#[cfg(not(target_family = "wasm"))]
 pub mod part_cli;
-#[cfg(not(target_family = "wasm"))]
 pub mod serve;
-#[cfg(not(target_family = "wasm"))]
 pub mod tck_cli;
 /// On wasm the page does the USB, through WebUSB (step W0 of dulse-design docs/148)
 #[cfg(target_family = "wasm")]

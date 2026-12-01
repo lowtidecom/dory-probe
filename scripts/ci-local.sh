@@ -1,11 +1,13 @@
 #!/bin/bash
 # The same steps GitHub Actions runs (.github/workflows/ci.yml calls this script), so CI can be checked without a push.
 #
-#   scripts/ci-local.sh [host] [wasm] [fwtests] [fwbuild]      (no argument: all four)
+#   scripts/ci-local.sh [host] [wasm] [webtest] [fwtests] [fwbuild]      (no argument: all five)
 #
 #   host     cargo test, then cargo clippy with warnings as errors, in host/
-#   wasm     the host lib and web/ (the WebUSB spike's crate) built for wasm32-unknown-unknown, clippy with
-#            warnings as errors on both (the browser test, web/serve.py --test, needs Chrome and isn't here)
+#   wasm     the host lib and web/ (the page's crate) built for wasm32-unknown-unknown, clippy with warnings
+#            as errors on both, and std's clock and sleep banned in the lib (they panic on wasm32)
+#   webtest  web/serve.py --test: the page in headless Chrome against the native dory on the fake bench, line
+#            for line, and on the fake WebUSB Dory (needs python3 and Chrome; a missing one is a failed step)
 #   fwtests  the host tests in firmware/test/*.c, built with cc -Wall -Wextra -Werror
 #   fwbuild  both firmware builds (scripts/build-firmware.sh), scripts/check_usb_desc.py on both ELFs,
 #            the UF2s copied to $DORY_CI_OUT/uf2
@@ -18,7 +20,7 @@
 here="$(cd "$(dirname "$0")/.." && pwd)"
 out="${DORY_CI_OUT:-$HOME/dory/ci-out}"
 steps=("$@")
-[ ${#steps[@]} -eq 0 ] && steps=(host wasm fwtests fwbuild)
+[ ${#steps[@]} -eq 0 ] && steps=(host wasm webtest fwtests fwbuild)
 failed=()
 
 step_host() {
@@ -29,10 +31,15 @@ step_host() {
 
 step_wasm() {
   cd "$here/host" || return 1
-  cargo clippy --lib --target wasm32-unknown-unknown -- -D warnings || return 1
+  # the std clock and sleep panic on wasm32: banned there (scripts/clippy-wasm/clippy.toml)
+  CLIPPY_CONF_DIR="$here/scripts/clippy-wasm" cargo clippy --lib --target wasm32-unknown-unknown -- -D warnings || return 1
   cd "$here/web" || return 1
   cargo clippy --release --target wasm32-unknown-unknown -- -D warnings || return 1
   cargo build --release --target wasm32-unknown-unknown
+}
+
+step_webtest() {
+  python3 "$here/web/serve.py" --test
 }
 
 step_fwtests() {
@@ -59,7 +66,7 @@ step_fwbuild() {
 }
 
 for s in "${steps[@]}"; do
-  case "$s" in host|wasm|fwtests|fwbuild) ;; *) echo "unknown step: $s"; exit 2 ;; esac
+  case "$s" in host|wasm|webtest|fwtests|fwbuild) ;; *) echo "unknown step: $s"; exit 2 ;; esac
 done
 for s in "${steps[@]}"; do
   echo "=== $s"

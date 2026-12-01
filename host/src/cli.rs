@@ -14,7 +14,7 @@ use dory_probe::dap::{Dap, Error, Transport};
 use dory_probe::link::Link;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
-use std::time::Instant;
+use crate::clock::Instant;
 
 /// The level a command needs on a probe with the lock (docs/148 §148.4). Nothing enforces it yet: the lock is
 /// firmware that isn't built. The table says it so the lock, `dory serve` and the MCP tool list use the same.
@@ -409,6 +409,32 @@ impl Bench {
     }
 }
 
+/// Where a line for a person goes: stdout (`err` false) or stderr. Natively printed; on the page (wasm) kept for
+/// [`take_output`], so the page shows the lines the native `dory` prints.
+pub fn emit(err: bool, line: &str) {
+    #[cfg(not(target_family = "wasm"))]
+    {
+        if err {
+            eprintln!("{line}");
+        } else {
+            println!("{line}");
+        }
+    }
+    #[cfg(target_family = "wasm")]
+    OUTPUT.with(|o| o.borrow_mut().push((err, line.to_string())));
+}
+
+#[cfg(target_family = "wasm")]
+thread_local! {
+    static OUTPUT: std::cell::RefCell<Vec<(bool, String)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// The lines [`emit`] kept since the last call, each with whether it was stderr's (wasm only)
+#[cfg(target_family = "wasm")]
+pub fn take_output() -> Vec<(bool, String)> {
+    OUTPUT.with(|o| std::mem::take(&mut *o.borrow_mut()))
+}
+
 /// A parsed command line, the bench, and what the command reports
 pub struct Ctx {
     pub cmd: &'static Cmd,
@@ -433,14 +459,14 @@ impl Ctx {
     /// A line for a person: printed now, or left out with --json (the result has the facts)
     pub fn say(&self, line: impl AsRef<str>) {
         if !self.json {
-            println!("{}", line.as_ref());
+            emit(false, line.as_ref());
         }
     }
 
     /// A line on stderr for a person (timings, what was left as it was); left out with --json
     pub fn note(&self, line: impl AsRef<str>) {
         if !self.json {
-            eprintln!("{}", line.as_ref());
+            emit(true, line.as_ref());
         }
     }
 
@@ -448,7 +474,7 @@ impl Ctx {
     pub fn warn(&mut self, line: impl Into<String>) {
         let l = line.into();
         if !self.json {
-            eprintln!("{l}");
+            emit(true, &l);
         }
         self.warnings.push(l);
     }
@@ -629,14 +655,14 @@ pub fn envelope(ctx: &Ctx, elapsed_ms: u64, err: Option<&Fail>) -> Value {
     v
 }
 
-/// A usage error before any command was found
-fn early(message: String, json: bool, table: &'static [Cmd]) -> ! {
+/// A usage error before any command was found: exit code 2
+fn early(message: String, json: bool, table: &'static [Cmd]) -> i32 {
     if json {
-        println!("{}", json!({"ok": false, "command": Value::Null, "error": {"kind": "usage", "message": message, "hint": "dory commands"}}));
+        emit(false, &json!({"ok": false, "command": Value::Null, "error": {"kind": "usage", "message": message, "hint": "dory commands"}}).to_string());
     } else {
-        eprintln!("{message}\n\n{}", usage_text(table));
+        emit(true, &format!("{message}\n\n{}", usage_text(table)));
     }
-    std::process::exit(2)
+    2
 }
 
 pub fn usage_text(table: &'static [Cmd]) -> String {
@@ -660,19 +686,23 @@ pub fn help(c: &Cmd) -> String {
 
 pub fn main(table: &'static [Cmd]) {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    let code = run(table, &args);
+    if code != 0 {
+        std::process::exit(code)
+    }
+}
+
+/// One command line, its lines through [`emit`]; the exit code. What `dory` runs, and what the page runs.
+pub fn run(table: &'static [Cmd], args: &[String]) -> i32 {
     let json = args.iter().any(|a| a == "--json");
     let words: Vec<String> = args.iter().take_while(|a| !a.starts_with("--")).cloned().collect();
     let Some(cmd) = find(table, &words) else {
-        early(
-            if words.is_empty() { "dory: no command".into() } else { format!("dory: {} is not a command", words.join(" ")) },
-            json,
-            table,
-        )
+        return early(if words.is_empty() { "dory: no command".into() } else { format!("dory: {} is not a command", words.join(" ")) }, json, table);
     };
     let rest = &args[cmd.path.len()..];
     if rest.iter().any(|a| a == "--help") {
-        println!("{}", help(cmd));
-        return;
+        emit(false, &help(cmd));
+        return 0;
     }
     let t0 = Instant::now();
     let parsed = parse(cmd, rest);
@@ -681,20 +711,20 @@ pub fn main(table: &'static [Cmd]) {
         Err(e) => {
             if json {
                 let ctx = Ctx::new(cmd, json, BTreeMap::new(), Bench::new(None, None));
-                println!("{}", envelope(&ctx, 0, Some(&e.hint(format!("dory {} --help", cmd.name())))));
+                emit(false, &envelope(&ctx, 0, Some(&e.hint(format!("dory {} --help", cmd.name())))).to_string());
             } else {
-                eprintln!("{}\nusage: {}", e.message, cmd.usage_line());
+                emit(true, &format!("{}\nusage: {}", e.message, cmd.usage_line()));
             }
-            std::process::exit(2)
+            return 2;
         }
     };
     if let Err(e) = crate::part_cli::load(vals.get("--parts").and_then(|v| v.first()).map(String::as_str)) {
         if json {
-            println!("{}", json!({"ok": false, "command": cmd.name(), "error": {"kind": e.kind, "message": e.message, "hint": e.hint}}));
+            emit(false, &json!({"ok": false, "command": cmd.name(), "error": {"kind": e.kind, "message": e.message, "hint": e.hint}}).to_string());
         } else {
-            eprintln!("dory {}: {}", cmd.name(), e.message);
+            emit(true, &format!("dory {}: {}", cmd.name(), e.message));
         }
-        std::process::exit(e.exit_code())
+        return e.exit_code();
     }
     let bench = Bench::new(vals.get("--probe").and_then(|v| v.first()).map(String::as_str), vals.get("--fake").and_then(|v| v.first()).map(String::as_str));
     let mut ctx = Ctx::new(cmd, json, vals, bench);
@@ -703,19 +733,20 @@ pub fn main(table: &'static [Cmd]) {
     match r {
         Ok(()) => {
             if json {
-                println!("{}", envelope(&ctx, ms, None));
+                emit(false, &envelope(&ctx, ms, None).to_string());
             }
+            0
         }
         Err(e) => {
             if json {
-                println!("{}", envelope(&ctx, ms, Some(&e)));
+                emit(false, &envelope(&ctx, ms, Some(&e)).to_string());
             } else {
-                eprintln!("dory {}: {}", cmd.name(), e.message);
+                emit(true, &format!("dory {}: {}", cmd.name(), e.message));
                 if let Some(h) = &e.hint {
-                    eprintln!("  ({h})");
+                    emit(true, &format!("  ({h})"));
                 }
             }
-            std::process::exit(e.exit_code())
+            e.exit_code()
         }
     }
 }

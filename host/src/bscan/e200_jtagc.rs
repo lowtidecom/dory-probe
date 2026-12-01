@@ -123,7 +123,7 @@ impl<T: Transport> Target for OnceBs<T> {
         for s in steps {
             match s {
                 Step::Write(a, v) => self.o.write32_mem(*a, *v)?,
-                Step::Delay(us) => std::thread::sleep(Duration::from_micros(*us as u64)),
+                Step::Delay(us) => crate::clock::sleep(Duration::from_micros(*us as u64)),
                 Step::Sample(addrs, times) => {
                     let mut w = vec![];
                     for _ in 0..*times {
@@ -232,7 +232,7 @@ pub fn siul_clock_on<J: Jtag>(o: &mut Once<J>) -> Result<u32, Error> {
     o.write32_mem(me::RUN_PC0, me::RUN_PC_ALL)?;
     o.write32_mem(me::MCTL, me::MCTL_DRUN[0])?;
     o.write32_mem(me::MCTL, me::MCTL_DRUN[1])?;
-    let t = std::time::Instant::now();
+    let t = crate::clock::Instant::now();
     while o.read32_mem(me::GS)? & me::GS_MTRANS != 0 {
         if t.elapsed() > Duration::from_millis(200) {
             return Err(err(format!("the DRUN mode transition didn't finish (ME_GS {:#010x})", o.read32_mem(me::GS)?)));

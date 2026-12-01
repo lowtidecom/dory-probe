@@ -1,25 +1,24 @@
-//! The wasm side of the WebUSB spike (dulse-design docs/148 §148.3, step W0). No wasm-bindgen: a few
-//! plain exports, and the imports in `dory_probe::usb` (host/src/web.rs) that the page fills by JSPI
-//! or by two workers. The same .wasm serves both; only the page's glue differs.
+//! The wasm side of the Dory page (dulse-design docs/148 §148.3, step W1). No wasm-bindgen: a few plain
+//! exports, and the imports in `dory_probe::usb` (host/src/web.rs) and `dory_probe::clock` that the page
+//! gives as JSPI suspending functions (page/dory.js).
 //!
-//! What a run does: drop stale answers (DAP_Delay), read DAP_Info (vendor, product, serial, firmware,
-//! capabilities) through the CMSIS-DAP interface, fill the strings the probe left empty from the USB
-//! descriptor the page passed in (as native `scan` does; debugprobe leaves them all empty), then ask
-//! Dory's own interface for its engine version.
-//! The result is JSON in [`dory_out_ptr`], [`dory_run`] returns its length.
+//! A command is the native `dory`'s own: [`dory_cmd`] hands the words to `dory_probe::cli::run` with the
+//! same table, so the page prints the lines `dory` prints. The page says which device it was granted with
+//! [`dory_set_device`] first; `--fake NAME` runs the lib's fake bench with no device at all.
+//!
+//! A panic on wasm32 is a trap (no unwinding): the hook logs it, and the page starts a fresh instance.
 
-use dory_probe::dap::Dap;
-use dory_probe::usb::{fill_from_usb, DoryIface, Found, UsbProbe};
+use dory_probe::usb::Found;
 use serde_json::{json, Value};
 use std::cell::RefCell;
 
 #[link(wasm_import_module = "dory_page")]
 extern "C" {
-    /// A line for the page's log (panics end up here)
+    /// A line for the browser's console (panics end up here too)
     fn log(ptr: *const u8, len: u32);
 }
 
-const IN_BYTES: usize = 1024;
+const IN_BYTES: usize = 4096;
 
 thread_local! {
     static OUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
@@ -30,8 +29,7 @@ fn say(s: &str) {
     unsafe { log(s.as_ptr(), s.len() as u32) }
 }
 
-/// Where the page writes the device it opened before [`dory_run`]: JSON (at most 1024 bytes) with
-/// `vendor_id`, `product_id`, `product`, `serial`, `device_version` (bcdDevice) from its `USBDevice`
+/// Where the page writes its JSON (at most 4096 bytes) before [`dory_set_device`] or [`dory_cmd`]
 #[no_mangle]
 pub extern "C" fn dory_in_ptr() -> *mut u8 {
     IN.with(|b| b.borrow_mut().as_mut_ptr())
@@ -42,6 +40,22 @@ pub extern "C" fn dory_out_ptr() -> *const u8 {
     OUT.with(|b| b.borrow().as_ptr())
 }
 
+fn input(len: u32) -> Result<Value, String> {
+    IN.with(|b| {
+        let b = b.borrow();
+        serde_json::from_slice::<Value>(&b[..(len as usize).min(IN_BYTES)]).map_err(|e| e.to_string())
+    })
+}
+
+fn output(v: Value) -> u32 {
+    OUT.with(|o| {
+        *o.borrow_mut() = v.to_string().into_bytes();
+        o.borrow().len() as u32
+    })
+}
+
+/// The device as the wasm's `Found`: `vendor_id`, `product_id`, `product`, `serial`, `device_version`
+/// (bcdDevice), from the page's `USBDevice`
 fn found(v: &Value) -> Found {
     let n = |k: &str| v[k].as_u64().unwrap_or(0) as u16;
     Found {
@@ -53,55 +67,33 @@ fn found(v: &Value) -> Found {
     }
 }
 
-fn run(found: Found) -> Value {
-    let mut r = json!({});
-    let probe = match UsbProbe::granted(found.clone()) {
-        Ok(p) => p,
-        Err(e) => return json!({"error": format!("sync: {e}")}),
-    };
-    let mut dap = Dap::new(probe);
-    match dory_probe::probe_info(&mut dap) {
-        Ok(mut i) => {
-            // which strings the probe left empty, before they're filled
-            let empty: Vec<&str> = [("product", &i.product), ("serial", &i.serial), ("firmware", &i.firmware)]
-                .iter()
-                .filter(|(_, s)| s.is_empty())
-                .map(|(k, _)| *k)
-                .collect();
-            r["from_usb_descriptor"] = json!(empty);
-            fill_from_usb(&mut i, &found);
-            r["dap_info"] = serde_json::to_value(i).unwrap_or(Value::Null);
+/// The device the page opened (its JSON, `len` bytes at [`dory_in_ptr`]), or `null` for none. The
+/// result: `{}` or `{"error": ..}`.
+#[no_mangle]
+pub extern "C" fn dory_set_device(len: u32) -> u32 {
+    output(match input(len) {
+        Ok(Value::Null) => {
+            dory_probe::usb::set_granted(None);
+            json!({})
         }
-        Err(e) => {
-            r["error"] = format!("DAP_Info: {e}").into();
-            return r;
+        Ok(d) => {
+            dory_probe::usb::set_granted(Some(found(&d)));
+            json!({})
         }
-    }
-    let mut d = DoryIface::granted(found);
-    r["engine_version"] = match dory_probe::tck_cache::engine_version(&mut d) {
-        Ok(v) => v.into(),
-        Err(e) => json!({"error": e.to_string()}),
-    };
-    r
+        Err(e) => json!({"error": format!("the page's device JSON: {e}")}),
+    })
 }
 
-/// One run; `in_len` bytes of [`dory_in_ptr`] hold the device's JSON. Returns the result JSON's length.
+/// One command: its words as a JSON array of strings (`len` bytes at [`dory_in_ptr`]), as `dory` takes
+/// them. The result: `{"code": exit code, "out": [[stderr?, line], ..]}`, in the order printed.
 #[no_mangle]
-pub extern "C" fn dory_run(in_len: u32) -> u32 {
+pub extern "C" fn dory_cmd(len: u32) -> u32 {
     std::panic::set_hook(Box::new(|p| say(&format!("panic: {p}"))));
-    let dev = IN.with(|b| {
-        let b = b.borrow();
-        let n = (in_len as usize).min(b.len());
-        serde_json::from_slice::<Value>(&b[..n])
-    });
-    let v = match dev {
-        Ok(d) => run(found(&d)),
-        Err(e) => json!({"error": format!("the page's device JSON: {e}")}),
-    }
-    .to_string()
-    .into_bytes();
-    OUT.with(|o| {
-        *o.borrow_mut() = v;
-        o.borrow().len() as u32
-    })
+    let args: Vec<String> = match input(len).and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string())) {
+        Ok(a) => a,
+        Err(e) => return output(json!({"code": 2, "out": [[true, format!("the page's command: {e}")]]})),
+    };
+    let code = dory_probe::cli::run(dory_probe::commands::TABLE, &args);
+    let out: Vec<Value> = dory_probe::cli::take_output().into_iter().map(|(e, l)| json!([e, l])).collect();
+    output(json!({"code": code, "out": out}))
 }

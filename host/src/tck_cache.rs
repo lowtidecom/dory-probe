@@ -14,7 +14,8 @@ use crate::tck::{Point, Sweep};
 use crate::link::Link;
 use serde::Serialize;
 use std::path::PathBuf;
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use crate::clock::Instant;
+use std::time::Duration;
 
 /// A host-file record older than this is not used (the probe's own copy needs no limit: unplugging clears it)
 pub const FILE_MAX_AGE: Duration = Duration::from_secs(8 * 3600);
@@ -63,7 +64,7 @@ impl Record {
 }
 
 fn now_s() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    crate::clock::unix_secs()
 }
 
 /// Where the record is kept. The probe's copy is reached through the Dory interface, which the prober may be

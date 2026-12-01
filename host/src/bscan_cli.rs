@@ -23,7 +23,8 @@ use dory_probe::link::Link;
 use dory_probe::parts::{Loaded, Shape, Wire};
 use dory_probe::pins::{self, PinList};
 use serde_json::json;
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 fn bsdl(ctx: &Ctx, p: &str) -> Result<Bsdl, Fail> {
     Bsdl::parse(&ctx.read_text(p)?).map_err(|e| Fail::file(p, format!("{e:?}")))

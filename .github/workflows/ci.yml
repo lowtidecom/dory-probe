@@ -20,6 +20,8 @@ jobs:
             host
             web
       - run: scripts/ci-local.sh host wasm
+      # the page in headless Chrome (the runner has google-chrome and python3)
+      - run: scripts/ci-local.sh webtest
 
   firmware:
     runs-on: ubuntu-latest

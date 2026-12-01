@@ -302,6 +302,16 @@ What the table's one line leaves out: how each works, and what it measured on th
 | `dory e200 run-ram`, `e200 stub` | A raw image into SRAM and run (or run until IAC1 at `--stop`); a stub's exports called with EABI arguments in r3-r10, r3 printed. `--swt-off` turns off the watchdog a reset into debug leaves on |
 | `dory bootsel` | The probe into BOOTSEL mode for reflashing (`scripts/reflash.ps1` does the whole reflash) |
 
+## The page
+
+`web/` is the same host crate built for wasm, in a page that talks to the Dory over WebUSB (Chrome 137 or later,
+which has JSPI). It runs `dory`'s own command table, so `info`, `pads`, `scan` and `doctor` print the lines the
+native `dory` prints; for now those four are the only buttons (none writes the target). `python web/serve.py`
+builds it, takes the F429 bench lock and opens it; click Connect once and pick the Dory, after that it connects
+on load. `--check` runs the four natively and on the page and compares the lines, `--test` does that on the
+fake bench with headless Chrome (CI runs it). `bootsel` and `reboot` can't work from a page (the probe comes
+back as a new device, which needs a new grant) and say so.
+
 ## Building the firmware
 
 It needs pico-sdk 2.3.0 or newer and arm-none-eabi-gcc. Get the submodules first (FreeRTOS has its own nested one, with the RP2350 port):

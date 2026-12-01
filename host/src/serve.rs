@@ -17,7 +17,7 @@
 use crate::cli::{self, Bench, Cmd, Ctx, Fail, Level};
 use serde_json::{json, Map, Value};
 use std::io::{BufRead, Write};
-use std::time::Instant;
+use crate::clock::Instant;
 
 /// The level a session runs at: the lower of the probe's lock and `--max-level`
 pub fn lock_to_cli(l: crate::lock::Level) -> Level {

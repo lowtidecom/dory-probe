@@ -17,7 +17,8 @@ use crate::dap::Error;
 use crate::e200::{ctl, spr, vle, Cpuscr, Jtag, Once, OCMD_GO, OCMD_READ};
 use crate::e200_fast::{cmd_bytes, commands, exec_tcks, wanted, Stream};
 use serde::Serialize;
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 /// The SPRs recorded unless `--spr` says otherwise
 pub const DEFAULT_SPRS: &[&str] = &["lr", "ctr", "xer", "srr0", "srr1", "csrr0", "csrr1", "esr", "dear", "sprg0", "sprg1", "ivpr"];
@@ -480,7 +481,7 @@ pub fn sha256(data: &[u8]) -> String {
 
 /// Now as ISO-8601 UTC (no date crate in the tree)
 pub fn now_iso() -> String {
-    let s = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0) as i64;
+    let s = crate::clock::unix_secs() as i64;
     let (days, rem) = (s.div_euclid(86400), s.rem_euclid(86400));
     // civil from days (H. Hinnant)
     let z = days + 719_468;

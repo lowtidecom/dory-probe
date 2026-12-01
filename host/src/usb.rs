@@ -12,7 +12,8 @@
 use crate::dap::{Error, Transport};
 use futures_lite::future::block_on;
 use nusb::transfer::{Control, ControlType, Direction, EndpointType, Recipient, RequestBuffer};
-use std::time::{Duration, Instant};
+use crate::clock::Instant;
+use std::time::Duration;
 
 #[derive(Debug, Clone)]
 pub struct Found {
@@ -121,7 +122,7 @@ pub fn bootsel(serial: Option<&str>, wait: Duration) -> Result<(Found, Found), E
         if let Some(rom) = roms.into_iter().next() {
             return Ok((probe, rom));
         }
-        std::thread::sleep(Duration::from_millis(200));
+        crate::clock::sleep(Duration::from_millis(200));
     }
     Err(Error::Transport(format!("sent the BOOTSEL request; no boot ROM appeared within {} s", wait.as_secs())))
 }
@@ -173,10 +174,10 @@ pub fn reboot(serial: Option<&str>, wait: Duration) -> Result<Found, Error> {
             gone = true;
         } else if p && gone {
             // enumerated again; give Windows a moment to bind the interfaces
-            std::thread::sleep(Duration::from_millis(500));
+            crate::clock::sleep(Duration::from_millis(500));
             return Ok(probe);
         }
-        std::thread::sleep(Duration::from_millis(50));
+        crate::clock::sleep(Duration::from_millis(50));
     }
     if stalled && !gone {
         return Err(Error::Transport("the probe refused the reboot request and stayed (firmware built without reset-to-flash): dory bootsel and reflash instead".into()));
@@ -459,7 +460,8 @@ pub mod timer {
     use std::collections::BinaryHeap;
     use std::sync::{Condvar, Mutex, OnceLock};
     use std::task::{Poll, Waker};
-    use std::time::{Duration, Instant};
+    use crate::clock::Instant;
+    use std::time::Duration;
 
     struct Entry(Instant, u64, Waker);
     impl PartialEq for Entry {
@@ -551,7 +553,7 @@ pub mod timer {
         fn a_short_sleep_after_a_long_one_is_not_held_up() {
             // the long one registers first; the thread must wake for the shorter deadline pushed after it
             let _long = std::thread::spawn(|| block_on(sleep(Duration::from_secs(3))));
-            std::thread::sleep(Duration::from_millis(20));
+            crate::clock::sleep(Duration::from_millis(20));
             let t = Instant::now();
             block_on(sleep(Duration::from_millis(20)));
             assert!(t.elapsed() < Duration::from_millis(1000), "{:?}", t.elapsed());

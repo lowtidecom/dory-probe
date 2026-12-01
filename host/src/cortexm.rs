@@ -148,7 +148,7 @@ pub fn reset_halt<T: Transport>(dap: &mut Dap<T>) -> Result<(), Error> {
     let demcr = read32(dap, DEMCR)?;
     write32(dap, DEMCR, demcr | VC_CORERESET)?;
     write32(dap, AIRCR, 0x05FA_0004)?;
-    std::thread::sleep(std::time::Duration::from_millis(20));
+    crate::clock::sleep(std::time::Duration::from_millis(20));
     // the debug domain survives a system reset; the sticky errors and power-up may not
     let _ = crate::adi::scan_swd(dap);
     for _ in 0..100 {

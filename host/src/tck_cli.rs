@@ -91,7 +91,7 @@ pub fn scan(ctx: &mut Ctx) -> Result<(), Fail> {
         }),
         None => None,
     };
-    let t0 = std::time::Instant::now();
+    let t0 = crate::clock::Instant::now();
     let bits = ctx.num_or("--bits", 8192) as usize;
     let mut iface = ctx.bench.link()?;
     // a script left running by an earlier host would share the wire

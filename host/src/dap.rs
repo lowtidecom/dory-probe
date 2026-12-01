@@ -431,20 +431,20 @@ impl<T: Transport> Dap<T> {
                 crate::tck_cache::note_step(n, to / 1000);
             }
             let safe = retry_safe(accesses);
-            eprintln!(
+            crate::cli::emit(true, &format!(
                 "dory: wire error at {} ({ack}): clock halved to {}{}",
                 show_hz(from),
                 show_hz(to),
                 if safe { ", transfer retried" } else { "; this transfer can't be retried (DRW without its TAR write)" }
-            );
+            ));
             if to < WIRE_SLOW_HZ && !self.wire.slow {
                 self.wire.slow = true;
-                eprintln!(
+                crate::cli::emit(true, &format!(
                     "dory: warning: the debug link is slow now, {}, after wire errors at every faster clock tried. \
                      Everything still works, more slowly. Look at the wiring (length, ground, a loose lead), or run \
                      `dory doctor` to see where the errors start.",
                     show_hz(to)
-                );
+                ));
             }
             self.resync()?;
             if !safe {
