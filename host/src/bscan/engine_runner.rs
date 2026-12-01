@@ -33,14 +33,12 @@ impl<T: Transport> Runner for ModelRunner<'_, T> {
     }
 }
 
-#[cfg(not(target_family = "wasm"))]
 pub struct EngineRunner<'a> {
     pub d: &'a mut crate::usb::DoryIface,
     /// probe round trips, for timing
     pub runs: usize,
 }
 
-#[cfg(not(target_family = "wasm"))]
 impl Runner for EngineRunner<'_> {
     fn run(&mut self, p: &Program) -> Result<Vec<bool>, BsError> {
         let mut s = Script::new();

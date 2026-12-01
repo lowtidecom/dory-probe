@@ -15,7 +15,6 @@
 
 pub mod bsdl;
 pub mod mpc5606b;
-#[cfg(not(target_family = "wasm"))]
 pub mod stm32f4;
 pub mod target;
 pub mod fake_mpc;

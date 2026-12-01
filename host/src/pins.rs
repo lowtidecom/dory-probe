@@ -259,12 +259,10 @@ fn sample_count(steps: &[Step]) -> usize {
     steps.iter().filter(|s| matches!(s, Step::Sample(..))).count()
 }
 
-#[cfg(not(target_family = "wasm"))]
 pub struct EngineRunner<'a> {
     pub d: &'a mut crate::usb::DoryIface,
 }
 
-#[cfg(not(target_family = "wasm"))]
 impl Runner for EngineRunner<'_> {
     fn run(&mut self, steps: &[Step]) -> Result<Vec<Vec<u32>>, Error> {
         let mut res = vec![];

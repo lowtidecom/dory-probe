@@ -13,10 +13,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
+          targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: host
-      - run: scripts/ci-local.sh host
+          workspaces: |
+            host
+            web
+      - run: scripts/ci-local.sh host wasm
 
   firmware:
     runs-on: ubuntu-latest

@@ -1,9 +1,11 @@
 #!/bin/bash
 # The same steps GitHub Actions runs (.github/workflows/ci.yml calls this script), so CI can be checked without a push.
 #
-#   scripts/ci-local.sh [host] [fwtests] [fwbuild]      (no argument: all three)
+#   scripts/ci-local.sh [host] [wasm] [fwtests] [fwbuild]      (no argument: all four)
 #
 #   host     cargo test, then cargo clippy with warnings as errors, in host/
+#   wasm     the host lib and web/ (the WebUSB spike's crate) built for wasm32-unknown-unknown, clippy with
+#            warnings as errors on both (the browser test, web/serve.py --test, needs Chrome and isn't here)
 #   fwtests  the host tests in firmware/test/*.c, built with cc -Wall -Wextra -Werror
 #   fwbuild  both firmware builds (scripts/build-firmware.sh), scripts/check_usb_desc.py on both ELFs,
 #            the UF2s copied to $DORY_CI_OUT/uf2
@@ -16,13 +18,21 @@
 here="$(cd "$(dirname "$0")/.." && pwd)"
 out="${DORY_CI_OUT:-$HOME/dory/ci-out}"
 steps=("$@")
-[ ${#steps[@]} -eq 0 ] && steps=(host fwtests fwbuild)
+[ ${#steps[@]} -eq 0 ] && steps=(host wasm fwtests fwbuild)
 failed=()
 
 step_host() {
   cd "$here/host" || return 1
   cargo test || return 1
   cargo clippy --all-targets -- -D warnings
+}
+
+step_wasm() {
+  cd "$here/host" || return 1
+  cargo clippy --lib --target wasm32-unknown-unknown -- -D warnings || return 1
+  cd "$here/web" || return 1
+  cargo clippy --release --target wasm32-unknown-unknown -- -D warnings || return 1
+  cargo build --release --target wasm32-unknown-unknown
 }
 
 step_fwtests() {
@@ -49,7 +59,7 @@ step_fwbuild() {
 }
 
 for s in "${steps[@]}"; do
-  case "$s" in host|fwtests|fwbuild) ;; *) echo "unknown step: $s"; exit 2 ;; esac
+  case "$s" in host|wasm|fwtests|fwbuild) ;; *) echo "unknown step: $s"; exit 2 ;; esac
 done
 for s in "${steps[@]}"; do
   echo "=== $s"
