@@ -39,7 +39,7 @@ ram = [
 ]
 boot_rom = { name = "system memory", base = 0x1FFF0000, size = 0x7800, what = "ST's boot loader: BOOT0 high, or no valid image" }
 cite = "RM0090 §2.3.1 (SRAM1 and SRAM2 at 0x2000 0000, SRAM3 only on the F42x/43x; CCM at 0x1000 0000), §3.3 Table 5 (one bank: 4 x 16 KB, 1 x 64 KB, 7 x 128 KB; system memory 0x1FFF 0000 - 0x1FFF 77FF)"
-checked = "flash: not yet (flash-f4 on the owner's board is the next step); the boot ROM range: not run"
+checked = "flash: flash-f4 on the owner's board 2026-12-01, sector 0 erased, programmed and verified three times (the Dulse blink, console, blink), the image read back equal; the other sectors and the boot ROM range: not run"
 
 [survey]
 checked = "bench 2026-12-01, the owner's board: RDP level 0, no write protection, 1024 KB, DEV_ID 0x413 REV_ID 0x101F (read with dory peek)"

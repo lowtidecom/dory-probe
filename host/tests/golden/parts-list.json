@@ -79,6 +79,37 @@
           ],
           "source": "hand: MPC5606BK RM Rev. 2; no Dulse model yet",
           "title": "MPC5606BK (e200z0h)"
+        },
+        {
+          "arch": "cortex-m",
+          "file": "stm32f40x.toml",
+          "identify": "JTAG IDCODE 0x06413041, then DPIDR 0x2ba01477, then ROM table designer 0x020 part 0x411, then DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000",
+          "name": "stm32f40x",
+          "part_source": "builtin",
+          "sections": [
+            {
+              "checked": "bench 2026-12-01, the owner's STM32F407VGT6 board on Dory D862B9E03D302176: picked by DEV_ID over SWD (scan, check); DPIDR 0x2BA01477, DBGMCU_IDCODE 0x101F6413, the ROM table designer 0x020 part 0x411, the boundary TAP 0x06413041 (dory scan)",
+              "section": "identify"
+            },
+            {
+              "checked": "bench 2026-12-01, the owner's board: dory scan finds the two TAPs (IR lengths taken from the F42x die, not measured here: scan printed \"IR length: not found\" with TDI not wired) and AP0 IDR 0x24770011",
+              "section": "debug"
+            },
+            {
+              "checked": "flash: flash-f4 on the owner's board 2026-12-01, sector 0 erased, programmed and verified three times (the Dulse blink, console, blink), the image read back equal; the other sectors and the boot ROM range: not run",
+              "section": "memory"
+            },
+            {
+              "checked": "bench 2026-12-01, the owner's board: RDP level 0, no write protection, 1024 KB, DEV_ID 0x413 REV_ID 0x101F (read with dory peek)",
+              "section": "survey"
+            },
+            {
+              "checked": "not yet on the F407 board",
+              "section": "trace"
+            }
+          ],
+          "source": "hand: RM0090 rev 22 (§2.3.1, §3.3 Table 5, §3.9.9, §38.6.1), DS8626 rev 12, ES0182 rev 19 Table 2",
+          "title": "STM32F405/407, F415/417 (1 MB die)"
         }
       ]
     },
