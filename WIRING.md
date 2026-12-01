@@ -24,7 +24,7 @@ Limits today:
   (no VTref), so a 1.8 V target needs a level shifter.
 - Power the target from its own supply (its USB). Common ground is enough.
 - No nTRST: leave it pulled up on the target (STM32 has an internal pull-up on PB4).
-- SWD runs on PIO; JTAG is bit-banged on GPIO, so it is slower. cJTAG is not built yet.
+- SWD and JTAG both run on PIO (JTAG since the fold2 firmware, 4baca5d; ARM's DAP_Transfer over JTAG still takes the slow macro path). cJTAG is not built yet.
 - The Pico 2 build drives GP25 as the LED. Do not flash it on a Pico 2 W, where GP25 belongs to
   the wireless chip; the plain Pico 2 is the board this was built for.
 

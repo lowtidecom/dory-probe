@@ -166,7 +166,7 @@ impl FakeProbe {
         match self.flip_tdo_above_hz {
             Some((hz, n)) if self.hz > hz => {
                 self.tdo_n += 1;
-                if self.tdo_n % n == 0 { !t } else { t }
+                if self.tdo_n.is_multiple_of(n) { !t } else { t }
             }
             _ => t,
         }

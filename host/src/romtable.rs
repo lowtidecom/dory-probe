@@ -116,7 +116,7 @@ pub fn ap_read_words<T: Transport>(dap: &mut Dap<T>, ap: u8, addr: u32, n: usize
         let k = (n - out.len()).min(12);
         let mut acc = vec![];
         if first {
-            acc.push(s.clone());
+            acc.push(s);
             acc.push(Access::ApWrite(0x0, if n > 1 { CSW_WORD_INC } else { CSW_WORD }));
             first = false;
         }

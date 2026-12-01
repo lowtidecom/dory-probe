@@ -343,7 +343,7 @@ impl<T: Transport> Dap<T> {
         let mut req = vec![ID_JTAG_SEQUENCE, seqs.len() as u8];
         for s in seqs {
             assert!((1..=64).contains(&s.tck));
-            let info = (s.tck % 64) as u8 | if s.tms { 0x40 } else { 0 } | if s.capture { 0x80 } else { 0 };
+            let info = (s.tck % 64) | if s.tms { 0x40 } else { 0 } | if s.capture { 0x80 } else { 0 };
             req.push(info);
             let n = (s.tck as usize).div_ceil(8);
             let mut tdi = s.tdi.to_le_bytes().to_vec();
