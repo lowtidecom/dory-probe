@@ -1,0 +1,1067 @@
+//! Part files (dulse-design docs/147): what `dory` knows about one die, as data. TOML, one file per die, in a
+//! format this crate owns (`format = 1`); `dulsec gen dory-part` writes them from a Dulse model, or they are
+//! written by hand from the manual (`source = "hand: ..."`). Rust here stays at the architecture level: a part file
+//! names an `arch` and, for boundary scan, a chain `shape`, and everything that differs between parts is in the file.
+//!
+//! The shipped set is built into the binary ([`BUILTIN`], the files in the repository's `parts/`), so one file is the
+//! whole install and the wasm build has them too. `--parts DIR` adds files or overrides one by name; a part picked
+//! from there says `external`. A file is refused when it has a key this format doesn't know, a format other than
+//! [`FORMAT`], or a value that can't be right (an unaligned register address, a field value outside its mask, a pin
+//! op on a register the order doesn't list). Two files that claim one IDCODE, or one SWD identity, are an error in
+//! the set, which [`Set::check`] finds and a test runs on the built-in set.
+//!
+//! Picking a part from the target (§147.3), stopping at the first step that rules a file out: the JTAG chain's
+//! IDCODEs (version nibble ignored); over SWD the DPIDR and the outer ROM table's designer and part; then the reads
+//! the file lists, only when those matched (so ST's ID register is never read on another vendor's part).
+
+use crate::pins::{FieldOp, Pin, PinList, PinOps};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+/// The one format this build reads. A change regenerates every file in the same commit.
+pub const FORMAT: u32 = 1;
+
+/// The shipped part files: (file name, text)
+pub const BUILTIN: &[(&str, &str)] = &[("stm32f42x.toml", include_str!("../../parts/stm32f42x.toml")), ("mpc5606b.toml", include_str!("../../parts/mpc5606b.toml"))];
+
+/// An IDCODE with its version nibble cleared
+pub fn idcode_key(id: u32) -> u32 {
+    id & 0x0FFF_FFFF
+}
+
+// ------------------------------------------------------------------ the file
+
+/// Picks the Rust for a part: the debug architecture
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Arch {
+    /// ADIv5, a MEM-AP, a Cortex-M core
+    CortexM,
+    /// An e200 core behind an MPC56xx JTAGC and its OnCE
+    E200,
+}
+
+impl Arch {
+    pub fn name(self) -> &'static str {
+        match self {
+            Arch::CortexM => "cortex-m",
+            Arch::E200 => "e200",
+        }
+    }
+}
+
+/// The JTAG chain a boundary-scan adapter knows (src/bscan/adi_tap.rs, src/bscan/e200_jtagc.rs)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Shape {
+    /// An Arm JTAG-DP and a boundary-scan TAP on one chain; the opcodes and cells from the part's BSDL
+    AdiJtagdpPlusBoundaryTap,
+    /// One TAP shared by the JTAGC and the e200 OnCE; the opcodes from this file
+    E200JtagcOnce,
+}
+
+impl Shape {
+    pub fn name(self) -> &'static str {
+        match self {
+            Shape::AdiJtagdpPlusBoundaryTap => "adi-jtagdp-plus-boundary-tap",
+            Shape::E200JtagcOnce => "e200-jtagc-once",
+        }
+    }
+}
+
+fn not_run() -> String {
+    "not run".into()
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartFile {
+    pub format: u32,
+    pub part: Part,
+    pub identify: Identify,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub debug: Option<DebugSection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<Memory>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub survey: Option<Survey>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trace: Option<Trace>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pins: Option<Pins>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bscan: Option<Bscan>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Part {
+    /// what `--part` takes: lower case, digits, `-` and `_`
+    pub name: String,
+    /// for people: "STM32F42x/43x"
+    pub title: String,
+    pub arch: Arch,
+    /// "dulsec gen dory-part, dulse COMMIT, MODEL HASH" or "hand: MANUAL"
+    pub source: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Identify {
+    /// IDCODEs that name this part on a JTAG chain (version nibble ignored). Only ones no other part has: an Arm
+    /// JTAG-DP's 0x?BA00477 is on every Cortex-M and names none.
+    #[serde(default)]
+    pub jtag: Vec<u32>,
+    /// over SWD: the DPIDR, when it narrows things down
+    #[serde(default)]
+    pub dpidr: Option<u32>,
+    /// over SWD: the outer ROM table's designer (JEP106) and part
+    #[serde(default)]
+    pub rom: Option<Rom>,
+    /// reads made only when the steps above matched; every one free of read effects (the cite says so)
+    #[serde(default)]
+    pub reads: Vec<IdRead>,
+    pub cite: String,
+    #[serde(default = "not_run")]
+    pub checked: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rom {
+    pub designer: u16,
+    pub part: u16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IdRead {
+    pub addr: u32,
+    pub mask: u32,
+    pub value: u32,
+    pub what: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DebugSection {
+    /// the chain, nearest TDO first (CMSIS-DAP's order)
+    #[serde(default)]
+    pub jtag: Vec<TapDesc>,
+    #[serde(default)]
+    pub aps: Vec<ApDesc>,
+    pub cite: String,
+    #[serde(default = "not_run")]
+    pub checked: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TapDesc {
+    pub idcode: u32,
+    pub ir_len: u8,
+    pub what: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApDesc {
+    pub index: u8,
+    pub kind: String,
+    pub core: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Memory {
+    #[serde(default)]
+    pub flash: Vec<Region>,
+    #[serde(default)]
+    pub ram: Vec<Region>,
+    /// a PC in here is the vendor's boot code, not the user's image
+    #[serde(default)]
+    pub boot_rom: Option<Region>,
+    pub cite: String,
+    #[serde(default = "not_run")]
+    pub checked: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Region {
+    pub name: String,
+    pub base: u32,
+    /// bytes; with `sectors` it must be their sum
+    #[serde(default)]
+    pub size: Option<u32>,
+    /// [count, bytes] runs, lowest address first
+    #[serde(default)]
+    pub sectors: Vec<[u32; 2]>,
+    #[serde(default)]
+    pub what: String,
+}
+
+impl Region {
+    pub fn len(&self) -> u64 {
+        match self.size {
+            Some(s) => s as u64,
+            None => self.sectors.iter().map(|s| s[0] as u64 * s[1] as u64).sum(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    pub fn contains(&self, a: u32) -> bool {
+        (self.base as u64..self.base as u64 + self.len()).contains(&(a as u64))
+    }
+}
+
+/// Named reads `dory check` decodes when this part is picked (docs/147 Q2): a field, its named values, and which of
+/// them is a finding. No expressions.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Survey {
+    #[serde(default)]
+    pub read: Vec<SurveyRead>,
+    #[serde(default = "not_run")]
+    pub checked: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SurveyRead {
+    pub name: String,
+    pub addr: u32,
+    pub fields: Vec<SurveyField>,
+    pub cite: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SurveyField {
+    pub name: String,
+    /// "15:8" or "3"
+    pub bits: String,
+    /// value ("0xAA", "5") to its meaning
+    #[serde(default)]
+    pub values: BTreeMap<String, String>,
+    /// the meaning of any value `values` doesn't name
+    #[serde(default)]
+    pub other: Option<String>,
+    /// the meanings that are findings
+    #[serde(default)]
+    pub finding: Vec<String>,
+    /// printed after the number when no value names it ("KB")
+    #[serde(default)]
+    pub unit: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Trace {
+    /// field writes that route SWO to its pin
+    #[serde(default)]
+    pub swo_enable: Vec<NamedOp>,
+    pub cite: String,
+    #[serde(default = "not_run")]
+    pub checked: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Op {
+    pub addr: u32,
+    pub mask: u32,
+    pub value: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NamedOp {
+    pub addr: u32,
+    pub mask: u32,
+    pub value: u32,
+    pub what: String,
+}
+
+/// The part's half of the pin checks, pad by pad (docs/147 Q3); the board's half is a board file ([`Board`])
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pins {
+    /// written before anything else and put back last (the ports' clock enables)
+    #[serde(default)]
+    pub setup: Vec<Op>,
+    /// the order the pin registers are written in within a step (a level before the mode)
+    pub registers: Vec<u32>,
+    pub pin: Vec<PinDef>,
+    pub cite: String,
+    #[serde(default = "not_run")]
+    pub checked: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PinDef {
+    pub name: String,
+    /// the input register and the pin's bit in it
+    pub read: u32,
+    pub bit: u8,
+    pub pull_up: Vec<Op>,
+    pub pull_down: Vec<Op>,
+    pub drive_high: Vec<Op>,
+    pub drive_low: Vec<Op>,
+    /// what the debug wire or the clock uses the pin for ([`ROLES`])
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub roles: Vec<String>,
+    /// the BSDL's port name when it isn't `name` ("PAD_20")
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<String>,
+    /// the weak pulls don't take on this pad (G6798): a level read under them says nothing
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_pull: bool,
+}
+
+/// The roles a pin can have
+pub const ROLES: &[&str] = &["swdio", "swclk", "swo", "tck", "tms", "tdi", "tdo", "ntrst", "osc_in", "osc_out", "boot"];
+
+/// The debug wire a check runs over: its pins are left alone
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Wire {
+    Swd,
+    Jtag,
+}
+
+impl Wire {
+    pub fn roles(self) -> &'static [&'static str] {
+        match self {
+            Wire::Swd => &["swdio", "swclk"],
+            Wire::Jtag => &["tck", "tms", "tdi", "tdo", "ntrst"],
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Wire::Swd => "swd",
+            Wire::Jtag => "jtag",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Bscan {
+    pub shape: Shape,
+    /// the boundary TAP's IR length, where the file gives the opcodes
+    #[serde(default)]
+    pub ir_len: Option<usize>,
+    /// the loadable instructions, from the reference manual (an e200 JTAGC), in the manual's order; empty when
+    /// the BSDL gives them
+    #[serde(default)]
+    pub opcodes: Vec<NamedOpcode>,
+    /// instructions the manual lists that a boundary-scan command never loads, and why
+    #[serde(default)]
+    pub not_loaded: Vec<NotLoaded>,
+    /// behaviours the checks need to know: "sample-turns-pulls-off", "extest-resets-mcu"
+    #[serde(default)]
+    pub quirks: Vec<String>,
+    /// where the cell map comes from: "bsdl" (the user's vendor file), "measured"
+    pub cells: String,
+    pub cite: String,
+    #[serde(default = "not_run")]
+    pub checked: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NamedOpcode {
+    pub name: String,
+    pub opcode: u64,
+}
+
+impl Bscan {
+    pub fn opcode(&self, name: &str) -> Option<u64> {
+        self.opcodes.iter().find(|o| o.name == name).map(|o| o.opcode)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NotLoaded {
+    pub name: String,
+    pub opcode: u64,
+    pub why: String,
+}
+
+pub const QUIRKS: &[&str] = &["sample-turns-pulls-off", "extest-resets-mcu"];
+
+/// "15:8" or "3" to (high, low)
+pub fn bit_range(s: &str) -> Result<(u32, u32), String> {
+    let p = |x: &str| x.trim().parse::<u32>().map_err(|_| format!("bits {s:?}: not HIGH:LOW or a bit number"));
+    let (hi, lo) = match s.split_once(':') {
+        Some((h, l)) => (p(h)?, p(l)?),
+        None => (p(s)?, p(s)?),
+    };
+    if hi < lo || hi > 31 {
+        return Err(format!("bits {s:?}: not a range in 31:0"));
+    }
+    Ok((hi, lo))
+}
+
+/// A number written as a TOML key ("0xAA", "170")
+pub fn key_num(s: &str) -> Result<u64, String> {
+    let t = s.trim().replace('_', "");
+    match t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
+        Some(h) => u64::from_str_radix(h, 16),
+        None => t.parse(),
+    }
+    .map_err(|_| format!("{s:?} is not a number"))
+}
+
+impl SurveyField {
+    /// (field value, its meaning, whether that meaning is a finding)
+    pub fn decode(&self, word: u32) -> (u32, Option<String>, bool) {
+        let (hi, lo) = bit_range(&self.bits).unwrap_or((31, 0));
+        let w = hi - lo + 1;
+        let v = if w == 32 { word } else { (word >> lo) & ((1 << w) - 1) };
+        let named = self.values.iter().find(|(k, _)| key_num(k).ok() == Some(v as u64)).map(|(_, m)| m.clone());
+        let meaning = named.or_else(|| self.other.clone());
+        let finding = meaning.as_ref().is_some_and(|m| self.finding.contains(m));
+        (v, meaning, finding)
+    }
+}
+
+fn op_ok(where_: &str, addr: u32, mask: u32, value: u32) -> Result<(), String> {
+    if !addr.is_multiple_of(4) {
+        return Err(format!("{where_}: address {addr:#010x} is not word aligned"));
+    }
+    if mask == 0 {
+        return Err(format!("{where_}: mask 0 at {addr:#010x} changes nothing"));
+    }
+    if value & !mask != 0 {
+        return Err(format!("{where_}: value {value:#x} has bits outside mask {mask:#x} at {addr:#010x}"));
+    }
+    Ok(())
+}
+
+impl PartFile {
+    /// Parse and check one file
+    pub fn parse(text: &str) -> Result<PartFile, String> {
+        let f: PartFile = toml::from_str(text).map_err(|e| e.to_string().trim_end().to_string())?;
+        f.validate()?;
+        Ok(f)
+    }
+
+    /// Everything that can be checked without a target
+    pub fn validate(&self) -> Result<(), String> {
+        if self.format != FORMAT {
+            return Err(format!("format {}: this dory reads format {FORMAT} only", self.format));
+        }
+        let n = &self.part.name;
+        if n.is_empty() || !n.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-' || c == '_') {
+            return Err(format!("part name {n:?}: lower case letters, digits, - and _ only"));
+        }
+        let id = &self.identify;
+        if id.jtag.is_empty() && id.rom.is_none() && id.dpidr.is_none() {
+            return Err("[identify]: no jtag IDCODE, dpidr or rom: nothing could pick this part".into());
+        }
+        if !id.reads.is_empty() && id.rom.is_none() && id.dpidr.is_none() {
+            return Err("[identify] reads: only made after dpidr or rom matched, and neither is given".into());
+        }
+        for r in &id.reads {
+            op_ok(&format!("[identify] read {}", r.what), r.addr, r.mask, r.value)?;
+        }
+        if let Some(d) = &self.debug {
+            for t in &d.jtag {
+                if !(2..=32).contains(&t.ir_len) {
+                    return Err(format!("[debug] TAP {:#010x}: IR length {}", t.idcode, t.ir_len));
+                }
+            }
+        }
+        if let Some(m) = &self.memory {
+            for r in m.flash.iter().chain(&m.ram).chain(&m.boot_rom) {
+                let s: u64 = r.sectors.iter().map(|s| s[0] as u64 * s[1] as u64).sum();
+                match (r.size, r.sectors.is_empty()) {
+                    (None, true) => return Err(format!("[memory] {}: no size or sectors", r.name)),
+                    (Some(z), false) if z as u64 != s => return Err(format!("[memory] {}: size {z:#x} but the sectors add to {s:#x}", r.name)),
+                    _ => {}
+                }
+                if r.base as u64 + r.len() > 1 << 32 {
+                    return Err(format!("[memory] {}: runs past 0xFFFFFFFF", r.name));
+                }
+            }
+        }
+        if let Some(s) = &self.survey {
+            for r in &s.read {
+                if !r.addr.is_multiple_of(4) {
+                    return Err(format!("[survey] {}: address {:#010x} is not word aligned", r.name, r.addr));
+                }
+                for f in &r.fields {
+                    let (hi, lo) = bit_range(&f.bits).map_err(|e| format!("[survey] {}.{}: {e}", r.name, f.name))?;
+                    for k in f.values.keys() {
+                        let v = key_num(k).map_err(|e| format!("[survey] {}.{}: {e}", r.name, f.name))?;
+                        if v >> (hi - lo + 1) != 0 {
+                            return Err(format!("[survey] {}.{}: value {k} doesn't fit in bits {}", r.name, f.name, f.bits));
+                        }
+                    }
+                    for x in &f.finding {
+                        if !f.values.values().any(|m| m == x) && f.other.as_ref() != Some(x) {
+                            return Err(format!("[survey] {}.{}: finding {x:?} is none of its values", r.name, f.name));
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(t) = &self.trace {
+            for o in &t.swo_enable {
+                op_ok(&format!("[trace] {}", o.what), o.addr, o.mask, o.value)?;
+            }
+        }
+        if let Some(p) = &self.pins {
+            for o in &p.setup {
+                op_ok("[pins] setup", o.addr, o.mask, o.value)?;
+            }
+            for d in &p.pin {
+                if !d.read.is_multiple_of(4) {
+                    return Err(format!("[pins] {}: read {:#010x} is not word aligned", d.name, d.read));
+                }
+                for (w, ops) in [("pull_up", &d.pull_up), ("pull_down", &d.pull_down), ("drive_high", &d.drive_high), ("drive_low", &d.drive_low)] {
+                    for o in ops {
+                        op_ok(&format!("[pins] {} {w}", d.name), o.addr, o.mask, o.value)?;
+                    }
+                }
+                if let Some(r) = d.roles.iter().find(|r| !ROLES.contains(&r.as_str())) {
+                    return Err(format!("[pins] {}: role {r:?} (one of {})", d.name, ROLES.join(", ")));
+                }
+            }
+            self.pin_list(None, None).map_err(|e| format!("[pins] {e}"))?;
+        }
+        if let Some(b) = &self.bscan {
+            if !["bsdl", "measured"].contains(&b.cells.as_str()) {
+                return Err(format!("[bscan] cells {:?}: bsdl or measured", b.cells));
+            }
+            if let Some(q) = b.quirks.iter().find(|q| !QUIRKS.contains(&q.as_str())) {
+                return Err(format!("[bscan] quirk {q:?} (one of {})", QUIRKS.join(", ")));
+            }
+            match b.shape {
+                Shape::E200JtagcOnce => {
+                    let len = b.ir_len.ok_or("[bscan] e200-jtagc-once: ir_len is needed")?;
+                    for need in ["IDCODE", "SAMPLE", "EXTEST", "BYPASS"] {
+                        if b.opcode(need).is_none() {
+                            return Err(format!("[bscan] opcodes: no {need}"));
+                        }
+                    }
+                    for (n, &v) in b.opcodes.iter().map(|x| (&x.name, &x.opcode)).chain(b.not_loaded.iter().map(|x| (&x.name, &x.opcode))) {
+                        if v >> len != 0 {
+                            return Err(format!("[bscan] {n} = {v:#b} doesn't fit in the {len}-bit IR"));
+                        }
+                    }
+                    if let Some(x) = b.not_loaded.iter().find(|x| b.opcodes.iter().any(|o| o.opcode == x.opcode)) {
+                        return Err(format!("[bscan] {} ({:#b}) is both loadable and not loaded", x.name, x.opcode));
+                    }
+                    if self.part.arch != Arch::E200 {
+                        return Err("[bscan] e200-jtagc-once on a part whose arch isn't e200".into());
+                    }
+                }
+                Shape::AdiJtagdpPlusBoundaryTap => {
+                    if !b.opcodes.is_empty() || b.ir_len.is_some() {
+                        return Err("[bscan] adi-jtagdp-plus-boundary-tap: the opcodes come from the BSDL, not this file".into());
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The pin a name or BSDL port names
+    pub fn pin(&self, name: &str) -> Option<&PinDef> {
+        let p = self.pins.as_ref()?;
+        p.pin.iter().find(|d| d.name.eq_ignore_ascii_case(name.trim())).or_else(|| p.pin.iter().find(|d| d.port.as_deref().is_some_and(|x| x.eq_ignore_ascii_case(name.trim()))))
+    }
+
+    /// The BSDL's port for a pin (its `port`, else its name)
+    pub fn bsdl_port(&self, name: &str) -> String {
+        self.pin(name).and_then(|d| d.port.clone()).unwrap_or_else(|| name.to_string())
+    }
+
+    /// The pin checks' list: every pin of the part, the board file's limits on top ([`Board`]), and the pins of
+    /// `wire` left alone. With no board file every pin is pulled and the floating ones driven (docs/147 §147.7).
+    pub fn pin_list(&self, board: Option<&Board>, wire: Option<Wire>) -> Result<PinList, String> {
+        let p = self.pins.as_ref().ok_or_else(|| format!("{}: no [pins] in the part file", self.part.name))?;
+        if let Some(b) = board {
+            for r in &b.rows {
+                if !p.pin.iter().any(|d| d.name.eq_ignore_ascii_case(&r.pin)) {
+                    return Err(format!("board file row {}: {} is not a pin of {}", r.line, r.pin, self.part.name));
+                }
+            }
+        }
+        let op = |o: &Op| FieldOp { addr: o.addr, mask: o.mask, value: o.value };
+        let ops = |v: &[Op]| v.iter().map(op).collect::<Vec<_>>();
+        let mut nets: BTreeMap<String, usize> = BTreeMap::new();
+        if let Some(b) = board {
+            for r in b.rows.iter().filter(|r| !r.net.is_empty()) {
+                *nets.entry(r.net.clone()).or_default() += 1;
+            }
+        }
+        let pins = p
+            .pin
+            .iter()
+            .map(|d| {
+                let row = board.and_then(|b| b.rows.iter().find(|r| r.pin.eq_ignore_ascii_case(&d.name)));
+                let why = row.map(|r| if r.why.is_empty() { r.net.clone() } else { r.why.clone() }).unwrap_or_default();
+                let wire_role = match wire {
+                    Some(w) => d.roles.iter().find(|r| w.roles().contains(&r.as_str())).map(|r| (w, r)),
+                    None => None,
+                };
+                let skip = match (wire_role, row) {
+                    (Some((w, r)), _) => Some(format!("{}: the debug wire is {}", r.to_ascii_uppercase(), w.name())),
+                    (None, Some(r)) if r.test == Test::Skip => Some(why.clone()),
+                    _ => None,
+                };
+                Pin {
+                    name: d.name.clone(),
+                    read: d.read,
+                    bit: d.bit,
+                    ops: PinOps { pull_up: ops(&d.pull_up), pull_down: ops(&d.pull_down), drive_high: ops(&d.drive_high), drive_low: ops(&d.drive_low) },
+                    never_drive: row.filter(|r| r.test == Test::Pull && skip.is_none()).map(|_| why.clone()),
+                    skip,
+                    expect: row.filter(|r| !r.expect.is_empty()).map(|r| r.expect.clone()),
+                    expect_why: row.filter(|r| !r.expect.is_empty()).map(|_| why.clone()),
+                    net: row.filter(|r| nets.get(&r.net).is_some_and(|&k| k > 1)).map(|r| r.net.clone()),
+                    label: row.map(|r| if r.net.is_empty() || r.why.is_empty() { format!("{}{}", r.net, r.why) } else { format!("{}: {}", r.net, r.why) }).unwrap_or_default(),
+                }
+            })
+            .collect();
+        let l = PinList {
+            part: self.part.name.clone(),
+            source: format!("part file {} ({}){}", self.part.name, p.cite, board.map(|b| format!(", board file {}", b.source)).unwrap_or_default()),
+            setup: ops(&p.setup),
+            registers: p.registers.clone(),
+            pins,
+        };
+        l.check()?;
+        Ok(l)
+    }
+}
+
+// ------------------------------------------------------------------ the board's half (docs/147 §147.7)
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Test {
+    /// pulled, and driven when it floats
+    Yes,
+    /// pulled and read only
+    Pull,
+    /// not touched
+    Skip,
+}
+
+#[derive(Debug, Clone)]
+pub struct BoardRow {
+    pub line: usize,
+    pub pin: String,
+    pub test: Test,
+    /// pins with the same net are joined on the board; a net no other row names is only a label
+    pub net: String,
+    /// the classes the board allows ("F|L")
+    pub expect: String,
+    pub why: String,
+}
+
+/// A board file: CSV with a header naming the columns `pin`, `test` and any of `net`, `expect`, `why`; `#` lines are
+/// comments, a field with a comma in it is quoted. Written by hand, or by `dulsec` from a Dulse board's `[pinscan]`.
+#[derive(Debug, Clone)]
+pub struct Board {
+    pub source: String,
+    pub rows: Vec<BoardRow>,
+}
+
+impl Board {
+    pub fn parse(text: &str, source: &str) -> Result<Board, String> {
+        let mut lines = text.lines().enumerate().map(|(k, l)| (k + 1, l.trim())).filter(|(_, l)| !l.is_empty() && !l.starts_with('#'));
+        let (_, head) = lines.next().ok_or("empty board file")?;
+        let head: Vec<String> = split_csv(head).into_iter().map(|h| h.to_ascii_lowercase()).collect();
+        if let Some(h) = head.iter().find(|h| !["pin", "test", "net", "expect", "why"].contains(&h.as_str())) {
+            return Err(format!("column {h:?}: the columns are pin, test, net, expect, why"));
+        }
+        let col = |n: &str| head.iter().position(|h| h == n);
+        let (pc, tc) = (col("pin").ok_or("no pin column")?, col("test").ok_or("no test column")?);
+        let mut rows: Vec<BoardRow> = vec![];
+        for (line, l) in lines {
+            let f = split_csv(l);
+            let get = |i: Option<usize>| i.and_then(|i| f.get(i)).cloned().unwrap_or_default();
+            let test = match get(Some(tc)).as_str() {
+                "yes" => Test::Yes,
+                "pull" => Test::Pull,
+                "skip" => Test::Skip,
+                t => return Err(format!("line {line}: test {t:?} (yes, pull or skip)")),
+            };
+            let pin = get(Some(pc));
+            if rows.iter().any(|r| r.pin.eq_ignore_ascii_case(&pin)) {
+                return Err(format!("line {line}: {pin} is named twice"));
+            }
+            rows.push(BoardRow { line, pin, test, net: get(col("net")), expect: get(col("expect")), why: get(col("why")) });
+        }
+        Ok(Board { source: source.into(), rows })
+    }
+}
+
+fn split_csv(l: &str) -> Vec<String> {
+    let mut out = vec![];
+    let mut cur = String::new();
+    let mut quoted = false;
+    for c in l.chars() {
+        match c {
+            '"' => quoted = !quoted,
+            ',' if !quoted => out.push(std::mem::take(&mut cur).trim().to_string()),
+            _ => cur.push(c),
+        }
+    }
+    out.push(cur.trim().to_string());
+    out
+}
+
+// ------------------------------------------------------------------ the set
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Origin {
+    Builtin,
+    External,
+}
+
+#[derive(Debug, Clone)]
+pub struct Loaded {
+    pub file: PartFile,
+    pub origin: Origin,
+    /// the file's name (built in) or path (external)
+    pub path: String,
+}
+
+/// The part files `dory` knows this run
+#[derive(Debug, Clone, Default)]
+pub struct Set {
+    pub parts: Vec<Loaded>,
+}
+
+/// Which part, how it was picked: one line when a command connects, and the JSON's `part`
+#[derive(Debug, Clone, Serialize)]
+pub struct Picked {
+    pub name: String,
+    pub title: String,
+    pub part_source: Origin,
+    /// what the target read as ("IDCODE 0x06a4401d", "DEV_ID 0x419 at 0xe0042000"), or `--part`
+    pub by: String,
+}
+
+impl Picked {
+    pub fn line(&self) -> String {
+        format!("part {} ({}){}", self.name, self.by, if self.part_source == Origin::External { ", from --parts" } else { "" })
+    }
+}
+
+impl Set {
+    /// The built-in files, checked
+    pub fn builtin() -> Result<Set, String> {
+        let mut s = Set::default();
+        for (name, text) in BUILTIN {
+            let file = PartFile::parse(text).map_err(|e| format!("built-in {name}: {e}"))?;
+            s.parts.push(Loaded { file, origin: Origin::Builtin, path: name.to_string() });
+        }
+        s.check()?;
+        Ok(s)
+    }
+
+    /// One more file; a file with the same part name replaces the one there
+    pub fn add(&mut self, file: PartFile, origin: Origin, path: &str) {
+        self.parts.retain(|l| l.file.part.name != file.part.name);
+        self.parts.push(Loaded { file, origin, path: path.to_string() });
+    }
+
+    /// Every `*.toml` in `dir` added as external, then the set checked
+    pub fn with_dir(mut self, dir: &str) -> Result<Set, String> {
+        let rd = std::fs::read_dir(dir).map_err(|e| format!("--parts {dir}: {e}"))?;
+        let mut paths: Vec<std::path::PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().is_some_and(|x| x == "toml")).collect();
+        paths.sort();
+        if paths.is_empty() {
+            return Err(format!("--parts {dir}: no .toml files"));
+        }
+        for p in paths {
+            let text = std::fs::read_to_string(&p).map_err(|e| format!("{}: {e}", p.display()))?;
+            let f = PartFile::parse(&text).map_err(|e| format!("{}: {e}", p.display()))?;
+            self.add(f, Origin::External, &p.display().to_string());
+        }
+        self.check()?;
+        Ok(self)
+    }
+
+    /// No two parts with one name, no two that claim one IDCODE, no two with one SWD identity
+    pub fn check(&self) -> Result<(), String> {
+        for (k, a) in self.parts.iter().enumerate() {
+            for b in &self.parts[k + 1..] {
+                let (fa, fb) = (&a.file, &b.file);
+                if fa.part.name == fb.part.name {
+                    return Err(format!("{} and {} are both part {}", a.path, b.path, fa.part.name));
+                }
+                if let Some(id) = fa.identify.jtag.iter().find(|x| fb.identify.jtag.iter().any(|y| idcode_key(**x) == idcode_key(*y))) {
+                    return Err(format!("{} ({}) and {} ({}) both claim IDCODE {id:#010x}", a.path, fa.part.name, b.path, fb.part.name));
+                }
+                let swd = |f: &PartFile| (f.identify.rom.is_some() || f.identify.dpidr.is_some()).then(|| (f.identify.dpidr, f.identify.rom, f.identify.reads.clone()));
+                if let (Some(x), Some(y)) = (swd(fa), swd(fb)) {
+                    if x == y {
+                        return Err(format!("{} ({}) and {} ({}) have one SWD identity (DPIDR, ROM table, reads)", a.path, fa.part.name, b.path, fb.part.name));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn get(&self, name: &str) -> Option<&Loaded> {
+        self.parts.iter().find(|l| l.file.part.name.eq_ignore_ascii_case(name))
+    }
+
+    pub fn names(&self) -> Vec<&str> {
+        self.parts.iter().map(|l| l.file.part.name.as_str()).collect()
+    }
+
+    /// The part an IDCODE names, if one does
+    pub fn by_idcode(&self, id: u32) -> Option<&Loaded> {
+        self.parts.iter().find(|l| l.file.identify.jtag.iter().any(|&x| idcode_key(x) == idcode_key(id)))
+    }
+
+    /// True when the IDCODE names an e200 part's JTAGC: nothing on the Arm path may be sent to it (its IR is 5 bits
+    /// like an STM32's boundary TAP, but 01010 there is a factory-debug code)
+    pub fn is_e200(&self, id: u32) -> bool {
+        self.by_idcode(id).is_some_and(|l| l.file.part.arch == Arch::E200)
+    }
+
+    /// The part for a JTAG chain: `forced` (`--part`), else the one the IDCODEs name. Errs when two different parts
+    /// are named; Ok(None) when none is.
+    pub fn pick_jtag(&self, ids: &[u32], forced: Option<&str>) -> Result<Option<(&Loaded, Picked)>, String> {
+        if let Some(n) = forced {
+            return self.forced(n, &format!("the chain read IDCODEs {}", hexes(ids))).map(Some);
+        }
+        let mut found: Vec<(&Loaded, u32)> = vec![];
+        for &id in ids {
+            if let Some(l) = self.by_idcode(id) {
+                if !found.iter().any(|f| std::ptr::eq(f.0, l)) {
+                    found.push((l, id));
+                }
+            }
+        }
+        match found.as_slice() {
+            [] => Ok(None),
+            [(l, id)] => Ok(Some((l, picked(l, format!("IDCODE {id:#010x}"))))),
+            _ => Err(format!("the chain's IDCODEs ({}) name more than one part ({}); --part picks one", hexes(ids), found.iter().map(|f| f.0.file.part.name.as_str()).collect::<Vec<_>>().join(", "))),
+        }
+    }
+
+    /// The part over SWD: the DPIDR and ROM table first, then each remaining file's reads through `read`
+    pub fn pick_swd(&self, dpidr: u32, rom: Option<Rom>, forced: Option<&str>, read: &mut dyn FnMut(u32) -> Result<u32, String>) -> Result<Option<(&Loaded, Picked)>, String> {
+        let seen = format!("DPIDR {dpidr:#010x}{}", rom.map(|r| format!(", ROM table designer {:#05x} part {:#05x}", r.designer, r.part)).unwrap_or_default());
+        if let Some(n) = forced {
+            return self.forced(n, &format!("the target read {seen}")).map(Some);
+        }
+        let mut hits = vec![];
+        for l in &self.parts {
+            let id = &l.file.identify;
+            if id.rom.is_none() && id.dpidr.is_none() {
+                continue;
+            }
+            if id.dpidr.is_some_and(|d| d != dpidr) || id.rom.is_some_and(|r| Some(r) != rom) {
+                continue;
+            }
+            let mut by = vec![];
+            let mut ok = true;
+            for r in &id.reads {
+                let v = read(r.addr)?;
+                if v & r.mask != r.value {
+                    ok = false;
+                    break;
+                }
+                by.push(format!("{} {:#x} at {:#010x}", r.what, r.value, r.addr));
+            }
+            if ok {
+                let by = if by.is_empty() { seen.clone() } else { by.join(", ") };
+                hits.push((l, by));
+            }
+        }
+        match hits.len() {
+            0 => Ok(None),
+            1 => {
+                let (l, by) = hits.remove(0);
+                Ok(Some((l, picked(l, by))))
+            }
+            _ => Err(format!("{seen}: more than one part file matches ({}); --part picks one", hits.iter().map(|h| h.0.file.part.name.as_str()).collect::<Vec<_>>().join(", "))),
+        }
+    }
+
+    fn forced(&self, name: &str, seen: &str) -> Result<(&Loaded, Picked), String> {
+        let l = self.get(name).ok_or_else(|| format!("--part {name}: no such part file (dory parts list: {})", self.names().join(", ")))?;
+        Ok((l, picked(l, format!("--part {name}; {seen}"))))
+    }
+}
+
+fn picked(l: &Loaded, by: String) -> Picked {
+    Picked { name: l.file.part.name.clone(), title: l.file.part.title.clone(), part_source: l.origin.clone(), by }
+}
+
+fn hexes(ids: &[u32]) -> String {
+    if ids.is_empty() {
+        return "none".into();
+    }
+    ids.iter().map(|i| format!("{i:#010x}")).collect::<Vec<_>>().join(" ")
+}
+
+static ACTIVE: OnceLock<Set> = OnceLock::new();
+
+/// The set this run uses: the built-in files, or what [`install`] put there (`--parts DIR`)
+pub fn active() -> &'static Set {
+    ACTIVE.get_or_init(|| Set::builtin().expect("the built-in part files load (tests in src/parts.rs)"))
+}
+
+/// Use `s` for this run. Once only, before anything asks for [`active`].
+pub fn install(s: Set) -> Result<(), String> {
+    ACTIVE.set(s).map_err(|_| "the part set was already in use".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn f429() -> String {
+        BUILTIN[0].1.to_string()
+    }
+
+    #[test]
+    fn the_builtin_set_loads_and_has_no_double_claims() {
+        let s = Set::builtin().unwrap();
+        assert_eq!(s.names(), ["stm32f42x", "mpc5606b"]);
+        assert!(s.is_e200(0x06A4_401D));
+        assert!(s.is_e200(0x16A4_401D), "another mask revision");
+        assert!(!s.is_e200(0x0641_9041));
+        assert!(!s.is_e200(0x4BA0_0477));
+    }
+
+    #[test]
+    fn two_files_claiming_one_idcode_fail_the_set() {
+        let mut s = Set::builtin().unwrap();
+        // a second file for the same die under another name: the set refuses it
+        let twin = f429().replace("name = \"stm32f42x\"", "name = \"stm32f43x\"");
+        s.add(PartFile::parse(&twin).unwrap(), Origin::External, "twin.toml");
+        let e = s.check().unwrap_err();
+        assert!(e.contains("both claim IDCODE 0x06419041"), "{e}");
+        // the same IDCODE with another version nibble is the same claim
+        let mut s = Set::builtin().unwrap();
+        let rev = f429().replace("name = \"stm32f42x\"", "name = \"other\"").replace("0x06419041", "0x26419041");
+        let rev = rev.replace("value = 0x419,", "value = 0x413,");
+        s.add(PartFile::parse(&rev).unwrap(), Origin::External, "rev.toml");
+        assert!(s.check().unwrap_err().contains("both claim IDCODE"));
+    }
+
+    #[test]
+    fn one_swd_identity_twice_fails_the_set() {
+        let mut s = Set::builtin().unwrap();
+        let twin = f429().replace("name = \"stm32f42x\"", "name = \"twin\"").replace("jtag = [0x06419041]", "jtag = []");
+        s.add(PartFile::parse(&twin).unwrap(), Origin::External, "twin.toml");
+        assert!(s.check().unwrap_err().contains("one SWD identity"));
+    }
+
+    #[test]
+    fn an_unknown_key_fails_to_load() {
+        let t = f429().replace("[part]\n", "[part]\nflavour = \"strawberry\"\n");
+        let e = PartFile::parse(&t).unwrap_err();
+        assert!(e.contains("unknown field `flavour`"), "{e}");
+        let t = f429().replace("[trace]\n", "[trace]\nspeed = 3\n");
+        assert!(PartFile::parse(&t).unwrap_err().contains("unknown field `speed`"));
+        let t = f429() + "\n[flash]\nroutine = \"x.flm\"\n";
+        assert!(PartFile::parse(&t).unwrap_err().contains("unknown field `flash`"));
+    }
+
+    #[test]
+    fn a_bad_address_fails_to_load() {
+        // DBGMCU_CR at 0xE0042005: not a register address
+        let t = f429().replace("addr = 0xE0042004", "addr = 0xE0042005");
+        let e = PartFile::parse(&t).unwrap_err();
+        assert!(e.contains("0xe0042005 is not word aligned"), "{e}");
+        // a value outside its mask
+        let t = f429().replace("mask = 0x000000E0, value = 0x00000020", "mask = 0x000000E0, value = 0x00000120");
+        assert!(PartFile::parse(&t).unwrap_err().contains("outside mask"));
+        // a pin op on a register the write order doesn't list
+        let t = f429().replace("pull_up = [{ addr = 0x40020000, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x0000000C, value = 0x00000004 }]", "pull_up = [{ addr = 0x40020000, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40020F0C, mask = 0x0000000C, value = 0x00000004 }]");
+        assert_ne!(t, f429(), "the PA1 line the test edits is in the file");
+        assert!(PartFile::parse(&t).unwrap_err().contains("not in `registers`"));
+        // format 2 is refused
+        let t = f429().replace("format = 1", "format = 2");
+        assert!(PartFile::parse(&t).unwrap_err().contains("format 2"));
+    }
+
+    #[test]
+    fn survey_fields_decode() {
+        let s = Set::builtin().unwrap();
+        let f = &s.get("stm32f42x").unwrap().file;
+        let optcr = f.survey.as_ref().unwrap().read.iter().find(|r| r.name == "FLASH_OPTCR").unwrap();
+        let rdp = &optcr.fields[0];
+        assert_eq!(rdp.decode(0x0FFF_AAED), (0xAA, Some("level 0".into()), false));
+        assert_eq!(rdp.decode(0x0FFF_BBED).1.as_deref(), Some("level 1: the flash can't be read over the debug port"));
+        assert!(rdp.decode(0x0FFF_BBED).2);
+    }
+
+    #[test]
+    fn picking_by_jtag_and_swd() {
+        let s = Set::builtin().unwrap();
+        let (l, p) = s.pick_jtag(&[0x4BA0_0477, 0x0641_9041], None).unwrap().unwrap();
+        assert_eq!(l.file.part.name, "stm32f42x");
+        assert_eq!(p.by, "IDCODE 0x06419041");
+        assert!(s.pick_jtag(&[0x4BA0_0477], None).unwrap().is_none(), "the JTAG-DP alone names no part");
+        assert_eq!(s.pick_jtag(&[0x06A4_401D], None).unwrap().unwrap().0.file.part.name, "mpc5606b");
+        assert!(s.pick_jtag(&[0x0641_9041, 0x06A4_401D], None).unwrap_err().contains("more than one part"));
+        assert_eq!(s.pick_jtag(&[], Some("mpc5606b")).unwrap().unwrap().1.by, "--part mpc5606b; the chain read IDCODEs none");
+        assert!(s.pick_jtag(&[], Some("nope")).is_err());
+        // over SWD: the ROM table, then DEV_ID
+        let rom = Some(Rom { designer: 0x020, part: 0x411 });
+        let mut reads = vec![];
+        let p = s.pick_swd(0x2BA0_1477, rom, None, &mut |a| {
+            reads.push(a);
+            Ok(0x2003_6419)
+        });
+        assert_eq!(p.unwrap().unwrap().1.by, "DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000");
+        assert_eq!(reads, [0xE004_2000]);
+        // another designer: the DEV_ID register is never read
+        let mut reads = vec![];
+        let p = s.pick_swd(0x2BA0_1477, Some(Rom { designer: 0x23B, part: 0x4C4 }), None, &mut |a| {
+            reads.push(a);
+            Ok(0)
+        });
+        assert!(p.unwrap().is_none());
+        assert!(reads.is_empty());
+        // the right ROM table but another DEV_ID
+        assert!(s.pick_swd(0x2BA0_1477, rom, None, &mut |_| Ok(0x413)).unwrap().is_none());
+    }
+
+    #[test]
+    fn board_files() {
+        let b = Board::parse("# c\npin,test,net,expect,why\nPB0,yes,LD1,F|L,\"green LED, 510R\"\nPC13,pull,B1,L,button\nPA13,skip,SWDIO,,debug\n", "t.csv").unwrap();
+        assert_eq!(b.rows.len(), 3);
+        assert_eq!(b.rows[0].why, "green LED, 510R");
+        assert!(Board::parse("pin,test,colour\nPB0,yes,red\n", "t").unwrap_err().contains("colour"));
+        assert!(Board::parse("pin,test\nPB0,maybe\n", "t").unwrap_err().contains("maybe"));
+        assert!(Board::parse("pin,test\nPB0,yes\npb0,pull\n", "t").unwrap_err().contains("twice"));
+        let s = Set::builtin().unwrap();
+        let f = &s.get("stm32f42x").unwrap().file;
+        let l = f.pin_list(Some(&b), Some(Wire::Swd)).unwrap();
+        let pin = |n: &str| l.pins.iter().find(|p| p.name == n).unwrap();
+        assert!(pin("PA13").skip.as_deref().unwrap().contains("swd"), "the wire's pins by role");
+        assert!(pin("PA15").skip.is_none(), "TDI isn't the SWD wire");
+        assert!(pin("PC13").never_drive.is_some() && pin("PC13").skip.is_none());
+        assert_eq!(pin("PB0").expect.as_deref(), Some("F|L"));
+        assert!(pin("PB0").net.is_none(), "a net only one row names is a label");
+        let l = f.pin_list(None, Some(Wire::Jtag)).unwrap();
+        let skipped: Vec<&str> = l.pins.iter().filter(|p| p.skip.is_some()).map(|p| p.name.as_str()).collect();
+        assert_eq!(skipped, ["PA13", "PA14", "PA15", "PB3", "PB4"]);
+        assert!(f.pin_list(Some(&Board::parse("pin,test\nPZ9,yes\n", "t").unwrap()), None).unwrap_err().contains("PZ9 is not a pin"));
+    }
+}

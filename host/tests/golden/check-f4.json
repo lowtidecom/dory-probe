@@ -8,9 +8,92 @@
     ],
     "level": null,
     "ok": true,
-    "part": null,
+    "part": {
+      "by": "IDCODE 0x06419041",
+      "name": "stm32f42x",
+      "part_source": "builtin",
+      "title": "STM32F42x/43x (2 MB die)"
+    },
     "probe": "FAKE0001",
     "result": {
+      "part_reads": [
+        {
+          "addr": "0x40023c14",
+          "fields": [
+            {
+              "field": "RDP",
+              "finding": false,
+              "meaning": "level 0",
+              "value": 170
+            },
+            {
+              "field": "nWRP",
+              "finding": false,
+              "meaning": "no bank 1 sector protected",
+              "value": 4095
+            },
+            {
+              "field": "SPRMOD",
+              "finding": false,
+              "meaning": "nWRP is write protection",
+              "value": 0
+            },
+            {
+              "field": "BOR_LEV",
+              "finding": false,
+              "meaning": "BOR off",
+              "value": 3
+            }
+          ],
+          "name": "FLASH_OPTCR",
+          "word": "0x0fffaaed"
+        },
+        {
+          "addr": "0x40023c18",
+          "fields": [
+            {
+              "field": "nWRP",
+              "finding": false,
+              "meaning": "no bank 2 sector protected",
+              "value": 4095
+            }
+          ],
+          "name": "FLASH_OPTCR1",
+          "word": "0x0fff0000"
+        },
+        {
+          "addr": "0x1fff7a20",
+          "fields": [
+            {
+              "field": "F_SIZE",
+              "finding": false,
+              "meaning": null,
+              "value": 2048
+            }
+          ],
+          "name": "FLASH_SIZE",
+          "word": "0x08000000"
+        },
+        {
+          "addr": "0xe0042000",
+          "fields": [
+            {
+              "field": "DEV_ID",
+              "finding": false,
+              "meaning": "STM32F42x/43x",
+              "value": 1049
+            },
+            {
+              "field": "REV_ID",
+              "finding": false,
+              "meaning": null,
+              "value": 8195
+            }
+          ],
+          "name": "DBGMCU_IDCODE",
+          "word": "0x20036419"
+        }
+      ],
       "scan": {
         "jtag": {
           "ok": {
@@ -95,8 +178,8 @@
           0,
           0
         ],
-        "rom_designer": null,
-        "rom_part": null,
+        "rom_designer": 32,
+        "rom_part": 1041,
         "samples": 8,
         "samples_invalid": 0,
         "state": [

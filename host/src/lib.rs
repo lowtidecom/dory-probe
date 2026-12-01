@@ -32,6 +32,7 @@ pub mod jtag_ir;
 pub mod link;
 pub mod live;
 pub mod lock;
+pub mod parts;
 pub mod pins;
 pub mod probe_state;
 pub mod romtable;
@@ -174,7 +175,7 @@ pub fn topology_from_scan(s: &Scan) -> topology::Topology {
                 idcode: tap.idcode,
                 ir_len,
                 ir_len_from: ir_len.map(|_| "discovery"),
-                what: tap.idcode.and_then(jtag::known_part).map(str::to_string),
+                what: tap.idcode.and_then(jtag::known_part),
             });
         }
     }

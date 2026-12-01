@@ -50,25 +50,32 @@ pub fn run(ctx: &mut Ctx) -> Result<(), Fail> {
         Some(Ok(c)) => c.taps.clone(),
         _ => vec![],
     };
-    let kind = Kind::pick(&taps, bscan_cli::forced(ctx)?).ok();
-    let r = if kind == Some(Kind::Mpc5606b) {
-        e200_check(ctx, &taps)
+    let ids: Vec<u32> = taps.iter().filter_map(|t| t.idcode).collect();
+    let part = crate::part_cli::pick_jtag(ctx, &ids)?;
+    let e200 = part.is_some_and(|l| l.file.part.arch == dory_probe::parts::Arch::E200) || ids.iter().any(|&i| dory_probe::jtag::is_e200(i));
+    let r = if e200 {
+        e200_check(ctx, &taps, part)
     } else if !swd_ok {
         ctx.findings.push("no SWD debug port with a MEM-AP: check power, GND and the wiring (dory doctor), then the reset line".into());
         finish(ctx, t0);
         return Err(Fail::new("no_target", "no SWD debug port with a MEM-AP").hint("dory doctor"));
     } else {
-        arm_check(ctx)
+        arm_check(ctx, part)
     };
     r?;
     finish(ctx, t0);
     Ok(())
 }
 
-fn arm_check(ctx: &mut Ctx) -> Result<(), Fail> {
+fn arm_check(ctx: &mut Ctx, part: Option<&'static dory_probe::parts::Loaded>) -> Result<(), Fail> {
     let samples = ctx.num_or("--samples", 256) as usize;
     // 2. the survey
     let (mut dap, mut d) = connect(ctx)?;
+    // the part: from the JTAG chain already, or now from the DPIDR, the ROM table and the file's reads
+    let part = match part {
+        Some(l) => Some(l),
+        None => crate::part_cli::pick_swd(ctx, &mut dap)?.0,
+    };
     let s = dory_probe::check::survey(&mut dap, samples)?;
     ctx.findings.extend(dory_probe::check::findings(&s));
     ctx.say("2. the survey (read only)");
@@ -94,6 +101,15 @@ fn arm_check(ctx: &mut Ctx) -> Result<(), Fail> {
         ));
     }
     ctx.put("survey", &s);
+    if let Some(l) = part {
+        ctx.say(format!("   the part's reads ({}, part file):", l.file.part.name));
+        crate::part_cli::survey_reads(ctx, l, &mut |a| dory_probe::cortexm::read32(&mut dap, a))?;
+        let pcs: Vec<u32> = match s.halted_pc {
+            Some(pc) => vec![pc],
+            None => s.top_pcs.iter().map(|p| p.0).collect(),
+        };
+        crate::part_cli::boot_rom(ctx, l, &pcs);
+    }
     // 3. the pins
     if let Some(path) = ctx.get("--list").map(str::to_string) {
         let list = crate::arm_cli::read_list(ctx, &path)?;
@@ -125,7 +141,7 @@ pub const E200_SAMPLES: usize = 32;
 /// with no `--list` stage 4 (the boundary TAP, JTAGC scans only) runs on the same session, so the core is left as
 /// found. `--list` needs the core halted at reset (the pull pass), so it goes through the mpc5606b adapter's reset
 /// into debug, and the run ends with the part reset to run.
-fn e200_check(ctx: &mut Ctx, taps: &[dory_probe::jtag::ScannedTap]) -> Result<(), Fail> {
+fn e200_check(ctx: &mut Ctx, taps: &[dory_probe::jtag::ScannedTap], part: Option<&'static dory_probe::parts::Loaded>) -> Result<(), Fail> {
     use dory_probe::check::{findings_e200, survey_e200};
     let n = ctx.num("--samples").map(|v| v as usize).unwrap_or(E200_SAMPLES);
     let idcode = taps.iter().find_map(|t| t.idcode.filter(|&i| dory_probe::jtag::is_e200(i))).unwrap_or(0);
@@ -172,6 +188,13 @@ fn e200_check(ctx: &mut Ctx, taps: &[dory_probe::jtag::ScannedTap]) -> Result<()
         ctx.say(format!("   commonest: {}; the core left running", s.top_pcs.iter().map(|(pc, k)| format!("{pc:#010x}{} ({}%)", name(*pc), 100 * k / s.samples)).collect::<Vec<_>>().join(", ")));
     }
     ctx.put("survey", &s);
+    if let Some(l) = part {
+        let pcs: Vec<u32> = match s.halted_pc {
+            Some(pc) => vec![pc],
+            None => s.top_pcs.iter().map(|p| p.0).collect(),
+        };
+        crate::part_cli::boot_rom(ctx, l, &pcs);
+    }
     if let Some(path) = ctx.get("--list").map(str::to_string) {
         drop(o);
         ctx.say("   (the pin pull pass needs the core halted at reset: the mpc5606b adapter resets into debug now, and the part is reset to run at the end)");

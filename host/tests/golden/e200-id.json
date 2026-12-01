@@ -10,7 +10,7 @@
     "probe": "FAKE0001",
     "result": {
       "idcode": "0x06a4401d",
-      "known_part": "MPC5606BK (e200z0h; `dory e200` debugs it over OnCE)",
+      "known_part": "MPC5606BK (e200z0h)",
       "midr": {
         "data_flash": true,
         "flash_kb": 1024,

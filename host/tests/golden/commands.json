@@ -45,6 +45,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -89,6 +101,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -103,6 +127,58 @@
         {
           "args": [
             {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "parts list",
+          "level": "-",
+          "level_note": "",
+          "summary": "the part files this dory knows (built in, and --parts), and how far each section has been checked"
+        },
+        {
+          "args": [
+            {
+              "help": "the part (dory parts list)",
+              "how": "pos",
+              "name": "NAME",
+              "type": "text"
+            },
+            {
+              "help": "the pin table too, in --json",
+              "how": "flag",
+              "name": "--pins",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "parts show",
+          "level": "-",
+          "level_note": "",
+          "summary": "one part file as dory read it"
+        },
+        {
+          "args": [
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -113,6 +189,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -139,6 +227,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -191,6 +291,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -217,6 +329,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -241,6 +365,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -299,6 +435,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -325,6 +473,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -349,6 +509,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -401,6 +573,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -431,6 +615,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -483,6 +679,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -521,6 +729,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -557,6 +777,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -609,6 +841,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -647,6 +891,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -683,6 +939,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -727,6 +995,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -777,6 +1057,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -833,6 +1125,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -915,6 +1219,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -971,6 +1287,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -1025,6 +1353,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1089,6 +1429,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -1137,6 +1489,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1195,6 +1559,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -1249,6 +1625,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1325,6 +1713,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -1363,6 +1763,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -1399,6 +1811,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1451,6 +1875,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -1501,6 +1937,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -1522,7 +1970,7 @@
           "command": "swo",
           "level": "debug",
           "level_note": "",
-          "summary": "SWO in UART mode, ITM port 0, to the Dory data port (ST's DBGMCU)"
+          "summary": "SWO in UART mode, ITM port 0, to the Dory data port (the pin routed by the part file's [trace])"
         },
         {
           "args": [
@@ -1537,6 +1985,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1623,6 +2083,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1713,6 +2185,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -1773,6 +2257,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1849,6 +2345,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -1917,6 +2425,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -1983,6 +2503,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -2071,6 +2603,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -2151,6 +2695,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -2223,6 +2779,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -2303,6 +2871,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -2425,6 +3005,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -2449,6 +3041,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -2501,6 +3105,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -2551,6 +3167,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -2599,6 +3227,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -2657,6 +3297,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -2705,6 +3357,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -2763,6 +3427,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -2819,6 +3495,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -2873,6 +3561,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -2943,6 +3643,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -2999,6 +3711,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -3047,6 +3771,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -3105,6 +3841,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -3161,6 +3909,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -3209,6 +3969,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -3265,6 +4037,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -3335,6 +4119,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -3403,6 +4199,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -3465,6 +4273,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -3525,6 +4345,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -3595,6 +4427,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -3655,6 +4499,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -3743,6 +4599,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -3803,6 +4671,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -3909,6 +4789,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -3957,6 +4849,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -4063,6 +4967,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -4123,6 +5039,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -4223,6 +5151,18 @@
               "type": "one of f4|e200|bs-t8"
             },
             {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -4289,6 +5229,18 @@
               "how": "opt",
               "name": "--fake",
               "type": "one of f4|e200|bs-t8"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",

@@ -114,6 +114,8 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory commands` | `[--markdown]` | - | every command: its arguments, level and summary |
 | `dory list` |  | - | the CMSIS-DAP probes attached, and any Pico in BOOTSEL |
 | `dory scan` | `[--jtag-only] [--swd-only] [--khz N]` | inspect | the JTAG chain (IDCODEs, IR lengths) and the SWD DP and APs, with no model |
+| `dory parts list` |  | - | the part files this dory knows (built in, and --parts), and how far each section has been checked |
+| `dory parts show` | `NAME [--pins]` | - | one part file as dory read it |
 | `dory info` |  | - | Dory's engine version, its limits, the probe's chip |
 | `dory pads` |  | inspect | each debug pin pulled up then down by Dory: held by the target, or floating |
 | `dory doctor` | `[--addr ADDR] [--reads N] [--map SWCLK,SWDIO,TDI,TDO] [--khz N]` | inspect | the wiring: pins, SWD and JTAG (swapped and moved wires found), the speed sweep, pads, sample point |
@@ -144,7 +146,7 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory rom` | `[--khz N\|auto\|auto-thorough] [--rescan]` | inspect | each MEM-AP's ROM table, walked |
 | `dory ob` | `[--khz N\|auto\|auto-thorough] [--rescan]` | inspect | an STM32F4's option bytes, flash size and unique ID (read only) |
 | `dory flash-f4` | `FILE ADDR [--khz N\|auto\|auto-thorough] [--rescan]` | debug | an STM32F4's flash, either bank: reads first, skips what is there, verifies |
-| `dory swo` | `[--baud B] [--cpu-hz H] [--khz N\|auto\|auto-thorough] [--rescan]` | debug | SWO in UART mode, ITM port 0, to the Dory data port (ST's DBGMCU) |
+| `dory swo` | `[--baud B] [--cpu-hz H] [--khz N\|auto\|auto-thorough] [--rescan]` | debug | SWO in UART mode, ITM port 0, to the Dory data port (the pin routed by the part file's [trace]) |
 | `dory swo off` | `[--khz N\|auto\|auto-thorough] [--rescan]` | inspect | the Dory data port back to RTT |
 | `dory check` | `[--list LIST.json] [--walk] [--against GOOD.json] [--bsdl FILE] [--map MAP.json] [--target ADAPTER] [--samples N] [--syms FILE] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect (with --list: pintest) | a board's quick status with no test: the wire, the core, the pins, the boundary TAP |
 | `dory bs list` | `--target ADAPTER --board BOARD.csv --out LIST.json` | - | a pin list from an adapter's board file (no probe) |

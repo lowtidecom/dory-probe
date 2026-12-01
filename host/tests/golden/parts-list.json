@@ -1,0 +1,88 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "parts list",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": null,
+    "result": {
+      "parts": [
+        {
+          "arch": "cortex-m",
+          "file": "stm32f42x.toml",
+          "identify": "JTAG IDCODE 0x06419041, then DPIDR 0x2ba01477, then ROM table designer 0x020 part 0x411, then DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000",
+          "name": "stm32f42x",
+          "part_source": "builtin",
+          "sections": [
+            {
+              "checked": "not run",
+              "section": "identify"
+            },
+            {
+              "checked": "bench 2026-11-30, NUCLEO-F429ZI (dory scan, bs-unify reruns)",
+              "section": "debug"
+            },
+            {
+              "checked": "flash: flash-f4 on the NUCLEO-F429ZI since 2026-11-28; the boot ROM range: not run",
+              "section": "memory"
+            },
+            {
+              "checked": "not run",
+              "section": "survey"
+            },
+            {
+              "checked": "bench 2026-11-29, NUCLEO-F429ZI: dory swo, 38 lines in N s",
+              "section": "trace"
+            },
+            {
+              "checked": "bench 2026-11-29, NUCLEO-F429ZI: dory pins with dulsec's list, planted faults found",
+              "section": "pins"
+            },
+            {
+              "checked": "bench 2026-11-30, NUCLEO-F429ZI (bs-unify: length 490, ir, survey, measure 97/99 against ST's BSDL)",
+              "section": "bscan"
+            }
+          ],
+          "source": "hand: RM0090, DS_STM32F429 rev 14; pins from the dulse model's pin list (dulsec debug pins, dulse eb3015ca)",
+          "title": "STM32F42x/43x (2 MB die)"
+        },
+        {
+          "arch": "e200",
+          "file": "mpc5606b.toml",
+          "identify": "JTAG IDCODE 0x06a4401d",
+          "name": "mpc5606b",
+          "part_source": "builtin",
+          "sections": [
+            {
+              "checked": "bench 2026-11-29, TRK-MPC560xB: IDCODE 0x06A4401D",
+              "section": "identify"
+            },
+            {
+              "checked": "bench 2026-11-29, TRK-MPC560xB",
+              "section": "debug"
+            },
+            {
+              "checked": "flash: flash-mpc56 backup and restore on the TRK-MPC560xB, 2026-11; the BAM: the e200 survey's PCs in 0xFFFFCE9A-0xFFFFCEA8 with no image, 2026-11-30",
+              "section": "memory"
+            },
+            {
+              "checked": "bench 2026-11-29, TRK-MPC560xB: bs pins (walk1, walk2), bs measure",
+              "section": "pins"
+            },
+            {
+              "checked": "bench 2026-11-30, TRK-MPC560xB (bs-unify reruns: length 288, ir, survey 162/162, measure)",
+              "section": "bscan"
+            }
+          ],
+          "source": "hand: MPC5606BK RM Rev. 2; no Dulse model yet",
+          "title": "MPC5606BK (e200z0h)"
+        }
+      ]
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

@@ -151,6 +151,9 @@ const CASES: &[(&str, &[&str])] = &[
     ("scan-f4", &["scan", "--fake", "f4"]),
     ("scan-e200", &["scan", "--fake", "e200"]),
     ("scan-swd-only", &["scan", "--fake", "f4", "--swd-only", "--khz", "4000"]),
+    ("parts-list", &["parts", "list"]),
+    ("parts-show-stm32f42x", &["parts", "show", "stm32f42x"]),
+    ("parts-show-mpc5606b", &["parts", "show", "mpc5606b"]),
     ("info", &["info", "--fake", "f4"]),
     ("pads", &["pads", "--fake", "f4"]),
     ("doctor", &["doctor", "--fake", "f4", "--reads", "1"]),
@@ -370,4 +373,35 @@ fn the_readme_command_table_is_the_one_the_table_makes() {
     let b = readme.find(end).expect("the README's end marker");
     let made = dory(&["commands", "--markdown"]).stdout.replace("\r\n", "\n");
     assert!(readme[a..b] == made, "README.md's command table has drifted from the command table: paste `dory commands --markdown` between the markers\n--- README\n{}\n--- the table\n{made}", &readme[a..b]);
+}
+
+/// `--parts DIR` adds to the built-in set or replaces a file of it, and a picked part from there says `external`; a
+/// bad file in it stops the command before anything else (docs/147 Q1). `--part` names the part when given.
+#[test]
+fn parts_dir_and_part() {
+    let dir = fixtures().join("myparts");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mpc = include_str!("../../parts/mpc5606b.toml").replace("title = \"MPC5606BK (e200z0h)\"", "title = \"MPC5606BK, the user's copy\"");
+    std::fs::write(dir.join("mpc5606b.toml"), &mpc).unwrap();
+    let o = dory(&["parts", "list", "--parts", "myparts", "--json"]);
+    assert_eq!(o.code, 0, "{}", o.stdout);
+    let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+    let mpc_row = j["result"]["parts"].as_array().unwrap().iter().find(|p| p["name"] == "mpc5606b").unwrap().clone();
+    assert_eq!(mpc_row["part_source"], "external");
+    assert_eq!(mpc_row["title"], "MPC5606BK, the user's copy");
+    let o = dory(&["scan", "--fake", "e200", "--parts", "myparts", "--json"]);
+    let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+    assert_eq!(j["part"]["part_source"], "external", "{}", o.stdout);
+    // a file that claims the F429's IDCODE as well: the set's check refuses it before the command runs
+    std::fs::write(dir.join("twin.toml"), include_str!("../../parts/stm32f42x.toml").replace("name = \"stm32f42x\"", "name = \"twin\"")).unwrap();
+    let o = dory(&["scan", "--fake", "f4", "--parts", "myparts", "--json"]);
+    assert_eq!(o.code, 2, "{}", o.stdout);
+    let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+    assert!(j["error"]["message"].as_str().unwrap().contains("both claim IDCODE 0x06419041"), "{}", o.stdout);
+    std::fs::remove_file(dir.join("twin.toml")).unwrap();
+    // --part over what the chain says
+    let o = dory(&["scan", "--fake", "f4", "--part", "mpc5606b", "--json"]);
+    let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+    assert_eq!(j["part"]["name"], "mpc5606b");
+    assert!(j["part"]["by"].as_str().unwrap().starts_with("--part mpc5606b; the chain read IDCODEs 0x4ba00477 0x06419041"), "{}", j["part"]);
 }

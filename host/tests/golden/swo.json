@@ -6,7 +6,12 @@
     "findings": [],
     "level": null,
     "ok": true,
-    "part": null,
+    "part": {
+      "by": "DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000",
+      "name": "stm32f42x",
+      "part_source": "builtin",
+      "title": "STM32F42x/43x (2 MB die)"
+    },
     "probe": "FAKE0001",
     "result": {
       "baud": 1000000,

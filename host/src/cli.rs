@@ -203,6 +203,8 @@ pub mod groups {
     pub const PROBE: &[Arg] = &[
         opt("--probe", Ty::Text, "SERIAL", "the probe (dory list); needed when more than one is attached"),
         opt("--fake", Ty::Choice(&["f4", "e200", "bs-t8"]), "BENCH", "a simulated probe and target (src/fake_bench.rs)"),
+        opt("--part", Ty::Text, "NAME", "the part file to use, when the target doesn't pick one (dory parts list)"),
+        opt("--parts", Ty::File, "DIR", "part files that add to the built-in set or replace one of it"),
     ];
     /// The clock, found by `auto`
     pub const CLOCK: &[Arg] = &[
@@ -353,6 +355,8 @@ pub struct Ctx {
     pub findings: Vec<String>,
     pub warnings: Vec<String>,
     pub tck_khz: Option<u32>,
+    /// the part file picked when the command connected (docs/147 §147.3)
+    pub part: Option<dory_probe::parts::Picked>,
 }
 
 impl Ctx {
@@ -522,8 +526,8 @@ pub fn envelope(ctx: &Ctx, elapsed_ms: u64, err: Option<&Fail>) -> Value {
         "ok": err.is_none(),
         "command": ctx.cmd.name(),
         "probe": ctx.bench.opened,
-        // no part files yet (docs/147), and no lock (docs/148 §148.4): said here once, not in every warning
-        "part": Value::Null,
+        // no lock yet (docs/148 §148.4): said here once, not in every warning
+        "part": ctx.part,
         "level": Value::Null,
         "tck_khz": ctx.tck_khz,
         "result": Value::Object(ctx.result.clone()),
@@ -588,7 +592,7 @@ pub fn main(table: &'static [Cmd]) {
         Ok(v) => v,
         Err(e) => {
             if json {
-                let ctx = Ctx { cmd, json, vals: BTreeMap::new(), bench: Bench::new(None, None), result: Map::new(), findings: vec![], warnings: vec![], tck_khz: None };
+                let ctx = Ctx { cmd, json, vals: BTreeMap::new(), bench: Bench::new(None, None), result: Map::new(), findings: vec![], warnings: vec![], tck_khz: None, part: None };
                 println!("{}", envelope(&ctx, 0, Some(&e.hint(format!("dory {} --help", cmd.name())))));
             } else {
                 eprintln!("{}\nusage: {}", e.message, cmd.usage_line());
@@ -596,8 +600,16 @@ pub fn main(table: &'static [Cmd]) {
             std::process::exit(2)
         }
     };
+    if let Err(e) = crate::part_cli::load(vals.get("--parts").and_then(|v| v.first()).map(String::as_str)) {
+        if json {
+            println!("{}", json!({"ok": false, "command": cmd.name(), "error": {"kind": e.kind, "message": e.message, "hint": e.hint}}));
+        } else {
+            eprintln!("dory {}: {}", cmd.name(), e.message);
+        }
+        std::process::exit(e.exit_code())
+    }
     let bench = Bench::new(vals.get("--probe").and_then(|v| v.first()).map(String::as_str), vals.get("--fake").and_then(|v| v.first()).map(String::as_str));
-    let mut ctx = Ctx { cmd, json, vals, bench, result: Map::new(), findings: vec![], warnings: vec![], tck_khz: None };
+    let mut ctx = Ctx { cmd, json, vals, bench, result: Map::new(), findings: vec![], warnings: vec![], tck_khz: None, part: None };
     let r = (cmd.run)(&mut ctx);
     let ms = t0.elapsed().as_millis() as u64;
     match r {
@@ -625,7 +637,7 @@ pub fn main(table: &'static [Cmd]) {
 pub fn markdown(table: &'static [Cmd]) -> String {
     let mut s = String::from("| Command | Arguments | Level | What it does |\n|---|---|---|---|\n");
     for c in table {
-        let args: Vec<String> = c.all_args().filter(|a| !["--probe", "--fake", "--json"].contains(&a.name)).map(|a| a.word()).collect();
+        let args: Vec<String> = c.all_args().filter(|a| !["--probe", "--fake", "--json", "--part", "--parts"].contains(&a.name)).map(|a| a.word()).collect();
         let args = args.join(" ").replace('|', r"\|");
         let level = if c.level_note.is_empty() { c.level.name().to_string() } else { format!("{} ({})", c.level.name(), c.level_note) };
         s.push_str(&format!("| `dory {}` | {} | {} | {} |\n", c.name(), if args.is_empty() { String::new() } else { format!("`{args}`") }, level, c.summary.replace('|', r"\|")));

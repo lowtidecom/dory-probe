@@ -6,7 +6,7 @@ use crate::cli::groups::{CLOCK, E200, PROBE};
 use crate::cli::Level::{self, *};
 use crate::cli::Ty::*;
 use crate::cli::{flag, many, need, opt, pos, pos_any, pos_many, pos_opt, Arg, Cmd, Run};
-use crate::{arm_cli as arm, bscan_cli as bs, check_cli, e200_cli as e2, tck_cli};
+use crate::{arm_cli as arm, bscan_cli as bs, check_cli, e200_cli as e2, part_cli, tck_cli};
 
 const fn c(path: &'static [&'static str], args: &'static [Arg], groups: &'static [&'static [Arg]], level: Level, summary: &'static str, run: Run) -> Cmd {
     Cmd { path, args, groups, level, level_note: "", summary, run }
@@ -21,6 +21,7 @@ const BS_BSDL: Arg = opt("--bsdl", File, "", "the part's BSDL: the cell map (and
 const BS_MAP: Arg = opt("--map", File, "MAP.json", "a cell map `dory bs measure --out` wrote");
 const BS_DP_BSDL: Arg = opt("--dp-bsdl", File, "", "a BSDL for the JTAG-DP's TAP (ST's CortexMx.bsd), for `bs ir`");
 const LIST: Arg = need("--list", File, "LIST.json", "the pin list (dulsec debug pins, or dory bs list)");
+const PARTS_DIR: Arg = opt("--parts", File, "DIR", "part files that add to the built-in set or replace one of it");
 const SAFE: Arg = opt("--safe", Text, "P,Q", "the pins the board allows driving (all others refused)");
 const ALLOW: Arg = opt("--allow", Text, "P", "a pin the drive policy refuses, allowed for this run");
 const FLASH_ALLOW: [Arg; 4] = [
@@ -42,6 +43,8 @@ pub static TABLE: &[Cmd] = &[
         "the JTAG chain (IDCODEs, IR lengths) and the SWD DP and APs, with no model",
         crate::cmd_scan,
     ),
+    c(&["parts", "list"], &[PARTS_DIR], NOPROBE, None, "the part files this dory knows (built in, and --parts), and how far each section has been checked", part_cli::list),
+    c(&["parts", "show"], &[pos("NAME", Text, "the part (dory parts list)"), flag("--pins", "the pin table too, in --json"), PARTS_DIR], NOPROBE, None, "one part file as dory read it", part_cli::show),
     c(&["info"], &[], &[PROBE], None, "Dory's engine version, its limits, the probe's chip", crate::cmd_info),
     c(&["pads"], &[], &[PROBE], Inspect, "each debug pin pulled up then down by Dory: held by the target, or floating", crate::cmd_pads),
     c(
@@ -126,7 +129,7 @@ pub static TABLE: &[Cmd] = &[
     c(&["rom"], &[], SWD, Inspect, "each MEM-AP's ROM table, walked", arm::rom),
     c(&["ob"], &[], SWD, Inspect, "an STM32F4's option bytes, flash size and unique ID (read only)", arm::ob),
     c(&["flash-f4"], &[pos("FILE", File, "a binary"), pos("ADDR", Num, "where in flash")], SWD, Debug, "an STM32F4's flash, either bank: reads first, skips what is there, verifies", arm::flash_f4),
-    c(&["swo"], &[opt("--baud", Num, "B", "(1000000)"), opt("--cpu-hz", Num, "H", "the core clock (16000000)")], SWD, Debug, "SWO in UART mode, ITM port 0, to the Dory data port (ST's DBGMCU)", arm::swo),
+    c(&["swo"], &[opt("--baud", Num, "B", "(1000000)"), opt("--cpu-hz", Num, "H", "the core clock (16000000)")], SWD, Debug, "SWO in UART mode, ITM port 0, to the Dory data port (the pin routed by the part file's [trace])", arm::swo),
     c(&["swo", "off"], &[], SWD, Inspect, "the Dory data port back to RTT", arm::swo_off),
     Cmd {
         path: &["check"],

@@ -156,22 +156,16 @@ fn word(bits: &[bool]) -> u32 {
     bits.iter().enumerate().fold(0, |w, (k, &b)| if b { w | 1 << k } else { w })
 }
 
-/// Parts named from the IDCODE alone (version nibble ignored). Only what has been read on a bench is
-/// here, with where it was read.
-pub const KNOWN_IDCODES: &[(u32, &str)] = &[
-    // TRK-MPC560xB, 2026-11-29 (PRN 0, design centre 0x1A, part 0x244, Freescale); RM rev 2 Table 35-2
-    (0x06A4_401D, "MPC5606BK (e200z0h; `dory e200` debugs it over OnCE)"),
-];
-
-pub fn known_part(idcode: u32) -> Option<&'static str> {
-    KNOWN_IDCODES.iter().find(|k| k.0 & 0x0FFF_FFFF == idcode & 0x0FFF_FFFF).map(|k| k.1)
+/// The part an IDCODE names in the part files (version nibble ignored), for messages
+pub fn known_part(idcode: u32) -> Option<String> {
+    crate::parts::active().by_idcode(idcode).map(|l| l.file.part.title.clone())
 }
 
-/// True for a TAP the table names as an e200 part's JTAGC (an MPC56xx). Its IR is 5 bits like an STM32's
-/// boundary-scan TAP, but 01010 there is a factory-debug code (RM rev 2 Table 35-3), so nothing on the Arm
-/// path may run on it: the first DAP_Transfer would load the JTAG-DP's DPACC opcode, 1010, into it.
+/// True for a TAP a part file names as an e200 part's JTAGC (an MPC56xx). Its IR is 5 bits like an STM32's
+/// boundary-scan TAP, but 01010 there is a factory-debug code (RM rev 2 Table 35-3), so nothing on the Arm path may
+/// run on it: the first DAP_Transfer would load the JTAG-DP's DPACC opcode, 1010, into it.
 pub fn is_e200(idcode: u32) -> bool {
-    known_part(idcode).is_some_and(|n| n.contains("e200"))
+    crate::parts::active().is_e200(idcode)
 }
 
 /// The chain's IDCODEs alone: Test-Logic-Reset (which loads IDCODE or BYPASS), a DR scan of ones, Test-Logic-Reset
@@ -189,7 +183,7 @@ pub fn refuse_e200<T: Transport>(dap: &mut Dap<T>) -> Result<(), Error> {
     match taps.iter().find_map(|t| t.idcode.filter(|&id| is_e200(id)).map(|id| (t.index, id))) {
         Some((index, id)) => Err(Error::Unsupported(format!(
             "JTAG device {index} is IDCODE {id:#010x}, {}: not an Arm JTAG-DP, and the Arm path would load a factory opcode into its JTAGC; use `dory bs` (it picks the e200 adapter) or `dory e200` on it",
-            known_part(id).unwrap_or("an e200 part")
+            known_part(id).unwrap_or("an e200 part".into())
         ))),
         None => Ok(()),
     }

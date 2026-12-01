@@ -109,6 +109,9 @@ impl Default for FakeF4 {
     }
 }
 
+/// Where the f4 bench's ROM table is (an STM32F4's)
+const ROM_TABLE: u32 = 0xE00F_F000;
+
 impl FakeF4 {
     pub fn new() -> Self {
         FakeF4::with(FakeProbe::stm32f4_like(), None)
@@ -130,6 +133,15 @@ impl<P: Wires> FakeF4<P> {
             (0x2000_0010, 0x0000_002A),
         ] {
             core.mem.mem.insert(a, v);
+        }
+        // an STM32F42x as the NUCLEO-F429ZI reads (parts/stm32f42x.toml picks it): DBGMCU_IDCODE DEV_ID 0x419
+        // REV_ID 0x2003, and a ROM table at 0xE00FF000 whose PIDR says designer 0x020 (ST), part 0x411
+        core.mem.mem.insert(0xE004_2000, 0x2003_6419);
+        let pidr: u64 = 0x411 | (0x2 << 16) | (1 << 19);
+        let cidr: u32 = 0xB105_100D;
+        for i in 0..4 {
+            core.mem.mem.insert(ROM_TABLE + 0xFE0 + 4 * i, ((pidr >> (8 * i)) & 0xFF) as u32);
+            core.mem.mem.insert(ROM_TABLE + 0xFF0 + 4 * i, (cidr >> (8 * i)) & 0xFF);
         }
         // debug enabled, as a debugger's earlier session leaves it: a watchpoint halts the core only then
         core.mem.mem.insert(crate::cortexm::DHCSR, crate::cortexm::C_DEBUGEN);
@@ -169,6 +181,10 @@ impl<P: Wires> FakeF4<P> {
             }
         }
         let to_core = ap && (self.select >> 4) & 0xF != 0xF;
+        // MEM-AP 0's BASE (bank 0xF, register 0x8): the ROM table, present, ADIv5 format
+        if ap && addr == 0x8 && value.is_none() && (self.select >> 4) & 0xF == 0xF && self.select >> 24 == 0 && self.probe.transfers() {
+            return Ok((0x01, Some(ROM_TABLE | 3)));
+        }
         if !self.probe.transfers() {
             return Ok((0x07, None));
         }

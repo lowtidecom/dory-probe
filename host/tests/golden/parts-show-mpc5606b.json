@@ -1,0 +1,199 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "parts show",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": null,
+    "result": {
+      "file": "mpc5606b.toml",
+      "part_file": {
+        "bscan": {
+          "cells": "bsdl",
+          "checked": "bench 2026-11-30, TRK-MPC560xB (bs-unify reruns: length 288, ir, survey 162/162, measure)",
+          "cite": "MPC5606BK RM Rev. 2 Table 35-3 (BYPASS, EXTEST, SAMPLE, SAMPLE/PRELOAD, IDCODE; their registers' lengths measured by `dory bs ir`: 1, 288, 288, 288, 32); §35.8.4.5-6 (SAMPLE turns the weak pulls off), §35.8.4.3 (EXTEST resets the MCU). No NXP BSDL fits this part: the cell map is the measured one (bench/mpc5606bk/results-2026-11-29/mpc5606bk_lqfp144_measured.bsd)",
+          "ir_len": 5,
+          "not_loaded": [
+            {
+              "name": "ACCESS_AUX_TAP_ONCE",
+              "opcode": 17,
+              "why": "hands the TAP to the OnCE: only the core access loads it"
+            }
+          ],
+          "opcodes": [
+            {
+              "name": "IDCODE",
+              "opcode": 1
+            },
+            {
+              "name": "SAMPLE/PRELOAD",
+              "opcode": 2
+            },
+            {
+              "name": "SAMPLE",
+              "opcode": 3
+            },
+            {
+              "name": "EXTEST",
+              "opcode": 4
+            },
+            {
+              "name": "BYPASS",
+              "opcode": 31
+            }
+          ],
+          "quirks": [
+            "sample-turns-pulls-off",
+            "extest-resets-mcu"
+          ],
+          "shape": "e200-jtagc-once"
+        },
+        "debug": {
+          "aps": [],
+          "checked": "bench 2026-11-29, TRK-MPC560xB",
+          "cite": "RM Rev. 2 ch. 35 (JTAGC), ch. 34 / AN4365 (OnCE)",
+          "jtag": [
+            {
+              "idcode": 111427613,
+              "ir_len": 5,
+              "what": "JTAGC; the e200z0h OnCE behind ACCESS_AUX_TAP_ONCE"
+            }
+          ]
+        },
+        "format": 1,
+        "identify": {
+          "checked": "bench 2026-11-29, TRK-MPC560xB: IDCODE 0x06A4401D",
+          "cite": "RM Rev. 2 Table 35-2 (JTAGC IDCODE: PRN 0, design centre 0x1A, part 0x244, Freescale)",
+          "dpidr": null,
+          "jtag": [
+            111427613
+          ],
+          "reads": [],
+          "rom": null
+        },
+        "memory": {
+          "boot_rom": {
+            "base": 4294950912,
+            "name": "BAM",
+            "sectors": [],
+            "size": 16384,
+            "what": "the boot assist module: no valid boot word in flash, or serial boot"
+          },
+          "checked": "flash: flash-mpc56 backup and restore on the TRK-MPC560xB, 2026-11; the BAM: the e200 survey's PCs in 0xFFFFCE9A-0xFFFFCEA8 with no image, 2026-11-30",
+          "cite": "RM Rev. 2 ch. 2 (memory map) and ch. 30 (flash); the BAM at 0xFFFFC000-0xFFFFFFFF",
+          "flash": [
+            {
+              "base": 0,
+              "name": "CFlash",
+              "sectors": [],
+              "size": 1048576,
+              "what": "code flash, 1 MB"
+            },
+            {
+              "base": 8388608,
+              "name": "DFlash",
+              "sectors": [],
+              "size": 65536,
+              "what": "data flash, 64 KB"
+            }
+          ],
+          "ram": [
+            {
+              "base": 1073741824,
+              "name": "SRAM",
+              "sectors": [],
+              "size": 81920,
+              "what": "80 KB"
+            }
+          ]
+        },
+        "part": {
+          "arch": "e200",
+          "name": "mpc5606b",
+          "source": "hand: MPC5606BK RM Rev. 2; no Dulse model yet",
+          "title": "MPC5606BK (e200z0h)"
+        },
+        "pins": {
+          "checked": "bench 2026-11-29, TRK-MPC560xB: bs pins (walk1, walk2), bs measure",
+          "cite": "MPC5606BK RM Rev. 2 §20.5.3.8 (PCR[n], 16 bits at SIUL + 0x40 + 2n, big-endian: two to a word), §20.5.3.12-13 (PGPDO/PGPDI at SIUL + 0xC00/0xC40, the first pad the MSB). A pull is IBE with WPE (and WPS for up), a drive OBE and IBE with the level in PGPDO first; APC, PA and ODE cleared while tested. PB11 and PD12 are not GPIOs on the LQFP144 (ADC1 supply). PB4-PB7 and PD2-PD11 have no weak pulls (G6798: type I pads, ADC-dedicated, implement APC and IBE only)",
+          "pin_count": 121,
+          "registers": [
+            3287878656,
+            3287878660,
+            3287878664,
+            3287878668,
+            3287875648,
+            3287875652,
+            3287875656,
+            3287875660,
+            3287875664,
+            3287875668,
+            3287875672,
+            3287875676,
+            3287875680,
+            3287875684,
+            3287875688,
+            3287875692,
+            3287875696,
+            3287875700,
+            3287875704,
+            3287875708,
+            3287875712,
+            3287875716,
+            3287875720,
+            3287875724,
+            3287875728,
+            3287875732,
+            3287875736,
+            3287875740,
+            3287875744,
+            3287875748,
+            3287875752,
+            3287875756,
+            3287875760,
+            3287875764,
+            3287875768,
+            3287875772,
+            3287875776,
+            3287875780,
+            3287875784,
+            3287875788,
+            3287875792,
+            3287875796,
+            3287875800,
+            3287875804,
+            3287875808,
+            3287875812,
+            3287875816,
+            3287875820,
+            3287875824,
+            3287875828,
+            3287875832,
+            3287875836,
+            3287875840,
+            3287875844,
+            3287875848,
+            3287875852,
+            3287875856,
+            3287875860,
+            3287875864,
+            3287875868,
+            3287875872,
+            3287875876,
+            3287875880,
+            3287875884,
+            3287875888,
+            3287875892
+          ],
+          "setup": []
+        }
+      },
+      "part_source": "builtin"
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

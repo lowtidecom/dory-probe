@@ -334,11 +334,20 @@ pub fn swo(ctx: &mut Ctx) -> Result<(), Fail> {
         return Err(Fail::usage("--baud 0"));
     }
     let (mut dap, mut d) = connect(ctx)?;
+    // routing SWO to its pin is the part's (the F4's DBGMCU_CR); the TPI and ITM below are ARM's
+    let (part, seen) = crate::part_cli::pick_swd(ctx, &mut dap)?;
+    let part = part.ok_or_else(|| crate::part_cli::none(&seen))?;
+    let route = part.file.trace.as_ref().map(|t| t.swo_enable.clone()).unwrap_or_default();
+    if route.is_empty() {
+        return Err(Fail::new("unsupported", format!("{}: the part file has no [trace] swo_enable", part.file.part.name)));
+    }
     use dory_probe::cortexm::{write32, DEMCR, DEMCR_TRCENA};
     let demcr = read32(&mut dap, DEMCR)?;
     write32(&mut dap, DEMCR, demcr | DEMCR_TRCENA)?;
-    let dbg = read32(&mut dap, 0xE004_2004)?;
-    write32(&mut dap, 0xE004_2004, (dbg & !(3 << 6)) | (1 << 5))?; // TRACE_IOEN, TRACE_MODE async
+    for o in &route {
+        let v = read32(&mut dap, o.addr)?;
+        write32(&mut dap, o.addr, (v & !o.mask) | o.value)?;
+    }
     write32(&mut dap, 0xE004_0004, 1)?; // TPI_CSPSR: port size 1
     write32(&mut dap, 0xE004_00F0, 2)?; // TPI_SPPR: NRZ (UART)
     write32(&mut dap, 0xE004_0010, (cpu / baud).saturating_sub(1))?; // TPI_ACPR

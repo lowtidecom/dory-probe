@@ -8,7 +8,12 @@
     ],
     "level": null,
     "ok": true,
-    "part": null,
+    "part": {
+      "by": "IDCODE 0x06a4401d",
+      "name": "mpc5606b",
+      "part_source": "builtin",
+      "title": "MPC5606BK (e200z0h)"
+    },
     "probe": "FAKE0001",
     "result": {
       "boundary": {

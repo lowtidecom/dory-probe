@@ -6,7 +6,12 @@
     "findings": [],
     "level": null,
     "ok": true,
-    "part": null,
+    "part": {
+      "by": "IDCODE 0x06a4401d",
+      "name": "mpc5606b",
+      "part_source": "builtin",
+      "title": "MPC5606BK (e200z0h)"
+    },
     "probe": "FAKE0001",
     "result": {
       "scan": {
@@ -62,7 +67,7 @@
             "idcode": "0x06a4401d",
             "ir_len": 5,
             "ir_len_from": "discovery",
-            "what": "MPC5606BK (e200z0h; `dory e200` debugs it over OnCE)"
+            "what": "MPC5606BK (e200z0h)"
           }
         ],
         "dpidr": null

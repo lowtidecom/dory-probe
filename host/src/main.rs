@@ -21,6 +21,7 @@ mod check_cli;
 mod cli;
 mod commands;
 mod e200_cli;
+mod part_cli;
 mod tck_cli;
 
 use cli::{Ctx, Fail};
@@ -88,7 +89,7 @@ fn print_scan(ctx: &Ctx, s: &Scan) {
                 .taps
                 .iter()
                 .map(|t| match t.idcode {
-                    Some(i) => match dory_probe::jtag::known_part(i) {
+                    Some(i) => match dory_probe::jtag::known_part(i).as_deref() {
                         Some(n) => format!("{i:#010x} {n}"),
                         None => format!("{i:#010x}"),
                     },
@@ -274,6 +275,29 @@ pub fn cmd_scan(ctx: &mut Ctx) -> Result<(), Fail> {
         dory_probe::usb::fill_from_usb(&mut s.probe, u);
     }
     print_scan(ctx, &s);
+    // the part: from the chain's IDCODEs, else over SWD from the DPIDR, the ROM table and the file's reads. Read
+    // only; a part this dory has no file for isn't an error here.
+    let ids: Vec<u32> = match &s.jtag {
+        Some(Ok(c)) => c.taps.iter().filter_map(|t| t.idcode).collect(),
+        _ => vec![],
+    };
+    let mut found = part_cli::pick_jtag(ctx, &ids)?.is_some();
+    if !found && matches!(&s.swd, Some(Ok(w)) if w.powered_up && !w.aps.is_empty()) {
+        let seen = dory_probe::adi::scan_swd(&mut dap).map_err(Fail::from).and_then(|_| part_cli::pick_swd(ctx, &mut dap));
+        let _ = dap.disconnect();
+        match seen {
+            Ok((l, seen)) => {
+                found = l.is_some();
+                if !found {
+                    ctx.say(format!("part: no part file for {seen} (dory parts list)"));
+                }
+            }
+            Err(e) => ctx.say(format!("part: not picked ({})", e.message)),
+        }
+    }
+    if !found && ctx.part.is_none() && !ids.is_empty() && !matches!(&s.swd, Some(Ok(_))) {
+        ctx.say(format!("part: no part file names IDCODE {} (dory parts list)", ids.iter().map(|i| format!("{i:#010x}")).collect::<Vec<_>>().join(" ")));
+    }
     ctx.put("scan", &s);
     ctx.put("topology", topology_from_scan(&s));
     ctx.put("wire", wire);

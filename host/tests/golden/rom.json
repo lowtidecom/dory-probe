@@ -12,9 +12,24 @@
       "aps": [
         {
           "ap": 0,
-          "base": "0x00000000",
-          "components": [],
-          "present": false
+          "base": "0xe00ff003",
+          "components": [
+            {
+              "addr": "0xe00ff000",
+              "ap": 0,
+              "cidr": 2969899021,
+              "class": 1,
+              "depth": 0,
+              "designer": 32,
+              "devtype": 0,
+              "error": null,
+              "name": "ROM table",
+              "part": 1041,
+              "pidr": 656401,
+              "revision": 0
+            }
+          ],
+          "present": true
         }
       ]
     },

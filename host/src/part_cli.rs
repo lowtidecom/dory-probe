@@ -1,0 +1,234 @@
+//! Part files on the command line (dulse-design docs/147): `dory parts list|show`, `--parts DIR` and `--part NAME`,
+//! and the pick a command makes when it connects. The pick is said once, as one line on stderr and the result's
+//! `part` field, and not repeated after that (docs/148 §148.2).
+
+use crate::cli::{Ctx, Fail};
+use dory_probe::dap::{Access, Dap, Transport};
+use dory_probe::parts::{self, Loaded, Rom, Set};
+use serde_json::json;
+
+/// The set this run uses: built in, with `--parts DIR` on top. Called by the parser before any command runs.
+pub fn load(dir: Option<&str>) -> Result<(), Fail> {
+    if let Some(d) = dir {
+        let s = Set::builtin().map_err(|e| Fail::new("unsupported", e))?.with_dir(d).map_err(Fail::usage)?;
+        parts::install(s).map_err(Fail::usage)?;
+    }
+    Ok(())
+}
+
+fn record(ctx: &mut Ctx, p: parts::Picked) {
+    ctx.note(p.line());
+    ctx.part = Some(p);
+}
+
+/// The error a command that needs a part gives when none matched
+pub fn none(seen: &str) -> Fail {
+    Fail::new("no_target", format!("no part file for {seen}")).hint("`dory parts list`, or `--parts DIR` with a file for it, or `--part NAME`")
+}
+
+/// The part for a JTAG chain's IDCODEs (or `--part`), recorded. Ok(None) when no file names any of them.
+pub fn pick_jtag(ctx: &mut Ctx, ids: &[u32]) -> Result<Option<&'static Loaded>, Fail> {
+    match parts::active().pick_jtag(ids, ctx.get("--part")).map_err(|e| Fail::new("no_target", e))? {
+        Some((l, p)) => {
+            record(ctx, p);
+            Ok(Some(l))
+        }
+        None => Ok(None),
+    }
+}
+
+/// What a Cortex-M said about itself: the DPIDR, and the outer ROM table's designer and part
+pub fn swd_identity<T: Transport>(dap: &mut Dap<T>) -> Result<(u32, Option<Rom>), Fail> {
+    let dpidr = dap.transfer(&[Access::DpRead(dory_probe::adi::DP_DPIDR)])?[0];
+    let mut rom = None;
+    if let Some(b) = dory_probe::romtable::read_base(dap, 0).ok().filter(|b| *b & 1 == 1 && *b != 0xFFFF_FFFF) {
+        let c = dory_probe::romtable::identify(dap, 0, b & 0xFFFF_F000, 0);
+        if c.error.is_none() {
+            rom = Some(Rom { designer: c.designer, part: c.part });
+        }
+    }
+    Ok((dpidr, rom))
+}
+
+/// The part over SWD (connected and powered up), recorded: the DPIDR and the ROM table, then the reads of the files
+/// those match. Returns what was seen too, for [`none`].
+pub fn pick_swd<T: Transport>(ctx: &mut Ctx, dap: &mut Dap<T>) -> Result<(Option<&'static Loaded>, String), Fail> {
+    let (dpidr, rom) = swd_identity(dap)?;
+    let seen = format!("DPIDR {dpidr:#010x}{}", rom.map(|r| format!(", ROM table designer {:#05x} part {:#05x}", r.designer, r.part)).unwrap_or_else(|| ", no ROM table".into()));
+    let forced = ctx.get("--part").map(str::to_string);
+    let r = parts::active().pick_swd(dpidr, rom, forced.as_deref(), &mut |a| dory_probe::cortexm::read32(dap, a).map_err(|e| e.to_string()));
+    match r.map_err(|e| Fail::new("no_target", e))? {
+        Some((l, p)) => {
+            record(ctx, p);
+            Ok((Some(l), seen))
+        }
+        None => Ok((None, seen)),
+    }
+}
+
+/// `dory parts list`: every part this run knows, where it's from, and how far each section has been checked
+pub fn list(ctx: &mut Ctx) -> Result<(), Fail> {
+    let s = parts::active();
+    let mut out = vec![];
+    for l in &s.parts {
+        let f = &l.file;
+        let sections = sections(f);
+        ctx.say(format!("{:<10} {:<26} {:<8} {:<8} {}", f.part.name, f.part.title, f.part.arch.name(), origin(l), f.part.source));
+        for (name, checked) in &sections {
+            ctx.say(format!("{:<10}   [{name}] {checked}", ""));
+        }
+        out.push(json!({
+            "name": f.part.name, "title": f.part.title, "arch": f.part.arch.name(), "part_source": l.origin, "file": l.path,
+            "source": f.part.source, "identify": identify_line(f),
+            "sections": sections.iter().map(|(n, c)| json!({"section": n, "checked": c})).collect::<Vec<_>>(),
+        }));
+    }
+    ctx.put("parts", out);
+    Ok(())
+}
+
+/// `dory parts show NAME`: one file, as dory read it
+pub fn show(ctx: &mut Ctx) -> Result<(), Fail> {
+    let name = ctx.req("NAME").to_string();
+    let l = parts::active().get(&name).ok_or_else(|| Fail::usage(format!("{name}: no such part (dory parts list: {})", parts::active().names().join(", "))))?;
+    let f = &l.file;
+    ctx.say(format!("{} ({}), arch {}, {} ({})", f.part.name, f.part.title, f.part.arch.name(), origin(l), l.path));
+    ctx.say(format!("  source: {}", f.part.source));
+    ctx.say(format!("  identify: {}", identify_line(f)));
+    if let Some(d) = &f.debug {
+        let taps: Vec<String> = d.jtag.iter().map(|t| format!("{:#010x} IR {} ({})", t.idcode, t.ir_len, t.what)).collect();
+        let aps: Vec<String> = d.aps.iter().map(|a| format!("AP{} {} {}", a.index, a.kind, a.core)).collect();
+        ctx.say(format!("  debug: jtag {}; {}", if taps.is_empty() { "none".into() } else { taps.join(", ") }, if aps.is_empty() { "no APs".into() } else { aps.join(", ") }));
+    }
+    if let Some(m) = &f.memory {
+        for r in m.flash.iter().chain(&m.ram).chain(&m.boot_rom) {
+            ctx.say(format!("  memory: {:<14} {:#010x}-{:#010x} {}", r.name, r.base, r.base as u64 + r.len() - 1, r.what));
+        }
+    }
+    if let Some(s) = &f.survey {
+        let names: Vec<&str> = s.read.iter().map(|r| r.name.as_str()).collect();
+        ctx.say(format!("  survey: {}", names.join(", ")));
+    }
+    if let Some(t) = &f.trace {
+        for o in &t.swo_enable {
+            ctx.say(format!("  trace: swo {:#010x} mask {:#x} = {:#x} ({})", o.addr, o.mask, o.value, o.what));
+        }
+    }
+    if let Some(p) = &f.pins {
+        let roles: Vec<String> = p.pin.iter().filter(|d| !d.roles.is_empty()).map(|d| format!("{} {}", d.name, d.roles.join("/"))).collect();
+        let nopull: Vec<&str> = p.pin.iter().filter(|d| d.no_pull).map(|d| d.name.as_str()).collect();
+        ctx.say(format!("  pins: {} ({} registers, {} setup writes); roles {}", p.pin.len(), p.registers.len(), p.setup.len(), roles.join(", ")));
+        if !nopull.is_empty() {
+            ctx.say(format!("  pins without weak pulls: {}", nopull.join(" ")));
+        }
+    }
+    if let Some(b) = &f.bscan {
+        let ops: Vec<String> = b.opcodes.iter().map(|o| format!("{} {:0w$b}", o.name, o.opcode, w = b.ir_len.unwrap_or(1))).collect();
+        ctx.say(format!(
+            "  bscan: {}, cells from {}{}{}",
+            b.shape.name(),
+            b.cells,
+            if ops.is_empty() { " (opcodes from the BSDL)".into() } else { format!("; opcodes {}", ops.join(", ")) },
+            if b.quirks.is_empty() { String::new() } else { format!("; {}", b.quirks.join(", ")) }
+        ));
+    }
+    for (name, checked) in sections(f) {
+        ctx.say(format!("  checked [{name}]: {checked}"));
+    }
+    ctx.put("part_source", &l.origin);
+    ctx.put("file", &l.path);
+    // the pin table is long (a hundred pins and more): in the JSON only when asked for
+    let mut v = serde_json::to_value(f).unwrap_or_default();
+    if !ctx.flag("--pins") {
+        if let Some(p) = v.get_mut("pins").and_then(|p| p.as_object_mut()) {
+            let n = p.remove("pin").and_then(|x| x.as_array().map(|a| a.len())).unwrap_or(0);
+            p.insert("pin_count".into(), json!(n));
+        }
+    }
+    ctx.put("part_file", v);
+    Ok(())
+}
+
+fn origin(l: &Loaded) -> &'static str {
+    match l.origin {
+        parts::Origin::Builtin => "built in",
+        parts::Origin::External => "external",
+    }
+}
+
+fn identify_line(f: &parts::PartFile) -> String {
+    let i = &f.identify;
+    let mut v = vec![];
+    if !i.jtag.is_empty() {
+        v.push(format!("JTAG IDCODE {}", i.jtag.iter().map(|x| format!("{x:#010x}")).collect::<Vec<_>>().join(" ")));
+    }
+    if let Some(d) = i.dpidr {
+        v.push(format!("DPIDR {d:#010x}"));
+    }
+    if let Some(r) = i.rom {
+        v.push(format!("ROM table designer {:#05x} part {:#05x}", r.designer, r.part));
+    }
+    for r in &i.reads {
+        v.push(format!("{} {:#x} at {:#010x}", r.what, r.value, r.addr));
+    }
+    v.join(", then ")
+}
+
+fn sections(f: &parts::PartFile) -> Vec<(&'static str, String)> {
+    let mut v = vec![("identify", f.identify.checked.clone())];
+    if let Some(x) = &f.debug {
+        v.push(("debug", x.checked.clone()));
+    }
+    if let Some(x) = &f.memory {
+        v.push(("memory", x.checked.clone()));
+    }
+    if let Some(x) = &f.survey {
+        v.push(("survey", x.checked.clone()));
+    }
+    if let Some(x) = &f.trace {
+        v.push(("trace", x.checked.clone()));
+    }
+    if let Some(x) = &f.pins {
+        v.push(("pins", x.checked.clone()));
+    }
+    if let Some(x) = &f.bscan {
+        v.push(("bscan", x.checked.clone()));
+    }
+    v
+}
+
+/// `dory check`'s part reads (docs/147 Q2): each `[[survey.read]]` of the picked file, decoded, findings named by the
+/// file. `read` reads one word through whatever the command has open.
+pub fn survey_reads(ctx: &mut Ctx, l: &Loaded, read: &mut dyn FnMut(u32) -> Result<u32, dory_probe::dap::Error>) -> Result<(), Fail> {
+    let Some(s) = &l.file.survey else { return Ok(()) };
+    let mut out = vec![];
+    for r in &s.read {
+        let w = read(r.addr)?;
+        let mut parts = vec![];
+        let mut fields = vec![];
+        for f in &r.fields {
+            let (v, meaning, finding) = f.decode(w);
+            parts.push(match (&meaning, &f.unit) {
+                (Some(m), _) => format!("{} {v:#x} ({m})", f.name),
+                (None, Some(u)) => format!("{} {v} {u}", f.name),
+                (None, None) => format!("{} {v:#x}", f.name),
+            });
+            if finding {
+                ctx.findings.push(format!("{} {}: {}", r.name, f.name, meaning.clone().unwrap_or_default()));
+            }
+            fields.push(json!({"field": f.name, "value": v, "meaning": meaning, "finding": finding}));
+        }
+        ctx.say(format!("   {} ({:#010x} = {w:#010x}): {}", r.name, r.addr, parts.join(", ")));
+        out.push(json!({"name": r.name, "addr": format!("{:#010x}", r.addr), "word": format!("{w:#010x}"), "fields": fields}));
+    }
+    ctx.put("part_reads", out);
+    Ok(())
+}
+
+/// A finding when the PCs seen are all in the part's boot ROM (the vendor's code, not the user's image)
+pub fn boot_rom(ctx: &mut Ctx, l: &Loaded, pcs: &[u32]) {
+    let Some(b) = l.file.memory.as_ref().and_then(|m| m.boot_rom.as_ref()) else { return };
+    if !pcs.is_empty() && pcs.iter().all(|&pc| b.contains(pc)) {
+        ctx.findings.push(format!("the PC is in {} ({:#010x}-{:#010x}): {}", b.name, b.base, b.base as u64 + b.len() - 1, b.what));
+    }
+}
