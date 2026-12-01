@@ -1,0 +1,75 @@
+# The STM32F405/407 and F415/417 (the 1 MB die, DEV_ID 0x413), as dory needs it: dulse-design docs/147 §147.4.
+#
+# Written by hand on 2026-12-01 (session f407-bringup, branch dory-f40x-part) from parts/stm32f42x.toml and RM0090 rev 22's
+# F405/407 sections, for the owner's custom STM32F407VGT6 board. No [pins] or [bscan] yet: the pin table waits on
+# `dulsec gen dory-part` (or `dulsec debug pins`) for the F407 model, and no F407 BSDL is in the workspace.
+
+format = 1
+
+[part]
+name = "stm32f40x"
+title = "STM32F405/407, F415/417 (1 MB die)"
+arch = "cortex-m"
+source = "hand: RM0090 rev 22 (§2.3.1, §3.3 Table 5, §3.9.9, §38.6.1), DS8626 rev 12, ES0182 rev 19 Table 2"
+
+[identify]
+jtag = [0x06413041]
+dpidr = 0x2BA01477
+rom = { designer = 0x020, part = 0x411 }
+reads = [{ addr = 0xE0042000, mask = 0x00000FFF, value = 0x413, what = "DBGMCU_IDCODE DEV_ID" }]
+cite = "RM0090 §38.6.1 DBGMCU_IDCODE (DEV_ID 0x413: STM32F405xx/07xx and STM32F415xx/17xx); DPIDR as read on the owner's board"
+checked = "bench 2026-12-01, the owner's STM32F407VGT6 board on Dory D862B9E03D302176: picked by DEV_ID over SWD (scan, check); DPIDR 0x2BA01477, DBGMCU_IDCODE 0x101F6413, the ROM table designer 0x020 part 0x411, the boundary TAP 0x06413041 (dory scan)"
+
+[debug]
+jtag = [
+    { idcode = 0x4BA00477, ir_len = 4, what = "JTAG-DP" },
+    { idcode = 0x06413041, ir_len = 5, what = "boundary-scan TAP" },
+]
+aps = [{ index = 0, kind = "AHB-AP", core = "cortex-m4f" }]
+cite = "RM0090 §38.3-38.5"
+checked = "bench 2026-12-01, the owner's board: dory scan finds the two TAPs (IR lengths taken from the F42x die, not measured here: scan printed \"IR length: not found\" with TDI not wired) and AP0 IDR 0x24770011"
+
+[memory]
+flash = [
+    { name = "main", base = 0x08000000, sectors = [[4, 0x4000], [1, 0x10000], [7, 0x20000]] },
+]
+ram = [
+    { name = "sram", base = 0x20000000, size = 0x20000, what = "SRAM1, SRAM2: 112 + 16 KB" },
+    { name = "ccm", base = 0x10000000, size = 0x10000, what = "CCM data RAM: no DMA, no instruction fetch" },
+]
+boot_rom = { name = "system memory", base = 0x1FFF0000, size = 0x7800, what = "ST's boot loader: BOOT0 high, or no valid image" }
+cite = "RM0090 §2.3.1 (SRAM1 and SRAM2 at 0x2000 0000, SRAM3 only on the F42x/43x; CCM at 0x1000 0000), §3.3 Table 5 (one bank: 4 x 16 KB, 1 x 64 KB, 7 x 128 KB; system memory 0x1FFF 0000 - 0x1FFF 77FF)"
+checked = "flash: not yet (flash-f4 on the owner's board is the next step); the boot ROM range: not run"
+
+[survey]
+checked = "bench 2026-12-01, the owner's board: RDP level 0, no write protection, 1024 KB, DEV_ID 0x413 REV_ID 0x101F (read with dory peek)"
+
+[[survey.read]]
+name = "FLASH_OPTCR"
+addr = 0x40023C14
+cite = "RM0090 §3.9.9 (FLASH_OPTCR for STM32F405xx/07xx, the option bytes as loaded; read only here, no read effect). No SPRMOD and no OPTCR1 on this die"
+fields = [
+    { name = "RDP", bits = "15:8", values = { 0xAA = "level 0", 0xCC = "level 2: debug closed for good" }, other = "level 1: the flash can't be read over the debug port", finding = ["level 2: debug closed for good", "level 1: the flash can't be read over the debug port"] },
+    { name = "nWRP", bits = "27:16", values = { 0xFFF = "no sector protected" }, other = "some sectors write protected", finding = ["some sectors write protected"] },
+    { name = "BOR_LEV", bits = "3:2", values = { 3 = "BOR off", 2 = "BOR level 1", 1 = "BOR level 2", 0 = "BOR level 3" } },
+]
+
+[[survey.read]]
+name = "FLASH_SIZE"
+addr = 0x1FFF7A20
+cite = "RM0090 §39.2 (the flash size in KB, the half-word at 0x1FFF7A22: the top half of this word)"
+fields = [{ name = "F_SIZE", bits = "31:16", unit = "KB" }]
+
+[[survey.read]]
+name = "DBGMCU_IDCODE"
+addr = 0xE0042000
+cite = "RM0090 §38.6.1; ES0182 rev 19 Table 2 (REV_ID by marking: A 0x1000, Z 0x1001, 1 0x1003, 2 0x1007, Y 0x100F, 5 0x101F)"
+fields = [
+    { name = "DEV_ID", bits = "11:0", values = { 0x413 = "STM32F405/407, F415/417" } },
+    { name = "REV_ID", bits = "31:16" },
+]
+
+[trace]
+swo_enable = [{ addr = 0xE0042004, mask = 0x000000E0, value = 0x00000020, what = "DBGMCU_CR: TRACE_IOEN on, TRACE_MODE asynchronous (SWO on PB3)" }]
+cite = "RM0090 §38.16.3 (DBGMCU_CR)"
+checked = "not yet on the F407 board"

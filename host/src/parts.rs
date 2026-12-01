@@ -23,7 +23,7 @@ use std::sync::OnceLock;
 pub const FORMAT: u32 = 1;
 
 /// The shipped part files: (file name, text)
-pub const BUILTIN: &[(&str, &str)] = &[("stm32f42x.toml", include_str!("../../parts/stm32f42x.toml")), ("mpc5606b.toml", include_str!("../../parts/mpc5606b.toml"))];
+pub const BUILTIN: &[(&str, &str)] = &[("stm32f42x.toml", include_str!("../../parts/stm32f42x.toml")), ("mpc5606b.toml", include_str!("../../parts/mpc5606b.toml")), ("stm32f40x.toml", include_str!("../../parts/stm32f40x.toml"))];
 
 /// An IDCODE with its version nibble cleared
 pub fn idcode_key(id: u32) -> u32 {
@@ -883,6 +883,8 @@ impl Set {
             return self.forced(n, &format!("the target read {seen}")).map(Some);
         }
         let mut hits = vec![];
+        // each address is read once: parts of one family share the ID register (the F42x and F40x DBGMCU_IDCODE)
+        let mut got: std::collections::BTreeMap<u32, u32> = std::collections::BTreeMap::new();
         for l in &self.parts {
             let id = &l.file.identify;
             if id.rom.is_none() && id.dpidr.is_none() {
@@ -894,7 +896,14 @@ impl Set {
             let mut by = vec![];
             let mut ok = true;
             for r in &id.reads {
-                let v = read(r.addr)?;
+                let v = match got.get(&r.addr) {
+                    Some(v) => *v,
+                    None => {
+                        let v = read(r.addr)?;
+                        got.insert(r.addr, v);
+                        v
+                    }
+                };
                 if v & r.mask != r.value {
                     ok = false;
                     break;
@@ -960,7 +969,7 @@ mod tests {
     #[test]
     fn the_builtin_set_loads_and_has_no_double_claims() {
         let s = Set::builtin().unwrap();
-        assert_eq!(s.names(), ["stm32f42x", "mpc5606b"]);
+        assert_eq!(s.names(), ["stm32f42x", "mpc5606b", "stm32f40x"]);
         assert!(s.is_e200(0x06A4_401D));
         assert!(s.is_e200(0x16A4_401D), "another mask revision");
         assert!(!s.is_e200(0x0641_9041));
@@ -1066,6 +1075,14 @@ mod tests {
         });
         assert_eq!(p.unwrap().unwrap().1.by, "DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000");
         assert_eq!(reads, [0xE004_2000]);
+        // the F40x die (DEV_ID 0x413) by the same register, read once
+        let mut reads = vec![];
+        let p = s.pick_swd(0x2BA0_1477, rom, None, &mut |a| {
+            reads.push(a);
+            Ok(0x101F_6413)
+        });
+        assert_eq!(p.unwrap().unwrap().0.file.part.name, "stm32f40x");
+        assert_eq!(reads, [0xE004_2000]);
         // another designer: the DEV_ID register is never read
         let mut reads = vec![];
         let p = s.pick_swd(0x2BA0_1477, Some(Rom { designer: 0x23B, part: 0x4C4 }), None, &mut |a| {
@@ -1074,8 +1091,8 @@ mod tests {
         });
         assert!(p.unwrap().is_none());
         assert!(reads.is_empty());
-        // the right ROM table but another DEV_ID
-        assert!(s.pick_swd(0x2BA0_1477, rom, None, &mut |_| Ok(0x413)).unwrap().is_none());
+        // the right ROM table but a DEV_ID no part file has (0x433, the STM32F401; 0x413 is stm32f40x's)
+        assert!(s.pick_swd(0x2BA0_1477, rom, None, &mut |_| Ok(0x433)).unwrap().is_none());
     }
 
     #[test]
