@@ -11,8 +11,10 @@ pub const REQUEST: u8 = 0x44;
 pub const READ: u16 = 0;
 /// wValue: reset the SWD state machine, then read
 pub const UNSTICK: u16 = 1;
-/// Bytes in a version 1 answer
-pub const LEN: usize = 4 * 46;
+/// wValue: start wIndex reads of the BOOTSEL button, 1 ms apart (L0), then read
+pub const BUTTON_TEST: u16 = 2;
+/// Bytes in a version 2 answer
+pub const LEN: usize = 4 * 52;
 
 /// The PIO state machine and pins, as `probe_snapshot()` (firmware `probe.c`) takes them
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -125,6 +127,22 @@ pub struct ProbeState {
     pub wire_held: bool,
     /// wire calls made with the SWD engine off, which the probe dropped (G6796: they used to hang it)
     pub off_calls: u32,
+    pub button: Button,
+}
+
+/// The BOOTSEL button as the running firmware reads it (L0, firmware dory_button.c)
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Button {
+    pub reads: u32,
+    pub pressed: u32,
+    /// reads skipped because the other core didn't park in time
+    pub unparked: u32,
+    /// the longest time the reading core had its interrupts off, us
+    pub max_us: u32,
+    /// None: not read yet or couldn't read; Some(true): pressed at the last read
+    pub last: Option<bool>,
+    /// reads still to do
+    pub busy: bool,
 }
 
 impl ProbeState {
@@ -133,8 +151,8 @@ impl ProbeState {
             return Err(format!("not a probe-state answer: {b:02x?}"));
         }
         let version = u16::from_le_bytes([b[2], b[3]]);
-        if version != 1 || b.len() < LEN {
-            return Err(format!("probe-state answer version {version}, {} bytes (this host reads version 1, {LEN} bytes)", b.len()));
+        if version != 2 || b.len() < LEN {
+            return Err(format!("probe-state answer version {version}, {} bytes (this host reads version 2, {LEN} bytes)", b.len()));
         }
         let w: Vec<u32> = b[..LEN].chunks(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
         let mut trail = [Call(0); 8];
@@ -151,6 +169,18 @@ impl ProbeState {
             trail,
             wire_held: w[44] != 0,
             off_calls: w[45],
+            button: Button {
+                reads: w[46],
+                pressed: w[47],
+                unparked: w[48],
+                max_us: w[49],
+                last: match w[50] {
+                    1 => Some(false),
+                    2 => Some(true),
+                    _ => None,
+                },
+                busy: w[51] != 0,
+            },
         })
     }
 
@@ -172,9 +202,13 @@ mod tests {
     use super::*;
 
     fn answer(stalls: u32, where_: u32) -> Vec<u8> {
-        let mut w = vec![0u32; 46];
+        let mut w = vec![0u32; 52];
         w[45] = 2;
-        w[0] = b'D' as u32 | (b'G' as u32) << 8 | 1 << 16;
+        w[0] = b'D' as u32 | (b'G' as u32) << 8 | 2 << 16;
+        w[46] = 1000;
+        w[47] = 3;
+        w[49] = 17;
+        w[50] = 2;
         w[1] = stalls;
         w[3] = where_;
         // now: engine set up at offset 4, pc 6, TX full, RX empty
@@ -195,6 +229,7 @@ mod tests {
         assert_eq!(s.now.pc(), 6);
         assert!(s.wire_held);
         assert_eq!(s.off_calls, 2);
+        assert_eq!((s.button.reads, s.button.pressed, s.button.max_us, s.button.last), (1000, 3, 17, Some(true)));
         assert_eq!(s.trail[7].to_string(), "SWD_Transfer 0x0f ACK 0x07");
         assert_eq!(s.trail[6].to_string(), "SWJ_Sequence 51 bits, first byte 0xff");
         assert!(s.where_words().contains("TX FIFO"));
@@ -204,6 +239,9 @@ mod tests {
     fn refuses_short_or_foreign_answers() {
         assert!(ProbeState::decode(&answer(0, 0)[..100]).is_err());
         assert!(ProbeState::decode(&[0x44, 0x47, 2, 0]).is_err());
+        let mut v1 = answer(0, 0);
+        v1[2] = 1;
+        assert!(ProbeState::decode(&v1).is_err());
         assert!(ProbeState::decode(b"XX\x01\x00").is_err());
     }
 }

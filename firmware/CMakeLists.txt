@@ -27,6 +27,7 @@ add_executable(debugprobe
         src/tusb_edpt_handler.c
         src/autobaud.c
         src/dory_engine.c
+        src/dory_button.c
 )
 
 target_sources(debugprobe PRIVATE

@@ -194,6 +194,11 @@ pub fn reboot(serial: Option<&str>, wait: Duration) -> Result<Found, Error> {
 /// interface: it goes through the reset interface, which nothing else claims. Firmware without the request stalls
 /// it; that is said as such.
 pub fn probe_state(serial: Option<&str>, unstick: bool) -> Result<crate::probe_state::ProbeState, Error> {
+    probe_request(serial, if unstick { crate::probe_state::UNSTICK } else { crate::probe_state::READ }, 0)
+}
+
+/// The probe-state request with any wValue and wIndex ([`crate::probe_state`])
+pub fn probe_request(serial: Option<&str>, value: u16, index: u16) -> Result<crate::probe_state::ProbeState, Error> {
     let info = pick(serial)?;
     let dev = info.open().map_err(usb_err)?;
     let cfg = dev.active_configuration().map_err(usb_err)?;
@@ -207,8 +212,8 @@ pub fn probe_state(serial: Option<&str>, unstick: bool) -> Result<crate::probe_s
         control_type: ControlType::Vendor,
         recipient: Recipient::Device,
         request: crate::probe_state::REQUEST,
-        value: if unstick { crate::probe_state::UNSTICK } else { crate::probe_state::READ },
-        index: 0,
+        value,
+        index,
     };
     let mut buf = [0u8; 256];
     match iface.control_in_blocking(control, &mut buf, Duration::from_millis(500)) {
