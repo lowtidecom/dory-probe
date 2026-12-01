@@ -216,7 +216,7 @@ pub trait Prober {
 
 /// The fastest step asked at or below `khz` (the slowest step if none is)
 fn step_at_or_below(khz: u32) -> u32 {
-    crate::tck::STEPS_KHZ.iter().copied().filter(|&k| k <= khz).last().unwrap_or(crate::tck::STEPS_KHZ[0])
+    crate::tck::STEPS_KHZ.iter().copied().rfind(|&k| k <= khz).unwrap_or(crate::tck::STEPS_KHZ[0])
 }
 
 /// What `--khz auto` used, reported every time (and in `--json`)

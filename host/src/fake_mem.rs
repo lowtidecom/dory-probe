@@ -1,6 +1,6 @@
 //! A fake probe with memory behind AP 0, for testing engine scripts (engine_model.rs) without a board: DAP_Transfer
-//! and DAP_TransferBlock to DP SELECT and the MEM-AP's CSW, TAR and DRW, with TAR auto-increment (CSW bits 5:4 =
-//! 01) wrapping inside its 1 KB block, as ADIv5 allows and the Cortex-M AHB-AP does. Words not set read as 0.
+//! and DAP_TransferBlock to DP SELECT and the MEM-AP's CSW, TAR and DRW, with TAR auto-increment (CSW bits 5:4 = 0b01)
+//! wrapping inside its 1 KB block, as ADIv5 allows and the Cortex-M AHB-AP does. Words not set read as 0.
 //! `on_read` lets a test make memory change as it is read (a counter, a register that sets a bit).
 
 use crate::dap::{Error, Transport};

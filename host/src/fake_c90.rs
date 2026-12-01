@@ -184,14 +184,11 @@ impl C90 {
         if self.mcr & (MCR_PGM | MCR_ERS) == 0 || self.mcr & MCR_EHV != 0 {
             return false;
         }
-        match self.interlock {
-            None => {
-                self.interlock = Some(a & !7);
-                if !(self.array.0..self.array.1).contains(&a) {
-                    self.mcr |= MCR_PEAS;
-                }
+        if self.interlock.is_none() {
+            self.interlock = Some(a & !7);
+            if !(self.array.0..self.array.1).contains(&a) {
+                self.mcr |= MCR_PEAS;
             }
-            Some(_) => {}
         }
         if self.mcr & MCR_PGM != 0 {
             self.data[(a >> 2 & 1) as usize] = v;

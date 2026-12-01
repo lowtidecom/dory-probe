@@ -20,3 +20,8 @@ serde_json = "1"
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 nusb = "0.1"
 futures-lite = "2"
+
+# Style lints that would mean restructuring working test fakes and probe protocol code: allowed on purpose.
+[lints.clippy]
+type_complexity = "allow"
+needless_range_loop = "allow"

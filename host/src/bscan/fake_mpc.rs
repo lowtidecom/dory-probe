@@ -194,14 +194,14 @@ impl FakeMpc {
 
     fn read_word(&mut self, a: u32) -> Result<u32, Error> {
         self.settle(false);
-        if (siul::PCR0..siul::PCR0 + 2 * siul::PCRS as u32 + 2).contains(&a) && a % 4 == 0 {
+        if (siul::PCR0..siul::PCR0 + 2 * siul::PCRS as u32 + 2).contains(&a) && a.is_multiple_of(4) {
             let n = ((a - siul::PCR0) / 2) as usize;
             let hi = self.pcr.get(n).copied().unwrap_or(0) as u32;
             let lo = self.pcr.get(n + 1).copied().unwrap_or(0) as u32;
             return Ok(hi << 16 | lo);
         }
         for (base, is_in) in [(siul::PGPDO0, false), (siul::PGPDI0, true)] {
-            if (base..base + 20).contains(&a) && a % 4 == 0 {
+            if (base..base + 20).contains(&a) && a.is_multiple_of(4) {
                 let first = ((a - base) / 4 * 32) as u16;
                 let mut w = 0;
                 for b in 0..32u16 {
@@ -222,7 +222,7 @@ impl FakeMpc {
     }
 
     fn write_word(&mut self, a: u32, v: u32) -> Result<(), Error> {
-        if (siul::PCR0..siul::PCR0 + 2 * siul::PCRS as u32 + 2).contains(&a) && a % 4 == 0 {
+        if (siul::PCR0..siul::PCR0 + 2 * siul::PCRS as u32 + 2).contains(&a) && a.is_multiple_of(4) {
             let n = ((a - siul::PCR0) / 2) as usize;
             if n < self.pcr.len() {
                 self.pcr[n] = (v >> 16) as u16;
@@ -230,7 +230,7 @@ impl FakeMpc {
             if n + 1 < self.pcr.len() {
                 self.pcr[n + 1] = v as u16;
             }
-        } else if (siul::PGPDO0..siul::PGPDO0 + 20).contains(&a) && a % 4 == 0 {
+        } else if (siul::PGPDO0..siul::PGPDO0 + 20).contains(&a) && a.is_multiple_of(4) {
             let first = ((a - siul::PGPDO0) / 4 * 32) as usize;
             for b in 0..32 {
                 if first + b < self.gpdo.len() {

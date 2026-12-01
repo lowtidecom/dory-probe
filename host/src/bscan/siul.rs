@@ -64,7 +64,7 @@ pub fn bsdl_port(n: u16) -> String {
 
 /// (word address, shift of the pad's 16 bits in it)
 pub fn pcr_word(n: u16) -> (u32, u32) {
-    (PCR0 + 4 * (n as u32 / 2), if n % 2 == 0 { 16 } else { 0 })
+    (PCR0 + 4 * (n as u32 / 2), if n.is_multiple_of(2) { 16 } else { 0 })
 }
 
 /// (word address, bit) of the pad in a parallel port register based at `base`

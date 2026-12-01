@@ -197,7 +197,7 @@ pub fn watchpoints<T: Transport>(dap: &mut Dap<T>) -> Result<Vec<Watchpoint>, Er
 
 /// A watchpoint on `size` bytes at `addr` (a power of two, `addr` aligned to it), halting the core on the access
 pub fn set_watchpoint<T: Transport>(dap: &mut Dap<T>, addr: u32, size: u32, access: Access) -> Result<u32, Error> {
-    if !size.is_power_of_two() || addr % size != 0 {
+    if !size.is_power_of_two() || !addr.is_multiple_of(size) {
         return Err(Error::Transport(format!("watchpoint of {size} bytes at {addr:#x}: the size must be a power of two and the address aligned to it")));
     }
     let n = dwt_count(dap)?;
