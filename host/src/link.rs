@@ -3,6 +3,8 @@
 //! model over a fake target, so every command runs with no probe.
 
 use crate::dap::Error;
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::time::Duration;
 
 pub trait Link {
@@ -43,5 +45,31 @@ impl<L: Link + ?Sized> Link for Box<L> {
     }
     fn request(&mut self, payload: &[u8]) -> Result<Vec<u8>, Error> {
         (**self).request(payload)
+    }
+}
+
+/// One interface behind several handles: a session (serve.rs) keeps Dory's interface open across commands, and
+/// each command gets a handle to it
+#[derive(Clone)]
+pub struct SharedLink(pub Rc<RefCell<Box<dyn Link>>>);
+
+impl SharedLink {
+    pub fn new(l: Box<dyn Link>) -> SharedLink {
+        SharedLink(Rc::new(RefCell::new(l)))
+    }
+}
+
+impl Link for SharedLink {
+    fn send(&mut self, payload: &[u8]) -> Result<(), Error> {
+        self.0.borrow_mut().send(payload)
+    }
+    fn recv(&mut self, timeout: Duration) -> Result<Vec<u8>, Error> {
+        self.0.borrow_mut().recv(timeout)
+    }
+    fn serial(&self) -> Option<String> {
+        self.0.borrow().serial()
+    }
+    fn request(&mut self, payload: &[u8]) -> Result<Vec<u8>, Error> {
+        self.0.borrow_mut().request(payload)
     }
 }

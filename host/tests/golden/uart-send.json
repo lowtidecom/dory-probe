@@ -1,0 +1,17 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "uart send",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "sent": 7
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

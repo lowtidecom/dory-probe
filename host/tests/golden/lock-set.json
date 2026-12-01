@@ -1,0 +1,27 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "lock set",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "answer": "done",
+      "lock": {
+        "kept_in_flash": true,
+        "last_refusal": null,
+        "level": "debug",
+        "list": null,
+        "raise": "none",
+        "ranges": 0,
+        "refusals": 0,
+        "words": "level debug: no dangerous list for this target: nothing extra is refused; raising it needs the probe's button"
+      }
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

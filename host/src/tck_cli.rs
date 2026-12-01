@@ -20,6 +20,12 @@ pub fn report(ctx: &mut Ctx, c: &dory_probe::tck_cache::Choice) {
     }
 }
 
+/// The clock this session picked earlier, used with no check (dory serve)
+pub fn kept(ctx: &mut Ctx, khz: u32) {
+    ctx.tck_khz = Some(khz);
+    ctx.put("tck", serde_json::json!({"khz": khz, "source": "session"}));
+}
+
 /// `dory tck-cache`
 pub fn cache(ctx: &mut Ctx) -> Result<(), Fail> {
     use dory_probe::tck_cache::{describe, Where};
@@ -89,7 +95,7 @@ pub fn scan(ctx: &mut Ctx) -> Result<(), Fail> {
     let bits = ctx.num_or("--bits", 8192) as usize;
     let mut iface = ctx.bench.link()?;
     // a script left running by an earlier host would share the wire
-    let _ = crate::flush(&mut *iface);
+    let _ = crate::base_cli::flush(&mut *iface);
     let sys = dory_probe::doctor::clk_sys(&mut *iface)?;
     let mut dap = ctx.bench.dap()?;
     let _ = dap.disconnect();

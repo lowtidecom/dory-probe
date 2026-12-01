@@ -1,0 +1,26 @@
+{
+  "exit": 0,
+  "stdout": [
+    {
+      "session": {
+        "clock_checks": 0,
+        "clocks": {},
+        "core": "e200",
+        "fake": "e200",
+        "level": "inspect",
+        "max_level": "inspect",
+        "part": null,
+        "probe": "FAKE0001",
+        "probe_level": "full",
+        "requests": 0,
+        "said": [
+          "dory session on probe FAKE0001 (the simulated bench e200), core e200",
+          "probe lock: level full: nothing is refused; raising it needs the probe's button",
+          "this session goes no higher than inspect (--max-level): commands that need more are refused here, before the probe",
+          "the probe is held open for the session: the debug clock is checked once and kept, a halted core stays halted between requests, and breakpoints and watchpoints set in it stay set until cleared",
+          "no part file picked (part is null): parts come with docs/147"
+        ]
+      }
+    }
+  ]
+}

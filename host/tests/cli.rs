@@ -66,7 +66,7 @@ struct Out {
 fn dory(args: &[&str]) -> Out {
     use std::io::Read;
     use std::process::Stdio;
-    let mut child = Command::new(DORY).args(args).current_dir(fixtures()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let mut child = Command::new(DORY).args(args).current_dir(fixtures()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     let (mut so, mut se) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
     let t_out = std::thread::spawn(move || {
         let mut s = String::new();
@@ -148,6 +148,19 @@ fn normalise(v: &mut Value) {
 const CASES: &[(&str, &[&str])] = &[
     ("commands", &["commands"]),
     ("list", &["list", "--fake", "f4"]),
+    ("serve", &["serve", "--fake", "f4"]),
+    ("serve-inspect", &["serve", "--fake", "e200", "--max-level", "inspect"]),
+    ("mcp", &["mcp", "--fake", "f4"]),
+    ("lock-status", &["lock", "status", "--fake", "f4"]),
+    ("lock-show", &["lock", "show", "--fake", "f4"]),
+    ("lock-set", &["lock", "set", "debug", "--fake", "f4"]),
+    ("lock-set-same", &["lock", "set", "full", "--fake", "f4", "--list", "stm32f42x"]),
+    ("lock-raise-no-press", &["lock", "raise", "full", "--fake", "f4"]),
+    ("uart-read", &["uart", "read", "--seconds", "0.05", "--fake", "f4"]),
+    ("uart-read-until-timeout", &["uart", "read", "--seconds", "0.05", "--until", "ready", "--fake", "f4"]),
+    ("uart-send", &["uart", "send", r"hello\r\n", "--port", "1", "--fake", "f4"]),
+    ("uart-reset-capture", &["uart", "reset-capture", "--seconds", "0.05", "--until", "boot", "--fake", "f4"]),
+    ("uart-selftest", &["uart", "selftest", "--bytes", "100", "--baud", "1000000", "--fake", "f4"]),
     ("scan-f4", &["scan", "--fake", "f4"]),
     ("scan-e200", &["scan", "--fake", "e200"]),
     ("scan-swd-only", &["scan", "--fake", "f4", "--swd-only", "--khz", "4000"]),
@@ -257,6 +270,21 @@ fn every_command_has_a_golden_json_result() {
         let mut a: Vec<&str> = args.to_vec();
         a.push("--json");
         let o = dory(&a);
+        // serve and mcp: no requests (stdin closed), so serve's one line is its standing facts and mcp says nothing;
+        // tests/session.rs talks to both
+        if ["serve", "mcp"].contains(&args[0]) {
+            let mut lines: Vec<Value> = o.stdout.lines().map(|l| serde_json::from_str(l).unwrap_or(Value::String(l.into()))).collect();
+            lines.iter_mut().for_each(normalise);
+            let got = serde_json::json!({"exit": o.code, "stdout": lines});
+            let path = golden_path(name);
+            let text = serde_json::to_string_pretty(&got).unwrap() + "\n";
+            if bless {
+                std::fs::write(&path, &text).unwrap();
+            } else if std::fs::read_to_string(&path).map(|w| w.replace("\r\n", "\n")).ok() != Some(text.clone()) {
+                bad.push(format!("{name}: differs from {}\n--- got\n{text}", path.display()));
+            }
+            continue;
+        }
         let mut v: Value = match serde_json::from_str(o.stdout.trim()) {
             Ok(v) => v,
             Err(e) => {

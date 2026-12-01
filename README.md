@@ -54,7 +54,7 @@ Note OpenOCD's JTAG reads stay at about 17.5 KiB/s from 4 to 20 MHz, so the cloc
 ## Commands
 
 Every command is one entry in a table in `host/src/commands.rs`: its name, its arguments and their types, the
-level it needs (for the lock of dulse-design docs/148, which isn't built yet) and the function it runs. The parser,
+level it needs (the lock of dulse-design docs/148, `dory lock status`) and the function it runs. The parser,
 `dory COMMAND --help`, `dory commands` and the table below all come from it. The rules, the same for every command:
 
 - A flag the command doesn't take is refused, and so is a missing argument or one too many: exit code 2.
@@ -66,7 +66,8 @@ level it needs (for the lock of dulse-design docs/148, which isn't built yet) an
   `{"ok", "command", "probe", "part", "level", "tck_khz", "result", "findings", "warnings", "elapsed_ms"}`, and
   `"error": {"kind", "message", "hint"}` when `ok` is false. `kind` is one of `usage`, `no_probe`, `probe_busy`,
   `no_target`, `wire_error`, `target_fault`, `timeout`, `refused_by_level`, `refused_by_policy`, `unsupported`.
-  `part` and `level` are null until part files (docs/147) and the lock (docs/148) exist.
+  `part` is null until part files (docs/147) exist; `level` is the probe's lock level in a session (below), null
+  from a single command.
 - Exit codes: 0 done, 1 failed, 2 usage, 3 timed out (a core still running when the command waited for a halt).
 
 How the clock is chosen: `--khz auto` is the default for JTAG, the e200 and SWD (`--khz N` is a fixed clock;
@@ -102,6 +103,41 @@ link is slow and points at the wiring and `dory doctor`. Only errors at 100 kHz 
 `dory doctor` step 7 counts them at the default clock; `dory scan --json` carries a `wire` object in its result. The
 sweeps and doctor's measuring steps turn this off: there the errors are the measurement.
 
+### Sessions: serve and MCP
+
+`dory serve` holds the probe open and takes one JSON request a line on stdin, one answer a line on stdout (the
+same result shape, with the request's `id`). So the clock is found once and kept, a halt stays a halt between
+requests, and breakpoints stay set until cleared. Its first line, before any request, has the standing facts
+(probe, level, part, what the session keeps) in words; they aren't repeated in each answer, and
+`{"command": "session"}` gives them again.
+
+```
+{"id": 1, "command": "halt"}
+{"id": 2, "command": "peek", "args": {"addr": "0x20000010"}}
+{"id": 3, "command": "bp", "args": ["0x08000100"]}
+```
+
+`args` is an object (each argument by its name in `dory COMMAND --help`, any case, `--` or not, `-` or `_`; a flag
+is `true`) or the command line's words as a list. Numbers follow the one rule, and a JSON number is decimal.
+
+`dory mcp` is an MCP server on stdio over the same session (no HTTP), with about a dozen tools by what they're
+for rather than one per command: `probes`, `lock_status`, `doctor`, `scan`, `check`, `read_memory`, `regs`,
+`run_control`, `watch`, `profile`, `faults`, `uart`, `pins`, `bscan`, `write_memory`, `run_ram`, `stub_call`. A tool
+with several ops takes `op` (`run_control {"op": "step", "n": 3}`); the ops map to `dory step` or `dory e200 step`
+by the session's core (`--core`, cortex-m unless `--fake e200`). Each tool's arguments, level and annotations come
+from the table (`host/src/mcp.rs`). Flash isn't a tool yet: it's meant to be two calls, a plan and then a commit
+with the plan's hash (docs/148 §148.5), and flash-f4 has no plan step.
+
+Both take `--max-level inspect|pintest|debug|full`. The session's level is the lower of that and the probe's lock,
+and follows the lock if a `lock` command lowers it. A command above the level is refused before the probe sees it
+(`refused_by_level`), and a tool above it isn't listed at all. When the probe's lock refuses a transfer (a FAULT, a
+DAP_ERROR), the session asks the lock why and the answer is `refused_by_level` with the lock's reason. A second
+client on a probe a session holds gets `probe_busy`, with the holder's process ID when it is a `dory` session.
+
+To try it with no hardware: `dory mcp --fake f4`. `host/src/mcp.rs` has a small client (`mcp::Client`), and
+`cargo run --example mcp_client -- --probe SERIAL` lists the tools and runs `check` with it. Neither changes any
+MCP client's settings.
+
 ### The command table
 
 Made by `dory commands --markdown` from the table in `host/src/commands.rs`; `cargo test` fails if this copy differs.
@@ -112,6 +148,8 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | Command | Arguments | Level | What it does |
 |---|---|---|---|
 | `dory commands` | `[--markdown]` | - | every command: its arguments, level and summary |
+| `dory serve` | `[--max-level LEVEL] [--core CORE]` | - | a session on JSON lines (stdin, stdout) that holds the probe open: one request a line, one answer a line |
+| `dory mcp` | `[--max-level LEVEL] [--core CORE]` | - | an MCP server on stdio over the same session: about a dozen tools by intent, those the level allows |
 | `dory list` |  | - | the CMSIS-DAP probes attached, and any Pico in BOOTSEL |
 | `dory scan` | `[--jtag-only] [--swd-only] [--khz N]` | inspect | the JTAG chain (IDCODEs, IR lengths) and the SWD DP and APs, with no model |
 | `dory info` |  | - | Dory's engine version, its limits, the probe's chip |
@@ -122,6 +160,14 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory tck-scan` | `[--swd] [--ram ADDR:WORDS] [--thorough] [--repeats N] [--bits N]` | inspect | find the highest clean debug clock and pick half of it (what --khz auto does) |
 | `dory tck-cache` |  | - | what --khz auto has kept for this probe (its RAM, or a host file with older firmware) |
 | `dory tck-cache clear` |  | - | forget it |
+| `dory lock status` |  | - | the probe's level, what it refuses, the last refusal |
+| `dory lock show` |  | - | the level and the dangerous list the probe keeps |
+| `dory lock set` | `LEVEL [--list LIST]` | - | lower the probe's level (no button) |
+| `dory lock raise` | `LEVEL [--list LIST]` | full | ask to raise it: somebody presses the probe's BOOTSEL button within 10 s |
+| `dory uart read` | `[--port N] [--baud B] [--seconds S] [--until TEXT]` | inspect | what the target sends on a UART, from the probe's tap, with the probe's microsecond times |
+| `dory uart send` | `TEXT [--port N] [--baud B]` | inspect | send bytes on a UART |
+| `dory uart reset-capture` | `[--port N] [--baud B] [--seconds S] [--low-ms MS] [--until TEXT]` | inspect | the boot log: the tap armed on the probe, then nRESET pulsed by it, times from the release |
+| `dory uart selftest` | `[--port N] [--baud B] [--bytes N]` | - | the UART's own loopback inside the probe: every byte back in the tap? |
 | `dory read` | `ADDR BYTES [--out FILE] [--khz N]` | inspect | a fast read through the engine (block reads, split at 1 KB) |
 | `dory peek` | `ADDR [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | read a word |
 | `dory poke` | `ADDR VALUE [--khz N\|auto\|auto-thorough] [--rescan]` | debug | write a word |

@@ -1,0 +1,25 @@
+{
+  "exit": 0,
+  "stdout": [
+    {
+      "session": {
+        "clock_checks": 0,
+        "clocks": {},
+        "core": "cortex-m",
+        "fake": "f4",
+        "level": "full",
+        "max_level": "full",
+        "part": null,
+        "probe": "FAKE0001",
+        "probe_level": "full",
+        "requests": 0,
+        "said": [
+          "dory session on probe FAKE0001 (the simulated bench f4), core cortex-m",
+          "probe lock: level full: nothing is refused; raising it needs the probe's button",
+          "the probe is held open for the session: the debug clock is checked once and kept, a halted core stays halted between requests, and breakpoints and watchpoints set in it stay set until cleared",
+          "no part file picked (part is null): parts come with docs/147"
+        ]
+      }
+    }
+  ]
+}

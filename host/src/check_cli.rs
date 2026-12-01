@@ -16,7 +16,7 @@
 
 use crate::bscan_cli;
 use crate::cli::{Ctx, Fail};
-use crate::{connect, syms};
+use crate::base_cli::{connect, syms};
 use dory_probe::bscan::target::{CpuRunner, Kind};
 
 pub fn run(ctx: &mut Ctx) -> Result<(), Fail> {

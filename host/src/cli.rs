@@ -167,8 +167,10 @@ pub struct Cmd {
     /// Shared option groups: the connection, the clock (see [`groups`])
     pub groups: &'static [&'static [Arg]],
     pub level: Level,
-    /// When a flag raises the level (`check --list`: pintest)
+    /// When a flag raises the level (`check --list`: pintest), in words for the README
     pub level_note: &'static str,
+    /// The same for a session to check: a flag and the level it needs
+    pub flag_levels: &'static [(&'static str, Level)],
     pub summary: &'static str,
     pub run: Run,
 }
@@ -176,6 +178,11 @@ pub struct Cmd {
 impl Cmd {
     pub fn name(&self) -> String {
         self.path.join(" ")
+    }
+
+    /// The level this command needs with these arguments
+    pub fn level_for(&self, vals: &BTreeMap<&'static str, Vec<String>>) -> Level {
+        self.flag_levels.iter().filter(|(f, _)| vals.contains_key(f)).map(|(_, l)| *l).fold(self.level, Level::max)
     }
 
     pub fn all_args(&self) -> impl Iterator<Item = &Arg> {
@@ -277,69 +284,123 @@ pub fn pair(s: &str, what: &str) -> Result<(u32, u32), Fail> {
 
 type DapB = Dap<Box<dyn Transport>>;
 
-/// Where a command's probe and target are: USB, or a fake bench shared by both handles
+/// Where a command's probe and target are: USB, or a fake bench shared by both handles. In a session (`dory serve`,
+/// [`Bench::session`]) the two interfaces are opened once and kept, and the clock `--khz auto` picked is kept too.
 pub struct Bench {
     serial: Option<String>,
+    fake_name: Option<String>,
     fake: Option<dory_probe::fake_link::Shared<Box<dyn Transport>>>,
     /// The serial of the probe opened, once one is
     pub opened: Option<String>,
+    keep: bool,
+    dap_kept: Option<(dory_probe::fake_link::Shared<Box<dyn Transport>>, Option<dory_probe::usb::Found>)>,
+    link_kept: Option<dory_probe::link::SharedLink>,
+    /// The clock `--khz auto` picked this session, by connection ("swd", "e200")
+    pub clocks: BTreeMap<&'static str, u32>,
+    /// How many times this session checked or searched for a clock
+    pub clock_checks: u32,
 }
 
 impl Bench {
     pub fn new(serial: Option<&str>, fake: Option<&str>) -> Bench {
-        let fake = fake.and_then(dory_probe::fake_bench::bench).map(|t| dory_probe::fake_link::Shared(std::rc::Rc::new(std::cell::RefCell::new(t))));
-        Bench { serial: serial.map(str::to_string), fake, opened: None }
+        let t = fake.and_then(dory_probe::fake_bench::bench).map(|t| dory_probe::fake_link::Shared(std::rc::Rc::new(std::cell::RefCell::new(t))));
+        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0 }
+    }
+
+    /// A bench that keeps what it opens, for a session
+    pub fn session(serial: Option<&str>, fake: Option<&str>) -> Bench {
+        Bench { keep: true, ..Bench::new(serial, fake) }
     }
 
     pub fn is_fake(&self) -> bool {
         self.fake.is_some()
     }
 
+    pub fn fake_name(&self) -> Option<&str> {
+        self.fake_name.as_deref()
+    }
+
+    pub fn is_session(&self) -> bool {
+        self.keep
+    }
+
     pub fn serial(&self) -> Option<&str> {
         self.serial.as_deref()
     }
 
-    /// CMSIS-DAP
-    pub fn dap(&mut self) -> Result<Dap<Box<dyn Transport>>, Error> {
-        match &self.fake {
+    /// The clock this session picked before for `kind`; None outside a session
+    pub fn kept_clock(&self, kind: &'static str) -> Option<u32> {
+        self.clocks.get(kind).copied().filter(|_| self.keep)
+    }
+
+    /// A clock was checked or searched for (tck_cache::choose ran): kept for the rest of the session
+    pub fn chose_clock(&mut self, kind: &'static str, khz: u32) {
+        self.clock_checks += 1;
+        if self.keep {
+            self.clocks.insert(kind, khz);
+        }
+    }
+
+    fn open_dap(&mut self) -> Result<(dory_probe::fake_link::Shared<Box<dyn Transport>>, Option<dory_probe::usb::Found>), Error> {
+        if let Some(k) = &self.dap_kept {
+            return Ok(k.clone());
+        }
+        let k = match &self.fake {
             Some(s) => {
                 self.opened = Some(dory_probe::fake_bench::SERIAL.into());
-                Ok(Dap::new(Box::new(s.clone())))
+                (s.clone(), None)
             }
             None => {
                 let p = dory_probe::usb::UsbProbe::open(self.serial.as_deref())?;
                 self.opened = p.found.serial.clone().or(self.opened.take());
-                Ok(Dap::new(Box::new(p)))
+                let f = p.found.clone();
+                (dory_probe::fake_link::Shared(std::rc::Rc::new(std::cell::RefCell::new(Box::new(p) as Box<dyn Transport>))), Some(f))
             }
+        };
+        if self.keep {
+            self.dap_kept = Some(k.clone());
         }
+        Ok(k)
+    }
+
+    /// CMSIS-DAP
+    pub fn dap(&mut self) -> Result<Dap<Box<dyn Transport>>, Error> {
+        Ok(self.dap_usb()?.0)
     }
 
     /// CMSIS-DAP, and what USB says of the probe (for `scan`'s probe line)
     pub fn dap_usb(&mut self) -> Result<(DapB, Option<dory_probe::usb::Found>), Error> {
-        match &self.fake {
-            Some(_) => Ok((self.dap()?, None)),
-            None => {
-                let p = dory_probe::usb::UsbProbe::open(self.serial.as_deref())?;
-                self.opened = p.found.serial.clone();
-                let f = p.found.clone();
-                Ok((Dap::new(Box::new(p)), Some(f)))
-            }
-        }
+        let (t, f) = self.open_dap()?;
+        Ok((Dap::new(Box::new(t)), f))
     }
 
     /// Dory's own interface
     pub fn link(&mut self) -> Result<Box<dyn Link>, Error> {
-        match &self.fake {
+        if let Some(l) = &self.link_kept {
+            return Ok(Box::new(l.clone()));
+        }
+        let l: Box<dyn Link> = match &self.fake {
             Some(s) => {
                 self.opened = Some(dory_probe::fake_bench::SERIAL.into());
-                Ok(Box::new(dory_probe::fake_link::FakeDory::new(s.clone(), dory_probe::fake_bench::SERIAL)))
+                Box::new(dory_probe::fake_link::FakeDory::new(s.clone(), dory_probe::fake_bench::SERIAL))
             }
             None => {
                 let d = dory_probe::usb::DoryIface::open(self.serial.as_deref())?;
                 self.opened = d.serial().or(self.opened.take());
-                Ok(Box::new(d))
+                Box::new(d)
             }
+        };
+        if !self.keep {
+            return Ok(l);
         }
+        let k = dory_probe::link::SharedLink::new(l);
+        self.link_kept = Some(k.clone());
+        Ok(Box::new(k))
+    }
+
+    /// Forget the clocks kept (after a reset, a flash or a wire error: the target's clock may have changed)
+    pub fn forget_clocks(&mut self) {
+        self.clocks.clear();
     }
 }
 
@@ -353,9 +414,15 @@ pub struct Ctx {
     pub findings: Vec<String>,
     pub warnings: Vec<String>,
     pub tck_khz: Option<u32>,
+    /// The probe's lock level, when a session knows it (the envelope's `level`)
+    pub level: Option<&'static str>,
 }
 
 impl Ctx {
+    pub fn new(cmd: &'static Cmd, json: bool, vals: BTreeMap<&'static str, Vec<String>>, bench: Bench) -> Ctx {
+        Ctx { cmd, json, vals, bench, result: Map::new(), findings: vec![], warnings: vec![], tck_khz: None, level: None }
+    }
+
     /// A line for a person: printed now, or left out with --json (the result has the facts)
     pub fn say(&self, line: impl AsRef<str>) {
         if !self.json {
@@ -516,15 +583,33 @@ pub fn parse(cmd: &'static Cmd, rest: &[String]) -> Result<BTreeMap<&'static str
     Ok(vals)
 }
 
+/// A probe another process holds: which `dory` session, when one said so (serve.rs `holder`)
+pub fn busy_hint(e: Fail, serial: Option<&str>) -> Fail {
+    if e.kind != "probe_busy" || e.hint.is_some() {
+        return e;
+    }
+    let held: Vec<(String, u32)> = match serial {
+        Some(s) => crate::serve::holder::who(s).map(|p| vec![(s.to_string(), p)]).unwrap_or_default(),
+        None => crate::serve::holder::any(),
+    };
+    match held.first() {
+        Some((s, pid)) => {
+            let m = format!("{} (a dory session holds {s}: process {pid})", e.message);
+            Fail::new("probe_busy", m).hint("send the request to that session, or end it")
+        }
+        None => e,
+    }
+}
+
 /// The result shape of docs/148 §148.2
 pub fn envelope(ctx: &Ctx, elapsed_ms: u64, err: Option<&Fail>) -> Value {
     let mut v = json!({
         "ok": err.is_none(),
         "command": ctx.cmd.name(),
         "probe": ctx.bench.opened,
-        // no part files yet (docs/147), and no lock (docs/148 §148.4): said here once, not in every warning
+        // no part files yet (docs/147); the level when a session has read the probe's lock (docs/148 §148.4)
         "part": Value::Null,
-        "level": Value::Null,
+        "level": ctx.level,
         "tck_khz": ctx.tck_khz,
         "result": Value::Object(ctx.result.clone()),
         "findings": ctx.findings,
@@ -588,7 +673,7 @@ pub fn main(table: &'static [Cmd]) {
         Ok(v) => v,
         Err(e) => {
             if json {
-                let ctx = Ctx { cmd, json, vals: BTreeMap::new(), bench: Bench::new(None, None), result: Map::new(), findings: vec![], warnings: vec![], tck_khz: None };
+                let ctx = Ctx::new(cmd, json, BTreeMap::new(), Bench::new(None, None));
                 println!("{}", envelope(&ctx, 0, Some(&e.hint(format!("dory {} --help", cmd.name())))));
             } else {
                 eprintln!("{}\nusage: {}", e.message, cmd.usage_line());
@@ -597,8 +682,8 @@ pub fn main(table: &'static [Cmd]) {
         }
     };
     let bench = Bench::new(vals.get("--probe").and_then(|v| v.first()).map(String::as_str), vals.get("--fake").and_then(|v| v.first()).map(String::as_str));
-    let mut ctx = Ctx { cmd, json, vals, bench, result: Map::new(), findings: vec![], warnings: vec![], tck_khz: None };
-    let r = (cmd.run)(&mut ctx);
+    let mut ctx = Ctx::new(cmd, json, vals, bench);
+    let r = (cmd.run)(&mut ctx).map_err(|e| busy_hint(e, ctx.bench.serial()));
     let ms = t0.elapsed().as_millis() as u64;
     match r {
         Ok(()) => {
