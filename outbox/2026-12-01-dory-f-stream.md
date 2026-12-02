@@ -88,6 +88,6 @@ listen, a quiet pause, then `--since "session start"`) would show it in a minute
 
 ## Questions
 
-None that block anything. The tap's default (both ports, 115200, on from the start) is a pick, said in the
-session's first line; a `--uart` option on serve/mcp would be easy if you want it off or at another baud from
-the start.
+None that block anything. One reversible call taken as proposed (G6), owner to confirm: the session's tap is
+both ports at 115200, on from the start, said in the session's first line. A `--uart` option on serve/mcp would be
+easy if you want it off or at another baud from the start.
