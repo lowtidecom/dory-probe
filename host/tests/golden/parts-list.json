@@ -12,6 +12,7 @@
       "parts": [
         {
           "arch": "cortex-m",
+          "behaviours": [],
           "file": "stm32f42x.toml",
           "identify": "JTAG IDCODE 0x06419041, then DPIDR 0x2ba01477, then ROM table designer 0x020 part 0x411, then DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000",
           "name": "stm32f42x",
@@ -48,6 +49,10 @@
             {
               "checked": "bench 2026-12-01, NUCLEO-F429ZI, through this file: length 490, ir as bs-unify's, survey 215/218 (PA1, PH0: clocks), measure twice 99 learned 97 driven, the map byte for byte bs-unify's of 2026-11-30",
               "section": "bscan"
+            },
+            {
+              "checked": "bench 2026-12-02, NUCLEO-F429ZI (Dory D63AAE3CF3F431C4): 32 KB new at 0x08008000 in N s, the same again N s (all skipped), bank 2 sector 12 by plan then --commit, a stale --commit refused, the board's 2 MB put back and read back equal (dory-probe bench/flash-parts-2026-12-02/f429)",
+              "section": "flash"
             }
           ],
           "source": "hand: RM0090, DS_STM32F429 rev 14; pins from the dulse model's pin list (dulsec debug pins, dulse eb3015ca)",
@@ -55,6 +60,9 @@
         },
         {
           "arch": "e200",
+          "behaviours": [
+            "mpc560xb-me-cgm"
+          ],
           "file": "mpc5606b.toml",
           "identify": "JTAG IDCODE 0x06a4401d",
           "name": "mpc5606b",
@@ -79,6 +87,10 @@
             {
               "checked": "bench 2026-12-01, TRK-MPC560xB, through this file: length 288, ir as bs-unify's, survey 188/188 against the committed measured BSDL, measure --held twice 81 driven, every pin bs-unify mapped with the same cells",
               "section": "bscan"
+            },
+            {
+              "checked": "bench 2026-11-30, TRK-MPC560xB: dory e200 clocks read 7.9994 MHz on the crystal (the STM count), from the addresses that were in e200_debug.rs then; not run since they moved here",
+              "section": "clocks"
             }
           ],
           "source": "hand: MPC5606BK RM Rev. 2; no Dulse model yet",
@@ -86,6 +98,7 @@
         },
         {
           "arch": "cortex-m",
+          "behaviours": [],
           "file": "stm32f40x.toml",
           "identify": "JTAG IDCODE 0x06413041, then DPIDR 0x2ba01477, then ROM table designer 0x020 part 0x411, then DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000",
           "name": "stm32f40x",
@@ -118,6 +131,10 @@
             {
               "checked": "not run on the board: generated from the model 2026-12-01 (f407-model), no dory pins run",
               "section": "pins"
+            },
+            {
+              "checked": "bench 2026-12-02, the owner's STM32F407VGT6 board (Dory D862B9E03D302176), picked with no --part: sector 11 programmed without an erase (16 KB, 448 blank pages left out), skipped when the same, erased back to blank and read back equal; the Dulse blink at 0x08000000 skipped and verified (dory-probe bench/flash-parts-2026-12-02/f407)",
+              "section": "flash"
             }
           ],
           "source": "hand: RM0090 rev 22 (§2.3.1, §3.3 Table 5, §3.9.9, §38.6.1), DS8626 rev 12, ES0182 rev 19 Table 2",

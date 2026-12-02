@@ -507,22 +507,29 @@ pub struct E200Target<T: Transport, R: crate::e200_fast::Runner<T>> {
     pub halted_running: bool,
 }
 
-/// The MPC5606BK's crystal on the TRK-MPC5606B: 8 MHz (the STM counted 7.99 MHz with the core on it,
-/// 2026-11-30). Nothing on the part says what is fitted; `DORY_FXOSC_HZ` for another board.
-pub const FXOSC_HZ: u32 = 8_000_000;
+/// The part file's `[clocks]` for the part with this JTAGC IDCODE, if it names the MPC560xB reader (docs/147 §147.5's
+/// named behaviour `mpc560xb-me-cgm`)
+pub fn clocks_for(idcode: u32) -> Option<crate::parts::Clocks> {
+    crate::parts::active().by_idcode(idcode).and_then(|l| l.file.clocks.clone()).filter(|c| c.reader == "mpc560xb-me-cgm")
+}
+
+/// The crystal: `DORY_FXOSC_HZ`, else the part file's (the usual board's: the TRK-MPC5606B's 8 MHz)
+fn fxosc(c: &crate::parts::Clocks) -> u32 {
+    std::env::var("DORY_FXOSC_HZ").ok().and_then(|v| v.parse().ok()).unwrap_or(c.fxosc_hz)
+}
 
 /// An MPC560xB's system clock from its Mode Entry and CGM registers (RM rev 2: ME_GS.S_SYSCLK; FIRC 16 MHz;
-/// FMPLL_CR IDF, ODF, NDIV): Some only for the MPC5606BK, whose map this is
+/// FMPLL_CR IDF, ODF, NDIV), at the addresses the part file's `[clocks]` gives: None for a part with no such section
 pub fn core_hz<J: crate::e200::Jtag>(o: &mut Once<J>, idcode: u32) -> Result<Option<(u32, String)>, Error> {
-    if idcode & 0x0FFF_FFFF != 0x06A4_401D {
+    let Some(c) = clocks_for(idcode) else {
         return Ok(None);
-    }
-    let fxosc: u32 = std::env::var("DORY_FXOSC_HZ").ok().and_then(|v| v.parse().ok()).unwrap_or(FXOSC_HZ);
+    };
+    let fxosc = fxosc(&c);
     let was_running = !o.halted();
     if was_running {
         o.halt()?;
     }
-    let r = o.read_words(0xC3FD_C000, 1).and_then(|gs| Ok((gs[0], o.read_words(0xC3FE_00A0, 1)?[0])));
+    let r = o.read_words(c.me_gs, 1).and_then(|gs| Ok((gs[0], o.read_words(c.fmpll_cr, 1)?[0])));
     if was_running {
         o.resume()?;
     }
@@ -553,25 +560,23 @@ pub struct Clocks {
 /// `secs` (the STM counts on: STM_CR.FRZ is cleared for the count) and left as found; STM_CR is put back, and the
 /// count too when the STM was off.
 pub fn measure_clocks<J: crate::e200::Jtag>(o: &mut Once<J>, idcode: u32, secs: f64) -> Result<Clocks, Error> {
-    const STM_CR: u32 = 0xFFF3_C000;
-    const STM_CNT: u32 = 0xFFF3_C004;
-    if idcode & 0x0FFF_FFFF != 0x06A4_401D {
-        return Err(err(format!("the clock registers are known for the MPC5606BK only (IDCODE {idcode:#010x})")));
-    }
-    let fxosc: u32 = std::env::var("DORY_FXOSC_HZ").ok().and_then(|v| v.parse().ok()).unwrap_or(FXOSC_HZ);
+    let c = clocks_for(idcode).ok_or_else(|| err(format!("no part file with a [clocks] section for IDCODE {idcode:#010x}")))?;
+    let (stm_cr_at, stm_cnt_at) = (c.stm, c.stm + 4);
+    let fxosc = fxosc(&c);
+    let (me_gs, fmpll) = (c.me_gs, c.fmpll_cr);
     let was_running = !o.halted();
     if was_running {
         o.halt()?;
     }
     let r = (|| -> Result<Clocks, Error> {
-        let gs = o.read_words(0xC3FD_C000, 1)?[0];
-        let cr = o.read_words(0xC3FE_00A0, 1)?[0];
-        let stm = o.read_words(STM_CR, 2)?;
+        let gs = o.read_words(me_gs, 1)?[0];
+        let cr = o.read_words(fmpll, 1)?[0];
+        let stm = o.read_words(stm_cr_at, 2)?;
         let (stm_cr, stm_cnt) = (stm[0], stm[1]);
-        o.write_words(STM_CR, &[0x0000_0001])?; // TEN, prescaler 1, FRZ clear
+        o.write_words(stm_cr_at, &[0x0000_0001])?; // TEN, prescaler 1, FRZ clear
         let read = |o: &mut Once<J>| -> Result<(u32, crate::clock::Instant), Error> {
             let t = crate::clock::Instant::now();
-            let c = o.read_words(STM_CNT, 1)?[0];
+            let c = o.read_words(stm_cnt_at, 1)?[0];
             let half = t.elapsed() / 2;
             Ok((c, t + half))
         };
@@ -583,9 +588,9 @@ pub fn measure_clocks<J: crate::e200::Jtag>(o: &mut Once<J>, idcode: u32, secs: 
             Ok(((b.wrapping_sub(a) as f64 / dt) as u32, dt))
         })();
         // STM_CR first: a timer that was off stops before its count goes back (the other order left it 0.7 ms on)
-        o.write_words(STM_CR, &[stm_cr])?;
+        o.write_words(stm_cr_at, &[stm_cr])?;
         if stm_cr & 1 == 0 {
-            o.write_words(STM_CNT, &[stm_cnt])?;
+            o.write_words(stm_cnt_at, &[stm_cnt])?;
         }
         let (hz, dt) = measured?;
         let regs = sysclk_hz(gs, cr, fxosc);

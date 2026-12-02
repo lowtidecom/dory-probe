@@ -148,10 +148,15 @@ pub fn list(ctx: &mut Ctx) -> Result<(), Fail> {
         for (name, checked) in &sections {
             ctx.say(format!("{:<10}   [{name}] {checked}", ""));
         }
+        let b = f.behaviours();
+        if !b.is_empty() {
+            ctx.say(format!("{:<10}   named behaviours in Rust: {}", "", b.join(", ")));
+        }
         out.push(json!({
             "name": f.part.name, "title": f.part.title, "arch": f.part.arch.name(), "part_source": l.origin, "file": l.path,
             "source": f.part.source, "identify": identify_line(f),
             "sections": sections.iter().map(|(n, c)| json!({"section": n, "checked": c})).collect::<Vec<_>>(),
+            "behaviours": f.behaviours(),
         }));
     }
     ctx.put("parts", out);
@@ -275,6 +280,12 @@ fn sections(f: &parts::PartFile) -> Vec<(&'static str, String)> {
     }
     if let Some(x) = &f.bscan {
         v.push(("bscan", x.checked.clone()));
+    }
+    if let Some(x) = &f.flash {
+        v.push(("flash", x.checked.clone()));
+    }
+    if let Some(x) = &f.clocks {
+        v.push(("clocks", x.checked.clone()));
     }
     v
 }

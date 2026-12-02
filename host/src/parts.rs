@@ -96,6 +96,44 @@ pub struct PartFile {
     pub bscan: Option<Bscan>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flash: Option<Flash>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clocks: Option<Clocks>,
+}
+
+/// The named behaviours in Rust a part file can ask for (docs/147 §147.5, Q5): logic data can't say, at the family
+/// level, each with its numbers from the file. Each says why it isn't data. The count shows in `dory parts list`.
+pub const BEHAVIOURS: &[(&str, &str)] = &[
+    ("mpc560xb-me-cgm", "an MPC560xB's system clock: ME_GS's clock select, and on the FMPLL the crystal x NDIV / IDF / ODF (a formula; no expression language for one)"),
+    ("mpc56-censorship", "an MPC56xx shadow-sector write checked against RM Table 5-4: whether the new censorship words leave JTAG open (safety logic)"),
+];
+
+/// How `dory` works out the core clock (`--khz auto` on an e200, `dory e200 clocks`): a named behaviour and its
+/// registers
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Clocks {
+    /// one of [`BEHAVIOURS`]
+    pub reader: String,
+    /// the crystal, as fitted on the usual board (`DORY_FXOSC_HZ` for another)
+    pub fxosc_hz: u32,
+    /// ME_GS (its S_SYSCLK field, bits 3:0)
+    pub me_gs: u32,
+    /// FMPLL_CR (IDF, ODF, NDIV)
+    pub fmpll_cr: u32,
+    /// STM_CR; STM_CNT is the next word (for the measured clock)
+    pub stm: u32,
+    pub cite: String,
+    #[serde(default = "not_run")]
+    pub checked: String,
+}
+
+impl PartFile {
+    /// The named behaviours this file uses, by name
+    pub fn behaviours(&self) -> Vec<&str> {
+        let mut v = vec![];
+        v.extend(self.clocks.as_ref().map(|c| c.reader.as_str()));
+        v
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -652,6 +690,19 @@ impl PartFile {
                         return Err("[bscan] adi-jtagdp-plus-boundary-tap: the opcodes come from the BSDL, not this file".into());
                     }
                 }
+            }
+        }
+        if let Some(c) = &self.clocks {
+            if c.reader != "mpc560xb-me-cgm" {
+                return Err(format!("[clocks] reader {:?}: not a clock reader dory has ({})", c.reader, BEHAVIOURS.iter().map(|b| b.0).filter(|n| n.contains("cgm")).collect::<Vec<_>>().join(", ")));
+            }
+            for (n, a) in [("me_gs", c.me_gs), ("fmpll_cr", c.fmpll_cr), ("stm", c.stm)] {
+                if !a.is_multiple_of(4) {
+                    return Err(format!("[clocks] {n} {a:#010x}: not word aligned"));
+                }
+            }
+            if c.fxosc_hz == 0 {
+                return Err("[clocks] fxosc_hz 0".into());
             }
         }
         if let Some(f) = &self.flash {
