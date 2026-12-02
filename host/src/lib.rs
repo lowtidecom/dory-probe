@@ -31,6 +31,8 @@ pub mod fake_mem;
 pub mod flash_f4;
 pub mod flash_mpc56;
 pub mod flashplan;
+pub mod interrupt;
+
 pub mod jtag;
 pub mod jtag_ir;
 pub mod link;

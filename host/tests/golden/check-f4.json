@@ -94,6 +94,9 @@
           "word": "0x20036419"
         }
       ],
+      "read_setup": [
+        "DBGMCU_CR DBG_SLEEP: debug reads of flash right while the core runs (G7100)"
+      ],
       "scan": {
         "jtag": {
           "ok": {

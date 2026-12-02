@@ -71,3 +71,28 @@ DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000 ['DBGMCU_CR DBG_SLEEP: debug reads of f
 0xe0042004: 0x00000000
 == restore  2026-12-01T20:24:57-0400 dory C:/dwt/dory-g7100/host/target/release/dory.exe
 blink restored, lock released
+== factory  2026-12-01T22:04:19-0400 dory C:/dwt/dory-g7100-q2/host/target/release/dory.exe
+factory sector 0 back, read back halted OK
+running factory firmware
+== watch  2026-12-01T22:04:24-0400 dory C:/dwt/dory-g7100-q2/host/target/release/dory.exe
+W0 parts arts40no: 1934 reads, 19 change records, wrong values 9 (word 0 of line: 9), read_setup None
+W1 parts arts40no: 1927 reads, 23 change records, wrong values 11 (word 0 of line: 11), read_setup None
+W2 parts arts40no: 1940 reads, 12 change records, wrong values 6 (word 0 of line: 6), read_setup None
+DBGMCU_CR after: part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+== watch  2026-12-01T22:04:34-0400 dory C:/dwt/dory-g7100-q2/host/target/release/dory.exe
+W0 built-in parts: 2308 reads, 1 change records, wrong values 0 (word 0 of line: 0), read_setup ['DBGMCU_CR DBG_SLEEP: debug reads of flash right while the core runs (G7100)']
+W1 built-in parts: 2308 reads, 1 change records, wrong values 0 (word 0 of line: 0), read_setup ['DBGMCU_CR DBG_SLEEP: debug reads of flash right while the core runs (G7100)']
+W2 built-in parts: 2308 reads, 1 change records, wrong values 0 (word 0 of line: 0), read_setup ['DBGMCU_CR DBG_SLEEP: debug reads of flash right while the core runs (G7100)']
+DBGMCU_CR after: part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+== break  2026-12-01T22:04:45-0400 dory C:/dwt/dory-g7100-q2/host/target/release/dory.exe
+break: rc 0 after 3.1 s; last lines: ['  0.000000 s  [0x08000b98] = 0xf04f4770', '1 change(s) in 2650 reads over 2.812 s (942 reads/s)']
+DBGMCU_CR after: part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+== peek check 2026-12-01T22:06:04
+peek (left by the watches): 0xe0042004: 0x00000000
+after poke 2: 0xe0042004: 0x00000002
+after poke 0: 0xe0042004: 0x00000000
+== break  2026-12-01T22:06:06-0400 dory C:/dwt/dory-g7100-q2/host/target/release/dory.exe
+break: rc 0 after 3.1 s; last lines: ['  0.000000 s  [0x08000b98] = 0xf04f4770', '1 change(s) in 2654 reads over 2.818 s (942 reads/s)']
+DBGMCU_CR after: part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+== restore  2026-12-01T22:06:09-0400 dory C:/dwt/dory-g7100-q2/host/target/release/dory.exe
+blink restored, lock released

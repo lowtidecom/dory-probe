@@ -8,7 +8,7 @@ import os, struct, subprocess, sys, time
 HERE = os.path.dirname(os.path.abspath(__file__))
 FACT = "C:/dev/dulselang/dulse-bench/results/f407-custom-2026-12/factory/flash.bin"
 BLINK = "C:/dev/dulselang/dulse-bench/results/f407-errata-2026-12/probe/blink.bin"
-DORY = os.environ.get("DORY", "C:/dwt/dory-g7100/host/target/release/dory.exe")
+DORY = os.environ.get("DORY", "C:/dwt/dory-g7100-q2/host/target/release/dory.exe")
 PROBE = "D862B9E03D302176"; WORK = "C:/h/f407/g7100"; LOCK = "C:/h/locks/stm32f407-custom.lock"
 ME = "session E g7100.py (Dory read fix)"
 N = 65536
@@ -64,6 +64,28 @@ elif phase == "reads":
         for csw in sys.argv[2:]:
             w, z, ex = compare(dory_read(0x08000000, N, "r.bin", env={"DORY_EXP_CSW": csw}))
             log(f"R{k} csw {csw}: wrong {w} w0 {z} {' '.join(ex)}")
+elif phase == "watch":  # g7100.py watch [noparts]: 8 flash words at line offsets 4/8/12, read every 1 ms for 3 s
+    if not mylock(): sys.exit("not my lock")
+    import json, re
+    addrs = [0x08000b98, 0x08000c0c, 0x080021b8, 0x08002578, 0x08001098, 0x080016bc, 0x08002508, 0x08002594]
+    extra = ["--parts", os.environ["PARTS"]] if os.environ.get("PARTS") else []
+    for k in range(int(os.environ.get("ROUNDS", "3"))):
+        out = dory("watch", *[hex(a) for a in addrs], "--seconds", "3", "--every-us", "1000", "--json", *extra)
+        j = json.loads(out[out.index("{"):])
+        wrong = sum(1 for c in j["result"]["changes"] for a, v in zip(addrs, c.get("values", [])) if int(v, 16) != struct.unpack_from("<I", ref, a - 0x08000000)[0])
+        w0 = sum(1 for c in j["result"]["changes"] for a, v in zip(addrs, c.get("values", [])) if int(v, 16) == struct.unpack_from("<I", ref, (a & ~15) - 0x08000000)[0] and int(v, 16) != struct.unpack_from("<I", ref, a - 0x08000000)[0])
+        log(f"W{k} {'parts ' + os.environ['PARTS'][-8:] if extra else 'built-in parts'}: {j['result'].get('reads')} reads, {len(j['result']['changes'])} change records, wrong values {wrong} (word 0 of line: {w0}), read_setup {j['result'].get('read_setup')}")
+    log("DBGMCU_CR after: " + dory("peek", "0xE0042004").strip().splitlines()[-1])
+elif phase == "break":  # a 30 s watch, CTRL_BREAK after 3 s: it must stop at once, rc 0, DBGMCU_CR back
+    if not mylock(): sys.exit("not my lock")
+    import signal
+    t = time.time()
+    p = subprocess.Popen([DORY, "watch", "0x08000b98", "--seconds", "30", "--probe", PROBE], cwd=WORK, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
+    time.sleep(3)
+    os.kill(p.pid, signal.CTRL_BREAK_EVENT)
+    out, _ = p.communicate(timeout=40)
+    log(f"break: rc {p.returncode} after {time.time() - t:.1f} s; last lines: {out.decode(errors='replace').strip().splitlines()[-2:]}")
+    log("DBGMCU_CR after: " + dory("peek", "0xE0042004").strip().splitlines()[-1])
 elif phase == "restore":
     if not mylock(): sys.exit("not my lock")
     blink = open(BLINK, "rb").read()

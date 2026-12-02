@@ -27,16 +27,31 @@ fn head(csw: u32) -> Vec<Access> {
     vec![Access::DpWrite(DP_SELECT, 0), Access::ApWrite(0x0, csw)]
 }
 
-/// Start a script and call `on` for each event until it ends (or `on` returns false, which stops it)
+/// Start a script and call `on` for each event until it ends (or `on` returns false, which stops it). `timeout` is
+/// the longest wait between two frames. A Ctrl-C while [`crate::interrupt`] is armed stops the script too, so the
+/// command ends the normal way (and puts back what it set).
 pub fn run(d: &mut dyn Link, s: &Script, timeout: Duration, mut on: impl FnMut(&Event) -> bool) -> Result<Event, Error> {
     let f = d.request(&[&[0x01u8][..], &s.0].concat())?;
     if f.get(1) != Some(&0) {
         return Err(Error::Transport(format!("script refused: {f:02x?}")));
     }
     let mut stopping = false;
+    let mut last = crate::clock::Instant::now();
     loop {
-        let frame = d.recv(timeout)?;
+        if !stopping && crate::interrupt::hit() {
+            d.send(&[0x02])?;
+            stopping = true;
+        }
+        // armed: wake up every 100 ms to look for a Ctrl-C; otherwise one wait as before
+        let wait = if crate::interrupt::armed() { timeout.saturating_sub(last.elapsed()).min(Duration::from_millis(100)) } else { timeout };
+        let frame = match d.recv(wait) {
+            Ok(f) => f,
+            Err(Error::Timeout(_)) if crate::interrupt::armed() && last.elapsed() < timeout => continue,
+            Err(e) => return Err(e),
+        };
+        last = crate::clock::Instant::now();
         if let Some(ev) = engine::decode(&frame) {
+
             if let Event::Done { .. } = ev {
                 return Ok(ev);
             }
@@ -146,6 +161,31 @@ pub fn fault_script(timeout_us: u32) -> Script {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fake_link::{FakeDory, Shared};
+    use crate::fake_mem::FakeMem;
+
+    fn dory() -> FakeDory<FakeMem> {
+        FakeDory::new(Shared(std::rc::Rc::new(std::cell::RefCell::new(FakeMem::with(&[(0x2000_0000, 1)])))), "FAKE")
+    }
+
+    #[test]
+    fn a_ctrl_c_stops_the_script() {
+        let mut d = dory();
+        crate::interrupt::test_hit(true);
+        let r = run(&mut d, &watch_script(&[0x2000_0000], 0, 0.01), Duration::from_secs(1), |_| true);
+        crate::interrupt::test_hit(false);
+        assert!(matches!(r, Ok(Event::Done { .. })), "{r:?}");
+        assert!(d.log.iter().any(|p| p == &[0x02]), "no stop sent");
+    }
+
+    #[test]
+    fn no_ctrl_c_no_stop() {
+        let mut d = dory();
+        let r = run(&mut d, &watch_script(&[0x2000_0000], 0, 0.01), Duration::from_secs(1), |_| true);
+        assert!(matches!(r, Ok(Event::Done { .. })), "{r:?}");
+        assert!(!d.log.iter().any(|p| p == &[0x02]));
+    }
+
     #[test]
     fn the_fault_script_patches_the_tar_value() {
         let mut frame = head(CSW_WORD_INC);

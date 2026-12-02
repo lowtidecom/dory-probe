@@ -66,10 +66,22 @@ pub fn pick_swd<T: Transport>(ctx: &mut Ctx, dap: &mut Dap<T>) -> Result<(Option
     }
 }
 
-/// The picked part's `[reads] setup` made (read-modify-write), for a memory read while the core may run; what to
-/// hand [`put_back`] after. No part file for the target: nothing set, and the read goes ahead as it would have.
-pub fn read_setup<T: Transport>(ctx: &mut Ctx, dap: &mut Dap<T>) -> Result<Vec<(u32, u32)>, Fail> {
-    use dory_probe::cortexm::{read32, write32};
+/// What [`read_setup`] changed, to hand [`put_back`]: the words as they were, and Ctrl-C caught while it's held
+/// (dory_probe::interrupt), so a Ctrl-C stops the command the normal way and the words still go back
+pub struct ReadSetup {
+    back: Vec<(u32, u32)>,
+    _ctrl_c: dory_probe::interrupt::Guard,
+}
+
+impl ReadSetup {
+    /// The words changed, as they were
+    pub fn changed(&self) -> &[(u32, u32)] {
+        &self.back
+    }
+}
+
+/// The part picked now, then [`read_setup_for`] it. A command that has picked the part already calls that.
+pub fn read_setup<T: Transport>(ctx: &mut Ctx, dap: &mut Dap<T>) -> Result<ReadSetup, Fail> {
     let l = match pick_swd(ctx, dap) {
         Ok((l, _)) => l,
         Err(e) => {
@@ -77,6 +89,13 @@ pub fn read_setup<T: Transport>(ctx: &mut Ctx, dap: &mut Dap<T>) -> Result<Vec<(
             None
         }
     };
+    read_setup_for(ctx, dap, l)
+}
+
+/// The part's `[reads] setup` made (read-modify-write), for reads of target memory while the core may run (G7100:
+/// the F4's DBGMCU_CR). No part file for the target: nothing set, and the reads go ahead as they would have.
+pub fn read_setup_for<T: Transport>(ctx: &mut Ctx, dap: &mut Dap<T>, l: Option<&Loaded>) -> Result<ReadSetup, Fail> {
+    use dory_probe::cortexm::{read32, write32};
     let ops = l.and_then(|l| l.file.reads.as_ref()).map(|r| r.setup.clone()).unwrap_or_default();
     let mut back = vec![];
     let mut set = vec![];
@@ -92,16 +111,31 @@ pub fn read_setup<T: Transport>(ctx: &mut Ctx, dap: &mut Dap<T>) -> Result<Vec<(
     if !set.is_empty() {
         ctx.put("read_setup", set);
     }
-    Ok(back)
+    Ok(ReadSetup { back, _ctrl_c: dory_probe::interrupt::arm() })
 }
 
-/// The words [`read_setup`] changed, as they were
-pub fn put_back<T: Transport>(dap: &mut Dap<T>, back: &[(u32, u32)]) -> Result<(), Fail> {
-    for &(a, v) in back.iter().rev() {
+/// `f` with the part's `[reads] setup` made, and put back after whatever `f` returned. `part`: the part the command
+/// picked already (`Some`), or `None` to pick it now.
+pub fn with_reads<T: Transport, R>(ctx: &mut Ctx, dap: &mut Dap<T>, part: Option<Option<&Loaded>>, f: impl FnOnce(&mut Ctx, &mut Dap<T>) -> Result<R, Fail>) -> Result<R, Fail> {
+    let s = match part {
+        Some(l) => read_setup_for(ctx, dap, l)?,
+        None => read_setup(ctx, dap)?,
+    };
+    let r = f(ctx, dap);
+    let back = put_back(dap, s);
+    let v = r?;
+    back?;
+    Ok(v)
+}
+
+/// The words [`read_setup`] changed, as they were; Ctrl-C is Ctrl-C again after
+pub fn put_back<T: Transport>(dap: &mut Dap<T>, s: ReadSetup) -> Result<(), Fail> {
+    for &(a, v) in s.back.iter().rev() {
         dory_probe::cortexm::write32(dap, a, v)?;
     }
     Ok(())
 }
+
 
 /// `dory parts list`: every part this run knows, where it's from, and how far each section has been checked
 pub fn list(ctx: &mut Ctx) -> Result<(), Fail> {
@@ -330,7 +364,7 @@ mod tests {
         let back = read_setup(&mut c, &mut dap).unwrap();
         assert_eq!(c.part.as_ref().unwrap().name, "stm32f42x");
         assert_eq!(read32(&mut dap, DBGMCU_CR).unwrap(), 0x21);
-        put_back(&mut dap, &back).unwrap();
+        put_back(&mut dap, back).unwrap();
         assert_eq!(read32(&mut dap, DBGMCU_CR).unwrap(), 0x20);
     }
 
@@ -340,8 +374,49 @@ mod tests {
         dory_probe::adi::scan_swd(&mut dap).unwrap();
         write32(&mut dap, DBGMCU_CR, 0x7).unwrap();
         let back = read_setup(&mut ctx(), &mut dap).unwrap();
-        assert!(back.is_empty());
-        put_back(&mut dap, &back).unwrap();
+        assert!(back.changed().is_empty());
+        put_back(&mut dap, back).unwrap();
         assert_eq!(read32(&mut dap, DBGMCU_CR).unwrap(), 0x7);
     }
+
+    #[test]
+    fn peek_of_dbgmcu_cr_shows_what_the_target_had() {
+        let cmd = crate::commands::TABLE.iter().find(|c| c.path == ["peek"]).unwrap();
+        let mut vals = std::collections::BTreeMap::new();
+        vals.insert("ADDR", vec!["0xE0042004".to_string()]);
+        let mut c = Ctx::new(cmd, true, vals, crate::cli::Bench::new(None, Some("f4")));
+        crate::arm_cli::peek(&mut c).unwrap();
+        assert_eq!(c.result["value"], "0x00000000");
+    }
+
+    #[test]
+    fn with_reads_puts_dbgmcu_cr_back_when_the_command_fails() {
+
+        let mut dap = Dap::new(FakeF4::new());
+        dory_probe::adi::scan_swd(&mut dap).unwrap();
+        write32(&mut dap, DBGMCU_CR, 0).unwrap();
+        let r: Result<(), Fail> = with_reads(&mut ctx(), &mut dap, None, |_, dap| {
+            assert_eq!(read32(dap, DBGMCU_CR).unwrap(), 1);
+            Err(Fail::new("no_target", "the command failed"))
+        });
+        assert_eq!(r.unwrap_err().message, "the command failed");
+        assert_eq!(read32(&mut dap, DBGMCU_CR).unwrap(), 0);
+    }
+
+    #[test]
+    fn a_part_picked_already_is_not_picked_again() {
+        let mut dap = Dap::new(FakeF4::new());
+        dory_probe::adi::scan_swd(&mut dap).unwrap();
+        write32(&mut dap, DBGMCU_CR, 0).unwrap();
+        let mut c = ctx();
+        let l = parts::active().get("stm32f42x");
+        with_reads(&mut c, &mut dap, Some(l), |_, dap| {
+            assert_eq!(read32(dap, DBGMCU_CR).unwrap(), 1);
+            Ok(())
+        })
+        .unwrap();
+        assert!(c.part.is_none(), "no second part line");
+        assert_eq!(read32(&mut dap, DBGMCU_CR).unwrap(), 0);
+    }
+
 }

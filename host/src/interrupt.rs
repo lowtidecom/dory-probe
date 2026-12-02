@@ -1,0 +1,116 @@
+//! Ctrl-C while a command has something on the target to put back (a part file's `[reads]` setup, G7100).
+//! [`arm`] catches the first Ctrl-C as a flag that [`crate::live::run`] and the host loops look at: the probe's
+//! script is told to stop, and the command ends the normal way, putting things back. A second Ctrl-C does what
+//! Ctrl-C always does (the process ends), in case putting things back is what hangs. Not armed, Ctrl-C is
+//! untouched. On wasm there is no Ctrl-C: arming does nothing.
+
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+
+static HIT: AtomicBool = AtomicBool::new(false);
+static ARMED: AtomicUsize = AtomicUsize::new(0);
+
+#[cfg(test)]
+thread_local!(static TEST_HIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
+
+/// Ctrl-C came while armed
+pub fn hit() -> bool {
+    #[cfg(test)]
+    if TEST_HIT.with(|h| h.get()) {
+        return true;
+    }
+    HIT.load(Ordering::SeqCst)
+}
+
+/// A Ctrl-C would be caught now (so a loop should wake up now and then to look)
+pub fn armed() -> bool {
+    #[cfg(test)]
+    if TEST_HIT.with(|h| h.get()) {
+        return true;
+    }
+    ARMED.load(Ordering::SeqCst) > 0
+}
+
+/// In a test: this thread sees a Ctrl-C (other test threads don't)
+#[cfg(test)]
+pub fn test_hit(on: bool) {
+    TEST_HIT.with(|h| h.set(on));
+}
+
+/// Held while the command has something to put back; dropping it lets Ctrl-C be Ctrl-C again
+pub struct Guard(());
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        if ARMED.fetch_sub(1, Ordering::SeqCst) == 1 {
+            os::remove();
+            HIT.store(false, Ordering::SeqCst);
+        }
+    }
+}
+
+pub fn arm() -> Guard {
+    if ARMED.fetch_add(1, Ordering::SeqCst) == 0 {
+        HIT.store(false, Ordering::SeqCst);
+        os::install();
+    }
+    Guard(())
+}
+
+#[cfg(windows)]
+mod os {
+    use std::sync::atomic::Ordering;
+    type Handler = unsafe extern "system" fn(u32) -> i32;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn SetConsoleCtrlHandler(handler: Option<Handler>, add: i32) -> i32;
+    }
+
+    unsafe extern "system" fn on_ctrl(kind: u32) -> i32 {
+        // 0 CTRL_C_EVENT, 1 CTRL_BREAK_EVENT; closing the console or logging off: as always
+        if kind > 1 {
+            return 0;
+        }
+        // the first one is ours; the second one ends the process as usual
+        i32::from(!super::HIT.swap(true, Ordering::SeqCst))
+    }
+
+    pub fn install() {
+        unsafe { SetConsoleCtrlHandler(Some(on_ctrl), 1) };
+    }
+
+    pub fn remove() {
+        unsafe { SetConsoleCtrlHandler(Some(on_ctrl), 0) };
+    }
+}
+
+#[cfg(unix)]
+mod os {
+    use std::sync::atomic::Ordering;
+    const SIGINT: i32 = 2;
+    const SIG_DFL: usize = 0;
+
+    extern "C" {
+        fn signal(sig: i32, handler: usize) -> usize;
+    }
+
+    extern "C" fn on_int(_: i32) {
+        super::HIT.store(true, Ordering::SeqCst);
+        // the next one ends the process as usual
+        unsafe { signal(SIGINT, SIG_DFL) };
+    }
+
+    pub fn install() {
+        unsafe { signal(SIGINT, on_int as extern "C" fn(i32) as usize) };
+    }
+
+    pub fn remove() {
+        unsafe { signal(SIGINT, SIG_DFL) };
+    }
+}
+
+#[cfg(not(any(windows, unix)))]
+mod os {
+    pub fn install() {}
+    pub fn remove() {}
+}

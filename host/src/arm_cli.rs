@@ -20,10 +20,15 @@ fn print_stop(ctx: &mut Ctx, s: &runctl::Stop) {
 pub fn peek(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let (mut dap, _) = connect(ctx)?;
-    let back = crate::part_cli::read_setup(ctx, &mut dap)?;
-    let v = read32(&mut dap, a);
-    crate::part_cli::put_back(&mut dap, &back)?;
+    let setup = crate::part_cli::read_setup(ctx, &mut dap)?;
+    // a word the setup changed reads as it was before (what the target has), not as the setup left it
+    let v = match setup.changed().iter().find(|(x, _)| *x == a & !3) {
+        Some(&(_, was)) => Ok(was),
+        None => read32(&mut dap, a),
+    };
+    crate::part_cli::put_back(&mut dap, setup)?;
     let v = v?;
+
     ctx.say(format!("{a:#010x}: {v:#010x}"));
     ctx.put("addr", hex(a));
     ctx.put("value", hex(v));
@@ -75,114 +80,127 @@ pub fn watch(ctx: &mut Ctx) -> Result<(), Fail> {
     let addrs = ctx.nums("ADDR");
     let every = ctx.num_or("--every-us", 1000);
     let secs = ctx.float_or("--seconds", 2.0);
-    let (_dap, mut d) = connect(ctx)?;
-    let s = dory_probe::live::watch_script(&addrs, every, secs);
-    let mut t0 = None;
-    let mut changes = vec![];
-    let json = ctx.json;
-    let done = dory_probe::live::run(&mut *d, &s, Duration::from_secs_f64(secs + 5.0), |ev| {
-        if let dory_probe::engine::Event::Record { ts_us, data, .. } = ev {
-            let t = *t0.get_or_insert(*ts_us);
-            let ts = ts_us.wrapping_sub(t) as f64 / 1e6;
-            match dory_probe::engine::transfer_words(data) {
-                Ok(w) => {
-                    if !json {
-                        crate::cli::emit(false, &format!("{:>10.6} s  {}", ts, addrs.iter().zip(&w).map(|(a, v)| format!("[{a:#010x}] = {v:#010x}")).collect::<Vec<_>>().join("  ")));
+    let (mut dap, mut d) = connect(ctx)?;
+    crate::part_cli::with_reads(ctx, &mut dap, None, |ctx, _dap| {
+        let s = dory_probe::live::watch_script(&addrs, every, secs);
+        let mut t0 = None;
+        let mut changes = vec![];
+        let json = ctx.json;
+        let done = dory_probe::live::run(&mut *d, &s, Duration::from_secs_f64(secs + 5.0), |ev| {
+            if let dory_probe::engine::Event::Record { ts_us, data, .. } = ev {
+                let t = *t0.get_or_insert(*ts_us);
+                let ts = ts_us.wrapping_sub(t) as f64 / 1e6;
+                match dory_probe::engine::transfer_words(data) {
+                    Ok(w) => {
+                        if !json {
+                            crate::cli::emit(false, &format!("{:>10.6} s  {}", ts, addrs.iter().zip(&w).map(|(a, v)| format!("[{a:#010x}] = {v:#010x}")).collect::<Vec<_>>().join("  ")));
+                        }
+                        changes.push(json!({"t_s": ts, "values": w.iter().map(|v| hex(*v)).collect::<Vec<_>>()}));
                     }
-                    changes.push(json!({"t_s": ts, "values": w.iter().map(|v| hex(*v)).collect::<Vec<_>>()}));
-                }
-                Err(e) => {
-                    if !json {
-                        crate::cli::emit(false, &format!("read failed: {e}"));
+                    Err(e) => {
+                        if !json {
+                            crate::cli::emit(false, &format!("read failed: {e}"));
+                        }
+                        changes.push(json!({"t_s": ts, "error": e.to_string()}));
                     }
-                    changes.push(json!({"t_s": ts, "error": e.to_string()}));
                 }
             }
+            true
+        })?;
+        ctx.put("addrs", addrs.iter().map(|a| hex(*a)).collect::<Vec<_>>());
+        let n = changes.len();
+        ctx.put("changes", changes);
+        if let dory_probe::engine::Event::Done { iterations, us, .. } = done {
+            ctx.note(format!("{n} change(s) in {iterations} reads over {:.3} s ({:.0} reads/s)", us as f64 / 1e6, iterations as f64 / (us as f64 / 1e6)));
+            ctx.put("reads", iterations);
+            ctx.put("us", us);
         }
-        true
-    })?;
-    ctx.put("addrs", addrs.iter().map(|a| hex(*a)).collect::<Vec<_>>());
-    let n = changes.len();
-    ctx.put("changes", changes);
-    if let dory_probe::engine::Event::Done { iterations, us, .. } = done {
-        ctx.note(format!("{n} change(s) in {iterations} reads over {:.3} s ({:.0} reads/s)", us as f64 / 1e6, iterations as f64 / (us as f64 / 1e6)));
-        ctx.put("reads", iterations);
-        ctx.put("us", us);
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 pub fn capture(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let count = ctx.num_or("--count", 10);
     let (mut dap, mut d) = connect(ctx)?;
-    dory_probe::live::arm_write_watch(&mut dap, a)?;
-    let mut hits = vec![];
-    // --host: the same capture driven from the host over CMSIS-DAP, for comparison
-    if ctx.flag("--host") {
-        use cortexm::*;
-        let t0 = crate::clock::Instant::now();
-        let mut times = vec![];
-        for _ in 0..count {
-            while read32(&mut dap, DHCSR)? & S_HALT == 0 {}
-            let mut regs = vec![];
-            for (r, _) in dory_probe::live::CAPTURE_REGS {
-                regs.push(read_reg(&mut dap, r)?);
+    crate::part_cli::with_reads(ctx, &mut dap, None, |ctx, dap| {
+        dory_probe::live::arm_write_watch(dap, a)?;
+        let mut hits = vec![];
+        // --host: the same capture driven from the host over CMSIS-DAP, for comparison
+        if ctx.flag("--host") {
+            use cortexm::*;
+            let t0 = crate::clock::Instant::now();
+            let mut times = vec![];
+            for _ in 0..count {
+                while read32(dap, DHCSR)? & S_HALT == 0 {
+                    if dory_probe::interrupt::hit() {
+                        break;
+                    }
+                }
+                if dory_probe::interrupt::hit() {
+                    ctx.note("stopped by Ctrl-C");
+                    break;
+                }
+                let mut regs = vec![];
+                for (r, _) in dory_probe::live::CAPTURE_REGS {
+                    regs.push(read_reg(dap, r)?);
+                }
+                let v = read32(dap, a)?;
+                write32(dap, DFSR, 0x1F)?;
+                resume(dap)?;
+                times.push(t0.elapsed().as_micros() as u64);
+                ctx.say(format!("hit: pc={:#010x} [{a:#010x}] = {v:#010x}", regs[0]));
+                hits.push(json!({"pc": hex(regs[0]), "value": hex(v)}));
             }
-            let v = read32(&mut dap, a)?;
-            write32(&mut dap, DFSR, 0x1F)?;
-            resume(&mut dap)?;
-            times.push(t0.elapsed().as_micros() as u64);
-            ctx.say(format!("hit: pc={:#010x} [{a:#010x}] = {v:#010x}", regs[0]));
-            hits.push(json!({"pc": hex(regs[0]), "value": hex(v)}));
+            let _ = dory_probe::live::disarm_watch(dap);
+            let mut gaps: Vec<u64> = times.windows(2).map(|w| w[1] - w[0]).collect();
+            gaps.sort();
+            let median = gaps.get(gaps.len() / 2).copied().unwrap_or(0);
+            ctx.note(format!("host-driven: {} hit(s); median gap between hits {median} us", hits.len()));
+
+            ctx.put("hits", hits);
+            ctx.put("median_gap_us", median);
+            return Ok(());
         }
-        let _ = dory_probe::live::disarm_watch(&mut dap);
-        let mut gaps: Vec<u64> = times.windows(2).map(|w| w[1] - w[0]).collect();
-        gaps.sort();
-        let median = gaps.get(gaps.len() / 2).copied().unwrap_or(0);
-        ctx.note(format!("host-driven: {count} hit(s); median gap between hits {median} us"));
+        let s = dory_probe::live::capture_script(a, count, 5_000_000);
+        let mut last = None;
+        let mut gaps = vec![];
+        let json = ctx.json;
+        let done = dory_probe::live::run(&mut *d, &s, Duration::from_secs(10), |ev| {
+            if let dory_probe::engine::Event::Record { ts_us, data, .. } = ev {
+                if let Ok(w) = dory_probe::engine::transfer_words(data) {
+                    if let Some(l) = last {
+                        gaps.push(ts_us.wrapping_sub(l));
+                    }
+                    last = Some(*ts_us);
+                    let regs: Vec<String> = dory_probe::live::CAPTURE_REGS.iter().zip(&w).map(|((_, n), v)| format!("{n}={v:#010x}")).collect();
+                    let v = w.get(dory_probe::live::CAPTURE_REGS.len()).copied().unwrap_or(0);
+                    if !json {
+                        crate::cli::emit(false, &format!("hit at {ts_us} us: {}  [{a:#010x}] = {:#010x}", regs.join(" "), v));
+                    }
+                    let mut h = serde_json::Map::new();
+                    h.insert("ts_us".into(), json!(ts_us));
+                    for ((_, n), x) in dory_probe::live::CAPTURE_REGS.iter().zip(&w) {
+                        h.insert(n.to_string(), json!(hex(*x)));
+                    }
+                    h.insert("value".into(), json!(hex(v)));
+                    hits.push(serde_json::Value::Object(h));
+                }
+            }
+            true
+        })?;
+        let _ = dory_probe::live::disarm_watch(dap);
+        let _ = cortexm::resume(dap);
         ctx.put("hits", hits);
-        ctx.put("median_gap_us", median);
-        return Ok(());
-    }
-    let s = dory_probe::live::capture_script(a, count, 5_000_000);
-    let mut last = None;
-    let mut gaps = vec![];
-    let json = ctx.json;
-    let done = dory_probe::live::run(&mut *d, &s, Duration::from_secs(10), |ev| {
-        if let dory_probe::engine::Event::Record { ts_us, data, .. } = ev {
-            if let Ok(w) = dory_probe::engine::transfer_words(data) {
-                if let Some(l) = last {
-                    gaps.push(ts_us.wrapping_sub(l));
-                }
-                last = Some(*ts_us);
-                let regs: Vec<String> = dory_probe::live::CAPTURE_REGS.iter().zip(&w).map(|((_, n), v)| format!("{n}={v:#010x}")).collect();
-                let v = w.get(dory_probe::live::CAPTURE_REGS.len()).copied().unwrap_or(0);
-                if !json {
-                    crate::cli::emit(false, &format!("hit at {ts_us} us: {}  [{a:#010x}] = {:#010x}", regs.join(" "), v));
-                }
-                let mut h = serde_json::Map::new();
-                h.insert("ts_us".into(), json!(ts_us));
-                for ((_, n), x) in dory_probe::live::CAPTURE_REGS.iter().zip(&w) {
-                    h.insert(n.to_string(), json!(hex(*x)));
-                }
-                h.insert("value".into(), json!(hex(v)));
-                hits.push(serde_json::Value::Object(h));
-            }
+        if let dory_probe::engine::Event::Done { reason, iterations, us } = done {
+            gaps.sort();
+            let median = gaps.get(gaps.len() / 2).copied().unwrap_or(0);
+            ctx.note(format!("{} hit(s) in {:.3} s ({}); median gap between hits {} us", iterations, us as f64 / 1e6, dory_probe::engine::done_reason(reason), median));
+            ctx.put("ended", dory_probe::engine::done_reason(reason));
+            ctx.put("median_gap_us", median);
         }
-        true
-    })?;
-    let _ = dory_probe::live::disarm_watch(&mut dap);
-    let _ = cortexm::resume(&mut dap);
-    ctx.put("hits", hits);
-    if let dory_probe::engine::Event::Done { reason, iterations, us } = done {
-        gaps.sort();
-        let median = gaps.get(gaps.len() / 2).copied().unwrap_or(0);
-        ctx.note(format!("{} hit(s) in {:.3} s ({}); median gap between hits {} us", iterations, us as f64 / 1e6, dory_probe::engine::done_reason(reason), median));
-        ctx.put("ended", dory_probe::engine::done_reason(reason));
-        ctx.put("median_gap_us", median);
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 pub fn profile(ctx: &mut Ctx) -> Result<(), Fail> {
@@ -253,62 +271,64 @@ pub fn faults(ctx: &mut Ctx) -> Result<(), Fail> {
         None => None,
     };
     let (mut dap, mut d) = connect(ctx)?;
-    let demcr = read32(&mut dap, cortexm::DEMCR)?;
-    cortexm::write32(&mut dap, cortexm::DEMCR, demcr | cortexm::VC_HARDERR | cortexm::DEMCR_TRCENA)?;
-    let s = dory_probe::live::fault_script((secs * 1e6) as u32);
-    let mut regs = vec![];
-    let mut frame = vec![];
-    let done = dory_probe::live::run(&mut *d, &s, Duration::from_secs_f64(secs + 5.0), |ev| {
-        if let dory_probe::engine::Event::Record { slot, data, .. } = ev {
-            if let Ok(w) = dory_probe::engine::transfer_words(data) {
-                if *slot == 0 {
-                    regs = w;
-                } else {
-                    frame = w;
+    crate::part_cli::with_reads(ctx, &mut dap, None, |ctx, dap| {
+        let demcr = read32(dap, cortexm::DEMCR)?;
+        cortexm::write32(dap, cortexm::DEMCR, demcr | cortexm::VC_HARDERR | cortexm::DEMCR_TRCENA)?;
+        let s = dory_probe::live::fault_script((secs * 1e6) as u32);
+        let mut regs = vec![];
+        let mut frame = vec![];
+        let done = dory_probe::live::run(&mut *d, &s, Duration::from_secs_f64(secs + 5.0), |ev| {
+            if let dory_probe::engine::Event::Record { slot, data, .. } = ev {
+                if let Ok(w) = dory_probe::engine::transfer_words(data) {
+                    if *slot == 0 {
+                        regs = w;
+                    } else {
+                        frame = w;
+                    }
                 }
             }
-        }
-        true
-    })?;
-    match done {
-        dory_probe::engine::Event::Done { reason: 3, .. } => {
-            ctx.say(format!("no HardFault in {secs} s"));
-            ctx.put("hardfault", false);
-        }
-        _ if regs.len() >= 5 && frame.len() >= 8 => {
-            ctx.say("HardFault caught (the core is halted at the handler's first instruction):");
-            ctx.say(format!("  CFSR  {:#010x} {}", regs[0], cortexm::cfsr_names(regs[0]).join(" ")));
-            ctx.say(format!("  HFSR  {:#010x}{}{}", regs[1], if regs[1] & (1 << 30) != 0 { " FORCED" } else { "" }, if regs[1] & (1 << 1) != 0 { " VECTTBL" } else { "" }));
-            let valid = |bit: u32, v: u32| if regs[0] & (1 << bit) != 0 { format!("{v:#010x}") } else { "(not valid: MMARVALID/BFARVALID clear)".into() };
-            ctx.say(format!("  MMFAR {}  BFAR {}", valid(7, regs[2]), valid(15, regs[3])));
-            ctx.say(format!(
-                "  stacked at sp {:#010x}: r0 {:#010x} r1 {:#010x} r2 {:#010x} r3 {:#010x} r12 {:#010x} lr {:#010x} pc {:#010x} xpsr {:#010x}",
-                regs[4], frame[0], frame[1], frame[2], frame[3], frame[4], frame[5], frame[6], frame[7]
-            ));
-            let mut at = None;
-            if let Some(sy) = &sy {
-                if let Some((n, a)) = sy.iter().rev().find(|(_, a)| *a <= frame[6]) {
-                    ctx.say(format!("  the faulting pc is {n}+{:#x}", frame[6] - a));
-                    at = Some(format!("{n}+{:#x}", frame[6] - a));
-                }
+            true
+        })?;
+        match done {
+            dory_probe::engine::Event::Done { reason: 3, .. } => {
+                ctx.say(format!("no HardFault in {secs} s"));
+                ctx.put("hardfault", false);
             }
-            let names = ["r0", "r1", "r2", "r3", "r12", "lr", "pc", "xpsr"];
-            ctx.put("hardfault", true);
-            ctx.put(
-                "fault",
-                json!({"cfsr": hex(regs[0]), "cfsr_bits": cortexm::cfsr_names(regs[0]), "hfsr": hex(regs[1]), "mmfar": (regs[0] & (1 << 7) != 0).then(|| hex(regs[2])), "bfar": (regs[0] & (1 << 15) != 0).then(|| hex(regs[3])), "sp": hex(regs[4]),
-                    "stacked": names.iter().zip(&frame).map(|(n, v)| (n.to_string(), json!(hex(*v)))).collect::<serde_json::Map<_, _>>(), "pc_symbol": at}),
-            );
-            ctx.findings.push(format!("HardFault at pc {:#010x}: CFSR {}", frame[6], cortexm::cfsr_names(regs[0]).join(" ")));
+            _ if regs.len() >= 5 && frame.len() >= 8 => {
+                ctx.say("HardFault caught (the core is halted at the handler's first instruction):");
+                ctx.say(format!("  CFSR  {:#010x} {}", regs[0], cortexm::cfsr_names(regs[0]).join(" ")));
+                ctx.say(format!("  HFSR  {:#010x}{}{}", regs[1], if regs[1] & (1 << 30) != 0 { " FORCED" } else { "" }, if regs[1] & (1 << 1) != 0 { " VECTTBL" } else { "" }));
+                let valid = |bit: u32, v: u32| if regs[0] & (1 << bit) != 0 { format!("{v:#010x}") } else { "(not valid: MMARVALID/BFARVALID clear)".into() };
+                ctx.say(format!("  MMFAR {}  BFAR {}", valid(7, regs[2]), valid(15, regs[3])));
+                ctx.say(format!(
+                    "  stacked at sp {:#010x}: r0 {:#010x} r1 {:#010x} r2 {:#010x} r3 {:#010x} r12 {:#010x} lr {:#010x} pc {:#010x} xpsr {:#010x}",
+                    regs[4], frame[0], frame[1], frame[2], frame[3], frame[4], frame[5], frame[6], frame[7]
+                ));
+                let mut at = None;
+                if let Some(sy) = &sy {
+                    if let Some((n, a)) = sy.iter().rev().find(|(_, a)| *a <= frame[6]) {
+                        ctx.say(format!("  the faulting pc is {n}+{:#x}", frame[6] - a));
+                        at = Some(format!("{n}+{:#x}", frame[6] - a));
+                    }
+                }
+                let names = ["r0", "r1", "r2", "r3", "r12", "lr", "pc", "xpsr"];
+                ctx.put("hardfault", true);
+                ctx.put(
+                    "fault",
+                    json!({"cfsr": hex(regs[0]), "cfsr_bits": cortexm::cfsr_names(regs[0]), "hfsr": hex(regs[1]), "mmfar": (regs[0] & (1 << 7) != 0).then(|| hex(regs[2])), "bfar": (regs[0] & (1 << 15) != 0).then(|| hex(regs[3])), "sp": hex(regs[4]),
+                        "stacked": names.iter().zip(&frame).map(|(n, v)| (n.to_string(), json!(hex(*v)))).collect::<serde_json::Map<_, _>>(), "pc_symbol": at}),
+                );
+                ctx.findings.push(format!("HardFault at pc {:#010x}: CFSR {}", frame[6], cortexm::cfsr_names(regs[0]).join(" ")));
+            }
+            other => {
+                ctx.say(format!("ended without a full record: {other:?}"));
+                ctx.put("hardfault", serde_json::Value::Null);
+                ctx.warnings.push(format!("ended without a full record: {other:?}"));
+            }
         }
-        other => {
-            ctx.say(format!("ended without a full record: {other:?}"));
-            ctx.put("hardfault", serde_json::Value::Null);
-            ctx.warnings.push(format!("ended without a full record: {other:?}"));
-        }
-    }
-    let _ = cortexm::write32(&mut dap, cortexm::DEMCR, demcr);
-    Ok(())
+        let _ = cortexm::write32(dap, cortexm::DEMCR, demcr);
+        Ok(())
+    })
 }
 
 pub fn flash_f4(ctx: &mut Ctx) -> Result<(), Fail> {
@@ -316,15 +336,17 @@ pub fn flash_f4(ctx: &mut Ctx) -> Result<(), Fail> {
     let at = ctx.num("ADDR").unwrap();
     let image = ctx.read_file(&f)?;
     let (mut dap, mut d) = connect(ctx)?;
-    let t = crate::clock::Instant::now();
-    let r = dory_probe::flash_f4::flash(&mut dap, &mut *d, at, &image)?;
-    ctx.say(format!("{} bytes at {at:#010x} in {:.2} s (read {:.2}, erase {:.2}, program {:.2}, verify {:.2})", image.len(), t.elapsed().as_secs_f64(), r.read_s, r.erase_s, r.program_s, r.verify_s));
-    ctx.say(format!(
-        "  sectors unchanged {:?}, erased only {:?}, erased and programmed {:?}, programmed without an erase (blank) {:?}; {} bytes written, {} blank 256-byte pages left out",
-        r.sectors_same, r.sectors_erase_only, r.sectors_programmed, r.sectors_program_only, r.bytes_written, r.blank_pages_left_out
-    ));
-    ctx.put("report", &r);
-    Ok(())
+    crate::part_cli::with_reads(ctx, &mut dap, None, |ctx, dap| {
+        let t = crate::clock::Instant::now();
+        let r = dory_probe::flash_f4::flash(dap, &mut *d, at, &image)?;
+        ctx.say(format!("{} bytes at {at:#010x} in {:.2} s (read {:.2}, erase {:.2}, program {:.2}, verify {:.2})", image.len(), t.elapsed().as_secs_f64(), r.read_s, r.erase_s, r.program_s, r.verify_s));
+        ctx.say(format!(
+            "  sectors unchanged {:?}, erased only {:?}, erased and programmed {:?}, programmed without an erase (blank) {:?}; {} bytes written, {} blank 256-byte pages left out",
+            r.sectors_same, r.sectors_erase_only, r.sectors_programmed, r.sectors_program_only, r.bytes_written, r.blank_pages_left_out
+        ));
+        ctx.put("report", &r);
+        Ok(())
+    })
 }
 
 /// SWO in UART mode on the target's trace pin (TDO's, PB3 on an STM32F4), to the Dory data port: TRCENA, the trace

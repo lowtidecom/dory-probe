@@ -614,11 +614,11 @@ pub fn cmd_read(ctx: &mut Ctx) -> Result<(), Fail> {
     let mut dap = ctx.bench.dap()?;
     dap.swj_clock(khz * 1000)?;
     dory_probe::adi::scan_swd(&mut dap)?;
-    let back = crate::part_cli::read_setup(ctx, &mut dap)?;
+    let setup = crate::part_cli::read_setup(ctx, &mut dap)?;
     drop(dap);
     let r = read_run(ctx, addr, bytes);
     let mut dap = ctx.bench.dap()?;
-    crate::part_cli::put_back(&mut dap, &back)?;
+    crate::part_cli::put_back(&mut dap, setup)?;
     let (mut data, actual_hz) = r?;
     data.truncate(bytes as usize);
     let secs = t0.elapsed().as_secs_f64();
@@ -648,25 +648,23 @@ fn read_run(ctx: &mut Ctx, addr: u32, bytes: u32) -> Result<(Vec<u8>, u32), Fail
     }
     let mut s = dory_probe::engine::Script::new();
     dory_probe::engine::read_script(&mut s, 0, addr, bytes.div_ceil(4), false);
-    let f = d.request(&[&[0x01u8][..], &s.0].concat())?;
-    if f.get(1) != Some(&0) {
-        return Err(Error::Transport(format!("script refused: {f:02x?}")).into());
-    }
     let mut data = vec![];
-    loop {
-        match dory_probe::engine::decode(&d.recv(std::time::Duration::from_secs(10))?) {
-            Some(dory_probe::engine::Event::Record { data: r, .. }) => {
-                for w in dory_probe::engine::block_words(&r)? {
-                    data.extend(w.to_le_bytes());
-                }
+    let mut bad = None;
+    let done = dory_probe::live::run(&mut *d, &s, std::time::Duration::from_secs(10), |ev| {
+        if let dory_probe::engine::Event::Record { data: r, .. } = ev {
+            match dory_probe::engine::block_words(r) {
+                Ok(w) => data.extend(w.iter().flat_map(|w| w.to_le_bytes())),
+                Err(e) => bad = Some(e),
             }
-            Some(dory_probe::engine::Event::Done { reason, .. }) => {
-                if reason != 0 {
-                    return Err(Error::Transport(format!("script ended: {}", dory_probe::engine::done_reason(reason))).into());
-                }
-                break;
-            }
-            None => {}
+        }
+        bad.is_none()
+    })?;
+    if let Some(e) = bad {
+        return Err(e.into());
+    }
+    if let dory_probe::engine::Event::Done { reason, .. } = done {
+        if reason != 0 {
+            return Err(Error::Transport(format!("script ended: {}", dory_probe::engine::done_reason(reason))).into());
         }
     }
     Ok((data, actual_hz))

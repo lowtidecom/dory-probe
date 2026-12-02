@@ -74,16 +74,9 @@ pub fn run(ctx: &mut Ctx) -> Result<(), Fail> {
     Ok(())
 }
 
-fn arm_check(ctx: &mut Ctx, part: Option<&'static dory_probe::parts::Loaded>) -> Result<(), Fail> {
-    let samples = ctx.num_or("--samples", 256) as usize;
-    // 2. the survey
-    let (mut dap, mut d) = connect(ctx)?;
-    // the part: from the JTAG chain already, or now from the DPIDR, the ROM table and the file's reads
-    let part = match part {
-        Some(l) => Some(l),
-        None => crate::part_cli::pick_swd(ctx, &mut dap)?.0,
-    };
-    let s = dory_probe::check::survey(&mut dap, samples)?;
+/// `dory check`'s step 2 on a Cortex-M: the survey, then the part file's reads
+fn arm_survey(ctx: &mut Ctx, dap: &mut crate::base_cli::DapB, part: Option<&'static dory_probe::parts::Loaded>, samples: usize) -> Result<dory_probe::check::Survey, Fail> {
+    let s = dory_probe::check::survey(dap, samples)?;
     ctx.findings.extend(dory_probe::check::findings(&s));
     ctx.say("2. the survey (read only)");
     ctx.say(format!("   core {} ({}), CPUID {:#010x}", s.core, s.state.join(", "), s.cpuid));
@@ -110,13 +103,30 @@ fn arm_check(ctx: &mut Ctx, part: Option<&'static dory_probe::parts::Loaded>) ->
     ctx.put("survey", &s);
     if let Some(l) = part {
         ctx.say(format!("   the part's reads ({}, part file):", l.file.part.name));
-        crate::part_cli::survey_reads(ctx, l, &mut |a| dory_probe::cortexm::read32(&mut dap, a))?;
+        crate::part_cli::survey_reads(ctx, l, &mut |a| dory_probe::cortexm::read32(dap, a))?;
         let pcs: Vec<u32> = match s.halted_pc {
             Some(pc) => vec![pc],
             None => s.top_pcs.iter().map(|p| p.0).collect(),
         };
         crate::part_cli::boot_rom(ctx, l, &pcs);
     }
+    Ok(s)
+}
+
+fn arm_check(ctx: &mut Ctx, part: Option<&'static dory_probe::parts::Loaded>) -> Result<(), Fail> {
+    let samples = ctx.num_or("--samples", 256) as usize;
+    // 2. the survey
+    let (mut dap, mut d) = connect(ctx)?;
+    // the part: from the JTAG chain already, or now from the DPIDR, the ROM table and the file's reads
+    let part = match part {
+        Some(l) => Some(l),
+        None => crate::part_cli::pick_swd(ctx, &mut dap)?.0,
+    };
+    // the survey reads target memory while the core may run: the part's [reads] setup first (G7100)
+    let setup = crate::part_cli::read_setup_for(ctx, &mut dap, part)?;
+    let r = arm_survey(ctx, &mut dap, part, samples);
+    crate::part_cli::put_back(&mut dap, setup)?;
+    let s = r?;
     // 3. the pins
     if pins_asked(ctx) {
         let list = crate::part_cli::pin_list(ctx, part, Wire::Swd)?;

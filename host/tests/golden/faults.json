@@ -6,10 +6,18 @@
     "findings": [],
     "level": null,
     "ok": true,
-    "part": null,
+    "part": {
+      "by": "DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000",
+      "name": "stm32f42x",
+      "part_source": "builtin",
+      "title": "STM32F42x/43x (2 MB die)"
+    },
     "probe": "FAKE0001",
     "result": {
-      "hardfault": false
+      "hardfault": false,
+      "read_setup": [
+        "DBGMCU_CR DBG_SLEEP: debug reads of flash right while the core runs (G7100)"
+      ]
     },
     "tck_khz": 4000,
     "warnings": []
