@@ -1,0 +1,100 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "scan",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "scan": {
+        "jtag": {
+          "ok": {
+            "ir": {
+              "candidates": [
+                [
+                  6,
+                  8
+                ]
+              ],
+              "capture": [
+                true,
+                false,
+                false,
+                false,
+                false,
+                false,
+                true,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false
+              ],
+              "total": 14
+            },
+            "taps": [
+              {
+                "idcode": "0x13631093",
+                "index": 0
+              },
+              {
+                "idcode": "0x01281043",
+                "index": 1
+              }
+            ],
+            "tdo_stuck_low": false
+          }
+        },
+        "probe": {
+          "capabilities": {
+            "atomic": false,
+            "jtag": true,
+            "swd": true,
+            "swo_manchester": false,
+            "swo_streaming": false,
+            "swo_uart": false,
+            "test_domain_timer": false
+          },
+          "firmware": "fake",
+          "product": "Dory fake (CMSIS-DAP)",
+          "serial": "FAKE0001",
+          "vendor": "Dulse"
+        },
+        "swd": {
+          "error": "not tried: the chain's TAPs aren't Arm's"
+        }
+      },
+      "topology": {
+        "aps": [],
+        "chain": [
+          {
+            "idcode": "0x13631093",
+            "ir_len": 6,
+            "ir_len_from": "discovery",
+            "what": null
+          },
+          {
+            "idcode": "0x01281043",
+            "ir_len": 8,
+            "ir_len_from": "discovery",
+            "what": null
+          }
+        ],
+        "dpidr": null
+      },
+      "wire": {
+        "errors": 0,
+        "last": null,
+        "slow": false,
+        "steps": []
+      }
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

@@ -87,6 +87,7 @@ fn print_scan(ctx: &Ctx, s: &Scan) {
     }
     match &s.swd {
         None => ctx.say("swd:  not scanned"),
+        Some(Err(e)) if e == dory_probe::NOT_ARM => ctx.say(format!("swd:  {e} (dory scan --swd-only tries anyway)")),
         Some(Err(e)) => ctx.say(format!("swd:  {e}")),
         Some(Ok(w)) => {
             ctx.say(format!("swd:  DPIDR {:#010x} (DPv{}, designer {:#05x}, rev {})", w.dpidr.raw, w.dpidr.version, w.dpidr.designer, w.dpidr.revision));

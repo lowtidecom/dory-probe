@@ -1,0 +1,83 @@
+{
+  "exit": 1,
+  "json": {
+    "command": "check",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": "dory parts list; dory bs with --bsdl",
+      "kind": "unsupported",
+      "message": "no part file for this chain, and its TAPs aren't Arm's"
+    },
+    "findings": [
+      "the JTAG chain's TAPs aren't Arm's and no part file names them: no SWD tried, nothing more to check (dory parts list)"
+    ],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "scan": {
+        "jtag": {
+          "ok": {
+            "ir": {
+              "candidates": [
+                [
+                  6,
+                  8
+                ]
+              ],
+              "capture": [
+                true,
+                false,
+                false,
+                false,
+                false,
+                false,
+                true,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false,
+                false
+              ],
+              "total": 14
+            },
+            "taps": [
+              {
+                "idcode": "0x13631093",
+                "index": 0
+              },
+              {
+                "idcode": "0x01281043",
+                "index": 1
+              }
+            ],
+            "tdo_stuck_low": false
+          }
+        },
+        "probe": {
+          "capabilities": {
+            "atomic": false,
+            "jtag": true,
+            "swd": true,
+            "swo_manchester": false,
+            "swo_streaming": false,
+            "swo_uart": false,
+            "test_domain_timer": false
+          },
+          "firmware": "fake",
+          "product": "Dory fake (CMSIS-DAP)",
+          "serial": "FAKE0001",
+          "vendor": "Dulse"
+        },
+        "swd": {
+          "error": "not tried: the chain's TAPs aren't Arm's"
+        }
+      }
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

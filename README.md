@@ -58,9 +58,10 @@ level it needs (the lock of dulse-design docs/148, `dory lock status`) and the f
 `dory COMMAND --help`, `dory commands` and the table below all come from it. The rules, the same for every command:
 
 - A flag the command doesn't take is refused, and so is a missing argument or one too many: exit code 2.
-- A number is hex with `0x` and decimal without, addresses too: `0x20000000` or `536870912`. A bare `20000000`
-  is twenty million.
-- `--probe SERIAL` (from `dory list`) when more than one probe is attached; `--fake f4|e200|bs-t8` runs against a
+- An address says its base: `0x20000000` (hex) or `0d536870912` (decimal). A bare `20000000` is refused (exit 2),
+  with both spellings in the message, since to most people it reads as hex and to a number rule as decimal (owner,
+  2026-12-01). Other numbers (lengths, counts, clocks, pins) are hex with `0x` and decimal without: `16` or `0x10`.
+- `--probe SERIAL` (from `dory list`) when more than one probe is attached; `--fake f4|e200|bs-t8|not-arm` runs against a
   simulated probe and target instead (`host/src/fake_bench.rs`).
 - `--part NAME` names the part file when the target doesn't pick one, and `--parts DIR` adds part files to the
   built-in set or replaces one of it (below).
@@ -132,7 +133,8 @@ requests, and breakpoints stay set until cleared. Its first line, before any req
 ```
 
 `args` is an object (each argument by its name in `dory COMMAND --help`, any case, `--` or not, `-` or `_`; a flag
-is `true`) or the command line's words as a list. Numbers follow the one rule, and a JSON number is decimal.
+is `true`) or the command line's words as a list. A string follows the command line's rules; a JSON number is
+decimal, an address too (it is passed on as `0d...`).
 
 `dory mcp` is an MCP server on stdio over the same session (no HTTP), with about a dozen tools by what they're
 for rather than one per command: `probes`, `lock_status`, `doctor`, `scan`, `check`, `read_memory`, `regs`,

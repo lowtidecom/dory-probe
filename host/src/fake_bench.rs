@@ -18,6 +18,7 @@ pub const BENCHES: &[(&str, &str)] = &[
     ("f4", "an STM32F4-like chain, SWD DP and Cortex-M core"),
     ("e200", "an MPC5606BK: the JTAGC and the e200z0h's OnCE"),
     ("bs-t8", "a JTAG-DP and the DORY_T8 test part of tests/data/dory_t8.bsd"),
+    ("not-arm", "a JTAG chain with no Arm TAP (JEP106 0x049 and 0x021) and no part file, an SW-DP behind it all the same"),
 ];
 
 pub fn bench(name: &str) -> Option<Box<dyn Transport>> {
@@ -30,6 +31,17 @@ pub fn bench(name: &str) -> Option<Box<dyn Transport>> {
             // the flash routines run long (flash_mpc56.rs's tests)
             f.run_limit = 10_000_000;
             Box::new(Named(f))
+        }
+        "not-arm" => {
+            use crate::fake::{FakeDp, FakeTap};
+            let p = FakeProbe::new(
+                vec![
+                    FakeTap { ir_len: 6, ir_capture: 0b000001, idcode: Some(0x1363_1093), idcode_opcode: 0b001001 },
+                    FakeTap { ir_len: 8, ir_capture: 0b00000001, idcode: Some(0x0128_1043), idcode_opcode: 0b11100000 },
+                ],
+                Some(FakeDp { dpidr: 0x2BA0_1477, aps: vec![(0, 0x2477_0011)], powers_up: true }),
+            );
+            Box::new(FakeF4::with(p, None))
         }
         "bs-t8" => {
             use crate::fake::FakeTap;

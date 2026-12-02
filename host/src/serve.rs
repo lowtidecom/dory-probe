@@ -135,14 +135,18 @@ impl Session {
 
     /// The command line's words from a request's `args`
     pub fn argv(cmd: &'static Cmd, args: &Value) -> Result<Vec<String>, Fail> {
-        let word = |v: &Value| -> Result<String, Fail> {
+        // a JSON integer is a number whatever the argument: for an address it is said in decimal with 0d (a string
+        // follows the command line's rule, so a bare-digit address string is refused as it is there)
+        let typed = |v: &Value, is_addr: bool| -> Result<String, Fail> {
             match v {
                 Value::String(s) => Ok(s.clone()),
+                Value::Number(n) if n.is_u64() && is_addr => Ok(format!("0d{n}")),
                 Value::Number(n) if n.is_u64() => Ok(n.to_string()),
                 Value::Number(n) if n.is_f64() => Ok(n.to_string()),
                 _ => Err(Fail::usage(format!("{v}: a value is a string or a number"))),
             }
         };
+        let word = |v: &Value| typed(v, false);
         match args {
             Value::Null => Ok(vec![]),
             Value::Array(a) => a.iter().map(word).collect(),
@@ -161,8 +165,8 @@ impl Session {
                         Value::Bool(false) | Value::Null => continue,
                         Value::Bool(true) if a.how == cli::How::Flag => vec![],
                         Value::Bool(true) => return Err(Fail::usage(format!("dory {}: {k} takes a value", cmd.name()))),
-                        Value::Array(xs) => xs.iter().map(word).collect::<Result<_, _>>()?,
-                        x => vec![word(x)?],
+                        Value::Array(xs) => xs.iter().map(|x| typed(x, a.ty == cli::Ty::Addr)).collect::<Result<_, _>>()?,
+                        x => vec![typed(x, a.ty == cli::Ty::Addr)?],
                     };
                     if a.name.starts_with("--") {
                         if a.how == cli::How::Flag {
@@ -421,7 +425,8 @@ mod tests {
         let t = crate::commands::TABLE;
         let peek = cli::find(t, &["peek".into()]).unwrap();
         assert_eq!(Session::argv(peek, &json!({"addr": "0x20000010", "khz": 4000})).unwrap(), vec!["0x20000010", "--khz", "4000"]);
-        assert_eq!(Session::argv(peek, &json!({"ADDR": 536870928})).unwrap(), vec!["536870928"]);
+        assert_eq!(Session::argv(peek, &json!({"ADDR": 536870928})).unwrap(), vec!["0d536870928"]);
+        assert_eq!(Session::argv(peek, &json!({"ADDR": "40000000"})).unwrap(), vec!["40000000"], "a string: the parser refuses it");
         let reset = cli::find(t, &["reset".into()]).unwrap();
         assert_eq!(Session::argv(reset, &json!({"halt": true, "pin": false})).unwrap(), vec!["--halt"]);
         assert!(Session::argv(reset, &json!({"halt": "yes"})).is_err());

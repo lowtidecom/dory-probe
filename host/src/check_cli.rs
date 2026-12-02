@@ -62,6 +62,11 @@ pub fn run(ctx: &mut Ctx) -> Result<(), Fail> {
     let e200 = part.is_some_and(|l| l.file.part.arch == dory_probe::parts::Arch::E200) || ids.iter().any(|&i| dory_probe::jtag::is_e200(i));
     let r = if e200 {
         e200_check(ctx, &taps, part)
+    } else if part.is_none() && matches!(&scan.swd, Some(Err(e)) if e == dory_probe::NOT_ARM) {
+        // G7065: nothing on this chain is Arm's and no part file names it
+        ctx.findings.push("the JTAG chain's TAPs aren't Arm's and no part file names them: no SWD tried, nothing more to check (dory parts list)".into());
+        finish(ctx, t0);
+        return Err(Fail::new("unsupported", "no part file for this chain, and its TAPs aren't Arm's").hint("dory parts list; dory bs with --bsdl"));
     } else if !swd_ok {
         ctx.findings.push("no SWD debug port with a MEM-AP: check power, GND and the wiring (dory doctor), then the reset line".into());
         finish(ctx, t0);
