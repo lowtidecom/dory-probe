@@ -66,9 +66,95 @@ pub fn reset_capture_ts(f: &[u8]) -> Option<u32> {
     (f.len() >= 5 && f[0] == 0x0E).then(|| u32::from_le_bytes([f[1], f[2], f[3], f[4]]))
 }
 
+/// What a session's tap heard, kept on the host (docs/148 C Q3): the tap stays on for the whole session, and
+/// every TAP record that comes on Dory's interface, during a request or between them, lands here
+#[derive(Debug, Default)]
+pub struct TapBuffer {
+    /// (sequence number, record), oldest first
+    pub records: std::collections::VecDeque<(u64, TapRecord)>,
+    next: u64,
+    bytes: usize,
+    /// Records the host let go of because the buffer was over [`TapBuffer::CAP`] (oldest first)
+    pub host_dropped_bytes: u64,
+    /// Where `uart read --since last` starts, per port
+    pub mark: [u64; 2],
+    /// Ports whose records aren't kept (a selftest's loopback isn't the target's)
+    pub paused: u8,
+}
+
+impl TapBuffer {
+    /// 4 MB of UART data: 6 minutes of a port at 115200 flat out
+    pub const CAP: usize = 4 << 20;
+
+    pub fn push(&mut self, r: TapRecord) {
+        if r.port >= 2 || self.paused & (1 << r.port) != 0 {
+            return;
+        }
+        self.bytes += r.data.len();
+        self.records.push_back((self.next, r));
+        self.next += 1;
+        while self.bytes > Self::CAP {
+            let Some((_, old)) = self.records.pop_front() else { break };
+            self.bytes -= old.data.len();
+            self.host_dropped_bytes += old.data.len() as u64;
+        }
+    }
+
+    /// The sequence number the next record gets
+    pub fn next(&self) -> u64 {
+        self.next
+    }
+
+    /// The records on `port` from sequence number `from` on
+    pub fn since(&self, port: u8, from: u64) -> Vec<TapRecord> {
+        self.records.iter().filter(|(n, r)| *n >= from && r.port == port).map(|(_, r)| r.clone()).collect()
+    }
+}
+
+/// Dory's interface with a session's tap under it: every TAP record that passes, whoever is reading, is kept in
+/// the buffer and still handed on (a command listening gets it as before, a request() skipping it loses nothing)
+pub struct TapCatch {
+    pub inner: Box<dyn crate::link::Link>,
+    pub buf: std::rc::Rc<std::cell::RefCell<TapBuffer>>,
+}
+
+impl crate::link::Link for TapCatch {
+    fn send(&mut self, payload: &[u8]) -> Result<(), crate::dap::Error> {
+        self.inner.send(payload)
+    }
+    fn recv(&mut self, timeout: std::time::Duration) -> Result<Vec<u8>, crate::dap::Error> {
+        let f = self.inner.recv(timeout)?;
+        if let Some(r) = TapRecord::decode(&f) {
+            self.buf.borrow_mut().push(r);
+        }
+        Ok(f)
+    }
+    fn serial(&self) -> Option<String> {
+        self.inner.serial()
+    }
+    // `request` is the trait's: through `recv` above, so records that come during a request are kept too
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_buffer_keeps_records_by_port_and_lets_the_oldest_go_past_its_cap() {
+        let rec = |port, n: usize| TapRecord { port, ts_us: 0, drops: 0, data: vec![b'x'; n] };
+        let mut b = TapBuffer::default();
+        b.push(rec(0, 10));
+        b.push(rec(1, 5));
+        b.paused = 1;
+        b.push(rec(0, 7));
+        b.paused = 0;
+        assert_eq!(b.since(0, 0).len(), 1);
+        assert_eq!(b.since(1, 0).len(), 1);
+        assert_eq!(b.since(0, 1).len(), 0);
+        b.push(rec(0, TapBuffer::CAP));
+        assert_eq!(b.host_dropped_bytes, 15);
+        assert_eq!(b.since(0, 0).len(), 1);
+    }
 
     #[test]
     fn a_tap_record_decodes() {

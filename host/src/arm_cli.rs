@@ -86,6 +86,7 @@ pub fn watch(ctx: &mut Ctx) -> Result<(), Fail> {
         let mut t0 = None;
         let mut changes = vec![];
         let json = ctx.json;
+        let events = ctx.events.clone();
         let done = dory_probe::live::run(&mut *d, &s, Duration::from_secs_f64(secs + 5.0), |ev| {
             if let dory_probe::engine::Event::Record { ts_us, data, .. } = ev {
                 let t = *t0.get_or_insert(*ts_us);
@@ -95,11 +96,18 @@ pub fn watch(ctx: &mut Ctx) -> Result<(), Fail> {
                         if !json {
                             crate::cli::emit(false, &format!("{:>10.6} s  {}", ts, addrs.iter().zip(&w).map(|(a, v)| format!("[{a:#010x}] = {v:#010x}")).collect::<Vec<_>>().join("  ")));
                         }
-                        changes.push(json!({"t_s": ts, "values": w.iter().map(|v| hex(*v)).collect::<Vec<_>>()}));
+                        let c = json!({"t_s": ts, "values": w.iter().map(|v| hex(*v)).collect::<Vec<_>>()});
+                        if let Some(f) = &events {
+                            f(json!({"kind": "sample", "t_s": ts, "values": c["values"]}));
+                        }
+                        changes.push(c);
                     }
                     Err(e) => {
                         if !json {
                             crate::cli::emit(false, &format!("read failed: {e}"));
+                        }
+                        if let Some(f) = &events {
+                            f(json!({"kind": "sample", "t_s": ts, "error": e.to_string()}));
                         }
                         changes.push(json!({"t_s": ts, "error": e.to_string()}));
                     }
@@ -150,6 +158,7 @@ pub fn capture(ctx: &mut Ctx) -> Result<(), Fail> {
                 resume(dap)?;
                 times.push(t0.elapsed().as_micros() as u64);
                 ctx.say(format!("hit: pc={:#010x} [{a:#010x}] = {v:#010x}", regs[0]));
+                ctx.event(json!({"kind": "hit", "pc": hex(regs[0]), "value": hex(v)}));
                 hits.push(json!({"pc": hex(regs[0]), "value": hex(v)}));
             }
             let _ = dory_probe::live::disarm_watch(dap);
@@ -166,6 +175,7 @@ pub fn capture(ctx: &mut Ctx) -> Result<(), Fail> {
         let mut last = None;
         let mut gaps = vec![];
         let json = ctx.json;
+        let events = ctx.events.clone();
         let done = dory_probe::live::run(&mut *d, &s, Duration::from_secs(10), |ev| {
             if let dory_probe::engine::Event::Record { ts_us, data, .. } = ev {
                 if let Ok(w) = dory_probe::engine::transfer_words(data) {
@@ -184,7 +194,13 @@ pub fn capture(ctx: &mut Ctx) -> Result<(), Fail> {
                         h.insert(n.to_string(), json!(hex(*x)));
                     }
                     h.insert("value".into(), json!(hex(v)));
-                    hits.push(serde_json::Value::Object(h));
+                    let h = serde_json::Value::Object(h);
+                    if let Some(f) = &events {
+                        let mut e = h.clone();
+                        e["kind"] = json!("hit");
+                        f(e);
+                    }
+                    hits.push(h);
                 }
             }
             true

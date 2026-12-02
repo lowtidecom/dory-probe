@@ -17,8 +17,17 @@
           "dory session on probe FAKE0001 (the simulated bench f4), core cortex-m",
           "probe lock: level full: nothing is refused; raising it needs the probe's button",
           "the probe is held open for the session: the debug clock is checked once and kept, a halted core stays halted between requests, and breakpoints and watchpoints set in it stay set until cleared",
+          "the UART tap is on for the whole session (ports 0 and 1, 115200 until a uart command sets another baud), every byte kept on the host: uart read --since \"session start\" gives it all",
+          "long commands (watch, capture, sample, uart read) send events as they run, before their answer",
           "no part file picked (part is null): parts come with docs/147"
-        ]
+        ],
+        "uart_tap": {
+          "baud": [
+            115200,
+            115200
+          ],
+          "mask": 3
+        }
       }
     }
   ]

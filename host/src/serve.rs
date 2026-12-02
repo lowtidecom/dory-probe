@@ -13,10 +13,20 @@
 //! `true`; a number can be a JSON number or a string with the one rule, hex with 0x) or a list of the command
 //! line's words. `{"command": "session"}` answers with the session's standing facts. The first line the session
 //! writes, before any request, has them too: they are said once there, not repeated in each answer.
+//!
+//! A long command (watch, capture, sample, uart read) also sends what it sees as it sees it, as event lines with the
+//! request's id, before its answer (which still has all of it):
+//!
+//! ```text
+//! {"id": 4, "event": {"kind": "sample", "t_s": 0.001, "values": ["0x00000001"]}}
+//! ```
+//!
+//! The UART tap is on from the session's start to its end (on firmware with it), and every byte it hears, during a
+//! request or between them, is kept on the host: `uart read --since "session start"` gives all of it.
 
 use crate::cli::{self, Bench, Cmd, Ctx, Fail, Level};
 use serde_json::{json, Map, Value};
-use std::io::{BufRead, Write};
+use std::io::Write;
 use crate::clock::Instant;
 
 /// The level a session runs at: the lower of the probe's lock and `--max-level`
@@ -64,7 +74,17 @@ pub struct Session {
     refusals: Option<u32>,
     /// Why the probe's lock couldn't be read, if it couldn't
     lock_note: Option<String>,
+    /// The session's UART tap, in words (on, or why not)
+    tap_note: String,
+    /// Where the session's own lines go as they happen (event lines, MCP notifications): serve and mcp write them
+    /// to stdout; none, and events go nowhere
+    pub out: Option<std::rc::Rc<dyn Fn(Value)>>,
+    /// Where the request being run sends its events (set per request by [`Session::handle`] or the MCP layer)
+    pub events: Option<std::rc::Rc<dyn Fn(Value)>>,
 }
+
+/// The UART tap a session keeps on: both ports, at 115200 until a `uart` command says another baud
+pub const SESSION_TAP: (u8, [u32; 2]) = (0b11, [115_200, 115_200]);
 
 /// Commands a session doesn't run: they'd start a session of their own
 const NOT_IN_A_SESSION: &[&str] = &["serve", "mcp"];
@@ -85,10 +105,14 @@ impl Session {
             Err(e) => (None, Some(format!("no lock on this probe's firmware ({e}): nothing refused by the probe"))),
         };
         drop(link);
+        let tap_note = match bench.hold_tap(SESSION_TAP.0, SESSION_TAP.1) {
+            Ok(()) => "the UART tap is on for the whole session (ports 0 and 1, 115200 until a uart command sets another baud), every byte kept on the host: uart read --since \"session start\" gives it all".to_string(),
+            Err(e) => format!("no UART tap in this session ({e})"),
+        };
         if let Some(serial) = bench.opened.clone() {
             holder::claim(&serial);
         }
-        Ok(Session { bench: Some(bench), table, probe_level, max_level, core, requests: 0, refusals: None, lock_note })
+        Ok(Session { bench: Some(bench), table, probe_level, max_level, core, requests: 0, refusals: None, lock_note, tap_note, out: None, events: None })
     }
 
     /// The level requests are checked against
@@ -117,6 +141,8 @@ impl Session {
             said.push(format!("this session goes no higher than {} (--max-level): commands that need more are refused here, before the probe", self.max_level.name()));
         }
         said.push("the probe is held open for the session: the debug clock is checked once and kept, a halted core stays halted between requests, and breakpoints and watchpoints set in it stay set until cleared".into());
+        said.push(self.tap_note.clone());
+        said.push("long commands (watch, capture, sample, uart read) send events as they run, before their answer".into());
         said.push("no part file picked (part is null): parts come with docs/147".into());
         json!({
             "probe": b.opened,
@@ -129,6 +155,7 @@ impl Session {
             "clocks": b.clocks,
             "clock_checks": b.clock_checks,
             "requests": self.requests,
+            "uart_tap": b.tap.as_ref().map(|t| json!({"mask": t.mask, "baud": t.baud})),
             "said": said,
         })
     }
@@ -208,6 +235,7 @@ impl Session {
         let bench = self.bench.take().expect("one request at a time");
         let mut ctx = Ctx::new(cmd, true, parsed.as_ref().cloned().unwrap_or_default(), bench);
         ctx.level = self.probe_level.map(Level::name);
+        ctx.events = self.events.clone();
         let r = match parsed {
             Err(e) => Err(e),
             Ok(_) => {
@@ -309,13 +337,25 @@ impl Session {
         }
     }
 
-    /// One request line: `{"id": .., "command": .., "args": ..}`
+    /// Between requests: what the probe sent meanwhile is taken (the tap's bytes into the session's buffer)
+    pub fn idle(&mut self) {
+        if let Some(b) = &mut self.bench {
+            b.drain_tap();
+        }
+    }
+
+    /// One request line: `{"id": .., "command": .., "args": ..}`; its events go to [`Session::out`] as event
+    /// lines with its id
     pub fn handle(&mut self, line: &str) -> Value {
         let req: Value = match serde_json::from_str(line) {
             Ok(v) => v,
             Err(e) => return json!({"ok": false, "command": Value::Null, "error": {"kind": "usage", "message": format!("not a JSON request: {e}"), "hint": "{\"id\": 1, \"command\": \"scan\", \"args\": {}}"}}),
         };
         let id = req.get("id").cloned().unwrap_or(Value::Null);
+        self.events = self.out.clone().map(|out| {
+            let id = id.clone();
+            std::rc::Rc::new(move |e: Value| out(json!({"id": id, "event": e}))) as std::rc::Rc<dyn Fn(Value)>
+        });
         let mut v = match req.get("command").and_then(Value::as_str) {
             Some("session") => {
                 self.requests += 1;
@@ -324,6 +364,7 @@ impl Session {
             Some(c) => self.run(c, req.get("args").unwrap_or(&Value::Null)),
             None => json!({"ok": false, "command": Value::Null, "error": {"kind": "usage", "message": "a request needs \"command\"", "hint": "dory commands"}}),
         };
+        self.events = None;
         if let Value::Object(m) = &mut v {
             let mut out = Map::new();
             out.insert("id".into(), id);
@@ -383,24 +424,60 @@ pub mod holder {
 pub fn cmd_serve(ctx: &mut Ctx) -> Result<(), Fail> {
     let (probe, fake, max, core) = session_args(ctx)?;
     let mut s = Session::open(crate::commands::TABLE, probe.as_deref(), fake.as_deref(), max, core)?;
-    let out = std::io::stdout();
-    let mut out = out.lock();
-    let hello = json!({"session": s.facts()});
-    writeln!(out, "{hello}").map_err(io)?;
-    out.flush().map_err(io)?;
-    for line in std::io::stdin().lock().lines() {
-        let line = line.map_err(io)?;
-        if line.trim().is_empty() {
-            continue;
-        }
-        let v = s.handle(&line);
-        writeln!(out, "{v}").map_err(io)?;
-        out.flush().map_err(io)?;
-    }
+    s.out = Some(std::rc::Rc::new(|v: Value| write_line(&v)));
+    write_line(&json!({"session": s.facts()}));
+    each_line(&mut s, |s, line| {
+        let v = s.handle(line);
+        write_line(&v);
+    })?;
     // stdin closed: the session ends, and the probe is let go. Nothing more on stdout.
     std::process::exit(0)
 }
 
+/// One line on stdout, flushed (an answer, an event, a notification)
+pub fn write_line(v: &Value) {
+    let out = std::io::stdout();
+    let mut out = out.lock();
+    let _ = writeln!(out, "{v}");
+    let _ = out.flush();
+}
+
+/// Each non-empty line of stdin to `f`; between lines (every 20 ms while none comes) the session's idle work, so
+/// the UART tap's bytes are taken off the probe while the client is quiet
+#[cfg(not(target_family = "wasm"))]
+pub fn each_line(s: &mut Session, mut f: impl FnMut(&mut Session, &str)) -> Result<(), Fail> {
+    use std::io::BufRead;
+    use std::sync::mpsc::{channel, RecvTimeoutError};
+    let (tx, rx) = channel::<std::io::Result<String>>();
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lock().lines() {
+            let end = line.is_err();
+            if tx.send(line).is_err() || end {
+                break;
+            }
+        }
+    });
+    loop {
+        match rx.recv_timeout(std::time::Duration::from_millis(20)) {
+            Ok(line) => {
+                let line = line.map_err(io)?;
+                if !line.trim().is_empty() {
+                    f(s, &line);
+                }
+            }
+            Err(RecvTimeoutError::Timeout) => s.idle(),
+            Err(RecvTimeoutError::Disconnected) => return Ok(()),
+        }
+    }
+}
+
+/// No stdin on the page
+#[cfg(target_family = "wasm")]
+pub fn each_line(_s: &mut Session, _f: impl FnMut(&mut Session, &str)) -> Result<(), Fail> {
+    Err(Fail::new("unsupported", "a session reads stdin: use the native dory"))
+}
+
+#[cfg(not(target_family = "wasm"))]
 fn io(e: std::io::Error) -> Fail {
     Fail::new("unsupported", format!("stdin/stdout: {e}"))
 }
@@ -445,6 +522,29 @@ mod tests {
         assert_eq!(s.run("go", &Value::Null)["ok"], true);
         let w = s.run("why", &Value::Null);
         assert_ne!(w["result"]["state"], json!(["halted"]), "{w}");
+    }
+
+    #[test]
+    fn bytes_that_come_between_requests_land_in_the_buffer() {
+        let mut s = Session::open(crate::commands::TABLE, None, Some("f4"), Level::Full, None).unwrap();
+        let buffered = |s: &Session| s.bench.as_ref().unwrap().tap.as_ref().expect("the fake has the tap").buf.borrow().since(0, 0);
+        {
+            // the UART's own loopback, and bytes sent with no one reading: the answer and the record wait on the
+            // interface, as bytes from a target would while the client is quiet
+            let mut d = s.bench.as_mut().unwrap().link().unwrap();
+            d.request(&crate::uart_tap::loopback_request(0, true)).unwrap();
+            d.send(&crate::uart_tap::send_request(0, b"between
+")).unwrap();
+        }
+        assert!(buffered(&s).is_empty(), "nothing read off the interface yet");
+        s.idle();
+        let got = buffered(&s);
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].data, b"between
+");
+        let v = s.run("uart read", &json!({"since": "session start"}));
+        assert_eq!(v["result"]["text"], "between
+", "{v}");
     }
 
     #[test]

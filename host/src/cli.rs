@@ -304,12 +304,22 @@ pub struct Bench {
     /// A session's Dory interface has had any left-over engine script stopped and drained, and no command has
     /// failed since (one could have left a script running): no need to do it again
     pub settled: bool,
+    /// A session's UART tap, on from the session's start to its end ([`Bench::hold_tap`])
+    pub tap: Option<SessionTap>,
+}
+
+/// The tap a session keeps on: its ports and bauds, and the host buffer every TAP record lands in
+pub struct SessionTap {
+    pub buf: std::rc::Rc<std::cell::RefCell<dory_probe::uart_tap::TapBuffer>>,
+    /// bit n: port n
+    pub mask: u8,
+    pub baud: [u32; 2],
 }
 
 impl Bench {
     pub fn new(serial: Option<&str>, fake: Option<&str>) -> Bench {
         let t = fake.and_then(dory_probe::fake_bench::bench).map(|t| dory_probe::fake_link::Shared(std::rc::Rc::new(std::cell::RefCell::new(t))));
-        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, settled: false }
+        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, settled: false, tap: None }
     }
 
     /// A bench that keeps what it opens, for a session
@@ -403,6 +413,45 @@ impl Bench {
         Ok(Box::new(k))
     }
 
+    /// A session's tap: on for `mask` at `baud` and kept on, with every TAP record that comes on Dory's interface
+    /// kept in a host buffer from now on, whoever is reading. Firmware without the tap: an error, and no tap.
+    pub fn hold_tap(&mut self, mask: u8, baud: [u32; 2]) -> Result<(), Error> {
+        if !self.keep {
+            return Err(Error::Transport("the tap is held only in a session".into()));
+        }
+        let shared = match &self.link_kept {
+            Some(l) => l.clone(),
+            None => {
+                self.link()?;
+                self.link_kept.clone().expect("a session keeps its link")
+            }
+        };
+        let buf = std::rc::Rc::new(std::cell::RefCell::new(dory_probe::uart_tap::TapBuffer::default()));
+        let catch = dory_probe::uart_tap::TapCatch { inner: Box::new(shared), buf: buf.clone() };
+        let mut k = dory_probe::link::SharedLink::new(Box::new(catch));
+        let f = k.request(&dory_probe::uart_tap::tap_request(mask, baud[0], baud[1]))?;
+        // the firmware answers 0x0C alone (dory_engine.c)
+        if f.len() > 1 && f[1] != 0 {
+            return Err(Error::Transport(format!("the probe didn't take the tap request ({f:02x?}): firmware without the UART tap?")));
+        }
+        self.link_kept = Some(k);
+        self.tap = Some(SessionTap { buf, mask, baud });
+        Ok(())
+    }
+
+    /// Whatever has come on Dory's interface since the last read, taken now (between a session's requests): the
+    /// tap's records go to its buffer. Anything else (a script's left-over record) is dropped, as `flush` would.
+    pub fn drain_tap(&mut self) {
+        if self.tap.is_none() {
+            return;
+        }
+        if let Some(l) = &mut self.link_kept {
+            // bounded: a port that never stops talking mustn't keep the next request waiting
+            let end = crate::clock::Instant::now() + std::time::Duration::from_millis(20);
+            while crate::clock::Instant::now() < end && l.recv(std::time::Duration::from_millis(1)).is_ok() {}
+        }
+    }
+
     /// Forget the clocks kept (after a reset, a flash or a wire error: the target's clock may have changed)
     pub fn forget_clocks(&mut self) {
         self.clocks.clear();
@@ -449,11 +498,14 @@ pub struct Ctx {
     pub part: Option<dory_probe::parts::Picked>,
     /// The probe's lock level, when a session knows it (the envelope's `level`)
     pub level: Option<&'static str>,
+    /// Where a long command's events go while it runs (a session: serve's event lines, MCP's progress); none
+    /// outside a session, where the command's own lines say the same
+    pub events: Option<std::rc::Rc<dyn Fn(Value)>>,
 }
 
 impl Ctx {
     pub fn new(cmd: &'static Cmd, json: bool, vals: BTreeMap<&'static str, Vec<String>>, bench: Bench) -> Ctx {
-        Ctx { cmd, json, vals, bench, result: Map::new(), findings: vec![], warnings: vec![], tck_khz: None, level: None, part: None }
+        Ctx { cmd, json, vals, bench, result: Map::new(), findings: vec![], warnings: vec![], tck_khz: None, level: None, part: None, events: None }
     }
 
     /// A line for a person: printed now, or left out with --json (the result has the facts)
@@ -477,6 +529,14 @@ impl Ctx {
             emit(true, &l);
         }
         self.warnings.push(l);
+    }
+
+    /// Something a long command saw as it ran (a watch's sample, a capture's hit, UART bytes): sent now to the
+    /// session's client, before the answer; the answer still has everything
+    pub fn event(&self, v: Value) {
+        if let Some(f) = &self.events {
+            f(v)
+        }
     }
 
     /// A field of the result

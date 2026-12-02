@@ -279,8 +279,8 @@ pub fn profile<J: Jtag>(o: &mut Once<J>, samples: usize, gap: Duration) -> Resul
 }
 
 /// Words at `addrs` read every `every` for `count` rounds, the core halted for each read and resumed:
-/// what `dory watch` does on an Arm core without stopping it
-pub fn sample<J: Jtag>(o: &mut Once<J>, addrs: &[u32], every: Duration, count: usize) -> Result<Vec<(f64, Vec<u32>)>, Error> {
+/// what `dory watch` does on an Arm core without stopping it. `each` sees every round as it's read.
+pub fn sample<J: Jtag>(o: &mut Once<J>, addrs: &[u32], every: Duration, count: usize, each: &mut dyn FnMut(f64, &[u32])) -> Result<Vec<(f64, Vec<u32>)>, Error> {
     let t = Instant::now();
     let mut out = vec![];
     for _ in 0..count {
@@ -292,7 +292,9 @@ pub fn sample<J: Jtag>(o: &mut Once<J>, addrs: &[u32], every: Duration, count: u
         if was {
             o.resume()?;
         }
-        out.push((t.elapsed().as_secs_f64(), v));
+        let ts = t.elapsed().as_secs_f64();
+        each(ts, &v);
+        out.push((ts, v));
         crate::clock::sleep(every);
     }
     Ok(out)
@@ -311,8 +313,9 @@ pub struct Hit {
 
 /// `dory capture` for the e200: a write watchpoint on `addr`; at each hit the PC (the instruction after the
 /// store), LR and the word stored, then the core runs on. Host-driven: each hit costs a halt and a resume
-/// over JTAG (tens of ms), so a fast loop is sampled, not followed. The watchpoint is cleared after.
-pub fn capture<J: Jtag>(o: &mut Once<J>, addr: u32, count: usize, timeout: Duration) -> Result<Vec<Hit>, Error> {
+/// over JTAG (tens of ms), so a fast loop is sampled, not followed. The watchpoint is cleared after. `each` sees
+/// every hit as it comes.
+pub fn capture<J: Jtag>(o: &mut Once<J>, addr: u32, count: usize, timeout: Duration, each: &mut dyn FnMut(&Hit)) -> Result<Vec<Hit>, Error> {
     let was_halted = o.halted();
     if !was_halted {
         o.halt()?;
@@ -329,7 +332,9 @@ pub fn capture<J: Jtag>(o: &mut Once<J>, addr: u32, count: usize, timeout: Durat
             };
             let lr = o.read_spr(spr::LR)?;
             let value = o.read32_mem(addr)?;
-            hits.push(Hit { t_s: t.elapsed().as_secs_f64(), pc: s.pc, lr, value });
+            let h = Hit { t_s: t.elapsed().as_secs_f64(), pc: s.pc, lr, value };
+            each(&h);
+            hits.push(h);
         }
         Ok(())
     })();
@@ -948,8 +953,10 @@ mod tests {
         o.halt().unwrap();
         o.write_gpr(4, 0x4001_0000).unwrap();
         o.set_pc(0x4000_0000).unwrap();
-        let h = capture(&mut o, 0x4001_0200, 3, Duration::from_millis(100)).unwrap();
+        let mut seen = vec![];
+        let h = capture(&mut o, 0x4001_0200, 3, Duration::from_millis(100), &mut |x| seen.push(x.value)).unwrap();
         assert_eq!(h.iter().map(|x| x.value).collect::<Vec<_>>(), vec![1, 2, 3]);
+        assert_eq!(seen, vec![1, 2, 3], "each hit seen as it came");
         assert!(h.iter().all(|x| x.pc == 0x4000_000C));
         assert!(points(&mut o).unwrap().watches.is_empty(), "cleared after");
         assert!(o.halted(), "left as it was found");
@@ -1078,8 +1085,10 @@ mod tests {
         o.halt().unwrap();
         let f = faults(&mut o).unwrap();
         assert_eq!(f.srr0, 0x1234);
-        let s = sample(&mut o, &[e200::PFLASH_PFCR0], Duration::from_millis(0), 3).unwrap();
+        let mut seen = 0;
+        let s = sample(&mut o, &[e200::PFLASH_PFCR0], Duration::from_millis(0), 3, &mut |_, _| seen += 1).unwrap();
         assert_eq!(s.len(), 3);
+        assert_eq!(seen, 3, "each round seen as it came");
         assert_eq!(s[2].1, vec![0x18C7_80ED]);
     }
 

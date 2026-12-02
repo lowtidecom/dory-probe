@@ -837,6 +837,12 @@
               "type": "text"
             },
             {
+              "help": "in a session: from its tap buffer, \"session start\" or \"last read\" (then --seconds defaults to 0)",
+              "how": "opt",
+              "name": "--since",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",

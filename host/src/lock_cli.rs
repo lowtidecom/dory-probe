@@ -145,9 +145,19 @@ fn port_baud(ctx: &Ctx) -> (u8, u32) {
     (ctx.num_or("--port", 0) as u8, ctx.num_or("--baud", 115_200))
 }
 
-fn tap_on(d: &mut dyn Link, port: u8, baud: u32) -> Result<(), Fail> {
-    let (b0, b1) = if port == 0 { (baud, 0) } else { (0, baud) };
-    let f = d.request(&tap_request(1 << port, b0, b1))?;
+/// The tap on for `port` at `baud`. In a session that holds the tap, its other port stays on (the session's
+/// mask grows, the baud is the session's from now on).
+fn tap_on(ctx: &mut Ctx, d: &mut dyn Link, port: u8, baud: u32) -> Result<(), Fail> {
+    let (mask, b0, b1) = match &mut ctx.bench.tap {
+        Some(t) => {
+            t.mask |= 1 << port;
+            t.baud[port as usize & 1] = baud;
+            (t.mask, t.baud[0], t.baud[1])
+        }
+        None if port == 0 => (1, baud, 0),
+        None => (2, 0, baud),
+    };
+    let f = d.request(&tap_request(mask, b0, b1))?;
     // the firmware answers 0x0C alone (dory_engine.c)
     if f.len() > 1 && f[1] != 0 {
         return Err(Fail::new("unsupported", format!("the probe didn't take the tap request ({f:02x?}): firmware without the UART tap?")).hint("firmware with docs/148 U1 (out/dory_on_pico2.e5-*.uf2)"));
@@ -155,8 +165,11 @@ fn tap_on(d: &mut dyn Link, port: u8, baud: u32) -> Result<(), Fail> {
     Ok(())
 }
 
-fn tap_off(d: &mut dyn Link) {
-    let _ = d.request(&tap_request(0, 0, 0));
+/// The tap off, unless a session holds it (then it stays on to the session's end)
+fn tap_off(ctx: &Ctx, d: &mut dyn Link) {
+    if ctx.bench.tap.is_none() {
+        let _ = d.request(&tap_request(0, 0, 0));
+    }
 }
 
 /// What came in, until a deadline or a pattern
@@ -168,26 +181,65 @@ struct Heard {
     matched: bool,
 }
 
-fn listen(d: &mut dyn Link, port: u8, secs: f64, until: Option<&str>) -> Heard {
+impl Heard {
+    fn take(&mut self, r: TapRecord) {
+        self.drops = r.drops;
+        self.data.extend_from_slice(&r.data);
+        self.records.push((r.ts_us, r.data));
+    }
+}
+
+/// A record as a session's event: sent as it comes
+fn uart_event(ctx: &Ctx, r: &TapRecord) {
+    ctx.event(json!({"kind": "uart", "port": r.port, "ts_us": r.ts_us, "text": String::from_utf8_lossy(&r.data), "drops": r.drops}));
+}
+
+/// What comes on `port` for `secs` (or until `until` comes). In a session that holds the tap every record is
+/// in its buffer, whoever read it off the wire (a request in between skips them): there, `from` is where in the
+/// buffer this listen starts (sequence number), and what's already there from it counts too.
+fn listen(ctx: &Ctx, d: &mut dyn Link, port: u8, secs: f64, until: Option<&str>, h: &mut Heard, from: u64) {
     let end = Instant::now() + Duration::from_secs_f64(secs);
-    let mut h = Heard { data: vec![], records: vec![], drops: 0, matched: false };
-    while Instant::now() < end {
-        let Ok(f) = d.recv(Duration::from_millis(50)) else { continue };
-        let Some(r) = TapRecord::decode(&f) else { continue };
-        if r.port != port {
-            continue;
-        }
-        h.drops = r.drops;
-        h.data.extend_from_slice(&r.data);
-        h.records.push((r.ts_us, r.data));
-        if let Some(p) = until {
-            if String::from_utf8_lossy(&h.data).contains(p) {
-                h.matched = true;
-                break;
+    let take = |r: TapRecord, h: &mut Heard| -> bool {
+        uart_event(ctx, &r);
+        h.take(r);
+        let m = until.is_some_and(|p| String::from_utf8_lossy(&h.data).contains(p));
+        h.matched |= m;
+        m
+    };
+    let Some(buf) = ctx.bench.tap.as_ref().map(|t| t.buf.clone()) else {
+        while Instant::now() < end {
+            let Ok(f) = d.recv(Duration::from_millis(50)) else { continue };
+            let Some(r) = TapRecord::decode(&f) else { continue };
+            if r.port == port && take(r, h) {
+                return;
             }
         }
+        return;
+    };
+    let mut cursor = from;
+    loop {
+        let got = {
+            let b = buf.borrow();
+            let rs = b.since(port, cursor);
+            cursor = b.next();
+            rs
+        };
+        for r in got {
+            if take(r, h) {
+                return;
+            }
+        }
+        if Instant::now() >= end {
+            return;
+        }
+        // whatever comes (a TAP record lands in the buffer on the way)
+        let _ = d.recv(Duration::from_millis(50));
     }
-    h
+}
+
+/// Where a listen that starts now begins in a session's buffer (0 outside one: unused)
+fn now_mark(ctx: &Ctx) -> u64 {
+    ctx.bench.tap.as_ref().map(|t| t.buf.borrow().next()).unwrap_or(0)
 }
 
 /// Lines with the probe's time of the record each began in, from `t0`
@@ -229,17 +281,65 @@ fn report(ctx: &mut Ctx, h: &Heard, t0: u32, from: &str) {
     ctx.put("text", String::from_utf8_lossy(&h.data));
 }
 
+/// `--since`: where in a session's tap buffer a read starts
+enum Since {
+    Start,
+    Last,
+}
+
+fn since(ctx: &Ctx) -> Result<Option<Since>, Fail> {
+    let Some(w) = ctx.get("--since") else { return Ok(None) };
+    let s = match w.trim().to_ascii_lowercase().replace(['-', '_'], " ").as_str() {
+        "session start" | "start" => Since::Start,
+        "last" | "last read" => Since::Last,
+        _ => return Err(Fail::usage(format!("--since {w}: \"session start\" or \"last read\""))),
+    };
+    if ctx.bench.tap.is_none() {
+        return Err(Fail::usage("--since reads a session's tap buffer: only in dory serve or dory mcp, on firmware with the tap"));
+    }
+    Ok(Some(s))
+}
+
 /// `dory uart read`
 pub fn read(ctx: &mut Ctx) -> Result<(), Fail> {
     let (port, baud) = port_baud(ctx);
-    let secs = ctx.float_or("--seconds", 1.0);
+    let from = since(ctx)?;
+    let secs = ctx.float_or("--seconds", if from.is_some() { 0.0 } else { 1.0 });
     let until = ctx.get("--until").map(str::to_string);
     let mut d = ctx.bench.link()?;
-    tap_on(&mut *d, port, baud)?;
-    let h = listen(&mut *d, port, secs, until.as_deref());
-    tap_off(&mut *d);
+    let mut start = now_mark(ctx);
+    tap_on(ctx, &mut *d, port, baud)?;
+    if let Some(f) = &from {
+        // what's still on the interface goes into the buffer first
+        ctx.bench.drain_tap();
+        let buf = ctx.bench.tap.as_ref().expect("checked by since()").buf.clone();
+        start = match f {
+            Since::Start => 0,
+            Since::Last => buf.borrow().mark[port as usize & 1],
+        };
+    }
+    let mut h = Heard { data: vec![], records: vec![], drops: 0, matched: false };
+    listen(ctx, &mut *d, port, secs, until.as_deref(), &mut h, start);
+    tap_off(ctx, &mut *d);
     let t0 = h.records.first().map(|r| r.0).unwrap_or(0);
     report(ctx, &h, t0, "the first byte");
+    if let Some(t) = &ctx.bench.tap {
+        let (next, lost) = {
+            let b = t.buf.borrow();
+            (b.next(), b.host_dropped_bytes)
+        };
+        t.buf.borrow_mut().mark[port as usize & 1] = next;
+        if let Some(f) = &from {
+            ctx.put("since", match f {
+                Since::Start => "session start",
+                Since::Last => "last read",
+            });
+            if lost > 0 && matches!(f, Since::Start) {
+                ctx.warn(format!("the host buffer let go of the oldest {lost} bytes (it keeps {} MB)", crate::uart_tap::TapBuffer::CAP >> 20));
+            }
+            ctx.put("host_dropped_bytes", lost);
+        }
+    }
     if let (Some(p), false) = (&until, h.matched) {
         return Err(Fail::new("timeout", format!("{p:?} didn't come in {secs} s")));
     }
@@ -255,7 +355,7 @@ pub fn send(ctx: &mut Ctx) -> Result<(), Fail> {
     let (port, baud) = port_baud(ctx);
     let data = unescape(ctx.req("TEXT"));
     let mut d = ctx.bench.link()?;
-    tap_on(&mut *d, port, baud)?;
+    tap_on(ctx, &mut *d, port, baud)?;
     let mut sent = 0;
     let t = Instant::now();
     while sent < data.len() {
@@ -263,11 +363,11 @@ pub fn send(ctx: &mut Ctx) -> Result<(), Fail> {
         let f = d.request(&send_request(port, &data[sent..sent + n]))?;
         sent += send_taken(&f).ok_or_else(|| Fail::new("wire_error", format!("UARTTX answer {f:02x?}")))?;
         if t.elapsed() > Duration::from_secs(10) {
-            tap_off(&mut *d);
+            tap_off(ctx, &mut *d);
             return Err(Fail::new("timeout", format!("the UART took {sent} of {} bytes in 10 s", data.len())));
         }
     }
-    tap_off(&mut *d);
+    tap_off(ctx, &mut *d);
     ctx.say(format!("sent {sent} bytes on port {port}"));
     ctx.put("sent", sent);
     Ok(())
@@ -281,11 +381,17 @@ pub fn reset_capture(ctx: &mut Ctx) -> Result<(), Fail> {
     let low_ms = ctx.num_or("--low-ms", 20).min(65535) as u16;
     let until = ctx.get("--until").map(str::to_string);
     let mut d = ctx.bench.link()?;
-    tap_on(&mut *d, port, baud)?;
+    tap_on(ctx, &mut *d, port, baud)?;
+    let start = now_mark(ctx);
     let f = d.request(&reset_capture_request(1 << port, low_ms))?;
     let t0 = reset_capture_ts(&f).ok_or_else(|| Fail::new("unsupported", format!("RSTCAP answer {f:02x?}: firmware without it?")))?;
-    let h = listen(&mut *d, port, secs, until.as_deref());
-    tap_off(&mut *d);
+    // RSTCAP arms the tap for its own port: a session's other port goes back on
+    if ctx.bench.tap.is_some() {
+        tap_on(ctx, &mut *d, port, baud)?;
+    }
+    let mut h = Heard { data: vec![], records: vec![], drops: 0, matched: false };
+    listen(ctx, &mut *d, port, secs, until.as_deref(), &mut h, start);
+    tap_off(ctx, &mut *d);
     report(ctx, &h, t0, "the reset's release");
     if let (Some(p), false) = (&until, h.matched) {
         return Err(Fail::new("timeout", format!("{p:?} didn't come in {secs} s after the reset")));
@@ -299,7 +405,16 @@ pub fn selftest(ctx: &mut Ctx) -> Result<(), Fail> {
     let n = ctx.num_or("--bytes", 1024) as usize;
     let want: Vec<u8> = (0..n).map(|i| (i * 7 + i / 251) as u8).collect();
     let mut d = ctx.bench.link()?;
-    tap_on(&mut *d, port, baud)?;
+    tap_on(ctx, &mut *d, port, baud)?;
+    // a session's buffer is what the target sent: the loopback's bytes aren't
+    ctx.bench.drain_tap();
+    let pause = |ctx: &Ctx, on: bool| {
+        if let Some(t) = &ctx.bench.tap {
+            let mut b = t.buf.borrow_mut();
+            b.paused = if on { b.paused | 1 << port } else { b.paused & !(1 << port) };
+        }
+    };
+    pause(ctx, true);
     d.request(&loopback_request(port, true))?;
     while d.recv(Duration::from_millis(50)).is_ok() {}
     let (mut sent, mut asked, mut got, mut drops) = (0, 0, vec![], 0);
@@ -325,7 +440,9 @@ pub fn selftest(ctx: &mut Ctx) -> Result<(), Fail> {
         }
     }
     let _ = d.request(&loopback_request(port, false));
-    tap_off(&mut *d);
+    while d.recv(Duration::from_millis(20)).is_ok() {}
+    pause(ctx, false);
+    tap_off(ctx, &mut *d);
     let same = got == want;
     let first_bad = got.iter().zip(&want).position(|(x, y)| x != y);
     ctx.say(format!("port {port} loopback: sent {sent}, the tap got {} back, {} dropped: {}", got.len(), drops, if same { "every byte, in order" } else { "DIFFERENT" }));

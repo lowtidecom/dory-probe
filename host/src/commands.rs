@@ -89,7 +89,7 @@ pub static TABLE: &[Cmd] = &[
     c(&["lock", "show"], &[], &[PROBE], None, "the level and the dangerous list the probe keeps", crate::lock_cli::show),
     c(&["lock", "set"], &[LEVEL, LOCK_LIST], &[PROBE], None, "lower the probe's level (no button)", crate::lock_cli::set),
     c(&["lock", "raise"], &[LEVEL, LOCK_LIST], &[PROBE], Full, "ask to raise it: somebody presses the probe's BOOTSEL button within 10 s", crate::lock_cli::raise),
-    c(&["uart", "read"], &[UART_PORT, UART_BAUD, opt("--seconds", Float, "", "how long (1)"), opt("--until", Text, "TEXT", "stop when this comes (timeout if it doesn't)")], &[PROBE], Inspect, "what the target sends on a UART, from the probe's tap, with the probe's microsecond times", crate::lock_cli::read),
+    c(&["uart", "read"], &[UART_PORT, UART_BAUD, opt("--seconds", Float, "", "how long (1)"), opt("--until", Text, "TEXT", "stop when this comes (timeout if it doesn't)"), opt("--since", Text, "WHEN", "in a session: from its tap buffer, \"session start\" or \"last read\" (then --seconds defaults to 0)")], &[PROBE], Inspect, "what the target sends on a UART, from the probe's tap, with the probe's microsecond times", crate::lock_cli::read),
     c(&["uart", "send"], &[pos("TEXT", Text, r"the bytes (\r \n \t as escapes)"), UART_PORT, UART_BAUD], &[PROBE], Inspect, "send bytes on a UART", crate::lock_cli::send),
     c(
         &["uart", "reset-capture"],
