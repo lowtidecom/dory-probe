@@ -70,24 +70,70 @@ pub const LML_LME: u32 = 0x8000_0000;
 pub const LML_TSLK: u32 = 0x0010_0000;
 
 /// SRAM the programmer uses (the part has 80 KB at 0x4000_0000): no-ops the debugger's instructions run at,
-/// the routine, then a 32 KB buffer
+/// the routine (where its image says, 0x4000_0100), then a 32 KB buffer
 pub const SRAM_EXEC: u32 = 0x4000_0000;
-pub const ROUTINE: u32 = 0x4000_0100;
 pub const BUF: u32 = 0x4000_1000;
 pub const BUF_BYTES: usize = 32 * 1024;
 
-/// flash/mpc56_prog.s, assembled (mwasmeppc -proc zen -big -vle) and read back from the object file:
-/// `prog` at +0, `stop` (se_illegal) at +0x64, `sum` at +0x68, `crc` at +0x90
-pub const PROG_CODE: [u32; 56] = [
-    0x70E0_0010, 0x7100_0011, 0x7180_0000, 0x7006_9800, 0x7A12_0050, 0x5125_0000, 0x5145_0004, 0x7D2B_53B9, 0x7A12_0030, 0x54E3_0000, 0x5524_0000, 0x5544_0004, 0x5503_0000,
-    0x5163_0000, 0x1960_C904, 0x7A12_FFF8, 0x1960_C902, 0x54E3_0000, 0x5583_0000, 0x7A12_0014, 0x1884_8008, 0x18A5_8008, 0x18C6_84FF, 0x79FF_FFB0, 0x0163_0004, 0x0000_4400,
-    0x70A0_0000, 0x7004_9800, 0x7A12_001C, 0x50C3_0000, 0x74A5_083F, 0x7CA5_3278, 0x1863_8004, 0x1884_84FF, 0x79FF_FFE4, 0x0153_0004, 0x70BF_7FFF, 0x70FD_E5B8, 0x70F0_C320,
-    0x7004_9800, 0x7A12_0038, 0x30C3_0000, 0x7CA5_3278, 0x7100_0008, 0x18A0_C801, 0x74A5_F87F, 0x7A12_0008, 0x7CA5_3A78, 0x1908_84FF, 0x7008_9800, 0x7A02_FFE8, 0x1863_8001,
-    0x1884_84FF, 0x79FF_FFC8, 0x7CA3_28F8, 0x0004_4400,
-];
-pub const PROG_STOP: u32 = 0x64;
-pub const PROG_SUM: u32 = 0x68;
-pub const PROG_CRC: u32 = 0x90;
+/// The routine (parts/flash/mpc56.json, from host/flash/mpc56_prog.s): the C90LC's sequences with FLM's entry points
+/// in the EABI's registers (docs/147 §147.6), plus the buffer checksum and the CRC-32. Each returns to LR, which
+/// points at its `stop` (se_illegal).
+pub struct Routine {
+    pub load: u32,
+    /// big-endian words, as they go into SRAM
+    pub words: Vec<u32>,
+    pub stop: u32,
+    pub init: u32,
+    pub erase: u32,
+    pub prog: u32,
+    pub uninit: u32,
+    pub sum: u32,
+    pub crc: u32,
+}
+
+impl Routine {
+    pub fn parse(json: &[u8]) -> Result<Routine, String> {
+        let img: crate::stub::Image = serde_json::from_slice(json).map_err(|e| format!("the routine's image: {e}"))?;
+        let b = img.bytes_vec().map_err(|e| e.to_string())?;
+        let words = b.chunks(4).map(|c| {
+            let mut w = [0u8; 4];
+            w[..c.len()].copy_from_slice(c);
+            u32::from_be_bytes(w)
+        }).collect::<Vec<u32>>();
+        let f = |n: &str| img.functions.get(n).map(|f| f.addr).ok_or_else(|| format!("the routine has no {n}"));
+        let r = Routine { load: img.load, stop: img.stop, init: f("init")?, erase: f("erase")?, prog: f("prog")?, uninit: f("uninit")?, sum: f("sum")?, crc: f("crc")?, words };
+        let end = r.load + 4 * r.words.len() as u32;
+        for a in [r.stop, r.init, r.erase, r.prog, r.uninit, r.sum, r.crc] {
+            if !(r.load..end).contains(&a) {
+                return Err(format!("an entry point at {a:#010x} is outside the routine ({:#010x}-{end:#010x})", r.load));
+            }
+        }
+        if r.load < SRAM_EXEC + 0x100 || end > BUF {
+            return Err(format!("the routine at {:#010x}-{end:#010x} overlaps the no-ops or the buffer", r.load));
+        }
+        Ok(r)
+    }
+}
+
+/// The built-in routine
+pub fn routine() -> &'static Routine {
+    static R: std::sync::OnceLock<Routine> = std::sync::OnceLock::new();
+    R.get_or_init(|| {
+        let b = crate::parts::BUILTIN_ROUTINES.iter().find(|r| r.0 == "mpc56.json").expect("parts/flash/mpc56.json is built in").1;
+        Routine::parse(b).expect("the built-in e200 routine")
+    })
+}
+
+/// Call an entry point with r3.. = `args`; r3 after. The routine must be loaded, the core halted.
+fn call<J: Jtag>(o: &mut Once<J>, entry: u32, args: &[u32], timeout: Duration) -> Result<u32, Error> {
+    let r = routine();
+    for (k, a) in args.iter().enumerate() {
+        o.write_gpr(3 + k as u32, *a)?;
+    }
+    o.write_spr(e200::spr::LR, r.stop)?;
+    o.run_until(entry, r.stop, timeout)?;
+    o.read_gpr(3)
+}
 
 /// [`target_crc`] for any range: the SRAM no-ops and the routine loaded first (the core must be halted,
 /// its SWT off). The routine stays in SRAM at ROUTINE.
@@ -99,13 +145,9 @@ pub fn target_crc_range<J: Jtag>(o: &mut Once<J>, addr: u32, len: u32) -> Result
 
 /// The CRC-32 (flashplan::crc32's) of `len` bytes at `addr`, computed on the target by the routine
 pub fn target_crc<J: Jtag>(o: &mut Once<J>, addr: u32, len: u32) -> Result<u32, Error> {
-    o.write_gpr(3, addr)?;
-    o.write_gpr(4, len)?;
-    o.write_spr(e200::spr::LR, ROUTINE + PROG_STOP)?;
     // about 70 core cycles a byte at the 16 MHz FIRC: 1 MB in some 5 s
     let timeout = Duration::from_secs(10 + len as u64 / 100_000);
-    o.run_until(ROUTINE + PROG_CRC, ROUTINE + PROG_STOP, timeout)?;
-    o.read_gpr(3)
+    call(o, routine().crc, &[addr, len], timeout)
 }
 
 /// What `sum` computes: c = rotl(c, 1) ^ w over the words, from 0
@@ -115,11 +157,7 @@ pub fn checksum(words: &[u32]) -> u32 {
 
 /// The target's checksum of `n` words at `addr`, by the routine (loaded at ROUTINE)
 fn target_sum<J: Jtag>(o: &mut Once<J>, addr: u32, n: u32) -> Result<u32, Error> {
-    o.write_gpr(3, addr)?;
-    o.write_gpr(4, n)?;
-    o.write_spr(e200::spr::LR, ROUTINE + PROG_STOP)?;
-    o.run_until(ROUTINE + PROG_SUM, ROUTINE + PROG_STOP, Duration::from_secs(5))?;
-    o.read_gpr(3)
+    call(o, routine().sum, &[addr, n], Duration::from_secs(5))
 }
 
 /// Which flags a write needs, by area
@@ -454,60 +492,37 @@ fn prepare<J: Jtag>(o: &mut Once<J>) -> Result<(), Error> {
 }
 
 fn load_routine<J: Jtag>(o: &mut Once<J>) -> Result<(), Error> {
-    o.write_words(ROUTINE, &PROG_CODE)?;
-    if o.read_words(ROUTINE, PROG_CODE.len())? != PROG_CODE {
-        return Err(err(format!("the program routine didn't read back at {ROUTINE:#010x}")));
+    let r = routine();
+    o.write_words(r.load, &r.words)?;
+    if o.read_words(r.load, r.words.len())? != r.words {
+        return Err(err(format!("the flash routine didn't read back at {:#010x}", r.load)));
     }
     Ok(())
 }
 
-/// The MCR idle: no operation selected, DONE high. A leftover PGM/ERS (an earlier run stopped) is cleared.
-fn idle<J: Jtag>(o: &mut Once<J>, m: &Module) -> Result<u32, Error> {
-    let mcr = o.read32_mem(m.regs + MCR)?;
-    if mcr & MCR_DONE == 0 {
-        return Err(err(format!("{} MCR {mcr:#010x}: an operation is still running (DONE low)", m.name)));
-    }
-    if mcr & MCR_EHV != 0 {
-        o.write32_mem(m.regs + MCR, mcr & (MCR_PGM | MCR_ERS))?;
-    }
-    if mcr & (MCR_PGM | MCR_ERS) != 0 {
-        o.write32_mem(m.regs + MCR, 0)?;
-    }
-    if mcr & (MCR_EER | MCR_RWE) != 0 {
-        // write-one-to-clear; the operation bits stay 0
-        o.write32_mem(m.regs + MCR, mcr & (MCR_EER | MCR_RWE))?;
-    }
-    Ok(mcr)
-}
-
-/// Clear the locks of `sectors` (LML and SLL, or HBL), every other bit as it was; returns the registers as
-/// they were, for [`relock`]. TSLK/STSLK are touched only for a shadow or TestFlash pseudo sector.
+/// Leave the module idle and clear the locks of `sectors` (LML and SLL, or HBL), every other bit as it was: the
+/// routine's `init`. Returns the registers as they were, for [`relock`]. TSLK/STSLK are touched only for a shadow
+/// or TestFlash pseudo sector. The routine and the no-ops must be loaded ([`prepare`], [`load_routine`]).
 pub fn unlock<J: Jtag>(o: &mut Once<J>, m: &Module, sectors: &[Sector]) -> Result<Regs, Error> {
-    unlock_with(o, m, sectors, PW_LML)
-}
-
-fn unlock_with<J: Jtag>(o: &mut Once<J>, m: &Module, sectors: &[Sector], pw_lml: u32) -> Result<Regs, Error> {
     let before = read_regs(o, m)?;
     let lm: u32 = sectors.iter().map(|s| s.low_mid_bit()).fold(0, |a, b| a | b);
     let hi: u32 = sectors.iter().map(|s| s.high_bit()).fold(0, |a, b| a | b);
     let ts: u32 = sectors.iter().map(|s| s.test_bit()).fold(0, |a, b| a | b);
-    if lm | ts != 0 {
-        o.write32_mem(m.regs + LML, pw_lml)?;
-        o.write32_mem(m.regs + LML, before.lml & !LML_LME & !lm & !ts)?;
-        o.write32_mem(m.regs + SLL, PW_SLL)?;
-        o.write32_mem(m.regs + SLL, before.sll & !LML_LME & !lm & !ts)?;
+    if hi != 0 && !m.is_c() {
+        return Err(err("DFlash has no high address space"));
     }
-    if hi != 0 {
-        if !m.is_c() {
-            return Err(err("DFlash has no high address space"));
+    match call(o, routine().init, &[m.regs, lm | ts, hi], Duration::from_secs(2))? {
+        0 => {}
+        1 => return Err(err(format!("{} MCR {:#010x}: an operation is still running (DONE low)", m.name, before.mcr))),
+        rc => {
+            let after = read_regs(o, m)?;
+            return Err(err(format!("{} sectors stayed locked (init returned {rc}; LML {:#010x} SLL {:#010x} HBL {:#010x}): a wrong password, or the enable bit didn't set", m.name, after.lml, after.sll, after.hbl)));
         }
-        o.write32_mem(m.regs + HBL, PW_HBL)?;
-        o.write32_mem(m.regs + HBL, before.hbl & !LML_LME & !hi)?;
     }
     let after = read_regs(o, m)?;
     for s in sectors {
         if m.locked(&after, s) {
-            return Err(err(format!("{} sector {} stayed locked (LML {:#010x} SLL {:#010x} HBL {:#010x}): a wrong password, or the enable bit didn't set", m.name, s.n, after.lml, after.sll, after.hbl)));
+            return Err(err(format!("{} sector {} stayed locked (LML {:#010x} SLL {:#010x} HBL {:#010x})", m.name, s.n, after.lml, after.sll, after.hbl)));
         }
     }
     if ts == 0 && (after.lml | after.sll) & LML_TSLK != (before.lml | before.sll) & LML_TSLK {
@@ -516,53 +531,22 @@ fn unlock_with<J: Jtag>(o: &mut Once<J>, m: &Module, sectors: &[Sector], pw_lml:
     Ok(before)
 }
 
-/// Put the lock bits back as `before` had them (the enable bits stay set until the next reset)
+/// Put the lock bits back as `before` had them (the routine's `uninit`; the enable bits stay set until the next reset)
 pub fn relock<J: Jtag>(o: &mut Once<J>, m: &Module, before: &Regs) -> Result<(), Error> {
-    o.write32_mem(m.regs + LML, before.lml & !LML_LME)?;
-    o.write32_mem(m.regs + SLL, before.sll & !LML_LME)?;
-    if m.is_c() {
-        o.write32_mem(m.regs + HBL, before.hbl & !LML_LME)?;
-    }
+    call(o, routine().uninit, &[m.regs, before.lml, before.sll, before.hbl, m.is_c() as u32], Duration::from_secs(2))?;
     Ok(())
 }
 
-fn wait_done<J: Jtag>(o: &mut Once<J>, m: &Module, timeout: Duration) -> Result<u32, Error> {
-    let t = Instant::now();
-    loop {
-        let mcr = o.read32_mem(m.regs + MCR)?;
-        if mcr & MCR_DONE != 0 {
-            return Ok(mcr);
-        }
-        if t.elapsed() > timeout {
-            return Err(err(format!("{} still busy after {timeout:?} (MCR {mcr:#010x}); EHV left set", m.name)));
-        }
-        crate::clock::sleep(Duration::from_millis(2));
-    }
-}
-
-/// Erase one sector (§30.6.3): ERS, select it, the interlock write at its first word, EHV, wait for DONE,
-/// PEG, EHV off, ERS off. The sector must be unlocked. Returns the time from EHV to DONE.
+/// Erase one sector (§30.6.3) with the routine's `erase`: ERS, select it, the interlock write at its first word,
+/// EHV, wait for DONE, EHV off, ERS off. The sector must be unlocked. Returns the time the routine ran.
 pub fn erase_sector<J: Jtag>(o: &mut Once<J>, m: &Module, s: &Sector, timeout: Duration) -> Result<f64, Error> {
     if s.is_otp() {
         return Err(err("TestFlash is never erased (the RM: always locked against erase)"));
     }
-    idle(o, m)?;
-    o.write32_mem(m.regs + MCR, MCR_ERS)?;
-    o.write32_mem(m.regs + LMS, s.low_mid_bit())?;
-    if m.is_c() {
-        o.write32_mem(m.regs + HBS, s.high_bit())?;
-    }
-    o.write32_mem(s.addr, 0xFFFF_FFFF)?;
     let t = Instant::now();
-    o.write32_mem(m.regs + MCR, MCR_ERS | MCR_EHV)?;
-    let mcr = wait_done(o, m, timeout)?;
+    let mcr = call(o, routine().erase, &[m.regs, s.addr, s.low_mid_bit(), s.high_bit(), m.is_c() as u32], timeout)
+        .map_err(|e| err(format!("{} sector {} erase: {e}", m.name, s.n)))?;
     let secs = t.elapsed().as_secs_f64();
-    o.write32_mem(m.regs + MCR, MCR_ERS)?;
-    o.write32_mem(m.regs + MCR, 0)?;
-    o.write32_mem(m.regs + LMS, 0)?;
-    if m.is_c() {
-        o.write32_mem(m.regs + HBS, 0)?;
-    }
     if mcr & MCR_PEG == 0 {
         return Err(err(format!("{} sector {} erase failed: MCR {mcr:#010x} (PEG 0)", m.name, s.n)));
     }
@@ -608,16 +592,9 @@ pub fn program<J: Jtag>(o: &mut Once<J>, m: &Module, addr: u32, bytes: &[u8]) ->
             o.redone += words.len() as u32;
         }
         load_s += t.elapsed().as_secs_f64();
-        idle(o, m)?;
-        o.write_gpr(3, m.regs)?;
-        o.write_gpr(4, dst)?;
-        o.write_gpr(5, BUF)?;
-        o.write_gpr(6, (chunk.len() / 8) as u32)?;
-        o.write_spr(e200::spr::LR, ROUTINE + PROG_STOP)?;
         let t = Instant::now();
-        o.run_until(ROUTINE, ROUTINE + PROG_STOP, Duration::from_secs(30)).map_err(|e| err(format!("the program routine at {dst:#010x}: {e}")))?;
+        let left = call(o, routine().prog, &[m.regs, dst, BUF, (chunk.len() / 8) as u32], Duration::from_secs(30)).map_err(|e| err(format!("the program routine at {dst:#010x}: {e}")))?;
         run_s += t.elapsed().as_secs_f64();
-        let left = o.read_gpr(3)?;
         if left != 0 {
             let at = o.read_gpr(4)?;
             let mcr = o.read32_mem(m.regs + MCR)?;
@@ -746,7 +723,6 @@ fn program_changed<J: Jtag>(o: &mut Once<J>, m: &Module, s: &Sector, addr: u32, 
         }
         out
     }).collect();
-    idle(o, m)?;
     let before = unlock(o, m, &[*s])?;
     let r = (|| -> Result<(), Error> {
         for (a, b) in &runs {
@@ -788,7 +764,6 @@ fn flash_shadow<J: Jtag>(o: &mut Once<J>, m: &Module, s: &Sector, addr: u32, ima
     if !c.erases {
         return program_changed(o, m, s, SHADOW, &old, &new, rep);
     }
-    idle(o, m)?;
     let before = unlock(o, m, &[*s])?;
     let r = (|| -> Result<(), Error> {
         rep.erase_s.push((s.n, erase_sector(o, m, s, Duration::from_secs(30))?));
@@ -873,7 +848,6 @@ pub fn flash_with<J: Jtag>(o: &mut Once<J>, addr: u32, image: &[u8], opts: Opts)
     if busy.is_empty() {
         return Ok(rep);
     }
-    idle(o, &m)?;
     let before = unlock(o, &m, &busy)?;
     let r = (|| -> Result<(), Error> {
         for (p, s) in plan.sectors.iter().zip(&touched) {
@@ -929,7 +903,7 @@ pub fn flash_with<J: Jtag>(o: &mut Once<J>, addr: u32, image: &[u8], opts: Opts)
 /// Erase sectors by number (unlock, erase each, relock) and check they read blank
 pub fn erase<J: Jtag>(o: &mut Once<J>, m: &Module, sectors: &[Sector]) -> Result<Vec<(u32, f64)>, Error> {
     prepare(o)?;
-    idle(o, m)?;
+    load_routine(o)?;
     let before = unlock(o, m, sectors)?;
     let mut out = vec![];
     let r = (|| -> Result<(), Error> {
@@ -1174,6 +1148,8 @@ mod tests {
     #[test]
     fn locked_sectors_refuse_until_unlocked_and_tslk_stays() {
         let mut o = fast();
+        prepare(&mut o).unwrap();
+        load_routine(&mut o).unwrap();
         let m = cflash();
         let s = m.sectors[1];
         // locked at reset: the erase reports PEG 0
@@ -1188,8 +1164,12 @@ mod tests {
         assert_eq!(read_regs(&mut o, &m).unwrap().lml & !LML_LME, before.lml & !LML_LME);
         // a part that ignores the password (the enable bit never sets) is reported, not erased
         let mut o = fast();
-        let r = unlock_with(&mut o, &m, &[s], 0x1234_5678);
+        o.j.dap.transport.cflash.deaf = true;
+        prepare(&mut o).unwrap();
+        load_routine(&mut o).unwrap();
+        let r = unlock(&mut o, &m, &[s]);
         assert!(format!("{r:?}").contains("stayed locked"), "{r:?}");
+        assert!(o.j.dap.transport.cflash.log.iter().all(|l| !l.starts_with("erase")));
     }
 
     #[test]

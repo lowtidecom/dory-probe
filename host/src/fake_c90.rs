@@ -54,6 +54,8 @@ pub struct C90 {
     pub log: Vec<String>,
     /// Double words programmed since their last erase: a second program is logged ("ECC: ...")
     programmed: BTreeSet<u32>,
+    /// The passwords do nothing (a test's part whose enable bits never set)
+    pub deaf: bool,
 }
 
 impl C90 {
@@ -81,7 +83,7 @@ impl C90 {
     }
 
     fn new(regs: u32, array: (u32, u32), shadow: Option<(u32, u32)>, test: (u32, u32), sectors: Vec<(u32, u32, Lock)>, lml: u32, hbl: u32) -> C90 {
-        C90 { regs, array, shadow, test, sectors, mcr: MCR_DONE | MCR_PEG, lml, hbl, sll: lml, lms: 0, hbs: 0, lme: false, hbe: false, sle: false, interlock: None, data: [!0; 2], busy: 0, busy_reads: 3, log: vec![], programmed: BTreeSet::new() }
+        C90 { regs, array, shadow, test, sectors, mcr: MCR_DONE | MCR_PEG, lml, hbl, sll: lml, lms: 0, hbs: 0, lme: false, hbe: false, sle: false, interlock: None, data: [!0; 2], busy: 0, busy_reads: 3, log: vec![], programmed: BTreeSet::new(), deaf: false }
     }
 
     fn low_mask(&self) -> u32 {
@@ -144,7 +146,7 @@ impl C90 {
         let lockable = LML_TSLK | self.mid_mask() | self.low_mask();
         match a - self.regs {
             0x00 => self.write_mcr(v, mem),
-            0x04 if v == 0xA1A1_1111 => self.lme = true,
+            0x04 if v == 0xA1A1_1111 && !self.deaf => self.lme = true,
             0x04 if self.lme && self.mcr & MCR_EHV == 0 => self.lml = (self.lml & !lockable) | (v & lockable),
             0x08 if v == 0xB2B2_2222 => self.hbe = true,
             0x08 if self.hbe && self.mcr & MCR_EHV == 0 => self.hbl = (self.hbl & !0xF) | (v & 0xF),

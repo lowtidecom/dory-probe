@@ -1,6 +1,9 @@
-# MPC5606B C90LC double-word program loop, run from SRAM by `dory flash-mpc56` (host/src/flash_mpc56.rs).
-# Assembled with CodeWarrior MCU 10.5: mwasmeppc -proc zen -big -vle (the bytes are in flash_mpc56.rs).
-# Position-independent: every branch is relative.
+# MPC5606B C90LC flash routine, run from SRAM by host/src/flash_mpc56.rs: prog (the double-word program loop), sum,
+# crc, and init, erase and uninit (the unlock, a sector erase and the relock: docs/147 �147.6's entry points).
+# Assembled with CodeWarrior MCU 10.5 (Windows):
+#   mwasmeppc -proc zen -big -vle mpc56_prog.s -o mpc56_prog.o
+#   python mpc56_extract.py mpc56_prog.o ../../parts/flash/mpc56.json
+# Position-independent: every branch is relative (mpc56_extract.py refuses an object with relocations).
 #
 # In:  r3 = the flash module's register block (CFLASH 0xC3F88000 or DFLASH 0xC3F8C000; MCR at +0)
 #      r4 = destination, 8-byte aligned, inside the array the host has checked
@@ -97,4 +100,138 @@ cnox:
     e_b     cbyte
 cdone:
     nor     r3, r5, r5
+    se_blr
+
+# The rest of the FLM-style entry points (dulse-design docs/147 §147.6: Init, EraseSector, ProgramPage, UnInit, with
+# the EABI's registers). The e200 convention is ours, not ARM's: the host passes what a part file knows (the
+# module's registers, a sector's lock bits) as arguments, and the routine holds the C90LC's sequence and keys.
+
+# init: unlock the sectors about to be written, after leaving the module idle.
+# In:  r3 = the module's register block, r4 = the LML/SLL bits to clear (low and mid sectors, TSLK for the shadow
+#      sector or TestFlash), r5 = the HBL bits to clear (0 for none, and always 0 on DFlash: it has no HBL)
+# Out: r3 = 0; 1 when an operation is still running (DONE low, nothing touched); 2 when a lock stayed set
+# Idle (RM rev 2 §30.6): a leftover EHV is dropped with PGM/ERS kept, then PGM/ERS dropped, then EER/RWE cleared
+# (write 1 to clear). A lock register takes a write only after its password has set its enable bit (LME, bit 31),
+# which then stays set until reset; the other bits are written back as read, less the ones being cleared.
+    .globl  init
+init:
+    e_lwz   r6, 0(r3)           # MCR
+    e_andi. r0, r6, 0x400       # DONE
+    e_beq   ibusy
+    e_andi. r0, r6, 1           # EHV left on
+    e_beq   i1
+    e_andi. r7, r6, 0x14
+    e_stw   r7, 0(r3)
+i1:
+    e_andi. r0, r6, 0x14        # PGM or ERS left on
+    e_beq   i2
+    e_li    r7, 0
+    e_stw   r7, 0(r3)
+i2:
+    e_andi. r7, r6, 0xC000      # EER, RWE
+    e_beq   i3
+    e_stw   r7, 0(r3)
+i3:
+    e_lis   r9, 0x7FFF          # r9 = ~LME
+    e_or2i  r9, 0xFFFF
+    e_cmp16i r4, 0
+    e_beq   ihbl
+    nor     r8, r4, r4
+    and     r8, r8, r9          # r8 = ~bits & ~LME
+    e_lis   r7, 0xA1A1          # LML's password
+    e_or2i  r7, 0x1111
+    e_stw   r7, 4(r3)
+    e_lwz   r7, 4(r3)
+    and     r7, r7, r8
+    e_stw   r7, 4(r3)
+    e_lis   r7, 0xC3C3          # SLL's password
+    e_or2i  r7, 0x3333
+    e_stw   r7, 12(r3)
+    e_lwz   r7, 12(r3)
+    and     r7, r7, r8
+    e_stw   r7, 12(r3)
+ihbl:
+    e_cmp16i r5, 0
+    e_beq   icheck
+    nor     r8, r5, r5
+    and     r8, r8, r9
+    e_lis   r7, 0xB2B2          # HBL's password
+    e_or2i  r7, 0x2222
+    e_stw   r7, 8(r3)
+    e_lwz   r7, 8(r3)
+    and     r7, r7, r8
+    e_stw   r7, 8(r3)
+icheck:
+    e_lwz   r7, 4(r3)
+    e_lwz   r8, 12(r3)
+    or      r7, r7, r8
+    and.    r7, r7, r4          # LML | SLL: none of the bits left
+    e_bne   ilocked
+    e_cmp16i r5, 0
+    e_beq   iok
+    e_lwz   r7, 8(r3)
+    and.    r7, r7, r5
+    e_bne   ilocked
+iok:
+    e_li    r3, 0
+    se_blr
+ibusy:
+    e_li    r3, 1
+    se_blr
+ilocked:
+    e_li    r3, 2
+    se_blr
+
+# erase: one sector (RM rev 2 §30.6.3): ERS, the sector selected in LMS (and HBS), the interlock write at its first
+# word, EHV, wait for DONE, EHV off, ERS off, the selects cleared. The sector must be unlocked (init).
+# In:  r3 = the module's register block, r4 = the sector's first address, r5 = its LMS bits, r6 = its HBS bits,
+#      r7 = 1 when the module has HBS (CFlash), 0 when not (DFlash)
+# Out: r3 = MCR at DONE: the host checks PEG (bit 9) and PEAS (bit 11)
+    .globl  erase
+erase:
+    e_li    r8, 4               # ERS
+    e_stw   r8, 0(r3)
+    e_stw   r5, 16(r3)          # LMS
+    e_cmp16i r7, 0
+    e_beq   e1
+    e_stw   r6, 20(r3)          # HBS
+e1:
+    e_li    r8, -1
+    e_stw   r8, 0(r4)           # the interlock write
+    e_li    r8, 5               # ERS | EHV
+    e_stw   r8, 0(r3)
+ewait:
+    e_lwz   r6, 0(r3)           # r6: HBS is written, the register is free
+    e_andi. r0, r6, 0x400       # DONE
+    e_beq   ewait
+    e_li    r8, 4
+    e_stw   r8, 0(r3)           # EHV off
+    e_li    r8, 0
+    e_stw   r8, 0(r3)           # ERS off
+    e_stw   r8, 16(r3)
+    e_cmp16i r7, 0
+    e_beq   e2
+    e_stw   r8, 20(r3)
+e2:
+    se_mr   r3, r6
+    se_blr
+
+# uninit: the lock registers back as they were before init (the enable bits stay set until reset, so no password)
+# In:  r3 = the module's register block, r4 = LML before, r5 = SLL before, r6 = HBL before, r7 = 1 when the module
+#      has HBL (CFlash)
+# Out: r3 = 0
+    .globl  uninit
+uninit:
+    e_lis   r9, 0x7FFF
+    e_or2i  r9, 0xFFFF
+    and     r4, r4, r9
+    e_stw   r4, 4(r3)
+    and     r5, r5, r9
+    e_stw   r5, 12(r3)
+    e_cmp16i r7, 0
+    e_beq   u1
+    and     r6, r6, r9
+    e_stw   r6, 8(r3)
+u1:
+    e_li    r3, 0
     se_blr

@@ -383,7 +383,7 @@ impl SizeRead {
 }
 
 /// The shipped flash routines: (file name, bytes)
-pub const BUILTIN_ROUTINES: &[(&str, &[u8])] = &[("stm32f4.flm", include_bytes!("../../parts/flash/stm32f4.flm"))];
+pub const BUILTIN_ROUTINES: &[(&str, &[u8])] = &[("stm32f4.flm", include_bytes!("../../parts/flash/stm32f4.flm")), ("mpc56.json", include_bytes!("../../parts/flash/mpc56.json"))];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
