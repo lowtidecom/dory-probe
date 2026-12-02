@@ -18,7 +18,7 @@
       "bytes": 16,
       "crc": "0x3fb3c61a",
       "idcode": "0x06a4401d",
-      "was_running": true
+      "reset_first": true
     },
     "tck_khz": 1000,
     "warnings": []

@@ -224,7 +224,14 @@ pub static TABLE: &[Cmd] = &[
         summary: "whole sectors, by the part file's routine",
         run: fl::erase,
     },
-    c(&["flash", "crc"], &[pos("BYTES", Num, "how many"), need("--at", Addr, "ADDR", "where"), opt("--file", File, "", "compare with this file's")], FL, Inspect, "the target's CRC-32 of a range, by the routine (an e200's)", fl::crc),
+    c(
+        &["flash", "crc"],
+        &[pos("BYTES", Num, "how many"), need("--at", Addr, "ADDR", "where"), opt("--file", File, "", "compare with this file's"), FLASH_E200[1], FLASH_E200[2]],
+        FL,
+        Inspect,
+        "the target's CRC-32 of a range, by the routine (an e200's), after a reset into debug",
+        fl::crc,
+    ),
     c(&["swo"], &[opt("--baud", Num, "B", "(1000000)"), opt("--cpu-hz", Num, "H", "the core clock (16000000)")], SWD, Debug, "SWO in UART mode, ITM port 0, to the Dory data port (the pin routed by the part file's [trace])", arm::swo),
     c(&["swo", "off"], &[], SWD, Inspect, "the Dory data port back to RTT", arm::swo_off),
     Cmd {

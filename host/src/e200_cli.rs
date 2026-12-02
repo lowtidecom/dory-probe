@@ -814,7 +814,9 @@ pub fn flash_verify(ctx: &mut Ctx, c90: &C90) -> Result<(), Fail> {
     })
 }
 
-/// `dory flash crc BYTES --at ADDR [--file F]`: the target's CRC-32 of a range (the routine in SRAM)
+/// `dory flash crc BYTES --at ADDR [--file F]`: the target's CRC-32 of a range (the routine in SRAM). A reset into
+/// debug first, as `dory flash` does (G7205): run on a core an earlier command left halted, with no reset, the routine
+/// ran into the program exception on the TRK
 pub fn flash_crc(ctx: &mut Ctx, c90: &C90) -> Result<(), Fail> {
     use dory_probe::flash_mpc56 as fm;
     let at = ctx.num("--at").unwrap();
@@ -823,9 +825,10 @@ pub fn flash_crc(ctx: &mut Ctx, c90: &C90) -> Result<(), Fail> {
         Some(f) => Some((f.to_string(), ctx.read_file(f)?)),
         None => None,
     };
-    halted(ctx, |ctx, o| {
-        // the routine runs for seconds on a big range: longer than the SWT's period
-        e200::swt_off(o)?;
+    attached(ctx, |ctx, o, _| {
+        // the routine runs for seconds on a big range, longer than the SWT's period: fresh() turns it off
+        fresh(ctx, o)?;
+        ctx.put("reset_first", !ctx.flag("--no-reset"));
         let t = Instant::now();
         let c = fm::target_crc_range(o, c90, at, len)?;
         let secs = t.elapsed().as_secs_f64();
@@ -845,7 +848,7 @@ pub fn flash_crc(ctx: &mut Ctx, c90: &C90) -> Result<(), Fail> {
         } else {
             ctx.say(line);
         }
-        Ok(())
+        reset_after(ctx, o)
     })
 }
 

@@ -2809,6 +2809,18 @@
               "type": "file"
             },
             {
+              "help": "e200: a reset, running, at the end",
+              "how": "flag",
+              "name": "--reset-after",
+              "type": "text"
+            },
+            {
+              "help": "e200: no reset into debug first",
+              "how": "flag",
+              "name": "--no-reset",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -2866,7 +2878,7 @@
           "command": "flash crc",
           "level": "inspect",
           "level_note": "",
-          "summary": "the target's CRC-32 of a range, by the routine (an e200's)"
+          "summary": "the target's CRC-32 of a range, by the routine (an e200's), after a reset into debug"
         },
         {
           "args": [

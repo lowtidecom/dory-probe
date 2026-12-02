@@ -394,3 +394,38 @@ fn mcp_flash_is_a_plan_then_a_commit_with_its_hash() {
     assert!(c.finish().unwrap().success());
     let _ = std::fs::remove_file(&file);
 }
+
+#[test]
+fn flash_crc_on_an_e200_resets_first_and_agrees_halted_or_running() {
+    // G7205: on the TRK, flash crc on a core the write before had left halted ran into the program exception. It
+    // resets into debug first now; from a halted core and from a running one it gives the CRC of what was written
+    let img: Vec<u8> = (0..64u32).map(|k| (k * 37 + 5) as u8).collect();
+    let file = std::env::temp_dir().join(format!("dory-g7205-{}.bin", std::process::id()));
+    std::fs::write(&file, &img).unwrap();
+    let f = file.to_str().unwrap();
+    let crc = |a: &Value| u32::from_str_radix(a["result"]["crc"].as_str().unwrap().trim_start_matches("0x"), 16).unwrap();
+    let (_, a) = serve(
+        &["--fake", "e200"],
+        &[
+            json!({"id": 1, "command": "flash", "args": {"FILE": f, "ADDR": "0x00804000", "khz": 1000}}),
+            json!({"id": 2, "command": "e200 status", "args": {"khz": 1000}}),
+            json!({"id": 3, "command": "flash crc", "args": {"BYTES": 64, "at": "0x00804000", "file": f, "khz": 1000}}),
+            json!({"id": 4, "command": "e200 go", "args": {"khz": 1000}}),
+            json!({"id": 5, "command": "e200 status", "args": {"khz": 1000}}),
+            json!({"id": 6, "command": "flash crc", "args": {"BYTES": 64, "at": "0x00804000", "khz": 1000, "reset-after": true}}),
+            json!({"id": 7, "command": "e200 status", "args": {"khz": 1000}}),
+        ],
+    );
+    for v in &a {
+        assert_eq!(v["ok"], true, "{v}");
+    }
+    assert_eq!(a[1]["result"]["halted"], true, "flash leaves the core halted: {}", a[1]);
+    assert_eq!(a[4]["result"]["halted"], false, "running before the second crc: {}", a[4]);
+    let want = dory_probe::flash_mpc56::crc32(&img);
+    assert_eq!(crc(&a[2]), want, "from a halted core");
+    assert_eq!(a[2]["result"]["same"], true);
+    assert_eq!(crc(&a[5]), want, "from a running core");
+    assert_eq!((a[2]["result"]["reset_first"].clone(), a[5]["result"]["reset_first"].clone()), (json!(true), json!(true)));
+    assert_eq!(a[6]["result"]["halted"], false, "--reset-after leaves it running: {}", a[6]);
+    let _ = std::fs::remove_file(&file);
+}
