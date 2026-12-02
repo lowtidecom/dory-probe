@@ -17,6 +17,7 @@
 use crate::cli::{Arg, Cmd, Ctx, Fail, How, Level, Ty};
 use crate::serve::{Core, Session};
 use serde_json::{json, Map, Value};
+#[cfg(not(target_family = "wasm"))]
 use std::io::{BufRead, Write};
 
 /// One MCP tool: (op, the command on a Cortex-M, on an e200). A tool with one op has op "".
@@ -278,7 +279,22 @@ pub fn handle(s: &mut Session, table: &'static [Cmd], msg: &Value) -> Option<Val
         "tools/list" => Ok(json!({"tools": list(table, s.core, s.level())})),
         "tools/call" => {
             let name = params.get("name").and_then(Value::as_str).unwrap_or("");
-            call(s, table, name, params.get("arguments").unwrap_or(&Value::Null))
+            // a client that wants progress gives a token: each event of the call is a progress notification on it
+            // (MCP sends none without one)
+            let token = params.get("_meta").and_then(|m| m.get("progressToken")).cloned();
+            s.events = match (token, s.out.clone()) {
+                (Some(tok), Some(out)) => {
+                    let n = std::cell::Cell::new(0u64);
+                    Some(std::rc::Rc::new(move |e: Value| {
+                        n.set(n.get() + 1);
+                        out(json!({"jsonrpc": "2.0", "method": "notifications/progress", "params": {"progressToken": tok, "progress": n.get(), "message": e.to_string()}}));
+                    }) as std::rc::Rc<dyn Fn(Value)>)
+                }
+                _ => None,
+            };
+            let r = call(s, table, name, params.get("arguments").unwrap_or(&Value::Null));
+            s.events = None;
+            r
         }
         _ => Err((-32601, format!("method not found: {method}"))),
     };
@@ -293,23 +309,16 @@ pub fn cmd_mcp(ctx: &mut Ctx) -> Result<(), Fail> {
     let (probe, fake, max, core) = crate::serve::session_args(ctx)?;
     let table = crate::commands::TABLE;
     let mut s = Session::open(table, probe.as_deref(), fake.as_deref(), max, core)?;
-    let out = std::io::stdout();
-    let mut out = out.lock();
-    let io = |e: std::io::Error| Fail::new("unsupported", format!("stdin/stdout: {e}"));
-    for line in std::io::stdin().lock().lines() {
-        let line = line.map_err(io)?;
-        if line.trim().is_empty() {
-            continue;
-        }
-        let answer = match serde_json::from_str::<Value>(&line) {
-            Ok(m) => handle(&mut s, table, &m),
+    s.out = Some(std::rc::Rc::new(|v: Value| crate::serve::write_line(&v)));
+    crate::serve::each_line(&mut s, |s, line| {
+        let answer = match serde_json::from_str::<Value>(line) {
+            Ok(m) => handle(s, table, &m),
             Err(e) => Some(json!({"jsonrpc": "2.0", "id": Value::Null, "error": {"code": -32700, "message": format!("parse error: {e}")}})),
         };
         if let Some(a) = answer {
-            writeln!(out, "{a}").map_err(io)?;
-            out.flush().map_err(io)?;
+            crate::serve::write_line(&a);
         }
-    }
+    })?;
     std::process::exit(0)
 }
 
@@ -323,6 +332,8 @@ pub struct Client {
     tx: std::process::ChildStdin,
     rx: std::sync::mpsc::Receiver<String>,
     next: i64,
+    /// Lines from the server that answered no request (notifications: progress), in the order they came
+    pub notes: Vec<Value>,
 }
 
 #[cfg(not(target_family = "wasm"))]
@@ -341,7 +352,7 @@ impl Client {
                 }
             }
         });
-        let mut c = Client { child, tx, rx, next: 1 };
+        let mut c = Client { child, tx, rx, next: 1, notes: vec![] };
         let init = c.request("initialize", json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "dory-probe tests", "version": env!("CARGO_PKG_VERSION")}}), std::time::Duration::from_secs(30))?;
         c.notify("notifications/initialized", Value::Null)?;
         Ok((c, init))
@@ -370,6 +381,9 @@ impl Client {
             let l = self.rx.recv_timeout(left).map_err(|_| format!("{method}: no answer in {timeout:?}"))?;
             let m: Value = serde_json::from_str(&l).map_err(|e| format!("not JSON on the server's stdout ({e}): {l}"))?;
             if m.get("id") != Some(&json!(id)) {
+                if m.get("id").is_none() {
+                    self.notes.push(m);
+                }
                 continue;
             }
             if let Some(e) = m.get("error") {

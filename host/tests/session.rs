@@ -13,17 +13,110 @@ fn dory() -> std::path::PathBuf {
 
 /// `dory serve ARGS` fed `requests`, one a line: the session's first line and every answer
 fn serve(args: &[&str], requests: &[Value]) -> (Value, Vec<Value>) {
+    let (hello, lines) = serve_lines(args, requests, None);
+    let answers: Vec<Value> = lines.into_iter().filter(|l| l.get("event").is_none()).collect();
+    assert_eq!(answers.len(), requests.len(), "one answer a request");
+    (hello, answers)
+}
+
+/// `dory serve ARGS` fed `requests`, with `pause` between them if given: the first line, then every line after it
+/// in order, events and answers
+fn serve_lines(args: &[&str], requests: &[Value], pause: Option<Duration>) -> (Value, Vec<Value>) {
     let mut c = Command::new(dory()).arg("serve").args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
     let mut tx = c.stdin.take().unwrap();
     for r in requests {
         writeln!(tx, "{r}").unwrap();
+        tx.flush().unwrap();
+        if let Some(p) = pause {
+            std::thread::sleep(p);
+        }
     }
     drop(tx);
     let lines: Vec<Value> = BufReader::new(c.stdout.take().unwrap()).lines().map(|l| serde_json::from_str(&l.unwrap()).expect("every stdout line is JSON")).collect();
     assert!(c.wait().unwrap().success());
     let (hello, rest) = lines.split_first().unwrap();
-    assert_eq!(rest.len(), requests.len(), "one answer a request");
     (hello.clone(), rest.to_vec())
+}
+
+#[test]
+fn a_watch_in_a_session_sends_its_samples_as_events_before_its_answer() {
+    let (_, lines) = serve_lines(
+        &["--fake", "f4"],
+        &[json!({"id": 1, "command": "capture", "args": {"addr": "0x20000010", "count": 3}}), json!({"id": 2, "command": "watch", "args": {"addr": "0x20000000", "seconds": 0.05}})],
+        None,
+    );
+    let ids: Vec<(Value, bool)> = lines.iter().map(|l| (l["id"].clone(), l.get("event").is_some())).collect();
+    for want in [1, 2] {
+        let events: Vec<&Value> = lines.iter().filter(|l| l["id"] == want && l.get("event").is_some()).collect();
+        let answer = lines.iter().position(|l| l["id"] == want && l.get("event").is_none()).expect("an answer");
+        let last_event = lines.iter().rposition(|l| l["id"] == want && l.get("event").is_some());
+        assert!(!events.is_empty(), "request {want}: no events: {ids:?}");
+        assert!(last_event.unwrap() < answer, "request {want}: an event after its answer: {ids:?}");
+        let a = &lines[answer];
+        assert_eq!(a["ok"], true, "{a}");
+        let (kind, all) = if want == 1 { ("hit", &a["result"]["hits"]) } else { ("sample", &a["result"]["changes"]) };
+        assert_eq!(events.len(), all.as_array().unwrap().len(), "one event per item in the answer: {a}");
+        assert!(events.iter().all(|e| e["event"]["kind"] == kind), "{events:?}");
+    }
+}
+
+#[test]
+fn the_sessions_uart_buffer_keeps_what_came_between_requests() {
+    let (hello, lines) = serve_lines(
+        &["--fake", "f4"],
+        &[
+            // the reset makes the fake print its banner, which lands in the session's buffer
+            json!({"id": 1, "command": "uart reset-capture", "args": {"seconds": 0}}),
+            json!({"id": 2, "command": "info"}),
+            json!({"id": 3, "command": "uart read", "args": {"since": "session start"}}),
+            json!({"id": 4, "command": "uart read", "args": {"since": "last read"}}),
+            json!({"id": 5, "command": "uart read", "args": {"since": "session start"}}),
+            json!({"id": 6, "command": "uart read", "args": {"since": "tuesday"}}),
+            // a plain read starts now, not at the session's start
+            json!({"id": 7, "command": "uart read", "args": {"seconds": 0}}),
+        ],
+        Some(Duration::from_millis(60)),
+    );
+    assert_eq!(hello["session"]["uart_tap"]["mask"], 3, "{hello}");
+    let answer = |id: i64| lines.iter().find(|l| l["id"] == id && l.get("event").is_none()).unwrap().clone();
+    let first = answer(1);
+    assert_eq!(first["result"]["lines"][0]["text"], "fake target: boot", "already in the buffer when it looks, so 0 s is enough: {first}");
+    let all = answer(3);
+    assert_eq!(all["ok"], true, "{all}");
+    assert_eq!(all["result"]["lines"][0]["text"], "fake target: boot", "{all}");
+    assert_eq!(answer(4)["result"]["bytes"], 0, "nothing since the last read");
+    assert_eq!(answer(5)["result"]["text"], all["result"]["text"], "the buffer is still all there");
+    assert_eq!(answer(6)["error"]["kind"], "usage");
+    assert_eq!(answer(7)["result"]["bytes"], 0, "{}", answer(7));
+}
+
+#[test]
+fn uart_read_since_needs_a_session() {
+    let o = Command::new(dory()).args(["uart", "read", "--since", "session start", "--fake", "f4", "--json"]).output().unwrap();
+    assert_eq!(o.status.code(), Some(2), "{}", String::from_utf8_lossy(&o.stdout));
+    let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["error"]["kind"], "usage", "{v}");
+}
+
+#[test]
+fn mcp_sends_progress_for_a_long_tool_when_the_client_asks() {
+    let (mut c, _) = Client::start(&dory(), &["mcp", "--fake", "f4"]).unwrap();
+    let t = Duration::from_secs(30);
+    let r = c.request("tools/call", json!({"name": "watch", "arguments": {"op": "changes", "addr": ["0x20000000"], "seconds": 0.05}, "_meta": {"progressToken": "w1"}}), t).unwrap();
+    assert_eq!(r["structuredContent"]["ok"], true, "{r}");
+    let n = r["structuredContent"]["result"]["changes"].as_array().unwrap().len();
+    let progress: Vec<Value> = c.notes.drain(..).filter(|m| m["method"] == "notifications/progress").collect();
+    assert_eq!(progress.len(), n, "one notification per sample: {progress:?}");
+    for (i, p) in progress.iter().enumerate() {
+        assert_eq!(p["params"]["progressToken"], "w1");
+        assert_eq!(p["params"]["progress"], i as u64 + 1, "progress goes up");
+        let e: Value = serde_json::from_str(p["params"]["message"].as_str().unwrap()).unwrap();
+        assert_eq!(e["kind"], "sample");
+    }
+    // no token, no notifications (MCP sends progress only on a token the client gave)
+    c.call("watch", json!({"op": "changes", "addr": ["0x20000000"], "seconds": 0.05}), t).unwrap();
+    assert!(c.notes.is_empty(), "{:?}", c.notes);
+    assert!(c.finish().unwrap().success());
 }
 
 #[test]

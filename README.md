@@ -136,12 +136,28 @@ requests, and breakpoints stay set until cleared. Its first line, before any req
 is `true`) or the command line's words as a list. A string follows the command line's rules; a JSON number is
 decimal, an address too (it is passed on as `0d...`).
 
+A long command sends what it sees as it goes, as event lines with its request's `id`, before its answer (which
+still has all of it): a watch's samples, a capture's hits, an e200 `sample` or `capture`, UART bytes in `uart read`
+and `reset-capture`. So a 10 s watch on the F429 at 10 reads a second gives 100 event lines over the 10 s, not one
+answer at the end.
+
+```
+{"id": 4, "event": {"kind": "sample", "t_s": 0.1, "values": ["0x0001a2b3"]}}
+```
+
+The UART tap is on for the whole session, both ports at 115200 (a `uart` command with `--baud` changes it), and
+every byte it hears is kept on the host, including what comes between requests while the client is quiet (4 MB,
+the oldest let go past that, and said so). `uart read --since "session start"` gives all of it, the boot log
+included; `--since "last read"` what came since the last one. Outside a session `--since` is a usage error.
+
 `dory mcp` is an MCP server on stdio over the same session (no HTTP), with about a dozen tools by what they're
 for rather than one per command: `probes`, `lock_status`, `doctor`, `scan`, `check`, `read_memory`, `regs`,
 `run_control`, `watch`, `profile`, `faults`, `uart`, `pins`, `bscan`, `write_memory`, `run_ram`, `stub_call`, `flash`. A tool
 with several ops takes `op` (`run_control {"op": "step", "n": 3}`); the ops map to `dory step` or `dory e200 step`
 by the session's core (`--core`, cortex-m unless `--fake e200`). Each tool's arguments, level and annotations come
-from the table (`host/src/mcp.rs`). `flash` is two calls (docs/148 §148.5): op `plan` says what would be erased and
+from the table (`host/src/mcp.rs`). A `tools/call` with a `progressToken` in its `_meta` gets each of the
+command's events as a `notifications/progress` on it, the event as JSON in `message` (MCP sends none without a
+token). `flash` is two calls (docs/148 §148.5): op `plan` says what would be erased and
 programmed and gives a hash, and op `commit` needs that hash and writes only if the plan still comes out the same
 (the flash or the file changed in between: refused, nothing written).
 
@@ -183,7 +199,7 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory lock show` |  | - | the level and the dangerous list the probe keeps |
 | `dory lock set` | `LEVEL [--list LIST]` | - | lower the probe's level (no button) |
 | `dory lock raise` | `LEVEL [--list LIST]` | full | ask to raise it: somebody presses the probe's BOOTSEL button within 10 s |
-| `dory uart read` | `[--port N] [--baud B] [--seconds S] [--until TEXT]` | inspect | what the target sends on a UART, from the probe's tap, with the probe's microsecond times |
+| `dory uart read` | `[--port N] [--baud B] [--seconds S] [--until TEXT] [--since WHEN]` | inspect | what the target sends on a UART, from the probe's tap, with the probe's microsecond times |
 | `dory uart send` | `TEXT [--port N] [--baud B]` | inspect | send bytes on a UART |
 | `dory uart reset-capture` | `[--port N] [--baud B] [--seconds S] [--low-ms MS] [--until TEXT]` | inspect | the boot log: the tap armed on the probe, then nRESET pulsed by it, times from the release |
 | `dory uart selftest` | `[--port N] [--baud B] [--bytes N]` | - | the UART's own loopback inside the probe: every byte back in the tap? |

@@ -283,7 +283,14 @@ pub fn capture(ctx: &mut Ctx) -> Result<(), Fail> {
     let count = ctx.num_or("--count", 10) as usize;
     let secs = ctx.float_or("--seconds", 5.0);
     attached(ctx, |ctx, o, _| {
-        let h = dbg::capture(o, a, count, Duration::from_secs_f64(secs))?;
+        let events = ctx.events.clone();
+        let h = dbg::capture(o, a, count, Duration::from_secs_f64(secs), &mut |h| {
+            if let Some(f) = &events {
+                let mut e = serde_json::to_value(h).unwrap_or_default();
+                e["kind"] = json!("hit");
+                f(e);
+            }
+        })?;
         for x in &h {
             ctx.say(format!("{:8.3} s  hit: pc={:#010x} lr={:#010x} [{a:#010x}] = {:#010x}", x.t_s, x.pc, x.lr, x.value));
         }
@@ -300,7 +307,12 @@ pub fn sample(ctx: &mut Ctx) -> Result<(), Fail> {
     }
     let ms = ctx.get("--seconds").map(|_| 1000.0 * ctx.float_or("--seconds", 0.0) / count as f64).unwrap_or(100.0);
     attached(ctx, |ctx, o, _| {
-        let r = dbg::sample(o, &addrs, Duration::from_secs_f64(ms / 1000.0), count)?;
+        let events = ctx.events.clone();
+        let r = dbg::sample(o, &addrs, Duration::from_secs_f64(ms / 1000.0), count, &mut |t, v| {
+            if let Some(f) = &events {
+                f(json!({"kind": "sample", "t_s": t, "values": v.iter().map(|x| hex(*x)).collect::<Vec<_>>()}));
+            }
+        })?;
         let mut rows = vec![];
         for (t, v) in r {
             ctx.say(format!("{t:8.3} s  {}", v.iter().map(|x| format!("{x:#010x}")).collect::<Vec<_>>().join("  ")));
