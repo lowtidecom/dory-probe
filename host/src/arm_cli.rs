@@ -20,7 +20,10 @@ fn print_stop(ctx: &mut Ctx, s: &runctl::Stop) {
 pub fn peek(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let (mut dap, _) = connect(ctx)?;
-    let v = read32(&mut dap, a)?;
+    let back = crate::part_cli::read_setup(ctx, &mut dap)?;
+    let v = read32(&mut dap, a);
+    crate::part_cli::put_back(&mut dap, &back)?;
+    let v = v?;
     ctx.say(format!("{a:#010x}: {v:#010x}"));
     ctx.put("addr", hex(a));
     ctx.put("value", hex(v));

@@ -614,7 +614,33 @@ pub fn cmd_read(ctx: &mut Ctx) -> Result<(), Fail> {
     let mut dap = ctx.bench.dap()?;
     dap.swj_clock(khz * 1000)?;
     dory_probe::adi::scan_swd(&mut dap)?;
+    let back = crate::part_cli::read_setup(ctx, &mut dap)?;
     drop(dap);
+    let r = read_run(ctx, addr, bytes);
+    let mut dap = ctx.bench.dap()?;
+    crate::part_cli::put_back(&mut dap, &back)?;
+    let (mut data, actual_hz) = r?;
+    data.truncate(bytes as usize);
+    let secs = t0.elapsed().as_secs_f64();
+    ctx.note(format!("read {} bytes at {:#010x} in {:.3} s ({:.0} KB/s, SWD {:.3} MHz asked {} kHz)", data.len(), addr, secs, data.len() as f64 / 1024.0 / secs, actual_hz as f64 / 1e6, khz));
+    ctx.put("addr", format!("{addr:#010x}"));
+    ctx.put("bytes", data.len());
+    ctx.put("swd_hz", actual_hz);
+    if let Some(f) = ctx.get("--out").map(str::to_string) {
+        ctx.write_file(&f, &data)?;
+        ctx.put("out", f);
+    } else {
+        for (i, c) in data.chunks(16).enumerate() {
+            ctx.say(format!("{:08x}: {}", addr as usize + i * 16, c.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ")));
+        }
+        ctx.put("hex", data.iter().map(|b| format!("{b:02x}")).collect::<String>());
+    }
+    Ok(())
+}
+
+/// The engine's block reads of `bytes` from `addr`, and the SWD clock it ran at (0 if unknown)
+fn read_run(ctx: &mut Ctx, addr: u32, bytes: u32) -> Result<(Vec<u8>, u32), Fail> {
+    let khz = ctx.tck_khz.unwrap_or(4000);
     let mut d = ctx.bench.link()?;
     let mut actual_hz = 0;
     if let Ok(sys) = dory_probe::doctor::clk_sys(&mut *d) {
@@ -643,20 +669,5 @@ pub fn cmd_read(ctx: &mut Ctx) -> Result<(), Fail> {
             None => {}
         }
     }
-    data.truncate(bytes as usize);
-    let secs = t0.elapsed().as_secs_f64();
-    ctx.note(format!("read {} bytes at {:#010x} in {:.3} s ({:.0} KB/s, SWD {:.3} MHz asked {} kHz)", data.len(), addr, secs, data.len() as f64 / 1024.0 / secs, actual_hz as f64 / 1e6, khz));
-    ctx.put("addr", format!("{addr:#010x}"));
-    ctx.put("bytes", data.len());
-    ctx.put("swd_hz", actual_hz);
-    if let Some(f) = ctx.get("--out").map(str::to_string) {
-        ctx.write_file(&f, &data)?;
-        ctx.put("out", f);
-    } else {
-        for (i, c) in data.chunks(16).enumerate() {
-            ctx.say(format!("{:08x}: {}", addr as usize + i * 16, c.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ")));
-        }
-        ctx.put("hex", data.iter().map(|b| format!("{b:02x}")).collect::<String>());
-    }
-    Ok(())
+    Ok((data, actual_hz))
 }

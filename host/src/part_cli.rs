@@ -66,6 +66,43 @@ pub fn pick_swd<T: Transport>(ctx: &mut Ctx, dap: &mut Dap<T>) -> Result<(Option
     }
 }
 
+/// The picked part's `[reads] setup` made (read-modify-write), for a memory read while the core may run; what to
+/// hand [`put_back`] after. No part file for the target: nothing set, and the read goes ahead as it would have.
+pub fn read_setup<T: Transport>(ctx: &mut Ctx, dap: &mut Dap<T>) -> Result<Vec<(u32, u32)>, Fail> {
+    use dory_probe::cortexm::{read32, write32};
+    let l = match pick_swd(ctx, dap) {
+        Ok((l, _)) => l,
+        Err(e) => {
+            ctx.note(format!("part not picked ({}): no read setup", e.message));
+            None
+        }
+    };
+    let ops = l.and_then(|l| l.file.reads.as_ref()).map(|r| r.setup.clone()).unwrap_or_default();
+    let mut back = vec![];
+    let mut set = vec![];
+    for o in &ops {
+        let v = read32(dap, o.addr)?;
+        let n = (v & !o.mask) | o.value;
+        if n != v {
+            write32(dap, o.addr, n)?;
+            back.push((o.addr, v));
+            set.push(o.what.clone());
+        }
+    }
+    if !set.is_empty() {
+        ctx.put("read_setup", set);
+    }
+    Ok(back)
+}
+
+/// The words [`read_setup`] changed, as they were
+pub fn put_back<T: Transport>(dap: &mut Dap<T>, back: &[(u32, u32)]) -> Result<(), Fail> {
+    for &(a, v) in back.iter().rev() {
+        dory_probe::cortexm::write32(dap, a, v)?;
+    }
+    Ok(())
+}
+
 /// `dory parts list`: every part this run knows, where it's from, and how far each section has been checked
 pub fn list(ctx: &mut Ctx) -> Result<(), Fail> {
     let s = parts::active();
@@ -115,6 +152,11 @@ pub fn show(ctx: &mut Ctx) -> Result<(), Fail> {
     if let Some(t) = &f.trace {
         for o in &t.swo_enable {
             ctx.say(format!("  trace: swo {:#010x} mask {:#x} = {:#x} ({})", o.addr, o.mask, o.value, o.what));
+        }
+    }
+    if let Some(r) = &f.reads {
+        for o in &r.setup {
+            ctx.say(format!("  reads: set {:#010x} mask {:#x} = {:#x} first, put back after ({})", o.addr, o.mask, o.value, o.what));
         }
     }
     if let Some(p) = &f.pins {
@@ -191,6 +233,9 @@ fn sections(f: &parts::PartFile) -> Vec<(&'static str, String)> {
     if let Some(x) = &f.trace {
         v.push(("trace", x.checked.clone()));
     }
+    if let Some(x) = &f.reads {
+        v.push(("reads", x.checked.clone()));
+    }
     if let Some(x) = &f.pins {
         v.push(("pins", x.checked.clone()));
     }
@@ -260,4 +305,43 @@ pub fn pin_list(ctx: &mut Ctx, part: Option<&Loaded>, wire: parts::Wire) -> Resu
         ctx.note(format!("pins: every pin of {} (no --board: nothing marked never-drive; only pins found floating are driven)", l.file.part.name));
     }
     Ok(list)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use dory_probe::cortexm::{read32, write32};
+    use dory_probe::dap::Dap;
+    use dory_probe::fake_bench::FakeF4;
+
+    const DBGMCU_CR: u32 = 0xE004_2004;
+
+    fn ctx() -> Ctx {
+        let cmd = crate::commands::TABLE.iter().find(|c| c.path == ["peek"]).unwrap();
+        Ctx::new(cmd, true, Default::default(), crate::cli::Bench::new(None, None))
+    }
+
+    #[test]
+    fn a_read_sets_dbg_sleep_and_puts_dbgmcu_cr_back() {
+        let mut dap = Dap::new(FakeF4::new());
+        dory_probe::adi::scan_swd(&mut dap).unwrap();
+        write32(&mut dap, DBGMCU_CR, 0x20).unwrap(); // TRACE_IOEN left as it was
+        let mut c = ctx();
+        let back = read_setup(&mut c, &mut dap).unwrap();
+        assert_eq!(c.part.as_ref().unwrap().name, "stm32f42x");
+        assert_eq!(read32(&mut dap, DBGMCU_CR).unwrap(), 0x21);
+        put_back(&mut dap, &back).unwrap();
+        assert_eq!(read32(&mut dap, DBGMCU_CR).unwrap(), 0x20);
+    }
+
+    #[test]
+    fn a_bit_already_set_is_left_alone() {
+        let mut dap = Dap::new(FakeF4::new());
+        dory_probe::adi::scan_swd(&mut dap).unwrap();
+        write32(&mut dap, DBGMCU_CR, 0x7).unwrap();
+        let back = read_setup(&mut ctx(), &mut dap).unwrap();
+        assert!(back.is_empty());
+        put_back(&mut dap, &back).unwrap();
+        assert_eq!(read32(&mut dap, DBGMCU_CR).unwrap(), 0x7);
+    }
 }

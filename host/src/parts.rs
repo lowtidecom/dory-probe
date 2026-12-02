@@ -89,6 +89,8 @@ pub struct PartFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trace: Option<Trace>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reads: Option<Reads>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pins: Option<Pins>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bscan: Option<Bscan>,
@@ -269,6 +271,18 @@ pub struct Trace {
     /// field writes that route SWO to its pin
     #[serde(default)]
     pub swo_enable: Vec<NamedOp>,
+    pub cite: String,
+    #[serde(default = "not_run")]
+    pub checked: String,
+}
+
+/// What a memory read (`dory read`, `dory peek`) sets on the target first and puts back after
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reads {
+    /// field writes made before the read, each put back after if it changed anything (the F4's DBGMCU_CR, G7100)
+    #[serde(default)]
+    pub setup: Vec<NamedOp>,
     pub cite: String,
     #[serde(default = "not_run")]
     pub checked: String,
@@ -521,6 +535,11 @@ impl PartFile {
         if let Some(t) = &self.trace {
             for o in &t.swo_enable {
                 op_ok(&format!("[trace] {}", o.what), o.addr, o.mask, o.value)?;
+            }
+        }
+        if let Some(r) = &self.reads {
+            for o in &r.setup {
+                op_ok(&format!("[reads] {}", o.what), o.addr, o.mask, o.value)?;
             }
         }
         if let Some(p) = &self.pins {

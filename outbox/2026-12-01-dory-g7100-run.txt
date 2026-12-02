@@ -1,0 +1,73 @@
+== factory  2026-12-01T20:17:34-0400 dory C:/dwt/dory-g7100/host/target/release/dory.exe
+factory sector 0 back, read back halted OK
+running factory firmware
+== reads 23000012 22000012 A2000012 03000012 2026-12-01T20:17:39-0400 dory C:/dwt/dory-g7100/host/target/release/dory.exe
+R0 csw 23000012: wrong 15 w0 15 0x8000bbc:0x0e01f04f/0x0301f001 0x8000cc8:0x69ab68dd/0x2a40b919 0x8000d3c:0x68ddb570/0xbb330148
+R0 csw 22000012: wrong 16 w0 16 0x80012a8:0x61010120/0x2012d4fc 0x80013ec:0x30fff04f/0x40023c00 0x8001554:0x23006998/0x60066087
+R0 csw A2000012: wrong 20 w0 20 0x8000278:0xe7fa0b04/0x429a4b1b 0x800080c:0x045cebb4/0xbd705104 0x80018a4:0x4010e8bd/0xbd104718
+R0 csw 03000012: wrong 29 w0 29 0x80006f4:0xeb614240/0xf44f0141 0x8000718:0xea5f3203/0xeb023203 0x80027ec:0x479869d0/0xbf4ef7ff
+R1 csw 23000012: wrong 22 w0 22 0x8000598:0xfa200220/0xea40f304 0x80005f4:0xd1055c54/0x41490040 0x80005fc:0xd1055c54/0xbd304100
+R1 csw 22000012: wrong 20 w0 20 0x8000278:0xe7fa0b04/0x429a4b1b 0x8001198:0x06c968d1/0x0110f041 0x8001384:0x3000f8da/0x46319301
+R1 csw A2000012: wrong 29 w0 29 0x8000d18:0x5380f043/0x3b00f8c1 0x8000d34:0x68ddb570/0x696c6d42 0x8000d74:0xf8d04410/0xf0433900
+R1 csw 03000012: wrong 28 w0 28 0x8000484:0xf1a5e00e/0xf10e0520 0x800051c:0xfab12000/0xf1b3030b 0x8000cac:0x18633201/0xd2e05b08
+R2 csw 23000012: wrong 21 w0 21 0x8000dcc:0x40004400/0x477060d3 0x8000df4:0x1a5b6853/0xd8fb4298 0x8000e48:0x6003bf38/0x200024ac
+R2 csw 22000012: wrong 29 w0 29 0x8001c98:0x44131242/0xf4222900 0x8001e78:0xb9c46859/0xfbb2685a 0x8001ebc:0x68cb816b/0x0586eb05
+R2 csw A2000012: wrong 27 w0 27 0x8001814:0x2090f8d3/0xf8d3b91a 0x800189c:0x6a63bf24/0x4620b11b 0x8001d4c:0x9908f8d3/0x1640ea4f
+R2 csw 03000012: wrong 18 w0 18 0x8002024:0xb1ed685d/0x18602104 0x80026b8:0xf383661a/0x68d26811 0x8002704:0x1ce3d810/0x1ecd1a5b
+== reads 23000012 2026-12-01T20:18:42-0400 dory C:/dwt/dory-g7100/host/target/release/dory.exe
+R0 csw 23000012: wrong 0 w0 0 
+R1 csw 23000012: wrong 0 w0 0 
+== reads 23000012 2026-12-01T20:18:43-0400 dory C:/dwt/dory-g7100/host/target/release/dory.exe
+R0 csw 23000012: wrong 23 w0 23 0x8001914:0x480fd00b/0xfa5ef7ff 0x80021ac:0x4604683b/0xf44ff953 0x80021fc:0x6ba2d102/0x1c5a63a2
+DBGMCU_CR=6
+== reads 23000012 2026-12-01T20:18:52-0400 dory C:/dwt/dory-g7100/host/target/release/dory.exe
+R0 csw 23000012: wrong 0 w0 0 
+R1 csw 23000012: wrong 0 w0 0 
+R2 csw 23000012: wrong 0 w0 0 
+DBGMCU_CR=1
+== reads 23000012 2026-12-01T20:18:54-0400 dory C:/dwt/dory-g7100/host/target/release/dory.exe
+R0 csw 23000012: wrong 0 w0 0 
+R1 csw 23000012: wrong 0 w0 0 
+R2 csw 23000012: wrong 0 w0 0 
+DBGMCU_CR=0
+== reads 23000012 2026-12-01T20:18:56-0400 dory C:/dwt/dory-g7100/host/target/release/dory.exe
+R0 csw 23000012: wrong 23 w0 23 0x8003838:0x695bd5e5/0xf84368d2 0x80041d4:0x681a601a/0xd5fc0392 0x8004254:0x665a4280/0xbd086e5b
+R1 csw 23000012: wrong 17 w0 17 0x80005cc:0xbf185c64/0xbf080f05 0x8000698:0xea4f01e2/0xbf1f7002 0x800246c:0xe9c43307/0xf7ff7525
+R2 csw 23000012: wrong 29 w0 29 0x8000c64:0x8ff0e8bd/0xe9d0b570 0x8001388:0x3000f8da/0x4440464a 0x80013c4:0xa801462a/0xff32f003
+DBGMCU_CR=1
+== reads 23000012 2026-12-01T20:18:58-0400 dory C:/dwt/dory-g7100/host/target/release/dory.exe
+R0 csw 23000012: wrong 0 w0 0 
+R1 csw 23000012: wrong 0 w0 0 
+R2 csw 23000012: wrong 0 w0 0 
+DBGMCU_CR=2
+== reads 23000012 2026-12-01T20:19:06-0400 dory C:/dwt/dory-g7100/host/target/release/dory.exe
+R0 csw 23000012: wrong 0 w0 0 
+R1 csw 23000012: wrong 0 w0 0 
+R2 csw 23000012: wrong 0 w0 0 
+DBGMCU_CR=4
+== reads 23000012 2026-12-01T20:19:08-0400 dory C:/dwt/dory-g7100/host/target/release/dory.exe
+R0 csw 23000012: wrong 0 w0 0 
+R1 csw 23000012: wrong 0 w0 0 
+R2 csw 23000012: wrong 0 w0 0 
+DBGMCU_CR=0
+== reads 23000012 2026-12-01T20:19:10-0400 dory C:/dwt/dory-g7100/host/target/release/dory.exe
+R0 csw 23000012: wrong 37 w0 37 0x800007c:0x08002b21/0x08002bbd 0x80000c8:0x08000307/0x08002f7d 0x8000124:0x08002c89/0x08002cb9
+R1 csw 23000012: wrong 26 w0 26 0x80003ac:0xbf0c0f04/0xbfb4f003 0x8001d18:0xe7f1230e/0xf7ff3034 0x8002414:0x08005bed/0x10008000
+R2 csw 23000012: wrong 27 w0 27 0x800127c:0x20002550/0xb148fe39 0x80012dc:0xbd384620/0x42941ae4 0x80012f4:0x4423692b/0x4620612b
+--- fix binary, built-in parts (f40x has no [reads])
+== reads 23000012 2026-12-01T20:24:45-0400 dory C:/dwt/dory-g7100/host/target/release/dory.exe
+R0 csw 23000012: wrong 21 w0 21 0x8000d84:0x23010834/0x4303408b 0x8002ae4:0xfcf6f7fe/0x4008e8bd 0x8002b84:0x40026000/0x200025e8
+R1 csw 23000012: wrong 21 w0 21 0x8000b8c:0xfa235350/0xea504770 0x8000c94:0xbfbe2800/0x0b00f8d3 0x8000e04:0xe7fdbf30/0x685b4b01
+R2 csw 23000012: wrong 23 w0 23 0x8001488:0xbf00bd08/0x0800524d 0x800311c:0x69ab3800/0x230961ab 0x8003198:0x2b057823/0x0530f861
+--- fix binary, --parts with [reads]
+== reads 23000012 2026-12-01T20:24:48-0400 dory C:/dwt/dory-g7100/host/target/release/dory.exe
+R0 csw 23000012: wrong 0 w0 0 
+R1 csw 23000012: wrong 0 w0 0 
+R2 csw 23000012: wrong 0 w0 0 
+R3 csw 23000012: wrong 0 w0 0 
+R4 csw 23000012: wrong 0 w0 0 
+0xe0042004: 0x00000000
+DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000 ['DBGMCU_CR DBG_SLEEP: debug reads of flash right while the core runs (G7100)']
+0xe0042004: 0x00000000
+== restore  2026-12-01T20:24:57-0400 dory C:/dwt/dory-g7100/host/target/release/dory.exe
+blink restored, lock released

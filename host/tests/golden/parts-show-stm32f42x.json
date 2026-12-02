@@ -221,6 +221,18 @@
             }
           ]
         },
+        "reads": {
+          "checked": "not run on the F429: running reads there were clean without it (2026-12-01, ACR 0 and 0x707); set here because the DBGMCU is the F407's",
+          "cite": "RM0090 §38.16.3 (DBGMCU_CR); G7100, measured on the F407 (same DBGMCU): with DBGMCU_CR 0 and the factory firmware running, 15-37 words in 64 KB of flash read back as word 0 of their 16-byte line; any one of DBG_SLEEP, DBG_STOP or DBG_STANDBY set, none wrong. probe-rs sets these on attach, which is why the ST-LINK read clean",
+          "setup": [
+            {
+              "addr": 3758366724,
+              "mask": 1,
+              "value": 1,
+              "what": "DBGMCU_CR DBG_SLEEP: debug reads of flash right while the core runs (G7100)"
+            }
+          ]
+        },
         "survey": {
           "checked": "bench 2026-12-01, NUCLEO-F429ZI: dory check, RDP level 0, no write protection, 2048 KB, DEV_ID 0x419 REV_ID 0x2003",
           "read": [
