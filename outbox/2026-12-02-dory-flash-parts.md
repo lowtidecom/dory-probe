@@ -118,6 +118,93 @@ No shadow, TestFlash, censorship, password or BAM reads. The first try stopped b
 gave a bare `0` address, which dory refuses (`log-try1-bad-address.txt`). Erase and program in one write (a
 sector that held data and gets new data) didn't run on the board. Each half ran on its own.
 
+## Hand-off: G7204, step 5's data half (not started)
+
+Tip 2 was merged (master 4c1b1ae). The coordinator asked for the data half in this session. The context here was
+heavy after both tips and three bench runs, so this is a hand-off for a fresh session instead, as the coordinator
+offered. Nothing below is built yet.
+
+What's still Rust in `host/src/flash_mpc56.rs`: `cflash()`/`dflash()` (sector sizes and each sector's lock
+bit), `AREAS` (18 rows), `SHADOW`, `SHADOW_SIZE`, `SHADOW_USER_END`, `NVPWD0`, `NVSCC0`, `NVPFAPR`, `NVUSRO`,
+`CFLASH_REGS`, `DFLASH_REGS`, and the TestFlash bases inside `check_range_allow`. About 90 references, most of
+them in its tests. The keys and the C90LC sequences are in the routine now (`parts/flash/mpc56.json`), so they
+stay out of the part file.
+
+The schema I'd use for `mpc5606b.toml`:
+
+```toml
+[memory]
+flash = [
+    { name = "CFlash", base = 0x00000000, sectors = [[1, 0x8000], [2, 0x4000], [2, 0x8000], [7, 0x20000]], what = "code flash, 1 MB" },
+    { name = "DFlash", base = 0x00800000, sectors = [[4, 0x4000]], what = "data flash, 64 KB" },
+]
+
+[flash]
+routine = "mpc56.json"                     # a dory stub image (e200); an FLM on a Cortex-M
+ram = { base = 0x40000000, size = 0x14000 }
+guard = "mpc56-censorship"                 # a named behaviour (parts::BEHAVIOURS has it already)
+censorship = { user_end = 0x00203DD0, nvpwd = 0x00203DD8, nvscc = 0x00203DE0, nvpfapr = 0x00203E00, nvusro = 0x00203E18 }
+
+[[flash.module]]
+region = "CFlash"                          # a [memory] flash region, sector by sector
+regs = 0xC3F88000
+locks = ["L0", "L1", "L2", "L3", "L4", "L5", "M0", "M1", "H0", "H1", "H2", "H3"]   # LML/SLL low, mid, HBL high bit n
+shadow = { base = 0x00200000, size = 0x4000 }
+test = { base = 0x00400000, size = 0x4000 }
+
+[[flash.module]]
+region = "DFlash"
+regs = 0xC3F8C000
+locks = ["L0", "L1", "L2", "L3"]
+test = { base = 0x00C00000, size = 0x4000 }
+
+[[flash.area]]                             # x18, from AREAS
+base = 0x00203DE0
+end = 0x00203DE8
+need = "censorship"                        # nothing | shadow | censorship | otp | refused
+what = "NVSCC0/1, the censorship control words"
+```
+
+How I'd do it:
+
+1. `parts.rs`: `Flash` gets the e200 fields as `Option`s (`guard`, `censorship`, `module`, `area`). `clock_hz`,
+   `page` and `size_kb` are Cortex-M only. `validate` by arch: one lock name per sector, areas in order with no
+   overlap, every module region a `[memory] flash` region. `Set::check` parses the routine with
+   `flash_mpc56::Routine::parse` on an e200 and with `Flm::parse` on a Cortex-M (today it does the FLM check for any
+   part with `[flash]`).
+2. §147.5's rule, with its test: an external file can make a `need` stricter and never loosen one a built-in part
+   has (compare with the built-in file of the same name). A part known only from an external file gets no `otp`
+   or `censorship` write at all.
+3. `flash_mpc56.rs`: a `C90` struct (modules, areas, the censorship words) built by `C90::from_part(&PartFile)`.
+   The free functions take `&C90`: `check_range_allow`, `areas`, `flash_with`, `erase`, `shadow_change`,
+   `Censorship::from_shadow`. Keep `Module`/`Sector`/`Lock` as they are, built from the file.
+4. Tests: keep the RM's numbers in the tests (`sector_tables_match_the_rm`, `every_area_has_its_flag`), now
+   checking the file against them. That's what makes them catch a wrong file. Add the one the coordinator asked
+   for: NVSCC's area planted as `need = "nothing"` in an external `mpc5606b.toml` is refused at load, and a write
+   there is still refused with the built-in file. Also a planted wrong lock bit (sector 7 as "M0") that
+   `locked_sectors...` catches.
+5. CLI: `dory flash` (and `plan`/`verify`/`erase`) has to take an e200. `check_cli.rs:61-62` shows the pattern:
+   a JTAG scan, `pick_jtag`, then e200 by the part's `arch`. Give the four commands the E200 options (`--tlr`,
+   `--slow`) next to CLOCK, plus the four censorship flags with `flag_levels` at Full, as `flash-mpc56 write`
+   has. Add `dory flash crc BYTES --at ADDR` (e200 only). Remove `flash-mpc56 info|write|verify|erase|crc` with
+   no alias (G5). `info` becomes `[[survey.read]]` entries: CFlash/DFlash MCR, LML, HBL, SLL and PFCR0/1, as Q3
+   decided. `flash erase` on the e200 takes sector start addresses, like the F4.
+6. The MCP `flash` tool's e200 column: commit, verify and erase on the e200. Leave `plan` out there for now: the
+   e200 plan reads CRCs with the routine, which halts the core. That's fine at debug but not at inspect.
+7. Goldens: `flash-mpc56-*` become `flash-e200-*`. Re-bless and read the diff. README table and prose.
+8. TRK, as on 2026-12-02 (`bench/flash-parts-2026-12-02/trk/`, the script is in that log's commands): the
+   backup read twice with master's binary, DFlash sector 1 programmed and erased back with the branch's
+   `dory flash`, everything read back equal, `e200 reset`. Same hard rules. The backup sha256s to expect:
+   CFlash 2bbe3733..., DFlash 899f5a0e....
+
+Gotchas from tonight:
+
+- Addresses need their base: `0x0`, not `0` (G7065's change). My first TRK try stopped on that.
+- `host/src/e200_debug.rs` and `DORY-NEXT.md` each hold a non-UTF-8 byte or a § that is UTF-8. Edit them as
+  bytes, or with an editor that keeps them as they are.
+- The routine is rebuilt on Windows: `mwasmeppc -proc zen -big -vle` (C:\Freescale\CW MCU v10.5), then
+  `host/flash/mpc56_extract.py`.
+
 ## What's there now
 
 - `flash_f4.rs` (402 lines) does the unlock, the SNB numbering and the erase itself, from the host, by register
