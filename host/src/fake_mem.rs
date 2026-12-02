@@ -15,8 +15,8 @@ pub struct FakeMem {
     pub on_read: Option<Box<dyn FnMut(u32, &mut BTreeMap<u32, u32>)>>,
     /// a word that reads as something other than memory (an unclocked register reading 0, say)
     pub read_as: Option<Box<dyn FnMut(u32, &BTreeMap<u32, u32>) -> Option<u32>>>,
-    /// false: the write is dropped
-    pub write_ok: Option<Box<dyn FnMut(u32, &BTreeMap<u32, u32>) -> bool>>,
+    /// false: the write is dropped (address, value); a peripheral the test models takes it here
+    pub write_ok: Option<Box<dyn FnMut(u32, u32, &BTreeMap<u32, u32>) -> bool>>,
     /// What an AP read of register 0x8 gives: the MEM-AP's BASE (bank 0xF; banks aren't modelled)
     pub base: u32,
 }
@@ -41,7 +41,7 @@ impl FakeMem {
         self.log.push((a, write));
         let v = match write {
             Some(v) => {
-                if self.write_ok.as_mut().is_none_or(|f| f(a, &self.mem)) {
+                if self.write_ok.as_mut().is_none_or(|f| f(a, v, &self.mem)) {
                     self.mem.insert(a, v);
                 }
                 v

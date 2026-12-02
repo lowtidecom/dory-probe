@@ -94,6 +94,8 @@ pub struct PartFile {
     pub pins: Option<Pins>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bscan: Option<Bscan>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flash: Option<Flash>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -287,6 +289,63 @@ pub struct Reads {
     #[serde(default = "not_run")]
     pub checked: String,
 }
+
+/// How `dory flash` programs this part (docs/147 §147.6): a routine with FLM's entry points, run in target RAM. The
+/// sectors are `[memory] flash`'s, cross-checked against the routine's own table when the set loads.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Flash {
+    /// a file in parts/flash/ (built in), or beside the part file for one from `--parts DIR`
+    pub routine: String,
+    /// where the routine, its stack and two buffers go
+    pub ram: RamUse,
+    /// `Init`'s clk argument: the core clock after a reset, in Hz
+    #[serde(default)]
+    pub clock_hz: u32,
+    /// the plan leaves out pages that are all erased, this many bytes each
+    #[serde(default = "default_page")]
+    pub page: u32,
+    /// a read giving the flash size in KB: `[memory] flash` is cut to it (an STM32's FLASH_SIZE)
+    #[serde(default)]
+    pub size_kb: Option<SizeRead>,
+    pub cite: String,
+    #[serde(default = "not_run")]
+    pub checked: String,
+}
+
+fn default_page() -> u32 {
+    256
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RamUse {
+    pub base: u32,
+    pub size: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SizeRead {
+    pub addr: u32,
+    /// "31:16"
+    pub bits: String,
+}
+
+impl SizeRead {
+    pub fn decode(&self, word: u32) -> u32 {
+        let (hi, lo) = bit_range(&self.bits).unwrap_or((31, 0));
+        let w = word >> lo;
+        if hi - lo >= 31 {
+            w
+        } else {
+            w & ((1u32 << (hi - lo + 1)) - 1)
+        }
+    }
+}
+
+/// The shipped flash routines: (file name, bytes)
+pub const BUILTIN_ROUTINES: &[(&str, &[u8])] = &[("stm32f4.flm", include_bytes!("../../parts/flash/stm32f4.flm"))];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -595,7 +654,94 @@ impl PartFile {
                 }
             }
         }
+        if let Some(f) = &self.flash {
+            let r = &f.routine;
+            if r.is_empty() || r.contains(['/', '\\']) || r.starts_with('.') {
+                return Err(format!("[flash] routine {r:?}: a file name, no path"));
+            }
+            if !f.page.is_power_of_two() || f.page < 4 {
+                return Err(format!("[flash] page {}: a power of two, 4 or more", f.page));
+            }
+            let m = self.memory.as_ref().ok_or("[flash] with no [memory]: the sectors are [memory] flash's")?;
+            if m.flash.is_empty() {
+                return Err("[flash] with no [memory] flash regions".into());
+            }
+            if !f.ram.base.is_multiple_of(8) || f.ram.size < 0x1000 {
+                return Err(format!("[flash] ram {:#010x}+{:#x}: 8-byte aligned and 4 KB at least", f.ram.base, f.ram.size));
+            }
+            let end = f.ram.base as u64 + f.ram.size as u64;
+            if !m.ram.iter().any(|r| r.base <= f.ram.base && end <= r.base as u64 + r.len()) {
+                return Err(format!("[flash] ram {:#010x}-{:#010x} is not inside one [memory] ram region", f.ram.base, end - 1));
+            }
+            if let Some(s) = &f.size_kb {
+                bit_range(&s.bits).map_err(|e| format!("[flash] size_kb: {e}"))?;
+                if !s.addr.is_multiple_of(4) {
+                    return Err(format!("[flash] size_kb: address {:#010x} is not word aligned", s.addr));
+                }
+            }
+        }
         Ok(())
+    }
+
+    /// The routine `[flash]` names, as bytes: beside an external part file first, then the built-in ones
+    pub fn routine_bytes(&self, part_path: Option<&str>) -> Result<Vec<u8>, String> {
+        let f = self.flash.as_ref().ok_or_else(|| format!("{}: the part file has no [flash] section", self.part.name))?;
+        if let Some(p) = part_path {
+            let beside = std::path::Path::new(p).with_file_name(&f.routine);
+            if beside.exists() {
+                return std::fs::read(&beside).map_err(|e| format!("{}: {e}", beside.display()));
+            }
+        }
+        BUILTIN_ROUTINES.iter().find(|(n, _)| *n == f.routine).map(|(_, b)| b.to_vec()).ok_or_else(|| format!("[flash] routine {}: not built in, and not beside the part file", f.routine))
+    }
+
+    /// The flash sectors, as (address, size), lowest first, cut to `size_kb` when given (a part with less flash
+    /// than its die: the size counts from the first sector, so a 1 MB F42x gets bank 1 only, as RM0090 has it)
+    pub fn flash_sectors(&self, size_kb: Option<u32>) -> Vec<(u32, u32)> {
+        let mut v = vec![];
+        for r in self.memory.iter().flat_map(|m| &m.flash) {
+            if r.sectors.is_empty() {
+                v.push((r.base, r.size.unwrap_or(0)));
+                continue;
+            }
+            let mut a = r.base;
+            for s in &r.sectors {
+                for _ in 0..s[0] {
+                    v.push((a, s[1]));
+                    a = a.wrapping_add(s[1]);
+                }
+            }
+        }
+        v.sort();
+        if let Some(kb) = size_kb {
+            let mut left = kb as u64 * 1024;
+            v.retain(|s| {
+                let keep = left >= s.1 as u64;
+                if keep {
+                    left -= s.1 as u64;
+                } else {
+                    left = 0;
+                }
+                keep
+            });
+        }
+        v
+    }
+
+    /// The part's sectors against its routine's FlashDevice table: every sector one the routine has, same start and
+    /// size (a wrong size in either file shows here, not on the board), and the RAM big enough for the code
+    pub fn check_routine(&self, flm: &crate::flm::Flm) -> Result<(), String> {
+        let f = self.flash.as_ref().ok_or("no [flash]")?;
+        let theirs = flm.device.sector_list();
+        for (a, n) in self.flash_sectors(None) {
+            if !theirs.contains(&(a, n)) {
+                return Err(format!("[memory] flash sector {a:#010x}+{n:#x} is not a sector of routine {} ({})", f.routine, flm.device.name));
+            }
+        }
+        if flm.device.val_empty != 0xFF {
+            return Err(format!("routine {}: erased value {:#04x}; the plan only knows 0xFF", f.routine, flm.device.val_empty));
+        }
+        crate::flash::RamLayout::new(f.ram, flm).map(|_| ()).map_err(|e| format!("[flash] ram: {e}"))
     }
 
     /// The pin a name or BSDL port names
@@ -822,6 +968,13 @@ impl Set {
 
     /// No two parts with one name, no two that claim one IDCODE, no two with one SWD identity
     pub fn check(&self) -> Result<(), String> {
+        for l in &self.parts {
+            if let Some(f) = &l.file.flash {
+                let path = (l.origin == Origin::External).then_some(l.path.as_str());
+                let flm = crate::flm::Flm::parse(&l.file.routine_bytes(path)?).map_err(|e| format!("{}: routine {}: {e}", l.path, f.routine))?;
+                l.file.check_routine(&flm).map_err(|e| format!("{}: {e}", l.path))?;
+            }
+        }
         for (k, a) in self.parts.iter().enumerate() {
             for b in &self.parts[k + 1..] {
                 let (fa, fb) = (&a.file, &b.file);
@@ -1041,8 +1194,8 @@ mod tests {
         assert!(e.contains("unknown field `flavour`"), "{e}");
         let t = f429().replace("[trace]\n", "[trace]\nspeed = 3\n");
         assert!(PartFile::parse(&t).unwrap_err().contains("unknown field `speed`"));
-        let t = f429() + "\n[flash]\nroutine = \"x.flm\"\n";
-        assert!(PartFile::parse(&t).unwrap_err().contains("unknown field `flash`"));
+        let t = f429().replace("[flash]\n", "[flash]\nwait_states = 5\n");
+        assert!(PartFile::parse(&t).unwrap_err().contains("unknown field `wait_states`"));
     }
 
     #[test]
@@ -1135,5 +1288,49 @@ mod tests {
         let skipped: Vec<&str> = l.pins.iter().filter(|p| p.skip.is_some()).map(|p| p.name.as_str()).collect();
         assert_eq!(skipped, ["PA13", "PA14", "PA15", "PB3", "PB4"]);
         assert!(f.pin_list(Some(&Board::parse("pin,test\nPZ9,yes\n", "t").unwrap()), None).unwrap_err().contains("PZ9 is not a pin"));
+    }
+    #[test]
+    fn flash_sections_check_against_their_routine() {
+        let s = Set::builtin().unwrap();
+        for n in ["stm32f42x", "stm32f40x"] {
+            let f = &s.get(n).unwrap().file;
+            let flm = crate::flm::Flm::parse(&f.routine_bytes(None).unwrap()).unwrap();
+            f.check_routine(&flm).unwrap();
+        }
+        let flm = crate::flm::Flm::parse(BUILTIN_ROUTINES[0].1).unwrap();
+        // a sector size planted wrong in [memory] flash: the file loads, the routine's table refuses it
+        let t = f429().replace("{ name = \"bank2\", base = 0x08100000, sectors = [[4, 0x4000], [1, 0x10000], [7, 0x20000]] }", "{ name = \"bank2\", base = 0x08100000, sectors = [[2, 0x8000], [1, 0x10000], [7, 0x20000]] }");
+        assert_ne!(t, f429());
+        let f = PartFile::parse(&t).unwrap();
+        assert!(f.check_routine(&flm).unwrap_err().contains("0x08100000+0x8000 is not a sector"));
+        // RAM outside [memory] ram
+        let t = f429().replace("ram = { base = 0x20000000, size = 0x10000 }", "ram = { base = 0x20030000, size = 0x10000 }");
+        assert!(PartFile::parse(&t).unwrap_err().contains("not inside one [memory] ram region"));
+        // too little RAM for the routine and two buffers
+        let t = f429().replace("ram = { base = 0x20000000, size = 0x10000 }", "ram = { base = 0x20000000, size = 0x1000 }");
+        let f = PartFile::parse(&t).unwrap();
+        assert!(f.check_routine(&flm).unwrap_err().contains("too small"));
+        // a routine name with a path
+        let t = f429().replace("routine = \"stm32f4.flm\"", "routine = \"../stm32f4.flm\"");
+        assert!(PartFile::parse(&t).unwrap_err().contains("a file name, no path"));
+    }
+
+    #[test]
+    fn an_external_part_takes_the_routine_beside_it() {
+        let dir = std::env::temp_dir().join(format!("dory-parts-flm-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let t = f429().replace("name = \"stm32f42x\"", "name = \"myf4\"").replace("routine = \"stm32f4.flm\"", "routine = \"mine.flm\"").replace("0x06419041", "0x067FF041").replace("value = 0x419,", "value = 0x7FF,");
+        std::fs::write(dir.join("myf4.toml"), &t).unwrap();
+        // no mine.flm: the set refuses to load
+        let e = Set::builtin().unwrap().with_dir(dir.to_str().unwrap()).unwrap_err();
+        assert!(e.contains("routine mine.flm: not built in, and not beside the part file"), "{e}");
+        // beside it: loads; a broken one is refused
+        std::fs::write(dir.join("mine.flm"), &BUILTIN_ROUTINES[0].1[..200]).unwrap();
+        assert!(Set::builtin().unwrap().with_dir(dir.to_str().unwrap()).is_err());
+        std::fs::write(dir.join("mine.flm"), BUILTIN_ROUTINES[0].1).unwrap();
+        let set = Set::builtin().unwrap().with_dir(dir.to_str().unwrap()).unwrap();
+        assert_eq!(set.get("myf4").unwrap().origin, Origin::External);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

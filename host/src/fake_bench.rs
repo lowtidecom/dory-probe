@@ -17,6 +17,7 @@ pub const SERIAL: &str = "FAKE0001";
 pub const BENCHES: &[(&str, &str)] = &[
     ("f4", "an STM32F4-like chain, SWD DP and Cortex-M core"),
     ("f4-rst", "the f4 with its NRST on GP9 (for dory pins find --reset-search)"),
+    ("f407", "the f4 as an STM32F407: DEV_ID 0x413, 1 MB of flash"),
     ("e200", "an MPC5606BK: the JTAGC and the e200z0h's OnCE"),
     ("bs-t8", "a JTAG-DP and the DORY_T8 test part of tests/data/dory_t8.bsd"),
     ("not-arm", "a JTAG chain with no Arm TAP (JEP106 0x049 and 0x021) and no part file, an SW-DP behind it all the same"),
@@ -26,6 +27,7 @@ pub fn bench(name: &str) -> Option<Box<dyn Transport>> {
     Some(match name {
         "f4" => Box::new(Wired::new(Box::new(FakeF4::new()), Some([2, 3, 6, 7]))),
         "f4-rst" => Box::new(Wired::new(Box::new(FakeF4::new()), Some([2, 3, 6, 7])).with_nrst(9)),
+        "f407" => Box::new(Wired::new(Box::new(FakeF4::f40x()), Some([2, 3, 6, 7]))),
         "e200" => {
             let mut f = crate::fake_e200::FakeE200::new();
             // the engine model sends a whole script's commands at once
@@ -242,6 +244,8 @@ impl Wires for Named<crate::fake_bs::FakeBsProbe> {
 pub struct FakeF4<P: Wires = FakeProbe> {
     pub probe: P,
     pub core: FakeCore,
+    /// the flash interface (FLASH_KEYR/SR/CR) and the flash it programs, shared with the core's memory and routine
+    pub flash: std::rc::Rc<std::cell::RefCell<crate::fake_f4flash::F4Flash>>,
     select: u32,
     own_dp: Option<u32>,
     ctrl_stat: u32,
@@ -259,6 +263,15 @@ const ROM_TABLE: u32 = 0xE00F_F000;
 impl FakeF4 {
     pub fn new() -> Self {
         FakeF4::with(FakeProbe::stm32f4_like(), None)
+    }
+
+    /// An STM32F407 (1 MB, DEV_ID 0x413, REV_ID 0x101F as the owner's board reads) on the same chain
+    pub fn f40x() -> Self {
+        let mut f = FakeF4::with(FakeProbe::stm32f4_like(), None);
+        f.core.mem.mem.insert(0xE004_2000, 0x101F_6413);
+        f.core.mem.mem.insert(0x1FFF_7A20, 0x0400_0000);
+        *f.flash.borrow_mut() = crate::fake_f4flash::F4Flash::new(1024);
+        f
     }
 }
 
@@ -289,7 +302,17 @@ impl<P: Wires> FakeF4<P> {
         }
         // debug enabled, as a debugger's earlier session leaves it: a watchpoint halts the core only then
         core.mem.mem.insert(crate::cortexm::DHCSR, crate::cortexm::C_DEBUGEN);
-        FakeF4 { probe, core, select: 0, own_dp, ctrl_stat: 0 }
+        // the flash interface: reads and writes of FLASH_* and the flash go to it, and a resume at the routine's
+        // entry points runs it there (fake_f4flash.rs)
+        let flash = std::rc::Rc::new(std::cell::RefCell::new(crate::fake_f4flash::F4Flash::new(2048)));
+        let f = flash.clone();
+        core.mem.read_as = Some(Box::new(move |a, _| f.borrow().read(a)));
+        let f = flash.clone();
+        core.mem.write_ok = Some(Box::new(move |a, v, _| !f.borrow_mut().write(a, v)));
+        let f = flash.clone();
+        let flm = crate::flm::Flm::parse(crate::parts::BUILTIN_ROUTINES[0].1).expect("the built-in routine");
+        core.routine = Some(Box::new(move |pc, regs, mem| crate::fake_f4flash::run_entry(&flm, pc, regs, mem, &mut f.borrow_mut())));
+        FakeF4 { probe, core, flash, select: 0, own_dp, ctrl_stat: 0 }
     }
 
     /// The DP's registers when this bench answers them: DPIDR, CTRL/STAT with the power-up acknowledged, SELECT,

@@ -57,7 +57,7 @@ fn stm32_board(nets: Vec<(Vec<(u32, u8)>, Option<Ext>)>) -> FakeMem {
     // a port with its clock off reads 0 and ignores writes (RM0090 §6.3.10), as the F429's GPIOA did on the bench
     let clocked = |a: u32, mem: &BTreeMap<u32, u32>| port_of(a).is_none_or(|(p, _)| mem.get(&RCC_AHB1ENR).copied().unwrap_or(0) & (1 << p) != 0);
     m.read_as = Some(Box::new(move |a, mem: &BTreeMap<u32, u32>| if clocked(a, mem) { None } else { Some(0) }));
-    m.write_ok = Some(Box::new(move |a, mem: &BTreeMap<u32, u32>| clocked(a, mem)));
+    m.write_ok = Some(Box::new(move |a, _v, mem: &BTreeMap<u32, u32>| clocked(a, mem)));
     m
 }
 

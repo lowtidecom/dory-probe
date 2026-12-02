@@ -401,7 +401,7 @@ mod tests {
         assert_eq!(s.top_pcs.len(), 3);
         assert_eq!(s.pc_span, Some((0x0800_0200, 0x0800_0204)));
         // an ST part (designer 0x020), and still nothing of ST's read: DBGMCU_IDCODE, flash size, option bytes
-        assert!(!dap.transport.mem.log.iter().any(|(a, _)| [0xE004_2000, 0x1FFF_7A22, 0x1FFF_7A20, crate::flash_f4::OPTCR, crate::flash_f4::OPTCR1].contains(a)));
+        assert!(!dap.transport.mem.log.iter().any(|(a, _)| [0xE004_2000, 0x1FFF_7A22, 0x1FFF_7A20, 0x4002_3C14, 0x4002_3C18].contains(a)));
         let f = findings(&s);
         assert!(f.iter().any(|x| x.contains("tight loop")), "{f:?}");
         assert!(!f.iter().any(|x| x.contains("halted") || x.contains("fault")), "{f:?}");
@@ -433,7 +433,7 @@ mod tests {
         let s = survey(&mut dap, 0).unwrap();
         assert_eq!(s.core, "Cortex-M0+ r0p1");
         // DBGMCU_IDCODE, the F4's flash size and option bytes: none of them read (owner, 2026-11-30)
-        assert!(!dap.transport.mem.log.iter().any(|(a, _)| [0xE004_2000, 0x1FFF_7A22, 0x1FFF_7A20, crate::flash_f4::OPTCR, crate::flash_f4::OPTCR1].contains(a)));
+        assert!(!dap.transport.mem.log.iter().any(|(a, _)| [0xE004_2000, 0x1FFF_7A22, 0x1FFF_7A20, 0x4002_3C14, 0x4002_3C18].contains(a)));
     }
 
     #[test]

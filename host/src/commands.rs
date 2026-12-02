@@ -6,7 +6,7 @@ use crate::cli::groups::{CLOCK, E200, PROBE};
 use crate::cli::Level::{self, *};
 use crate::cli::Ty::*;
 use crate::cli::{flag, many, need, opt, pos, pos_any, pos_many, pos_opt, Arg, Cmd, Run};
-use crate::{arm_cli as arm, bscan_cli as bs, check_cli, e200_cli as e2, part_cli, tck_cli};
+use crate::{arm_cli as arm, bscan_cli as bs, check_cli, e200_cli as e2, flash_cli as fl, part_cli, tck_cli};
 
 const fn c(path: &'static [&'static str], args: &'static [Arg], groups: &'static [&'static [Arg]], level: Level, summary: &'static str, run: Run) -> Cmd {
     Cmd { path, args, groups, level, level_note: "", flag_levels: &[], summary, run }
@@ -21,6 +21,7 @@ const BS_MAP: Arg = opt("--map", File, "MAP.json", "a cell map `dory bs measure 
 const BS_DP_BSDL: Arg = opt("--dp-bsdl", File, "", "a BSDL for the JTAG-DP's TAP (ST's CortexMx.bsd), for `bs ir`");
 const LIST: Arg = opt("--list", File, "LIST.json", "a pin list (dulsec debug pins) instead of the part file's pins");
 const BOARD: Arg = opt("--board", File, "BOARD.csv", "the board file: pins to skip, never drive, expect (docs/147 §147.7)");
+const ROUTINE: Arg = opt("--routine", File, "FILE.flm", "an FLM to use instead of the part file's routine (a vendor's, from its CMSIS pack)");
 const PARTS_DIR: Arg = opt("--parts", File, "DIR", "part files that add to the built-in set or replace one of it");
 const SAFE: Arg = opt("--safe", Text, "P,Q", "the pins the board allows driving (all others refused)");
 const ALLOW: Arg = opt("--allow", Text, "P", "a pin the drive policy refuses, allowed for this run");
@@ -171,8 +172,17 @@ pub static TABLE: &[Cmd] = &[
         crate::find_cli::find,
     ),
     c(&["rom"], &[], SWD, Inspect, "each MEM-AP's ROM table, walked", arm::rom),
-    c(&["ob"], &[], SWD, Inspect, "an STM32F4's option bytes, flash size and unique ID (read only)", arm::ob),
-    c(&["flash-f4"], &[pos("FILE", File, "a binary"), pos("ADDR", Addr, "where in flash")], SWD, Debug, "an STM32F4's flash, either bank: reads first, skips what is there, verifies", arm::flash_f4),
+    c(
+        &["flash"],
+        &[pos("FILE", File, "a binary"), pos("ADDR", Addr, "where in flash"), opt("--commit", Text, "HASH", "only if the plan comes out as `dory flash plan` said (else nothing is written)"), ROUTINE],
+        SWD,
+        Debug,
+        "the flash, by the part file's sectors and routine: reads first, skips what is there, erases only what changes, verifies",
+        fl::write,
+    ),
+    c(&["flash", "plan"], &[pos("FILE", File, "a binary"), pos("ADDR", Addr, "where in flash"), ROUTINE], SWD, Inspect, "what `dory flash` would erase and program, and the plan's hash; nothing written, the core left running", fl::plan),
+    c(&["flash", "verify"], &[pos("FILE", File, "a binary"), pos("ADDR", Addr, "where in flash"), ROUTINE], SWD, Inspect, "the flash against a file", fl::verify),
+    c(&["flash", "erase"], &[pos_many("ADDR", Addr, "a sector's first address"), ROUTINE], SWD, Debug, "whole sectors, by the part file's routine", fl::erase),
     c(&["swo"], &[opt("--baud", Num, "B", "(1000000)"), opt("--cpu-hz", Num, "H", "the core clock (16000000)")], SWD, Debug, "SWO in UART mode, ITM port 0, to the Dory data port (the pin routed by the part file's [trace])", arm::swo),
     c(&["swo", "off"], &[], SWD, Inspect, "the Dory data port back to RTT", arm::swo_off),
     Cmd {

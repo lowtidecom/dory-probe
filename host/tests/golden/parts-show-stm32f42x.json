@@ -44,6 +44,21 @@
             }
           ]
         },
+        "flash": {
+          "checked": "bench 2026-12-02, NUCLEO-F429ZI (Dory D63AAE3CF3F431C4): 32 KB new at 0x08008000 in N s, the same again N s (all skipped), bank 2 sector 12 by plan then --commit, a stale --commit refused, the board's 2 MB put back and read back equal (dory-probe bench/flash-parts-2026-12-02/f429)",
+          "cite": "RM0090 rev 22 §3.5-3.9 (FLASH_KEYR, FLASH_SR, FLASH_CR: the unlock, sector erase and x32 program sequences; SNB 16-27 for bank 2), §39.2 (FLASH_SIZE, the half-word at 0x1FFF7A22); §6.2 (HSI 16 MHz after reset). The routine is host/flash/stm32f4_flm.c, shared by the F40x/F41x and F42x/F43x files",
+          "clock_hz": 16000000,
+          "page": 256,
+          "ram": {
+            "base": 536870912,
+            "size": 65536
+          },
+          "routine": "stm32f4.flm",
+          "size_kb": {
+            "addr": 536836640,
+            "bits": "31:16"
+          }
+        },
         "format": 1,
         "identify": {
           "checked": "bench 2026-12-01, NUCLEO-F429ZI: picked over SWD by DEV_ID 0x419 (scan, check, swo, pins), and by JTAG IDCODE (scan --jtag-only, bs) once the probe was back at level full",
@@ -351,6 +366,51 @@
                 }
               ],
               "name": "DBGMCU_IDCODE"
+            },
+            {
+              "addr": 536836624,
+              "cite": "RM0090 §39.1 (the 96-bit unique device ID, bits 31:0 at 0x1FFF7A10; no read effect)",
+              "fields": [
+                {
+                  "bits": "31:0",
+                  "finding": [],
+                  "name": "U_ID",
+                  "other": null,
+                  "unit": null,
+                  "values": {}
+                }
+              ],
+              "name": "UID0"
+            },
+            {
+              "addr": 536836628,
+              "cite": "RM0090 §39.1 (the 96-bit unique device ID, bits 63:32 at 0x1FFF7A14; no read effect)",
+              "fields": [
+                {
+                  "bits": "31:0",
+                  "finding": [],
+                  "name": "U_ID",
+                  "other": null,
+                  "unit": null,
+                  "values": {}
+                }
+              ],
+              "name": "UID1"
+            },
+            {
+              "addr": 536836632,
+              "cite": "RM0090 §39.1 (the 96-bit unique device ID, bits 95:64 at 0x1FFF7A18; no read effect)",
+              "fields": [
+                {
+                  "bits": "31:0",
+                  "finding": [],
+                  "name": "U_ID",
+                  "other": null,
+                  "unit": null,
+                  "values": {}
+                }
+              ],
+              "name": "UID2"
             }
           ]
         },

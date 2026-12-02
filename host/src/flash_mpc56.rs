@@ -1,5 +1,5 @@
 //! MPC5606B CFlash and DFlash programming through the e200's OnCE (`dory flash-mpc56`), the PowerPC side's
-//! counterpart of flash_f4.rs: read what is there, plan with flashplan.rs (a sector already holding its new
+//! counterpart of flash.rs: read what is there, plan with flashplan.rs (a sector already holding its new
 //! contents is skipped, a partly covered one keeps the rest), unlock only the sectors the plan touches,
 //! erase, program from SRAM with a routine of our own (flash/mpc56_prog.s), lock again, read back and compare.
 //!

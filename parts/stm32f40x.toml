@@ -70,6 +70,24 @@ fields = [
     { name = "REV_ID", bits = "31:16" },
 ]
 
+[[survey.read]]
+name = "UID0"
+addr = 0x1FFF7A10
+cite = "RM0090 §39.1 (the 96-bit unique device ID, bits 31:0 at 0x1FFF7A10; no read effect)"
+fields = [{ name = "U_ID", bits = "31:0" }]
+
+[[survey.read]]
+name = "UID1"
+addr = 0x1FFF7A14
+cite = "RM0090 §39.1 (the 96-bit unique device ID, bits 63:32 at 0x1FFF7A14; no read effect)"
+fields = [{ name = "U_ID", bits = "31:0" }]
+
+[[survey.read]]
+name = "UID2"
+addr = 0x1FFF7A18
+cite = "RM0090 §39.1 (the 96-bit unique device ID, bits 95:64 at 0x1FFF7A18; no read effect)"
+fields = [{ name = "U_ID", bits = "31:0" }]
+
 [trace]
 swo_enable = [{ addr = 0xE0042004, mask = 0x000000E0, value = 0x00000020, what = "DBGMCU_CR: TRACE_IOEN on, TRACE_MODE asynchronous (SWO on PB3)" }]
 cite = "RM0090 §38.16.3 (DBGMCU_CR)"
@@ -79,6 +97,15 @@ checked = "not yet on the F407 board"
 setup = [{ addr = 0xE0042004, mask = 0x00000001, value = 0x00000001, what = "DBGMCU_CR DBG_SLEEP: debug reads of flash right while the core runs (G7100)" }]
 cite = "RM0090 §38.16.3 (DBGMCU_CR); G7100/G7120: with DBGMCU_CR 0 and the factory firmware running, 15-37 words per 64 KB read back as word 0 of their 16-byte line; with any of DBG_SLEEP, DBG_STOP or DBG_STANDBY set, none. probe-rs sets these on attach (why the ST-LINK read clean)"
 checked = "bench 2026-12-01, the owner's STM32F407VGT6 board on Dory D862B9E03D302176: factory image running, 0 wrong in 5 reads of 64 KB with this section, 21-23 without; DBGMCU_CR read 0 again after each (dory-probe outbox/2026-12-01-dory-g7100.md)"
+
+[flash]
+routine = "stm32f4.flm"
+ram = { base = 0x20000000, size = 0x10000 }
+clock_hz = 16000000
+page = 256
+size_kb = { addr = 0x1FFF7A20, bits = "31:16" }
+cite = "RM0090 rev 22 §3.5-3.9 (FLASH_KEYR, FLASH_SR, FLASH_CR: the unlock, sector erase and x32 program sequences; SNB 16-27 for bank 2), §39.2 (FLASH_SIZE, the half-word at 0x1FFF7A22); §6.2 (HSI 16 MHz after reset). The routine is host/flash/stm32f4_flm.c, shared by the F40x/F41x and F42x/F43x files"
+checked = "bench 2026-12-02, the owner's STM32F407VGT6 board (Dory D862B9E03D302176), picked with no --part: sector 11 programmed without an erase (16 KB, 448 blank pages left out), skipped when the same, erased back to blank and read back equal; the Dulse blink at 0x08000000 skipped and verified (dory-probe bench/flash-parts-2026-12-02/f407)"
 
 [pins]
 cite = "DS8626 rev 12 Table 2 (82 GPIOs on the STM32F407Vx) and Table 7 pp.49-61 (the LQFP100 column: ports A-E and PH0/PH1, no F, G or I); RM0090 rev 22 §8.4 (GPIOx_MODER, OTYPER, PUPDR, IDR, ODR at +0x00, +0x04, +0x0C, +0x10, +0x14), §7.3.10 (RCC_AHB1ENR, the F405/407's); roles from DS8626 Table 9's AF0 column; dulse model STM32F407 (dulse f407-model) via dulse-bench results/f407-model-2026-12/scripts/pins_from_model.py, the rules of `dulsec debug pins` (dulse dory-debug src/pinlist.rs), which made the F42x file's table byte for byte from the F429 model. The LQFP100 only: the F405/407's LQFP64, LQFP144 and LQFP176/UFBGA176 have other pins"

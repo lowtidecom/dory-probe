@@ -1,0 +1,29 @@
+{
+  "exit": 1,
+  "json": {
+    "command": "flash",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "refused_by_policy",
+      "message": "the plan is 92cbee10a64b3ecc now, not 0123456789abcdef: the flash, the file or the routine changed since that plan. Nothing written"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": {
+      "by": "DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000",
+      "name": "stm32f42x",
+      "part_source": "builtin",
+      "title": "STM32F42x/43x (2 MB die)"
+    },
+    "probe": "FAKE0001",
+    "result": {
+      "read_setup": [
+        "DBGMCU_CR DBG_SLEEP: debug reads of flash right while the core runs (G7100)"
+      ]
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

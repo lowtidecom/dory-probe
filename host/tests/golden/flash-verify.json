@@ -1,0 +1,28 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "flash verify",
+    "elapsed_ms": 0,
+    "findings": [
+      "the flash at 0x08008000 isn't app.bin"
+    ],
+    "level": null,
+    "ok": true,
+    "part": {
+      "by": "DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000",
+      "name": "stm32f42x",
+      "part_source": "builtin",
+      "title": "STM32F42x/43x (2 MB die)"
+    },
+    "probe": "FAKE0001",
+    "result": {
+      "bytes_differ": 20480,
+      "read_setup": [
+        "DBGMCU_CR DBG_SLEEP: debug reads of flash right while the core runs (G7100)"
+      ],
+      "same": false
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

@@ -1,0 +1,108 @@
+$ dory read 0x080E0000 0x20000 --out sector11-before.bin
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 131072 bytes at 0x080e0000 in 0.759 s (169 KB/s, SWD 3.750 MHz asked 4000 kHz)
+
+real	0m0.800s
+user	0m0.015s
+sys	0m0.015s
+exit 0
+$ dory read 0x080E0000 0x20000 --out sector11-before2.bin
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 131072 bytes at 0x080e0000 in 0.764 s (168 KB/s, SWD 3.750 MHz asked 4000 kHz)
+
+real	0m0.804s
+user	0m0.015s
+sys	0m0.000s
+exit 0
+$ dory flash verify C:/dev/dulselang/dulse-bench/results/f407-errata-2026-12/probe/blink.bin 0x08000000
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 52 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+968 bytes at 0x08000000 are the file's
+
+real	0m0.359s
+user	0m0.015s
+sys	0m0.000s
+exit 0
+$ dory flash C:/dev/dulselang/dulse-bench/results/f407-errata-2026-12/probe/blink.bin 0x08000000
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 51 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+968 bytes at 0x08000000, stm32f40x with stm32f4.flm (1024 KB of flash): plan f6304ebe4f6eb58d
+  0x08000000     16 KB  skip
+  0 sectors erased, 0 bytes programmed
+done in 0.08 s (read 0.05, erase 0.00, program 0.00, verify 0.00); 0 bytes written
+
+real	0m0.430s
+user	0m0.015s
+sys	0m0.000s
+exit 0
+$ dory flash test16k.bin 0x080E0000
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 51 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+16384 bytes at 0x080e0000, stm32f40x with stm32f4.flm (1024 KB of flash): plan abb3946869b72602
+  0x080e0000    128 KB  program (448 blank pages left out)
+  0 sectors erased, 16384 bytes programmed
+done in 0.96 s (read 0.38, erase 0.00, program 0.17, verify 0.38); 16384 bytes written
+
+real	0m1.282s
+user	0m0.015s
+sys	0m0.015s
+exit 0
+$ dory flash verify test16k.bin 0x080E0000
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 52 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+16384 bytes at 0x080e0000 are the file's
+
+real	0m0.372s
+user	0m0.015s
+sys	0m0.000s
+exit 0
+$ dory flash test16k.bin 0x080E0000
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 49 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+16384 bytes at 0x080e0000, stm32f40x with stm32f4.flm (1024 KB of flash): plan 2d528e9c40e9a5d2
+  0x080e0000    128 KB  skip
+  0 sectors erased, 0 bytes programmed
+done in 0.41 s (read 0.38, erase 0.00, program 0.00, verify 0.00); 0 bytes written
+
+real	0m0.727s
+user	0m0.015s
+sys	0m0.000s
+exit 0
+$ dory flash sector11-before.bin 0x080E0000
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 53 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+131072 bytes at 0x080e0000, stm32f40x with stm32f4.flm (1024 KB of flash): plan 6636ec6f1901a759
+  0x080e0000    128 KB  erase
+  1 sectors erased, 0 bytes programmed
+done in 1.81 s (read 0.38, erase 1.01, program 0.00, verify 0.38); 0 bytes written
+
+real	0m2.142s
+user	0m0.000s
+sys	0m0.015s
+exit 0
+$ dory read 0x080E0000 0x20000 --out sector11-after.bin
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 131072 bytes at 0x080e0000 in 0.771 s (166 KB/s, SWD 3.750 MHz asked 4000 kHz)
+
+real	0m0.833s
+user	0m0.015s
+sys	0m0.000s
+exit 0
+sector 11 RESTORED
+$ dory flash verify C:/dev/dulselang/dulse-bench/results/f407-errata-2026-12/probe/blink.bin 0x08000000
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 56 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+968 bytes at 0x08000000 are the file's
+
+real	0m0.359s
+user	0m0.000s
+sys	0m0.031s
+exit 0
+$ dory reset
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 56 ms)
+SYSRESETREQ: reset, running
+
+real	0m0.343s
+user	0m0.000s
+sys	0m0.031s
+exit 0

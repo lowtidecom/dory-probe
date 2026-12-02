@@ -10,8 +10,9 @@
 //!   said once and not repeated in each result.
 //! - No HTTP transport (§148.2: Origin checks and a login would be needed).
 //!
-//! Not in the list yet: `flash` (two calls, a plan and then a commit with the plan's hash, §148.5; flash-f4 has no
-//! plan step to make it from).
+//! `flash` is two calls (§148.5): op `plan` says what would be erased and programmed and gives the plan's hash, op
+//! `commit` writes only with that hash and only if the plan still comes out the same (flash.rs). The hash is needed:
+//! a commit without one is a usage error, so a client can't write without having seen a plan.
 
 use crate::cli::{Arg, Cmd, Ctx, Fail, How, Level, Ty};
 use crate::serve::{Core, Session};
@@ -77,7 +78,16 @@ pub static TOOLS: &[Tool] = &[
     t("write_memory", "write a word of the target's memory", true, &[("", Some("poke"), Some("e200 poke"))]),
     t("run_ram", "load an image into RAM and run it", true, &[("", Some("run-ram"), Some("e200 run-ram"))]),
     t("stub_call", "load a stub into RAM and call its exports in order; r0 of each", true, &[("", Some("stub"), Some("e200 stub"))]),
+    t(
+        "flash",
+        "program the flash from the part file: plan first (what is erased and programmed, and the plan's hash), then commit with that hash",
+        true,
+        &[("plan", Some("flash plan"), None), ("commit", Some("flash"), None), ("verify", Some("flash verify"), None), ("erase", Some("flash erase"), None)],
+    ),
 ];
+
+/// Arguments an op needs although its command takes them as options: (tool, op, argument)
+const NEEDED: &[(&str, &str, &str)] = &[("flash", "commit", "commit")];
 
 /// An argument's name as an MCP property: `--every-us` -> `every_us`, `ADDR` -> `addr`
 pub fn prop(name: &str) -> String {
@@ -211,6 +221,11 @@ pub fn call(s: &mut Session, table: &'static [Cmd], name: &str, args: &Value) ->
     let Some(cmd) = command(table, o, s.core) else {
         return Ok(result(&json!({"ok": false, "command": Value::Null, "error": {"kind": "unsupported", "message": format!("{name} {op}: not on a {} core", s.core.name()), "hint": Value::Null}})));
     };
+    for (_, _, a) in NEEDED.iter().filter(|(t, o, _)| *t == name && *o == op) {
+        if !args.contains_key(*a) {
+            return Ok(result(&usage(name, &format!("op {op} needs {a}: the hash op plan gave"))));
+        }
+    }
     // the MCP property names back to the table's
     let mut by_name = Map::new();
     for (k, v) in args {

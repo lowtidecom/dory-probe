@@ -6,8 +6,8 @@
 //!
 //!     dory list | scan | doctor | check            what is attached and how it's wired
 //!     dory peek | read | regs | watch | profile    a Cortex-M over SWD
-//!     dory flash-f4 FILE ADDR                      an STM32F4's flash, either bank: reads first, skips what is
-//!                                                  there, verifies
+//!     dory flash FILE ADDR                         the flash, from the part file's sectors and routine: reads
+//!                                                  first, skips what is there, verifies
 //!     dory bs ...                                  boundary scan, over the adapter the chain's IDCODEs pick
 //!     dory e200 ... | flash-mpc56 ...              an e200 (MPC56xx) over JTAG and the OnCE
 //!     dory serve | mcp                             a session holding the probe: JSON lines, or MCP over stdio

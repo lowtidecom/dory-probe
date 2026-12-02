@@ -356,3 +356,41 @@ fn bs_on_the_e200_leaves_the_core_as_found() {
     // EXTEST holds the part in reset whatever: bs ir says so rather than "as found"
     assert_eq!(a[4]["result"]["left_as"], "the part running from the reset EXTEST held it in");
 }
+
+#[test]
+fn mcp_flash_is_a_plan_then_a_commit_with_its_hash() {
+    let img: Vec<u8> = (0..0x3000u32).map(|k| (k.wrapping_mul(13) >> 1) as u8 | 1).collect();
+    let file = std::env::temp_dir().join(format!("dory-mcp-flash-{}.bin", std::process::id()));
+    std::fs::write(&file, &img).unwrap();
+    let file = file.to_str().unwrap().to_string();
+    let t = Duration::from_secs(60);
+    // at inspect: plan and verify only, and a commit called anyway is refused before the probe sees it
+    let (mut c, _) = Client::start(&dory(), &["mcp", "--fake", "f4", "--max-level", "inspect"]).unwrap();
+    let tools = c.tools().unwrap();
+    let f = tools.iter().find(|t| t["name"] == "flash").expect("flash at inspect");
+    assert_eq!(f["inputSchema"]["properties"]["op"]["enum"], json!(["plan", "verify"]), "{f}");
+    let r = c.call("flash", json!({"op": "commit", "file": file, "addr": "0x08008000", "commit": "0123456789abcdef"}), t).unwrap();
+    assert_eq!(r["error"]["kind"], "refused_by_level", "{r}");
+    assert!(c.finish().unwrap().success());
+    // at debug: plan, then commit with the plan's hash
+    let (mut c, _) = Client::start(&dory(), &["mcp", "--fake", "f4", "--max-level", "debug"]).unwrap();
+    let tools = c.tools().unwrap();
+    let f = tools.iter().find(|t| t["name"] == "flash").unwrap();
+    assert_eq!(f["inputSchema"]["properties"]["op"]["enum"], json!(["plan", "commit", "verify", "erase"]), "{f}");
+    let r = c.call("flash", json!({"op": "commit", "file": file, "addr": "0x08008000"}), t).unwrap();
+    assert_eq!(r["error"]["kind"], "usage", "a commit with no hash: {r}");
+    let p = c.call("flash", json!({"op": "plan", "file": file, "addr": "0x08008000"}), t).unwrap();
+    assert_eq!(p["ok"], true, "{p}");
+    let hash = p["result"]["plan"]["hash"].as_str().unwrap().to_string();
+    let r = c.call("flash", json!({"op": "commit", "file": file, "addr": "0x08008000", "commit": "0000000000000000"}), t).unwrap();
+    assert_eq!(r["error"]["kind"], "refused_by_policy", "a stale hash: {r}");
+    let r = c.call("flash", json!({"op": "commit", "file": file, "addr": "0x08008000", "commit": hash}), t).unwrap();
+    assert_eq!(r["ok"], true, "{r}");
+    let v = c.call("flash", json!({"op": "verify", "file": file, "addr": "0x08008000"}), t).unwrap();
+    assert_eq!(v["result"]["same"], true, "{v}");
+    // the same commit again: the flash holds the image now, so the plan (and its hash) changed
+    let r = c.call("flash", json!({"op": "commit", "file": file, "addr": "0x08008000", "commit": hash}), t).unwrap();
+    assert_eq!(r["error"]["kind"], "refused_by_policy", "{r}");
+    assert!(c.finish().unwrap().success());
+    let _ = std::fs::remove_file(&file);
+}
