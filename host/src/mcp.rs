@@ -12,7 +12,9 @@
 //!
 //! `flash` is two calls (§148.5): op `plan` says what would be erased and programmed and gives the plan's hash, op
 //! `commit` writes only with that hash and only if the plan still comes out the same (flash.rs). The hash is needed:
-//! a commit without one is a usage error, so a client can't write without having seen a plan.
+//! a commit without one is a usage error, so a client can't write without having seen a plan. On an e200 there is
+//! no plan op yet (its plan reads the target's CRCs with the routine, which halts the core): op `write` plans and
+//! writes in one call, as `dory flash` does there.
 
 use crate::cli::{Arg, Cmd, Ctx, Fail, How, Level, Ty};
 use crate::serve::{Core, Session};
@@ -80,9 +82,16 @@ pub static TOOLS: &[Tool] = &[
     t("stub_call", "load a stub into RAM and call its exports in order; r0 of each", true, &[("", Some("stub"), Some("e200 stub"))]),
     t(
         "flash",
-        "program the flash from the part file: plan first (what is erased and programmed, and the plan's hash), then commit with that hash",
+        "program the flash from the part file: on a Cortex-M plan first (what is erased and programmed, and the plan's hash), then commit with that hash; on an e200 write, which plans by the target's CRCs and checks as it goes",
         true,
-        &[("plan", Some("flash plan"), None), ("commit", Some("flash"), None), ("verify", Some("flash verify"), None), ("erase", Some("flash erase"), None)],
+        &[
+            ("plan", Some("flash plan"), None),
+            ("commit", Some("flash"), None),
+            ("write", None, Some("flash")),
+            ("verify", Some("flash verify"), Some("flash verify")),
+            ("erase", Some("flash erase"), Some("flash erase")),
+            ("crc", None, Some("flash crc")),
+        ],
     ),
 ];
 

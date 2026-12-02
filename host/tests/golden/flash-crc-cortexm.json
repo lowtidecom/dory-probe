@@ -1,0 +1,20 @@
+{
+  "exit": 1,
+  "json": {
+    "command": "flash crc",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": "dory flash verify FILE ADDR on a Cortex-M",
+      "kind": "unsupported",
+      "message": "dory flash crc runs an e200 routine's CRC-32, and no e200 part file names this target"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {},
+    "tck_khz": null,
+    "warnings": []
+  }
+}

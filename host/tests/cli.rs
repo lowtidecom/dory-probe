@@ -274,12 +274,16 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200-run-ram", &["e200", "run-ram", "e200.bin", "--at", "0x40000000", "--fake", "e200", "--khz", "1000"]),
     ("e200-stub", &["e200", "stub", "--image", "e200-stub.json", "add:40:2", "add:0x10:0x20", "--fake", "e200", "--khz", "1000"]),
     ("e200-trace", &["e200", "trace", "e200.bin", "--at", "0x40000000", "--steps", "2", "--fill", "0x40000100:16", "--out", "trace.json", "--fake", "e200", "--khz", "1000"]),
-    ("flash-mpc56-info", &["flash-mpc56", "info", "--fake", "e200", "--khz", "1000"]),
-    ("flash-mpc56-write", &["flash-mpc56", "write", "e200.bin", "--at", "0x00040000", "--fake", "e200", "--khz", "1000"]),
-    ("flash-mpc56-write-shadow-refused", &["flash-mpc56", "write", "e200.bin", "--at", "0x00203E00", "--fake", "e200", "--khz", "1000"]),
-    ("flash-mpc56-verify", &["flash-mpc56", "verify", "e200.bin", "--at", "0x00040000", "--fake", "e200", "--khz", "1000"]),
-    ("flash-mpc56-erase", &["flash-mpc56", "erase", "dflash", "0", "--fake", "e200", "--khz", "1000"]),
-    ("flash-mpc56-crc", &["flash-mpc56", "crc", "16", "--at", "0x00000000", "--fake", "e200", "--khz", "1000"]),
+    ("flash-e200-write", &["flash", "e200.bin", "0x00040000", "--fake", "e200", "--khz", "1000"]),
+    ("flash-e200-write-shadow-refused", &["flash", "e200.bin", "0x00203E00", "--fake", "e200", "--khz", "1000"]),
+    ("flash-e200-verify", &["flash", "verify", "e200.bin", "0x00040000", "--fake", "e200", "--khz", "1000"]),
+    ("flash-e200-erase", &["flash", "erase", "0x00800000", "--fake", "e200", "--khz", "1000"]),
+    ("flash-e200-erase-not-a-sector", &["flash", "erase", "0x00800100", "--fake", "e200", "--khz", "1000"]),
+    ("flash-e200-crc", &["flash", "crc", "16", "--at", "0x00000000", "--fake", "e200", "--khz", "1000"]),
+    ("flash-e200-plan-unsupported", &["flash", "plan", "e200.bin", "0x00040000", "--fake", "e200", "--khz", "1000"]),
+    ("flash-e200-commit-refused", &["flash", "e200.bin", "0x00040000", "--commit", "0123456789abcdef", "--fake", "e200", "--khz", "1000"]),
+    ("flash-crc-cortexm", &["flash", "crc", "16", "--at", "0x08000000", "--fake", "f4", "--khz", "4000"]),
+    ("flash-f4-e200-flag-refused", &["flash", "app.bin", "0x08008000", "--shadow", "--fake", "f4", "--khz", "4000"]),
 ];
 
 fn golden_path(name: &str) -> PathBuf {

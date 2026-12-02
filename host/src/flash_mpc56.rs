@@ -1,9 +1,10 @@
-//! MPC5606B CFlash and DFlash programming through the e200's OnCE (`dory flash-mpc56`), the PowerPC side's
+//! MPC5606B CFlash and DFlash programming through the e200's OnCE (`dory flash` on an e200), the PowerPC side's
 //! counterpart of flash.rs: read what is there, plan with flashplan.rs (a sector already holding its new
 //! contents is skipped, a partly covered one keeps the rest), unlock only the sectors the plan touches,
 //! erase, program from SRAM with a routine of our own (flash/mpc56_prog.s), lock again, read back and compare.
 //!
-//! RM rev 2 chapter 30: CFlash registers at 0xC3F8_8000, DFlash at 0xC3F8_C000; MCR +0x00, LML +0x04, HBL +0x08
+//! The modules, sectors, lock bits, areas and censorship words come from the part file's `[flash]` ([`C90`], docs/147
+//! step 5); the numbers in this comment are the MPC5606B's. RM rev 2 chapter 30: CFlash registers at 0xC3F8_8000, DFlash at 0xC3F8_C000; MCR +0x00, LML +0x04, HBL +0x08
 //! (CFlash only), SLL +0x0C, LMS +0x10, HBS +0x14 (CFlash only). A lock register is written only after its
 //! password (LML 0xA1A11111, HBL 0xB2B22222, SLL 0xC3C33333) has set its enable bit, and then only the
 //! sectors this run touches are cleared: TSLK/STSLK, which guard the shadow sector and TestFlash, are kept.
@@ -11,7 +12,7 @@
 //! TestFlash (NVLML at 0x403DE8 ...) are never written.
 //!
 //! Areas beyond the two user arrays (CFlash 0x0000_0000-0x000F_FFFF, DFlash 0x0080_0000-0x0080_FFFF) are
-//! reachable only with flags ([`Allow`], [`AREAS`], the owner's answer of 2026-11-30: "a user may want access
+//! reachable only with flags ([`Allow`], the part file's `[[flash.area]]` entries, the owner's answer of 2026-11-30: "a user may want access
 //! to any possible area", the dangerous ones with extra care), checked in code before any DAP command:
 //! - the shadow sector's user area (0x0020_0000-0x0020_3DCF): `--shadow`;
 //! - its NVPWD (serial/JTAG password), NVSCC (censorship), NVPFAPR, NVUSRO and reserved words
@@ -41,12 +42,12 @@ use crate::e200::{self, Jtag, Once};
 use crate::dap::Error;
 use crate::flashplan::{self, Action, Current, Outside};
 pub use crate::flashplan::crc32;
+pub use crate::parts::Need;
+use crate::parts::{CensorshipWords, FlashArea, PartFile, RamUse, Span};
 use serde::Serialize;
 use crate::clock::Instant;
 use std::time::Duration;
 
-pub const CFLASH_REGS: u32 = 0xC3F8_8000;
-pub const DFLASH_REGS: u32 = 0xC3F8_C000;
 pub const MCR: u32 = 0x00;
 pub const LML: u32 = 0x04;
 pub const HBL: u32 = 0x08;
@@ -69,10 +70,9 @@ pub const MCR_EHV: u32 = 0x0001;
 pub const LML_LME: u32 = 0x8000_0000;
 pub const LML_TSLK: u32 = 0x0010_0000;
 
-/// SRAM the programmer uses (the part has 80 KB at 0x4000_0000): no-ops the debugger's instructions run at,
-/// the routine (where its image says, 0x4000_0100), then a 32 KB buffer
-pub const SRAM_EXEC: u32 = 0x4000_0000;
-pub const BUF: u32 = 0x4000_1000;
+/// How the programmer uses the part file's `[flash] ram`: no-ops the debugger's instructions run at (0x100 bytes),
+/// the routine (where its image says) to [`ROUTINE_END`], then a buffer of [`BUF_BYTES`]
+pub const ROUTINE_END: u32 = 0x1000;
 pub const BUF_BYTES: usize = 32 * 1024;
 
 /// The routine (parts/flash/mpc56.json, from host/flash/mpc56_prog.s): the C90LC's sequences with FLM's entry points
@@ -108,25 +108,111 @@ impl Routine {
                 return Err(format!("an entry point at {a:#010x} is outside the routine ({:#010x}-{end:#010x})", r.load));
             }
         }
-        if r.load < SRAM_EXEC + 0x100 || end > BUF {
-            return Err(format!("the routine at {:#010x}-{end:#010x} overlaps the no-ops or the buffer", r.load));
-        }
         Ok(r)
+    }
+
+    fn end(&self) -> u32 {
+        self.load + 4 * self.words.len() as u32
+    }
+
+    /// The routine between the no-ops and the buffer of a `[flash] ram`, and the buffer inside it
+    pub fn fits(&self, ram: RamUse) -> Result<(), String> {
+        if self.load < ram.base + 0x100 || self.end() > ram.base + ROUTINE_END {
+            return Err(format!("the routine at {:#010x}-{:#010x} isn't between {:#010x} and {:#010x} (the no-ops before it, the buffer after)", self.load, self.end(), ram.base + 0x100, ram.base + ROUTINE_END));
+        }
+        if (ram.size as usize) < ROUTINE_END as usize + BUF_BYTES {
+            return Err(format!("{:#x} bytes: too small for the no-ops, the routine and a {} KB buffer ({:#x})", ram.size, BUF_BYTES / 1024, ROUTINE_END as usize + BUF_BYTES));
+        }
+        Ok(())
     }
 }
 
-/// The built-in routine
-pub fn routine() -> &'static Routine {
-    static R: std::sync::OnceLock<Routine> = std::sync::OnceLock::new();
-    R.get_or_init(|| {
-        let b = crate::parts::BUILTIN_ROUTINES.iter().find(|r| r.0 == "mpc56.json").expect("parts/flash/mpc56.json is built in").1;
-        Routine::parse(b).expect("the built-in e200 routine")
-    })
+/// An MPC56xx's flash as its part file has it (docs/147 step 5): the C90LC modules with their sectors and lock bits,
+/// the areas a write could aim at and what each needs, the censorship words, the RAM and the routine
+pub struct C90 {
+    pub part: String,
+    pub modules: Vec<Module>,
+    pub areas: Vec<FlashArea>,
+    pub words: CensorshipWords,
+    /// the shadow sector
+    pub shadow: Span,
+    pub ram: RamUse,
+    pub routine: Routine,
+    /// Known from an external file only: no OTP or censorship write at all (§147.5)
+    pub external_only: bool,
+}
+
+impl C90 {
+    /// From a part file (checked when the set loaded); `part_path` for a routine beside an external file
+    pub fn from_part(f: &PartFile, part_path: Option<&str>, external_only: bool) -> Result<C90, String> {
+        let fl = f.flash.as_ref().ok_or_else(|| format!("{}: the part file has no [flash] section", f.part.name))?;
+        let mem = f.memory.as_ref().ok_or("no [memory]")?;
+        let words = fl.censorship.ok_or_else(|| format!("{}: [flash] has no censorship words (not an e200's [flash])", f.part.name))?;
+        let mut modules = vec![];
+        for md in &fl.module {
+            let r = mem.flash.iter().find(|r| r.name == md.region).ok_or_else(|| format!("[[flash.module]] {}: no such region", md.region))?;
+            let mut sectors = vec![];
+            let mut a = r.base;
+            for run in &r.sectors {
+                for _ in 0..run[0] {
+                    let n = sectors.len() as u32;
+                    let (k, bit) = crate::parts::lock_name(&md.locks[n as usize])?;
+                    let lock = match k {
+                        'L' => Lock::Low(bit),
+                        'M' => Lock::Mid(bit),
+                        _ => Lock::High(bit),
+                    };
+                    sectors.push(Sector { n, addr: a, size: run[1], lock });
+                    a += run[1];
+                }
+            }
+            let high = sectors.iter().any(|s| matches!(s.lock, Lock::High(_)));
+            modules.push(Module { name: md.region.clone(), regs: md.regs, start: r.base, end: a, sectors, shadow: md.shadow, test: md.test, high });
+        }
+        let shadow = fl.module.iter().find_map(|m| m.shadow).ok_or("no module has the shadow sector")?;
+        let routine = Routine::parse(&f.routine_bytes(part_path)?)?;
+        routine.fits(fl.ram)?;
+        Ok(C90 { part: f.part.name.clone(), modules, areas: fl.area.clone(), words, shadow, ram: fl.ram, routine, external_only })
+    }
+
+    /// From a part as loaded: an external file's routine beside it, and §147.5's rule for a part no built-in file has
+    pub fn from_loaded(l: &crate::parts::Loaded) -> Result<C90, String> {
+        let external = l.origin == crate::parts::Origin::External;
+        C90::from_part(&l.file, external.then_some(l.path.as_str()), l.file.only_external(&l.origin))
+    }
+
+    /// The part of that name in this run's set (tests)
+    pub fn named(name: &str) -> Result<C90, String> {
+        C90::from_loaded(crate::parts::active().get(name).ok_or_else(|| format!("no part {name}"))?)
+    }
+
+    /// The part a JTAGC IDCODE names (`dory e200 doctor`)
+    pub fn for_idcode(id: u32) -> Result<C90, String> {
+        C90::from_loaded(crate::parts::active().by_idcode(id).ok_or_else(|| format!("no part file for IDCODE {id:#010x}"))?)
+    }
+
+    /// Where the debugger's instructions run
+    pub fn exec(&self) -> u32 {
+        self.ram.base
+    }
+
+    /// The SRAM buffer the routine programs from
+    pub fn buf(&self) -> u32 {
+        self.ram.base + ROUTINE_END
+    }
+
+    pub fn module(&self, name: &str) -> Option<&Module> {
+        self.modules.iter().find(|m| m.name.eq_ignore_ascii_case(name))
+    }
+
+    fn shadow_user_end(&self) -> u32 {
+        self.words.user_end
+    }
 }
 
 /// Call an entry point with r3.. = `args`; r3 after. The routine must be loaded, the core halted.
-fn call<J: Jtag>(o: &mut Once<J>, entry: u32, args: &[u32], timeout: Duration) -> Result<u32, Error> {
-    let r = routine();
+fn call<J: Jtag>(o: &mut Once<J>, c: &C90, entry: u32, args: &[u32], timeout: Duration) -> Result<u32, Error> {
+    let r = &c.routine;
     for (k, a) in args.iter().enumerate() {
         o.write_gpr(3 + k as u32, *a)?;
     }
@@ -137,17 +223,17 @@ fn call<J: Jtag>(o: &mut Once<J>, entry: u32, args: &[u32], timeout: Duration) -
 
 /// [`target_crc`] for any range: the SRAM no-ops and the routine loaded first (the core must be halted,
 /// its SWT off). The routine stays in SRAM at ROUTINE.
-pub fn target_crc_range<J: Jtag>(o: &mut Once<J>, addr: u32, len: u32) -> Result<u32, Error> {
-    prepare(o)?;
-    load_routine(o)?;
-    target_crc(o, addr, len)
+pub fn target_crc_range<J: Jtag>(o: &mut Once<J>, c: &C90, addr: u32, len: u32) -> Result<u32, Error> {
+    prepare(o, c)?;
+    load_routine(o, c)?;
+    target_crc(o, c, addr, len)
 }
 
 /// The CRC-32 (flashplan::crc32's) of `len` bytes at `addr`, computed on the target by the routine
-pub fn target_crc<J: Jtag>(o: &mut Once<J>, addr: u32, len: u32) -> Result<u32, Error> {
+pub fn target_crc<J: Jtag>(o: &mut Once<J>, c: &C90, addr: u32, len: u32) -> Result<u32, Error> {
     // about 70 core cycles a byte at the 16 MHz FIRC: 1 MB in some 5 s
     let timeout = Duration::from_secs(10 + len as u64 / 100_000);
-    call(o, routine().crc, &[addr, len], timeout)
+    call(o, c, c.routine.crc, &[addr, len], timeout)
 }
 
 /// What `sum` computes: c = rotl(c, 1) ^ w over the words, from 0
@@ -156,52 +242,10 @@ pub fn checksum(words: &[u32]) -> u32 {
 }
 
 /// The target's checksum of `n` words at `addr`, by the routine (loaded at ROUTINE)
-fn target_sum<J: Jtag>(o: &mut Once<J>, addr: u32, n: u32) -> Result<u32, Error> {
-    call(o, routine().sum, &[addr, n], Duration::from_secs(5))
+fn target_sum<J: Jtag>(o: &mut Once<J>, c: &C90, addr: u32, n: u32) -> Result<u32, Error> {
+    call(o, c, c.routine.sum, &[addr, n], Duration::from_secs(5))
 }
 
-/// Which flags a write needs, by area
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub enum Need {
-    /// The CFlash and DFlash user arrays
-    Nothing,
-    Shadow,
-    Censorship,
-    Otp,
-    /// Reserved: never written
-    Refused,
-}
-
-/// Every flash-space area of the MPC5606B a write could aim at (RM rev 2 Tables 30-4, 30-5, 30-6), with
-/// what it needs
-pub const AREAS: [(u32, u32, Need, &str); 18] = [
-    (0x0000_0000, 0x0010_0000, Need::Nothing, "CFlash"),
-    (0x0020_0000, 0x0020_3DD0, Need::Shadow, "the shadow sector's user area"),
-    (0x0020_3DD0, 0x0020_3DD8, Need::Censorship, "shadow reserved words"),
-    (0x0020_3DD8, 0x0020_3DE0, Need::Censorship, "NVPWD0/1, the private censorship password"),
-    (0x0020_3DE0, 0x0020_3DE8, Need::Censorship, "NVSCC0/1, the censorship control words"),
-    (0x0020_3DE8, 0x0020_3E00, Need::Censorship, "shadow reserved words"),
-    (0x0020_3E00, 0x0020_3E08, Need::Censorship, "NVPFAPR, flash access protection for the bus masters"),
-    (0x0020_3E08, 0x0020_3E18, Need::Censorship, "shadow reserved words"),
-    (0x0020_3E18, 0x0020_3E20, Need::Censorship, "NVUSRO, the user options (watchdog enable, pad supply)"),
-    (0x0020_3E20, 0x0020_4000, Need::Censorship, "shadow reserved words"),
-    (0x0040_0000, 0x0040_2000, Need::Otp, "CFlash TestFlash user OTP"),
-    (0x0040_3D00, 0x0040_3DE8, Need::Otp, "CFlash TestFlash user OTP"),
-    (0x0040_3DE8, 0x0040_3E00, Need::Otp, "CFlash NVLML/NVHBL/NVSLL, the lock registers' reset values"),
-    (0x0040_3E00, 0x0040_3F00, Need::Otp, "CFlash TestFlash user OTP"),
-    (0x0080_0000, 0x0081_0000, Need::Nothing, "DFlash"),
-    (0x00C0_0000, 0x00C0_2000, Need::Otp, "DFlash TestFlash user OTP"),
-    (0x00C0_3D00, 0x00C0_3E00, Need::Otp, "DFlash TestFlash user OTP and NVLML/NVSLL"),
-    (0x00C0_3E00, 0x00C0_3F00, Need::Otp, "DFlash TestFlash user OTP"),
-];
-
-pub const SHADOW: u32 = 0x0020_0000;
-pub const SHADOW_SIZE: u32 = 0x4000;
-pub const SHADOW_USER_END: u32 = 0x0020_3DD0;
-pub const NVPWD0: u32 = 0x0020_3DD8;
-pub const NVSCC0: u32 = 0x0020_3DE0;
-pub const NVPFAPR: u32 = 0x0020_3E00;
-pub const NVUSRO: u32 = 0x0020_3E18;
 /// The pseudo sector numbers for the shadow sector and a TestFlash block in reports
 pub const SHADOW_N: u32 = 100;
 pub const TEST_N: u32 = 101;
@@ -237,13 +281,14 @@ pub struct Censorship {
 }
 
 impl Censorship {
-    /// From the shadow sector's 16 KB
-    pub fn from_shadow(b: &[u8]) -> Self {
+    /// From the shadow sector's bytes, where the part file says the words are
+    pub fn from_shadow(c: &C90, b: &[u8]) -> Self {
         let w = |a: u32| {
-            let o = (a - SHADOW) as usize;
+            let o = (a - c.shadow.base) as usize;
             u32::from_be_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]])
         };
-        Censorship { nvpwd0: w(NVPWD0), nvpwd1: w(NVPWD0 + 4), nvscc0: w(NVSCC0), nvscc1: w(NVSCC0 + 4), nvpfapr: w(NVPFAPR), nvusro: w(NVUSRO) }
+        let x = &c.words;
+        Censorship { nvpwd0: w(x.nvpwd), nvpwd1: w(x.nvpwd + 4), nvscc0: w(x.nvscc), nvscc1: w(x.nvscc + 4), nvpfapr: w(x.nvpfapr), nvusro: w(x.nvusro) }
     }
 
     fn cw(&self) -> u32 {
@@ -344,7 +389,7 @@ impl Sector {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Module {
-    pub name: &'static str,
+    pub name: String,
     #[serde(serialize_with = "crate::hex::u32")]
     pub regs: u32,
     #[serde(serialize_with = "crate::hex::u32")]
@@ -352,49 +397,32 @@ pub struct Module {
     #[serde(serialize_with = "crate::hex::u32")]
     pub end: u32,
     pub sectors: Vec<Sector>,
+    #[serde(skip)]
+    pub shadow: Option<Span>,
+    #[serde(skip)]
+    pub test: Option<Span>,
+    /// It has the high address space (HBL/HBS): the routine's last argument
+    #[serde(skip)]
+    pub high: bool,
 }
 
-/// CFlash: 1 MB in 12 sectors (RM rev 2 Table 30-2)
-pub fn cflash() -> Module {
-    let mut sectors = vec![];
-    let mut a = 0;
-    let sizes = [32, 16, 16, 32, 32, 128, 128, 128, 128, 128, 128, 128];
-    for (n, kb) in sizes.iter().enumerate() {
-        let n = n as u32;
-        let lock = match n {
-            0..=5 => Lock::Low(n),
-            6 | 7 => Lock::Mid(n - 6),
-            _ => Lock::High(n - 8),
-        };
-        sectors.push(Sector { n, addr: a, size: kb * 1024, lock });
-        a += kb * 1024;
-    }
-    Module { name: "CFlash", regs: CFLASH_REGS, start: 0, end: 0x0010_0000, sectors }
-}
-
-/// DFlash: 64 KB in four 16 KB sectors (Table 30-3)
-pub fn dflash() -> Module {
-    let sectors = (0..4).map(|n| Sector { n, addr: 0x0080_0000 + n * 0x4000, size: 0x4000, lock: Lock::Low(n) }).collect();
-    Module { name: "DFlash", regs: DFLASH_REGS, start: 0x0080_0000, end: 0x0081_0000, sectors }
-}
-
-/// The module and its sectors that `addr..addr+len` touches, with no flags: only the two user arrays.
-pub fn check_range(addr: u32, len: u32) -> Result<(Module, Vec<Sector>), String> {
-    check_range_allow(addr, len, Allow::default())
+/// The module and its sectors that `addr..addr+len` touches, with no flags: only the user arrays.
+pub fn check_range(c: &C90, addr: u32, len: u32) -> Result<(Module, Vec<Sector>), String> {
+    check_range_allow(c, addr, len, Allow::default())
 }
 
 /// The areas `addr..addr+len` overlaps, in order; a gap between areas comes back as an error
-pub fn areas(addr: u32, len: u32) -> Result<Vec<(u32, u32, Need, &'static str)>, String> {
+pub fn areas(c: &C90, addr: u32, len: u32) -> Result<Vec<FlashArea>, String> {
     let end = addr as u64 + len as u64;
     let mut v = vec![];
     let mut at = addr as u64;
     while at < end {
-        match AREAS.iter().find(|a| (a.0 as u64) <= at && at < a.1 as u64) {
+        match c.areas.iter().find(|a| (a.base as u64) <= at && at < a.end as u64) {
             Some(a) => {
-                v.push(*a);
-                at = a.1 as u64;
+                v.push(a.clone());
+                at = a.end as u64;
             }
-            None => return Err(format!("{at:#010x} is in no flash area this part has (RM rev 2 Tables 30-2 to 30-6): refused")),
+            None => return Err(format!("{at:#010x} is in no flash area part {} has (its [[flash.area]] entries): refused", c.part)),
         }
     }
     Ok(v)
@@ -402,12 +430,15 @@ pub fn areas(addr: u32, len: u32) -> Result<Vec<(u32, u32, Need, &'static str)>,
 
 /// As [`check_range`], with the areas `allow` opens. The range must stay inside one module's space: one
 /// user array, the shadow sector, or one TestFlash block.
-pub fn check_range_allow(addr: u32, len: u32, allow: Allow) -> Result<(Module, Vec<Sector>), String> {
+pub fn check_range_allow(c: &C90, addr: u32, len: u32, allow: Allow) -> Result<(Module, Vec<Sector>), String> {
     if len == 0 {
         return Err("nothing to write".into());
     }
     let end = addr as u64 + len as u64;
-    for (s, e, need, what) in areas(addr, len)? {
+    for FlashArea { base: s, end: e, need, what } in areas(c, addr, len)? {
+        if c.external_only && matches!(need, Need::Censorship | Need::Otp) {
+            return Err(format!("{s:#010x}..{e:#010x} ({what}) needs {}, and part {} is known only from a --parts file: no OTP or censorship write without a built-in file for it (docs/147 §147.5)", need.name(), c.part));
+        }
         let flag = match need {
             Need::Nothing => continue,
             Need::Shadow if allow.shadow => continue,
@@ -423,27 +454,47 @@ pub fn check_range_allow(addr: u32, len: u32, allow: Allow) -> Result<(Module, V
         }
         return Err(format!("{addr:#010x}..{end:#010x} reaches {what} at {s:#010x}: refused without {flag}"));
     }
-    let test = |base: u32, m: Module| (m, vec![Sector { n: TEST_N, addr: base, size: 0x4000, lock: Lock::Test }]);
-    let candidates: [(u32, u32, Box<dyn Fn() -> (Module, Vec<Sector>)>); 5] = [
-        (0, 0x10_0000, Box::new(|| { let m = cflash(); let s = m.sectors.clone(); (m, s) })),
-        (0x0080_0000, 0x0081_0000, Box::new(|| { let m = dflash(); let s = m.sectors.clone(); (m, s) })),
-        (SHADOW, SHADOW + SHADOW_SIZE, Box::new(|| (cflash(), vec![Sector { n: SHADOW_N, addr: SHADOW, size: SHADOW_SIZE, lock: Lock::Test }]))),
-        (0x0040_0000, 0x0040_4000, Box::new(move || test(0x0040_0000, cflash()))),
-        (0x00C0_0000, 0x00C0_4000, Box::new(move || test(0x00C0_0000, dflash()))),
-    ];
-    for (s, e, f) in candidates.iter() {
-        if addr >= *s && end <= *e as u64 {
-            let (m, secs) = f();
-            let touched = secs.into_iter().filter(|x| (x.addr as u64) < end && x.addr + x.size > addr).collect();
-            return Ok((m, touched));
-        }
+    // each module's array, its shadow sector, its TestFlash block: one of them holds the whole range
+    let inside = |s: u32, e: u64| addr >= s && end <= e;
+    for m in &c.modules {
+        let secs: Vec<Sector> = if inside(m.start, m.end as u64) {
+            m.sectors.clone()
+        } else if let Some(sh) = m.shadow.filter(|x| inside(x.base, x.end())) {
+            vec![Sector { n: SHADOW_N, addr: sh.base, size: sh.size, lock: Lock::Test }]
+        } else if let Some(t) = m.test.filter(|x| inside(x.base, x.end())) {
+            vec![Sector { n: TEST_N, addr: t.base, size: t.size, lock: Lock::Test }]
+        } else {
+            continue;
+        };
+        let touched = secs.into_iter().filter(|x| (x.addr as u64) < end && x.addr + x.size > addr).collect();
+        return Ok((m.clone(), touched));
     }
     Err(format!("{addr:#010x}..{end:#010x} runs across two flash spaces: write each on its own"))
 }
 
-/// Sector numbers to sectors, refused the same way
-pub fn sectors_by_number(m: &Module, ns: &[u32]) -> Result<Vec<Sector>, String> {
-    ns.iter().map(|n| m.sectors.iter().copied().find(|s| s.n == *n).ok_or_else(|| format!("{} has no sector {n}", m.name))).collect()
+/// Sector start addresses to (module, sectors), all in one module: the module's array, or its shadow sector alone
+pub fn sectors_at(c: &C90, addrs: &[u32]) -> Result<(Module, Vec<Sector>), String> {
+    let mut out: Option<(Module, Vec<Sector>)> = None;
+    for &a in addrs {
+        let (m, s) = if let Some(m) = c.modules.iter().find(|m| m.shadow.is_some_and(|x| x.base == a)) {
+            let sh = m.shadow.unwrap();
+            (m, Sector { n: SHADOW_N, addr: sh.base, size: sh.size, lock: Lock::Test })
+        } else {
+            let m = c.modules.iter().find(|m| a >= m.start && a < m.end).ok_or_else(|| format!("{a:#010x} is in no flash module's array or shadow sector (TestFlash is never erased)"))?;
+            let s = m.sectors.iter().copied().find(|s| s.addr == a).ok_or_else(|| format!("{a:#010x} is not the start of a {} sector ({})", m.name, m.sectors.iter().map(|s| format!("{:#x}", s.addr)).collect::<Vec<_>>().join(" ")))?;
+            (m, s)
+        };
+        match &mut out {
+            None => out = Some((m.clone(), vec![s])),
+            Some((om, v)) if om.name == m.name && (s.n == SHADOW_N) == (v[0].n == SHADOW_N) => {
+                if !v.contains(&s) {
+                    v.push(s);
+                }
+            }
+            Some(_) => return Err("sectors of one module at a time, and the shadow sector on its own".into()),
+        }
+    }
+    out.ok_or_else(|| "no sectors".into())
 }
 
 fn err(s: impl Into<String>) -> Error {
@@ -474,7 +525,7 @@ pub fn read_regs<J: Jtag>(o: &mut Once<J>, m: &Module) -> Result<Regs, Error> {
 
 impl Module {
     fn is_c(&self) -> bool {
-        self.regs == CFLASH_REGS
+        self.high
     }
 
     /// Whether a sector is locked now: (LML | SLL) for low/mid, HBL for high
@@ -484,15 +535,15 @@ impl Module {
 }
 
 /// The SRAM the debugger's instructions run at, and the routine, loaded and read back
-fn prepare<J: Jtag>(o: &mut Once<J>) -> Result<(), Error> {
+fn prepare<J: Jtag>(o: &mut Once<J>, c: &C90) -> Result<(), Error> {
     o.need_halt()?;
-    o.write_words(SRAM_EXEC, &[e200::vle::NOP; 64])?;
-    o.exec_pc = Some(SRAM_EXEC + 0x80);
+    o.write_words(c.exec(), &[e200::vle::NOP; 64])?;
+    o.exec_pc = Some(c.exec() + 0x80);
     Ok(())
 }
 
-fn load_routine<J: Jtag>(o: &mut Once<J>) -> Result<(), Error> {
-    let r = routine();
+fn load_routine<J: Jtag>(o: &mut Once<J>, c: &C90) -> Result<(), Error> {
+    let r = &c.routine;
     o.write_words(r.load, &r.words)?;
     if o.read_words(r.load, r.words.len())? != r.words {
         return Err(err(format!("the flash routine didn't read back at {:#010x}", r.load)));
@@ -503,7 +554,7 @@ fn load_routine<J: Jtag>(o: &mut Once<J>) -> Result<(), Error> {
 /// Leave the module idle and clear the locks of `sectors` (LML and SLL, or HBL), every other bit as it was: the
 /// routine's `init`. Returns the registers as they were, for [`relock`]. TSLK/STSLK are touched only for a shadow
 /// or TestFlash pseudo sector. The routine and the no-ops must be loaded ([`prepare`], [`load_routine`]).
-pub fn unlock<J: Jtag>(o: &mut Once<J>, m: &Module, sectors: &[Sector]) -> Result<Regs, Error> {
+pub fn unlock<J: Jtag>(o: &mut Once<J>, c: &C90, m: &Module, sectors: &[Sector]) -> Result<Regs, Error> {
     let before = read_regs(o, m)?;
     let lm: u32 = sectors.iter().map(|s| s.low_mid_bit()).fold(0, |a, b| a | b);
     let hi: u32 = sectors.iter().map(|s| s.high_bit()).fold(0, |a, b| a | b);
@@ -511,7 +562,7 @@ pub fn unlock<J: Jtag>(o: &mut Once<J>, m: &Module, sectors: &[Sector]) -> Resul
     if hi != 0 && !m.is_c() {
         return Err(err("DFlash has no high address space"));
     }
-    match call(o, routine().init, &[m.regs, lm | ts, hi], Duration::from_secs(2))? {
+    match call(o, c, c.routine.init, &[m.regs, lm | ts, hi], Duration::from_secs(2))? {
         0 => {}
         1 => return Err(err(format!("{} MCR {:#010x}: an operation is still running (DONE low)", m.name, before.mcr))),
         rc => {
@@ -532,19 +583,19 @@ pub fn unlock<J: Jtag>(o: &mut Once<J>, m: &Module, sectors: &[Sector]) -> Resul
 }
 
 /// Put the lock bits back as `before` had them (the routine's `uninit`; the enable bits stay set until the next reset)
-pub fn relock<J: Jtag>(o: &mut Once<J>, m: &Module, before: &Regs) -> Result<(), Error> {
-    call(o, routine().uninit, &[m.regs, before.lml, before.sll, before.hbl, m.is_c() as u32], Duration::from_secs(2))?;
+pub fn relock<J: Jtag>(o: &mut Once<J>, c: &C90, m: &Module, before: &Regs) -> Result<(), Error> {
+    call(o, c, c.routine.uninit, &[m.regs, before.lml, before.sll, before.hbl, m.is_c() as u32], Duration::from_secs(2))?;
     Ok(())
 }
 
 /// Erase one sector (§30.6.3) with the routine's `erase`: ERS, select it, the interlock write at its first word,
 /// EHV, wait for DONE, EHV off, ERS off. The sector must be unlocked. Returns the time the routine ran.
-pub fn erase_sector<J: Jtag>(o: &mut Once<J>, m: &Module, s: &Sector, timeout: Duration) -> Result<f64, Error> {
+pub fn erase_sector<J: Jtag>(o: &mut Once<J>, c: &C90, m: &Module, s: &Sector, timeout: Duration) -> Result<f64, Error> {
     if s.is_otp() {
         return Err(err("TestFlash is never erased (the RM: always locked against erase)"));
     }
     let t = Instant::now();
-    let mcr = call(o, routine().erase, &[m.regs, s.addr, s.low_mid_bit(), s.high_bit(), m.is_c() as u32], timeout)
+    let mcr = call(o, c, c.routine.erase, &[m.regs, s.addr, s.low_mid_bit(), s.high_bit(), m.is_c() as u32], timeout)
         .map_err(|e| err(format!("{} sector {} erase: {e}", m.name, s.n)))?;
     let secs = t.elapsed().as_secs_f64();
     if mcr & MCR_PEG == 0 {
@@ -559,7 +610,7 @@ pub fn erase_sector<J: Jtag>(o: &mut Once<J>, m: &Module, s: &Sector, timeout: D
 
 /// Program `bytes` at `addr` (both 8-byte aligned) through the SRAM routine, a buffer at a time. The sectors
 /// must be unlocked and erased. Returns (seconds loading buffers, seconds the routine ran).
-pub fn program<J: Jtag>(o: &mut Once<J>, m: &Module, addr: u32, bytes: &[u8]) -> Result<(f64, f64), Error> {
+pub fn program<J: Jtag>(o: &mut Once<J>, c: &C90, m: &Module, addr: u32, bytes: &[u8]) -> Result<(f64, f64), Error> {
     if addr & 7 != 0 || !bytes.len().is_multiple_of(8) {
         return Err(err(format!("program {addr:#010x} + {}: not whole double words", bytes.len())));
     }
@@ -580,8 +631,8 @@ pub fn program<J: Jtag>(o: &mut Once<J>, m: &Module, addr: u32, bytes: &[u8]) ->
         let want = checksum(&words);
         let mut tries = 0;
         loop {
-            o.write_words(BUF, &words)?;
-            let got = target_sum(o, BUF, words.len() as u32)?;
+            o.write_words(c.buf(), &words)?;
+            let got = target_sum(o, c, c.buf(), words.len() as u32)?;
             if got == want {
                 break;
             }
@@ -593,7 +644,7 @@ pub fn program<J: Jtag>(o: &mut Once<J>, m: &Module, addr: u32, bytes: &[u8]) ->
         }
         load_s += t.elapsed().as_secs_f64();
         let t = Instant::now();
-        let left = call(o, routine().prog, &[m.regs, dst, BUF, (chunk.len() / 8) as u32], Duration::from_secs(30)).map_err(|e| err(format!("the program routine at {dst:#010x}: {e}")))?;
+        let left = call(o, c, c.routine.prog, &[m.regs, dst, c.buf(), (chunk.len() / 8) as u32], Duration::from_secs(30)).map_err(|e| err(format!("the program routine at {dst:#010x}: {e}")))?;
         run_s += t.elapsed().as_secs_f64();
         if left != 0 {
             let at = o.read_gpr(4)?;
@@ -635,30 +686,31 @@ pub struct Opts {
 /// What a write at `addr` would do to the shadow sector's censorship words: None when it doesn't reach the
 /// shadow sector. Reads the sector (16 KB); the CLI shows it before writing. [`flash_with`] makes the same
 /// decision again itself.
-pub fn shadow_change<J: Jtag>(o: &mut Once<J>, addr: u32, image: &[u8]) -> Result<Option<ShadowChange>, Error> {
+pub fn shadow_change<J: Jtag>(o: &mut Once<J>, c: &C90, addr: u32, image: &[u8]) -> Result<Option<ShadowChange>, Error> {
     let end = addr as u64 + image.len() as u64;
-    if end <= SHADOW as u64 || addr >= SHADOW + SHADOW_SIZE {
+    let (sh, size) = (c.shadow.base, c.shadow.size);
+    if end <= sh as u64 || addr as u64 >= c.shadow.end() {
         return Ok(None);
     }
     o.need_halt()?;
-    let old = o.read_bytes(SHADOW, SHADOW_SIZE as usize)?;
+    let old = o.read_bytes(sh, size as usize)?;
     let mut new = old.clone();
-    let from = addr.max(SHADOW);
-    let to = (end as u32).min(SHADOW + SHADOW_SIZE);
-    new[(from - SHADOW) as usize..(to - SHADOW) as usize].copy_from_slice(&image[(from - addr) as usize..(to - addr) as usize]);
-    Ok(Some(shadow_plan(&old, &new)))
+    let from = addr.max(sh);
+    let to = (end as u32).min(sh + size);
+    new[(from - sh) as usize..(to - sh) as usize].copy_from_slice(&image[(from - addr) as usize..(to - addr) as usize]);
+    Ok(Some(shadow_plan(c, &old, &new)))
 }
 
-fn shadow_plan(old: &[u8], new: &[u8]) -> ShadowChange {
+fn shadow_plan(c: &C90, old: &[u8], new: &[u8]) -> ShadowChange {
     // an erase is needed when a bit has to go from 0 to 1, or a programmed double word changes at all (one
     // program per ECC segment between erases)
     let erases = old.chunks(8).zip(new.chunks(8)).any(|(a, b)| a != b && a.iter().any(|&x| x != 0xFF));
-    ShadowChange { before: Censorship::from_shadow(old), after: Censorship::from_shadow(new), erases }
+    ShadowChange { before: Censorship::from_shadow(c, old), after: Censorship::from_shadow(c, new), erases }
 }
 
 /// The flags a shadow change needs beyond `--shadow`, or None
-fn shadow_refusal(c: &ShadowChange, old: &[u8], new: &[u8], allow: Allow) -> Option<String> {
-    let cfg = (SHADOW_USER_END - SHADOW) as usize;
+fn shadow_refusal(c90: &C90, c: &ShadowChange, old: &[u8], new: &[u8], allow: Allow) -> Option<String> {
+    let cfg = (c90.shadow_user_end() - c90.shadow.base) as usize;
     let words_change = old[cfg..] != new[cfg..];
     let words_held = old[cfg..].iter().any(|&b| b != 0xFF);
     if (words_change || (c.erases && words_held)) && !allow.censorship {
@@ -676,7 +728,7 @@ fn shadow_refusal(c: &ShadowChange, old: &[u8], new: &[u8], allow: Allow) -> Opt
 
 /// TestFlash: program the double words of `image` at `addr` that are erased now, skip those that already
 /// hold their new value, refuse the rest. Never erases.
-fn program_otp<J: Jtag>(o: &mut Once<J>, m: &Module, s: &Sector, addr: u32, image: &[u8], rep: &mut Report) -> Result<(), Error> {
+fn program_otp<J: Jtag>(o: &mut Once<J>, c: &C90, m: &Module, s: &Sector, addr: u32, image: &[u8], rep: &mut Report) -> Result<(), Error> {
     if addr & 7 != 0 || !image.len().is_multiple_of(8) {
         return Err(err("TestFlash is written in whole double words (8-byte aligned)"));
     }
@@ -686,12 +738,13 @@ fn program_otp<J: Jtag>(o: &mut Once<J>, m: &Module, s: &Sector, addr: u32, imag
             return Err(err(format!("{:#010x} is one-time programmable and already holds {a:02x?}, not {b:02x?}: refused", addr + 8 * k as u32)));
         }
     }
-    program_changed(o, m, s, addr, &old, image, rep)
+    program_changed(o, c, m, s, addr, &old, image, rep)
 }
 
 /// Program the double words where `new` differs from `old`, every one of them erased in `old` (the caller
 /// checks): runs of them, nothing else, so no ECC segment is programmed twice. Reads back after.
-fn program_changed<J: Jtag>(o: &mut Once<J>, m: &Module, s: &Sector, addr: u32, old: &[u8], new: &[u8], rep: &mut Report) -> Result<(), Error> {
+#[allow(clippy::too_many_arguments)]
+fn program_changed<J: Jtag>(o: &mut Once<J>, c: &C90, m: &Module, s: &Sector, addr: u32, old: &[u8], new: &[u8], rep: &mut Report) -> Result<(), Error> {
     let mut runs: Vec<(u32, Vec<u8>)> = vec![];
     for (k, (a, b)) in old.chunks(8).zip(new.chunks(8)).enumerate() {
         if a == b {
@@ -723,17 +776,17 @@ fn program_changed<J: Jtag>(o: &mut Once<J>, m: &Module, s: &Sector, addr: u32, 
         }
         out
     }).collect();
-    let before = unlock(o, m, &[*s])?;
+    let before = unlock(o, c, m, &[*s])?;
     let r = (|| -> Result<(), Error> {
         for (a, b) in &runs {
-            let (l, t) = program(o, m, *a, b)?;
+            let (l, t) = program(o, c, m, *a, b)?;
             rep.load_s += l;
             rep.program_s += t;
             rep.bytes_programmed += b.len() as u64;
         }
         Ok(())
     })();
-    let relocked = relock(o, m, &before);
+    let relocked = relock(o, c, m, &before);
     r?;
     relocked?;
     rep.sectors_programmed.push(s.n);
@@ -749,27 +802,29 @@ fn program_changed<J: Jtag>(o: &mut Once<J>, m: &Module, s: &Sector, addr: u32, 
 /// censorship words must not be erased when they needn't be). New data only in double words that are
 /// erased now: programmed in place, no erase. Anything else: the sector erased and programmed whole, its
 /// censorship words with it, which [`shadow_refusal`] guards.
-fn flash_shadow<J: Jtag>(o: &mut Once<J>, m: &Module, s: &Sector, addr: u32, image: &[u8], allow: Allow, rep: &mut Report) -> Result<(), Error> {
+#[allow(clippy::too_many_arguments)]
+fn flash_shadow<J: Jtag>(o: &mut Once<J>, c: &C90, m: &Module, s: &Sector, addr: u32, image: &[u8], allow: Allow, rep: &mut Report) -> Result<(), Error> {
     let t = Instant::now();
-    let old = o.read_bytes(SHADOW, SHADOW_SIZE as usize)?;
+    let sh = c.shadow.base;
+    let old = o.read_bytes(sh, c.shadow.size as usize)?;
     rep.read_s = t.elapsed().as_secs_f64();
     rep.sectors_read.push(SHADOW_N);
     let mut new = old.clone();
-    new[(addr - SHADOW) as usize..(addr - SHADOW) as usize + image.len()].copy_from_slice(image);
-    let c = shadow_plan(&old, &new);
-    if let Some(why) = shadow_refusal(&c, &old, &new, allow) {
+    new[(addr - sh) as usize..(addr - sh) as usize + image.len()].copy_from_slice(image);
+    let ch = shadow_plan(c, &old, &new);
+    if let Some(why) = shadow_refusal(c, &ch, &old, &new, allow) {
         return Err(err(why));
     }
-    rep.shadow = Some(c);
-    if !c.erases {
-        return program_changed(o, m, s, SHADOW, &old, &new, rep);
+    rep.shadow = Some(ch);
+    if !ch.erases {
+        return program_changed(o, c, m, s, sh, &old, &new, rep);
     }
-    let before = unlock(o, m, &[*s])?;
+    let before = unlock(o, c, m, &[*s])?;
     let r = (|| -> Result<(), Error> {
-        rep.erase_s.push((s.n, erase_sector(o, m, s, Duration::from_secs(30))?));
+        rep.erase_s.push((s.n, erase_sector(o, c, m, s, Duration::from_secs(30))?));
         rep.sectors_erased.push(s.n);
         if new.iter().any(|&b| b != 0xFF) {
-            let (l, t) = program(o, m, SHADOW, &new)?;
+            let (l, t) = program(o, c, m, sh, &new)?;
             rep.load_s += l;
             rep.program_s += t;
             rep.bytes_programmed += new.chunks(8).filter(|c| c.iter().any(|&b| b != 0xFF)).count() as u64 * 8;
@@ -777,13 +832,13 @@ fn flash_shadow<J: Jtag>(o: &mut Once<J>, m: &Module, s: &Sector, addr: u32, ima
         }
         Ok(())
     })();
-    let relocked = relock(o, m, &before);
+    let relocked = relock(o, c, m, &before);
     r?;
     relocked?;
-    let got = o.read_bytes(SHADOW, SHADOW_SIZE as usize)?;
+    let got = o.read_bytes(sh, c.shadow.size as usize)?;
     if got != new {
         let k = got.iter().zip(&new).position(|(x, y)| x != y).unwrap_or(0);
-        return Err(err(format!("verify: {:#010x} reads {:#04x}, should be {:#04x} (the shadow sector)", SHADOW + k as u32, got[k], new[k])));
+        return Err(err(format!("verify: {:#010x} reads {:#04x}, should be {:#04x} (the shadow sector)", sh + k as u32, got[k], new[k])));
     }
     Ok(())
 }
@@ -794,33 +849,33 @@ fn flash_shadow<J: Jtag>(o: &mut Once<J>, m: &Module, s: &Sector, addr: u32, ima
 /// What is there now is known by a CRC-32 per sector computed on the target (flashplan's Current::Crc), so
 /// only a sector the image covers in part is read over JTAG (to keep the rest of it); the check after is
 /// the same CRC against the new contents, and with `read_verify` a byte-for-byte read-back as well.
-pub fn flash<J: Jtag>(o: &mut Once<J>, addr: u32, image: &[u8]) -> Result<Report, Error> {
-    flash_with(o, addr, image, Opts::default())
+pub fn flash<J: Jtag>(o: &mut Once<J>, c: &C90, addr: u32, image: &[u8]) -> Result<Report, Error> {
+    flash_with(o, c, addr, image, Opts::default())
 }
 
-pub fn flash_with<J: Jtag>(o: &mut Once<J>, addr: u32, image: &[u8], opts: Opts) -> Result<Report, Error> {
-    let (m, touched) = check_range_allow(addr, image.len() as u32, opts.allow).map_err(err)?;
+pub fn flash_with<J: Jtag>(o: &mut Once<J>, c: &C90, addr: u32, image: &[u8], opts: Opts) -> Result<Report, Error> {
+    let (m, touched) = check_range_allow(c, addr, image.len() as u32, opts.allow).map_err(err)?;
     if touched[0].is_otp() || touched[0].n == SHADOW_N {
         let otp = touched[0].is_otp();
         let mut rep = Report { module: format!("{} {}", m.name, if otp { "TestFlash" } else { "shadow sector" }), ..Default::default() };
         if addr & 7 != 0 || !image.len().is_multiple_of(8) {
             return Err(err("the shadow sector and TestFlash are written in whole double words (8-byte aligned)"));
         }
-        prepare(o)?;
-        load_routine(o)?;
+        prepare(o, c)?;
+        load_routine(o, c)?;
         if otp {
-            program_otp(o, &m, &touched[0], addr, image, &mut rep)?;
+            program_otp(o, c, &m, &touched[0], addr, image, &mut rep)?;
         } else {
-            flash_shadow(o, &m, &touched[0], addr, image, opts.allow, &mut rep)?;
+            flash_shadow(o, c, &m, &touched[0], addr, image, opts.allow, &mut rep)?;
         }
         return Ok(rep);
     }
     let first = touched[0].addr;
     let span: u32 = touched.iter().map(|s| s.size).sum();
     let end = addr + image.len() as u32;
-    let mut rep = Report { module: m.name.into(), ..Default::default() };
-    prepare(o)?;
-    load_routine(o)?;
+    let mut rep = Report { module: m.name.clone(), ..Default::default() };
+    prepare(o, c)?;
+    load_routine(o, c)?;
     // each touched sector's new contents: the image, and what a partly covered sector holds now outside it
     let t = Instant::now();
     let mut new = vec![0xFFu8; span as usize];
@@ -835,7 +890,7 @@ pub fn flash_with<J: Jtag>(o: &mut Once<J>, addr: u32, image: &[u8], opts: Opts)
     rep.read_s = t.elapsed().as_secs_f64();
 
     let t = Instant::now();
-    let crcs = touched.iter().map(|s| target_crc(o, s.addr, s.size)).collect::<Result<Vec<u32>, Error>>()?;
+    let crcs = touched.iter().map(|s| target_crc(o, c, s.addr, s.size)).collect::<Result<Vec<u32>, Error>>()?;
     rep.crc_s = t.elapsed().as_secs_f64();
     let layout: Vec<flashplan::Sector> = touched.iter().map(|s| flashplan::Sector { addr: s.addr, size: s.size }).collect();
     let plan = flashplan::plan(&layout, Current::Crc(&crcs), first, &new, 8, Outside::Erased).map_err(|e| err(format!("flash plan: {e:?}")))?;
@@ -848,11 +903,11 @@ pub fn flash_with<J: Jtag>(o: &mut Once<J>, addr: u32, image: &[u8], opts: Opts)
     if busy.is_empty() {
         return Ok(rep);
     }
-    let before = unlock(o, &m, &busy)?;
+    let before = unlock(o, c, &m, &busy)?;
     let r = (|| -> Result<(), Error> {
         for (p, s) in plan.sectors.iter().zip(&touched) {
             if matches!(p.action, Action::EraseOnly | Action::EraseProgram) {
-                let secs = erase_sector(o, &m, s, Duration::from_secs(30))?;
+                let secs = erase_sector(o, c, &m, s, Duration::from_secs(30))?;
                 rep.erase_s.push((s.n, secs));
                 rep.sectors_erased.push(s.n);
             }
@@ -865,14 +920,14 @@ pub fn flash_with<J: Jtag>(o: &mut Once<J>, addr: u32, image: &[u8], opts: Opts)
             // the sector's new contents, whole: the routine leaves out the erased double words
             let off = (s.addr - first) as usize;
             let bytes = &new[off..off + s.size as usize];
-            let (l, r) = program(o, &m, s.addr, bytes)?;
+            let (l, r) = program(o, c, &m, s.addr, bytes)?;
             rep.load_s += l;
             rep.program_s += r;
             rep.bytes_programmed += bytes.chunks(8).filter(|c| c.iter().any(|&b| b != 0xFF)).count() as u64 * 8;
         }
         Ok(())
     })();
-    let relocked = relock(o, &m, &before);
+    let relocked = relock(o, c, &m, &before);
     r?;
     relocked?;
     let t = Instant::now();
@@ -882,7 +937,7 @@ pub fn flash_with<J: Jtag>(o: &mut Once<J>, addr: u32, image: &[u8], opts: Opts)
         }
         let off = (s.addr - first) as usize;
         let want = flashplan::crc32(&new[off..off + s.size as usize]);
-        let got = target_crc(o, s.addr, s.size)?;
+        let got = target_crc(o, c, s.addr, s.size)?;
         if got != want {
             return Err(err(format!("verify: {} sector {} has CRC-32 {got:#010x} on the target, the new contents {want:#010x}", m.name, s.n)));
         }
@@ -901,18 +956,18 @@ pub fn flash_with<J: Jtag>(o: &mut Once<J>, addr: u32, image: &[u8], opts: Opts)
 }
 
 /// Erase sectors by number (unlock, erase each, relock) and check they read blank
-pub fn erase<J: Jtag>(o: &mut Once<J>, m: &Module, sectors: &[Sector]) -> Result<Vec<(u32, f64)>, Error> {
-    prepare(o)?;
-    load_routine(o)?;
-    let before = unlock(o, m, sectors)?;
+pub fn erase<J: Jtag>(o: &mut Once<J>, c: &C90, m: &Module, sectors: &[Sector]) -> Result<Vec<(u32, f64)>, Error> {
+    prepare(o, c)?;
+    load_routine(o, c)?;
+    let before = unlock(o, c, m, sectors)?;
     let mut out = vec![];
     let r = (|| -> Result<(), Error> {
         for s in sectors {
-            out.push((s.n, erase_sector(o, m, s, Duration::from_secs(30))?));
+            out.push((s.n, erase_sector(o, c, m, s, Duration::from_secs(30))?));
         }
         Ok(())
     })();
-    let relocked = relock(o, m, &before);
+    let relocked = relock(o, c, m, &before);
     r?;
     relocked?;
     for s in sectors {
@@ -929,6 +984,62 @@ mod tests {
     use super::*;
     use crate::e200_fast::{EngineJtag, ModelRunner};
     use crate::fake_e200::FakeE200;
+
+    // The RM's numbers (rev 2 Tables 30-2 to 30-6, ch. 5), kept here and not read from the part file, so a wrong file
+    // fails these tests
+    const SHADOW: u32 = 0x0020_0000;
+    const NVPWD0: u32 = 0x0020_3DD8;
+    const NVSCC0: u32 = 0x0020_3DE0;
+
+    type T = Once<EngineJtag<FakeE200, ModelRunner>>;
+
+    /// The built-in part file's flash
+    fn c() -> &'static C90 {
+        static C: std::sync::OnceLock<C90> = std::sync::OnceLock::new();
+        C.get_or_init(|| C90::named("mpc5606b").expect("the built-in mpc5606b.toml has an e200 [flash]"))
+    }
+    fn cflash() -> Module {
+        c().module("CFlash").unwrap().clone()
+    }
+    fn dflash() -> Module {
+        c().module("DFlash").unwrap().clone()
+    }
+    fn check_range(a: u32, n: u32) -> Result<(Module, Vec<Sector>), String> {
+        super::check_range(c(), a, n)
+    }
+    fn check_range_allow(a: u32, n: u32, allow: Allow) -> Result<(Module, Vec<Sector>), String> {
+        super::check_range_allow(c(), a, n, allow)
+    }
+    fn flash(o: &mut T, a: u32, img: &[u8]) -> Result<Report, Error> {
+        super::flash(o, c(), a, img)
+    }
+    fn flash_with(o: &mut T, a: u32, img: &[u8], opts: Opts) -> Result<Report, Error> {
+        super::flash_with(o, c(), a, img, opts)
+    }
+    fn prepare(o: &mut T) -> Result<(), Error> {
+        super::prepare(o, c())
+    }
+    fn load_routine(o: &mut T) -> Result<(), Error> {
+        super::load_routine(o, c())
+    }
+    fn unlock(o: &mut T, m: &Module, s: &[Sector]) -> Result<Regs, Error> {
+        super::unlock(o, c(), m, s)
+    }
+    fn relock(o: &mut T, m: &Module, r: &Regs) -> Result<(), Error> {
+        super::relock(o, c(), m, r)
+    }
+    fn erase_sector(o: &mut T, m: &Module, s: &Sector, t: Duration) -> Result<f64, Error> {
+        super::erase_sector(o, c(), m, s, t)
+    }
+    fn program(o: &mut T, m: &Module, a: u32, b: &[u8]) -> Result<(f64, f64), Error> {
+        super::program(o, c(), m, a, b)
+    }
+    fn target_crc(o: &mut T, a: u32, n: u32) -> Result<u32, Error> {
+        super::target_crc(o, c(), a, n)
+    }
+    fn target_sum(o: &mut T, a: u32, n: u32) -> Result<u32, Error> {
+        super::target_sum(o, c(), a, n)
+    }
 
     fn fast() -> Once<EngineJtag<FakeE200, ModelRunner>> {
         let mut f = FakeE200::new();
@@ -957,9 +1068,9 @@ mod tests {
         assert!(check_range(0, 0).is_err());
         // the arrays themselves are fine
         let (m, s) = check_range(0, 0x10_0000).unwrap();
-        assert_eq!((m.name, s.len()), ("CFlash", 12));
+        assert_eq!((m.name.as_str(), s.len()), ("CFlash", 12));
         let (m, s) = check_range(0x0080_4000, 0x4000).unwrap();
-        assert_eq!((m.name, s.len(), s[0].n), ("DFlash", 1, 1));
+        assert_eq!((m.name.as_str(), s.len(), s[0].n), ("DFlash", 1, 1));
         // and the refusal happens before anything touches the part: flash() at the shadow writes nothing
         let mut o = fast();
         let n = o.j.dap.transport.log.len();
@@ -990,7 +1101,7 @@ mod tests {
     fn every_area_has_its_flag() {
         assert!(check_range_allow(SHADOW, 16, Allow::default()).unwrap_err().contains("--shadow"));
         let (m, s) = check_range_allow(SHADOW, 16, SH).unwrap();
-        assert_eq!((m.name, s[0].n), ("CFlash", SHADOW_N));
+        assert_eq!((m.name.as_str(), s[0].n), ("CFlash", SHADOW_N));
         // the censorship, password and option words (and the reserved words beside them) need the louder flag
         for a in [0x0020_3DD0, 0x0020_3DD8, 0x0020_3DE0, 0x0020_3E00, 0x0020_3E18, 0x0020_3FF8] {
             let e = check_range_allow(a, 8, SH).unwrap_err();
@@ -1133,8 +1244,41 @@ mod tests {
         clean_log(&o);
     }
 
+    /// The part file's modules against RM rev 2 Tables 30-2 and 30-3 (sizes, addresses, lock bits) and §30.5 (the
+    /// registers)
+    fn rm_check(x: &C90) -> Result<(), String> {
+        let cf = x.module("CFlash").ok_or("no CFlash")?;
+        let kb = [32, 16, 16, 32, 32, 128, 128, 128, 128, 128, 128, 128];
+        let mut a = 0;
+        for (n, s) in cf.sectors.iter().enumerate() {
+            let lock = match n as u32 {
+                k @ 0..=5 => Lock::Low(k),
+                k @ (6 | 7) => Lock::Mid(k - 6),
+                k => Lock::High(k - 8),
+            };
+            let want = Sector { n: n as u32, addr: a, size: kb.get(n).ok_or("more than 12 CFlash sectors")? * 1024, lock };
+            if *s != want {
+                return Err(format!("CFlash sector {n}: {s:?}, the RM {want:?}"));
+            }
+            a += want.size;
+        }
+        if cf.sectors.len() != 12 || cf.regs != 0xC3F8_8000 || !cf.high {
+            return Err(format!("CFlash: {} sectors, regs {:#x}", cf.sectors.len(), cf.regs));
+        }
+        let df = x.module("DFlash").ok_or("no DFlash")?;
+        let want: Vec<Sector> = (0..4).map(|n| Sector { n, addr: 0x0080_0000 + n * 0x4000, size: 0x4000, lock: Lock::Low(n) }).collect();
+        if df.sectors != want || df.regs != 0xC3F8_C000 || df.high {
+            return Err(format!("DFlash: {:?}", df.sectors));
+        }
+        if x.shadow != (Span { base: SHADOW, size: 0x4000 }) || x.words.nvscc != NVSCC0 || x.words.nvpwd != NVPWD0 {
+            return Err("the shadow sector or its words".into());
+        }
+        Ok(())
+    }
+
     #[test]
     fn sector_tables_match_the_rm() {
+        rm_check(c()).unwrap();
         let c = cflash();
         assert_eq!(c.sectors.iter().map(|s| s.size).sum::<u32>(), 0x10_0000);
         assert_eq!(c.sectors[5], Sector { n: 5, addr: 0x2_0000, size: 0x2_0000, lock: Lock::Low(5) });
@@ -1143,6 +1287,89 @@ mod tests {
         assert_eq!(c.sectors[11].addr, 0xE_0000);
         let d = dflash();
         assert_eq!(d.sectors[3].addr, 0x0080_C000);
+    }
+
+    fn mpc_text() -> &'static str {
+        crate::parts::BUILTIN.iter().find(|b| b.0 == "mpc5606b.toml").unwrap().1
+    }
+
+    /// Plant `to` for `from` in the built-in file, as a file in a --parts folder of its own
+    fn planted(tag: &str, from: &str, to: &str) -> (std::path::PathBuf, Result<crate::parts::Set, String>) {
+        let t = mpc_text().replacen(from, to, 1);
+        assert_ne!(t, mpc_text(), "{from:?} isn't in the file");
+        let dir = std::env::temp_dir().join(format!("dory-g7204-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("mpc5606b.toml"), t).unwrap();
+        let r = crate::parts::Set::builtin().unwrap().with_dir(dir.to_str().unwrap());
+        (dir, r)
+    }
+
+    #[test]
+    fn a_part_file_that_loosens_an_area_is_refused() {
+        // NVSCC's area planted as needing nothing: refused when the set loads, before any command runs
+        let (dir, r) = planted("nvscc", "base = 0x00203DE0\nend = 0x00203DE8\nneed = \"censorship\"", "base = 0x00203DE0\nend = 0x00203DE8\nneed = \"nothing\"");
+        let e = r.expect_err("loaded");
+        assert!(e.contains("0x00203de0") && e.contains("need nothing"), "{e}");
+        let _ = std::fs::remove_dir_all(&dir);
+        // and with the built-in file a write there is still refused without the flags
+        assert!(check_range_allow(NVSCC0, 8, Allow { shadow: true, ..Allow::default() }).unwrap_err().contains("--i-understand-censorship"));
+        // the shadow user area opened to no flag: refused too
+        let (dir, r) = planted("shadow", "need = \"shadow\"", "need = \"nothing\"");
+        assert!(r.is_err(), "loosened shadow area loaded");
+        let _ = std::fs::remove_dir_all(&dir);
+        // a gap (refused) given an area: refused; made stricter instead: loads, and the write is refused
+        let (dir, r) = planted("gap", "base = 0x00403D00\nend = 0x00403DE8", "base = 0x00402000\nend = 0x00403DE8");
+        assert!(r.expect_err("loaded").contains("need otp here, refused in the built-in"));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (dir, r) = planted("stricter", "base = 0x00800000\nend = 0x00810000\nneed = \"nothing\"", "base = 0x00800000\nend = 0x00810000\nneed = \"refused\"");
+        let set = r.unwrap();
+        let x = C90::from_loaded(set.get("mpc5606b").unwrap()).unwrap();
+        assert!(super::check_range(&x, 0x0080_0000, 8).unwrap_err().contains("reserved: refused"));
+        let _ = std::fs::remove_dir_all(&dir);
+        // the censorship words moved: refused (the guard would read the wrong words)
+        let (dir, r) = planted("words", "nvscc = 0x00203DE0", "nvscc = 0x00203DD8");
+        assert!(r.is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_wrong_lock_bit_in_the_part_file_is_caught() {
+        // sector 7 planted as M0: two sectors on one bit, refused when the file loads
+        let t = mpc_text().replacen("\"M0\", \"M1\"", "\"M0\", \"M0\"", 1);
+        assert!(crate::parts::PartFile::parse(&t).unwrap_err().contains("lock M0 for two sectors"));
+        // the two swapped loads (each bit once), and the RM check catches it
+        let t = mpc_text().replacen("\"M0\", \"M1\"", "\"M1\", \"M0\"", 1);
+        let f = crate::parts::PartFile::parse(&t).unwrap();
+        let e = rm_check(&C90::from_part(&f, None, false).unwrap()).unwrap_err();
+        assert!(e.contains("CFlash sector 6"), "{e}");
+        // a sector size wrong: the same
+        let t = mpc_text().replacen("[1, 0x8000], [2, 0x4000]", "[1, 0x4000], [2, 0x4000], [1, 0x4000]", 1);
+        let f = crate::parts::PartFile::parse(&t).unwrap_err();
+        assert!(f.contains("13 sectors") || f.contains("size"), "{f}");
+    }
+
+    #[test]
+    fn a_part_known_only_from_parts_gets_no_otp_or_censorship_write() {
+        let t = mpc_text().replace("name = \"mpc5606b\"", "name = \"mympc\"").replace("0x06A4401D", "0x06A5401D").replace("0x07C1C01D", "0x07C2C01D");
+        let dir = std::env::temp_dir().join(format!("dory-g7204-ext-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("mympc.toml"), t).unwrap();
+        let set = crate::parts::Set::builtin().unwrap().with_dir(dir.to_str().unwrap()).unwrap();
+        let x = C90::from_loaded(set.get("mympc").unwrap()).unwrap();
+        assert!(x.external_only);
+        let all = Allow { shadow: true, censorship: true, otp: true, lockout: true };
+        for a in [NVSCC0, NVPWD0, 0x0040_0000, 0x00C0_0000] {
+            let e = super::check_range_allow(&x, a, 8, all).unwrap_err();
+            assert!(e.contains("known only from a --parts file"), "{a:#x}: {e}");
+        }
+        // the arrays and the shadow user area are as the flags say
+        assert!(super::check_range_allow(&x, 0x0080_0000, 8, Allow::default()).is_ok());
+        assert!(super::check_range_allow(&x, SHADOW, 8, all).is_ok());
+        // the built-in part, given the same flags: allowed
+        assert!(check_range_allow(NVSCC0, 8, all).is_ok());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1240,8 +1467,8 @@ mod tests {
         prepare(&mut o).unwrap();
         load_routine(&mut o).unwrap();
         let w: Vec<u32> = (0..500u32).map(|i| i.wrapping_mul(0x0101_0F0F) ^ 0xA5A5_0000).collect();
-        o.write_words(BUF, &w).unwrap();
-        assert_eq!(target_sum(&mut o, BUF, 500).unwrap(), checksum(&w));
+        o.write_words(c().buf(), &w).unwrap();
+        assert_eq!(target_sum(&mut o, c().buf(), 500).unwrap(), checksum(&w));
         // one bit different anywhere changes it
         let mut w2 = w.clone();
         w2[321] ^= 0x0000_0100;
@@ -1252,10 +1479,15 @@ mod tests {
     fn erase_by_number_leaves_sectors_blank() {
         let mut o = fast();
         o.j.dap.transport.poke_be(0x0080_4000, &[0; 64]);
-        let m = dflash();
-        let s = sectors_by_number(&m, &[1]).unwrap();
-        erase(&mut o, &m, &s).unwrap();
+        let (m, s) = sectors_at(c(), &[0x0080_4000]).unwrap();
+        assert_eq!((m.name.as_str(), s[0].n), ("DFlash", 1));
+        super::erase(&mut o, c(), &m, &s).unwrap();
         assert_eq!(o.read_bytes(0x0080_4000, 64).unwrap(), vec![0xFF; 64]);
-        assert!(sectors_by_number(&m, &[4]).is_err());
+        // not a sector's start, past the array, two modules, TestFlash
+        assert!(sectors_at(c(), &[0x0080_4100]).unwrap_err().contains("not the start"));
+        assert!(sectors_at(c(), &[0x0081_0000]).is_err());
+        assert!(sectors_at(c(), &[0x0080_4000, 0x0000_8000]).is_err());
+        assert!(sectors_at(c(), &[0x0040_0000]).is_err());
+        assert_eq!(sectors_at(c(), &[SHADOW]).unwrap().1[0].n, SHADOW_N);
     }
 }

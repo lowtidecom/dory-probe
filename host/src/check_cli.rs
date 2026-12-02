@@ -212,6 +212,19 @@ fn e200_check(ctx: &mut Ctx, taps: &[dory_probe::jtag::ScannedTap], part: Option
     }
     ctx.put("survey", &s);
     if let Some(l) = part {
+        if l.file.survey.as_ref().is_some_and(|v| !v.read.is_empty()) {
+            // the OnCE reads memory with the core halted: one halt for all of them, resumed after if it was running
+            let was_running = !o.halted();
+            if was_running {
+                o.halt()?;
+            }
+            ctx.say(format!("   the part's reads ({}, part file; {}):", l.file.part.name, if was_running { "the core halted for them and resumed" } else { "the core halted, as found" }));
+            let r = crate::part_cli::survey_reads(ctx, l, &mut |a| o.read32_mem(a));
+            if was_running {
+                o.resume()?;
+            }
+            r?;
+        }
         let pcs: Vec<u32> = match s.halted_pc {
             Some(pc) => vec![pc],
             None => s.top_pcs.iter().map(|p| p.0).collect(),

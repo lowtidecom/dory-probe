@@ -1,10 +1,70 @@
-//! `dory flash`, `flash plan`, `flash verify`, `flash erase`: flash from the part file (flash.rs, docs/147 §147.6)
+//! `dory flash`, `flash plan`, `flash verify`, `flash erase`, `flash crc`: flash from the part file (docs/147 §147.6).
+//! A Cortex-M over SWD through its routine's FLM entry points (flash.rs); an e200 over JTAG and its OnCE through the
+//! routine of flash_mpc56.rs, the modules, areas and censorship words from the part file's `[flash]` (step 5). Which
+//! one: `--part`, else the JTAG chain when an e200 part file names it, else SWD as before.
 
 use crate::base_cli::connect;
 use crate::cli::{Ctx, Fail};
+use crate::e200_cli as e2;
 use dory_probe::dap::{Dap, Transport};
 use dory_probe::flash::{self, Plan, Target};
-use dory_probe::parts::{Loaded, Origin};
+use dory_probe::flash_mpc56::C90;
+use dory_probe::parts::{Arch, Loaded, Origin};
+
+/// The flags only an e200's flash takes
+const E200_ONLY: &[&str] = &["--read-verify", "--reset-after", "--no-reset", "--shadow", "--i-understand-censorship", "--i-accept-debug-lockout", "--i-understand-otp", "--tlr", "--slow"];
+
+/// The e200 part to flash, when the target is one: `--part` naming an e200 part, or a JTAG chain that an e200 part
+/// file names. None for anything else, which goes on over SWD. Refused when only the OnCE TAP answers.
+fn e200(ctx: &mut Ctx) -> Result<Option<C90>, Fail> {
+    let set = dory_probe::parts::active();
+    if let Some(n) = ctx.get("--part").map(str::to_string) {
+        return match set.get(&n) {
+            Some(l) if l.file.part.arch == Arch::E200 => {
+                let l = crate::part_cli::pick_jtag(ctx, &[])?.unwrap_or(l);
+                c90(l).map(Some)
+            }
+            _ => Ok(None),
+        };
+    }
+    // the chain's IDCODEs, JTAG only: SWD is tried on what isn't an e200 (G7065's order)
+    let ids: Vec<u32> = {
+        let (mut dap, _) = ctx.bench.dap_usb()?;
+        match dory_probe::scan(&mut dap, dory_probe::ScanOptions { jtag: true, swd: false, ..Default::default() }) {
+            Ok(dory_probe::Scan { jtag: Some(Ok(c)), .. }) => c.taps.iter().filter_map(|t| t.idcode).collect(),
+            _ => vec![],
+        }
+    };
+    if !ids.iter().any(|&i| set.is_e200(i)) {
+        return Ok(None);
+    }
+    if !ids.iter().any(|&i| set.by_idcode(i).is_some()) {
+        let ids: Vec<String> = ids.iter().map(|i| format!("{i:#010x}")).collect();
+        return Err(Fail::new("target_fault", format!("only the e200's OnCE TAP answers ({}): the JTAGC is handed over and nothing gives it back but a power cycle (G7032); nothing written", ids.join(", "))).hint("power-cycle the board, then dory scan --jtag-only"));
+    }
+    let l = crate::part_cli::pick_jtag(ctx, &ids)?.ok_or_else(|| crate::part_cli::none("the JTAG chain"))?;
+    c90(l).map(Some)
+}
+
+fn c90(l: &Loaded) -> Result<C90, Fail> {
+    C90::from_loaded(l).map_err(|e| Fail::new("unsupported", format!("{}: {e}", l.path)))
+}
+
+/// A Cortex-M's run: the e200's flags are refused, not ignored
+fn cortexm_only(ctx: &Ctx) -> Result<(), Fail> {
+    match E200_ONLY.iter().find(|f| ctx.has(f)) {
+        Some(f) => Err(Fail::usage(format!("{f} is an e200's (the MPC56xx flash); this target is a Cortex-M"))),
+        None => Ok(()),
+    }
+}
+
+/// An e200's run: the Cortex-M's options are refused
+fn e200_only(ctx: &Ctx) -> Result<(), Fail> {
+    match ["--commit", "--routine"].iter().find(|f| ctx.has(f)) {
+        Some(f) => Err(Fail::usage(format!("{f} is a Cortex-M's (an FLM routine, a plan's hash); on an e200 dory flash plans and checks as it writes"))),
+        None => Ok(()),
+    }
+}
 
 /// The part over SWD, and its flash target (with `--routine FILE`, that routine instead of the part file's)
 fn target<T: Transport>(ctx: &mut Ctx, dap: &mut Dap<T>) -> Result<(&'static Loaded, Target<'static>), Fail> {
@@ -48,6 +108,11 @@ fn say_plan(ctx: &mut Ctx, p: &Plan) {
 
 /// `dory flash FILE ADDR [--commit HASH]`
 pub fn write(ctx: &mut Ctx) -> Result<(), Fail> {
+    if let Some(c) = e200(ctx)? {
+        e200_only(ctx)?;
+        return e2::flash_write(ctx, &c);
+    }
+    cortexm_only(ctx)?;
     let f = ctx.req("FILE").to_string();
     let at = ctx.num("ADDR").unwrap();
     let image = ctx.read_file(&f)?;
@@ -66,6 +131,10 @@ pub fn write(ctx: &mut Ctx) -> Result<(), Fail> {
 
 /// `dory flash plan FILE ADDR`: what a write would do, and its hash, with nothing written and the core left running
 pub fn plan(ctx: &mut Ctx) -> Result<(), Fail> {
+    if e200(ctx)?.is_some() {
+        return Err(Fail::new("unsupported", "dory flash plan is a Cortex-M's for now: an e200's plan reads each sector's CRC-32 with the routine, which halts the core").hint("dory flash FILE ADDR plans the same way as it writes, and skips what is already there"));
+    }
+    cortexm_only(ctx)?;
     let f = ctx.req("FILE").to_string();
     let at = ctx.num("ADDR").unwrap();
     let image = ctx.read_file(&f)?;
@@ -85,6 +154,11 @@ pub fn plan(ctx: &mut Ctx) -> Result<(), Fail> {
 
 /// `dory flash verify FILE ADDR`: the flash against a file, read with the core left running
 pub fn verify(ctx: &mut Ctx) -> Result<(), Fail> {
+    if let Some(c) = e200(ctx)? {
+        e200_only(ctx)?;
+        return e2::flash_verify(ctx, &c);
+    }
+    cortexm_only(ctx)?;
     let f = ctx.req("FILE").to_string();
     let at = ctx.num("ADDR").unwrap();
     let image = ctx.read_file(&f)?;
@@ -112,6 +186,11 @@ pub fn verify(ctx: &mut Ctx) -> Result<(), Fail> {
 
 /// `dory flash erase ADDR..`: whole sectors, by their start addresses
 pub fn erase(ctx: &mut Ctx) -> Result<(), Fail> {
+    if let Some(c) = e200(ctx)? {
+        e200_only(ctx)?;
+        return e2::flash_erase(ctx, &c);
+    }
+    cortexm_only(ctx)?;
     let addrs = ctx.nums("ADDR");
     let (mut dap, _d) = connect(ctx)?;
     let (l, t) = target(ctx, &mut dap)?;
@@ -123,4 +202,12 @@ pub fn erase(ctx: &mut Ctx) -> Result<(), Fail> {
         ctx.put("erased", r.iter().map(|(a, s)| serde_json::json!({"addr": format!("{a:#010x}"), "erase_s": s})).collect::<Vec<_>>());
         Ok(())
     })
+}
+
+/// `dory flash crc BYTES --at ADDR`: the target's CRC-32 of a range, by the e200 routine
+pub fn crc(ctx: &mut Ctx) -> Result<(), Fail> {
+    match e200(ctx)? {
+        Some(c) => e2::flash_crc(ctx, &c),
+        None => Err(Fail::new("unsupported", "dory flash crc runs an e200 routine's CRC-32, and no e200 part file names this target").hint("dory flash verify FILE ADDR on a Cortex-M")),
+    }
 }

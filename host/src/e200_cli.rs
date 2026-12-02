@@ -1,7 +1,7 @@
 //! `dory e200 ...`: an e200 core (MPC56xx) over JTAG and OnCE (dulse-design docs/141 P5). Each command attaches
 //! without a Test-Logic-Reset (so a halted core stays halted and keeps its state), does its work, and leaves the
 //! core as it found it unless the command is about changing that (halt, go, step, reset). A command that needs the
-//! core halted and finds it running halts it, and resumes it after. `dory flash-mpc56 ...` is here too.
+//! core halted and finds it running halts it, and resumes it after. `dory flash` on an e200 is here too (flash_cli.rs picks it).
 
 use crate::cli::{Ctx, Fail};
 use crate::base_cli::DapB;
@@ -9,6 +9,7 @@ use dory_probe::dap::{Error, Port};
 use dory_probe::e200::{self, Once};
 use dory_probe::e200_debug as dbg;
 use dory_probe::e200_fast::EngineJtag;
+use dory_probe::flash_mpc56::C90;
 use dory_probe::link::Link;
 use dory_probe::tck::Khz;
 use serde_json::json;
@@ -687,7 +688,7 @@ pub fn doctor(ctx: &mut Ctx) -> Result<(), Fail> {
     Ok(())
 }
 
-// ---- dory flash-mpc56 (flash_mpc56.rs) ----------------------------------------------------------------------
+// ---- dory flash on an e200 (flash_mpc56.rs, the part file's [flash]) ------------------------------------------
 
 fn allow(ctx: &Ctx) -> dory_probe::flash_mpc56::Allow {
     dory_probe::flash_mpc56::Allow {
@@ -712,9 +713,9 @@ fn fresh(ctx: &mut Ctx, o: &mut O) -> Result<(), Fail> {
 
 /// Before a write that reaches the shadow sector: the censorship state now and after it, in RM Table 5-4's terms,
 /// and whether the sector is erased (flash_with refuses what the flags don't cover)
-fn show_shadow(ctx: &mut Ctx, o: &mut O, at: u32, img: &[u8]) -> Result<(), Fail> {
+fn show_shadow(ctx: &mut Ctx, o: &mut O, c90: &C90, at: u32, img: &[u8]) -> Result<(), Fail> {
     use dory_probe::flash_mpc56 as fm;
-    if let Some(c) = fm::shadow_change(o, at, img)? {
+    if let Some(c) = fm::shadow_change(o, c90, at, img)? {
         ctx.say(format!("shadow sector, censorship words now:  {}", c.before.describe()));
         ctx.say(format!("               after this write:      {}{}", c.after.describe(), if c.before == c.after { " (unchanged)" } else { "  <- CHANGED" }));
         ctx.say(format!("               {}", if c.erases { "the sector is ERASED and programmed whole, its censorship words with it" } else { "new data only in erased double words: programmed in place, no erase" }));
@@ -748,59 +749,19 @@ fn refused(e: impl std::fmt::Display) -> Fail {
     Fail::new("refused_by_policy", e.to_string())
 }
 
-pub fn flash_info(ctx: &mut Ctx) -> Result<(), Fail> {
-    use dory_probe::flash_mpc56 as fm;
-    halted(ctx, |ctx, o| {
-        let mut out = vec![];
-        for m in [fm::cflash(), fm::dflash()] {
-            let r = fm::read_regs(o, &m)?;
-            let locked: Vec<u32> = m.sectors.iter().filter(|s| m.locked(&r, s)).map(|s| s.n).collect();
-            ctx.say(format!("{} (registers {:#010x}): MCR {:#010x} LML {:#010x} HBL {:#010x} SLL {:#010x} LMS {:#010x} HBS {:#010x}", m.name, m.regs, r.mcr, r.lml, r.hbl, r.sll, r.lms, r.hbs));
-            ctx.say(format!(
-                "  locked sectors {locked:?} of 0..{}; shadow/test lock (TSLK) {}; DONE {} PEG {}{}",
-                m.sectors.len() - 1,
-                if (r.lml | r.sll) & fm::LML_TSLK != 0 { "set" } else { "CLEAR" },
-                r.mcr & fm::MCR_DONE != 0,
-                r.mcr & fm::MCR_PEG != 0,
-                if r.mcr & (fm::MCR_PGM | fm::MCR_ERS | fm::MCR_EHV) != 0 { "; an operation is selected" } else { "" }
-            ));
-            out.push(json!({"module": m.name, "regs": r, "locked": locked}));
-        }
-        let pf = o.read_words(0xC3F8_801C, 2)?;
-        // ERR006620: BKn_APC (bits 0-4) must equal BKn_RWSC (bits 10-14); 0x18C780ED is 3 and 3
-        let apc_rwsc = |v: u32| (v >> 27 & 0x1F, v >> 17 & 0x1F);
-        let bad: Vec<usize> = pf.iter().enumerate().filter(|(_, v)| apc_rwsc(**v).0 != apc_rwsc(**v).1).map(|(i, _)| i).collect();
-        ctx.say(format!(
-            "PFCR0 {:#010x} PFCR1 {:#010x}: APC/RWSC {:?} {:?}{}",
-            pf[0],
-            pf[1],
-            apc_rwsc(pf[0]),
-            apc_rwsc(pf[1]),
-            if bad.is_empty() { " (equal: ECC reporting on, ERR006620)" } else { " DIFFER: ERR006620, flash ECC reporting is off" }
-        ));
-        if !bad.is_empty() {
-            ctx.findings.push("PFCR APC and RWSC differ: ERR006620, flash ECC reporting is off".into());
-        }
-        ctx.put("modules", out);
-        ctx.put("pfcr0", hex(pf[0]));
-        ctx.put("pfcr1", hex(pf[1]));
-        ctx.put("err006620", bad);
-        Ok(())
-    })
-}
-
-pub fn flash_write(ctx: &mut Ctx) -> Result<(), Fail> {
+/// `dory flash FILE ADDR` on an e200
+pub fn flash_write(ctx: &mut Ctx, c90: &C90) -> Result<(), Fail> {
     use dory_probe::flash_mpc56 as fm;
     let path = ctx.req("FILE").to_string();
-    let at = ctx.num("--at").unwrap();
+    let at = ctx.num("ADDR").unwrap();
     let img = ctx.read_file(&path)?;
     let allow = allow(ctx);
-    fm::check_range_allow(at, img.len() as u32, allow).map_err(refused)?;
+    fm::check_range_allow(c90, at, img.len() as u32, allow).map_err(refused)?;
     attached(ctx, |ctx, o, _| {
         fresh(ctx, o)?;
-        show_shadow(ctx, o, at, &img)?;
+        show_shadow(ctx, o, c90, at, &img)?;
         let t = Instant::now();
-        let r = fm::flash_with(o, at, &img, fm::Opts { read_verify: ctx.flag("--read-verify"), allow })?;
+        let r = fm::flash_with(o, c90, at, &img, fm::Opts { read_verify: ctx.flag("--read-verify"), allow })?;
         let secs = t.elapsed().as_secs_f64();
         ctx.say(format!("{}: {} bytes at {at:#010x} in {secs:.1} s", r.module, img.len()));
         ctx.say(format!("  sectors: same {:?}, erased {:?}, programmed {:?} ({} bytes not blank)", r.sectors_same, r.sectors_erased, r.sectors_programmed, r.bytes_programmed));
@@ -826,37 +787,36 @@ pub fn flash_write(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
-pub fn flash_verify(ctx: &mut Ctx) -> Result<(), Fail> {
+/// `dory flash verify FILE ADDR` on an e200: read back, the core halted for it
+pub fn flash_verify(ctx: &mut Ctx, c90: &C90) -> Result<(), Fail> {
     let path = ctx.req("FILE").to_string();
-    let at = ctx.num("--at").unwrap();
+    let at = ctx.num("ADDR").unwrap();
     let img = ctx.read_file(&path)?;
+    dory_probe::flash_mpc56::areas(c90, at, img.len() as u32).map_err(refused)?;
     halted(ctx, |ctx, o| {
         let t = Instant::now();
         let got = o.read_bytes(at, img.len())?;
         let secs = t.elapsed().as_secs_f64();
-        ctx.put("bytes", img.len());
-        ctx.put("at", hex(at));
+        let diffs = got.iter().zip(&img).filter(|(a, b)| a != b).count();
+        ctx.put("same", diffs == 0);
+        ctx.put("bytes_differ", diffs);
         match got.iter().zip(&img).position(|(a, b)| a != b) {
             None => {
-                ctx.say(format!("{} bytes at {at:#010x} match {path} ({secs:.1} s, {:.0} B/s)", img.len(), img.len() as f64 / secs));
-                ctx.put("same", true);
+                ctx.say(format!("{} bytes at {at:#010x} are the file's ({secs:.1} s, {:.0} B/s)", img.len(), img.len() as f64 / secs.max(1e-9)));
                 Ok(())
             }
             Some(k) => {
-                let m = format!("{:#010x} reads {:#04x}, {path} has {:#04x}", at + k as u32, got[k], img[k]);
-                ctx.say(&m);
-                ctx.put("same", false);
-                ctx.put("first_difference", hex(at + k as u32));
-                ctx.findings.push(m.clone());
-                Err(Fail::new("target_fault", m))
+                ctx.say(format!("{diffs} of {} bytes differ, the first at {:#010x} ({:#04x}, the file {:#04x})", img.len(), at + k as u32, got[k], img[k]));
+                ctx.findings.push(format!("the flash at {at:#010x} isn't {path}"));
+                Ok(())
             }
         }
     })
 }
 
-pub fn flash_crc(ctx: &mut Ctx) -> Result<(), Fail> {
+/// `dory flash crc BYTES --at ADDR [--file F]`: the target's CRC-32 of a range (the routine in SRAM)
+pub fn flash_crc(ctx: &mut Ctx, c90: &C90) -> Result<(), Fail> {
     use dory_probe::flash_mpc56 as fm;
-    // the target's CRC-32 of a range (the routine in SRAM), against a file's if one is given
     let at = ctx.num("--at").unwrap();
     let len = ctx.num("BYTES").unwrap();
     let file = match ctx.get("--file") {
@@ -867,7 +827,7 @@ pub fn flash_crc(ctx: &mut Ctx) -> Result<(), Fail> {
         // the routine runs for seconds on a big range: longer than the SWT's period
         e200::swt_off(o)?;
         let t = Instant::now();
-        let c = fm::target_crc_range(o, at, len)?;
+        let c = fm::target_crc_range(o, c90, at, len)?;
         let secs = t.elapsed().as_secs_f64();
         let mut line = format!("CRC-32 of {len} bytes at {at:#010x} on the target: {c:#010x} ({secs:.2} s)");
         ctx.put("crc", hex(c));
@@ -889,40 +849,36 @@ pub fn flash_crc(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
-pub fn flash_erase(ctx: &mut Ctx) -> Result<(), Fail> {
+/// `dory flash erase ADDR..` on an e200: sectors by their first addresses, all in one module; the shadow sector's
+/// base erases it alone, through the same checks as a write of all ones
+pub fn flash_erase(ctx: &mut Ctx, c90: &C90) -> Result<(), Fail> {
     use dory_probe::flash_mpc56 as fm;
-    let module = ctx.req("MODULE").to_string();
-    let what = ctx.all("SECTOR");
-    if what == ["shadow"] {
-        if module != "cflash" {
-            return Err(Fail::usage("the shadow sector is cflash's"));
-        }
-        // the whole shadow sector, its censorship words with it: written as all ones through flash_with, so the
-        // same flags and checks apply (all ones is RM Table 5-4's lockout state)
-        let img = vec![0xFFu8; fm::SHADOW_SIZE as usize];
+    let addrs = ctx.nums("ADDR");
+    let (m, sectors) = fm::sectors_at(c90, &addrs).map_err(refused)?;
+    if sectors[0].n == fm::SHADOW_N {
+        // the whole shadow sector, its censorship words with it: all ones is RM Table 5-4's lockout state
+        let sh = c90.shadow;
+        let img = vec![0xFFu8; sh.size as usize];
         let allow = allow(ctx);
-        fm::check_range_allow(fm::SHADOW, fm::SHADOW_SIZE, allow).map_err(refused)?;
+        fm::check_range_allow(c90, sh.base, sh.size, allow).map_err(refused)?;
         return attached(ctx, |ctx, o, _| {
             fresh(ctx, o)?;
-            show_shadow(ctx, o, fm::SHADOW, &img)?;
-            let r = fm::flash_with(o, fm::SHADOW, &img, fm::Opts { read_verify: false, allow })?;
+            show_shadow(ctx, o, c90, sh.base, &img)?;
+            let r = fm::flash_with(o, c90, sh.base, &img, fm::Opts { read_verify: false, allow })?;
             ctx.say(format!("shadow sector: {}", if r.sectors_erased.is_empty() { "already blank" } else { "erased, reads blank" }));
             ctx.put("shadow", if r.sectors_erased.is_empty() { "already blank" } else { "erased" });
             reset_after(ctx, o)
         });
     }
-    let m = if module == "cflash" { fm::cflash() } else { fm::dflash() };
-    let ns = what.iter().map(|x| crate::cli::num(x).map_err(|e| Fail::usage(format!("SECTOR: {e} (or shadow, alone, for cflash)")))).collect::<Result<Vec<u32>, _>>()?;
-    let sectors = fm::sectors_by_number(&m, &ns).map_err(refused)?;
     attached(ctx, |ctx, o, _| {
         fresh(ctx, o)?;
-        let r = fm::erase(o, &m, &sectors)?;
+        let r = fm::erase(o, c90, &m, &sectors)?;
         let mut done = vec![];
-        for (n, s) in r {
-            ctx.say(format!("{} sector {n} erased in {s:.3} s, reads blank", m.name));
-            done.push(json!({"sector": n, "seconds": s}));
+        for ((n, s), x) in r.iter().zip(&sectors) {
+            ctx.say(format!("{:#010x} ({} sector {n}) erased in {s:.3} s, reads blank", x.addr, m.name));
+            done.push(json!({"addr": hex(x.addr), "sector": n, "erase_s": s}));
         }
-        ctx.put("module", m.name);
+        ctx.put("module", &m.name);
         ctx.put("erased", done);
         reset_after(ctx, o)
     })

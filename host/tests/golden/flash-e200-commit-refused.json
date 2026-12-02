@@ -1,0 +1,25 @@
+{
+  "exit": 2,
+  "json": {
+    "command": "flash",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "usage",
+      "message": "--commit is a Cortex-M's (an FLM routine, a plan's hash); on an e200 dory flash plans and checks as it writes"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": {
+      "by": "IDCODE 0x06a4401d",
+      "name": "mpc5606b",
+      "part_source": "builtin",
+      "title": "MPC5606BK (e200z0h)"
+    },
+    "probe": "FAKE0001",
+    "result": {},
+    "tck_khz": null,
+    "warnings": []
+  }
+}

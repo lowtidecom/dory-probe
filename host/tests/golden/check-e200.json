@@ -25,6 +25,197 @@
         "shape": "e200-jtagc-once"
       },
       "left_as": "the core as found",
+      "part_reads": [
+        {
+          "addr": "0xc3f88000",
+          "fields": [
+            {
+              "field": "DONE",
+              "finding": false,
+              "meaning": "idle",
+              "value": 1
+            },
+            {
+              "field": "PEG",
+              "finding": false,
+              "meaning": "the last operation passed",
+              "value": 1
+            },
+            {
+              "field": "PGM_ERS_EHV",
+              "finding": false,
+              "meaning": "nothing selected",
+              "value": 0
+            }
+          ],
+          "name": "CFLASH_MCR",
+          "word": "0x03200600"
+        },
+        {
+          "addr": "0xc3f88004",
+          "fields": [
+            {
+              "field": "TSLK",
+              "finding": false,
+              "meaning": "shadow sector and TestFlash locked",
+              "value": 1
+            },
+            {
+              "field": "MLK",
+              "finding": false,
+              "meaning": null,
+              "value": 3
+            },
+            {
+              "field": "LLK",
+              "finding": false,
+              "meaning": null,
+              "value": 63
+            }
+          ],
+          "name": "CFLASH_LML",
+          "word": "0x0013ffff"
+        },
+        {
+          "addr": "0xc3f88008",
+          "fields": [
+            {
+              "field": "HLK",
+              "finding": false,
+              "meaning": null,
+              "value": 15
+            }
+          ],
+          "name": "CFLASH_HBL",
+          "word": "0x00000fff"
+        },
+        {
+          "addr": "0xc3f8800c",
+          "fields": [
+            {
+              "field": "STSLK",
+              "finding": false,
+              "meaning": null,
+              "value": 1
+            },
+            {
+              "field": "SMK",
+              "finding": false,
+              "meaning": null,
+              "value": 3
+            },
+            {
+              "field": "SLK",
+              "finding": false,
+              "meaning": null,
+              "value": 63
+            }
+          ],
+          "name": "CFLASH_SLL",
+          "word": "0x0013ffff"
+        },
+        {
+          "addr": "0xc3f8c000",
+          "fields": [
+            {
+              "field": "DONE",
+              "finding": false,
+              "meaning": "idle",
+              "value": 1
+            },
+            {
+              "field": "PEG",
+              "finding": false,
+              "meaning": "the last operation passed",
+              "value": 1
+            },
+            {
+              "field": "PGM_ERS_EHV",
+              "finding": false,
+              "meaning": "nothing selected",
+              "value": 0
+            }
+          ],
+          "name": "DFLASH_MCR",
+          "word": "0x03200600"
+        },
+        {
+          "addr": "0xc3f8c004",
+          "fields": [
+            {
+              "field": "TSLK",
+              "finding": false,
+              "meaning": "TestFlash locked",
+              "value": 1
+            },
+            {
+              "field": "LLK",
+              "finding": false,
+              "meaning": null,
+              "value": 15
+            }
+          ],
+          "name": "DFLASH_LML",
+          "word": "0x0013ffff"
+        },
+        {
+          "addr": "0xc3f8c00c",
+          "fields": [
+            {
+              "field": "STSLK",
+              "finding": false,
+              "meaning": null,
+              "value": 1
+            },
+            {
+              "field": "SLK",
+              "finding": false,
+              "meaning": null,
+              "value": 15
+            }
+          ],
+          "name": "DFLASH_SLL",
+          "word": "0x0013ffff"
+        },
+        {
+          "addr": "0xc3f8801c",
+          "fields": [
+            {
+              "field": "APC",
+              "finding": false,
+              "meaning": null,
+              "value": 3
+            },
+            {
+              "field": "RWSC",
+              "finding": false,
+              "meaning": null,
+              "value": 3
+            }
+          ],
+          "name": "PFCR0",
+          "word": "0x18c780ed"
+        },
+        {
+          "addr": "0xc3f88020",
+          "fields": [
+            {
+              "field": "APC",
+              "finding": false,
+              "meaning": null,
+              "value": 3
+            },
+            {
+              "field": "RWSC",
+              "finding": false,
+              "meaning": null,
+              "value": 3
+            }
+          ],
+          "name": "PFCR1",
+          "word": "0x18c78081"
+        }
+      ],
       "scan": {
         "jtag": {
           "ok": {

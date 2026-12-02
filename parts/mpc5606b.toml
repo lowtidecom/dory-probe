@@ -26,8 +26,8 @@ checked = "bench 2026-11-29, TRK-MPC560xB"
 
 [memory]
 flash = [
-    { name = "CFlash", base = 0x00000000, size = 0x100000, what = "code flash, 1 MB" },
-    { name = "DFlash", base = 0x00800000, size = 0x10000, what = "data flash, 64 KB" },
+    { name = "CFlash", base = 0x00000000, sectors = [[1, 0x8000], [2, 0x4000], [2, 0x8000], [7, 0x20000]], what = "code flash, 1 MB" },
+    { name = "DFlash", base = 0x00800000, sectors = [[4, 0x4000]], what = "data flash, 64 KB" },
 ]
 ram = [{ name = "SRAM", base = 0x40000000, size = 0x14000, what = "80 KB" }]
 boot_rom = { name = "BAM", base = 0xFFFFC000, size = 0x4000, what = "the boot assist module: no valid boot word in flash, or serial boot" }
@@ -42,6 +42,224 @@ fmpll_cr = 0xC3FE00A0
 stm = 0xFFF3C000
 cite = "RM Rev. 2 ch. 27 (MC_ME: ME_GS at 0xC3FD_C000, S_SYSCLK bits 3:0), ch. 26 (FMPLL_CR at 0xC3FE_00A0: IDF, ODF, NDIV), ch. 36 (STM_CR at 0xFFF3_C000, STM_CNT next). The crystal is the TRK-MPC560xB's 8 MHz: nothing on the part says what is fitted, so DORY_FXOSC_HZ overrides it for another board"
 checked = "bench 2026-11-30, TRK-MPC560xB: dory e200 clocks read 7.9994 MHz on the crystal (the STM count), from the addresses that were in e200_debug.rs then; not run since they moved here"
+
+# dory flash on this part (docs/147 §147.6, step 5): the routine is ours (host/flash/mpc56_prog.s, the e200 convention
+# of §147.9), the sectors are [memory] flash's, and everything a write could aim at is an area below. The guard
+# (RM Table 5-4: do the new censorship words leave JTAG open) stays Rust, as a named behaviour.
+[flash]
+routine = "mpc56.json"
+ram = { base = 0x40000000, size = 0x9000 }
+guard = "mpc56-censorship"
+censorship = { user_end = 0x00203DD0, nvpwd = 0x00203DD8, nvscc = 0x00203DE0, nvpfapr = 0x00203E00, nvusro = 0x00203E18 }
+cite = "RM Rev. 2 ch. 30 (Tables 30-2 to 30-6: the sectors, the shadow sector and TestFlash; §30.5 the registers, LML/HBL/SLL and their passwords; §30.6.2-3 program and erase), ch. 5 (§5.1.3 and Table 5-4: NVPWD, NVSCC and what they make of JTAG). The RAM: 0x100 of no-ops the debugger's instructions run at, the routine to 0x1000, then a 32 KB buffer"
+checked = "not run from this file yet; flash-mpc56 had the same numbers in Rust (backup and restore on the TRK-MPC560xB, 2026-11 and 2026-12-02)"
+
+[[flash.module]]
+region = "CFlash"
+regs = 0xC3F88000
+locks = ["L0", "L1", "L2", "L3", "L4", "L5", "M0", "M1", "H0", "H1", "H2", "H3"]
+shadow = { base = 0x00200000, size = 0x4000 }
+test = { base = 0x00400000, size = 0x4000 }
+
+[[flash.module]]
+region = "DFlash"
+regs = 0xC3F8C000
+locks = ["L0", "L1", "L2", "L3"]
+test = { base = 0x00C00000, size = 0x4000 }
+
+[[flash.area]]
+base = 0x00000000
+end = 0x00100000
+need = "nothing"
+what = "CFlash"
+
+[[flash.area]]
+base = 0x00200000
+end = 0x00203DD0
+need = "shadow"
+what = "the shadow sector's user area"
+
+[[flash.area]]
+base = 0x00203DD0
+end = 0x00203DD8
+need = "censorship"
+what = "shadow reserved words"
+
+[[flash.area]]
+base = 0x00203DD8
+end = 0x00203DE0
+need = "censorship"
+what = "NVPWD0/1, the private censorship password"
+
+[[flash.area]]
+base = 0x00203DE0
+end = 0x00203DE8
+need = "censorship"
+what = "NVSCC0/1, the censorship control words"
+
+[[flash.area]]
+base = 0x00203DE8
+end = 0x00203E00
+need = "censorship"
+what = "shadow reserved words"
+
+[[flash.area]]
+base = 0x00203E00
+end = 0x00203E08
+need = "censorship"
+what = "NVPFAPR, flash access protection for the bus masters"
+
+[[flash.area]]
+base = 0x00203E08
+end = 0x00203E18
+need = "censorship"
+what = "shadow reserved words"
+
+[[flash.area]]
+base = 0x00203E18
+end = 0x00203E20
+need = "censorship"
+what = "NVUSRO, the user options (watchdog enable, pad supply)"
+
+[[flash.area]]
+base = 0x00203E20
+end = 0x00204000
+need = "censorship"
+what = "shadow reserved words"
+
+[[flash.area]]
+base = 0x00400000
+end = 0x00402000
+need = "otp"
+what = "CFlash TestFlash user OTP"
+
+[[flash.area]]
+base = 0x00403D00
+end = 0x00403DE8
+need = "otp"
+what = "CFlash TestFlash user OTP"
+
+[[flash.area]]
+base = 0x00403DE8
+end = 0x00403E00
+need = "otp"
+what = "CFlash NVLML/NVHBL/NVSLL, the lock registers' reset values"
+
+[[flash.area]]
+base = 0x00403E00
+end = 0x00403F00
+need = "otp"
+what = "CFlash TestFlash user OTP"
+
+[[flash.area]]
+base = 0x00800000
+end = 0x00810000
+need = "nothing"
+what = "DFlash"
+
+[[flash.area]]
+base = 0x00C00000
+end = 0x00C02000
+need = "otp"
+what = "DFlash TestFlash user OTP"
+
+[[flash.area]]
+base = 0x00C03D00
+end = 0x00C03E00
+need = "otp"
+what = "DFlash TestFlash user OTP and NVLML/NVSLL"
+
+[[flash.area]]
+base = 0x00C03E00
+end = 0x00C03F00
+need = "otp"
+what = "DFlash TestFlash user OTP"
+
+# What `flash-mpc56 info` printed, as reads `dory check` decodes (read with the core halted for a moment)
+[survey]
+checked = "not run from this file yet"
+
+[[survey.read]]
+name = "CFLASH_MCR"
+addr = 0xC3F88000
+cite = "RM Rev. 2 §30.5.2.1 (MCR: no read effect)"
+fields = [
+    { name = "DONE", bits = "10", values = { 0 = "an operation running", 1 = "idle" } },
+    { name = "PEG", bits = "9", values = { 0 = "the last operation failed", 1 = "the last operation passed" } },
+    { name = "PGM_ERS_EHV", bits = "4:0", values = { 0 = "nothing selected" }, other = "an operation selected (dory flash clears it)", finding = ["an operation selected (dory flash clears it)"] },
+]
+
+[[survey.read]]
+name = "CFLASH_LML"
+addr = 0xC3F88004
+cite = "RM Rev. 2 §30.5.2.2 (LML: LME bit 31, TSLK bit 20, MLK 17:16, LLK 5:0; a 1 is locked)"
+fields = [
+    { name = "TSLK", bits = "20", values = { 0 = "shadow sector and TestFlash writable", 1 = "shadow sector and TestFlash locked" } },
+    { name = "MLK", bits = "17:16" },
+    { name = "LLK", bits = "5:0" },
+]
+
+[[survey.read]]
+name = "CFLASH_HBL"
+addr = 0xC3F88008
+cite = "RM Rev. 2 §30.5.2.3 (HBL: HLK 3:0, sectors 8-11)"
+fields = [{ name = "HLK", bits = "3:0" }]
+
+[[survey.read]]
+name = "CFLASH_SLL"
+addr = 0xC3F8800C
+cite = "RM Rev. 2 §30.5.2.4 (SLL: the secondary locks, STSLK bit 20; the final lock is LML OR SLL)"
+fields = [
+    { name = "STSLK", bits = "20" },
+    { name = "SMK", bits = "17:16" },
+    { name = "SLK", bits = "5:0" },
+]
+
+[[survey.read]]
+name = "DFLASH_MCR"
+addr = 0xC3F8C000
+cite = "RM Rev. 2 §30.5.2.1"
+fields = [
+    { name = "DONE", bits = "10", values = { 0 = "an operation running", 1 = "idle" } },
+    { name = "PEG", bits = "9", values = { 0 = "the last operation failed", 1 = "the last operation passed" } },
+    { name = "PGM_ERS_EHV", bits = "4:0", values = { 0 = "nothing selected" }, other = "an operation selected (dory flash clears it)", finding = ["an operation selected (dory flash clears it)"] },
+]
+
+[[survey.read]]
+name = "DFLASH_LML"
+addr = 0xC3F8C004
+cite = "RM Rev. 2 §30.5.2.2 (DFlash: LLK 3:0)"
+fields = [
+    { name = "TSLK", bits = "20", values = { 0 = "TestFlash writable", 1 = "TestFlash locked" } },
+    { name = "LLK", bits = "3:0" },
+]
+
+[[survey.read]]
+name = "DFLASH_SLL"
+addr = 0xC3F8C00C
+cite = "RM Rev. 2 §30.5.2.4"
+fields = [
+    { name = "STSLK", bits = "20" },
+    { name = "SLK", bits = "3:0" },
+]
+
+[[survey.read]]
+name = "PFCR0"
+addr = 0xC3F8801C
+cite = "RM Rev. 2 §30.7.2.1 (PFCR0: BK0_APC 31:27, BK0_RWSC 21:17); ERR006620: APC unequal to RWSC turns flash ECC reporting off (dory e200 doctor compares them)"
+fields = [
+    { name = "APC", bits = "31:27" },
+    { name = "RWSC", bits = "21:17" },
+]
+
+[[survey.read]]
+name = "PFCR1"
+addr = 0xC3F88020
+cite = "RM Rev. 2 §30.7.2.2 (PFCR1: BK1_APC 31:27, BK1_RWSC 21:17); ERR006620 as PFCR0"
+fields = [
+    { name = "APC", bits = "31:27" },
+    { name = "RWSC", bits = "21:17" },
+]
 
 [pins]
 cite = "MPC5606BK RM Rev. 2 §20.5.3.8 (PCR[n], 16 bits at SIUL + 0x40 + 2n, big-endian: two to a word), §20.5.3.12-13 (PGPDO/PGPDI at SIUL + 0xC00/0xC40, the first pad the MSB). A pull is IBE with WPE (and WPS for up), a drive OBE and IBE with the level in PGPDO first; APC, PA and ODE cleared while tested. PB11 and PD12 are not GPIOs on the LQFP144 (ADC1 supply). PB4-PB7 and PD2-PD11 have no weak pulls (G6798: type I pads, ADC-dedicated, implement APC and IBE only)"

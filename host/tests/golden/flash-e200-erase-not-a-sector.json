@@ -1,0 +1,25 @@
+{
+  "exit": 1,
+  "json": {
+    "command": "flash erase",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "refused_by_policy",
+      "message": "0x00800100 is not the start of a DFlash sector (0x800000 0x804000 0x808000 0x80c000)"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": {
+      "by": "IDCODE 0x06a4401d",
+      "name": "mpc5606b",
+      "part_source": "builtin",
+      "title": "MPC5606BK (e200z0h)"
+    },
+    "probe": "FAKE0001",
+    "result": {},
+    "tck_khz": null,
+    "warnings": []
+  }
+}

@@ -77,6 +77,178 @@
             "what": "the e200z0h OnCE TAP: the chain while ACCESS_AUX_TAP_ONCE is in effect; a Test-Logic-Reset doesn't give it back to the JTAGC here, a DR scan through Pause-DR does"
           }
         },
+        "flash": {
+          "area": [
+            {
+              "base": 0,
+              "end": 1048576,
+              "need": "nothing",
+              "what": "CFlash"
+            },
+            {
+              "base": 2097152,
+              "end": 2112976,
+              "need": "shadow",
+              "what": "the shadow sector's user area"
+            },
+            {
+              "base": 2112976,
+              "end": 2112984,
+              "need": "censorship",
+              "what": "shadow reserved words"
+            },
+            {
+              "base": 2112984,
+              "end": 2112992,
+              "need": "censorship",
+              "what": "NVPWD0/1, the private censorship password"
+            },
+            {
+              "base": 2112992,
+              "end": 2113000,
+              "need": "censorship",
+              "what": "NVSCC0/1, the censorship control words"
+            },
+            {
+              "base": 2113000,
+              "end": 2113024,
+              "need": "censorship",
+              "what": "shadow reserved words"
+            },
+            {
+              "base": 2113024,
+              "end": 2113032,
+              "need": "censorship",
+              "what": "NVPFAPR, flash access protection for the bus masters"
+            },
+            {
+              "base": 2113032,
+              "end": 2113048,
+              "need": "censorship",
+              "what": "shadow reserved words"
+            },
+            {
+              "base": 2113048,
+              "end": 2113056,
+              "need": "censorship",
+              "what": "NVUSRO, the user options (watchdog enable, pad supply)"
+            },
+            {
+              "base": 2113056,
+              "end": 2113536,
+              "need": "censorship",
+              "what": "shadow reserved words"
+            },
+            {
+              "base": 4194304,
+              "end": 4202496,
+              "need": "otp",
+              "what": "CFlash TestFlash user OTP"
+            },
+            {
+              "base": 4209920,
+              "end": 4210152,
+              "need": "otp",
+              "what": "CFlash TestFlash user OTP"
+            },
+            {
+              "base": 4210152,
+              "end": 4210176,
+              "need": "otp",
+              "what": "CFlash NVLML/NVHBL/NVSLL, the lock registers' reset values"
+            },
+            {
+              "base": 4210176,
+              "end": 4210432,
+              "need": "otp",
+              "what": "CFlash TestFlash user OTP"
+            },
+            {
+              "base": 8388608,
+              "end": 8454144,
+              "need": "nothing",
+              "what": "DFlash"
+            },
+            {
+              "base": 12582912,
+              "end": 12591104,
+              "need": "otp",
+              "what": "DFlash TestFlash user OTP"
+            },
+            {
+              "base": 12598528,
+              "end": 12598784,
+              "need": "otp",
+              "what": "DFlash TestFlash user OTP and NVLML/NVSLL"
+            },
+            {
+              "base": 12598784,
+              "end": 12599040,
+              "need": "otp",
+              "what": "DFlash TestFlash user OTP"
+            }
+          ],
+          "censorship": {
+            "nvpfapr": 2113024,
+            "nvpwd": 2112984,
+            "nvscc": 2112992,
+            "nvusro": 2113048,
+            "user_end": 2112976
+          },
+          "checked": "not run from this file yet; flash-mpc56 had the same numbers in Rust (backup and restore on the TRK-MPC560xB, 2026-11 and 2026-12-02)",
+          "cite": "RM Rev. 2 ch. 30 (Tables 30-2 to 30-6: the sectors, the shadow sector and TestFlash; §30.5 the registers, LML/HBL/SLL and their passwords; §30.6.2-3 program and erase), ch. 5 (§5.1.3 and Table 5-4: NVPWD, NVSCC and what they make of JTAG). The RAM: 0x100 of no-ops the debugger's instructions run at, the routine to 0x1000, then a 32 KB buffer",
+          "clock_hz": 0,
+          "guard": "mpc56-censorship",
+          "module": [
+            {
+              "locks": [
+                "L0",
+                "L1",
+                "L2",
+                "L3",
+                "L4",
+                "L5",
+                "M0",
+                "M1",
+                "H0",
+                "H1",
+                "H2",
+                "H3"
+              ],
+              "region": "CFlash",
+              "regs": 3287842816,
+              "shadow": {
+                "base": 2097152,
+                "size": 16384
+              },
+              "test": {
+                "base": 4194304,
+                "size": 16384
+              }
+            },
+            {
+              "locks": [
+                "L0",
+                "L1",
+                "L2",
+                "L3"
+              ],
+              "region": "DFlash",
+              "regs": 3287859200,
+              "test": {
+                "base": 12582912,
+                "size": 16384
+              }
+            }
+          ],
+          "page": 256,
+          "ram": {
+            "base": 1073741824,
+            "size": 36864
+          },
+          "routine": "mpc56.json",
+          "size_kb": null
+        },
         "format": 1,
         "identify": {
           "checked": "bench 2026-11-29, TRK-MPC560xB: IDCODE 0x06A4401D; 2026-12-01 picked by it (scan --jtag-only, bs)",
@@ -102,15 +274,37 @@
             {
               "base": 0,
               "name": "CFlash",
-              "sectors": [],
-              "size": 1048576,
+              "sectors": [
+                [
+                  1,
+                  32768
+                ],
+                [
+                  2,
+                  16384
+                ],
+                [
+                  2,
+                  32768
+                ],
+                [
+                  7,
+                  131072
+                ]
+              ],
+              "size": null,
               "what": "code flash, 1 MB"
             },
             {
               "base": 8388608,
               "name": "DFlash",
-              "sectors": [],
-              "size": 65536,
+              "sectors": [
+                [
+                  4,
+                  16384
+                ]
+              ],
+              "size": null,
               "what": "data flash, 64 KB"
             }
           ],
@@ -203,6 +397,268 @@
             3287875892
           ],
           "setup": []
+        },
+        "survey": {
+          "checked": "not run from this file yet",
+          "read": [
+            {
+              "addr": 3287842816,
+              "cite": "RM Rev. 2 §30.5.2.1 (MCR: no read effect)",
+              "fields": [
+                {
+                  "bits": "10",
+                  "finding": [],
+                  "name": "DONE",
+                  "other": null,
+                  "unit": null,
+                  "values": {
+                    "0": "an operation running",
+                    "1": "idle"
+                  }
+                },
+                {
+                  "bits": "9",
+                  "finding": [],
+                  "name": "PEG",
+                  "other": null,
+                  "unit": null,
+                  "values": {
+                    "0": "the last operation failed",
+                    "1": "the last operation passed"
+                  }
+                },
+                {
+                  "bits": "4:0",
+                  "finding": [
+                    "an operation selected (dory flash clears it)"
+                  ],
+                  "name": "PGM_ERS_EHV",
+                  "other": "an operation selected (dory flash clears it)",
+                  "unit": null,
+                  "values": {
+                    "0": "nothing selected"
+                  }
+                }
+              ],
+              "name": "CFLASH_MCR"
+            },
+            {
+              "addr": 3287842820,
+              "cite": "RM Rev. 2 §30.5.2.2 (LML: LME bit 31, TSLK bit 20, MLK 17:16, LLK 5:0; a 1 is locked)",
+              "fields": [
+                {
+                  "bits": "20",
+                  "finding": [],
+                  "name": "TSLK",
+                  "other": null,
+                  "unit": null,
+                  "values": {
+                    "0": "shadow sector and TestFlash writable",
+                    "1": "shadow sector and TestFlash locked"
+                  }
+                },
+                {
+                  "bits": "17:16",
+                  "finding": [],
+                  "name": "MLK",
+                  "other": null,
+                  "unit": null,
+                  "values": {}
+                },
+                {
+                  "bits": "5:0",
+                  "finding": [],
+                  "name": "LLK",
+                  "other": null,
+                  "unit": null,
+                  "values": {}
+                }
+              ],
+              "name": "CFLASH_LML"
+            },
+            {
+              "addr": 3287842824,
+              "cite": "RM Rev. 2 §30.5.2.3 (HBL: HLK 3:0, sectors 8-11)",
+              "fields": [
+                {
+                  "bits": "3:0",
+                  "finding": [],
+                  "name": "HLK",
+                  "other": null,
+                  "unit": null,
+                  "values": {}
+                }
+              ],
+              "name": "CFLASH_HBL"
+            },
+            {
+              "addr": 3287842828,
+              "cite": "RM Rev. 2 §30.5.2.4 (SLL: the secondary locks, STSLK bit 20; the final lock is LML OR SLL)",
+              "fields": [
+                {
+                  "bits": "20",
+                  "finding": [],
+                  "name": "STSLK",
+                  "other": null,
+                  "unit": null,
+                  "values": {}
+                },
+                {
+                  "bits": "17:16",
+                  "finding": [],
+                  "name": "SMK",
+                  "other": null,
+                  "unit": null,
+                  "values": {}
+                },
+                {
+                  "bits": "5:0",
+                  "finding": [],
+                  "name": "SLK",
+                  "other": null,
+                  "unit": null,
+                  "values": {}
+                }
+              ],
+              "name": "CFLASH_SLL"
+            },
+            {
+              "addr": 3287859200,
+              "cite": "RM Rev. 2 §30.5.2.1",
+              "fields": [
+                {
+                  "bits": "10",
+                  "finding": [],
+                  "name": "DONE",
+                  "other": null,
+                  "unit": null,
+                  "values": {
+                    "0": "an operation running",
+                    "1": "idle"
+                  }
+                },
+                {
+                  "bits": "9",
+                  "finding": [],
+                  "name": "PEG",
+                  "other": null,
+                  "unit": null,
+                  "values": {
+                    "0": "the last operation failed",
+                    "1": "the last operation passed"
+                  }
+                },
+                {
+                  "bits": "4:0",
+                  "finding": [
+                    "an operation selected (dory flash clears it)"
+                  ],
+                  "name": "PGM_ERS_EHV",
+                  "other": "an operation selected (dory flash clears it)",
+                  "unit": null,
+                  "values": {
+                    "0": "nothing selected"
+                  }
+                }
+              ],
+              "name": "DFLASH_MCR"
+            },
+            {
+              "addr": 3287859204,
+              "cite": "RM Rev. 2 §30.5.2.2 (DFlash: LLK 3:0)",
+              "fields": [
+                {
+                  "bits": "20",
+                  "finding": [],
+                  "name": "TSLK",
+                  "other": null,
+                  "unit": null,
+                  "values": {
+                    "0": "TestFlash writable",
+                    "1": "TestFlash locked"
+                  }
+                },
+                {
+                  "bits": "3:0",
+                  "finding": [],
+                  "name": "LLK",
+                  "other": null,
+                  "unit": null,
+                  "values": {}
+                }
+              ],
+              "name": "DFLASH_LML"
+            },
+            {
+              "addr": 3287859212,
+              "cite": "RM Rev. 2 §30.5.2.4",
+              "fields": [
+                {
+                  "bits": "20",
+                  "finding": [],
+                  "name": "STSLK",
+                  "other": null,
+                  "unit": null,
+                  "values": {}
+                },
+                {
+                  "bits": "3:0",
+                  "finding": [],
+                  "name": "SLK",
+                  "other": null,
+                  "unit": null,
+                  "values": {}
+                }
+              ],
+              "name": "DFLASH_SLL"
+            },
+            {
+              "addr": 3287842844,
+              "cite": "RM Rev. 2 §30.7.2.1 (PFCR0: BK0_APC 31:27, BK0_RWSC 21:17); ERR006620: APC unequal to RWSC turns flash ECC reporting off (dory e200 doctor compares them)",
+              "fields": [
+                {
+                  "bits": "31:27",
+                  "finding": [],
+                  "name": "APC",
+                  "other": null,
+                  "unit": null,
+                  "values": {}
+                },
+                {
+                  "bits": "21:17",
+                  "finding": [],
+                  "name": "RWSC",
+                  "other": null,
+                  "unit": null,
+                  "values": {}
+                }
+              ],
+              "name": "PFCR0"
+            },
+            {
+              "addr": 3287842848,
+              "cite": "RM Rev. 2 §30.7.2.2 (PFCR1: BK1_APC 31:27, BK1_RWSC 21:17); ERR006620 as PFCR0",
+              "fields": [
+                {
+                  "bits": "31:27",
+                  "finding": [],
+                  "name": "APC",
+                  "other": null,
+                  "unit": null,
+                  "values": {}
+                },
+                {
+                  "bits": "21:17",
+                  "finding": [],
+                  "name": "RWSC",
+                  "other": null,
+                  "unit": null,
+                  "values": {}
+                }
+              ],
+              "name": "PFCR1"
+            }
+          ]
         }
       },
       "part_source": "builtin"

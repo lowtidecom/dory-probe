@@ -1,0 +1,27 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "flash verify",
+    "elapsed_ms": 0,
+    "findings": [
+      "the flash at 0x00040000 isn't e200.bin"
+    ],
+    "level": null,
+    "ok": true,
+    "part": {
+      "by": "IDCODE 0x06a4401d",
+      "name": "mpc5606b",
+      "part_source": "builtin",
+      "title": "MPC5606BK (e200z0h)"
+    },
+    "probe": "FAKE0001",
+    "result": {
+      "bytes_differ": 8,
+      "idcode": "0x06a4401d",
+      "same": false,
+      "was_running": true
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

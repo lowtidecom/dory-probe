@@ -825,13 +825,17 @@ pub fn doctor<T: Transport, R: crate::e200_fast::Runner<T>>(mut j: crate::e200_f
                     Ok(r) => check(&mut v, "resets", if r & 0x4 != 0 { "warn" } else { "ok" }, format!("RGM_FES {:#06x} RGM_DES {:#06x}: {}", r >> 16, r & 0xFFFF, reset_flags(r >> 16, r & 0xFFFF).join(", "))),
                     Err(e) => check(&mut v, "resets", "fail", e.to_string()),
                 }
-                for m in [crate::flash_mpc56::cflash(), crate::flash_mpc56::dflash()] {
+                let c90 = crate::flash_mpc56::C90::for_idcode(0x06A4_401D);
+                if let Err(e) = &c90 {
+                    check(&mut v, "flash", "fail", e.clone());
+                }
+                for m in c90.iter().flat_map(|c| c.modules.clone()) {
                     use crate::flash_mpc56 as fm;
                     match fm::read_regs(&mut o, &m) {
                         Ok(r) => {
                             let busy = r.mcr & (fm::MCR_PGM | fm::MCR_ERS | fm::MCR_EHV) != 0;
                             let unlocked: Vec<u32> = m.sectors.iter().filter(|s| !m.locked(&r, s)).map(|s| s.n).collect();
-                            check(&mut v, "flash", if busy || r.mcr & fm::MCR_DONE == 0 { "warn" } else { "ok" }, format!("{} MCR {:#010x}{}; LML {:#010x} SLL {:#010x}; unlocked sectors {unlocked:?}; TSLK {}", m.name, r.mcr, if busy { " (an operation left selected: `dory flash-mpc56` clears it)" } else { "" }, r.lml, r.sll, if (r.lml | r.sll) & fm::LML_TSLK != 0 { "set" } else { "CLEAR (shadow/test writable)" }));
+                            check(&mut v, "flash", if busy || r.mcr & fm::MCR_DONE == 0 { "warn" } else { "ok" }, format!("{} MCR {:#010x}{}; LML {:#010x} SLL {:#010x}; unlocked sectors {unlocked:?}; TSLK {}", m.name, r.mcr, if busy { " (an operation left selected: `dory flash` clears it)" } else { "" }, r.lml, r.sll, if (r.lml | r.sll) & fm::LML_TSLK != 0 { "set" } else { "CLEAR (shadow/test writable)" }));
                         }
                         Err(e) => check(&mut v, "flash", "fail", e.to_string()),
                     }

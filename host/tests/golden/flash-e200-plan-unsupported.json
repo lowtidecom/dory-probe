@@ -1,0 +1,25 @@
+{
+  "exit": 1,
+  "json": {
+    "command": "flash plan",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": "dory flash FILE ADDR plans the same way as it writes, and skips what is already there",
+      "kind": "unsupported",
+      "message": "dory flash plan is a Cortex-M's for now: an e200's plan reads each sector's CRC-32 with the routine, which halts the core"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": {
+      "by": "IDCODE 0x06a4401d",
+      "name": "mpc5606b",
+      "part_source": "builtin",
+      "title": "MPC5606BK (e200z0h)"
+    },
+    "probe": "FAKE0001",
+    "result": {},
+    "tck_khz": null,
+    "warnings": []
+  }
+}

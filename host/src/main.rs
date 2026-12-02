@@ -9,7 +9,7 @@
 //!     dory flash FILE ADDR                         the flash, from the part file's sectors and routine: reads
 //!                                                  first, skips what is there, verifies
 //!     dory bs ...                                  boundary scan, over the adapter the chain's IDCODEs pick
-//!     dory e200 ... | flash-mpc56 ...              an e200 (MPC56xx) over JTAG and the OnCE
+//!     dory e200 ... | flash ... (e200)             an e200 (MPC56xx) over JTAG and the OnCE
 //!     dory serve | mcp                             a session holding the probe: JSON lines, or MCP over stdio
 //!
 //! Numbers are hex with 0x and decimal without. `--fake BENCH` runs against a simulated probe and target

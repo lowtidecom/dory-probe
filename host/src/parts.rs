@@ -132,6 +132,7 @@ impl PartFile {
     pub fn behaviours(&self) -> Vec<&str> {
         let mut v = vec![];
         v.extend(self.clocks.as_ref().map(|c| c.reader.as_str()));
+        v.extend(self.flash.as_ref().and_then(|f| f.guard.as_deref()));
         v
     }
 }
@@ -346,6 +347,19 @@ pub struct Flash {
     /// a read giving the flash size in KB: `[memory] flash` is cut to it (an STM32's FLASH_SIZE)
     #[serde(default)]
     pub size_kb: Option<SizeRead>,
+    /// e200: the named behaviour that checks a shadow-sector write (one of [`BEHAVIOURS`])
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guard: Option<String>,
+    /// e200: where the shadow sector keeps the censorship, password and option words
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub censorship: Option<CensorshipWords>,
+    /// e200: the flash modules (a C90LC each), one per `[memory] flash` region
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub module: Vec<FlashModule>,
+    /// e200: every area of the flash space a write could aim at, lowest first, and what it needs. A gap between two
+    /// is refused, as is an area with need `refused`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub area: Vec<FlashArea>,
     pub cite: String,
     #[serde(default = "not_run")]
     pub checked: String,
@@ -353,6 +367,134 @@ pub struct Flash {
 
 fn default_page() -> u32 {
     256
+}
+
+/// The shadow sector's configuration words (MPC56xx RM ch. 5 and 30): the user area ends at `user_end`
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CensorshipWords {
+    pub user_end: u32,
+    /// NVPWD0 then NVPWD1
+    pub nvpwd: u32,
+    /// NVSCC0 then NVSCC1
+    pub nvscc: u32,
+    pub nvpfapr: u32,
+    pub nvusro: u32,
+}
+
+/// An address range, base and size in bytes
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Span {
+    pub base: u32,
+    pub size: u32,
+}
+
+impl Span {
+    pub fn end(&self) -> u64 {
+        self.base as u64 + self.size as u64
+    }
+}
+
+/// One C90LC flash module: its `[memory] flash` region, its registers, each sector's lock bit, and the shadow sector
+/// and TestFlash block it programs
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FlashModule {
+    pub region: String,
+    /// MCR; LML, HBL, SLL, LMS, HBS after it
+    pub regs: u32,
+    /// one per sector, lowest first: `Ln` (LML/SLL bit n, 0-15), `Mn` (bit 16 + n, 0-1), `Hn` (HBL bit n)
+    pub locks: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<Span>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub test: Option<Span>,
+}
+
+/// What a write to an area needs
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Need {
+    /// a user array: no flag
+    Nothing,
+    /// the shadow sector's user area: `--shadow`
+    Shadow,
+    /// the censorship, password and option words: `--shadow --i-understand-censorship`
+    Censorship,
+    /// one-time programmable: `--i-understand-otp`
+    Otp,
+    /// reserved: never written
+    Refused,
+}
+
+impl Need {
+    /// How strict: an external file may only raise it (§147.5). Censorship and OTP are different flags, one rank.
+    pub fn rank(self) -> u32 {
+        match self {
+            Need::Nothing => 0,
+            Need::Shadow => 1,
+            Need::Censorship | Need::Otp => 2,
+            Need::Refused => 3,
+        }
+    }
+
+    /// `self` is `other` or stricter
+    pub fn at_least(self, other: Need) -> bool {
+        self == other || self == Need::Refused || self.rank() > other.rank()
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Need::Nothing => "nothing",
+            Need::Shadow => "shadow",
+            Need::Censorship => "censorship",
+            Need::Otp => "otp",
+            Need::Refused => "refused",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FlashArea {
+    pub base: u32,
+    /// the first address past it
+    pub end: u32,
+    pub need: Need,
+    pub what: String,
+}
+
+/// A lock name: `L3` -> ('L', 3)
+pub fn lock_name(s: &str) -> Result<(char, u32), String> {
+    let bad = || format!("lock {s:?}: L, M or H and a bit number");
+    let k = s.chars().next().ok_or_else(bad)?;
+    let n: u32 = s[k.len_utf8()..].parse().map_err(|_| bad())?;
+    let max = match k {
+        'L' => 15,
+        'M' => 1,
+        'H' => 31,
+        _ => return Err(bad()),
+    };
+    if n > max {
+        return Err(format!("lock {s:?}: {k} goes to {max}"));
+    }
+    Ok((k, n))
+}
+
+/// The need of every byte under `a` against `b` (a gap is `refused`): the first range where `a` is looser, if any
+pub fn looser(a: &[FlashArea], b: &[FlashArea]) -> Option<(u32, u32, Need, Need)> {
+    let need = |v: &[FlashArea], x: u64| v.iter().find(|r| (r.base as u64) <= x && x < r.end as u64).map(|r| r.need).unwrap_or(Need::Refused);
+    let mut cuts: Vec<u64> = a.iter().chain(b).flat_map(|r| [r.base as u64, r.end as u64]).collect();
+    cuts.sort();
+    cuts.dedup();
+    for w in cuts.windows(2) {
+        let (na, nb) = (need(a, w[0]), need(b, w[0]));
+        if !na.at_least(nb) {
+            return Some((w[0] as u32, w[1] as u32, na, nb));
+        }
+    }
+    None
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -730,8 +872,99 @@ impl PartFile {
                     return Err(format!("[flash] size_kb: address {:#010x} is not word aligned", s.addr));
                 }
             }
+            match self.part.arch {
+                Arch::CortexM => {
+                    if f.guard.is_some() || f.censorship.is_some() || !f.module.is_empty() || !f.area.is_empty() {
+                        return Err("[flash] guard, censorship, module and area are an e200's (a Cortex-M's routine is an FLM)".into());
+                    }
+                }
+                Arch::E200 => self.validate_c90(f, m)?,
+            }
         }
         Ok(())
+    }
+
+    /// An e200's `[flash]`: the modules against `[memory] flash`, the areas in order, the censorship words where the
+    /// areas say they are
+    fn validate_c90(&self, f: &Flash, m: &Memory) -> Result<(), String> {
+        if f.clock_hz != 0 || f.size_kb.is_some() {
+            return Err("[flash] clock_hz and size_kb are a Cortex-M's".into());
+        }
+        match f.guard.as_deref() {
+            Some("mpc56-censorship") => {}
+            Some(g) => return Err(format!("[flash] guard {g:?}: not a guard dory has (mpc56-censorship)")),
+            None => return Err("[flash] on an e200 needs guard = \"mpc56-censorship\": the shadow sector's words are checked in Rust".into()),
+        }
+        let c = f.censorship.ok_or("[flash] on an e200 needs censorship (the shadow sector's words)")?;
+        if f.module.is_empty() || f.area.is_empty() {
+            return Err("[flash] on an e200 needs its [[flash.module]] and [[flash.area]] entries".into());
+        }
+        for md in &f.module {
+            let r = m.flash.iter().find(|r| r.name == md.region).ok_or_else(|| format!("[[flash.module]] region {:?}: not a [memory] flash region", md.region))?;
+            if r.sectors.is_empty() {
+                return Err(format!("[[flash.module]] {}: its [memory] flash region has no sectors", md.region));
+            }
+            let n: u32 = r.sectors.iter().map(|s| s[0]).sum();
+            if md.locks.len() != n as usize {
+                return Err(format!("[[flash.module]] {}: {} lock names for {n} sectors", md.region, md.locks.len()));
+            }
+            for (k, l) in md.locks.iter().enumerate() {
+                lock_name(l).map_err(|e| format!("[[flash.module]] {}: {e}", md.region))?;
+                if md.locks[..k].contains(l) {
+                    return Err(format!("[[flash.module]] {}: lock {l} for two sectors", md.region));
+                }
+            }
+            if !md.regs.is_multiple_of(4) {
+                return Err(format!("[[flash.module]] {}: regs {:#010x} not word aligned", md.region, md.regs));
+            }
+            for s in md.shadow.iter().chain(&md.test) {
+                if !s.base.is_multiple_of(8) || s.size == 0 || !s.size.is_multiple_of(8) {
+                    return Err(format!("[[flash.module]] {}: {:#010x}+{:#x}: 8-byte aligned, not empty", md.region, s.base, s.size));
+                }
+            }
+        }
+        if f.module.iter().filter(|x| x.shadow.is_some()).count() != 1 {
+            return Err("[[flash.module]]: one module, and only one, has the shadow sector".into());
+        }
+        let mut at = 0u64;
+        for a in &f.area {
+            if (a.base as u64) < at || a.end <= a.base || !a.base.is_multiple_of(8) || !a.end.is_multiple_of(8) {
+                return Err(format!("[[flash.area]] {:#010x}..{:#010x} ({}): 8-byte aligned, lowest first, not overlapping", a.base, a.end, a.what));
+            }
+            at = a.end as u64;
+            let inside = |s: &Span| s.base <= a.base && a.end as u64 <= s.end();
+            let (ok, place) = match a.need {
+                Need::Nothing => (m.flash.iter().any(|r| r.base <= a.base && a.end as u64 <= r.base as u64 + r.len()), "the [memory] flash regions"),
+                Need::Shadow | Need::Censorship => (f.module.iter().filter_map(|x| x.shadow.as_ref()).any(inside), "the shadow sector"),
+                Need::Otp => (f.module.iter().filter_map(|x| x.test.as_ref()).any(inside), "a module's test block"),
+                Need::Refused => (true, ""),
+            };
+            if !ok {
+                return Err(format!("[[flash.area]] {:#010x}..{:#010x} ({}): need {} outside {place}", a.base, a.end, a.what, a.need.name()));
+            }
+        }
+        let sh = f.module.iter().find_map(|x| x.shadow).unwrap();
+        let need_at = |x: u32| f.area.iter().find(|r| r.base <= x && x < r.end).map(|r| r.need).unwrap_or(Need::Refused);
+        if !(sh.base < c.user_end && (c.user_end as u64) < sh.end()) {
+            return Err(format!("[flash] censorship user_end {:#010x}: not inside the shadow sector", c.user_end));
+        }
+        for (n, a, len) in [("nvpwd", c.nvpwd, 8u32), ("nvscc", c.nvscc, 8), ("nvpfapr", c.nvpfapr, 4), ("nvusro", c.nvusro, 4)] {
+            if a < c.user_end || a as u64 + len as u64 > sh.end() || !a.is_multiple_of(4) {
+                return Err(format!("[flash] censorship {n} {a:#010x}: between user_end and the shadow sector's end, word aligned"));
+            }
+            if (a..a + len).step_by(4).any(|x| need_at(x) != Need::Censorship) {
+                return Err(format!("[flash] censorship {n} {a:#010x}: in an area that doesn't need censorship (its [[flash.area]] says {})", need_at(a).name()));
+            }
+        }
+        if let Some(a) = f.area.iter().find(|a| a.need == Need::Shadow && a.end > c.user_end) {
+            return Err(format!("[[flash.area]] {:#010x}..{:#010x}: need shadow past user_end {:#010x}", a.base, a.end, c.user_end));
+        }
+        Ok(())
+    }
+
+    /// Known from an external file only: no built-in file has this part's name (§147.5: no OTP or censorship write)
+    pub fn only_external(&self, origin: &Origin) -> bool {
+        *origin == Origin::External && !BUILTIN.iter().any(|(_, t)| PartFile::parse(t).is_ok_and(|b| b.part.name == self.part.name))
     }
 
     /// The routine `[flash]` names, as bytes: beside an external part file first, then the built-in ones
@@ -1022,8 +1255,20 @@ impl Set {
         for l in &self.parts {
             if let Some(f) = &l.file.flash {
                 let path = (l.origin == Origin::External).then_some(l.path.as_str());
-                let flm = crate::flm::Flm::parse(&l.file.routine_bytes(path)?).map_err(|e| format!("{}: routine {}: {e}", l.path, f.routine))?;
-                l.file.check_routine(&flm).map_err(|e| format!("{}: {e}", l.path))?;
+                let bytes = l.file.routine_bytes(path)?;
+                match l.file.part.arch {
+                    Arch::CortexM => {
+                        let flm = crate::flm::Flm::parse(&bytes).map_err(|e| format!("{}: routine {}: {e}", l.path, f.routine))?;
+                        l.file.check_routine(&flm).map_err(|e| format!("{}: {e}", l.path))?;
+                    }
+                    Arch::E200 => {
+                        let r = crate::flash_mpc56::Routine::parse(&bytes).map_err(|e| format!("{}: routine {}: {e}", l.path, f.routine))?;
+                        r.fits(f.ram).map_err(|e| format!("{}: [flash] ram: {e}", l.path))?;
+                    }
+                }
+                if l.origin == Origin::External {
+                    stricter_than_builtin(&l.file).map_err(|e| format!("{}: {e}", l.path))?;
+                }
             }
         }
         for (k, a) in self.parts.iter().enumerate() {
@@ -1152,6 +1397,27 @@ impl Set {
         let l = self.get(name).ok_or_else(|| format!("--part {name}: no such part file (dory parts list: {})", self.names().join(", ")))?;
         Ok((l, picked(l, format!("--part {name}; {seen}"))))
     }
+}
+
+/// docs/147 §147.5: an external file with a built-in part's name can add areas or make one's need stricter, never
+/// loosen one, and keeps the built-in guard and censorship words
+fn stricter_than_builtin(f: &PartFile) -> Result<(), String> {
+    let Some(b) = BUILTIN.iter().filter_map(|(_, t)| PartFile::parse(t).ok()).find(|b| b.part.name == f.part.name) else {
+        return Ok(());
+    };
+    let (Some(bf), Some(ef)) = (&b.flash, &f.flash) else {
+        return Ok(());
+    };
+    if bf.area.is_empty() {
+        return Ok(());
+    }
+    if let Some((s, e, mine, theirs)) = looser(&ef.area, &bf.area) {
+        return Err(format!("[[flash.area]] {s:#010x}..{e:#010x}: need {} here, {} in the built-in {}: a part file from --parts can make an area stricter, never looser", mine.name(), theirs.name(), f.part.name));
+    }
+    if ef.censorship != bf.censorship || ef.guard != bf.guard {
+        return Err(format!("[flash] censorship and guard: as the built-in {} has them (they decide what the guard checks)", f.part.name));
+    }
+    Ok(())
 }
 
 fn once_id(f: &PartFile) -> Option<u32> {

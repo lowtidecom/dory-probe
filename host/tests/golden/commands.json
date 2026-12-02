@@ -2405,7 +2405,7 @@
               "type": "address"
             },
             {
-              "help": "only if the plan comes out as `dory flash plan` said (else nothing is written)",
+              "help": "Cortex-M: only if the plan comes out as `dory flash plan` said (else nothing is written)",
               "how": "opt",
               "name": "--commit",
               "type": "text"
@@ -2415,6 +2415,48 @@
               "how": "opt",
               "name": "--routine",
               "type": "file"
+            },
+            {
+              "help": "e200: every byte read back as well as the CRCs",
+              "how": "flag",
+              "name": "--read-verify",
+              "type": "text"
+            },
+            {
+              "help": "e200: a reset, running, at the end",
+              "how": "flag",
+              "name": "--reset-after",
+              "type": "text"
+            },
+            {
+              "help": "e200: no reset into debug first",
+              "how": "flag",
+              "name": "--no-reset",
+              "type": "text"
+            },
+            {
+              "help": "e200: the shadow sector's user area (0x200000-0x203DCF)",
+              "how": "flag",
+              "name": "--shadow",
+              "type": "text"
+            },
+            {
+              "help": "with --shadow: its NVPWD/NVSCC/NVPFAPR/NVUSRO words, or a shadow erase while they hold a value",
+              "how": "flag",
+              "name": "--i-understand-censorship",
+              "type": "text"
+            },
+            {
+              "help": "as well, when the new words close JTAG (both states are printed first)",
+              "how": "flag",
+              "name": "--i-accept-debug-lockout",
+              "type": "text"
+            },
+            {
+              "help": "TestFlash's OTP areas and NVLML/NVHBL/NVSLL (never erased, programmed once)",
+              "how": "flag",
+              "name": "--i-understand-otp",
+              "type": "text"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",
@@ -2453,6 +2495,18 @@
               "type": "text"
             },
             {
+              "help": "e200: a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "e200: no engine, every word by plain CMSIS-DAP",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -2461,7 +2515,7 @@
           ],
           "command": "flash",
           "level": "debug",
-          "level_note": "",
+          "level_note": "an e200's shadow sector and OTP: full",
           "summary": "the flash, by the part file's sectors and routine: reads first, skips what is there, erases only what changes, verifies"
         },
         {
@@ -2521,6 +2575,18 @@
               "type": "text"
             },
             {
+              "help": "e200: a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "e200: no engine, every word by plain CMSIS-DAP",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -2530,7 +2596,7 @@
           "command": "flash plan",
           "level": "inspect",
           "level_note": "",
-          "summary": "what `dory flash` would erase and program, and the plan's hash; nothing written, the core left running"
+          "summary": "what `dory flash` would erase and program, and the plan's hash; nothing written, the core left running (a Cortex-M's)"
         },
         {
           "args": [
@@ -2589,6 +2655,18 @@
               "type": "text"
             },
             {
+              "help": "e200: a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "e200: no engine, every word by plain CMSIS-DAP",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -2603,7 +2681,7 @@
         {
           "args": [
             {
-              "help": "a sector's first address",
+              "help": "a sector's first address (an e200's shadow sector: its base, alone)",
               "how": "posmany",
               "name": "ADDR",
               "type": "address"
@@ -2612,6 +2690,122 @@
               "help": "an FLM to use instead of the part file's routine (a vendor's, from its CMSIS pack)",
               "how": "opt",
               "name": "--routine",
+              "type": "file"
+            },
+            {
+              "help": "e200: a reset, running, at the end",
+              "how": "flag",
+              "name": "--reset-after",
+              "type": "text"
+            },
+            {
+              "help": "e200: no reset into debug first",
+              "how": "flag",
+              "name": "--no-reset",
+              "type": "text"
+            },
+            {
+              "help": "e200: the shadow sector's user area (0x200000-0x203DCF)",
+              "how": "flag",
+              "name": "--shadow",
+              "type": "text"
+            },
+            {
+              "help": "with --shadow: its NVPWD/NVSCC/NVPFAPR/NVUSRO words, or a shadow erase while they hold a value",
+              "how": "flag",
+              "name": "--i-understand-censorship",
+              "type": "text"
+            },
+            {
+              "help": "as well, when the new words close JTAG (both states are printed first)",
+              "how": "flag",
+              "name": "--i-accept-debug-lockout",
+              "type": "text"
+            },
+            {
+              "help": "TestFlash's OTP areas and NVLML/NVHBL/NVSLL (never erased, programmed once)",
+              "how": "flag",
+              "name": "--i-understand-otp",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "e200: a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "e200: no engine, every word by plain CMSIS-DAP",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "flash erase",
+          "level": "debug",
+          "level_note": "an e200's shadow sector: full",
+          "summary": "whole sectors, by the part file's routine"
+        },
+        {
+          "args": [
+            {
+              "help": "how many",
+              "how": "pos",
+              "name": "BYTES",
+              "type": "number"
+            },
+            {
+              "help": "where",
+              "how": "need",
+              "name": "--at",
+              "type": "address"
+            },
+            {
+              "help": "compare with this file's",
+              "how": "opt",
+              "name": "--file",
               "type": "file"
             },
             {
@@ -2651,16 +2845,28 @@
               "type": "text"
             },
             {
+              "help": "e200: a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "e200: no engine, every word by plain CMSIS-DAP",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
               "type": "text"
             }
           ],
-          "command": "flash erase",
-          "level": "debug",
+          "command": "flash crc",
+          "level": "inspect",
           "level_note": "",
-          "summary": "whole sectors, by the part file's routine"
+          "summary": "the target's CRC-32 of a range, by the routine (an e200's)"
         },
         {
           "args": [
@@ -5525,448 +5731,6 @@
           "level": "debug",
           "level_note": "",
           "summary": "reset into debug, load, and step one instruction at a time, recording the state after each"
-        },
-        {
-          "args": [
-            {
-              "help": "the probe (dory list); needed when more than one is attached",
-              "how": "opt",
-              "name": "--probe",
-              "type": "text"
-            },
-            {
-              "help": "a simulated probe and target (src/fake_bench.rs)",
-              "how": "opt",
-              "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
-            },
-            {
-              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
-              "how": "opt",
-              "name": "--part",
-              "type": "text"
-            },
-            {
-              "help": "part files that add to the built-in set or replace one of it",
-              "how": "opt",
-              "name": "--parts",
-              "type": "file"
-            },
-            {
-              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
-              "how": "opt",
-              "name": "--khz",
-              "type": "khz"
-            },
-            {
-              "help": "with auto: search again",
-              "how": "flag",
-              "name": "--rescan",
-              "type": "text"
-            },
-            {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
-              "how": "flag",
-              "name": "--tlr",
-              "type": "text"
-            },
-            {
-              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
-              "how": "flag",
-              "name": "--slow",
-              "type": "text"
-            },
-            {
-              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
-              "how": "flag",
-              "name": "--json",
-              "type": "text"
-            }
-          ],
-          "command": "flash-mpc56 info",
-          "level": "inspect",
-          "level_note": "",
-          "summary": "the flash modules' registers, the locked sectors, PFCR (ERR006620)"
-        },
-        {
-          "args": [
-            {
-              "help": "a binary",
-              "how": "pos",
-              "name": "FILE",
-              "type": "file"
-            },
-            {
-              "help": "where",
-              "how": "need",
-              "name": "--at",
-              "type": "address"
-            },
-            {
-              "help": "every byte read back as well as the CRCs",
-              "how": "flag",
-              "name": "--read-verify",
-              "type": "text"
-            },
-            {
-              "help": "a reset, running, at the end",
-              "how": "flag",
-              "name": "--reset-after",
-              "type": "text"
-            },
-            {
-              "help": "no reset into debug first",
-              "how": "flag",
-              "name": "--no-reset",
-              "type": "text"
-            },
-            {
-              "help": "the shadow sector's user area (0x200000-0x203DCF)",
-              "how": "flag",
-              "name": "--shadow",
-              "type": "text"
-            },
-            {
-              "help": "with --shadow: its NVPWD/NVSCC/NVPFAPR/NVUSRO words, or a shadow erase while they hold a value",
-              "how": "flag",
-              "name": "--i-understand-censorship",
-              "type": "text"
-            },
-            {
-              "help": "as well, when the new words close JTAG (both states are printed first)",
-              "how": "flag",
-              "name": "--i-accept-debug-lockout",
-              "type": "text"
-            },
-            {
-              "help": "TestFlash's OTP areas and NVLML/NVHBL/NVSLL (never erased, programmed once)",
-              "how": "flag",
-              "name": "--i-understand-otp",
-              "type": "text"
-            },
-            {
-              "help": "the probe (dory list); needed when more than one is attached",
-              "how": "opt",
-              "name": "--probe",
-              "type": "text"
-            },
-            {
-              "help": "a simulated probe and target (src/fake_bench.rs)",
-              "how": "opt",
-              "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
-            },
-            {
-              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
-              "how": "opt",
-              "name": "--part",
-              "type": "text"
-            },
-            {
-              "help": "part files that add to the built-in set or replace one of it",
-              "how": "opt",
-              "name": "--parts",
-              "type": "file"
-            },
-            {
-              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
-              "how": "opt",
-              "name": "--khz",
-              "type": "khz"
-            },
-            {
-              "help": "with auto: search again",
-              "how": "flag",
-              "name": "--rescan",
-              "type": "text"
-            },
-            {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
-              "how": "flag",
-              "name": "--tlr",
-              "type": "text"
-            },
-            {
-              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
-              "how": "flag",
-              "name": "--slow",
-              "type": "text"
-            },
-            {
-              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
-              "how": "flag",
-              "name": "--json",
-              "type": "text"
-            }
-          ],
-          "command": "flash-mpc56 write",
-          "level": "debug",
-          "level_note": "the shadow sector and OTP: full",
-          "summary": "program the flash: reads first, skips what is there, checksums every byte on the target"
-        },
-        {
-          "args": [
-            {
-              "help": "a binary",
-              "how": "pos",
-              "name": "FILE",
-              "type": "file"
-            },
-            {
-              "help": "where",
-              "how": "need",
-              "name": "--at",
-              "type": "address"
-            },
-            {
-              "help": "the probe (dory list); needed when more than one is attached",
-              "how": "opt",
-              "name": "--probe",
-              "type": "text"
-            },
-            {
-              "help": "a simulated probe and target (src/fake_bench.rs)",
-              "how": "opt",
-              "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
-            },
-            {
-              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
-              "how": "opt",
-              "name": "--part",
-              "type": "text"
-            },
-            {
-              "help": "part files that add to the built-in set or replace one of it",
-              "how": "opt",
-              "name": "--parts",
-              "type": "file"
-            },
-            {
-              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
-              "how": "opt",
-              "name": "--khz",
-              "type": "khz"
-            },
-            {
-              "help": "with auto: search again",
-              "how": "flag",
-              "name": "--rescan",
-              "type": "text"
-            },
-            {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
-              "how": "flag",
-              "name": "--tlr",
-              "type": "text"
-            },
-            {
-              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
-              "how": "flag",
-              "name": "--slow",
-              "type": "text"
-            },
-            {
-              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
-              "how": "flag",
-              "name": "--json",
-              "type": "text"
-            }
-          ],
-          "command": "flash-mpc56 verify",
-          "level": "inspect",
-          "level_note": "",
-          "summary": "the flash against a file"
-        },
-        {
-          "args": [
-            {
-              "help": "the module",
-              "how": "pos",
-              "name": "MODULE",
-              "type": "one of cflash|dflash"
-            },
-            {
-              "help": "sector numbers, or shadow alone (cflash)",
-              "how": "posmany",
-              "name": "SECTOR",
-              "type": "text"
-            },
-            {
-              "help": "a reset, running, at the end",
-              "how": "flag",
-              "name": "--reset-after",
-              "type": "text"
-            },
-            {
-              "help": "no reset into debug first",
-              "how": "flag",
-              "name": "--no-reset",
-              "type": "text"
-            },
-            {
-              "help": "the shadow sector's user area (0x200000-0x203DCF)",
-              "how": "flag",
-              "name": "--shadow",
-              "type": "text"
-            },
-            {
-              "help": "with --shadow: its NVPWD/NVSCC/NVPFAPR/NVUSRO words, or a shadow erase while they hold a value",
-              "how": "flag",
-              "name": "--i-understand-censorship",
-              "type": "text"
-            },
-            {
-              "help": "as well, when the new words close JTAG (both states are printed first)",
-              "how": "flag",
-              "name": "--i-accept-debug-lockout",
-              "type": "text"
-            },
-            {
-              "help": "TestFlash's OTP areas and NVLML/NVHBL/NVSLL (never erased, programmed once)",
-              "how": "flag",
-              "name": "--i-understand-otp",
-              "type": "text"
-            },
-            {
-              "help": "the probe (dory list); needed when more than one is attached",
-              "how": "opt",
-              "name": "--probe",
-              "type": "text"
-            },
-            {
-              "help": "a simulated probe and target (src/fake_bench.rs)",
-              "how": "opt",
-              "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
-            },
-            {
-              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
-              "how": "opt",
-              "name": "--part",
-              "type": "text"
-            },
-            {
-              "help": "part files that add to the built-in set or replace one of it",
-              "how": "opt",
-              "name": "--parts",
-              "type": "file"
-            },
-            {
-              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
-              "how": "opt",
-              "name": "--khz",
-              "type": "khz"
-            },
-            {
-              "help": "with auto: search again",
-              "how": "flag",
-              "name": "--rescan",
-              "type": "text"
-            },
-            {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
-              "how": "flag",
-              "name": "--tlr",
-              "type": "text"
-            },
-            {
-              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
-              "how": "flag",
-              "name": "--slow",
-              "type": "text"
-            },
-            {
-              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
-              "how": "flag",
-              "name": "--json",
-              "type": "text"
-            }
-          ],
-          "command": "flash-mpc56 erase",
-          "level": "debug",
-          "level_note": "the shadow sector: full",
-          "summary": "erase sectors"
-        },
-        {
-          "args": [
-            {
-              "help": "how many",
-              "how": "pos",
-              "name": "BYTES",
-              "type": "number"
-            },
-            {
-              "help": "where",
-              "how": "need",
-              "name": "--at",
-              "type": "address"
-            },
-            {
-              "help": "compare with this file's",
-              "how": "opt",
-              "name": "--file",
-              "type": "file"
-            },
-            {
-              "help": "the probe (dory list); needed when more than one is attached",
-              "how": "opt",
-              "name": "--probe",
-              "type": "text"
-            },
-            {
-              "help": "a simulated probe and target (src/fake_bench.rs)",
-              "how": "opt",
-              "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
-            },
-            {
-              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
-              "how": "opt",
-              "name": "--part",
-              "type": "text"
-            },
-            {
-              "help": "part files that add to the built-in set or replace one of it",
-              "how": "opt",
-              "name": "--parts",
-              "type": "file"
-            },
-            {
-              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
-              "how": "opt",
-              "name": "--khz",
-              "type": "khz"
-            },
-            {
-              "help": "with auto: search again",
-              "how": "flag",
-              "name": "--rescan",
-              "type": "text"
-            },
-            {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
-              "how": "flag",
-              "name": "--tlr",
-              "type": "text"
-            },
-            {
-              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
-              "how": "flag",
-              "name": "--slow",
-              "type": "text"
-            },
-            {
-              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
-              "how": "flag",
-              "name": "--json",
-              "type": "text"
-            }
-          ],
-          "command": "flash-mpc56 crc",
-          "level": "inspect",
-          "level_note": "",
-          "summary": "the target's CRC-32 of a range"
         }
       ]
     },

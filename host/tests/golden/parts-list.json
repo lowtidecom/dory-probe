@@ -61,7 +61,8 @@
         {
           "arch": "e200",
           "behaviours": [
-            "mpc560xb-me-cgm"
+            "mpc560xb-me-cgm",
+            "mpc56-censorship"
           ],
           "file": "mpc5606b.toml",
           "identify": "JTAG IDCODE 0x06a4401d",
@@ -81,12 +82,20 @@
               "section": "memory"
             },
             {
+              "checked": "not run from this file yet",
+              "section": "survey"
+            },
+            {
               "checked": "bench 2026-11-29, TRK-MPC560xB: bs pins (walk1, walk2), bs measure",
               "section": "pins"
             },
             {
               "checked": "bench 2026-12-01, TRK-MPC560xB, through this file: length 288, ir as bs-unify's, survey 188/188 against the committed measured BSDL, measure --held twice 81 driven, every pin bs-unify mapped with the same cells",
               "section": "bscan"
+            },
+            {
+              "checked": "not run from this file yet; flash-mpc56 had the same numbers in Rust (backup and restore on the TRK-MPC560xB, 2026-11 and 2026-12-02)",
+              "section": "flash"
             },
             {
               "checked": "bench 2026-11-30, TRK-MPC560xB: dory e200 clocks read 7.9994 MHz on the crystal (the STM count), from the addresses that were in e200_debug.rs then; not run since they moved here",
