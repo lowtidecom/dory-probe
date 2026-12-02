@@ -164,6 +164,9 @@ const CASES: &[(&str, &[&str])] = &[
     ("uart-selftest", &["uart", "selftest", "--bytes", "100", "--baud", "1000000", "--fake", "f4"]),
     ("scan-f4", &["scan", "--fake", "f4"]),
     ("scan-e200", &["scan", "--fake", "e200"]),
+    ("scan-not-arm", &["scan", "--fake", "not-arm"]),
+    ("scan-not-arm-swd-only", &["scan", "--fake", "not-arm", "--swd-only"]),
+    ("check-not-arm", &["check", "--fake", "not-arm"]),
     ("scan-swd-only", &["scan", "--fake", "f4", "--swd-only", "--khz", "4000"]),
     ("parts-list", &["parts", "list"]),
     ("parts-show-stm32f42x", &["parts", "show", "stm32f42x"]),
@@ -180,7 +183,8 @@ const CASES: &[(&str, &[&str])] = &[
     ("tck-cache-clear", &["tck-cache", "clear", "--fake", "f4"]),
     ("read", &["read", "0x20000010", "8", "--fake", "f4"]),
     ("peek", &["peek", "0xE000ED00", "--fake", "f4"]),
-    ("peek-decimal", &["peek", "536870928", "--fake", "f4", "--khz", "4000"]),
+    ("peek-decimal", &["peek", "0d536870928", "--fake", "f4", "--khz", "4000"]),
+    ("peek-bare-address-refused", &["peek", "40000000", "--fake", "f4"]),
     ("poke", &["poke", "0x20000020", "0x12345678", "--fake", "f4", "--khz", "4000"]),
     ("halt", &["halt", "--fake", "f4", "--khz", "4000"]),
     ("go", &["go", "--fake", "f4", "--khz", "4000"]),
@@ -208,6 +212,8 @@ const CASES: &[(&str, &[&str])] = &[
     ("pins-find", &["pins", "find", "--pins", "2,3,6,7,8,9", "--fake", "f4"]),
     ("pins-find-swd-only", &["pins", "find", "--pins", "8,9,10", "--swd-only", "--fake", "f4"]),
     ("pins-find-refused", &["pins", "find", "--pins", "2,3,5,25", "--fake", "f4"]),
+    ("pins-find-reset", &["pins", "find", "--pins", "2,3,6,7,8,9,10", "--reset-search", "--fake", "f4-rst"]),
+    ("pins-find-reset-none", &["pins", "find", "--pins", "2,3,8,9", "--swd-only", "--reset-search", "--fake", "f4"]),
     ("rom", &["rom", "--fake", "f4", "--khz", "4000"]),
     ("ob", &["ob", "--fake", "f4", "--khz", "4000"]),
     ("flash-f4-outside", &["flash-f4", "m4.bin", "0x20000000", "--fake", "f4", "--khz", "4000"]),
@@ -218,6 +224,8 @@ const CASES: &[(&str, &[&str])] = &[
     ("check-e200", &["check", "--fake", "e200", "--samples", "2"]),
     ("check-bs-t8", &["check", "--fake", "bs-t8", "--bsdl", "t8.bsd"]),
     ("bs-length", &["bs", "length", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("bs-length-e200", &["bs", "length", "--fake", "e200", "--khz", "1000"]),
+    ("bs-ir-e200", &["bs", "ir", "--max", "64", "--fake", "e200", "--khz", "1000"]),
     ("bs-sample", &["bs", "sample", "P0", "IN0", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
     ("bs-sample-all", &["bs", "sample", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
     ("bs-ir", &["bs", "ir", "--max", "64", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
@@ -369,20 +377,34 @@ fn an_unknown_flag_is_a_usage_error_on_every_command() {
 
 #[test]
 fn numbers_are_hex_with_0x_and_decimal_without() {
-    // the same word, both ways
+    // an address says its base: 0x hex, 0d decimal, the same word both ways
     let a = dory(&["peek", "0x20000010", "--fake", "f4", "--khz", "4000", "--json"]);
-    let b = dory(&["peek", "536870928", "--fake", "f4", "--khz", "4000", "--json"]);
+    let b = dory(&["peek", "0d536870928", "--fake", "f4", "--khz", "4000", "--json"]);
     let va: Value = serde_json::from_str(&a.stdout).unwrap();
     let vb: Value = serde_json::from_str(&b.stdout).unwrap();
     assert_eq!(va["result"]["value"], "0x0000002a");
     assert_eq!(va["result"], vb["result"]);
-    // hex digits with no 0x are refused, not read as hex
-    for bad in ["20000010a", "ff", "0x", "-4", "1.5"] {
+    // an address with no prefix is refused, digits only or not, with both spellings in the message (owner 2026-12-01)
+    for (cmd, bench) in [(&["peek", "40000000"][..], "f4"), (&["e200", "peek", "40000000"], "e200"), (&["e200", "peek", "c3f90004"], "e200"), (&["read", "536870928", "16"], "f4")] {
+        let mut v = cmd.to_vec();
+        v.extend(["--fake", bench, "--json"]);
+        let o = dory(&v);
+        assert_eq!(o.code, 2, "{cmd:?}: {}", o.stdout);
+        let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+        let m = j["error"]["message"].as_str().unwrap();
+        assert!(m.contains(&format!("`0x{}`", cmd[cmd.len() - 1 - (cmd[0] == "read") as usize])) && m.contains("`0d"), "{cmd:?}: {m}");
+    }
+    for bad in ["20000010a", "ff", "0x", "0d", "0dff", "-4", "1.5"] {
         let o = dory(&["peek", bad, "--fake", "f4", "--json"]);
         assert_eq!(o.code, 2, "peek {bad}");
     }
-    let o = dory(&["e200", "peek", "c3f90004", "--fake", "e200", "--json"]);
-    assert_eq!(o.code, 2, "e200 peek without 0x: {}", o.stdout);
+    // a count stays decimal without 0x (and hex with it)
+    for n in ["16", "0x10"] {
+        let o = dory(&["read", "0x20000000", n, "--fake", "f4", "--json"]);
+        assert_eq!(o.code, 0, "read .. {n}: {}", o.stdout);
+    }
+    let o = dory(&["read", "0x20000000", "0d16", "--fake", "f4", "--json"]);
+    assert_eq!(o.code, 2, "0d is for addresses: {}", o.stdout);
 }
 
 #[test]

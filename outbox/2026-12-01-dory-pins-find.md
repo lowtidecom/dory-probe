@@ -97,3 +97,71 @@ Q2: the reset search next, or leave it?
 Decided 2026-12-01 (owner): build it now, as an option (opt-in flag), not the proposed wait. Owner: "do the reset search so it is an option as well".
 - Proposed: leave it until your target shows whether it's needed.
 - Detail: opt-in only, since it pulls each unknown pin low for a few ms.
+
+## Q2 built: `--reset-search` (2026-12-01 night, branch dory-reset-search)
+
+Opt in, as the owner asked. Without the flag nothing changes (the old goldens are the same). With it, after
+the SWD search, each listed pin that isn't SWD's or JTAG's gets pulled low for 5 ms with Dory's PINDRIVE op and let
+go (an input again; the pulls come off at the end with the rest). 20 ms later DHCSR is read over the SWD found.
+S_RESET_ST (bit 25) says the core was reset since the last read, and reading clears it. A target that stops
+answering and comes back within 300 ms counts as reset too; one that doesn't come back stops the search there,
+with a warning.
+
+The gotcha I worried about is a target that resets by itself (a watchdog), which would make every pin look like
+its reset. So before the first pull there's a control: the same wait with nothing pulled, and if the core reset
+anyway the search stops and says so. Each hit then gets a second control and a second pull, and only a pin that
+resets it both times is reported as the reset. One that does it once is listed as not counted.
+
+It needs SWD (it watches the core through it), so with only JTAG found it says it's skipped. Dory's own pins are
+still refused by name, GP1 included.
+
+Fake: `--fake f4-rst` is the f4 with its NRST on GP9, and the fake probe's PINDRIVE tells it. Unit tests cover the
+hit (with the debug pins skipped and pulled twice), no NRST, a self-resetting target (stops before any pull), a
+target lost after a pull, a pin that resets once only, and the whole thing through the real probe path (every
+pull let go, the pads released at the end). Two mutants (ignore S_RESET_ST, skip the control) each fail a test.
+New goldens pins-find-reset and pins-find-reset-none; commands.json and the README table/notes changed.
+
+## On the F429 (Dory D63AAE3CF3F431C4, nucleo-f429.lock)
+
+The Nucleo's NRST is on GP1, which is Dory's own nRESET and so refused, and GP8-GP11 aren't connected. So the
+only result possible on this wiring is "none":
+
+```
+== 2026-12-01T22:35:12 dory-reset-search db1f763 + uncommitted
+$ dory pins find --pins 2,3,6,7,8,9,10,11 --reset-search
+pins, each pulled up then down by Dory and released:
+  GP2  the target holds it low
+  GP3  the target holds it high
+  GP6  the target holds it high
+  GP7  the target holds it high
+  GP8  nothing holds it (unconnected, or the target unpowered)
+  GP9  nothing holds it (unconnected, or the target unpowered)
+  GP10 nothing holds it (unconnected, or the target unpowered)
+  GP11 nothing holds it (unconnected, or the target unpowered)
+SWD at 1000 kHz on 56 pairs, then JTAG on 336 TCK/TMS/TDO triples
+  SWCLK GP2, SWDIO GP3: DPIDR 0x2ba01477
+  TCK GP2, TMS GP3, TDI GP6, TDO GP7: IDCODE 0x4ba00477, 2 TAP(s)
+SWD: SWCLK on GP2, SWDIO on GP3 (DPIDR 0x2ba01477)
+JTAG: TCK on GP2, TMS on GP3, TDI on GP6, TDO on GP7 (IDCODE 0x4ba00477, 2 TAP(s))
+56 SWD and 336 JTAG tries in 1.1 s; the listed pins are inputs with no pulls again, Dory's map 2,3,6,7 back
+  reset search: GP8 low for 5 ms
+  reset search: GP9 low for 5 ms
+  reset search: GP10 low for 5 ms
+  reset search: GP11 low for 5 ms
+reset search: none of GP8, GP9, GP10, GP11 reset the core
+rc 0
+== detector check: DHCSR (0xE000EDF0) S_RESET_ST is bit 25 (0x02000000)
+peek (clears it): 0xe000edf0: 0x01010001
+peek again (no reset): 0xe000edf0: 0x01010001
+reset --pin (GP1 NRST) rc 0
+peek after: 0xe000edf0: 0x03010001
+peek again: 0xe000edf0: 0x01010001
+```
+
+The second part checks the detector itself on this silicon, by hand: S_RESET_ST shows up after an NRST pulse
+(0x03010001) and is gone on the next read. I haven't seen the whole search find a real reset pin yet. Wiring the
+Nucleo's NRST to GP8 as well as GP1 (or trying it on the owner's F407 board) would do that.
+
+DORY-NEXT isn't touched on this branch (master's checkout has someone's uncommitted lines in it); the line for
+it: "`dory pins find --reset-search` (opt in): pulls each other listed pin low 5 ms and reads S_RESET_ST; fake
+and F429 checked (none on the F429's wiring), not yet seen to find a real reset pin."

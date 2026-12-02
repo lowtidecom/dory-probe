@@ -1,0 +1,20 @@
+{
+  "exit": 2,
+  "json": {
+    "command": "peek",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": "dory peek --help",
+      "kind": "usage",
+      "message": "dory peek: ADDR: address `40000000`: write `0x40000000` (hex) or `0d40000000` (decimal)"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": null,
+    "result": {},
+    "tck_khz": null,
+    "warnings": []
+  }
+}

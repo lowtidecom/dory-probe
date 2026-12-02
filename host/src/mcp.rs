@@ -86,7 +86,7 @@ pub fn prop(name: &str) -> String {
 
 fn schema(a: &Arg) -> Value {
     let one = match a.ty {
-        Ty::Num => json!({"type": ["integer", "string"]}),
+        Ty::Num | Ty::Addr => json!({"type": ["integer", "string"]}),
         Ty::Float => json!({"type": "number"}),
         Ty::File | Ty::Text => json!({"type": "string"}),
         Ty::Khz => json!({"type": ["integer", "string"]}),
@@ -94,6 +94,7 @@ fn schema(a: &Arg) -> Value {
     };
     let note = match a.ty {
         Ty::Num => "; a number, or a string: hex with 0x, decimal without",
+        Ty::Addr => "; an address: a number, or a string with 0x (hex) or 0d (decimal); bare digits in a string are refused",
         Ty::File => "; a path on the computer running dory",
         _ => "",
     };

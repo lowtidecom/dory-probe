@@ -332,3 +332,27 @@ fn a_lowered_lock_lowers_the_session_and_it_asks_no_raise() {
     assert_eq!(a[3]["level"], "debug");
     assert_eq!(a[5]["error"]["kind"], "refused_by_level", "{}", a[5]);
 }
+
+#[test]
+fn bs_on_the_e200_leaves_the_core_as_found() {
+    // G7066: bs length and ir only scan the JTAGC, so no reset into debug and none after
+    let k = json!({"khz": 1000});
+    let (_, a) = serve(
+        &["--fake", "e200"],
+        &[
+            json!({"id": 1, "command": "e200 halt", "args": k}),
+            json!({"id": 2, "command": "e200 status", "args": k}),
+            json!({"id": 3, "command": "bs length", "args": k}),
+            json!({"id": 4, "command": "e200 status", "args": k}),
+            json!({"id": 5, "command": "bs ir", "args": {"khz": 1000, "max": 64}}),
+        ],
+    );
+    for v in &a {
+        assert_eq!(v["ok"], true, "{v}");
+    }
+    assert_eq!(a[2]["result"]["left_as"], "the core as found");
+    assert_eq!(a[3]["result"]["halted"], true, "still halted after bs length: {}", a[3]);
+    assert_eq!(a[3]["result"]["cpuscr"]["pc"], a[1]["result"]["cpuscr"]["pc"]);
+    // EXTEST holds the part in reset whatever: bs ir says so rather than "as found"
+    assert_eq!(a[4]["result"]["left_as"], "the part running from the reset EXTEST held it in");
+}

@@ -170,8 +170,15 @@ impl Run {
     }
 }
 
-/// The adapter for the chain, connected: the part from the IDCODEs (or `--part`), its file's shape
+/// The adapter for the chain, connected: the part from the IDCODEs (or `--part`), its file's shape. On the e200 shape
+/// the part is reset into debug (the pin pass and EXTEST need the core and the SIUL).
 pub(crate) fn connect(ctx: &mut Ctx) -> Result<Run, Fail> {
+    connect_as(ctx, true)
+}
+
+/// [`connect`], and with `reset_into_debug` false the e200 shape attaches without the reset and leaves the core as
+/// found: for the commands that only scan the JTAGC (G7066)
+pub(crate) fn connect_as(ctx: &mut Ctx, reset_into_debug: bool) -> Result<Run, Fail> {
     let (dap, taps) = open(ctx)?;
     let b = match ctx.get("--bsdl") {
         Some(p) => Some(bsdl(ctx, p)?),
@@ -208,7 +215,8 @@ pub(crate) fn connect(ctx: &mut Ctx) -> Result<Run, Fail> {
             if !ids.iter().any(|&i| dory_probe::jtag::is_e200(i)) {
                 return Err(Fail::new("no_target", format!("{}: no e200 JTAGC on the chain (IDCODEs {})", shape.name(), chain.join(" "))));
             }
-            Box::new(OnceBs::connect(dap, &part.expect("an e200 shape comes from a part file").file)?)
+            let f = &part.expect("an e200 shape comes from a part file").file;
+            Box::new(if reset_into_debug { OnceBs::connect(dap, f)? } else { OnceBs::connect_as_found(dap, f)? })
         }
     };
     ctx.note(format!("{}: chain IDCODEs {}", t.name(), chain.join(" ")));
@@ -256,7 +264,11 @@ fn offline_part(ctx: &Ctx, idcode: Option<&str>) -> Result<Option<&'static Loade
 
 /// A connected adapter and its cell map, which this command needs
 fn with_cells(ctx: &mut Ctx, what: &str) -> Result<(Run, Bsdl), Fail> {
-    let mut r = connect(ctx)?;
+    with_cells_as(ctx, what, true)
+}
+
+fn with_cells_as(ctx: &mut Ctx, what: &str, reset_into_debug: bool) -> Result<(Run, Bsdl), Fail> {
+    let mut r = connect_as(ctx, reset_into_debug)?;
     match cells(ctx, r.part) {
         Ok(Some(b)) => Ok((r, b)),
         Ok(None) => {
@@ -360,7 +372,7 @@ pub fn bs_diff(ctx: &mut Ctx) -> Result<(), Fail> {
 }
 
 pub fn bs_length(ctx: &mut Ctx) -> Result<(), Fail> {
-    let mut r = connect(ctx)?;
+    let mut r = connect_as(ctx, false)?;
     finishing(ctx, &mut r, |ctx, r| {
         let map = cells(ctx, r.part)?;
         let max = map.as_ref().map(|b| b.boundary_length.max(64) * 2).unwrap_or(1024);
@@ -384,7 +396,7 @@ pub fn bs_length(ctx: &mut Ctx) -> Result<(), Fail> {
 
 pub fn bs_sample(ctx: &mut Ctx) -> Result<(), Fail> {
     let names: Vec<String> = ctx.all("PIN").iter().map(|s| s.to_string()).collect();
-    let (mut r, b) = with_cells(ctx, "sample")?;
+    let (mut r, b) = with_cells_as(ctx, "sample", false)?;
     finishing(ctx, &mut r, |ctx, r| {
         let s = tg::sample(r.p(), &safe_image(&b))?;
         let mut levels = serde_json::Map::new();
@@ -417,7 +429,7 @@ pub fn bs_sample(ctx: &mut Ctx) -> Result<(), Fail> {
 
 pub fn bs_ir(ctx: &mut Ctx) -> Result<(), Fail> {
     let max = ctx.num_or("--max", 1024) as usize;
-    let mut r = connect(ctx)?;
+    let mut r = connect_as(ctx, false)?;
     finishing(ctx, &mut r, |ctx, r| {
         let b = cells(ctx, r.part)?;
         let safe = b.as_ref().map(safe_image);

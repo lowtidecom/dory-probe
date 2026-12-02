@@ -165,6 +165,9 @@ impl Default for ScanOptions {
     }
 }
 
+/// What a scan says when it skips SWD on a chain with no Arm TAP
+pub const NOT_ARM: &str = "not tried: the chain's TAPs aren't Arm's";
+
 /// Discovery with no model: the probe, the JTAG chain, then the DP and APs over SWD. JTAG goes
 /// first because SWD is reached from JTAG by the switch sequence. Each half's failure is kept as
 /// that half's result, so a target that only does SWD still gets its SWD scan.
@@ -186,8 +189,13 @@ pub fn scan<T: Transport>(dap: &mut Dap<T>, opts: ScanOptions) -> Result<Scan, E
     };
     // an e200 has no SWD, and SWD's TMS traffic would walk its JTAGC's TAP through IR scans: not tried on such a chain
     let e200 = matches!(&jtag, Some(Ok(c)) if c.taps.iter().any(|t| t.idcode.is_some_and(jtag::is_e200)));
+    // a chain whose every TAP has an IDCODE and none is Arm's (JEP106 0x23B in bits 11:1) has no SW-DP either
+    // (G7065): SWD's sequences would only walk those TAPs about. `--swd-only` skips the chain, so it still tries.
+    let not_arm = matches!(&jtag, Some(Ok(c)) if !c.taps.is_empty() && c.taps.iter().all(|t| t.idcode.is_some_and(|i| (i >> 1) & 0x7FF != 0x23B)));
     let swd = if e200 {
         Some(Err("not tried: the JTAG chain has an e200 JTAGC (no SWD; `dory e200` or `dory bs`)".to_string()))
+    } else if not_arm && opts.swd {
+        Some(Err(NOT_ARM.to_string()))
     } else if opts.swd && probe.capabilities.swd {
         Some(
             (|| {
@@ -226,4 +234,37 @@ pub fn topology_from_scan(s: &Scan) -> topology::Topology {
         }
     }
     t
+}
+
+#[cfg(test)]
+mod scan_tests {
+    use super::*;
+    use fake::{FakeProbe, FakeTap};
+
+    /// A chain of two non-Arm TAPs (JEP106 0x049 and 0x021), with a DP that would answer SWD if asked
+    fn not_arm() -> FakeProbe {
+        FakeProbe::new(
+            vec![
+                FakeTap { ir_len: 6, ir_capture: 0b000001, idcode: Some(0x1363_1093), idcode_opcode: 0b001001 },
+                FakeTap { ir_len: 8, ir_capture: 0b00000001, idcode: Some(0x0128_1043), idcode_opcode: 0b11100000 },
+            ],
+            Some(fake::FakeDp { dpidr: 0x2BA0_1477, aps: vec![(0, 0x2477_0011)], powers_up: true }),
+        )
+    }
+
+    #[test]
+    fn swd_is_skipped_on_a_chain_with_no_arm_tap() {
+        let mut dap = Dap::new(not_arm());
+        let s = scan(&mut dap, ScanOptions::default()).unwrap();
+        assert!(matches!(&s.jtag, Some(Ok(c)) if c.taps.len() == 2));
+        assert_eq!(s.swd.as_ref().unwrap().as_ref().unwrap_err(), NOT_ARM);
+        // --swd-only: no chain read, so SWD is tried, and the DP answers
+        let mut dap = Dap::new(not_arm());
+        let s = scan(&mut dap, ScanOptions { jtag: false, ..ScanOptions::default() }).unwrap();
+        assert!(matches!(&s.swd, Some(Ok(_))), "{:?}", s.swd);
+        // one Arm TAP on the chain (the F4's JTAG-DP): tried
+        let mut dap = Dap::new(FakeProbe::stm32f4_like());
+        let s = scan(&mut dap, ScanOptions::default()).unwrap();
+        assert!(matches!(&s.swd, Some(Ok(_))), "{:?}", s.swd);
+    }
 }

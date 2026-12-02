@@ -47,6 +47,11 @@ pub struct OnceBs<T: Transport> {
     /// The run ends with nRESET pulsed (the part reset to run). Off for a run that never reset it (only JTAGC scans,
     /// `dory check` with no pin list), which leaves the core as it was found.
     pub reset_at_end: bool,
+    /// Attached as found ([`OnceBs::connect_as_found`]): EXTEST's end gives the JTAGC IDCODE back and lets the part
+    /// run from the reset EXTEST held it in, rather than resetting it into debug
+    as_found: bool,
+    /// EXTEST held the part in reset during this run (so it isn't as found any more)
+    extest_reset: bool,
 }
 
 impl<T: Transport> OnceBs<T> {
@@ -58,12 +63,22 @@ impl<T: Transport> OnceBs<T> {
         Ok(b)
     }
 
+    /// The OnCE attached (no Test-Logic-Reset) and nothing else: no reset into debug, and none at the end, so the core
+    /// is left as it was found. For what needs only the JTAGC's own scans (bs length, sample, ir: G7066), as `dory
+    /// check`'s stage 4 does. A step that needs the core (the pin pass) resets it first, as after `connect`.
+    pub fn connect_as_found(dap: Dap<T>, part: &PartFile) -> Result<Self, Error> {
+        let mut b = OnceBs::new(Once::attach(dap, false)?, part)?;
+        b.reset_at_end = false;
+        b.as_found = true;
+        Ok(b)
+    }
+
     /// From an attached session (the OnCE owns the TAP), with the part file's opcodes and port names
     pub fn new(o: Once<Dap<T>>, part: &PartFile) -> Result<Self, Error> {
         let b = part.bscan.as_ref().ok_or_else(|| unsupported(&part.part.name, "no [bscan] in the part file"))?;
         let ops = Opcodes::from_part(b, &part.part.name).map_err(Error::Unsupported)?;
         let ports = part.pins.iter().flat_map(|p| &p.pin).filter_map(|d| d.port.clone().map(|x| (d.name.clone(), x))).collect();
-        Ok(OnceBs { o, ops, title: part.part.title.clone(), ports, in_once: true, last_ir: None, reset_hold: Duration::from_millis(20), reset_at_end: true })
+        Ok(OnceBs { o, ops, title: part.part.title.clone(), ports, in_once: true, last_ir: None, reset_hold: Duration::from_millis(20), reset_at_end: true, as_found: false, extest_reset: false })
     }
 
     fn enter(&mut self) -> Result<(), Error> {
@@ -157,11 +172,17 @@ impl<T: Transport> Target for OnceBs<T> {
 
     /// Nothing to hold: EXTEST resets the MCU itself
     fn extest_begin(&mut self) -> Result<(), Error> {
+        self.extest_reset = true;
         Ok(())
     }
 
-    /// EXTEST reset the MCU: reset into debug again
+    /// EXTEST reset the MCU: reset into debug again, or (attached as found) IDCODE back, the part running from reset
     fn extest_end(&mut self) -> Result<(), Error> {
+        if self.as_found {
+            self.o.j.scans(&[Scan::ir(self.ops.idcode, self.ops.ir_len)])?;
+            self.last_ir = Some(self.ops.idcode);
+            return Ok(());
+        }
         self.reset_halt()
     }
 
@@ -172,6 +193,8 @@ impl<T: Transport> Target for OnceBs<T> {
     fn left_as(&self) -> &'static str {
         if self.reset_at_end {
             "the part reset to run"
+        } else if self.extest_reset {
+            "the part running from the reset EXTEST held it in"
         } else {
             "the core as found"
         }

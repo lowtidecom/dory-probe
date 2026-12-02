@@ -54,7 +54,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -104,7 +104,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -142,7 +142,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -198,7 +198,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -288,7 +288,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -326,7 +326,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -358,7 +358,7 @@
               "help": "where the speed sweep reads (0x08000000)",
               "how": "opt",
               "name": "--addr",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "1 KB reads at each clock (50)",
@@ -388,7 +388,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -426,7 +426,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -464,7 +464,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -532,7 +532,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -570,7 +570,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -608,7 +608,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -646,7 +646,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -684,7 +684,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -734,7 +734,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -784,7 +784,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -852,7 +852,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -908,7 +908,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -976,7 +976,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1032,7 +1032,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1064,7 +1064,7 @@
               "help": "the first byte",
               "how": "pos",
               "name": "ADDR",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "how many",
@@ -1094,7 +1094,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1126,7 +1126,7 @@
               "help": "a word's address",
               "how": "pos",
               "name": "ADDR",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",
@@ -1138,7 +1138,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1182,7 +1182,7 @@
               "help": "a word's address",
               "how": "pos",
               "name": "ADDR",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "the word",
@@ -1200,7 +1200,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1250,7 +1250,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1300,7 +1300,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1362,7 +1362,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1412,7 +1412,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1462,7 +1462,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1518,7 +1518,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1580,7 +1580,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1624,7 +1624,7 @@
               "help": "set one at each",
               "how": "posany",
               "name": "ADDR",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "list them (also with no address)",
@@ -1648,7 +1648,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1692,7 +1692,7 @@
               "help": "set one at each",
               "how": "posany",
               "name": "ADDR",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "bytes watched (4)",
@@ -1740,7 +1740,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1784,7 +1784,7 @@
               "help": "words to watch",
               "how": "posmany",
               "name": "ADDR",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "read period (1000)",
@@ -1808,7 +1808,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1852,7 +1852,7 @@
               "help": "the word",
               "how": "pos",
               "name": "ADDR",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "hits (10)",
@@ -1876,7 +1876,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1932,7 +1932,7 @@
               "help": "the histogram's start (0x20000000)",
               "how": "opt",
               "name": "--base",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "bucket size as a power of two (2)",
@@ -1950,7 +1950,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2012,7 +2012,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2062,7 +2062,7 @@
               "help": "where (0x20000000)",
               "how": "opt",
               "name": "--at",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "skip the reset first",
@@ -2080,7 +2080,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2148,7 +2148,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2240,7 +2240,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2299,6 +2299,12 @@
               "type": "text"
             },
             {
+              "help": "then pull each other listed pin low for N ms and see which resets the core (opt in: it resets the target)",
+              "how": "flag",
+              "name": "--reset-search",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -2308,7 +2314,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2346,7 +2352,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2396,7 +2402,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2446,7 +2452,7 @@
               "help": "where in flash",
               "how": "pos",
               "name": "ADDR",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",
@@ -2458,7 +2464,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2520,7 +2526,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2570,7 +2576,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2674,7 +2680,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2736,7 +2742,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2804,7 +2810,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2884,7 +2890,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2964,7 +2970,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3044,7 +3050,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3142,7 +3148,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3234,7 +3240,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3314,7 +3320,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3400,7 +3406,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3526,7 +3532,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3564,7 +3570,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3626,7 +3632,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3688,7 +3694,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3750,7 +3756,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3818,7 +3824,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3880,7 +3886,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3936,7 +3942,7 @@
               "help": "the new pc",
               "how": "pos",
               "name": "ADDR",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",
@@ -3948,7 +3954,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4016,7 +4022,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4072,7 +4078,7 @@
               "help": "the instruction",
               "how": "pos",
               "name": "ADDR",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",
@@ -4084,7 +4090,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4140,7 +4146,7 @@
               "help": "the address",
               "how": "pos",
               "name": "ADDR",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "reads only",
@@ -4164,7 +4170,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4232,7 +4238,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4294,7 +4300,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4362,7 +4368,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4430,7 +4436,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4492,7 +4498,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4560,7 +4566,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4616,7 +4622,7 @@
               "help": "words",
               "how": "posmany",
               "name": "ADDR",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "(10)",
@@ -4640,7 +4646,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4696,7 +4702,7 @@
               "help": "the word",
               "how": "pos",
               "name": "ADDR",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "(10)",
@@ -4720,7 +4726,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4776,7 +4782,7 @@
               "help": "the first word",
               "how": "pos",
               "name": "ADDR",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "how many (1)",
@@ -4794,7 +4800,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4850,7 +4856,7 @@
               "help": "the first word",
               "how": "pos",
               "name": "ADDR",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "words",
@@ -4868,7 +4874,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4924,7 +4930,7 @@
               "help": "the first byte",
               "how": "pos",
               "name": "ADDR",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "how many",
@@ -4948,7 +4954,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5010,7 +5016,7 @@
               "help": "where",
               "how": "need",
               "name": "--at",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",
@@ -5022,7 +5028,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5084,19 +5090,19 @@
               "help": "where",
               "how": "need",
               "name": "--at",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "where it starts (--at)",
               "how": "opt",
               "name": "--entry",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "halt there",
               "how": "opt",
               "name": "--stop",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "with --stop: how long to wait (2)",
@@ -5120,7 +5126,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5194,7 +5200,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5256,13 +5262,13 @@
               "help": "where",
               "how": "need",
               "name": "--at",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "where it starts (--at)",
               "how": "opt",
               "name": "--entry",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "instructions",
@@ -5310,7 +5316,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5372,7 +5378,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5434,7 +5440,7 @@
               "help": "where",
               "how": "need",
               "name": "--at",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "every byte read back as well as the CRCs",
@@ -5488,7 +5494,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5550,7 +5556,7 @@
               "help": "where",
               "how": "need",
               "name": "--at",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",
@@ -5562,7 +5568,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5672,7 +5678,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5734,7 +5740,7 @@
               "help": "where",
               "how": "need",
               "name": "--at",
-              "type": "number"
+              "type": "address"
             },
             {
               "help": "compare with this file's",
@@ -5752,7 +5758,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|e200|bs-t8"
+              "type": "one of f4|f4-rst|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",

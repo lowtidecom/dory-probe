@@ -58,9 +58,10 @@ level it needs (the lock of dulse-design docs/148, `dory lock status`) and the f
 `dory COMMAND --help`, `dory commands` and the table below all come from it. The rules, the same for every command:
 
 - A flag the command doesn't take is refused, and so is a missing argument or one too many: exit code 2.
-- A number is hex with `0x` and decimal without, addresses too: `0x20000000` or `536870912`. A bare `20000000`
-  is twenty million.
-- `--probe SERIAL` (from `dory list`) when more than one probe is attached; `--fake f4|e200|bs-t8` runs against a
+- An address says its base: `0x20000000` (hex) or `0d536870912` (decimal). A bare `20000000` is refused (exit 2),
+  with both spellings in the message, since to most people it reads as hex and to a number rule as decimal (owner,
+  2026-12-01). Other numbers (lengths, counts, clocks, pins) are hex with `0x` and decimal without: `16` or `0x10`.
+- `--probe SERIAL` (from `dory list`) when more than one probe is attached; `--fake f4|e200|bs-t8|not-arm` runs against a
   simulated probe and target instead (`host/src/fake_bench.rs`).
 - `--part NAME` names the part file when the target doesn't pick one, and `--parts DIR` adds part files to the
   built-in set or replaces one of it (below).
@@ -132,7 +133,8 @@ requests, and breakpoints stay set until cleared. Its first line, before any req
 ```
 
 `args` is an object (each argument by its name in `dory COMMAND --help`, any case, `--` or not, `-` or `_`; a flag
-is `true`) or the command line's words as a list. Numbers follow the one rule, and a JSON number is decimal.
+is `true`) or the command line's words as a list. A string follows the command line's rules; a JSON number is
+decimal, an address too (it is passed on as `0d...`).
 
 A long command sends what it sees as it goes, as event lines with its request's `id`, before its answer (which
 still has all of it): a watch's samples, a capture's hits, an e200 `sample` or `capture`, UART bytes in `uart read`
@@ -219,7 +221,7 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory run-ram` | `FILE [--at ADDR] [--no-reset] [--khz N\|auto\|auto-thorough] [--rescan]` | debug | load an image into RAM and run it from its vector table |
 | `dory stub` | `--image FILE CALL.. [--no-reset] [--khz N\|auto\|auto-thorough] [--rescan]` | debug | load a stub into RAM and call its exports in order; r0 of each |
 | `dory pins` | `[--list LIST.json] [--board BOARD.csv] [--skip PIN,..] [--no-walk] [--settle-us N] [--out FILE] [--against GOOD.json] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | the pull pass and the walking test through the core (docs/144) |
-| `dory pins find` | `--pins GP,.. [--khz N] [--swd-only]` | full | which listed pins SWD (then JTAG) is on, JTAGulator style; drives every listed pin, so wire through ~100 R |
+| `dory pins find` | `--pins GP,.. [--khz N] [--swd-only] [--reset-search]` | full | which listed pins SWD (then JTAG) is on, JTAGulator style; drives every listed pin, so wire through ~100 R |
 | `dory rom` | `[--khz N\|auto\|auto-thorough] [--rescan]` | inspect | each MEM-AP's ROM table, walked |
 | `dory ob` | `[--khz N\|auto\|auto-thorough] [--rescan]` | inspect | an STM32F4's option bytes, flash size and unique ID (read only) |
 | `dory flash-f4` | `FILE ADDR [--khz N\|auto\|auto-thorough] [--rescan]` | debug | an STM32F4's flash, either bank: reads first, skips what is there, verifies |
@@ -304,7 +306,7 @@ What the table's one line leaves out: how each works, and what it measured on th
 | `dory reboot` | The probe restarts its own firmware (pico-sdk RESET_REQUEST_FLASH). Firmware with reset-to-flash stalls the request and then reboots, so the probe leaving the bus is what says it worked, not the stall (62696cf). `scripts/reflash.ps1` reflashes it |
 | `dory swo`, `swo off` | SWO (UART mode) to the Dory data port, ITM port 0 decoded on the probe; off returns it to RTT |
 | `dory pins` | Each pin pulled up, then down: floating, held high, held low or active; then each floating pin driven in turn to find shorts. `--against` lists what differs from a saved run of a good board. The pins are the part file's, the debug wire's own left alone, with a board file's limits (`--board`); or a list from `dulsec debug pins` (`--list`, dulse-design docs/144) |
-| `dory pins find` | Which of the listed Pico pins a target's SWD is on, then JTAG, JTAGulator style. Each pin first gets the `dory pads` survey; then every ordered pair is tried as SWCLK/SWDIO (line reset, JTAG-to-SWD, line reset, DPIDR; and again after a dormant wake), and a DPIDR counts only if it looks like one and reads the same twice and once at a tenth of the clock. JTAG goes over TCK/TMS/TDO triples for an IDCODE (TDI doesn't matter for that), then finds TDI by sending a pattern through BYPASS. Every hit is listed, not just the first. 1 MHz by default. Dory's own pins (GP1 nRESET, GP4/5 and GP12/13 the UARTs, GP25 the LED, and the ones not on the header) are refused by name. At the end the listed pins are inputs with no pulls and the debug pins are back on GP2/3/6/7. **NOTE:** this drives every listed pin as a clock or data output, so on an unknown board it can fight one of the target's outputs for a few hundred clocks. Wire through series resistors (~100 R) unless you know the pins are inputs, and join GND first. No multi-drop SWD (an RP2040's TARGETSEL) yet, and no reset-pin search |
+| `dory pins find` | Which of the listed Pico pins a target's SWD is on, then JTAG, JTAGulator style. Each pin first gets the `dory pads` survey; then every ordered pair is tried as SWCLK/SWDIO (line reset, JTAG-to-SWD, line reset, DPIDR; and again after a dormant wake), and a DPIDR counts only if it looks like one and reads the same twice and once at a tenth of the clock. JTAG goes over TCK/TMS/TDO triples for an IDCODE (TDI doesn't matter for that), then finds TDI by sending a pattern through BYPASS. Every hit is listed, not just the first. 1 MHz by default. Dory's own pins (GP1 nRESET, GP4/5 and GP12/13 the UARTs, GP25 the LED, and the ones not on the header) are refused by name. At the end the listed pins are inputs with no pulls and the debug pins are back on GP2/3/6/7. **NOTE:** this drives every listed pin as a clock or data output, so on an unknown board it can fight one of the target's outputs for a few hundred clocks. Wire through series resistors (~100 R) unless you know the pins are inputs, and join GND first. No multi-drop SWD (an RP2040's TARGETSEL) yet. `--reset-search` (opt in) then pulls each other listed pin low for 5 ms in turn and reads DHCSR's S_RESET_ST over the SWD it found; a pin that resets the core twice (with a no-pull control before each) is the reset. It does reset the target, and it stops if the target resets by itself (a watchdog) or drops off for good |
 | `dory lock raise` | Press the probe's BOOTSEL button only once this is running and the LED blinks fast (10 s). A press with no raise pending does nothing |
 | `dory stub` | A stub from `dulsec debug stub` loaded into RAM (after a reset) and its exports called in order, r0 printed |
 | `dory e200 id`, `status`, `halt`, `go`, `step`, `regs`, `set-pc`, `reset` | An e200 (MPC56xx) over JTAG and OnCE: the JTAGC's IDCODE, the OnCE ID and status, SIUL MIDR1/2 and PFCR0; run control; GPRs and SPRs. Works on the MPC5606BK (TRK-MPC560xB); a command that needs a halt and finds the core running halts it and resumes after |

@@ -45,6 +45,9 @@ impl Level {
 pub enum Ty {
     /// A whole number: hex with 0x, decimal without
     Num,
+    /// An address: hex with 0x, decimal with 0d; bare digits are refused (owner, 2026-12-01: `40000000` was hex
+    /// to everyone's habit and decimal to the number rule, so neither reading is safe)
+    Addr,
     /// A decimal number with a fraction allowed (seconds)
     Float,
     /// A file
@@ -61,6 +64,7 @@ impl Ty {
     fn check(self, v: &str) -> Result<(), String> {
         match self {
             Ty::Num => num(v).map(|_| ()),
+            Ty::Addr => addr(v).map(|_| ()),
             Ty::Float => v.parse::<f64>().ok().filter(|x| x.is_finite() && *x >= 0.0 && !v.starts_with("0x")).map(|_| ()).ok_or(format!("{v} is not a decimal number")),
             Ty::File | Ty::Text => Ok(()),
             Ty::Khz => match v {
@@ -74,6 +78,7 @@ impl Ty {
     fn meta(self) -> &'static str {
         match self {
             Ty::Num => "N",
+            Ty::Addr => "ADDR",
             Ty::Float => "S",
             Ty::File => "FILE",
             Ty::Text => "X",
@@ -209,7 +214,7 @@ pub mod groups {
     /// A probe by serial, or a fake bench
     pub const PROBE: &[Arg] = &[
         opt("--probe", Ty::Text, "SERIAL", "the probe (dory list); needed when more than one is attached"),
-        opt("--fake", Ty::Choice(&["f4", "e200", "bs-t8"]), "BENCH", "a simulated probe and target (src/fake_bench.rs)"),
+        opt("--fake", Ty::Choice(&["f4", "f4-rst", "e200", "bs-t8", "not-arm"]), "BENCH", "a simulated probe and target (src/fake_bench.rs)"),
         opt("--part", Ty::Text, "NAME", "the part file to use, when the target doesn't pick one (dory parts list)"),
         opt("--parts", Ty::File, "DIR", "part files that add to the built-in set or replace one of it"),
     ];
@@ -278,10 +283,24 @@ pub fn num(s: &str) -> Result<u32, String> {
     r.map_err(|_| format!("{s} is not a number (hex with 0x, decimal without)"))
 }
 
-/// ADDR:N, both numbers
+/// An address: hex with 0x, decimal with 0d. Bare digits are refused with both spellings as the hint.
+pub fn addr(s: &str) -> Result<u32, String> {
+    if let Some(h) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
+        return u32::from_str_radix(h, 16).map_err(|_| format!("{s} is not an address (hex after 0x)"));
+    }
+    if let Some(d) = s.strip_prefix("0d").or_else(|| s.strip_prefix("0D")) {
+        return d.parse::<u32>().map_err(|_| format!("{s} is not an address (decimal after 0d)"));
+    }
+    if !s.is_empty() && s.chars().all(|c| c.is_ascii_hexdigit()) {
+        return Err(format!("address `{s}`: write `0x{s}` (hex) or `0d{s}` (decimal)"));
+    }
+    Err(format!("{s} is not an address (0x for hex, 0d for decimal)"))
+}
+
+/// ADDR:N, an address and a number
 pub fn pair(s: &str, what: &str) -> Result<(u32, u32), Fail> {
     let (a, n) = s.split_once(':').ok_or_else(|| Fail::usage(format!("{s}: want {what}")))?;
-    Ok((num(a).map_err(Fail::usage)?, num(n).map_err(Fail::usage)?))
+    Ok((addr(a).map_err(Fail::usage)?, num(n).map_err(Fail::usage)?))
 }
 
 type DapB = Dap<Box<dyn Transport>>;
@@ -565,8 +584,14 @@ impl Ctx {
         self.get(name).unwrap_or_else(|| panic!("{name}: the table says it is needed"))
     }
 
+    /// A number or an address, by the argument's type in the table
+    fn parse_num(&self, name: &str, v: &str) -> u32 {
+        let is_addr = self.cmd.all_args().any(|a| a.name == name && a.ty == Ty::Addr);
+        if is_addr { addr(v) } else { num(v) }.expect("checked by the parser")
+    }
+
     pub fn num(&self, name: &str) -> Option<u32> {
-        self.get(name).map(|v| num(v).expect("checked by the parser"))
+        self.get(name).map(|v| self.parse_num(name, v))
     }
 
     pub fn num_or(&self, name: &str, default: u32) -> u32 {
@@ -574,7 +599,7 @@ impl Ctx {
     }
 
     pub fn nums(&self, name: &str) -> Vec<u32> {
-        self.all(name).iter().map(|v| num(v).expect("checked by the parser")).collect()
+        self.all(name).iter().map(|v| self.parse_num(name, v)).collect()
     }
 
     pub fn float_or(&self, name: &str, default: f64) -> f64 {
@@ -837,7 +862,7 @@ pub fn table_json(table: &'static [Cmd]) -> Value {
                     "level_note": c.level_note,
                     "args": c.all_args().map(|a| json!({
                         "name": a.name,
-                        "type": match a.ty { Ty::Num => "number".to_string(), Ty::Float => "decimal".into(), Ty::File => "file".into(), Ty::Text => "text".into(), Ty::Khz => "khz".into(), Ty::Choice(c) => format!("one of {}", c.join("|")) },
+                        "type": match a.ty { Ty::Num => "number".to_string(), Ty::Addr => "address".into(), Ty::Float => "decimal".into(), Ty::File => "file".into(), Ty::Text => "text".into(), Ty::Khz => "khz".into(), Ty::Choice(c) => format!("one of {}", c.join("|")) },
                         "how": format!("{:?}", a.how).to_lowercase(),
                         "help": a.help,
                     })).collect::<Vec<_>>(),
@@ -859,5 +884,18 @@ mod tests {
         assert!(num("ff").is_err(), "hex needs its 0x");
         assert!(num("-1").is_err());
         assert!(num("0x").is_err());
+    }
+
+    #[test]
+    fn an_address_says_which_base() {
+        assert_eq!(addr("0x40000000"), Ok(0x4000_0000));
+        assert_eq!(addr("0d1073741824"), Ok(0x4000_0000));
+        let e = addr("40000000").unwrap_err();
+        assert!(e.contains("`0x40000000`") && e.contains("`0d40000000`"), "{e}");
+        assert!(addr("c3f90004").unwrap_err().contains("`0xc3f90004`"));
+        assert!(addr("0dff").is_err());
+        assert!(addr("main").is_err());
+        assert!(pair("20000000:16", "ADDR:WORDS").is_err());
+        assert_eq!(pair("0x20000000:16", "ADDR:WORDS").unwrap(), (0x2000_0000, 16));
     }
 }

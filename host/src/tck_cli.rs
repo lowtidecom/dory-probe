@@ -87,7 +87,7 @@ pub fn scan(ctx: &mut Ctx) -> Result<(), Fail> {
     let ram = match ctx.get("--ram") {
         Some(r) => Some(match r.split_once(':') {
             Some(_) => crate::cli::pair(r, "ADDR:WORDS").map(|(a, n)| (a, n as usize))?,
-            None => (crate::cli::num(r).map_err(Fail::usage)?, 256),
+            None => (crate::cli::addr(r).map_err(Fail::usage)?, 256),
         }),
         None => None,
     };

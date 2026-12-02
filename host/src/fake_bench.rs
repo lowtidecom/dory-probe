@@ -16,13 +16,16 @@ pub const SERIAL: &str = "FAKE0001";
 /// (name, what it is)
 pub const BENCHES: &[(&str, &str)] = &[
     ("f4", "an STM32F4-like chain, SWD DP and Cortex-M core"),
+    ("f4-rst", "the f4 with its NRST on GP9 (for dory pins find --reset-search)"),
     ("e200", "an MPC5606BK: the JTAGC and the e200z0h's OnCE"),
     ("bs-t8", "a JTAG-DP and the DORY_T8 test part of tests/data/dory_t8.bsd"),
+    ("not-arm", "a JTAG chain with no Arm TAP (JEP106 0x049 and 0x021) and no part file, an SW-DP behind it all the same"),
 ];
 
 pub fn bench(name: &str) -> Option<Box<dyn Transport>> {
     Some(match name {
         "f4" => Box::new(Wired::new(Box::new(FakeF4::new()), Some([2, 3, 6, 7]))),
+        "f4-rst" => Box::new(Wired::new(Box::new(FakeF4::new()), Some([2, 3, 6, 7])).with_nrst(9)),
         "e200" => {
             let mut f = crate::fake_e200::FakeE200::new();
             // the engine model sends a whole script's commands at once
@@ -30,6 +33,17 @@ pub fn bench(name: &str) -> Option<Box<dyn Transport>> {
             // the flash routines run long (flash_mpc56.rs's tests)
             f.run_limit = 10_000_000;
             Box::new(Named(f))
+        }
+        "not-arm" => {
+            use crate::fake::{FakeDp, FakeTap};
+            let p = FakeProbe::new(
+                vec![
+                    FakeTap { ir_len: 6, ir_capture: 0b000001, idcode: Some(0x1363_1093), idcode_opcode: 0b001001 },
+                    FakeTap { ir_len: 8, ir_capture: 0b00000001, idcode: Some(0x0128_1043), idcode_opcode: 0b11100000 },
+                ],
+                Some(FakeDp { dpidr: 0x2BA0_1477, aps: vec![(0, 0x2477_0011)], powers_up: true }),
+            );
+            Box::new(FakeF4::with(p, None))
         }
         "bs-t8" => {
             use crate::fake::FakeTap;
@@ -48,6 +62,8 @@ thread_local! {
     /// The fake probe's PINMAP (SWCLK/TCK, SWDIO/TMS, TDI, TDO): [`crate::fake_link::FakeDory`] sets it, [`Wired`]
     /// reads it. Per thread, so each test has its own.
     pub static PINMAP: std::cell::Cell<[u8; 4]> = const { std::cell::Cell::new([2, 3, 6, 7]) };
+    /// Pins the fake probe has driven low (PINDRIVE) since [`Wired`] last looked: one bit per GP
+    pub static PULLED_LOW: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 /// A target that answers only on the pins it is wired to (SWCLK/TCK, SWDIO/TMS, TDI, TDO), as a real one does:
@@ -56,13 +72,64 @@ thread_local! {
 pub struct Wired {
     pub inner: Box<dyn Transport>,
     pub wiring: Option<[u8; 4]>,
+    /// the target's NRST: pulled low, the core resets, and the next read of DHCSR has S_RESET_ST set
+    pub nrst: Option<u8>,
+    /// the core reset since DHCSR was last read
+    reset_st: bool,
+    tar: u32,
 }
 
 impl Wired {
     pub fn new(inner: Box<dyn Transport>, wiring: Option<[u8; 4]>) -> Wired {
         PINMAP.with(|m| m.set([2, 3, 6, 7]));
-        Wired { inner, wiring }
+        PULLED_LOW.with(|m| m.set(0));
+        Wired { inner, wiring, nrst: None, reset_st: false, tar: 0 }
     }
+
+    pub fn with_nrst(mut self, pin: u8) -> Wired {
+        self.nrst = Some(pin);
+        self
+    }
+
+    /// DAP_Transfer through to the target, with S_RESET_ST put into a read of DHCSR (the MEM-AP's TAR followed from
+    /// the request: AP writes to 0x4, reads of 0xC)
+    fn transfer(&mut self, req: &[u8]) -> Result<Vec<u8>, Error> {
+        let mut reads = vec![];
+        let (mut i, mut k) = (3, 0);
+        for _ in 0..req.get(2).copied().unwrap_or(0) {
+            let Some(&r) = req.get(i) else { break };
+            i += 1;
+            let (ap, rnw, a) = (r & 1 != 0, r & 2 != 0, (r >> 2) & 3);
+            let data = if !rnw || r & 0x10 != 0 {
+                let Some(b) = req.get(i..i + 4) else { break };
+                i += 4;
+                Some(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+            } else {
+                None
+            };
+            if ap && !rnw && a == 1 {
+                self.tar = data.unwrap_or(0);
+            }
+            if rnw && r & 0x10 == 0 {
+                if ap && a == 3 && self.tar == crate::cortexm::DHCSR {
+                    reads.push(k);
+                }
+                k += 1;
+            }
+        }
+        let mut resp = self.inner.command(req)?;
+        if resp.get(2) == Some(&1) {
+            for k in reads {
+                let at = 3 + 4 * k;
+                if self.reset_st && resp.len() >= at + 4 {
+                    resp[at + 3] |= (crate::cortexm::S_RESET_ST >> 24) as u8;
+                }
+                self.reset_st = false;
+            }
+        }
+        Ok(resp)
+    }
+
 
     /// (SWCLK and SWDIO reach it, TCK/TMS/TDO reach it, TDI reaches it)
     fn reach(&self) -> (bool, bool, bool) {
@@ -79,6 +146,10 @@ impl Wired {
 
 impl Transport for Wired {
     fn command(&mut self, req: &[u8]) -> Result<Vec<u8>, Error> {
+        let pulled = PULLED_LOW.with(|m| m.replace(0));
+        if self.wiring.is_some() && self.nrst.is_some_and(|n| pulled & (1 << n) != 0) {
+            self.reset_st = true;
+        }
         let (swd, jtag, tdi) = self.reach();
         match req.first() {
             // DAP_SWJ_Sequence: never reaches a target that isn't on the pins
@@ -86,6 +157,8 @@ impl Transport for Wired {
             // DAP_Transfer, DAP_TransferBlock: no ACK
             Some(&ID_TRANSFER) if !swd => Ok(vec![ID_TRANSFER, 0, 0x07]),
             Some(0x06) if !swd => Ok(vec![0x06, 0, 0, 0x07]),
+            Some(&ID_TRANSFER) => self.transfer(req),
+
             // DAP_JTAG_Sequence
             Some(0x14) if !jtag || !tdi => {
                 let mut out = vec![0x14, 0];
