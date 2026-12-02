@@ -195,6 +195,7 @@ in; conflicts in `cli.rs` (Ctx has C's `level` and this `part`), `commands.rs`, 
   `part mpc5606b (IDCODE 0x06a4401d)`.
 
 **Q2 summary:** no SWD on a JTAG chain whose TAPs are all non-Arm? (G7065)
+Decided 2026-12-01 (owner): as proposed (skip SWD when no TAP on the chain is Arm's; `--swd-only` forces it).
 - Proposed: yes: `scan` and `check` skip SWD when every IDCODE on the chain has a manufacturer other than ARM's
   (bits 11:1 not 0x23B), and say so; `--swd-only` still forces it.
 - Detail: the e200 guard covers only IDCODEs a part file names (now the MPC's OnCE TAP too). Tonight the OnCE TAP,
@@ -204,6 +205,7 @@ in; conflicts in `cli.rs` (Ctx has C's `level` and this `part`), `commands.rs`, 
   Arm's".
 
 **Q3 summary:** let `bs length/sample/ir` on the e200 shape skip the reset into debug? (G7066)
+Decided 2026-12-01 (owner): as proposed (`bs length/sample/ir` on the e200 shape connect without the reset into debug).
 - Proposed: yes, connect without the reset for the commands that never touch the core, as `check`'s stage 4 does.
 - Detail: today any `bs` command on the MPC resets it, so a core that won't enter debug blocks even a length read.
 - Example: `dory bs length --probe 1C3EB85637B5D9F5` on a TRK with a stuck core gives 288.

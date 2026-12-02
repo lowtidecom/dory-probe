@@ -94,5 +94,6 @@ Q1: which pins to wire for your SWD target?
   `--json` for the record).
 
 Q2: the reset search next, or leave it?
+Decided 2026-12-01 (owner): build it now, as an option (opt-in flag), not the proposed wait. Owner: "do the reset search so it is an option as well".
 - Proposed: leave it until your target shows whether it's needed.
 - Detail: opt-in only, since it pulls each unknown pin low for a few ms.

@@ -103,6 +103,7 @@ show the result shape, not much else: the fake core's GPIO isn't wired to the T8
 
 Q1: Should an address with hex digits and no `0x` be refused with a hint, rather than read as decimal when it
 happens to be all digits?
+Decided 2026-12-01 (owner): the third option, not either of the two above: an address argument with no `0x` is refused with a hint (`0x40000000` for hex, `0d40000000` for decimal); lengths, counts, clocks and pins stay decimal without `0x`; JSON integers unaffected. Owner: "go with 3rd option to be clear".
 - Proposed: keep the rule as decided (decimal without `0x`), no special case.
 - Detail: the decided rule makes `40000000` decimal. Anyone (or any agent) with the old habit gets a different
   address with no error when the hex happens to have no letters. `c3f90004` is refused already. A refusal for
@@ -110,6 +111,7 @@ happens to be all digits?
 - Example: `dory e200 peek 40000000` reads 0x02625A00 (in flash) instead of SRAM.
 
 Q2: `flash-f4` with an address outside the flash: `refused_by_policy` or `usage`?
+Decided 2026-12-01 (owner): as proposed (`refused_by_policy`).
 - Proposed: `refused_by_policy`, as built (found after reading FLASH_SIZE from the part, so it isn't purely the
   arguments). Reversible.
 - Detail: the kind list has no "bad address for this part".
@@ -117,6 +119,7 @@ Q2: `flash-f4` with an address outside the flash: `refused_by_policy` or `usage`
 
 Q3: Is `transport` errors' kind `wire_error` right for host-side protocol faults (a script refused, the engine
 sending the wrong number of records)?
+Decided 2026-12-01 (owner): as proposed (`wire_error` for now; `probe_error` only if agents need it).
 - Proposed: yes for now; a `probe_error` kind if agents need to tell "the probe misbehaved" from "the wire lost
   bits".
 - Detail: the fixed list has no kind for the probe itself going wrong, short of `probe_busy` and `timeout`.
