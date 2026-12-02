@@ -100,7 +100,23 @@ Not done, step 5's data half (G7204):
   am. The tests already hold the RM's numbers on their own, so they'll check the file once it moves.
 - `dory flash` on an e200, with `flash-mpc56` removed (Q3: `flash`, `flash verify`, `flash erase`, `flash crc`, the
   censorship flags). Waits on the line above.
-- No TRK run. Q1 said not tonight.
+TRK run, 2026-12-02 00:11-00:13 (the coordinator asked for it; `trk-mpc5606b.lock`, `--probe 1C3EB85637B5D9F5`,
+logs in `bench/flash-parts-2026-12-02/trk/`). The backup was taken with master's flasher (90369bb) and the test
+sector written with this branch's routine:
+
+| Step | Result |
+|---|---|
+| `scan --jtag-only` before and after | the JTAGC, 0x06a4401d (not the lone OnCE TAP) |
+| CFlash 1 MB and DFlash 64 KB, each read twice | same both times, and the same sha256s as the 2026-11 backup (2bbe3733..., 899f5a0e...) |
+| 16 KB random into DFlash sector 1 (0x804000, blank) | init, prog, uninit: programmed, target CRC equal, 1.2 s; `flash-mpc56 verify` equal |
+| the same again | skipped (same CRC) |
+| sector 1's old contents back (blank) | init, erase, uninit: erase only, 0.236 s, CRC equal |
+| CFlash and DFlash read back | both sha256s equal to the backup |
+| end | `e200 reset`, running; lock released |
+
+No shadow, TestFlash, censorship, password or BAM reads. The first try stopped before writing anything: my script
+gave a bare `0` address, which dory refuses (`log-try1-bad-address.txt`). Erase and program in one write (a
+sector that held data and gets new data) didn't run on the board. Each half ran on its own.
 
 ## What's there now
 

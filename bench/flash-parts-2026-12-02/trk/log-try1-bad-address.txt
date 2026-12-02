@@ -1,0 +1,60 @@
+2026-12-02T00:11:27-04:00
+$ dory-master.exe scan --jtag-only
+probe Dory on Pico 2 (CMSIS-DAP) (1C3EB85637B5D9F5), firmware d.03 (USB bcdDevice), wires: swd jtag
+jtag: 1 TAP(s), nearest TDO first: 0x06a4401d MPC5606BK (e200z0h)
+      IR 5 bits in total, split 5 (the only split the capture pattern allows; a model confirms it)
+swd:  not tried: the JTAG chain has an e200 JTAGC (no SWD; `dory e200` or `dory bs`)
+part mpc5606b (IDCODE 0x06a4401d)
+
+real	0m0.110s
+user	0m0.000s
+sys	0m0.015s
+exit 0
+$ dory-master.exe e200 read 0 0x100000 --out cflash.1.bin
+dory e200 read: ADDR: address `0`: write `0x0` (hex) or `0d0` (decimal)
+usage: dory e200 read ADDR BYTES [--out FILE] [--probe SERIAL] [--fake BENCH] [--part NAME] [--parts DIR] [--khz N|auto|auto-thorough] [--rescan] [--tlr] [--slow] [--json]
+
+real	0m0.055s
+user	0m0.000s
+sys	0m0.015s
+exit 2
+$ dory-master.exe e200 read 0 0x100000 --out cflash.2.bin
+dory e200 read: ADDR: address `0`: write `0x0` (hex) or `0d0` (decimal)
+usage: dory e200 read ADDR BYTES [--out FILE] [--probe SERIAL] [--fake BENCH] [--part NAME] [--parts DIR] [--khz N|auto|auto-thorough] [--rescan] [--tlr] [--slow] [--json]
+
+real	0m0.052s
+user	0m0.000s
+sys	0m0.015s
+exit 2
+$ dory-master.exe e200 read 0x800000 0x10000 --out dflash.1.bin
+TCK 4000 kHz (cached in probe RAM, ID matched, check ok in 257 ms; held from 6000 kHz to half the core clock, 8.00 MHz from the crystal (8 MHz taken))
+NOTE: Core halted for check, specify connect frequency with --khz to avoid this
+65536 bytes from 0x00800000 to dflash.1.bin in 1.73 s (37796 B/s)
+(the core was running: halted for this and resumed)
+
+real	0m2.279s
+user	0m0.015s
+sys	0m0.015s
+exit 0
+$ dory-master.exe e200 read 0x800000 0x10000 --out dflash.2.bin
+TCK 4000 kHz (cached in probe RAM, ID matched, check ok in 255 ms; held from 6000 kHz to half the core clock, 8.00 MHz from the crystal (8 MHz taken))
+NOTE: Core halted for check, specify connect frequency with --khz to avoid this
+65536 bytes from 0x00800000 to dflash.2.bin in 1.74 s (37767 B/s)
+(the core was running: halted for this and resumed)
+
+real	0m2.263s
+user	0m0.015s
+sys	0m0.030s
+exit 0
+899f5a0e730f7d603f9d24cab46e9bf6357746cd877f6113d1f4810d77c13544 *dflash.1.bin
+899f5a0e730f7d603f9d24cab46e9bf6357746cd877f6113d1f4810d77c13544 *dflash.2.bin
+BACKUP READS DIFFER: stopping, nothing written
+$ dory-master.exe e200 reset
+TCK 4000 kHz (cached in probe RAM, ID matched, check ok in 255 ms; held from 6000 kHz to half the core clock, 8.00 MHz from the crystal (8 MHz taken))
+NOTE: Core halted for check, specify connect frequency with --khz to avoid this
+reset, running (OSR 0x201 [MCLK])
+
+real	0m0.556s
+user	0m0.015s
+sys	0m0.031s
+exit 0

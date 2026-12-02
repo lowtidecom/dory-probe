@@ -1,0 +1,142 @@
+2026-12-02T00:11:52-04:00
+$ dory-master.exe scan --jtag-only
+probe Dory on Pico 2 (CMSIS-DAP) (1C3EB85637B5D9F5), firmware d.03 (USB bcdDevice), wires: swd jtag
+jtag: 1 TAP(s), nearest TDO first: 0x06a4401d MPC5606BK (e200z0h)
+      IR 5 bits in total, split 5 (the only split the capture pattern allows; a model confirms it)
+swd:  not tried: the JTAG chain has an e200 JTAGC (no SWD; `dory e200` or `dory bs`)
+part mpc5606b (IDCODE 0x06a4401d)
+
+real	0m0.110s
+user	0m0.000s
+sys	0m0.031s
+exit 0
+$ dory-master.exe e200 read 0x0 0x100000 --out cflash.1.bin
+TCK 4000 kHz (cached in probe RAM, ID matched, check ok in 256 ms; held from 6000 kHz to half the core clock, 8.00 MHz from the crystal (8 MHz taken))
+NOTE: Core halted for check, specify connect frequency with --khz to avoid this
+1048576 bytes from 0x00000000 to cflash.1.bin in 27.77 s (37756 B/s)
+(the core was running: halted for this and resumed)
+
+real	0m29.539s
+user	0m0.015s
+sys	0m0.000s
+exit 0
+$ dory-master.exe e200 read 0x0 0x100000 --out cflash.2.bin
+TCK 4000 kHz (cached in probe RAM, ID matched, check ok in 505 ms; held from 6000 kHz to half the core clock, 8.00 MHz from the crystal (8 MHz taken))
+NOTE: Core halted for check, specify connect frequency with --khz to avoid this
+1048576 bytes from 0x00000000 to cflash.2.bin in 27.68 s (37887 B/s)
+(the core was running: halted for this and resumed)
+
+real	0m29.045s
+user	0m0.015s
+sys	0m0.000s
+exit 0
+$ dory-master.exe e200 read 0x800000 0x10000 --out dflash.1.bin
+TCK 4000 kHz (cached in probe RAM, ID matched, check ok in 255 ms; held from 6000 kHz to half the core clock, 8.00 MHz from the crystal (8 MHz taken))
+NOTE: Core halted for check, specify connect frequency with --khz to avoid this
+65536 bytes from 0x00800000 to dflash.1.bin in 1.73 s (37838 B/s)
+(the core was running: halted for this and resumed)
+
+real	0m2.248s
+user	0m0.000s
+sys	0m0.031s
+exit 0
+$ dory-master.exe e200 read 0x800000 0x10000 --out dflash.2.bin
+TCK 4000 kHz (cached in probe RAM, ID matched, check ok in 256 ms; held from 6000 kHz to half the core clock, 8.00 MHz from the crystal (8 MHz taken))
+NOTE: Core halted for check, specify connect frequency with --khz to avoid this
+65536 bytes from 0x00800000 to dflash.2.bin in 1.74 s (37739 B/s)
+(the core was running: halted for this and resumed)
+
+real	0m2.267s
+user	0m0.015s
+sys	0m0.031s
+exit 0
+2bbe3733779daae022663dacc2285b0355501ca375a0d5d7208c10da50ee9723 *cflash.1.bin
+2bbe3733779daae022663dacc2285b0355501ca375a0d5d7208c10da50ee9723 *cflash.2.bin
+899f5a0e730f7d603f9d24cab46e9bf6357746cd877f6113d1f4810d77c13544 *dflash.1.bin
+899f5a0e730f7d603f9d24cab46e9bf6357746cd877f6113d1f4810d77c13544 *dflash.2.bin
+$ dory-branch.exe flash-mpc56 write test16k.bin --at 0x804000
+TCK 4000 kHz (cached in probe RAM, ID matched, check ok in 255 ms; held from 6000 kHz to half the core clock, 8.00 MHz from the crystal (8 MHz taken))
+NOTE: Core halted for check, specify connect frequency with --khz to avoid this
+core halted at reset, SWT off (SWT_CR 0x8000010a)
+DFlash: 16384 bytes at 0x00804000 in 1.2 s
+  sectors: same [], erased [], programmed [1] (16384 bytes not blank)
+  read 0.00 s (partial sectors []), target CRCs 0.20 s, erase [] s, buffer loads 0.79 s, programming 0.07 s
+  verified (target CRC-32 per sector); the core is halted (to run it: dory e200 set-pc ADDR, dory e200 go)
+
+real	0m1.733s
+user	0m0.000s
+sys	0m0.015s
+exit 0
+$ dory-branch.exe flash-mpc56 verify test16k.bin --at 0x804000
+TCK 6000 kHz (cached in probe RAM, ID matched, check ok in 231 ms)
+16384 bytes at 0x00804000 match test16k.bin (0.4 s, 41977 B/s)
+
+real	0m0.925s
+user	0m0.000s
+sys	0m0.000s
+exit 0
+$ dory-branch.exe flash-mpc56 write test16k.bin --at 0x804000
+TCK 6000 kHz (cached in probe RAM, ID matched, check ok in 231 ms)
+core halted at reset, SWT off (SWT_CR 0x8000010a)
+DFlash: 16384 bytes at 0x00804000 in 0.2 s
+  sectors: same [1], erased [], programmed [] (0 bytes not blank)
+  read 0.00 s (partial sectors []), target CRCs 0.11 s, erase [] s, buffer loads 0.00 s, programming 0.00 s
+  verified (target CRC-32 per sector); the core is halted (to run it: dory e200 set-pc ADDR, dory e200 go)
+
+real	0m0.703s
+user	0m0.015s
+sys	0m0.000s
+exit 0
+$ dory-branch.exe flash-mpc56 write dflash-s1.bin --at 0x804000
+TCK 6000 kHz (cached in probe RAM, ID matched, check ok in 231 ms)
+core halted at reset, SWT off (SWT_CR 0x8000010a)
+DFlash: 16384 bytes at 0x00804000 in 0.5 s
+  sectors: same [], erased [1], programmed [] (0 bytes not blank)
+  read 0.00 s (partial sectors []), target CRCs 0.20 s, erase ["1:0.236"] s, buffer loads 0.00 s, programming 0.00 s
+  verified (target CRC-32 per sector); the core is halted (to run it: dory e200 set-pc ADDR, dory e200 go)
+
+real	0m1.070s
+user	0m0.015s
+sys	0m0.015s
+exit 0
+$ dory-master.exe e200 read 0x0 0x100000 --out cflash.after.bin
+TCK 6000 kHz (cached in probe RAM, ID matched, check ok in 232 ms)
+1048576 bytes from 0x00000000 to cflash.after.bin in 24.67 s (42505 B/s)
+
+real	0m25.180s
+user	0m0.015s
+sys	0m0.015s
+exit 0
+$ dory-master.exe e200 read 0x800000 0x10000 --out dflash.after.bin
+TCK 6000 kHz (cached in probe RAM, ID matched, check ok in 230 ms)
+65536 bytes from 0x00800000 to dflash.after.bin in 1.54 s (42447 B/s)
+
+real	0m2.072s
+user	0m0.000s
+sys	0m0.046s
+exit 0
+2bbe3733779daae022663dacc2285b0355501ca375a0d5d7208c10da50ee9723 *cflash.1.bin
+2bbe3733779daae022663dacc2285b0355501ca375a0d5d7208c10da50ee9723 *cflash.after.bin
+899f5a0e730f7d603f9d24cab46e9bf6357746cd877f6113d1f4810d77c13544 *dflash.1.bin
+899f5a0e730f7d603f9d24cab46e9bf6357746cd877f6113d1f4810d77c13544 *dflash.after.bin
+RESTORED: CFlash and DFlash read back equal to the backup
+$ dory-master.exe e200 reset
+TCK 6000 kHz (cached in probe RAM, ID matched, check ok in 231 ms)
+reset, running (OSR 0x201 [MCLK])
+
+real	0m0.524s
+user	0m0.015s
+sys	0m0.000s
+exit 0
+$ dory-master.exe scan --jtag-only
+probe Dory on Pico 2 (CMSIS-DAP) (1C3EB85637B5D9F5), firmware d.03 (USB bcdDevice), wires: swd jtag
+jtag: 1 TAP(s), nearest TDO first: 0x06a4401d MPC5606BK (e200z0h)
+      IR 5 bits in total, split 5 (the only split the capture pattern allows; a model confirms it)
+swd:  not tried: the JTAG chain has an e200 JTAGC (no SWD; `dory e200` or `dory bs`)
+part mpc5606b (IDCODE 0x06a4401d)
+
+real	0m0.102s
+user	0m0.000s
+sys	0m0.031s
+exit 0
+2026-12-02T00:13:31-04:00
