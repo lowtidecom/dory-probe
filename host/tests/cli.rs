@@ -212,6 +212,8 @@ const CASES: &[(&str, &[&str])] = &[
     ("pins-find", &["pins", "find", "--pins", "2,3,6,7,8,9", "--fake", "f4"]),
     ("pins-find-swd-only", &["pins", "find", "--pins", "8,9,10", "--swd-only", "--fake", "f4"]),
     ("pins-find-refused", &["pins", "find", "--pins", "2,3,5,25", "--fake", "f4"]),
+    ("pins-find-reset", &["pins", "find", "--pins", "2,3,6,7,8,9,10", "--reset-search", "--fake", "f4-rst"]),
+    ("pins-find-reset-none", &["pins", "find", "--pins", "2,3,8,9", "--swd-only", "--reset-search", "--fake", "f4"]),
     ("rom", &["rom", "--fake", "f4", "--khz", "4000"]),
     ("ob", &["ob", "--fake", "f4", "--khz", "4000"]),
     ("flash-f4-outside", &["flash-f4", "m4.bin", "0x20000000", "--fake", "f4", "--khz", "4000"]),

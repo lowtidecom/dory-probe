@@ -162,7 +162,9 @@ pub static TABLE: &[Cmd] = &[
             need("--pins", Text, "GP,..", "the Pico pins the target's unknown pins are wired to (Dory's own refused by name)"),
             opt("--khz", Num, "N", "the search clock (1000; slow for unknown wiring)"),
             flag("--swd-only", "skip the JTAG search"),
+            flag("--reset-search", "then pull each other listed pin low for 5 ms and see which resets the core (opt in: it resets the target)"),
         ],
+
         &[PROBE],
         Full,
         "which listed pins SWD (then JTAG) is on, JTAGulator style; drives every listed pin, so wire through ~100 R",

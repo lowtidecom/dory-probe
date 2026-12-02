@@ -1,0 +1,98 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "pins find",
+    "elapsed_ms": 0,
+    "findings": [
+      "SWD: SWCLK on GP2, SWDIO on GP3 (DPIDR 0x2ba01477)",
+      "JTAG: TCK on GP2, TMS on GP3, TDI on GP6, TDO on GP7 (IDCODE 0x4ba00477, 2 TAP(s))",
+      "reset: GP9 (pulled low N ms, the core reset, twice)"
+    ],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "jtag": [
+        {
+          "idcode": "0x4ba00477",
+          "taps": [
+            1268778103,
+            104960065
+          ],
+          "tck": 2,
+          "tdi": 6,
+          "tdo": 7,
+          "tms": 3
+        }
+      ],
+      "khz": 1000,
+      "pins": [
+        2,
+        3,
+        6,
+        7,
+        8,
+        9,
+        10
+      ],
+      "reset": {
+        "lost_after": null,
+        "once": [],
+        "reset": [
+          9
+        ],
+        "resets_by_itself": false,
+        "tried": [
+          8,
+          9,
+          10
+        ]
+      },
+      "survey": [
+        {
+          "gp": 2,
+          "state": "HeldLow"
+        },
+        {
+          "gp": 3,
+          "state": "HeldHigh"
+        },
+        {
+          "gp": 6,
+          "state": "HeldHigh"
+        },
+        {
+          "gp": 7,
+          "state": "Floating"
+        },
+        {
+          "gp": 8,
+          "state": "Floating"
+        },
+        {
+          "gp": 9,
+          "state": "Floating"
+        },
+        {
+          "gp": 10,
+          "state": "Floating"
+        }
+      ],
+      "swd": [
+        {
+          "confirmed": true,
+          "dpidr": "0x2ba01477",
+          "swclk": 2,
+          "swdio": 3
+        }
+      ],
+      "tries": {
+        "jtag": 210,
+        "swd": 42
+      }
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}
