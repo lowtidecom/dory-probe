@@ -75,6 +75,11 @@ swo_enable = [{ addr = 0xE0042004, mask = 0x000000E0, value = 0x00000020, what =
 cite = "RM0090 §38.16.3 (DBGMCU_CR)"
 checked = "not yet on the F407 board"
 
+[reads]
+setup = [{ addr = 0xE0042004, mask = 0x00000001, value = 0x00000001, what = "DBGMCU_CR DBG_SLEEP: debug reads of flash right while the core runs (G7100)" }]
+cite = "RM0090 §38.16.3 (DBGMCU_CR); G7100/G7120: with DBGMCU_CR 0 and the factory firmware running, 15-37 words per 64 KB read back as word 0 of their 16-byte line; with any of DBG_SLEEP, DBG_STOP or DBG_STANDBY set, none. probe-rs sets these on attach (why the ST-LINK read clean)"
+checked = "bench 2026-12-01, the owner's STM32F407VGT6 board on Dory D862B9E03D302176: factory image running, 0 wrong in 5 reads of 64 KB with this section, 21-23 without; DBGMCU_CR read 0 again after each (dory-probe outbox/2026-12-01-dory-g7100.md)"
+
 [pins]
 cite = "DS8626 rev 12 Table 2 (82 GPIOs on the STM32F407Vx) and Table 7 pp.49-61 (the LQFP100 column: ports A-E and PH0/PH1, no F, G or I); RM0090 rev 22 §8.4 (GPIOx_MODER, OTYPER, PUPDR, IDR, ODR at +0x00, +0x04, +0x0C, +0x10, +0x14), §7.3.10 (RCC_AHB1ENR, the F405/407's); roles from DS8626 Table 9's AF0 column; dulse model STM32F407 (dulse f407-model) via dulse-bench results/f407-model-2026-12/scripts/pins_from_model.py, the rules of `dulsec debug pins` (dulse dory-debug src/pinlist.rs), which made the F42x file's table byte for byte from the F429 model. The LQFP100 only: the F405/407's LQFP64, LQFP144 and LQFP176/UFBGA176 have other pins"
 checked = "not run on the board: generated from the model 2026-12-01 (f407-model), no dory pins run"

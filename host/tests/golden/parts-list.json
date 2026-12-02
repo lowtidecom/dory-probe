@@ -112,6 +112,10 @@
               "section": "trace"
             },
             {
+              "checked": "bench 2026-12-01, the owner's STM32F407VGT6 board on Dory D862B9E03D302176: factory image running, 0 wrong in 5 reads of 64 KB with this section, 21-23 without; DBGMCU_CR read 0 again after each (dory-probe outbox/2026-12-01-dory-g7100.md)",
+              "section": "reads"
+            },
+            {
               "checked": "not run on the board: generated from the model 2026-12-01 (f407-model), no dory pins run",
               "section": "pins"
             }
