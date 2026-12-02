@@ -32,6 +32,9 @@ pub const C_HALT: u32 = 1 << 1;
 pub const C_MASKINTS: u32 = 1 << 3;
 pub const S_REGRDY: u32 = 1 << 16;
 pub const S_HALT: u32 = 1 << 17;
+/// DHCSR: the core has been reset since DHCSR was last read (reading clears it)
+pub const S_RESET_ST: u32 = 1 << 25;
+
 pub const DEMCR_TRCENA: u32 = 1 << 24;
 pub const VC_HARDERR: u32 = 1 << 10;
 pub const VC_CORERESET: u32 = 1 << 0;

@@ -73,5 +73,50 @@ pub fn find(ctx: &mut Ctx) -> Result<(), Fail> {
     ctx.put("swd", &f.swd);
     ctx.put("jtag", &f.jtag);
     ctx.put("tries", serde_json::json!({"swd": f.swd_tries, "jtag": f.jtag_tries}));
+    if ctx.flag("--reset-search") {
+        reset_search(ctx, &mut *d, &mut dap, &pins, &f, khz)?;
+    }
     Ok(())
 }
+
+/// `--reset-search`: after the SWD found, each other listed pin pulled low in turn (pins_find::find_reset)
+fn reset_search(ctx: &mut Ctx, d: &mut dyn dory_probe::link::Link, dap: &mut crate::base_cli::DapB, pins: &[u8], f: &pins_find::Found, khz: u32) -> Result<(), Fail> {
+    let Some(swd) = f.swd.iter().find(|h| h.confirmed) else {
+        ctx.say("reset search: skipped, it watches the core over SWD and no SWD was found");
+        ctx.put("reset", serde_json::Value::Null);
+        return Ok(());
+    };
+    let mut skip = vec![swd.swclk, swd.swdio];
+    for h in &f.jtag {
+        skip.extend([h.tck, h.tms, h.tdo]);
+        skip.extend(h.tdi);
+    }
+    let json = ctx.json;
+    let r = pins_find::find_reset(&mut Live { d, dap }, pins, swd, &skip, khz * 1000, &mut |l| {
+        if !json {
+            crate::cli::emit(false, &format!("  {l}"));
+        }
+    })?;
+    if r.resets_by_itself {
+        ctx.warn("reset search: the core reset with nothing pulled (a watchdog?), so no pin can be told from it; stopped");
+    } else if r.tried.is_empty() {
+        ctx.say("reset search: no listed pin left to try (all are SWD's or JTAG's)");
+    }
+    for p in &r.reset {
+        let line = format!("reset: GP{p} (pulled low {} ms, the core reset, twice)", pins_find::PULSE_MS);
+        ctx.say(&line);
+        ctx.findings.push(line);
+    }
+    for p in &r.once {
+        ctx.say(format!("reset search: GP{p} reset the core once but not the second time (not counted)"));
+    }
+    if let Some(p) = r.lost_after {
+        ctx.warn(format!("reset search: the target stopped answering after GP{p} was pulled and didn't come back in {} ms; stopped there", pins_find::BACK_MS));
+    }
+    if !r.resets_by_itself && r.lost_after.is_none() && !r.tried.is_empty() && r.reset.is_empty() {
+        ctx.say(format!("reset search: none of GP{} reset the core", r.tried.iter().map(|p| p.to_string()).collect::<Vec<_>>().join(", GP")));
+    }
+    ctx.put("reset", &r);
+    Ok(())
+}
+

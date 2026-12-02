@@ -168,6 +168,14 @@ impl<T: Transport + ?Sized> FakeDory<T> {
                 vec![0x01, 0]
             }
             0x02 => vec![0x02],
+            // PINDRIVE: a pin driven low is noted for the fake target (fake_bench::Wired's NRST)
+            0x05 if p.len() >= 3 => {
+                if p[2] == 1 && p[1] < 30 {
+                    crate::fake_bench::PULLED_LOW.with(|m| m.set(m.get() | 1 << p[1]));
+                }
+                vec![0x05]
+            }
+
             0x03 if p.len() >= 6 => {
                 let mask = u32::from_le_bytes([p[1], p[2], p[3], p[4]]);
                 match p[5] {
