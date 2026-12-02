@@ -70,6 +70,38 @@ Not done in tip 1:
   doesn't test a part with its own routine. A G474 or L562 would need a new `host/flash/*.c` (not Rust, but
   outside `parts/`), which is what docs/147 §147.9 expects until `dulsec gen flash-algo` exists.
 
+## Tip 2, part done (branch dory-flash-mpc56, from tip 1), fakes only
+
+Merge this after a TRK backup and restore run (Q1): the MPC56 erase and unlock now run as VLE on the target, which
+only the fake e200 has run so far.
+
+Step 6 (3b2e451): `[clocks]` in `mpc5606b.toml` (reader `mpc560xb-me-cgm`, fxosc_hz, ME_GS, FMPLL_CR, STM). `core_hz`
+and `e200 clocks` read the part file's addresses, and `DORY_FXOSC_HZ` still overrides the crystal. The IDCODE check
+and the addresses in `e200_debug.rs` are gone. `parts::BEHAVIOURS` lists the two named behaviours, each with why
+it isn't data, and `dory parts list` prints the ones a file uses. The same commit adds `[flash]` and `[clocks]` to
+`parts list`'s sections, which tip 1 missed.
+
+Step 5, the routine half (ba963fd): `mpc56_prog.s` gets `init` (MCR idle, then LML/SLL/HBL unlocked by password
+for the bits the host passes, then a read-back check), `erase` (one sector) and `uninit` (relock). The host's
+`unlock`, `erase_sector` and `relock` call them, and `idle` is gone from the host. The routine is
+`parts/flash/mpc56.json` (a dory stub image, built in) from `host/flash/mpc56_extract.py`, which refuses an object
+with relocations. Its first 55 words are the old `PROG_CODE` word for word. The convention is ours (§147.9): the
+host passes the module's registers and a sector's LMS/HBS bits as arguments.
+
+Checks: all 14 `flash_mpc56` tests pass with the routine running on the fake e200 (the fake's VLE runs it as it
+does `prog`). A wrong LML password planted in the routine made 7 of the 14 fail. A part that ignores the password
+(`C90.deaf` in the fake) is now refused by `init` returning 2. `ci-local.sh host wasm` ok on 1.96.
+
+Not done, step 5's data half (G7204):
+
+- The modules, sectors, lock bits, the 18 areas and the censorship word addresses are still Rust consts in
+  `flash_mpc56.rs`. Moving them to `mpc5606b.toml` (`[[flash.module]]`, `[[flash.area]]`, `[flash.guard] kind =
+  "mpc56-censorship"`) means passing the picked part down to some 90 references. Better done fresh than at 1:30
+  am. The tests already hold the RM's numbers on their own, so they'll check the file once it moves.
+- `dory flash` on an e200, with `flash-mpc56` removed (Q3: `flash`, `flash verify`, `flash erase`, `flash crc`, the
+  censorship flags). Waits on the line above.
+- No TRK run. Q1 said not tonight.
+
 ## What's there now
 
 - `flash_f4.rs` (402 lines) does the unlock, the SNB numbering and the erase itself, from the host, by register
