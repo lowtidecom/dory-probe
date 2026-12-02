@@ -18,7 +18,7 @@
         "addr": "0x08008000",
         "bytes": 20480,
         "erase": 2,
-        "hash": "92cbee10a64b3ecc",
+        "hash": "2ac02bbd29eea31e",
         "image_sha256": "1ee4d06c3597633f19a9a2153c3c79aee426349164d3b90324e3afb1e7649c63",
         "part": "stm32f42x",
         "program_bytes": 32768,

@@ -375,3 +375,7 @@ Decided 2026-12-01 as proposed (standing guidelines G5, G6): removed with no ali
   file, and the unique ID read becomes a `[[survey.read]]` entry in both F4 files.
 - Detail: it's the last F4-specific Rust once `flash_f4.rs` is gone. Not strictly steps 4-7, so it can wait.
 - Example: `dory check --probe D63A..` showing `UID 0x.. 0x.. 0x..` with the rest of the survey.
+
+## ST's FLM comparison (G7200), 2026-12-02 evening
+
+Done on both boards after the owner's OK for the pack download. The write-up is in `bench/flm-compare-2026-12-02/README.md`. Both routines were correct on every sector. ST's is 2x slower to erase (x8) and 2-3x slower to program (1 KB pages). dory couldn't load a Keil FLM at all until the `DevDscr` fix (G7206). It also turned up two routine gaps of ours: no IWDG feed (G7207) and an x32 erase with no VDD check (G7208). Both boards were restored and compared equal.

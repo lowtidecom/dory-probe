@@ -1,5 +1,5 @@
 //! ARM's FLM flash routines (CMSIS-Pack "Flash Programming Algorithms"): an ELF32 with the code in `PrgCode`
-//! (linked at 0, position independent), its data in `PrgData`, the `FlashDevice` table in `DevDsc`, and the entry
+//! (linked at 0, position independent), its data in `PrgData`, the `FlashDevice` table (found by its symbol; Keil's section is `DevDscr`), and the entry
 //! points by symbol: `Init(adr, clk, fnc)`, `UnInit(fnc)`, `EraseSector(adr)`, `ProgramPage(adr, sz, buf)`, and
 //! `Verify(adr, sz, buf)`, `EraseChip()`, `BlankCheck(adr, sz, pat)` when the routine has them. Each returns 0 for
 //! done (Verify returns adr + sz).
@@ -143,19 +143,21 @@ impl Flm {
             data_off = d.addr;
             image.extend(bytes(d)?);
         }
-        let dev = sh.iter().find(|s| s.name == "DevDsc").ok_or("no DevDsc section (the FlashDevice table)")?;
-        let device = decode_device(&bytes(dev)?)?;
         // symbols
         let symtab = sh.iter().find(|s| s.typ == SHT_SYMTAB).ok_or("no symbol table: the entry points are found by name")?;
         let strs = sh.get(symtab.link as usize).ok_or("the symbol table has no string table")?;
         let syms = bytes(symtab)?;
         let mut e = Entries::default();
-        let (mut erase, mut prog) = (None, None);
+        let (mut erase, mut prog, mut table) = (None, None, None);
         for k in 0..syms.len() / 16 {
             let o = k * 16;
             let name = cstr(b, strs.off as usize + u32le(&syms, o)? as usize);
             let value = u32le(&syms, o + 4)? & !1;
             let info = syms[o + 12];
+            if name == "FlashDevice" && info >> 4 == 1 && info & 0xF == 1 {
+                table = Some((u32le(&syms, o + 4)?, u16le(&syms, o + 14)? as usize));
+                continue;
+            }
             if info >> 4 != 1 || info & 0xF != 2 {
                 continue; // global functions only
             }
@@ -175,6 +177,10 @@ impl Flm {
         }
         e.erase_sector = erase.ok_or("no EraseSector")?;
         e.program_page = prog.ok_or("no ProgramPage")?;
+        // the FlashDevice table: by its symbol, in whatever section holds it (Keil's FLMs call it DevDscr)
+        let (at, ndx) = table.ok_or("no FlashDevice symbol (the sector table)")?;
+        let dev = sh.get(ndx).filter(|d| d.typ != 0 && (d.addr..d.addr + d.size).contains(&at)).ok_or_else(|| format!("FlashDevice at {at:#x} isn't inside its section"))?;
+        let device = decode_device(&bytes(dev)?[(at - dev.addr) as usize..])?;
         Ok(Flm { image, data_off, entries: e, device })
     }
 }
@@ -255,5 +261,19 @@ mod tests {
         let mut b = F4.to_vec();
         b[5] = 2;
         assert!(Flm::parse(&b).unwrap_err().contains("little-endian"));
+        // no FlashDevice symbol: no sector table, whatever the sections are called
+        let mut b = F4.to_vec();
+        let at = b.windows(12).position(|w| w == b"FlashDevice\0").unwrap();
+        b[at] = b'X';
+        assert!(Flm::parse(&b).unwrap_err().contains("no FlashDevice symbol"));
+    }
+
+    /// The table is found by its symbol, not by its section's name (Keil's FLMs say DevDscr; G7206)
+    #[test]
+    fn the_table_section_can_have_any_name() {
+        let mut b = F4.to_vec();
+        let at = b.windows(8).position(|w| w == b"DevDscr\0").unwrap();
+        b[at..at + 7].copy_from_slice(b"Whatevr");
+        assert_eq!(Flm::parse(&b).unwrap().device.sector_list(), Flm::parse(F4).unwrap().device.sector_list());
     }
 }

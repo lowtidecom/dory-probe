@@ -2,6 +2,6 @@
 SECTIONS {
     PrgCode 0 : { *(.text*) *(.rodata*) }
     PrgData : { *(.data*) *(.bss*) *(COMMON) }
-    DevDsc : { KEEP(*(DevDsc)) }
+    DevDscr : { KEEP(*(DevDscr)) }
     /DISCARD/ : { *(.ARM.exidx*) *(.ARM.attributes) *(.comment) }
 }

@@ -1019,11 +1019,11 @@ impl PartFile {
         let theirs = flm.device.sector_list();
         for (a, n) in self.flash_sectors(None) {
             if !theirs.contains(&(a, n)) {
-                return Err(format!("[memory] flash sector {a:#010x}+{n:#x} is not a sector of routine {} ({})", f.routine, flm.device.name));
+                return Err(format!("[memory] flash sector {a:#010x}+{n:#x} is not a sector of the routine's table ({})", flm.device.name));
             }
         }
         if flm.device.val_empty != 0xFF {
-            return Err(format!("routine {}: erased value {:#04x}; the plan only knows 0xFF", f.routine, flm.device.val_empty));
+            return Err(format!("the routine ({}): erased value {:#04x}; the plan only knows 0xFF", flm.device.name, flm.device.val_empty));
         }
         crate::flash::RamLayout::new(f.ram, flm).map(|_| ()).map_err(|e| format!("[flash] ram: {e}"))
     }

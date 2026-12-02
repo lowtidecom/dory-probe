@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0
  *
  * STM32F4 flash routine in ARM's FLM form (dulse-design docs/147 §147.6): Init, UnInit, EraseSector,
- * ProgramPage, and the FlashDevice table in DevDsc. Loaded into SRAM and called by `dory flash` (host/src/flash.rs)
+ * ProgramPage, and the FlashDevice table in DevDscr. Loaded into SRAM and called by `dory flash` (host/src/flash.rs)
  * the way pyOCD and probe-rs call a vendor FLM: arguments in r0-r2, r9 the static base, LR at a BKPT.
  * Built by host/flash/build.sh into parts/flash/stm32f4.flm. Used by parts/stm32f42x.toml and stm32f40x.toml.
  *
@@ -128,7 +128,7 @@ struct FlashDevice {
 
 /* ProgramPage takes any size: 16 KB is the host's buffer, as flash-f4 had. toErase: DS8626/DS9405 give 2-4 s for
  * a 128 KB sector at x32; 6 s with margin. */
-__attribute__((used, section("DevDsc"))) const struct FlashDevice FlashDevice = {
+__attribute__((used, section("DevDscr"))) const struct FlashDevice FlashDevice = {
     0x0101,
     "STM32F4 (F40x/F41x 1 MB, F42x/F43x 2 MB), dory-probe",
     1,
