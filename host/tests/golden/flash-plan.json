@@ -1,0 +1,51 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "flash plan",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": {
+      "by": "DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000",
+      "name": "stm32f42x",
+      "part_source": "builtin",
+      "title": "STM32F42x/43x (2 MB die)"
+    },
+    "probe": "FAKE0001",
+    "result": {
+      "plan": {
+        "addr": "0x08008000",
+        "bytes": 20480,
+        "erase": 2,
+        "hash": "92cbee10a64b3ecc",
+        "image_sha256": "1ee4d06c3597633f19a9a2153c3c79aee426349164d3b90324e3afb1e7649c63",
+        "part": "stm32f42x",
+        "program_bytes": 32768,
+        "routine": "stm32f4.flm",
+        "sectors": [
+          {
+            "action": "erase+program",
+            "addr": "0x08008000",
+            "blank_pages": 0,
+            "crc_now": "0xab54d286",
+            "size": 16384
+          },
+          {
+            "action": "erase+program",
+            "addr": "0x0800c000",
+            "blank_pages": 0,
+            "crc_now": "0xab54d286",
+            "size": 16384
+          }
+        ],
+        "size_kb": 2048
+      },
+      "read_setup": [
+        "DBGMCU_CR DBG_SLEEP: debug reads of flash right while the core runs (G7100)"
+      ]
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

@@ -1,5 +1,5 @@
 //! RAM stubs (dulse-design docs/144 §144.6): a placed image from `dulsec debug stub` loaded into target RAM, and its
-//! exports called with the core otherwise halted. A call is the one flash_f4.rs makes of its routine: r0-r3 the
+//! exports called with the core otherwise halted. A call is the one flash.rs makes of a flash routine: r0-r3 the
 //! arguments, SP the image's stack top, LR the image's breakpoint, PC the entry; resume, wait for the halt, and the
 //! result is r0. A halt anywhere but the breakpoint (a fault, the stub's own `fault` path) is reported with the PC.
 

@@ -23,6 +23,9 @@ fn fixtures() -> PathBuf {
     // a Cortex-M image: SP, then the reset vector (Thumb), then a word
     let img: Vec<u8> = [0x2000_1000u32, 0x2000_0009, 0xE7FE_E7FE].iter().flat_map(|v| v.to_le_bytes()).collect();
     w("m4.bin", &img);
+    // 20 KB for dory flash: over two 16 KB sectors of an F4, the second only partly
+    let app: Vec<u8> = (0..0x5000u32).map(|k| (k.wrapping_mul(7) >> 2) as u8 | 1).collect();
+    w("app.bin", &app);
     // e200 code, big-endian words: e_b . (a branch to itself), twice
     w("e200.bin", &[0x78, 0, 0, 0, 0x78, 0, 0, 0]);
     // the e200 fake's two-instruction stub (src/e200.rs's test): add(a, b), then the stop
@@ -215,8 +218,14 @@ const CASES: &[(&str, &[&str])] = &[
     ("pins-find-reset", &["pins", "find", "--pins", "2,3,6,7,8,9,10", "--reset-search", "--fake", "f4-rst"]),
     ("pins-find-reset-none", &["pins", "find", "--pins", "2,3,8,9", "--swd-only", "--reset-search", "--fake", "f4"]),
     ("rom", &["rom", "--fake", "f4", "--khz", "4000"]),
-    ("ob", &["ob", "--fake", "f4", "--khz", "4000"]),
-    ("flash-f4-outside", &["flash-f4", "m4.bin", "0x20000000", "--fake", "f4", "--khz", "4000"]),
+    ("flash", &["flash", "app.bin", "0x08008000", "--fake", "f4", "--khz", "4000"]),
+    ("flash-f407", &["flash", "app.bin", "0x080E0000", "--fake", "f407", "--khz", "4000"]),
+    ("flash-f407-past-1mb", &["flash", "app.bin", "0x08100000", "--fake", "f407", "--khz", "4000"]),
+    ("flash-outside", &["flash", "m4.bin", "0x20000000", "--fake", "f4", "--khz", "4000"]),
+    ("flash-commit-stale", &["flash", "app.bin", "0x08008000", "--commit", "0123456789abcdef", "--fake", "f4", "--khz", "4000"]),
+    ("flash-plan", &["flash", "plan", "app.bin", "0x08008000", "--fake", "f4", "--khz", "4000"]),
+    ("flash-verify", &["flash", "verify", "app.bin", "0x08008000", "--fake", "f4", "--khz", "4000"]),
+    ("flash-erase", &["flash", "erase", "0x08004000", "0x08100000", "--fake", "f4", "--khz", "4000"]),
     ("swo", &["swo", "--fake", "f4", "--khz", "4000"]),
     ("swo-off", &["swo", "off", "--fake", "f4", "--khz", "4000"]),
     ("check-f4", &["check", "--fake", "f4", "--samples", "8"]),
@@ -370,9 +379,23 @@ fn an_unknown_flag_is_a_usage_error_on_every_command() {
         assert!(v["error"]["message"].as_str().unwrap().contains("--no-such-flag"), "dory {name}: {v}");
     }
     // and without --json: the message and the usage line on stderr, nothing on stdout
-    let o = dory(&["flash-f4", "m4.bin", "0x08000000", "--no-rest", "--fake", "f4"]);
+    let o = dory(&["flash", "m4.bin", "0x08000000", "--no-rest", "--fake", "f4"]);
     assert_eq!(o.code, 2);
-    assert!(o.stdout.is_empty() && o.stderr.contains("--no-rest is not an option") && o.stderr.contains("usage: dory flash-f4 FILE ADDR"), "{}", o.stderr);
+    assert!(o.stdout.is_empty() && o.stderr.contains("--no-rest is not an option") && o.stderr.contains("usage: dory flash FILE ADDR"), "{}", o.stderr);
+}
+
+#[test]
+fn a_plan_then_its_commit() {
+    // dory flash plan, then dory flash --commit with its hash: the same fake flash, so the same plan, and it writes
+    let o = dory(&["flash", "plan", "app.bin", "0x08008000", "--fake", "f4", "--khz", "4000", "--json"]);
+    let v: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+    let hash = v["result"]["plan"]["hash"].as_str().unwrap().to_string();
+    assert_eq!(hash.len(), 16);
+    let o = dory(&["flash", "app.bin", "0x08008000", "--commit", &hash, "--fake", "f4", "--khz", "4000", "--json"]);
+    let v: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+    assert_eq!(v["ok"], true, "{v}");
+    assert_eq!(v["result"]["report"]["hash"], hash.as_str());
+    assert_eq!(v["result"]["report"]["sectors_programmed"].as_array().unwrap().len(), 2);
 }
 
 #[test]

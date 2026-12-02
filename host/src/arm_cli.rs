@@ -331,24 +331,6 @@ pub fn faults(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
-pub fn flash_f4(ctx: &mut Ctx) -> Result<(), Fail> {
-    let f = ctx.req("FILE").to_string();
-    let at = ctx.num("ADDR").unwrap();
-    let image = ctx.read_file(&f)?;
-    let (mut dap, mut d) = connect(ctx)?;
-    crate::part_cli::with_reads(ctx, &mut dap, None, |ctx, dap| {
-        let t = crate::clock::Instant::now();
-        let r = dory_probe::flash_f4::flash(dap, &mut *d, at, &image)?;
-        ctx.say(format!("{} bytes at {at:#010x} in {:.2} s (read {:.2}, erase {:.2}, program {:.2}, verify {:.2})", image.len(), t.elapsed().as_secs_f64(), r.read_s, r.erase_s, r.program_s, r.verify_s));
-        ctx.say(format!(
-            "  sectors unchanged {:?}, erased only {:?}, erased and programmed {:?}, programmed without an erase (blank) {:?}; {} bytes written, {} blank 256-byte pages left out",
-            r.sectors_same, r.sectors_erase_only, r.sectors_programmed, r.sectors_program_only, r.bytes_written, r.blank_pages_left_out
-        ));
-        ctx.put("report", &r);
-        Ok(())
-    })
-}
-
 /// SWO in UART mode on the target's trace pin (TDO's, PB3 on an STM32F4), to the Dory data port: TRCENA, the trace
 /// pin on (DBGMCU_CR TRACE_IOEN, async), the TPIU in NRZ at cpu_hz / baud, the ITM unlocked and on with stimulus port
 /// 0 (Armv7-M C1.10, the Cortex-M4 TRM's TPIU, RM0090 §38.16.3)
@@ -730,28 +712,3 @@ pub fn rom(ctx: &mut Ctx) -> Result<(), Fail> {
     Ok(())
 }
 
-pub fn ob(ctx: &mut Ctx) -> Result<(), Fail> {
-    let (mut dap, _) = connect(ctx)?;
-    let o = dory_probe::flash_f4::option_bytes(&mut dap)?;
-    let kb = dory_probe::flash_f4::flash_size_kb(&mut dap)?;
-    let uid = cortexm::read_words(&mut dap, 0x1FFF_7A10, 3)?;
-    ctx.say(format!("FLASH_OPTCR {:#010x}, FLASH_OPTCR1 {:#010x} (read only: nothing here writes them)", o.optcr, o.optcr1));
-    ctx.say(format!("  RDP {:#04x}: level {}", o.rdp, o.rdp_level));
-    ctx.say(format!("  {}: {}", if o.sprmod { "PCROP (SPRMOD 1)" } else { "write protection" }, if o.protected.is_empty() { "none".into() } else { format!("sectors {:?}", o.protected) }));
-    ctx.say(format!(
-        "  BOR_LEV {} ({}), WDG_SW {}, nRST_STOP {}, nRST_STDBY {}, BFB2 {}, DB1M {}, OPTLOCK {}",
-        o.bor_lev,
-        ["level 3", "level 2", "level 1", "off"][o.bor_lev as usize],
-        o.wdg_sw as u8,
-        o.nrst_stop as u8,
-        o.nrst_stdby as u8,
-        o.bfb2 as u8,
-        o.db1m as u8,
-        o.optlock as u8
-    ));
-    ctx.say(format!("flash {kb} KB; unique ID {:08x} {:08x} {:08x}", uid[0], uid[1], uid[2]));
-    ctx.put("option_bytes", &o);
-    ctx.put("flash_kb", kb);
-    ctx.put("uid", uid.iter().map(|w| hex(*w)).collect::<Vec<_>>());
-    Ok(())
-}

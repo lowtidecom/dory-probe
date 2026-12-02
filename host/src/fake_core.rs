@@ -24,6 +24,13 @@ pub struct FakeCore {
     /// instructions executed
     pub executed: usize,
     seen: usize,
+    /// A routine the host loads into RAM and calls (flash.rs): run when the core is resumed at a PC outside `path`.
+    /// `NotRoutine` leaves the core as it was before this existed (it runs `path`).
+    pub routine: Option<Box<dyn FnMut(u32, &mut [u32; 21], &std::collections::BTreeMap<u32, u32>) -> crate::fake_f4flash::Ran>>,
+    /// the last PC written that isn't in `path`
+    pending_pc: Option<u32>,
+    /// the PC while the routine has it (running, or back at its BKPT)
+    ext_pc: Option<u32>,
 }
 
 const FP_CTRL_RESET: u32 = 0x260; // NUM_CODE 6, NUM_LIT 2, REV 0
@@ -35,13 +42,13 @@ impl FakeCore {
         mem.base = 0xE00F_F003;
         mem.mem.insert(FP_CTRL, FP_CTRL_RESET);
         mem.mem.insert(DWT_CTRL, DWT_CTRL_RESET);
-        let mut c = FakeCore { mem, regs: [0; 21], halted: false, dfsr: 0, path, pos: 0, stores, executed: 0, seen: 0 };
+        let mut c = FakeCore { mem, regs: [0; 21], halted: false, dfsr: 0, path, pos: 0, stores, executed: 0, seen: 0, routine: None, pending_pc: None, ext_pc: None };
         c.publish();
         c
     }
 
     pub fn pc(&self) -> u32 {
-        self.path[self.pos]
+        self.ext_pc.unwrap_or(self.path[self.pos])
     }
 
     fn get(&self, a: u32) -> u32 {
@@ -81,6 +88,24 @@ impl FakeCore {
     }
 
     fn run(&mut self) {
+        if let (Some(pc), Some(mut h)) = (self.pending_pc, self.routine.take()) {
+            let r = h(pc, &mut self.regs, &self.mem.mem);
+            self.routine = Some(h);
+            match r {
+                crate::fake_f4flash::Ran::Returned => {
+                    self.ext_pc = Some(self.regs[REG_LR as usize] & !1);
+                    self.pending_pc = None;
+                    self.halt_with(1 << 1);
+                    return;
+                }
+                crate::fake_f4flash::Ran::Running => {
+                    self.ext_pc = Some(pc);
+                    return;
+                }
+                crate::fake_f4flash::Ran::NotRoutine => {}
+            }
+        }
+        self.ext_pc = None;
         // a bounded run: two trips round the loop, then it's still running
         for _ in 0..2 * self.path.len() {
             if self.breakpoint_at(self.pc()) {
@@ -97,7 +122,7 @@ impl FakeCore {
     /// One instruction of a running core, with its breakpoint and watchpoint: what time passing looks like to a
     /// debugger polling it (fake_bench.rs calls it once per probe command)
     pub fn tick(&mut self) {
-        if self.halted {
+        if self.halted || self.ext_pc.is_some() {
             return;
         }
         if self.breakpoint_at(self.pc()) {
@@ -154,8 +179,11 @@ impl FakeCore {
                     if v & (1 << 16) != 0 {
                         let val = self.get(DCRDR);
                         if sel == REG_PC as usize {
+                            self.ext_pc = None;
+                            self.pending_pc = Some(val);
                             if let Some(i) = self.path.iter().position(|&p| p == val) {
                                 self.pos = i;
+                                self.pending_pc = None;
                             }
                         }
                         self.regs[sel] = val;

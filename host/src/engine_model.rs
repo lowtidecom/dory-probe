@@ -1,5 +1,5 @@
 //! A model of the probe's script engine (firmware `src/dory_engine.c`), op for op, so the scripts the host builds
-//! (engine.rs, live.rs, doctor.rs, flash_f4.rs) can be checked in CI against a fake probe. Firmware and model are
+//! (engine.rs, live.rs, doctor.rs, flash.rs) can be checked in CI against a fake probe. Firmware and model are
 //! two copies of one definition: the firmware's header comment. A change to one is a change to the other; the
 //! bench (DORY-NEXT.md) is where the firmware's copy is checked.
 //!

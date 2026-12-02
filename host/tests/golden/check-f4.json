@@ -92,6 +92,45 @@
           ],
           "name": "DBGMCU_IDCODE",
           "word": "0x20036419"
+        },
+        {
+          "addr": "0x1fff7a10",
+          "fields": [
+            {
+              "field": "U_ID",
+              "finding": false,
+              "meaning": null,
+              "value": 3407905
+            }
+          ],
+          "name": "UID0",
+          "word": "0x00340021"
+        },
+        {
+          "addr": "0x1fff7a14",
+          "fields": [
+            {
+              "field": "U_ID",
+              "finding": false,
+              "meaning": null,
+              "value": 875974929
+            }
+          ],
+          "name": "UID1",
+          "word": "0x34365111"
+        },
+        {
+          "addr": "0x1fff7a18",
+          "fields": [
+            {
+              "field": "U_ID",
+              "finding": false,
+              "meaning": null,
+              "value": 825766706
+            }
+          ],
+          "name": "UID2",
+          "word": "0x31383332"
         }
       ],
       "read_setup": [

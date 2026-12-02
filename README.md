@@ -138,11 +138,12 @@ decimal, an address too (it is passed on as `0d...`).
 
 `dory mcp` is an MCP server on stdio over the same session (no HTTP), with about a dozen tools by what they're
 for rather than one per command: `probes`, `lock_status`, `doctor`, `scan`, `check`, `read_memory`, `regs`,
-`run_control`, `watch`, `profile`, `faults`, `uart`, `pins`, `bscan`, `write_memory`, `run_ram`, `stub_call`. A tool
+`run_control`, `watch`, `profile`, `faults`, `uart`, `pins`, `bscan`, `write_memory`, `run_ram`, `stub_call`, `flash`. A tool
 with several ops takes `op` (`run_control {"op": "step", "n": 3}`); the ops map to `dory step` or `dory e200 step`
 by the session's core (`--core`, cortex-m unless `--fake e200`). Each tool's arguments, level and annotations come
-from the table (`host/src/mcp.rs`). Flash isn't a tool yet: it's meant to be two calls, a plan and then a commit
-with the plan's hash (docs/148 §148.5), and flash-f4 has no plan step.
+from the table (`host/src/mcp.rs`). `flash` is two calls (docs/148 §148.5): op `plan` says what would be erased and
+programmed and gives a hash, and op `commit` needs that hash and writes only if the plan still comes out the same
+(the flash or the file changed in between: refused, nothing written).
 
 Both take `--max-level inspect|pintest|debug|full`. The session's level is the lower of that and the probe's lock,
 and follows the lock if a `lock` command lowers it. A command above the level is refused before the probe sees it
@@ -207,8 +208,10 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory pins` | `[--list LIST.json] [--board BOARD.csv] [--skip PIN,..] [--no-walk] [--settle-us N] [--out FILE] [--against GOOD.json] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | the pull pass and the walking test through the core (docs/144) |
 | `dory pins find` | `--pins GP,.. [--khz N] [--swd-only] [--reset-search]` | full | which listed pins SWD (then JTAG) is on, JTAGulator style; drives every listed pin, so wire through ~100 R |
 | `dory rom` | `[--khz N\|auto\|auto-thorough] [--rescan]` | inspect | each MEM-AP's ROM table, walked |
-| `dory ob` | `[--khz N\|auto\|auto-thorough] [--rescan]` | inspect | an STM32F4's option bytes, flash size and unique ID (read only) |
-| `dory flash-f4` | `FILE ADDR [--khz N\|auto\|auto-thorough] [--rescan]` | debug | an STM32F4's flash, either bank: reads first, skips what is there, verifies |
+| `dory flash` | `FILE ADDR [--commit HASH] [--routine FILE.flm] [--khz N\|auto\|auto-thorough] [--rescan]` | debug | the flash, by the part file's sectors and routine: reads first, skips what is there, erases only what changes, verifies |
+| `dory flash plan` | `FILE ADDR [--routine FILE.flm] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | what `dory flash` would erase and program, and the plan's hash; nothing written, the core left running |
+| `dory flash verify` | `FILE ADDR [--routine FILE.flm] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | the flash against a file |
+| `dory flash erase` | `ADDR.. [--routine FILE.flm] [--khz N\|auto\|auto-thorough] [--rescan]` | debug | whole sectors, by the part file's routine |
 | `dory swo` | `[--baud B] [--cpu-hz H] [--khz N\|auto\|auto-thorough] [--rescan]` | debug | SWO in UART mode, ITM port 0, to the Dory data port (the pin routed by the part file's [trace]) |
 | `dory swo off` | `[--khz N\|auto\|auto-thorough] [--rescan]` | inspect | the Dory data port back to RTT |
 | `dory check` | `[--pins] [--board BOARD.csv] [--list LIST.json] [--walk] [--against GOOD.json] [--bsdl FILE] [--map MAP.json] [--samples N] [--syms FILE] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect (with the pin pass: pintest) | a board's quick status with no test: the wire, the core, the pins, the boundary TAP |
@@ -273,8 +276,7 @@ What the table's one line leaves out: how each works, and what it measured on th
 | `dory capture` | A DWT write watchpoint; on each hit the probe reads PC, LR, r0-r3 and the word, and resumes |
 | `dory profile` | PC sampling (DWT_PCSR) into a histogram on the probe; by function with a symbol file |
 | `dory faults` | A HardFault caught: CFSR/HFSR decoded, the stacked frame, the faulting function |
-| `dory flash-f4` | STM32F42x/43x flash, both banks on a 2 MB part: reads first, skips unchanged sectors, erases only what changes, verifies |
-| `dory ob` | The STM32F4's option bytes (RDP level, write protection, BOR, user bits), flash size and unique ID. Read only |
+| `dory flash` | Flash from the part file (docs/147 §147.6): its `[memory] flash` sectors and a routine with FLM's entry points (`parts/flash/stm32f4.flm` for the F40x and F42x, or a vendor's FLM with `--routine`). Reads first, skips unchanged sectors, erases only what changes, verifies. `flash plan` gives the plan and a hash, `--commit HASH` writes only that plan. Both banks on a 2 MB F42x |
 | `dory regs`, `step`, `why`, `cont` | Cortex-M core registers; one instruction at a time (off a breakpoint too); the run state and why it halted (DFSR); run until it halts |
 | `dory bp` | FPB breakpoints (version 1: code below 0x20000000 only, so not in SRAM on a Cortex-M4); `--clear` with addresses clears those, alone it clears all |
 | `dory wp` | DWT watchpoints: the core halts on the access |
