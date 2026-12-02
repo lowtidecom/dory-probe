@@ -2417,6 +2417,12 @@
               "type": "file"
             },
             {
+              "help": "Cortex-M: the board's supply in mV, which picks the routine by the part file's [flash] vdd_mv (default: its supply_mv)",
+              "how": "opt",
+              "name": "--vdd",
+              "type": "number"
+            },
+            {
               "help": "e200: every byte read back as well as the CRCs",
               "how": "flag",
               "name": "--read-verify",
@@ -2539,6 +2545,12 @@
               "type": "file"
             },
             {
+              "help": "Cortex-M: the board's supply in mV, which picks the routine by the part file's [flash] vdd_mv (default: its supply_mv)",
+              "how": "opt",
+              "name": "--vdd",
+              "type": "number"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -2619,6 +2631,12 @@
               "type": "file"
             },
             {
+              "help": "Cortex-M: the board's supply in mV, which picks the routine by the part file's [flash] vdd_mv (default: its supply_mv)",
+              "how": "opt",
+              "name": "--vdd",
+              "type": "number"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -2691,6 +2709,12 @@
               "how": "opt",
               "name": "--routine",
               "type": "file"
+            },
+            {
+              "help": "Cortex-M: the board's supply in mV, which picks the routine by the part file's [flash] vdd_mv (default: its supply_mv)",
+              "how": "opt",
+              "name": "--vdd",
+              "type": "number"
             },
             {
               "help": "e200: a reset, running, at the end",

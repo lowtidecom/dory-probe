@@ -18,7 +18,7 @@
         "addr": "0x08008000",
         "bytes": 20480,
         "erase": 2,
-        "hash": "2ac02bbd29eea31e",
+        "hash": "0905d75f2ad4595e",
         "image_sha256": "1ee4d06c3597633f19a9a2153c3c79aee426349164d3b90324e3afb1e7649c63",
         "part": "stm32f42x",
         "program_bytes": 32768,
@@ -42,13 +42,14 @@
         "size_kb": 2048
       },
       "read_setup": [
-        "DBGMCU_CR DBG_SLEEP: debug reads of flash right while the core runs (G7100)"
+        "DBGMCU_CR DBG_SLEEP: debug reads of flash right while the core runs (G7100)",
+        "DBGMCU_APB1_FZ DBG_IWDG_STOP: the IWDG stopped while the core is halted between routine calls (G7207)"
       ],
       "report": {
         "blank_pages_left_out": 0,
         "bytes_written": 32768,
         "erase_s": 0,
-        "hash": "2ac02bbd29eea31e",
+        "hash": "0905d75f2ad4595e",
         "program_s": 0,
         "read_s": 0,
         "sectors_erase_only": [],

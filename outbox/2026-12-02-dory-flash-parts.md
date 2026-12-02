@@ -379,3 +379,12 @@ Decided 2026-12-01 as proposed (standing guidelines G5, G6): removed with no ali
 ## ST's FLM comparison (G7200), 2026-12-02 evening
 
 Done on both boards after the owner's OK for the pack download. The write-up is in `bench/flm-compare-2026-12-02/README.md`. Both routines were correct on every sector. ST's is 2x slower to erase (x8) and 2-3x slower to program (1 KB pages). dory couldn't load a Keil FLM at all until the `DevDscr` fix (G7206). It also turned up two routine gaps of ours: no IWDG feed (G7207) and an x32 erase with no VDD check (G7208). Both boards were restored and compared equal.
+
+## G7207-G7209 fixed, and why they got in (2026-12-02, late)
+
+The owner asked for the comparison's findings fixed and for a note on why they happened. Branch `flm-fixes`:
+* G7207: watchdog fed, and DBG_IWDG_STOP held for the run.
+* G7208: an x8 routine, picked by supply. The schema is taken as proposed, for the owner to confirm.
+* G7209: ART caches reset after each write.
+
+The fake now runs the routine's real bytes through a small Thumb-1 interpreter (`host/src/fake_thumb.rs`) instead of a Rust copy of what we meant it to do. That copy is the main reason G7207 got past the tests, and it means ST's FLMs run on the fake too. The why for each gap, and a checklist for the next routine, is in `host/flash/README.md`. Bench rerun on both boards is in `bench/flm-fixes-2026-12-02`; both boards were put back.

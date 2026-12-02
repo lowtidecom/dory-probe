@@ -336,6 +336,21 @@ pub struct Reads {
 pub struct Flash {
     /// a file in parts/flash/ (built in), or beside the part file for one from `--parts DIR`
     pub routine: String,
+    /// the supply `routine` is for, in mV, [lowest, highest] (an STM32F4's PSIZE: RM0090 §3.6.2 Table 13). With
+    /// none, the routine is taken for any supply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vdd_mv: Option<[u32; 2]>,
+    /// routines for other supplies, tried in order when the supply is outside `vdd_mv` (G7208)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alt: Vec<AltRoutine>,
+    /// the supply this file takes the board to have when `dory flash --vdd` doesn't say; a board at another supply
+    /// passes --vdd, or has its own part file in --parts
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_mv: Option<u32>,
+    /// field writes made while dory flash runs, put back after, as `[reads] setup` (the F4's DBG_IWDG_STOP: the IWDG
+    /// stopped while the core is halted between routine calls, G7207)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub setup: Vec<NamedOp>,
     /// where the routine, its stack and two buffers go
     pub ram: RamUse,
     /// `Init`'s clk argument: the core clock after a reset, in Hz
@@ -410,6 +425,14 @@ pub struct FlashModule {
     pub shadow: Option<Span>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub test: Option<Span>,
+}
+
+/// A routine for another supply range
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AltRoutine {
+    pub routine: String,
+    pub vdd_mv: [u32; 2],
 }
 
 /// What a write to an area needs
@@ -525,7 +548,7 @@ impl SizeRead {
 }
 
 /// The shipped flash routines: (file name, bytes)
-pub const BUILTIN_ROUTINES: &[(&str, &[u8])] = &[("stm32f4.flm", include_bytes!("../../parts/flash/stm32f4.flm")), ("mpc56.json", include_bytes!("../../parts/flash/mpc56.json"))];
+pub const BUILTIN_ROUTINES: &[(&str, &[u8])] = &[("stm32f4.flm", include_bytes!("../../parts/flash/stm32f4.flm")), ("mpc56.json", include_bytes!("../../parts/flash/mpc56.json")), ("stm32f4-x8.flm", include_bytes!("../../parts/flash/stm32f4-x8.flm"))];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -701,6 +724,17 @@ fn op_ok(where_: &str, addr: u32, mask: u32, value: u32) -> Result<(), String> {
         return Err(format!("{where_}: value {value:#x} has bits outside mask {mask:#x} at {addr:#010x}"));
     }
     Ok(())
+}
+
+/// A routine by file name: beside an external part file first, then the built-in ones
+pub fn routine_named(name: &str, part_path: Option<&str>) -> Result<Vec<u8>, String> {
+    if let Some(p) = part_path {
+        let beside = std::path::Path::new(p).with_file_name(name);
+        if beside.exists() {
+            return std::fs::read(&beside).map_err(|e| format!("{}: {e}", beside.display()));
+        }
+    }
+    BUILTIN_ROUTINES.iter().find(|(n, _)| *n == name).map(|(_, b)| b.to_vec()).ok_or_else(|| format!("[flash] routine {name}: not built in, and not beside the part file"))
 }
 
 impl PartFile {
@@ -970,13 +1004,21 @@ impl PartFile {
     /// The routine `[flash]` names, as bytes: beside an external part file first, then the built-in ones
     pub fn routine_bytes(&self, part_path: Option<&str>) -> Result<Vec<u8>, String> {
         let f = self.flash.as_ref().ok_or_else(|| format!("{}: the part file has no [flash] section", self.part.name))?;
-        if let Some(p) = part_path {
-            let beside = std::path::Path::new(p).with_file_name(&f.routine);
-            if beside.exists() {
-                return std::fs::read(&beside).map_err(|e| format!("{}: {e}", beside.display()));
-            }
-        }
-        BUILTIN_ROUTINES.iter().find(|(n, _)| *n == f.routine).map(|(_, b)| b.to_vec()).ok_or_else(|| format!("[flash] routine {}: not built in, and not beside the part file", f.routine))
+        routine_named(&f.routine, part_path)
+    }
+
+    /// The routine for a supply of `vdd` mV (else the file's `supply_mv`): `routine` when its `vdd_mv` holds it,
+    /// else the first `alt` that does. Refused when none does, or when the routine has a range and nothing says the
+    /// supply (G7208: an F4 erased x32 below 2.7 V may read back right and not keep it).
+    pub fn pick_routine(&self, vdd: Option<u32>) -> Result<String, String> {
+        let f = self.flash.as_ref().ok_or_else(|| format!("{}: the part file has no [flash] section", self.part.name))?;
+        let Some(r) = f.vdd_mv else {
+            return Ok(f.routine.clone());
+        };
+        let ranges = std::iter::once((&f.routine, r)).chain(f.alt.iter().map(|a| (&a.routine, a.vdd_mv)));
+        let all = ranges.clone().map(|(n, r)| format!("{n} {}-{} mV", r[0], r[1])).collect::<Vec<_>>().join(", ");
+        let v = vdd.or(f.supply_mv).ok_or_else(|| format!("[flash] routines by supply ({all}) and nothing says this board's: pass --vdd MV"))?;
+        ranges.clone().find(|(_, r)| (r[0]..=r[1]).contains(&v)).map(|(n, _)| n.clone()).ok_or_else(|| format!("no [flash] routine for a {v} mV supply ({all})"))
     }
 
     /// The flash sectors, as (address, size), lowest first, cut to `size_kb` when given (a part with less flash
@@ -1260,6 +1302,19 @@ impl Set {
                     Arch::CortexM => {
                         let flm = crate::flm::Flm::parse(&bytes).map_err(|e| format!("{}: routine {}: {e}", l.path, f.routine))?;
                         l.file.check_routine(&flm).map_err(|e| format!("{}: {e}", l.path))?;
+                        for a in &f.alt {
+                            let b = routine_named(&a.routine, path).map_err(|e| format!("{}: {e}", l.path))?;
+                            let flm = crate::flm::Flm::parse(&b).map_err(|e| format!("{}: routine {}: {e}", l.path, a.routine))?;
+                            l.file.check_routine(&flm).map_err(|e| format!("{}: routine {}: {e}", l.path, a.routine))?;
+                        }
+                        for r in f.vdd_mv.iter().chain(f.alt.iter().map(|a| &a.vdd_mv)) {
+                            if r[0] > r[1] || r[0] < 1000 {
+                                return Err(format!("{}: [flash] vdd_mv {:?}: [lowest, highest] in mV", l.path, r));
+                            }
+                        }
+                        if !f.alt.is_empty() && f.vdd_mv.is_none() {
+                            return Err(format!("{}: [flash] alt routines need the main routine's vdd_mv", l.path));
+                        }
                     }
                     Arch::E200 => {
                         let r = crate::flash_mpc56::Routine::parse(&bytes).map_err(|e| format!("{}: routine {}: {e}", l.path, f.routine))?;

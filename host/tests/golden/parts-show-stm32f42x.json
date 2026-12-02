@@ -45,8 +45,17 @@
           ]
         },
         "flash": {
+          "alt": [
+            {
+              "routine": "stm32f4-x8.flm",
+              "vdd_mv": [
+                1800,
+                3600
+              ]
+            }
+          ],
           "checked": "bench 2026-12-02, NUCLEO-F429ZI (Dory D63AAE3CF3F431C4): 32 KB new at 0x08008000 in N s, the same again N s (all skipped), bank 2 sector 12 by plan then --commit, a stale --commit refused, the board's 2 MB put back and read back equal (dory-probe bench/flash-parts-2026-12-02/f429)",
-          "cite": "RM0090 rev 22 §3.5-3.9 (FLASH_KEYR, FLASH_SR, FLASH_CR: the unlock, sector erase and x32 program sequences; SNB 16-27 for bank 2), §39.2 (FLASH_SIZE, the half-word at 0x1FFF7A22); §6.2 (HSI 16 MHz after reset). The routine is host/flash/stm32f4_flm.c, shared by the F40x/F41x and F42x/F43x files",
+          "cite": "RM0090 rev 22 §3.5-3.9 (FLASH_KEYR, FLASH_SR, FLASH_CR: the unlock, sector erase and x32/x8 program sequences; SNB 16-27 for bank 2), §3.6.2 Table 13 (PSIZE by supply), §21.3 and §38.16.4 (IWDG, DBG_IWDG_STOP at 0xE0042008 bit 12), §39.2 (FLASH_SIZE, the half-word at 0x1FFF7A22); §6.2 (HSI 16 MHz after reset). The routine is host/flash/stm32f4_flm.c, shared by the F40x/F41x and F42x/F43x files",
           "clock_hz": 16000000,
           "page": 256,
           "ram": {
@@ -54,10 +63,23 @@
             "size": 65536
           },
           "routine": "stm32f4.flm",
+          "setup": [
+            {
+              "addr": 3758366728,
+              "mask": 4096,
+              "value": 4096,
+              "what": "DBGMCU_APB1_FZ DBG_IWDG_STOP: the IWDG stopped while the core is halted between routine calls (G7207)"
+            }
+          ],
           "size_kb": {
             "addr": 536836640,
             "bits": "31:16"
-          }
+          },
+          "supply_mv": 3300,
+          "vdd_mv": [
+            2700,
+            3600
+          ]
         },
         "format": 1,
         "identify": {

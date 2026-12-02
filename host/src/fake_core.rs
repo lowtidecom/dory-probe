@@ -26,7 +26,7 @@ pub struct FakeCore {
     seen: usize,
     /// A routine the host loads into RAM and calls (flash.rs): run when the core is resumed at a PC outside `path`.
     /// `NotRoutine` leaves the core as it was before this existed (it runs `path`).
-    pub routine: Option<Box<dyn FnMut(u32, &mut [u32; 21], &std::collections::BTreeMap<u32, u32>) -> crate::fake_f4flash::Ran>>,
+    pub routine: Option<Box<dyn FnMut(u32, &mut [u32; 21], &mut std::collections::BTreeMap<u32, u32>) -> crate::fake_f4flash::Ran>>,
     /// the last PC written that isn't in `path`
     pending_pc: Option<u32>,
     /// the PC while the routine has it (running, or back at its BKPT)
@@ -89,11 +89,11 @@ impl FakeCore {
 
     fn run(&mut self) {
         if let (Some(pc), Some(mut h)) = (self.pending_pc, self.routine.take()) {
-            let r = h(pc, &mut self.regs, &self.mem.mem);
+            let r = h(pc, &mut self.regs, &mut self.mem.mem);
             self.routine = Some(h);
             match r {
                 crate::fake_f4flash::Ran::Returned => {
-                    self.ext_pc = Some(self.regs[REG_LR as usize] & !1);
+                    self.ext_pc = Some(self.regs[15]);
                     self.pending_pc = None;
                     self.halt_with(1 << 1);
                     return;

@@ -1,0 +1,304 @@
+2026-12-02T19:15:40-04:00
+$ dory check --samples 0
+1. the wire
+   JTAG: 2 TAP(s): 0x4ba00477, 0x06413041
+   SWD: DPIDR 0x2ba01477, AP0 AHB3-AP
+part stm32f40x (IDCODE 0x06413041)
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 48 ms)
+2. the survey (read only)
+   core Cortex-M4 r0p1 (running), CPUID 0x410fc241
+   ROM table: designer 0x020, part 0x411
+   the part's reads (stm32f40x, part file):
+   FLASH_OPTCR (0x40023c14 = 0x0fffaae9): RDP 0xaa (level 0), nWRP 0xfff (no sector protected), BOR_LEV 0x2 (BOR level 1)
+   FLASH_SIZE (0x1fff7a20 = 0x0400c000): F_SIZE 1024 KB
+   DBGMCU_IDCODE (0xe0042000 = 0x101f6413): DEV_ID 0x413 (STM32F405/407, F415/417), REV_ID 0x101f
+   UID0 (0x1fff7a10 = 0x004b0044): U_ID 0x4b0044
+   UID1 (0x1fff7a14 = 0x37325011): U_ID 0x37325011
+   UID2 (0x1fff7a18 = 0x20343953): U_ID 0x20343953
+findings: none (0.31 s)
+
+real	0m0.350s
+user	0m0.000s
+sys	0m0.015s
+exit 0
+$ dory read 0x08000000 0x100000 --out backup.bin
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 1048576 bytes at 0x08000000 in 5.512 s (186 KB/s, SWD 3.750 MHz asked 4000 kHz)
+
+real	0m5.554s
+user	0m0.000s
+sys	0m0.015s
+exit 0
+$ dory read 0x08000000 0x100000 --out backup2.bin
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 1048576 bytes at 0x08000000 in 5.496 s (186 KB/s, SWD 3.750 MHz asked 4000 kHz)
+
+real	0m5.533s
+user	0m0.015s
+sys	0m0.000s
+exit 0
+5c874110eba215c48d6a03ca9751df169929e469d4ecbe5f46c258a9c74d9dd5 *backup.bin
+5c874110eba215c48d6a03ca9751df169929e469d4ecbe5f46c258a9c74d9dd5 *backup2.bin
+$ dory flash verify C:/dev/dulselang/dulse-bench/results/f407-errata-2026-12/probe/blink.bin 0x08000000
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 51 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+968 bytes at 0x08000000 are the file's
+
+real	0m0.365s
+user	0m0.000s
+sys	0m0.000s
+exit 0
+$ dory flash erase 0x08010000 --json  > json/01-ours-0x08010000-erase.json
+exit 0
+$ dory flash a-65536.bin 0x08010000 --json  > json/02-ours-0x08010000-prog.json
+exit 0
+$ dory flash a-65536.bin 0x08010000 --json  > json/03-ours-0x08010000-same.json
+exit 0
+$ dory flash b-65536.bin 0x08010000 --json  > json/04-ours-0x08010000-change.json
+exit 0
+$ dory flash verify b-65536.bin 0x08010000 --json  > json/05-ours-0x08010000-verify.json
+exit 0
+$ dory read 0x08010000 65536 --out back-ours-0x08010000.bin
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 65536 bytes at 0x08010000 in 0.420 s (152 KB/s, SWD 3.750 MHz asked 4000 kHz)
+
+real	0m0.458s
+user	0m0.000s
+sys	0m0.015s
+exit 0
+ours 0x08010000: read back equal
+$ dory flash ff-65536.bin 0x08010000 --json  > json/06-ours-0x08010000-blank.json
+exit 0
+$ dory read 0x08010000 65536 --out blank-ours-0x08010000.bin
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 65536 bytes at 0x08010000 in 0.416 s (154 KB/s, SWD 3.750 MHz asked 4000 kHz)
+
+real	0m0.456s
+user	0m0.015s
+sys	0m0.000s
+exit 0
+ours 0x08010000: blank
+$ dory flash erase 0x080e0000 --json  > json/07-ours-0x080E0000-erase.json
+exit 0
+$ dory flash a-131072.bin 0x080E0000 --json  > json/08-ours-0x080E0000-prog.json
+exit 0
+$ dory flash a-131072.bin 0x080E0000 --json  > json/09-ours-0x080E0000-same.json
+exit 0
+$ dory flash b-131072.bin 0x080E0000 --json  > json/10-ours-0x080E0000-change.json
+exit 0
+$ dory flash verify b-131072.bin 0x080E0000 --json  > json/11-ours-0x080E0000-verify.json
+exit 0
+$ dory read 0x080E0000 131072 --out back-ours-0x080E0000.bin
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 131072 bytes at 0x080e0000 in 0.758 s (169 KB/s, SWD 3.750 MHz asked 4000 kHz)
+
+real	0m0.791s
+user	0m0.015s
+sys	0m0.000s
+exit 0
+ours 0x080E0000: read back equal
+$ dory flash ff-131072.bin 0x080E0000 --json  > json/12-ours-0x080E0000-blank.json
+exit 0
+$ dory read 0x080E0000 131072 --out blank-ours-0x080E0000.bin
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 131072 bytes at 0x080e0000 in 0.750 s (171 KB/s, SWD 3.750 MHz asked 4000 kHz)
+
+real	0m0.784s
+user	0m0.000s
+sys	0m0.015s
+exit 0
+ours 0x080E0000: blank
+$ dory flash erase 0x08010000 --vdd 2000 --json  > json/13-oursx8-0x08010000-erase.json
+exit 0
+$ dory flash a-65536.bin 0x08010000 --vdd 2000 --json  > json/14-oursx8-0x08010000-prog.json
+exit 0
+$ dory flash a-65536.bin 0x08010000 --vdd 2000 --json  > json/15-oursx8-0x08010000-same.json
+exit 0
+$ dory flash b-65536.bin 0x08010000 --vdd 2000 --json  > json/16-oursx8-0x08010000-change.json
+exit 0
+$ dory flash verify b-65536.bin 0x08010000 --vdd 2000 --json  > json/17-oursx8-0x08010000-verify.json
+exit 0
+$ dory read 0x08010000 65536 --out back-oursx8-0x08010000.bin
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 65536 bytes at 0x08010000 in 0.423 s (151 KB/s, SWD 3.750 MHz asked 4000 kHz)
+
+real	0m0.455s
+user	0m0.000s
+sys	0m0.000s
+exit 0
+oursx8 0x08010000: read back equal
+$ dory flash ff-65536.bin 0x08010000 --vdd 2000 --json  > json/18-oursx8-0x08010000-blank.json
+exit 0
+$ dory read 0x08010000 65536 --out blank-oursx8-0x08010000.bin
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 65536 bytes at 0x08010000 in 0.426 s (150 KB/s, SWD 3.750 MHz asked 4000 kHz)
+
+real	0m0.463s
+user	0m0.015s
+sys	0m0.015s
+exit 0
+oursx8 0x08010000: blank
+$ dory flash erase 0x080e0000 --vdd 2000 --json  > json/19-oursx8-0x080E0000-erase.json
+exit 0
+$ dory flash a-131072.bin 0x080E0000 --vdd 2000 --json  > json/20-oursx8-0x080E0000-prog.json
+exit 0
+$ dory flash a-131072.bin 0x080E0000 --vdd 2000 --json  > json/21-oursx8-0x080E0000-same.json
+exit 0
+$ dory flash b-131072.bin 0x080E0000 --vdd 2000 --json  > json/22-oursx8-0x080E0000-change.json
+exit 0
+$ dory flash verify b-131072.bin 0x080E0000 --vdd 2000 --json  > json/23-oursx8-0x080E0000-verify.json
+exit 0
+$ dory read 0x080E0000 131072 --out back-oursx8-0x080E0000.bin
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 131072 bytes at 0x080e0000 in 0.769 s (166 KB/s, SWD 3.750 MHz asked 4000 kHz)
+
+real	0m0.801s
+user	0m0.015s
+sys	0m0.000s
+exit 0
+oursx8 0x080E0000: read back equal
+$ dory flash ff-131072.bin 0x080E0000 --vdd 2000 --json  > json/24-oursx8-0x080E0000-blank.json
+exit 0
+$ dory read 0x080E0000 131072 --out blank-oursx8-0x080E0000.bin
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 131072 bytes at 0x080e0000 in 0.765 s (167 KB/s, SWD 3.750 MHz asked 4000 kHz)
+
+real	0m0.798s
+user	0m0.015s
+sys	0m0.000s
+exit 0
+oursx8 0x080E0000: blank
+$ dory flash erase 0x08010000 --routine C:/dev/dulselang/ref_docs/keil-stm32f4xx-dfp-3.1.1/flm/STM32F4xx_1024.FLM --json  > json/25-st-0x08010000-erase.json
+exit 0
+$ dory flash a-65536.bin 0x08010000 --routine C:/dev/dulselang/ref_docs/keil-stm32f4xx-dfp-3.1.1/flm/STM32F4xx_1024.FLM --json  > json/26-st-0x08010000-prog.json
+exit 0
+$ dory flash a-65536.bin 0x08010000 --routine C:/dev/dulselang/ref_docs/keil-stm32f4xx-dfp-3.1.1/flm/STM32F4xx_1024.FLM --json  > json/27-st-0x08010000-same.json
+exit 0
+$ dory flash b-65536.bin 0x08010000 --routine C:/dev/dulselang/ref_docs/keil-stm32f4xx-dfp-3.1.1/flm/STM32F4xx_1024.FLM --json  > json/28-st-0x08010000-change.json
+exit 0
+$ dory flash verify b-65536.bin 0x08010000 --routine C:/dev/dulselang/ref_docs/keil-stm32f4xx-dfp-3.1.1/flm/STM32F4xx_1024.FLM --json  > json/29-st-0x08010000-verify.json
+exit 0
+$ dory read 0x08010000 65536 --out back-st-0x08010000.bin
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 65536 bytes at 0x08010000 in 0.411 s (156 KB/s, SWD 3.750 MHz asked 4000 kHz)
+
+real	0m0.460s
+user	0m0.000s
+sys	0m0.030s
+exit 0
+st 0x08010000: read back equal
+$ dory flash ff-65536.bin 0x08010000 --routine C:/dev/dulselang/ref_docs/keil-stm32f4xx-dfp-3.1.1/flm/STM32F4xx_1024.FLM --json  > json/30-st-0x08010000-blank.json
+exit 0
+$ dory read 0x08010000 65536 --out blank-st-0x08010000.bin
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 65536 bytes at 0x08010000 in 0.416 s (154 KB/s, SWD 3.750 MHz asked 4000 kHz)
+
+real	0m0.448s
+user	0m0.000s
+sys	0m0.015s
+exit 0
+st 0x08010000: blank
+$ dory flash erase 0x080e0000 --routine C:/dev/dulselang/ref_docs/keil-stm32f4xx-dfp-3.1.1/flm/STM32F4xx_1024.FLM --json  > json/31-st-0x080E0000-erase.json
+exit 0
+$ dory flash a-131072.bin 0x080E0000 --routine C:/dev/dulselang/ref_docs/keil-stm32f4xx-dfp-3.1.1/flm/STM32F4xx_1024.FLM --json  > json/32-st-0x080E0000-prog.json
+exit 0
+$ dory flash a-131072.bin 0x080E0000 --routine C:/dev/dulselang/ref_docs/keil-stm32f4xx-dfp-3.1.1/flm/STM32F4xx_1024.FLM --json  > json/33-st-0x080E0000-same.json
+exit 0
+$ dory flash b-131072.bin 0x080E0000 --routine C:/dev/dulselang/ref_docs/keil-stm32f4xx-dfp-3.1.1/flm/STM32F4xx_1024.FLM --json  > json/34-st-0x080E0000-change.json
+exit 0
+$ dory flash verify b-131072.bin 0x080E0000 --routine C:/dev/dulselang/ref_docs/keil-stm32f4xx-dfp-3.1.1/flm/STM32F4xx_1024.FLM --json  > json/35-st-0x080E0000-verify.json
+exit 0
+$ dory read 0x080E0000 131072 --out back-st-0x080E0000.bin
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 131072 bytes at 0x080e0000 in 0.766 s (167 KB/s, SWD 3.750 MHz asked 4000 kHz)
+
+real	0m0.801s
+user	0m0.015s
+sys	0m0.000s
+exit 0
+st 0x080E0000: read back equal
+$ dory flash ff-131072.bin 0x080E0000 --routine C:/dev/dulselang/ref_docs/keil-stm32f4xx-dfp-3.1.1/flm/STM32F4xx_1024.FLM --json  > json/36-st-0x080E0000-blank.json
+exit 0
+$ dory read 0x080E0000 131072 --out blank-st-0x080E0000.bin
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 131072 bytes at 0x080e0000 in 0.761 s (168 KB/s, SWD 3.750 MHz asked 4000 kHz)
+
+real	0m0.795s
+user	0m0.015s
+sys	0m0.015s
+exit 0
+st 0x080E0000: blank
+$ dory flash backup.bin 0x08000000
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 52 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+1048576 bytes at 0x08000000, stm32f40x with stm32f4.flm (1024 KB of flash): plan 0c0ad994515d4152
+  0x08000000     16 KB  skip
+  0x08004000     16 KB  skip
+  0x08008000     16 KB  skip
+  0x0800c000     16 KB  skip
+  0x08010000     64 KB  program
+  0x08020000    128 KB  skip
+  0x08040000    128 KB  skip
+  0x08060000    128 KB  skip
+  0x08080000    128 KB  skip
+  0x080a0000    128 KB  skip
+  0x080c0000    128 KB  skip
+  0x080e0000    128 KB  skip
+  0 sectors erased, 65536 bytes programmed
+done in 3.66 s (read 3.02, erase 0.00, program 0.40, verify 0.19); 65536 bytes written
+
+real	0m4.002s
+user	0m0.015s
+sys	0m0.000s
+exit 0
+$ dory read 0x08000000 0x100000 --out after.bin
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 1048576 bytes at 0x08000000 in 5.512 s (186 KB/s, SWD 3.750 MHz asked 4000 kHz)
+
+real	0m5.549s
+user	0m0.015s
+sys	0m0.015s
+exit 0
+5c874110eba215c48d6a03ca9751df169929e469d4ecbe5f46c258a9c74d9dd5 *backup.bin
+5c874110eba215c48d6a03ca9751df169929e469d4ecbe5f46c258a9c74d9dd5 *after.bin
+RESTORED: after.bin == backup.bin
+$ dory flash verify C:/dev/dulselang/dulse-bench/results/f407-errata-2026-12/probe/blink.bin 0x08000000
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 48 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+968 bytes at 0x08000000 are the file's
+
+real	0m0.357s
+user	0m0.015s
+sys	0m0.015s
+exit 0
+$ dory reset
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 49 ms)
+SYSRESETREQ: reset, running
+
+real	0m0.292s
+user	0m0.000s
+sys	0m0.015s
+exit 0
+$ dory check --samples 0
+1. the wire
+   JTAG: 2 TAP(s): 0x4ba00477, 0x06413041
+   SWD: DPIDR 0x2ba01477, AP0 AHB3-AP
+part stm32f40x (IDCODE 0x06413041)
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 50 ms)
+2. the survey (read only)
+   core Cortex-M4 r0p1 (running, reset since last read), CPUID 0x410fc241
+   ROM table: designer 0x020, part 0x411
+   the part's reads (stm32f40x, part file):
+   FLASH_OPTCR (0x40023c14 = 0x0fffaae9): RDP 0xaa (level 0), nWRP 0xfff (no sector protected), BOR_LEV 0x2 (BOR level 1)
+   FLASH_SIZE (0x1fff7a20 = 0x0400c000): F_SIZE 1024 KB
+   DBGMCU_IDCODE (0xe0042000 = 0x101f6413): DEV_ID 0x413 (STM32F405/407, F415/417), REV_ID 0x101f
+   UID0 (0x1fff7a10 = 0x004b0044): U_ID 0x4b0044
+   UID1 (0x1fff7a14 = 0x37325011): U_ID 0x37325011
+   UID2 (0x1fff7a18 = 0x20343953): U_ID 0x20343953
+findings: none (0.31 s)
+
+real	0m0.342s
+user	0m0.000s
+sys	0m0.015s
+exit 0
+2026-12-02T19:17:29-04:00

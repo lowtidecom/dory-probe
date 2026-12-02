@@ -22,6 +22,7 @@ const BS_DP_BSDL: Arg = opt("--dp-bsdl", File, "", "a BSDL for the JTAG-DP's TAP
 const LIST: Arg = opt("--list", File, "LIST.json", "a pin list (dulsec debug pins) instead of the part file's pins");
 const BOARD: Arg = opt("--board", File, "BOARD.csv", "the board file: pins to skip, never drive, expect (docs/147 §147.7)");
 const ROUTINE: Arg = opt("--routine", File, "FILE.flm", "an FLM to use instead of the part file's routine (a vendor's, from its CMSIS pack)");
+const VDD: Arg = opt("--vdd", Num, "MV", "Cortex-M: the board's supply in mV, which picks the routine by the part file's [flash] vdd_mv (default: its supply_mv)");
 const PARTS_DIR: Arg = opt("--parts", File, "DIR", "part files that add to the built-in set or replace one of it");
 const SAFE: Arg = opt("--safe", Text, "P,Q", "the pins the board allows driving (all others refused)");
 const ALLOW: Arg = opt("--allow", Text, "P", "a pin the drive policy refuses, allowed for this run");
@@ -188,6 +189,7 @@ pub static TABLE: &[Cmd] = &[
             pos("ADDR", Addr, "where in flash"),
             opt("--commit", Text, "HASH", "Cortex-M: only if the plan comes out as `dory flash plan` said (else nothing is written)"),
             ROUTINE,
+            VDD,
             FLASH_E200[0],
             FLASH_E200[1],
             FLASH_E200[2],
@@ -203,13 +205,14 @@ pub static TABLE: &[Cmd] = &[
         summary: "the flash, by the part file's sectors and routine: reads first, skips what is there, erases only what changes, verifies",
         run: fl::write,
     },
-    c(&["flash", "plan"], &[pos("FILE", File, "a binary"), pos("ADDR", Addr, "where in flash"), ROUTINE], FL, Inspect, "what `dory flash` would erase and program, and the plan's hash; nothing written, the core left running (a Cortex-M's)", fl::plan),
-    c(&["flash", "verify"], &[pos("FILE", File, "a binary"), pos("ADDR", Addr, "where in flash"), ROUTINE], FL, Inspect, "the flash against a file", fl::verify),
+    c(&["flash", "plan"], &[pos("FILE", File, "a binary"), pos("ADDR", Addr, "where in flash"), ROUTINE, VDD], FL, Inspect, "what `dory flash` would erase and program, and the plan's hash; nothing written, the core left running (a Cortex-M's)", fl::plan),
+    c(&["flash", "verify"], &[pos("FILE", File, "a binary"), pos("ADDR", Addr, "where in flash"), ROUTINE, VDD], FL, Inspect, "the flash against a file", fl::verify),
     Cmd {
         path: &["flash", "erase"],
         args: &[
             pos_many("ADDR", Addr, "a sector's first address (an e200's shadow sector: its base, alone)"),
             ROUTINE,
+            VDD,
             FLASH_E200[1],
             FLASH_E200[2],
             FLASH_ALLOW[0],

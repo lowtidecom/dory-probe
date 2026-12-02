@@ -99,12 +99,16 @@ cite = "RM0090 §38.16.3 (DBGMCU_CR); G7100/G7120: with DBGMCU_CR 0 and the fact
 checked = "bench 2026-12-01, the owner's STM32F407VGT6 board on Dory D862B9E03D302176: factory image running, 0 wrong in 5 reads of 64 KB with this section, 21-23 without; DBGMCU_CR read 0 again after each (dory-probe outbox/2026-12-01-dory-g7100.md)"
 
 [flash]
-routine = "stm32f4.flm"
+routine = "stm32f4.flm"                     # x32 erase and program
+vdd_mv = [2700, 3600]                       # RM0090 §3.6.2 Table 13: x32 needs 2.7-3.6 V (G7208)
+alt = [ { routine = "stm32f4-x8.flm", vdd_mv = [1800, 3600] } ]   # x8, byte writes: any supply, about 2x slower to erase
+supply_mv = 3300                            # the bench boards; a board at another supply passes --vdd MV
+setup = [ { addr = 0xE0042008, mask = 0x00001000, value = 0x00001000, what = "DBGMCU_APB1_FZ DBG_IWDG_STOP: the IWDG stopped while the core is halted between routine calls (G7207)" } ]
 ram = { base = 0x20000000, size = 0x10000 }
 clock_hz = 16000000
 page = 256
 size_kb = { addr = 0x1FFF7A20, bits = "31:16" }
-cite = "RM0090 rev 22 §3.5-3.9 (FLASH_KEYR, FLASH_SR, FLASH_CR: the unlock, sector erase and x32 program sequences; SNB 16-27 for bank 2), §39.2 (FLASH_SIZE, the half-word at 0x1FFF7A22); §6.2 (HSI 16 MHz after reset). The routine is host/flash/stm32f4_flm.c, shared by the F40x/F41x and F42x/F43x files"
+cite = "RM0090 rev 22 §3.5-3.9 (FLASH_KEYR, FLASH_SR, FLASH_CR: the unlock, sector erase and x32/x8 program sequences; SNB 16-27 for bank 2), §3.6.2 Table 13 (PSIZE by supply), §21.3 and §38.16.4 (IWDG, DBG_IWDG_STOP at 0xE0042008 bit 12), §39.2 (FLASH_SIZE, the half-word at 0x1FFF7A22); §6.2 (HSI 16 MHz after reset). The routine is host/flash/stm32f4_flm.c, shared by the F40x/F41x and F42x/F43x files"
 checked = "bench 2026-12-02, the owner's STM32F407VGT6 board (Dory D862B9E03D302176), picked with no --part: sector 11 programmed without an erase (16 KB, 448 blank pages left out), skipped when the same, erased back to blank and read back equal; the Dulse blink at 0x08000000 skipped and verified (dory-probe bench/flash-parts-2026-12-02/f407)"
 
 [pins]

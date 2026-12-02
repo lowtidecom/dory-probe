@@ -273,6 +273,13 @@ impl FakeF4 {
         *f.flash.borrow_mut() = crate::fake_f4flash::F4Flash::new(1024);
         f
     }
+
+    /// The IWDG on from reset: FLASH_OPTCR WDG_SW cleared, and the watchdog counting
+    pub fn hardware_watchdog(&mut self) {
+        let o = self.core.mem.mem.get(&0x4002_3C14).copied().unwrap_or(0);
+        self.core.mem.mem.insert(0x4002_3C14, o & !(1 << 5));
+        self.flash.borrow_mut().hardware_watchdog();
+    }
 }
 
 impl<P: Wires> FakeF4<P> {
@@ -310,8 +317,7 @@ impl<P: Wires> FakeF4<P> {
         let f = flash.clone();
         core.mem.write_ok = Some(Box::new(move |a, v, _| !f.borrow_mut().write(a, v)));
         let f = flash.clone();
-        let flm = crate::flm::Flm::parse(crate::parts::BUILTIN_ROUTINES[0].1).expect("the built-in routine");
-        core.routine = Some(Box::new(move |pc, regs, mem| crate::fake_f4flash::run_entry(&flm, pc, regs, mem, &mut f.borrow_mut())));
+        core.routine = Some(Box::new(move |pc, regs, mem| crate::fake_f4flash::run_routine(pc, regs, mem, &mut f.borrow_mut())));
         FakeF4 { probe, core, flash, select: 0, own_dp, ctrl_stat: 0 }
     }
 

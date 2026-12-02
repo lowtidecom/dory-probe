@@ -29,6 +29,7 @@ pub mod fake_e200;
 pub mod fake_f4flash;
 pub mod fake_link;
 pub mod fake_mem;
+pub mod fake_thumb;
 pub mod flash;
 pub mod flm;
 pub mod flash_mpc56;
