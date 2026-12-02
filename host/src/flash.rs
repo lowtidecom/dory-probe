@@ -437,12 +437,16 @@ pub fn commit_cortexm<T: Transport>(dap: &mut Dap<T>, d: &mut dyn Link, t: &Targ
         uninit(dap, t, 2)?;
     }
     rep.program_s = t0.elapsed().as_secs_f64();
-    // verify
+    // verify the sectors erased or programmed (a skipped one was just read and matched)
     let t0 = Instant::now();
-    let got = read_bytes(d, p.first, p.new.len() as u32)?;
-    if got != p.new {
-        let k = got.iter().zip(&p.new).position(|(x, y)| x != y).unwrap_or(0);
-        return Err(Error::Transport(format!("verify: {:#010x} reads {:#04x}, should be {:#04x}", p.first + k as u32, got[k], p.new[k])));
+    for s in p.sectors.iter().filter(|s| s.action != "skip") {
+        let off = (s.addr - p.first) as usize;
+        let want = &p.new[off..off + s.size as usize];
+        let got = read_bytes(d, s.addr, s.size)?;
+        if got != want {
+            let k = got.iter().zip(want).position(|(x, y)| x != y).unwrap_or(0);
+            return Err(Error::Transport(format!("verify: {:#010x} reads {:#04x}, should be {:#04x}", s.addr + k as u32, got[k], want[k])));
+        }
     }
     rep.verify_s = t0.elapsed().as_secs_f64();
     Ok(rep)
@@ -696,6 +700,15 @@ mod tests {
         assert!(b.flash.borrow().log.is_empty());
         let (_, r) = flash_cortexm(&mut b.dap, &mut b.d, &t, 0x0800_0000, &img, None).unwrap();
         assert_eq!(r.sectors_programmed, vec!["0x08000000"]);
+    }
+
+    #[test]
+    fn the_read_back_finds_a_word_the_flash_dropped() {
+        let mut b = bench(false);
+        b.flash.borrow_mut().weak = Some(0x0800_C010);
+        let t = Target::new(part("stm32f42x"), None, None).unwrap();
+        let e = flash_cortexm(&mut b.dap, &mut b.d, &t, 0x0800_8000, &pattern(0x8000, 6), None).unwrap_err();
+        assert!(e.to_string().contains("verify: 0x0800c010"), "{e}");
     }
 
     #[test]

@@ -9,6 +9,67 @@ DORY-NEXT, outbox/2026-12-01-dory-b-parts.md and -dory-c-mcp.md, host/src `flash
 `flashplan.rs`, `parts.rs`, `mcp.rs`, the fakes, the README's command table. Work starts on GO, in a worktree on a
 branch from master as it is then (A, E and F merged first).
 
+## Tip 1 built (branch dory-flash-parts, from master 86b7d59), 2026-12-02 early
+
+Steps 4 and 7 and the MCP tool. The plan below is what I wrote before GO; this section is what came of it.
+
+- `dory flash FILE ADDR [--commit HASH] [--routine FILE.flm]`, `flash plan`, `flash verify`, `flash erase ADDR..`.
+  `flash-f4` and `ob` are gone, no aliases (G5). The UID that `ob` printed is three `[[survey.read]]` entries in
+  both F4 files now, so `dory check` prints it.
+- `host/src/flm.rs`: a small ELF32 reader for FLMs (no crate). `host/src/flash.rs`: the plan, the hash, the
+  Cortex-M calls (r9 static base, LR at a BKPT the host puts at the bottom of `[flash] ram`).
+  `host/src/flash_cli.rs`: the commands.
+- `host/flash/stm32f4_flm.c` --> `parts/flash/stm32f4.flm` (1,208 bytes, built in with `include_bytes!`). It has
+  Init (keys), UnInit (LOCK), EraseSector (SNB from the address, bank 2 as 16-27), ProgramPage (x32, all-ones words
+  left out). No Verify: the host reads back.
+- `[flash]` in both F4 part files: routine, ram, clock_hz, page, size_kb (FLASH_SIZE). When the set loads, every
+  `[memory] flash` sector has to be one of the routine's FlashDevice sectors, and the RAM has to fit the code, a
+  stack and two buffers.
+- MCP `flash` tool, ops plan, commit, verify, erase. A commit with no hash is a usage error. At inspect only plan
+  and verify are listed.
+- Fake: `fake_f4flash.rs` has KEYR/SR/CR and the sector layout written from RM0090, not read from the part file.
+  It "runs" an entry point by matching the FLM's bytes in the fake RAM, and checks r9, SP and the BKPT at LR.
+  There's a new `--fake f407` bench too.
+
+Found on the way: the first version put the two buffers right after the stack, not on 1 KB boundaries. The
+engine's 1 KB block writes then wrapped inside the MEM-AP's TAR block (ADIv5), so the fake's read-back failed at
++0xEB0. The real probe would have done the same. The buffers are 1 KB aligned now.
+
+Checks:
+
+- `scripts/ci-local.sh host wasm` on Rust 1.96: ok. 188 lib tests, 8 cli (130 golden cases), 9 session.
+- Broke each guard by hand once, saw its test fail, put it back: the hash compare in `flash_cortexm`
+  (`a_commit_refuses_a_changed_flash`), the MCP commit-needs-hash rule (`mcp_flash_is_a_plan_then_a_commit...`),
+  and the part-vs-routine sector check (`flash_sections_check_against_their_routine`).
+- Goldens re-blessed and diff read: `ob` and `flash-f4-outside` gone, 8 `flash-*` added, `check-f4*` gain the
+  three UID reads, `parts-show-stm32f42x` gains `[flash]`, `commands.json`.
+
+Bench (logs in `bench/flash-parts-2026-12-02/`, the .bin images left out of git):
+
+| Board | What | Result |
+|---|---|---|
+| F429, D63AAE3CF3F431C4 | 2 MB backup, read twice | same sha256 (82e09031...) both times |
+| | 32 KB random at 0x08008000, new | 0.89 s (read 0.10, erase 0.41, program 0.25, verify 0.10); flash-f4 was 0.83 s on 11-28 |
+| | the same again | 0.13 s, both sectors skipped (flash-f4: 0.22 s) |
+| | `flash plan` on bank 2 (core running), then `--commit` with its hash | erase+program of 0x08100000, 0.53 s, read back equal |
+| | that same hash once more | refused: "the plan is 4c5f30e3653b06cc now, not 4eab6880ee57378b", nothing written |
+| | backup.bin back through `dory flash` | only the changed sectors rewritten; 2 MB read back equal to the backup, twice (after each run) |
+| F407, D862B9E03D302176 | part picked with no `--part` | `stm32f40x (DBGMCU_IDCODE DEV_ID 0x413)` every command |
+| | the Dulse blink (968 bytes) | `flash verify` equal, `flash` skipped |
+| | 16 KB random into sector 11 (blank) | program only, 448 blank pages left out, 0.96 s; verify equal; again: skipped |
+| | sector 11's old contents back | erase only, 1.01 s erase; read back equal to before |
+| | end | blink verified, `dory reset`, running; lock held about 30 s |
+
+Not done in tip 1:
+
+- docs/141 §141.6's comparison with ST's own `STM32F4xx_2048.FLM`. G1 allows the pack download, but I've asked
+  the owner in this session before downloading anything, and there's no answer yet. `--routine FILE` is there for
+  it.
+- The erase+program path on the F407 itself: it ran on the F429, and on the F407 the two halves ran on their own.
+- Step 7 is the weak form of the test. The F407 shares the F42x's routine, so "no Rust change" holds, but it
+  doesn't test a part with its own routine. A G474 or L562 would need a new `host/flash/*.c` (not Rust, but
+  outside `parts/`), which is what docs/147 §147.9 expects until `dulsec gen flash-algo` exists.
+
 ## What's there now
 
 - `flash_f4.rs` (402 lines) does the unlock, the SNB numbering and the erase itself, from the host, by register

@@ -43,12 +43,14 @@ pub struct F4Flash {
     pub hang: Option<&'static str>,
     /// SNBs write protected (nWRP clear): an erase sets WRPERR
     pub protected: Vec<u32>,
+    /// a word whose program the flash drops with no error (a weak cell): only a read-back finds it
+    pub weak: Option<u32>,
 }
 
 impl F4Flash {
     /// `size_kb` of flash holding zeros (what the fake's flash read as before it had this interface)
     pub fn new(size_kb: u32) -> Self {
-        F4Flash { size_kb, data: vec![0; size_kb as usize * 1024], cr: CR_LOCK, sr: 0, key1: false, log: vec![], hang: None, protected: vec![] }
+        F4Flash { size_kb, data: vec![0; size_kb as usize * 1024], cr: CR_LOCK, sr: 0, key1: false, log: vec![], hang: None, protected: vec![], weak: None }
     }
 
     /// RM0090 Table 6: the range an SNB erases on this part
@@ -139,6 +141,9 @@ impl F4Flash {
             _ if self.contains(a) => {
                 if self.cr & CR_LOCK != 0 || self.cr & CR_PG == 0 || (self.cr >> 8) & 3 != 2 || a & 3 != 0 {
                     self.sr |= SR_PGSERR;
+                    return true;
+                }
+                if self.weak == Some(a) {
                     return true;
                 }
                 let o = (a - 0x0800_0000) as usize;

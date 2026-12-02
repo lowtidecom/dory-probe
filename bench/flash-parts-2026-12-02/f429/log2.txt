@@ -1,0 +1,118 @@
+$ dory read 0x08100000 0x20000 --out bank2-before.bin
+part stm32f42x (DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000)
+read 131072 bytes at 0x08100000 in 0.769 s (167 KB/s, SWD 3.750 MHz asked 4000 kHz)
+
+real	0m0.995s
+user	0m0.015s
+sys	0m0.031s
+exit 0
+plan hash 4eab6880ee57378b
+{"command":"flash plan","elapsed_ms":342,"findings":[],"level":null,"ok":true,"part":{"by":"DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000","name":"stm32f42x","part_source":"builtin","title":"STM32F42x/43x (2 MB die)"},"probe":"D63AAE3CF3F431C4","result":{"plan":{"addr":"0x08100000","bytes":16384,"erase":1,"hash":"4eab6880ee57378b","image_sha256":"63d80194ea47648c3f3bda3274e992794843c34a57a57e9bac6df043b8dbd1a6","part":"stm32f42x","program_bytes":16384,"routine":"stm32f4.flm","sectors":[{"action":"erase+program","addr":"0x08100000","blank_pages":0,"crc_now":"0x22b50ca0","size":16384}],"size_kb":2048},"tck":{"capped":null,"check":"ok (dpidr, tar)","check_ms":49.7754,"halted_core":false,"highest_clean_khz":20000,"id":"swd 2ba01477 0:24770011","khz":10000,"lowered_from":null,"plan":null,"scan_ms":null,"source":"cached","store":"probe RAM","why":null}},"tck_khz":10000,"warnings":[]}
+
+$ dory flash test16k.bin 0x08100000 --commit 4eab6880ee57378b
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 51 ms)
+part stm32f42x (DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000)
+16384 bytes at 0x08100000, stm32f42x with stm32f4.flm (2048 KB of flash): plan 4eab6880ee57378b
+  0x08100000     16 KB  erase+program
+  1 sectors erased, 16384 bytes programmed
+done in 0.53 s (read 0.05, erase 0.23, program 0.17, verify 0.05); 16384 bytes written
+
+real	0m0.859s
+user	0m0.000s
+sys	0m0.030s
+exit 0
+$ dory flash test16k.bin 0x08100000 --commit 4eab6880ee57378b
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 52 ms)
+part stm32f42x (DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000)
+dory flash: the plan is 4c5f30e3653b06cc now, not 4eab6880ee57378b: the flash, the file or the routine changed since that plan. Nothing written
+
+real	0m0.416s
+user	0m0.031s
+sys	0m0.015s
+exit 1
+$ dory read 0x08100000 16384 --out back16k.bin
+part stm32f42x (DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000)
+read 16384 bytes at 0x08100000 in 0.173 s (92 KB/s, SWD 3.750 MHz asked 4000 kHz)
+
+real	0m0.217s
+user	0m0.000s
+sys	0m0.015s
+exit 0
+16k read back equal
+$ dory flash backup.bin 0x08000000
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 53 ms)
+part stm32f42x (DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000)
+2097152 bytes at 0x08000000, stm32f42x with stm32f4.flm (2048 KB of flash): plan 02a8706df1e8912f
+  0x08000000     16 KB  skip
+  0x08004000     16 KB  skip
+  0x08008000     16 KB  skip
+  0x0800c000     16 KB  skip
+  0x08010000     64 KB  skip
+  0x08020000    128 KB  skip
+  0x08040000    128 KB  skip
+  0x08060000    128 KB  skip
+  0x08080000    128 KB  skip
+  0x080a0000    128 KB  skip
+  0x080c0000    128 KB  skip
+  0x080e0000    128 KB  skip
+  0x08100000     16 KB  erase+program
+  0x08104000     16 KB  skip
+  0x08108000     16 KB  skip
+  0x0810c000     16 KB  skip
+  0x08110000     64 KB  skip
+  0x08120000    128 KB  skip
+  0x08140000    128 KB  skip
+  0x08160000    128 KB  skip
+  0x08180000    128 KB  skip
+  0x081a0000    128 KB  skip
+  0x081c0000    128 KB  skip
+  0x081e0000    128 KB  skip
+  1 sectors erased, 16384 bytes programmed
+done in 6.55 s (read 6.04, erase 0.23, program 0.17, verify 0.05); 16384 bytes written
+
+real	0m6.880s
+user	0m0.015s
+sys	0m0.000s
+exit 0
+$ dory read 0x08000000 0x200000 --out after2.bin
+part stm32f42x (DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000)
+read 2097152 bytes at 0x08000000 in 10.954 s (187 KB/s, SWD 3.750 MHz asked 4000 kHz)
+
+real	0m10.998s
+user	0m0.046s
+sys	0m0.000s
+exit 0
+82e090317d42f90f2d5d6df937d288619a65e4b8c8b86dc4bc8d319441406700 *backup.bin
+82e090317d42f90f2d5d6df937d288619a65e4b8c8b86dc4bc8d319441406700 *after2.bin
+RESTORED: after2.bin == backup.bin
+$ dory reset
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 56 ms)
+SYSRESETREQ: reset, running
+
+real	0m0.320s
+user	0m0.015s
+sys	0m0.015s
+exit 0
+$ dory check --samples 0
+1. the wire
+   JTAG: 2 TAP(s): 0x4ba00477, 0x06419041
+   SWD: DPIDR 0x2ba01477, AP0 AHB3-AP
+part stm32f42x (IDCODE 0x06419041)
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 52 ms)
+2. the survey (read only)
+   core Cortex-M4 r0p1 (running, reset since last read), CPUID 0x410fc241
+   ROM table: designer 0x020, part 0x411
+   the part's reads (stm32f42x, part file):
+   FLASH_OPTCR (0x40023c14 = 0x0fffaaed): RDP 0xaa (level 0), nWRP 0xfff (no bank 1 sector protected), SPRMOD 0x0 (nWRP is write protection), BOR_LEV 0x3 (BOR off)
+   FLASH_OPTCR1 (0x40023c18 = 0x0fff0000): nWRP 0xfff (no bank 2 sector protected)
+   FLASH_SIZE (0x1fff7a20 = 0x0800c000): F_SIZE 2048 KB
+   DBGMCU_IDCODE (0xe0042000 = 0x20036419): DEV_ID 0x419 (STM32F42x/43x), REV_ID 0x2003
+   UID0 (0x1fff7a10 = 0x0019002b): U_ID 0x19002b
+   UID1 (0x1fff7a14 = 0x31335105): U_ID 0x31335105
+   UID2 (0x1fff7a18 = 0x32323330): U_ID 0x32323330
+findings: none (0.35 s)
+
+real	0m0.403s
+user	0m0.000s
+sys	0m0.030s
+exit 0
