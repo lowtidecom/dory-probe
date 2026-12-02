@@ -1,0 +1,78 @@
+2026-12-02T00:47:17-04:00
+== run2: after the crc stop, the board put back
+$ ./dory-master.exe scan --jtag-only
+probe Dory on Pico 2 (CMSIS-DAP) (1C3EB85637B5D9F5), firmware d.03 (USB bcdDevice), wires: swd jtag
+jtag: 1 TAP(s), nearest TDO first: 0x06a4401d MPC5606BK (e200z0h)
+      IR 5 bits in total, split 5 (the only split the capture pattern allows; a model confirms it)
+swd:  not tried: the JTAG chain has an e200 JTAGC (no SWD; `dory e200` or `dory bs`)
+part mpc5606b (IDCODE 0x06a4401d)
+exit 0
+$ ./dory-branch.exe flash test16k.bin 0x00804000
+part mpc5606b (IDCODE 0x06a4401d)
+TCK 6000 kHz (cached in probe RAM, ID matched, check ok in 232 ms)
+core halted at reset, SWT off (SWT_CR 0x8000010a)
+DFlash: 16384 bytes at 0x00804000 in 0.2 s
+  sectors: same [1], erased [], programmed [] (0 bytes not blank)
+  read 0.00 s (partial sectors []), target CRCs 0.11 s, erase [] s, buffer loads 0.00 s, programming 0.00 s
+  verified (target CRC-32 per sector); the core is halted (to run it: dory e200 set-pc ADDR, dory e200 go)
+exit 0
+$ ./dory-branch.exe flash erase 0x00804000
+part mpc5606b (IDCODE 0x06a4401d)
+TCK 6000 kHz (cached in probe RAM, ID matched, check ok in 233 ms)
+core halted at reset, SWT off (SWT_CR 0x8000010a)
+0x00804000 (DFlash sector 1) erased in 0.236 s, reads blank
+exit 0
+$ ./dory-branch.exe flash verify dflash-s1.bin 0x00804000
+part mpc5606b (IDCODE 0x06a4401d)
+TCK 6000 kHz (cached in probe RAM, ID matched, check ok in 231 ms)
+16384 bytes at 0x00804000 are the file's (0.4 s, 42026 B/s)
+exit 0
+$ ./dory-master.exe e200 read 0x0 0x100000 --out cflash.after.bin
+TCK 6000 kHz (cached in probe RAM, ID matched, check ok in 232 ms)
+1048576 bytes from 0x00000000 to cflash.after.bin in 24.66 s (42516 B/s)
+exit 0
+$ ./dory-master.exe e200 read 0x800000 0x10000 --out dflash.after.bin
+TCK 6000 kHz (cached in probe RAM, ID matched, check ok in 231 ms)
+65536 bytes from 0x00800000 to dflash.after.bin in 1.55 s (42408 B/s)
+exit 0
+2bbe3733779daae022663dacc2285b0355501ca375a0d5d7208c10da50ee9723 *cflash.after.bin
+899f5a0e730f7d603f9d24cab46e9bf6357746cd877f6113d1f4810d77c13544 *dflash.after.bin
+after: both equal to the backup
+$ ./dory-branch.exe check
+1. the wire
+   JTAG: 1 TAP(s): 0x06a4401d
+   SWD: not tried: the JTAG chain has an e200 JTAGC (no SWD; `dory e200` or `dory bs`)
+part mpc5606b (IDCODE 0x06a4401d)
+TCK 1000 kHz (the default auto needs the OnCE on an e200 chain; `dory e200 status` finds and caches one, then pass it with --khz)
+2. the survey (the e200 core and its OnCE only; no SWD on this chain)
+   core halted (debug mode) (OSR 0x209 [MCLK DEBUG]), JTAGC IDCODE 0x06a4401d, PVR 0x817f0000, SVR 0x00000000
+   found halted: PC 0x40000164, DBSR 0x00000000 []; MSR 0x00000000, ESR 0x00000000, MCSR 0x00000000, SRR0/1 0x00000060 0x00000000, CSRR0/1 0x40004308 0x00001000, IVPR 0x00000000
+   left halted, as found
+   the part's reads (mpc5606b, part file; the core halted, as found):
+   CFLASH_MCR (0xc3f88000 = 0x03200600): DONE 0x1 (idle), PEG 0x1 (the last operation passed), PGM_ERS_EHV 0x0 (nothing selected)
+   CFLASH_LML (0xc3f88004 = 0x0013ffff): TSLK 0x1 (shadow sector and TestFlash locked), MLK 0x3, LLK 0x3f
+   CFLASH_HBL (0xc3f88008 = 0x00000fff): HLK 0xf
+   CFLASH_SLL (0xc3f8800c = 0x0013ffff): STSLK 0x1, SMK 0x3, SLK 0x3f
+   DFLASH_MCR (0xc3f8c000 = 0x06600600): DONE 0x1 (idle), PEG 0x1 (the last operation passed), PGM_ERS_EHV 0x0 (nothing selected)
+   DFLASH_LML (0xc3f8c004 = 0x8013ffff): TSLK 0x1 (TestFlash locked), LLK 0xf
+   DFLASH_SLL (0xc3f8c00c = 0x8013ffff): STSLK 0x1, SLK 0xf
+   PFCR0 (0xc3f8801c = 0x18c780ed): APC 0x3, RWSC 0x3
+   PFCR1 (0xc3f88020 = 0x18c78081): APC 0x3, RWSC 0x3
+4. boundary scan (e200-jtagc-once): IDCODE 0x06a4401d, Capture-IR 00001, boundary register 288 cells (no cell map to compare with)
+(left with IDCODE loaded and EXTEST off; the core as found)
+findings (0.29 s):
+  - the core is halted in debug mode at 0x40000164
+exit 0
+$ ./dory-master.exe e200 reset
+TCK 6000 kHz (cached in probe RAM, ID matched, check ok in 233 ms)
+reset, running (OSR 0x201 [MCLK])
+exit 0
+$ ./dory-master.exe scan --jtag-only
+probe Dory on Pico 2 (CMSIS-DAP) (1C3EB85637B5D9F5), firmware d.03 (USB bcdDevice), wires: swd jtag
+jtag: 1 TAP(s), nearest TDO first: 0x06a4401d MPC5606BK (e200z0h)
+      IR 5 bits in total, split 5 (the only split the capture pattern allows; a model confirms it)
+swd:  not tried: the JTAG chain has an e200 JTAGC (no SWD; `dory e200` or `dory bs`)
+part mpc5606b (IDCODE 0x06a4401d)
+exit 0
+2026-12-02T00:47:49-04:00
+done
