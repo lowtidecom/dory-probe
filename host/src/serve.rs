@@ -447,31 +447,19 @@ impl Drop for Session {
 }
 
 /// Which process holds a probe: a file per serial in the temp folder, so a second client's `probe_busy` can name it
+#[cfg(not(target_family = "wasm"))]
 pub mod holder {
     use std::path::PathBuf;
 
-    #[cfg(target_family = "wasm")]
-    fn path(_serial: &str) -> PathBuf {
-        // no temp folder on the page (std's temp_dir panics on wasm32): one page holds one probe anyway
-        PathBuf::new()
-    }
-
-    #[cfg(not(target_family = "wasm"))]
     fn path(serial: &str) -> PathBuf {
-        std::env::temp_dir().join(format!("dory-session-{}.pid", serial.chars().filter(char::is_ascii_alphanumeric).collect::<String>()))
+        crate::vfs::temp_dir().join(format!("dory-session-{}.pid", serial.chars().filter(char::is_ascii_alphanumeric).collect::<String>()))
     }
 
     pub fn claim(serial: &str) {
-        if cfg!(target_family = "wasm") {
-            return;
-        }
         let _ = std::fs::write(path(serial), std::process::id().to_string());
     }
 
     pub fn release(serial: &str) {
-        if cfg!(target_family = "wasm") {
-            return;
-        }
         if who(serial) == Some(std::process::id()) {
             let _ = std::fs::remove_file(path(serial));
         }
@@ -479,18 +467,12 @@ pub mod holder {
 
     /// The process that said it holds this probe (it may have gone without saying so)
     pub fn who(serial: &str) -> Option<u32> {
-        if cfg!(target_family = "wasm") {
-            return None;
-        }
         std::fs::read_to_string(path(serial)).ok()?.trim().parse().ok()
     }
 
     /// Any session's holder, when the serial isn't known
     pub fn any() -> Vec<(String, u32)> {
-        if cfg!(target_family = "wasm") {
-            return vec![];
-        }
-        let Ok(rd) = std::fs::read_dir(std::env::temp_dir()) else { return vec![] };
+        let Ok(rd) = std::fs::read_dir(crate::vfs::temp_dir()) else { return vec![] };
         rd.flatten()
             .filter_map(|e| {
                 let n = e.file_name().to_string_lossy().into_owned();
@@ -499,6 +481,19 @@ pub mod holder {
                 Some((s, pid))
             })
             .collect()
+    }
+}
+
+/// The page has no temp folder and no process ids (std's panic on wasm32), and one page holds one probe anyway
+#[cfg(target_family = "wasm")]
+pub mod holder {
+    pub fn claim(_serial: &str) {}
+    pub fn release(_serial: &str) {}
+    pub fn who(_serial: &str) -> Option<u32> {
+        None
+    }
+    pub fn any() -> Vec<(String, u32)> {
+        vec![]
     }
 }
 

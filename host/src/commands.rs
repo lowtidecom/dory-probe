@@ -141,7 +141,7 @@ pub static TABLE: &[Cmd] = &[
         "DWT_PCSR sampled on the probe into a histogram",
         arm::profile,
     ),
-    c(&["faults"], &[opt("--seconds", Float, "", "how long to wait (10)"), opt("--syms", File, "", "for the faulting pc's function")], SWD, Inspect, "a vector catch on HardFault: CFSR, HFSR, the fault addresses and the stacked frame", arm::faults),
+    c(&["faults"], &[opt("--seconds", Float, "", "how long to wait (10)"), opt("--syms", File, "", "for the faulting pc's function"), flag("--now", "no wait: the fault registers as they are now, decoded")], SWD, Inspect, "a vector catch on HardFault: CFSR, HFSR, the fault addresses and the stacked frame", arm::faults),
     c(&["run-ram"], &[pos("FILE", File, "an image with a vector table"), opt("--at", Addr, "ADDR", "where (0x20000000)"), flag("--no-reset", "skip the reset first")], SWD, Debug, "load an image into RAM and run it from its vector table", arm::run_ram),
     c(
         &["stub"],

@@ -2003,6 +2003,12 @@
               "type": "file"
             },
             {
+              "help": "no wait: the fault registers as they are now, decoded",
+              "how": "flag",
+              "name": "--now",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",

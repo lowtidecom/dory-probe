@@ -66,6 +66,7 @@ async function runStep(step, log) {
     await t.disconnect();
     return res;
   }
+  if (step.kind === 'w4') return w4(t, step, log);
   for (const f of step.files || []) await t.putFile(f, await fileFrom(f));
   const s = new Session(t, log);
   const o = await open(s, { fake: step.bench });
@@ -98,6 +99,59 @@ async function runStep(step, log) {
   return { error: `no step kind ${step.kind}` };
 }
 
+// docs/152 W4's bench check: the memory view itself, on the real Dory (or a fake bench): its bytes for a range,
+// then live mode, counting the changes it shows
+async function w4(t, step, log) {
+  let s;
+  if (step.serial) {
+    const { findGranted } = await import('./bridge.js');
+    const dev = await findGranted(step.serial);
+    if (!dev) return { open: { error: 'not granted: open the page once and click Connect' } };
+    await t.connect(dev);
+  }
+  s = new Session(t, log);
+  const o = await open(s, { fake: step.bench || null });
+  if (o.error) return { open: { error: o.error } };
+  const { Files } = await import('./files.js');
+  const files = new Files(s, log);
+  const el = document.createElement('section');
+  document.body.append(el);
+  const m = await import('./views/memory.js');
+  const api = m.mount(el, { session: s, files, log });
+  const out = { reads: [] };
+  for (const [a, n] of step.ranges) {
+    const b = await api.test.read(a, n);
+    out.reads.push({ addr: a, hex: b ? [...b].map(x => x.toString(16).padStart(2, '0')).join('') : null, status: api.test.status() });
+  }
+  // live: the first range, for step.live_s seconds
+  await api.test.read(step.ranges[0][0], step.ranges[0][1]);
+  api.test.live();
+  const samples = [];
+  const t0 = performance.now();
+  while (performance.now() - t0 < step.live_s * 1000) {
+    await new Promise(r => setTimeout(r, 250));
+    samples.push({ ms: Math.round(performance.now() - t0), changed: api.test.changedCells(), status: api.test.status() });
+  }
+  api.test.stop();
+  await s.run('session', {}); // waits for the watch to end (requests queue)
+  out.live = samples;
+  if (step.registers) {
+    const el2 = document.createElement('section');
+    document.body.append(el2);
+    const rv = (await import('./views/registers.js')).mount(el2, { session: s, files, log });
+    out.registers = await rv.test.open(step.registers);
+  }
+  if (step.core) {
+    const el3 = document.createElement('section');
+    document.body.append(el3);
+    const cv = (await import('./views/core.js')).mount(el3, { session: s, files, log });
+    out.core = await cv.test.refresh();
+  }
+  s.close();
+  if (step.serial) await t.disconnect();
+  return out;
+}
+
 export async function run(id, log) {
   const plan = await (await fetch(`/plan/${encodeURIComponent(id)}`)).json();
   const results = [];
@@ -107,6 +161,15 @@ export async function run(id, log) {
       r = await runStep(step, log);
     } catch (e) {
       r = { error: `${e.name}: ${e.message}` };
+    } finally {
+      // a real Dory is let go whatever happened: a tab that keeps it claimed locks out every later run (and native)
+      if (step.serial && step.kind !== 'usb') {
+        try {
+          const { findGranted } = await import('./bridge.js');
+          const d = await findGranted(step.serial);
+          if (d && d.opened) await d.close();
+        } catch (e) { /* closed already */ }
+      }
     }
     results.push({ name: step.name, ...r });
     document.title = `${results.length}/${plan.steps.length}`;

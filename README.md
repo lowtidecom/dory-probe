@@ -218,7 +218,7 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory watch` | `ADDR.. [--every-us N] [--seconds S] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | words read on the probe while the core runs; only changes come back, timestamped |
 | `dory capture` | `ADDR [--count N] [--host] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | a write watchpoint; at each hit the engine reads PC, LR, r0-r3 and the word and resumes |
 | `dory profile` | `[--seconds S] [--syms FILE] [--base ADDR] [--shift N] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | DWT_PCSR sampled on the probe into a histogram |
-| `dory faults` | `[--seconds S] [--syms FILE] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | a vector catch on HardFault: CFSR, HFSR, the fault addresses and the stacked frame |
+| `dory faults` | `[--seconds S] [--syms FILE] [--now] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | a vector catch on HardFault: CFSR, HFSR, the fault addresses and the stacked frame |
 | `dory run-ram` | `FILE [--at ADDR] [--no-reset] [--khz N\|auto\|auto-thorough] [--rescan]` | debug | load an image into RAM and run it from its vector table |
 | `dory stub` | `--image FILE CALL.. [--no-reset] [--khz N\|auto\|auto-thorough] [--rescan]` | debug | load a stub into RAM and call its exports in order; r0 of each |
 | `dory pins` | `[--list LIST.json] [--board BOARD.csv] [--skip PIN,..] [--no-walk] [--settle-us N] [--out FILE] [--against GOOD.json] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | the pull pass and the walking test through the core (docs/144) |

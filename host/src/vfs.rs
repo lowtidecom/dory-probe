@@ -78,3 +78,14 @@ mod imp {
 }
 
 pub use imp::*;
+
+/// The host's temp folder, for the small notes the lib keeps between runs (tck_cache's step-downs, its record for
+/// old firmware). The page has none (std's `temp_dir` panics on wasm32, G7261): a path no file system has, so the
+/// notes' reads and writes fail quietly there and the session's own memory is all the page keeps.
+pub fn temp_dir() -> std::path::PathBuf {
+    #[cfg(not(target_family = "wasm"))]
+    #[allow(clippy::disallowed_methods)]
+    return std::env::temp_dir();
+    #[cfg(target_family = "wasm")]
+    return std::path::PathBuf::from("/no-temp-on-the-page");
+}

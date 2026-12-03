@@ -13,6 +13,10 @@
                                 halt; a watch's first event before its answer; a Stop within 100 ms; then the
                                 fake WebUSB Dory (page/fake-usb.js) in each mode. Exit 1 on a fail.
 
+  python serve.py --bench w4    docs/152 W4's check on the F429: the memory view's bytes for RAM and flash ranges
+                                against native `dory read` before and after, then its live mode on RAM that the
+                                running image changes. In Chrome with the grant from an earlier Connect.
+
 Options: --port N (8796), --no-build, --no-open, --serial S (the F429's Dory by default), --chrome PATH,
 --no-lock (serve without taking the F429's lock: for the fake benches, or the page on a `dory serve --ws` that
 holds its own probe).
@@ -274,6 +278,7 @@ def run_tests(port):
         {"name": "session keeps", "kind": "seq", "bench": "f4", "commands": [{"command": "halt"}, {"command": "why"}, {"command": "regs"}]},
         {"name": "live watch", "kind": "live", "bench": "f4-live", "command": "watch", "words": ["0x20000000", "--seconds", "2"]},
         {"name": "cancel watch", "kind": "cancel", "bench": "f4-live", "command": "watch", "words": ["0x20000000", "--seconds", "10"], "after_ms": 300},
+        {"name": "memory view", "kind": "w4", "bench": "f4-live", "ranges": [[0x20000000, 64], [0x08000000, 128]], "live_s": 0.6},
     ]
     usb = [
         ("good", ["info", "scan --swd-only"], None),
@@ -351,7 +356,20 @@ def run_tests(port):
             p.append(f"the stopped watch didn't answer ok: {x}")
     result("cancel: watch stops in 100 ms", p, f"stop took {x.get('stop_ms') or 0:.0f} ms, answer at {x.get('answer_ms', 0):.0f} ms")
 
-    # 5. the fake WebUSB Dory: the bridge, the sync, the interfaces (the native dory can't reach this fake, so the
+    # 5. the memory view (W4) on the fake: its bytes as native `dory read`, and live mode starts and stops cleanly
+    x = res.get("memory view", {})
+    p = []
+    for rd in x.get("reads", []):
+        n = len(rd["hex"] or "") // 2
+        nat = native(["read", hex(rd["addr"]), str(n or 1), "--fake", "f4"])
+        want = "".join(l.split(":", 1)[1].replace(" ", "") for l in nat[1] if ":" in l)
+        if not rd["hex"] or rd["hex"] != want:
+            p.append(f"{hex(rd['addr'])}: page {rd['hex']!r} native {want!r} ({rd['status']})")
+    if not x.get("live") or "live" not in x["live"][-1]["status"]:
+        p.append(f"live mode: {x.get('live') or x}")
+    result("memory view as dory read", p, f"{len(x.get('reads', []))} ranges")
+
+    # 6. the fake WebUSB Dory: the bridge, the sync, the interfaces (the native dory can't reach this fake, so the
     # lines are written here)
     good = None
     for mode, cmds, check in usb:
@@ -444,6 +462,60 @@ def check(port, serial):
     return (1 if bad else 0), f
 
 
+def bench_w4(port, serial):
+    """W4's check: the memory view against `dory read`, and live mode showing a counter move"""
+    ranges = [(0x20000000, 256), (0x08000000, 256)]
+    OUT.mkdir(exist_ok=True)
+    before = {a: native(["read", hex(a), str(n), "--out", str(OUT / f"w4-{a:08x}-a.bin"), "--probe", serial]) for a, n in ranges}
+    steps = [{"name": "w4", "kind": "w4", "serial": serial, "ranges": [list(r) for r in ranges], "live_s": 3, "registers": "RCC", "core": True}]
+    opener = None if "--no-open" in sys.argv else (lambda url: subprocess.Popen([chrome_path(), url]))
+    print("page: the memory view in Chrome (the grant from an earlier Connect)")
+    r = run_plan(port, steps, timeout=300, open_chrome=opener)
+    if r is None:
+        print("FAIL: no report from the page")
+        return 1
+    after = {a: native(["read", hex(a), str(n), "--out", str(OUT / f"w4-{a:08x}-b.bin"), "--probe", serial]) for a, n in ranges}
+    x = r["results"][0]
+    f = OUT / f"w4-{datetime.datetime.now():%Y%m%d-%H%M%S}.json"
+    f.write_text(json.dumps(r, indent=2))
+    if "open" in x:
+        print(f"FAIL: session: {x['open']}")
+        return 1
+    bad = 0
+    for (a, n), rd in zip(ranges, x["reads"]):
+        nb = (OUT / f"w4-{a:08x}-a.bin").read_bytes()
+        na = (OUT / f"w4-{a:08x}-b.bin").read_bytes()
+        pg = bytes.fromhex(rd["hex"] or "")
+        moving = [i for i in range(0, n, 4) if nb[i:i + 4] != na[i:i + 4]]
+        diff = [i for i in range(0, n, 4) if i not in moving and pg[i:i + 4] != nb[i:i + 4]]
+        bad += bool(diff) or len(pg) != n
+        print(f"{'FAIL' if diff or len(pg) != n else 'ok  '} memory view {hex(a)} {n} bytes: {n // 4 - len(diff)} of {n // 4} words as dory read"
+              f" ({len(moving)} moving between the two native reads, not compared: {[hex(a + i) for i in moving]})")
+        for i in diff[:8]:
+            print(f"     {hex(a + i)}: page {pg[i:i + 4].hex()} native {nb[i:i + 4].hex()}")
+    changed = max((s_["changed"] for s_ in x["live"]), default=0)
+    print(f"{'ok  ' if changed else 'FAIL'} live mode: up to {changed} changed byte(s) flagged at once; last status: {x['live'][-1]['status'] if x['live'] else ''}")
+    bad += not changed
+    # the registers view's RCC against native peeks of the same registers
+    rv = x.get("registers") or {}
+    regs = [g for g in rv.get("regs", []) if g["value"] is not None]
+    rbad = []
+    for g in regs[:12]:
+        nat = native(["peek", hex(g["addr"]), "--probe", serial])
+        want = next((l.split(":")[-1].strip() for l in nat[1] if l.startswith("0x")), None)
+        if want is None or int(want, 16) != g["value"]:
+            rbad.append(f"{g['name']} {hex(g['addr'])}: view {g['value']:#010x} native {nat[1] + nat[2]}")
+    print(f"{'FAIL' if rbad or not regs else 'ok  '} registers view {rv.get('svd')} RCC: {len(regs[:12]) - len(rbad)} of {len(regs[:12])} registers as dory peek ({rv.get('status', rv.get('error'))})")
+    for m in rbad:
+        print(f"     {m}")
+    bad += bool(rbad) or not regs
+    c = x.get("core") or {}
+    print(f"{'ok  ' if c.get('regs') else 'FAIL'} core view: {c.get('why')}; faults {c.get('faults')}; code {c.get('code')}")
+    bad += not c.get("regs")
+    print(f"saved {f}")
+    return 1 if bad else 0
+
+
 def main():
     port = int(arg("--port", "8796"))
     serial = arg("--serial", F429_DORY)
@@ -463,6 +535,8 @@ def main():
         if "--check" in sys.argv:
             code, _ = check(port, serial)
             sys.exit(code)
+        if arg("--bench") == "w4":
+            sys.exit(bench_w4(port, serial))
         url = f"http://localhost:{port}/?serial={serial}"
         print(f"serving {url}  ({f'lock {LOCK} taken; Ctrl+C gives it back' if stamp else 'no lock taken: --no-lock'})")
         print("In Chrome: click Connect, pick the Dory, then a command. After the first time the page connects on load.")

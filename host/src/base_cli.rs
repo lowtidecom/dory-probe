@@ -608,6 +608,9 @@ pub fn cmd_read(ctx: &mut Ctx) -> Result<(), Fail> {
     // above 20 MHz the sample point needs the input synchroniser out of the way (dory doctor step 6)
     {
         let mut d = ctx.bench.link()?;
+        // a script an earlier host left running (a watch the page's tab closed on) refuses ours: stopped first,
+        // as connect does (G7263)
+        settle(&mut ctx.bench, &mut *d)?;
         let sys = dory_probe::doctor::clk_sys(&mut *d)?;
         dory_probe::doctor::insync(&mut *d, dory_probe::doctor::DEFAULT_MAP.1, dory_probe::doctor::actual_swclk(sys, khz * 1000) > 20_000_000)?;
     }
