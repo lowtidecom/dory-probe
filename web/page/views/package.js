@@ -5,6 +5,10 @@
 // `pkg set ... --hold S` to set pins, whose events recolour the pads while they're held. When the hold ends (or Stop,
 // or another set) dory puts every register and the boundary register back as they were.
 //
+// Take control (core only): `pkg take` halts the core and turns the ports' clocks on, and the session keeps it so until
+// Release (`pkg release`), Stop, Disconnect or the session's end. Each click then changes that pin inside the one hold
+// (`pkg set` with no --hold), and every pad reads its real state (no "its port's clock may be off").
+//
 // Geometry and drawing are apart on purpose (docs/150 may put this in a board view): `layout()` turns `pkg show`'s
 // pads into SVG boxes, `drawPads()` colours them from a state map. Neither knows about the session.
 import { h, errText } from '../ui.js';
@@ -158,6 +162,8 @@ export function mount(el, { session, files }) {
   let live = false;
   let timer = null;
   let holding = false;
+  let controlled = false;  // inside a `pkg take` hold
+  let leftDone = false;    // a left-over hold put back (or looked at) this session
 
   const via = h('select', {}, h('option', { value: 'core' }, 'core (GPIO registers, SWD)'), h('option', { value: 'bs' }, 'boundary scan (SAMPLE/EXTEST, JTAG)'));
   const bsdl = h('select', { title: 'the BSDL, picked on the Files tab' });
@@ -170,6 +176,9 @@ export function mount(el, { session, files }) {
   const panel = h('div', { class: 'pkg-pad' });
   const liveBtn = h('button', {}, 'Live');
   const stopBtn = h('button', { disabled: true, title: 'end the hold now: dory puts the pins back' }, 'Stop and put back');
+  const ctlBtn = h('button', {}, 'Take control');
+  const ctlNote = h('div', { class: 'small' });
+  const leftBox = h('div', { class: 'small' });
 
   const fileOpts = (sel_, ext, none) => {
     const cur = sel_.value;
@@ -191,6 +200,123 @@ export function mount(el, { session, files }) {
     if (board.value) w.push('--board', board.value);
     return w;
   };
+
+  // ---- take control
+  const key = () => `dory-hold:${session.facts && session.facts.probe}`;
+  const webusb = () => session.t && session.t.kind === 'webusb';
+  const ctlWords = () => {
+    const w = [];
+    if (pkgArg.value.trim()) w.push('--package', pkgArg.value.trim());
+    if (board.value) w.push('--board', board.value);
+    return w;
+  };
+
+  const drawControl = () => {
+    const a = session.allows('pkg take');
+    const bs = via.value === 'bs';
+    ctlBtn.textContent = controlled ? 'Release' : 'Take control';
+    ctlBtn.classList.toggle('on', controlled);
+    ctlBtn.disabled = !controlled && (bs || !a.ok);
+    ctlBtn.title = controlled ? 'put every register and the clocks back, and resume the core if it was running'
+      : bs ? "the core's: boundary scan needs no clocks, it reads and drives every pad as it is"
+      : a.ok ? "halt the core and turn the ports' clocks on until Release: every pad reads its real state, and each click changes a pin inside this one hold"
+      : a.why;
+    via.disabled = controlled;
+    stopBtn.disabled = !(holding || controlled);
+    ctlNote.textContent = !controlled ? ''
+      : webusb() ? "In control: the core is halted with the ports' clocks on. Release, Stop or Disconnect put it all back. If this tab is closed or killed now, nothing can: the core stays halted with the clocks on until the next connect on this computer (it offers Put back) or a reset."
+      : "In control: the core is halted with the ports' clocks on. Release or Stop put it all back, and so does the native dory when this tab closes or the connection drops. If dory serve itself is killed, it stays halted with the clocks on; the next session says so and offers Put back.";
+  };
+
+  const takeControl = async () => {
+    if (holding) {
+      session.cancel();
+      await session.queue;
+    }
+    wanted.clear();
+    status.textContent = 'taking control...';
+    const r = await session.run('pkg take', ctlWords());
+    if (!r.ok) {
+      status.textContent = errText(r);
+      return;
+    }
+    controlled = true;
+    // the page keeps the record (the native dory keeps its own in the temp folder)
+    if (webusb()) try { localStorage.setItem(key(), JSON.stringify(r.result.record)); } catch (e) { /* no storage */ }
+    if (!show) await load();
+    else take(r.result.pads);
+    drawControl();
+    status.textContent = `in control: ${r.result.was_running ? 'the core halted (it resumes at Release)' : 'the core was halted already (it stays so)'}, the ports' clocks on`;
+  };
+
+  const releaseControl = async () => {
+    const r = await session.run('pkg release', []);
+    controlled = false;
+    if (r.ok) {
+      try { localStorage.removeItem(key()); } catch (e) { /* no storage */ }
+      status.textContent = `released: every pin register and the clocks put back${r.result.resumed ? ', the core resumed' : ''}`;
+    } else {
+      status.textContent = `${errText(r)} (the hold's record is kept: Put back from the next connect)`;
+    }
+    drawControl();
+    drawPanel();
+    if (session.facts) await read();
+  };
+
+  // one pin changed inside the hold
+  const setInHold = async (pin, st) => {
+    const extra = [`${pin}=${st}`];
+    if (allow.value.trim()) extra.push('--allow', allow.value.trim());
+    status.textContent = `pkg set ${pin}=${st} (inside the hold)`;
+    const r = await session.run('pkg set', words(extra));
+    if (!r.ok) {
+      status.textContent = errText(r);
+      return;
+    }
+    take(r.result.pads);
+    status.textContent = `${pin}=${st}, inside the hold${r.findings && r.findings.length ? `: ${r.findings.join('; ')}` : ''}`;
+  };
+
+  // a hold an earlier page or a killed dory left: the native session says so in its facts, the page keeps its own
+  const checkLeft = () => {
+    leftBox.innerHTML = '';
+    if (!session.facts || controlled || leftDone) return;
+    const native = session.facts.left_hold;
+    let rec = null;
+    if (webusb()) try { rec = JSON.parse(localStorage.getItem(key()) || 'null'); } catch (e) { /* no storage */ }
+    if (!native && !rec) return;
+    const by = native && native.pid ? `process ${native.pid}` : 'an earlier page of this probe (closed or killed while in control)';
+    const put = h('button', {
+      onclick: async () => {
+        let r;
+        if (native) r = await session.run('pkg release', []);
+        else {
+          await session.t.putFile('dory-hold-left.json', new TextEncoder().encode(JSON.stringify(rec)));
+          r = await session.run('pkg release', ['--left', 'dory-hold-left.json']);
+        }
+        if (r.ok) {
+          leftDone = true;
+          try { localStorage.removeItem(key()); } catch (e) { /* no storage */ }
+          status.textContent = 'put back what the earlier hold left';
+          checkLeft();
+          if (show) read();
+        } else status.textContent = errText(r);
+      },
+    }, 'Put back');
+    const forget = h('button', { title: 'the part was reset or power cycled since: nothing to put back', onclick: () => { leftDone = true; try { localStorage.removeItem(key()); } catch (e) { /* */ } checkLeft(); } }, 'Forget it');
+    leftBox.append(h('div', { style: 'background:#fff3cd;border:1px solid #d4a800;padding:4px 6px;margin:4px 0' }, `A pin hold left by ${by}: the core may still be halted with the ports' clocks on. `, put, ' ', forget));
+  };
+
+  session.beforeClose && session.beforeClose(async () => { if (controlled) await releaseControl(); });
+  session.onChange(() => {
+    if (!session.facts && controlled) {
+      controlled = false;
+      status.textContent = webusb() ? 'disconnected while in control' : 'disconnected while in control: the native dory puts the pins back as the session ends';
+    }
+    if (!session.facts) leftDone = false;
+    drawControl();
+    checkLeft();
+  });
 
   const redraw = () => {
     if (!lay) return;
@@ -255,11 +381,11 @@ export function mount(el, { session, files }) {
     const extra = [...w, '--hold', String(holdS.value || 30)];
     if (allow.value.trim()) extra.push('--allow', allow.value.trim());
     holding = true;
-    stopBtn.disabled = false;
+    drawControl();
     status.textContent = `holding ${w.join(' ')} for ${holdS.value} s (Stop puts them back sooner)`;
     const r = await session.run('pkg set', words(extra), { onEvent: ev => { if (ev.kind === 'pins') take(ev.pads); } });
     holding = false;
-    stopBtn.disabled = true;
+    drawControl();
     if (!r.ok) {
       status.textContent = errText(r);
       wanted.clear();
@@ -295,7 +421,9 @@ export function mount(el, { session, files }) {
     const btns = h('div', {});
     for (const [st_, label] of STATES) {
       const w = why(sel, st_);
-      btns.append(h('button', { disabled: !!w, title: w || `pkg set ${sel.name}=${st_} --hold ${holdS.value}`, onclick: () => { wanted.set(sel.name, st_); apply(); } }, label), ' ');
+      const name = sel.name;
+      const title = controlled ? `pkg set ${name}=${st_} (inside the hold)` : `pkg set ${name}=${st_} --hold ${holdS.value}`;
+      btns.append(h('button', { disabled: !!w, title: w || title, onclick: () => { if (controlled) setInHold(name, st_); else { wanted.set(name, st_); apply(); } } }, label), ' ');
     }
     panel.append(btns);
     if (wanted.size) panel.append(h('div', { class: 'small' }, `held: ${[...wanted].map(([p, x]) => `${p}=${x}`).join(' ')}`));
@@ -307,21 +435,30 @@ export function mount(el, { session, files }) {
     clearTimeout(timer);
     if (live) poll();
   };
-  stopBtn.onclick = () => { wanted.clear(); session.cancel(); };
-  via.onchange = () => { drawPanel(); read(); };
+  stopBtn.onclick = () => {
+    wanted.clear();
+    if (controlled) releaseControl();
+    else session.cancel();
+  };
+  ctlBtn.onclick = () => (controlled ? releaseControl() : takeControl());
+  via.onchange = () => { drawControl(); drawPanel(); read(); };
 
   el.append(
     h('h2', {}, 'Package'),
     h('div', { class: 'bar' }, via, ' ', bsdl, ' ', board, ' ', pkgArg, ' ', allow, ' hold ', holdS, ' s ',
-      h('button', { onclick: () => load() }, 'Read'), ' ', liveBtn, ' ', stopBtn),
+      h('button', { onclick: () => load() }, 'Read'), ' ', liveBtn, ' ', ctlBtn, ' ', stopBtn),
+    leftBox,
+    ctlNote,
     status,
     h('div', { class: 'pkg-wrap', style: 'display:flex;gap:1em;align-items:flex-start;flex-wrap:wrap' }, h('div', { style: 'flex:1 1 520px' }, svg), panel),
     h('div', { class: 'small' }, 'Orange reads 1, blue 0, grey not read. A black edge: an output. A dashed edge: an input (orange dashes pulled up, blue down, grey no pull). Purple: another function. Red and dark pads are supplies and ground.'),
     busPanel(session, words, allow, () => sel),
   );
   drawPanel();
+  drawControl();
+  checkLeft();
   return {
-    shown() { if (!show && session.facts) load(); },
+    shown() { drawControl(); checkLeft(); if (!show && session.facts) load(); },
     hidden() { live = false; liveBtn.classList.remove('on'); clearTimeout(timer); },
   };
 }

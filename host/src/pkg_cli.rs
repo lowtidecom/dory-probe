@@ -6,6 +6,9 @@
 //! - `pkg get`: every pad's level and how the back end sees it. Reads only (inspect).
 //! - `pkg set PIN=STATE ..`: pins set, read back, held `--hold S`, then everything put back (pintest).
 //! - `pkg cross PIN ..`: each pin set by one back end and read by the other (pintest): the §152.6 check.
+//! - `pkg take` / `pkg release`: a session's hold (the page's Take control). The core halted, the ports' clocks on,
+//!   and kept that way between requests, so `pkg get` sees every pin and each `pkg set` changes pins inside the one
+//!   hold. `pkg release`, or the session's end, puts every register back and resumes a core that was running.
 //!
 //! What may be set is decided before anything is sent (src/pinstate.rs `refusal`): not a supply, crystal, strap or
 //! the debug wire's pin; within the board file's limits; and with no board file, no driving a pin the run doesn't
@@ -191,6 +194,8 @@ struct OnCore {
     part: Option<&'static Loaded>,
     core: CoreBackend,
     was_running: Option<bool>,
+    /// the session's hold this request runs inside (`pkg take`): kept on, not put back, at the end
+    in_hold: bool,
 }
 
 fn no_pull(part: Option<&Loaded>) -> BTreeSet<String> {
@@ -212,13 +217,24 @@ fn pin_list(ctx: &mut Ctx, part: Option<&Loaded>, wire: Wire) -> Result<dory_pro
 
 fn on_core(ctx: &mut Ctx) -> Result<OnCore, Fail> {
     let (mut dap, d) = crate::base_cli::connect(ctx)?;
+    if let Some(h) = ctx.bench.held.take() {
+        let other = ctx.get("--part").filter(|p| h.part.is_some_and(|l| !l.file.part.name.eq_ignore_ascii_case(p)));
+        if other.is_some() || ctx.has("--list") {
+            ctx.bench.held = Some(h);
+            return Err(Fail::usage("the session holds the pins of the part it took (pkg take): --part and --list can't change that; pkg release first"));
+        }
+        return Ok(OnCore { dap, d, part: h.part, core: h.core, was_running: Some(h.was_running), in_hold: true });
+    }
     let part = if ctx.has("--list") { None } else { crate::part_cli::pick_swd(ctx, &mut dap)?.0 };
     let list = pin_list(ctx, part, Wire::Swd)?;
-    Ok(OnCore { dap, d, part, core: CoreBackend::new(list, no_pull(part)), was_running: None })
+    Ok(OnCore { dap, d, part, core: CoreBackend::new(list, no_pull(part)), was_running: None, in_hold: false })
 }
 
 impl OnCore {
     fn halt(&mut self) -> Result<(), Fail> {
+        if self.in_hold {
+            return Ok(());
+        }
         let running = cortexm::read32(&mut self.dap, cortexm::DHCSR)? & cortexm::S_HALT == 0;
         if running {
             cortexm::halt(&mut self.dap)?;
@@ -227,8 +243,19 @@ impl OnCore {
         Ok(())
     }
 
-    /// The pins put back, then the core as found
-    fn finish(&mut self, ctx: &mut Ctx) -> Result<(), Fail> {
+    /// The pins put back, then the core as found; inside a session's hold, the hold kept for the next request
+    fn finish(self, ctx: &mut Ctx) -> Result<(), Fail> {
+        let mut me = self;
+        if me.in_hold {
+            ctx.note("(inside the session's hold: the core stays halted and the pins stay set until pkg release)");
+            ctx.put("in_hold", true);
+            ctx.bench.held = Some(Held { core: me.core, was_running: me.was_running == Some(true), part: me.part });
+            return Ok(());
+        }
+        me.finish_now(ctx)
+    }
+
+    fn finish_now(&mut self, ctx: &mut Ctx) -> Result<(), Fail> {
         let mut r = dory_probe::pins::EngineRunner { d: &mut *self.d };
         let x = self.core.restore(&mut Via::Core(&mut r));
         if self.was_running == Some(true) {
@@ -297,16 +324,40 @@ pub fn get(ctx: &mut Ctx) -> Result<(), Fail> {
     let via = via_name(ctx);
     ctx.put("via", via);
     if via == "core" {
+        let setup = ctx.has("--setup");
         let mut oc = on_core(ctx)?;
-        let pkg = package(ctx, oc.part.map(|l| l.file.part.name.as_str()))?;
-        let names = pin_names(ctx, &pkg, "PIN")?;
-        let mut r = dory_probe::pins::EngineRunner { d: &mut *oc.d };
-        let reads = oc.core.read(&mut Via::Core(&mut r), &names)?;
-        ctx.say(format!("{} {}, by the core's registers ({} pins; the core left as it was, nothing written):", pkg.part, pkg.name, reads.len()));
+        let in_hold = oc.in_hold;
+        let x = (|| -> Result<_, Fail> {
+            let pkg = package(ctx, oc.part.map(|l| l.file.part.name.as_str()))?;
+            let names = pin_names(ctx, &pkg, "PIN")?;
+            if setup && !in_hold {
+                oc.halt()?;
+                // a set of nothing: saves, and turns the setup (the ports' clocks) on
+                let mut r = dory_probe::pins::EngineRunner { d: &mut *oc.d };
+                oc.core.set(&mut Via::Core(&mut r), &[])?;
+            }
+            let mut r = dory_probe::pins::EngineRunner { d: &mut *oc.d };
+            let reads = oc.core.read(&mut Via::Core(&mut r), &names)?;
+            Ok((pkg, reads))
+        })();
+        let fin = oc.finish(ctx);
+        let (pkg, reads) = x?;
+        fin?;
+        let how = if in_hold {
+            "inside the session's hold: the core halted, the ports' clocks on"
+        } else if setup {
+            "with the setup on (core halted, the ports' clocks on, then all put back as found)"
+        } else {
+            "the core left as it was, nothing written"
+        };
+        ctx.say(format!("{} {}, by the core's registers ({} pins; {how}):", pkg.part, pkg.name, reads.len()));
         say_reads(ctx, &pkg, &reads, None);
         ctx.put("package", &pkg.name);
         ctx.put("pads", pads_json(&pkg, &reads));
         return Ok(());
+    }
+    if ctx.has("--setup") {
+        return Err(Fail::usage("--setup is the core's: boundary scan reads every pad with no clocks to turn on"));
     }
     let mut ch = on_chain(ctx, false)?;
     let x = (|| -> Result<_, Fail> {
@@ -336,11 +387,16 @@ pub fn get(ctx: &mut Ctx) -> Result<(), Fail> {
 /// the core's registers; then the registers put back. Err with the refusal if the pin doesn't follow both pulls.
 fn float_test(ctx: &mut Ctx, core: &mut CoreBackend, via: &mut Via, pin: &str) -> Result<(), Fail> {
     let p = [pin.to_string()];
+    // inside a hold, the registers go back to where the hold had them, not as found
+    let held = core.holding().then(|| core.now());
     core.set(via, &[(pin.to_string(), Want::Up)])?;
     let up = core.read(via, &p)?.get(pin).and_then(|r| r.level);
     core.set(via, &[(pin.to_string(), Want::Down)])?;
     let down = core.read(via, &p)?.get(pin).and_then(|r| r.level);
-    core.restore(via)?;
+    match &held {
+        Some(regs) => core.back_to(via, regs)?,
+        None => core.restore(via)?,
+    }
     let lv = |x: Option<bool>| x.map(|l| (l as u8).to_string()).unwrap_or("?".into());
     if up == Some(true) && down == Some(false) {
         ctx.note(format!("{pin}: follows the pull up and the pull down, so nothing on the board holds it: driving it"));
@@ -416,12 +472,13 @@ pub fn set(ctx: &mut Ctx) -> Result<(), Fail> {
             let n = hold(ctx, &pkg, secs, || oc.core.read(&mut Via::Core(&mut dory_probe::pins::EngineRunner { d: &mut *oc.d }), &names))?;
             Ok((reads, n))
         })();
+        let in_hold = oc.in_hold;
         let fin = oc.finish(ctx);
         let (reads, n) = x?;
         fin?;
         ctx.put("pads", pads_json(&pkg, &reads));
         ctx.put("held", json!({"seconds": secs, "reads": n}));
-        ctx.put("put_back", true);
+        ctx.put("put_back", !in_hold);
         return Ok(());
     }
     let mut ch = on_chain(ctx, true)?;
@@ -464,6 +521,232 @@ pub fn set(ctx: &mut Ctx) -> Result<(), Fail> {
     ctx.put("held", json!({"seconds": secs, "reads": n}));
     ctx.put("put_back", true);
     Ok(())
+}
+
+// ------------------------------------------------------------------ take control (a session's hold)
+
+/// A session's hold on the pins (`pkg take`), kept in its bench between requests: the core backend with what it
+/// saved, whether the core was running, and the part whose pins these are
+pub struct Held {
+    core: CoreBackend,
+    was_running: bool,
+    part: Option<&'static Loaded>,
+}
+
+impl Held {
+    pub fn part_name(&self) -> Option<&str> {
+        self.part.map(|l| l.file.part.name.as_str())
+    }
+}
+
+/// What a hold's record on file says: enough for another process to put the pins back and resume the core, if the
+/// one holding them dies (the page's tab killed, `dory serve` killed). JSON, the same on the page (kept in its
+/// browser storage) as on the native side (in the temp folder, by probe serial).
+pub fn hold_record(probe: Option<&str>, h: &Held) -> Value {
+    json!({
+        "format": 1,
+        "kind": "dory pkg hold",
+        "probe": probe,
+        "part": h.part_name(),
+        "was_running": h.was_running,
+        "pid": hold_file::pid(),
+        "put_back": h.core.put_back_writes().unwrap_or_default().iter().map(|(a, v)| [format!("{a:#010x}"), format!("{v:#010x}")]).collect::<Vec<_>>(),
+    })
+}
+
+/// The hold's record in the temp folder, by probe serial (native only: the page has no temp folder, and keeps its
+/// own copy in browser storage)
+pub mod hold_file {
+    use serde_json::Value;
+
+    #[cfg(not(target_family = "wasm"))]
+    fn path(serial: &str) -> std::path::PathBuf {
+        crate::vfs::temp_dir().join(format!("dory-hold-{}.json", serial.chars().filter(char::is_ascii_alphanumeric).collect::<String>()))
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    pub fn pid() -> Option<u32> {
+        Some(std::process::id())
+    }
+    #[cfg(target_family = "wasm")]
+    pub fn pid() -> Option<u32> {
+        None
+    }
+
+    #[cfg(not(target_family = "wasm"))]
+    pub fn write(serial: &str, v: &Value) {
+        let _ = std::fs::write(path(serial), v.to_string());
+    }
+    #[cfg(not(target_family = "wasm"))]
+    pub fn read(serial: &str) -> Option<Value> {
+        serde_json::from_str(&std::fs::read_to_string(path(serial)).ok()?).ok()
+    }
+    #[cfg(not(target_family = "wasm"))]
+    pub fn remove(serial: &str) {
+        let _ = std::fs::remove_file(path(serial));
+    }
+
+    #[cfg(target_family = "wasm")]
+    pub fn write(_serial: &str, _v: &Value) {}
+    #[cfg(target_family = "wasm")]
+    pub fn read(_serial: &str) -> Option<Value> {
+        None
+    }
+    #[cfg(target_family = "wasm")]
+    pub fn remove(_serial: &str) {}
+}
+
+/// The record's writes, checked: pairs of 0x words
+fn record_writes(v: &Value) -> Result<Vec<(u32, u32)>, String> {
+    let w = v["put_back"].as_array().ok_or("no put_back list")?;
+    w.iter()
+        .map(|p| {
+            let n = |x: &Value| x.as_str().and_then(|s| s.strip_prefix("0x")).and_then(|s| u32::from_str_radix(s, 16).ok());
+            match (n(&p[0]), n(&p[1])) {
+                (Some(a), Some(b)) => Ok((a, b)),
+                _ => Err(format!("{p}: not [\"0xADDR\", \"0xVALUE\"]")),
+            }
+        })
+        .collect()
+}
+
+/// A probe's serial, for the hold file; none on a simulated bench (tests run side by side)
+fn file_serial(ctx: &Ctx) -> Option<String> {
+    if ctx.bench.is_fake() {
+        return None;
+    }
+    ctx.bench.opened.clone()
+}
+
+/// `pkg take`: halt, save, the setup on, and keep it all for the session's next requests
+pub fn take(ctx: &mut Ctx) -> Result<(), Fail> {
+    if !ctx.bench.is_session() {
+        return Err(Fail::usage("pkg take holds the pins across requests, so it's for a session (dory serve, the page); on the command line: pkg get --setup, or pkg set PIN=STATE --hold S"));
+    }
+    let mut oc = on_core(ctx)?;
+    let again = oc.in_hold;
+    let x = (|| -> Result<_, Fail> {
+        let pkg = package(ctx, oc.part.map(|l| l.file.part.name.as_str()))?;
+        let names = pin_names(ctx, &pkg, "--no-such-arg")?;
+        oc.halt()?;
+        let mut r = dory_probe::pins::EngineRunner { d: &mut *oc.d };
+        oc.core.set(&mut Via::Core(&mut r), &[])?;
+        let reads = oc.core.read(&mut Via::Core(&mut r), &names)?;
+        Ok((pkg, reads))
+    })();
+    let (pkg, reads) = match x {
+        Ok(v) => v,
+        Err(e) => {
+            // nothing kept: put back what was done
+            if !again {
+                let _ = oc.finish_now(ctx);
+            } else {
+                let _ = oc.finish(ctx);
+            }
+            return Err(e);
+        }
+    };
+    let was_running = oc.was_running == Some(true);
+    let held = Held { core: oc.core, was_running, part: oc.part };
+    let rec = hold_record(ctx.bench.opened.as_deref(), &held);
+    if let Some(s) = file_serial(ctx) {
+        hold_file::write(&s, &rec);
+    }
+    ctx.bench.held = Some(held);
+    ctx.say(format!(
+        "{} {}: {} (the core {}, the ports' clocks on); pkg set changes pins inside it, pkg release puts everything back:",
+        pkg.part,
+        pkg.name,
+        if again { "already held" } else { "held" },
+        if was_running { "halted, and resumed at release" } else { "was halted already, and stays so at release" },
+    ));
+    say_reads(ctx, &pkg, &reads, None);
+    ctx.put("via", "core");
+    ctx.put("package", &pkg.name);
+    ctx.put("pads", pads_json(&pkg, &reads));
+    ctx.put("in_hold", true);
+    ctx.put("was_running", was_running);
+    ctx.put("record", rec);
+    Ok(())
+}
+
+/// `pkg release`: the session's hold put back; or, with none, a record a dead process left (`--left FILE`, or the
+/// temp folder's for this probe)
+pub fn release(ctx: &mut Ctx) -> Result<(), Fail> {
+    let (mut dap, mut d) = crate::base_cli::connect(ctx)?;
+    if let Some(mut h) = ctx.bench.held.take() {
+        let mut r = dory_probe::pins::EngineRunner { d: &mut *d };
+        if let Err(e) = h.core.restore(&mut Via::Core(&mut r)) {
+            ctx.bench.held = Some(h);
+            return Err(e.into());
+        }
+        if h.was_running {
+            cortexm::resume(&mut dap)?;
+        }
+        if let Some(s) = file_serial(ctx) {
+            hold_file::remove(&s);
+        }
+        ctx.say(format!("released: every pin register and the ports' clocks put back as found; the core {}", if h.was_running { "resumed" } else { "left halted, as found" }));
+        ctx.put("released", "session");
+        ctx.put("resumed", h.was_running);
+        return Ok(());
+    }
+    let (rec, from) = match ctx.get("--left") {
+        Some(f) => (serde_json::from_str::<Value>(&ctx.read_text(f)?).map_err(|e| Fail::file(f, e.to_string()))?, f.to_string()),
+        None => match file_serial(ctx).and_then(|s| hold_file::read(&s)) {
+            Some(v) => (v, "the temp folder's record".to_string()),
+            None => {
+                ctx.say("nothing held: no hold in this session and no record of one left on this probe");
+                ctx.put("released", Value::Null);
+                return Ok(());
+            }
+        },
+    };
+    if rec["kind"] != "dory pkg hold" {
+        return Err(Fail::file(&from, "not a dory pkg hold record"));
+    }
+    if let (Some(p), Some(o)) = (rec["probe"].as_str(), ctx.bench.opened.as_deref()) {
+        if p != o && !ctx.bench.is_fake() {
+            return Err(Fail::usage(format!("{from}: a hold on probe {p}, not this one ({o})")));
+        }
+    }
+    let writes = record_writes(&rec).map_err(|e| Fail::file(&from, e))?;
+    let mut r = dory_probe::pins::EngineRunner { d: &mut *d };
+    dory_probe::pins::restore_writes(&mut r, &writes)?;
+    let resume = rec["was_running"] == true && cortexm::read32(&mut dap, cortexm::DHCSR)? & cortexm::S_HALT != 0;
+    if resume {
+        cortexm::resume(&mut dap)?;
+    }
+    if ctx.get("--left").is_none() {
+        if let Some(s) = file_serial(ctx) {
+            hold_file::remove(&s);
+        }
+    }
+    ctx.say(format!(
+        "released a hold left by {} (from {from}): {} registers put back; the core {}",
+        rec["pid"].as_u64().map(|p| format!("process {p}")).unwrap_or("an earlier page".into()),
+        writes.len(),
+        if resume { "resumed" } else { "left as it is" }
+    ));
+    ctx.put("released", "left");
+    ctx.put("resumed", resume);
+    Ok(())
+}
+
+/// Commands that would undo or break a session's hold from under it: refused while one is on
+pub fn breaks_hold(name: &str, words: &[String]) -> Option<&'static str> {
+    let bs = words.windows(2).any(|w| w[0] == "--via" && w[1] == "bs");
+    if name.starts_with("bus ") || name == "pkg cross" {
+        return Some("it sets pins and puts them back on its own");
+    }
+    if name.starts_with("pkg ") && bs {
+        return Some("boundary scan over JTAG, and EXTEST holds the part in reset");
+    }
+    let runs = ["go", "reset", "run-ram", "stub", "bootsel", "reboot", "pins", "pins find", "check", "doctor"];
+    if runs.contains(&name) || name.starts_with("flash") || name.starts_with("bs ") || name.starts_with("e200") {
+        return Some("it runs, resets or reconfigures the part");
+    }
+    None
 }
 
 // ------------------------------------------------------------------ cross

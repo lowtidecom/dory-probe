@@ -198,6 +198,26 @@ impl CoreBackend {
         self.list.pins.iter().find(|p| p.name.eq_ignore_ascii_case(name))
     }
 
+    /// The writes that put everything back as found (the setup last), while holding: kept on file by a session
+    pub fn put_back_writes(&self) -> Option<Vec<(u32, u32)>> {
+        self.saved.as_ref().map(|s| crate::pins::put_back_writes(&self.list, s))
+    }
+
+    /// The pin registers as this backend has them now (while holding)
+    pub fn now(&self) -> BTreeMap<u32, u32> {
+        self.cur.clone()
+    }
+
+    /// Back to registers [`CoreBackend::now`] gave, inside the hold: what changed since is written again
+    pub fn back_to(&mut self, via: &mut Via, regs: &BTreeMap<u32, u32>) -> Result<(), Error> {
+        let steps: Vec<Step> = self.list.registers.iter().filter(|a| regs.get(a).is_some() && self.cur.get(a) != regs.get(a)).map(|&a| Step::Write(a, regs[&a])).collect();
+        self.cur = regs.clone();
+        if !steps.is_empty() {
+            via.run(&steps)?;
+        }
+        Ok(())
+    }
+
     fn ops(&self, name: &str, w: Want) -> Option<&[FieldOp]> {
         let p = self.pin(name)?;
         Some(match w {

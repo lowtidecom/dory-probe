@@ -1,0 +1,22 @@
+{
+  "exit": 2,
+  "json": {
+    "command": "pkg get",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "usage",
+      "message": "--setup is the core's: boundary scan reads every pad with no clocks to turn on"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": null,
+    "result": {
+      "via": "bs"
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

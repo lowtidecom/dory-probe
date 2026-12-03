@@ -153,6 +153,12 @@ impl Session {
         said.push(self.tap_note.clone());
         said.push("long commands (watch, capture, sample, uart read) send events as they run, before their answer".into());
         said.push("no part file picked (part is null): parts come with docs/147".into());
+        let left = if b.is_fake() { None } else { b.opened.as_deref().and_then(crate::pkg_cli::hold_file::read) };
+        if let Some(l) = &left {
+            if b.held.is_none() {
+                said.push(format!("a pin hold (pkg take) that {} left is on file: the core may be halted with the ports' clocks on; pkg release puts it back", l["pid"].as_u64().map(|p| format!("process {p}")).unwrap_or("an earlier session".into())));
+            }
+        }
         json!({
             "probe": b.opened,
             "fake": b.fake_name(),
@@ -165,6 +171,8 @@ impl Session {
             "clock_checks": b.clock_checks,
             "requests": self.requests,
             "uart_tap": b.tap.as_ref().map(|t| json!({"mask": t.mask, "baud": t.baud})),
+            "pins_held": b.held.as_ref().map(|h| json!({"part": h.part_name()})),
+            "left_hold": if b.held.is_none() { left } else { None },
             "said": said,
         })
     }
@@ -351,6 +359,11 @@ usage: {}", e.message, cmd.usage_line()));
             return Err(Fail::usage("--parts: the session's part files are set when it starts (dory serve --parts DIR)"));
         }
         let argv: Vec<String> = argv.into_iter().filter(|w| w != "--json").collect();
+        if self.bench.as_ref().is_some_and(|b| b.held.is_some()) {
+            if let Some(why) = crate::pkg_cli::breaks_hold(&cmd.name(), &argv) {
+                return Err(Fail::new("refused_by_policy", format!("dory {}: the session holds the pins (pkg take), and {why}", cmd.name())).hint("pkg release first (the page's Release)"));
+            }
+        }
         let vals = cli::parse(cmd, &argv)?;
         let need = cmd.level_for(&vals);
         if need > self.level() {
@@ -438,8 +451,28 @@ usage: {}", e.message, cmd.usage_line()));
     }
 }
 
+impl Session {
+    /// The session ending (stdin closed, the socket gone, the page's disconnect): a hold it has (`pkg take`) is put
+    /// back first. The answer, or None with no hold.
+    pub fn end(&mut self) -> Option<Value> {
+        if self.bench.as_ref().is_none_or(|b| b.held.is_none()) {
+            return None;
+        }
+        self.events = None;
+        let v = self.run("pkg release", &Value::Null);
+        if v["ok"] != true {
+            eprintln!("dory: the session's pin hold couldn't be put back as it ended: {}", v["error"]["message"]);
+        }
+        Some(v)
+    }
+}
+
 impl Drop for Session {
     fn drop(&mut self) {
+        // not on the page: its dory_close isn't an export that can wait on WebUSB, so the page sends pkg release
+        // itself before it closes (web/page/session.js)
+        #[cfg(not(target_family = "wasm"))]
+        self.end();
         if let Some(s) = self.probe() {
             holder::release(&s);
         }
@@ -513,7 +546,8 @@ pub fn cmd_serve(ctx: &mut Ctx) -> Result<(), Fail> {
         let v = s.handle(line);
         write_line(&v);
     })?;
-    // stdin closed: the session ends, and the probe is let go. Nothing more on stdout.
+    // stdin closed: the session ends (a pin hold put back), and the probe is let go. Nothing more on stdout.
+    s.end();
     std::process::exit(0)
 }
 
@@ -642,6 +676,72 @@ mod tests {
         let v = s.run("uart read", &json!({"since": "session start"}));
         assert_eq!(v["result"]["text"], "between
 ", "{v}");
+    }
+
+    #[test]
+    fn take_control_holds_across_requests_and_puts_back() {
+        let mut s = Session::open(crate::commands::TABLE, None, Some("f4"), Level::Full, None).unwrap();
+        let running = |s: &mut Session| s.run("why", &Value::Null)["result"]["state"] != json!(["halted"]);
+        assert!(running(&mut s), "the fake f4 starts running");
+        let t = s.run("pkg take", &Value::Null);
+        assert_eq!(t["ok"], true, "{t}");
+        assert_eq!(t["result"]["was_running"], true);
+        assert!(!running(&mut s), "halted while held");
+        assert_eq!(s.facts()["pins_held"]["part"], "stm32f42x", "{}", s.facts());
+        // every pad read with the clocks on: none unknown
+        let g = s.run("pkg get", &Value::Null);
+        assert_eq!(g["result"]["in_hold"], true, "{g}");
+        assert!(g["result"]["pads"].as_array().unwrap().iter().all(|p| p["mode"] != "unknown"), "{g}");
+        // two sets, one hold: the first pin stays set through the second
+        let a = s.run("pkg set", &json!(["PA9=high", "--allow", "PA9"]));
+        assert_eq!(a["ok"], true, "{a}");
+        assert_eq!(a["result"]["put_back"], false, "{a}");
+        let b = s.run("pkg set", &json!(["PA10=low", "--allow", "PA10"]));
+        assert_eq!(b["ok"], true, "{b}");
+        let g = s.run("pkg get", &json!(["PA9", "PA10"]));
+        let pad = |g: &Value, n: &str| g["result"]["pads"].as_array().unwrap().iter().find(|p| p["pin"] == n).cloned().unwrap();
+        assert_eq!(pad(&g, "PA9")["mode"], "output", "{g}");
+        assert_eq!(pad(&g, "PA9")["level"], 1, "{g}");
+        assert_eq!(pad(&g, "PA10")["level"], 0, "{g}");
+        // what would break the hold is refused, before the probe
+        for (c, a) in [("go", Value::Null), ("pkg cross", json!(["PA9"])), ("pkg get", json!(["--via", "bs"])), ("bus spi", json!(["--jedec"]))] {
+            let r = s.run(c, &a);
+            assert_eq!(r["error"]["kind"], "refused_by_policy", "{c}: {r}");
+        }
+        assert!(!running(&mut s));
+        let r = s.run("pkg release", &Value::Null);
+        assert_eq!(r["result"]["released"], "session", "{r}");
+        assert!(running(&mut s), "resumed");
+        let g = s.run("pkg get", &json!(["PA9"]));
+        assert_ne!(pad(&g, "PA9")["mode"], "output", "put back: {g}");
+        assert_eq!(s.run("pkg release", &Value::Null)["result"]["released"], Value::Null, "nothing held");
+        // a hold the session still has when it ends is put back
+        assert_eq!(s.run("pkg take", &Value::Null)["ok"], true);
+        let e = s.end().expect("a hold to put back");
+        assert_eq!(e["result"]["released"], "session", "{e}");
+        assert!(running(&mut s));
+        assert!(s.end().is_none());
+    }
+
+    #[test]
+    fn a_hold_left_by_a_dead_process_is_put_back_from_its_record() {
+        let mut s = Session::open(crate::commands::TABLE, None, Some("f4"), Level::Full, None).unwrap();
+        let t = s.run("pkg take", &Value::Null);
+        assert_eq!(t["ok"], true, "{t}");
+        assert_eq!(s.run("pkg set", &json!(["PA9=high", "--allow", "PA9"]))["ok"], true);
+        // the process dies: its hold is gone, the part still halted with PA9 driven
+        s.bench.as_mut().unwrap().held = None;
+        let dir = crate::vfs::temp_dir().join(format!("dory-hold-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("left.json");
+        std::fs::write(&f, t["result"]["record"].to_string()).unwrap();
+        let r = s.run("pkg release", &json!(["--left", f.to_str().unwrap()]));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(r["result"]["released"], "left", "{r}");
+        assert_eq!(r["result"]["resumed"], true, "{r}");
+        let g = s.run("pkg get", &json!(["PA9"]));
+        assert_ne!(g["result"]["pads"][0]["mode"], "output", "{g}");
+        assert_ne!(s.run("why", &Value::Null)["result"]["state"], json!(["halted"]));
     }
 
     #[test]

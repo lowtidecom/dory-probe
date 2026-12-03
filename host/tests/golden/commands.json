@@ -3185,6 +3185,12 @@
               "type": "one of core|bs"
             },
             {
+              "help": "core: halt, turn the ports' clocks on, read, then put it all back and resume (pintest)",
+              "how": "flag",
+              "name": "--setup",
+              "type": "text"
+            },
+            {
               "help": "the package: the part's by name (lqfp144), or a package file (the part's only one if none)",
               "how": "opt",
               "name": "--package",
@@ -3259,8 +3265,126 @@
           ],
           "command": "pkg get",
           "level": "inspect",
+          "level_note": "with --setup: pintest",
+          "summary": "each pad's level and mode, by the core's registers or by SAMPLE; nothing written (but --setup's clocks, put back)"
+        },
+        {
+          "args": [
+            {
+              "help": "the package: the part's by name (lqfp144), or a package file (the part's only one if none)",
+              "how": "opt",
+              "name": "--package",
+              "type": "text"
+            },
+            {
+              "help": "the board file: pins to skip, never drive, expect (docs/147 §147.7)",
+              "how": "opt",
+              "name": "--board",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "pkg take",
+          "level": "pintest",
           "level_note": "",
-          "summary": "each pad's level and mode, by the core's registers or by SAMPLE; nothing written"
+          "summary": "a session's hold (the page's Take control): the core halted and the ports' clocks on until pkg release or the session ends"
+        },
+        {
+          "args": [
+            {
+              "help": "a hold's record a closed page or a killed dory left (default: the temp folder's for this probe)",
+              "how": "opt",
+              "name": "--left",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "pkg release",
+          "level": "pintest",
+          "level_note": "",
+          "summary": "the session's hold put back (every register, the clocks, the core resumed if it ran); or one a dead process left"
         },
         {
           "args": [

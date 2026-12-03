@@ -1,0 +1,46 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "pkg get",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": {
+      "by": "DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000",
+      "name": "stm32f42x",
+      "part_source": "builtin",
+      "title": "STM32F42x/43x (2 MB die)"
+    },
+    "probe": "FAKE0001",
+    "result": {
+      "package": "lqfp144",
+      "pads": [
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "1",
+          "pin": "PE2",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "101",
+          "pin": "PA9",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "128",
+          "pin": "PG13",
+          "pull": "none"
+        }
+      ],
+      "via": "core"
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

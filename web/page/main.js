@@ -134,7 +134,7 @@ class App {
       }
     };
     $('disconnect').onclick = async () => {
-      this.session.close();
+      await this.session.close();
       if (this.transport.disconnect) await this.transport.disconnect();
       $('state').textContent = 'closed: the native dory can open the probe';
     };

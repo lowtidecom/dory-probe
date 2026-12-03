@@ -325,6 +325,9 @@ pub struct Bench {
     pub settled: bool,
     /// A session's UART tap, on from the session's start to its end ([`Bench::hold_tap`])
     pub tap: Option<SessionTap>,
+    /// `pkg take`'s hold: the core halted, the ports' clocks on and the pins as the session's requests set them,
+    /// until `pkg release` or the session's end (src/pkg_cli.rs)
+    pub held: Option<crate::pkg_cli::Held>,
 }
 
 /// The tap a session keeps on: its ports and bauds, and the host buffer every TAP record lands in
@@ -338,7 +341,7 @@ pub struct SessionTap {
 impl Bench {
     pub fn new(serial: Option<&str>, fake: Option<&str>) -> Bench {
         let t = fake.and_then(dory_probe::fake_bench::bench).map(|t| dory_probe::fake_link::Shared(std::rc::Rc::new(std::cell::RefCell::new(t))));
-        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, settled: false, tap: None }
+        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, settled: false, tap: None, held: None }
     }
 
     /// A bench that keeps what it opens, for a session

@@ -450,7 +450,17 @@ pub fn inputs(list: &PinList, runner: &mut dyn Runner) -> Result<Vec<(String, bo
 
 /// Everything back as [`save`] found it, the setup registers last
 pub fn restore(list: &PinList, runner: &mut dyn Runner, saved: &Saved) -> Result<(), Error> {
-    let steps: Vec<Step> = list.registers.iter().chain(&saved.1).map(|&a| Step::Write(a, saved.0[&a])).collect();
+    restore_writes(runner, &put_back_writes(list, saved))
+}
+
+/// [`restore`]'s writes, in its order: what a session keeps on file while it holds the pins, so a later process can
+/// put them back if this one dies
+pub fn put_back_writes(list: &PinList, saved: &Saved) -> Vec<(u32, u32)> {
+    list.registers.iter().chain(&saved.1).map(|&a| (a, saved.0[&a])).collect()
+}
+
+pub fn restore_writes(runner: &mut dyn Runner, writes: &[(u32, u32)]) -> Result<(), Error> {
+    let steps: Vec<Step> = writes.iter().map(|&(a, v)| Step::Write(a, v)).collect();
     runner.run(&steps)?;
     Ok(())
 }

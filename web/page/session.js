@@ -114,7 +114,17 @@ export class Session {
     if (this.busy) this.t.cancel(this.busy.id);
   }
 
-  close() {
+  // Something a view must do before the session ends (the package view's pkg release): run by close()
+  beforeClose(f) {
+    this.closing = this.closing || new Set();
+    this.closing.add(f);
+    return () => this.closing.delete(f);
+  }
+
+  async close() {
+    for (const f of this.closing || []) {
+      try { await f(this); } catch (e) { this.log(`closing: ${e.message}`); }
+    }
     this.t.close();
     this.facts = null;
     this.changed();
