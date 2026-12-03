@@ -369,16 +369,31 @@ impl Spi {
 // ------------------------------------------------------------------ UART transmit
 
 /// 8N1 on one pin (pin 0), idle high. Only the core can time it (a wait per bit); boundary scan refuses. `cost_us`:
-/// what one bit's register write costs on this probe and wire ([`uart_calibration`]), taken off each wait.
+/// what one register write costs on this probe and wire ([`uart_calibration`]), taken off the wait after it.
+///
+/// A Set to the level the pin already has writes nothing ([`CoreBus::steps`] writes only the registers that change),
+/// so it costs nothing either: the cost comes off once a run of equal bits, not once a bit. Taking it off every bit
+/// made each run of k equal bits k-1 writes short, 55 us a bit on the F407 (docs/153's capture of PD5, 2026-12-03).
+/// A run's wait comes from its edges in whole microseconds from the frame's start, so rounding doesn't add up.
 pub fn uart_tx(bytes: &[u8], baud: u32, cost_us: u32) -> Vec<Op> {
-    let bit = (1_000_000 / baud.max(1)).saturating_sub(cost_us).max(1);
-    let mut o = vec![Op::Set(0, Line::High), Op::WaitUs(bit * 2)];
+    let baud = baud.max(1) as u64;
+    let edge = |i: usize| ((i as u64 * 1_000_000 + baud / 2) / baud) as u32;
+    let mut o = vec![Op::Set(0, Line::High), Op::WaitUs(edge(2).saturating_sub(cost_us).max(1))];
     for &b in bytes {
-        o.extend([Op::Set(0, Line::Low), Op::WaitUs(bit)]);
-        for k in 0..8 {
-            o.extend([Op::Set(0, if b >> k & 1 == 1 { Line::High } else { Line::Low }), Op::WaitUs(bit)]);
+        let mut bits = vec![false];
+        bits.extend((0..8).map(|k| b >> k & 1 == 1));
+        bits.push(true);
+        let mut i = 0;
+        while i < bits.len() {
+            let mut j = i + 1;
+            while j < bits.len() && bits[j] == bits[i] {
+                j += 1;
+            }
+            let us = edge(j) - edge(i);
+            o.extend([Op::Set(0, if bits[i] { Line::High } else { Line::Low }), Op::WaitUs(us.saturating_sub(cost_us).max(1))]);
+            i = j;
         }
-        o.extend([Op::Set(0, Line::High), Op::WaitUs(bit), Op::Gap]);
+        o.push(Op::Gap);
     }
     o
 }
@@ -423,8 +438,12 @@ mod tests {
 
     #[test]
     fn uart_frames_lsb_first_with_start_and_stop() {
-        let lv: Vec<Line> = uart_tx(&[0x41], 9600, 0).into_iter().filter_map(|o| if let Op::Set(_, l) = o { Some(l) } else { None }).collect();
+        // one Set a run of equal bits, its wait the run's length less one write's cost
+        let ops = uart_tx(&[0x41], 9600, 10);
+        let runs: Vec<(Line, u32)> = ops.chunks(2).filter_map(|c| match c { [Op::Set(_, l), Op::WaitUs(us)] => Some((*l, *us)), _ => None }).collect();
         use Line::*;
-        assert_eq!(lv, [High, Low, High, Low, Low, Low, Low, Low, High, Low, High]);
+        // idle, start, 1, 00000, 1, 0, stop (0x41 LSB first); 104.17 us a bit, edges rounded from the frame's start
+        assert_eq!(runs, [(High, 198), (Low, 94), (High, 94), (Low, 511), (High, 94), (Low, 95), (High, 94)]);
+        assert!(matches!(ops.last(), Some(Op::Gap)));
     }
 }

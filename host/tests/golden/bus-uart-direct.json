@@ -19,7 +19,7 @@
       "seconds": 0,
       "speed": {
         "bit_cost_us": 0,
-        "edges": 21,
+        "edges": 15,
         "edges_per_s": 0,
         "probe_s": 0,
         "pull": {
