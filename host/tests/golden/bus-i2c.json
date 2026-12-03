@@ -21,7 +21,12 @@
       ],
       "addr": "0x76",
       "read": "58",
-      "speed": "core: 113 edges in N ms (499558 edges/s) as one engine script set"
+      "speed": {
+        "edges": 113,
+        "edges_per_s": 0,
+        "seconds": 0,
+        "via": "core"
+      }
     },
     "tck_khz": 4000,
     "warnings": []

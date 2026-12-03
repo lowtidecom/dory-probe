@@ -16,7 +16,13 @@
       "left_as": "the core resumed if it was running",
       "read": "ff ff ff",
       "shape": "adi-jtagdp-plus-boundary-tap",
-      "speed": "bs: 125 scans in N ms (93647 scans/s), as a scan program on the probe",
+      "speed": {
+        "on_probe": true,
+        "scans": 125,
+        "scans_per_s": 0,
+        "seconds": 0,
+        "via": "bs"
+      },
       "wrote": "9f"
     },
     "tck_khz": 1000,

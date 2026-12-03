@@ -17,7 +17,12 @@
       "found": [
         "0x76"
       ],
-      "speed": "core: 3808 edges in N ms (826192 edges/s) as one engine script set"
+      "speed": {
+        "edges": 3808,
+        "edges_per_s": 0,
+        "seconds": 0,
+        "via": "core"
+      }
     },
     "tck_khz": 4000,
     "warnings": []

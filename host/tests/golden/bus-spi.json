@@ -15,7 +15,12 @@
     "probe": "FAKE0001",
     "result": {
       "read": "ef 40 18",
-      "speed": "core: 101 edges in N ms (565193 edges/s) as one engine script set",
+      "speed": {
+        "edges": 101,
+        "edges_per_s": 0,
+        "seconds": 0,
+        "via": "core"
+      },
       "wrote": "9f"
     },
     "tck_khz": 4000,

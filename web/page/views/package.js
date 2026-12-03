@@ -81,6 +81,69 @@ export function describe(st) {
   return `${st.mode}${st.why ? `: ${st.why}` : ''}, reads ${lv}`;
 }
 
+// ------------------------------------------------------------------ buses (docs/152 W9)
+
+// I2C, SPI or a UART transmitter on chosen pins, through `dory bus` on the view's back end. A pin field takes the pad
+// clicked last when it's focused and empty ('use pad'), or a name typed in. The bus pins need --allow or a board
+// file that says `yes`, like any drive.
+const BUSES = {
+  'i2c-scan': { label: 'I2C scan', pins: ['--scl', '--sda'], extra: [] },
+  i2c: { label: 'I2C read', pins: ['--scl', '--sda'], extra: [['ADDR', '0x76'], ['--write', 'd0'], ['--read', '1']] },
+  spi: { label: 'SPI flash JEDEC ID', pins: ['--cs', '--sck', '--mosi', '--miso'], extra: [['--jedec', true]] },
+  uart: { label: 'UART send', pins: ['--tx'], extra: [['TEXT', 'hello\\r\\n'], ['--baud', '9600']] },
+};
+
+function busPanel(session, words, allow, selected) {
+  const kind = h('select', {}, ...Object.entries(BUSES).map(([k, b]) => h('option', { value: k }, b.label)));
+  const fields = h('span', {});
+  const out = h('pre', { class: 'mono small' });
+  const inputs = new Map();
+  const draw = () => {
+    fields.innerHTML = '';
+    inputs.clear();
+    const b = BUSES[kind.value];
+    for (const p of b.pins) {
+      const i = h('input', { type: 'text', size: 6, placeholder: p.slice(2).toUpperCase(), title: `${p}: a pad name, or click a pad then 'use pad'` });
+      const use = h('button', { title: 'the pad clicked last', onclick: () => { const s = selected(); if (s) i.value = s.name; } }, 'use pad');
+      inputs.set(p, i);
+      fields.append(` ${p.slice(2)} `, i, use);
+    }
+    for (const [name, def] of b.extra) {
+      if (def === true) continue;
+      const i = h('input', { type: 'text', size: name === 'TEXT' ? 14 : 6, value: def, title: name });
+      inputs.set(name, i);
+      fields.append(` ${name.replace(/^--/, '').toLowerCase()} `, i);
+    }
+  };
+  kind.onchange = draw;
+  draw();
+  const go = async () => {
+    const b = BUSES[kind.value];
+    const pos = [];
+    const opts = [];
+    for (const [name, i] of inputs) {
+      if (!i.value.trim()) continue;
+      if (name.startsWith('--')) opts.push(name, i.value.trim());
+      else pos.push(i.value.trim());
+    }
+    for (const [name, def] of b.extra) if (def === true) opts.push(name);
+    const pins = b.pins.map(p => inputs.get(p).value.trim()).filter(Boolean);
+    if (pins.length !== b.pins.length) {
+      out.textContent = `pick the ${b.pins.map(p => p.slice(2)).join(', ')} pins`;
+      return;
+    }
+    const w = words([...pos, ...opts]);
+    if (allow.value.trim()) w.push('--allow', allow.value.trim());
+    out.textContent = `dory bus ${kind.value} ${w.join(' ')} ...`;
+    const r = await session.run(`bus ${kind.value}`, w, { lines: true });
+    const lines = (r.lines || r.out || []).map(x => (Array.isArray(x) ? x[1] : x.line || x)).join('\n');
+    out.textContent = r.ok ? `${lines || JSON.stringify(r.result, null, 1)}` : errText(r);
+  };
+  const btn = h('button', { onclick: go }, 'Run');
+  return h('div', { class: 'pkg-bus' }, h('h3', {}, 'Bus'), kind, fields, ' ', btn,
+    h('div', { class: 'small' }, 'Bit-banged on the back end picked above: the core runs a whole transaction as one engine script; boundary scan is one scan an edge (no pull-ups of its own, so I2C needs the board\'s). No clock stretching. A UART is the core only.'), out);
+}
+
 // ------------------------------------------------------------------ the view
 
 const STATES = [['in', 'Input, no pull'], ['up', 'Pull up'], ['down', 'Pull down'], ['high', 'Output high'], ['low', 'Output low']];
@@ -254,6 +317,7 @@ export function mount(el, { session, files }) {
     status,
     h('div', { class: 'pkg-wrap', style: 'display:flex;gap:1em;align-items:flex-start;flex-wrap:wrap' }, h('div', { style: 'flex:1 1 520px' }, svg), panel),
     h('div', { class: 'small' }, 'Orange reads 1, blue 0, grey not read. A black edge: an output. A dashed edge: an input (orange dashes pulled up, blue down, grey no pull). Purple: another function. Red and dark pads are supplies and ground.'),
+    busPanel(session, words, allow, () => sel),
   );
   drawPanel();
   return {

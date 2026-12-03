@@ -597,7 +597,7 @@ fn bus_refusal(lim: &Limits, pkg: &Package, pin: &str) -> Option<String> {
 }
 
 /// Run one bus transaction on the run's back end, the pins put back after; (samples, seconds, a line about speed)
-fn bus_run(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op]) -> Result<(Vec<bool>, f64, String), Fail> {
+fn bus_run(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op]) -> Result<(Vec<bool>, f64, (String, Value)), Fail> {
     use dory_probe::bus::{BsBus, CoreBus, PinBus};
     let edges = ops.iter().filter(|o| matches!(o, dory_probe::bus::Op::Set(..))).count();
     if via_name(ctx) == "core" {
@@ -623,7 +623,8 @@ fn bus_run(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op]) -> Result
         let (s, secs) = x?;
         fin?;
         let line = format!("core: {edges} edges in {:.1} ms ({:.0} edges/s) as one engine script set", secs * 1e3, edges as f64 / secs.max(1e-9));
-        return Ok((s, secs, line));
+        let v = json!({"via": "core", "edges": edges, "seconds": secs, "edges_per_s": edges as f64 / secs.max(1e-9)});
+        return Ok((s, secs, (line, v)));
     }
     let mut ch = on_chain(ctx, true)?;
     let x = (|| -> Result<_, Fail> {
@@ -649,7 +650,8 @@ fn bus_run(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op]) -> Result
             bus.scans as f64 / secs.max(1e-9),
             if bus.on_probe == Some(true) { "as a scan program on the probe" } else { "one scan at a time from the host" }
         );
-        Ok((s, secs, line))
+        let v = json!({"via": "bs", "scans": bus.scans, "seconds": secs, "scans_per_s": bus.scans as f64 / secs.max(1e-9), "on_probe": bus.on_probe == Some(true)});
+        Ok((s, secs, (line, v)))
     })();
     let fin = ch.run.finish(ctx);
     let v = x?;
@@ -661,7 +663,7 @@ fn hex_bytes(s: Option<&str>) -> Result<Vec<u8>, Fail> {
     let Some(s) = s else { return Ok(vec![]) };
     let t: String = s.chars().filter(|c| !c.is_whitespace() && *c != ',' && *c != ':').collect();
     let t = t.trim_start_matches("0x");
-    if t.len() % 2 != 0 {
+    if !t.len().is_multiple_of(2) {
         return Err(Fail::usage(format!("{s}: hex bytes, two digits each (9f, d0 or 0xd0)")));
     }
     (0..t.len()).step_by(2).map(|k| u8::from_str_radix(&t[k..k + 2], 16).map_err(|_| Fail::usage(format!("{s}: not hex")))).collect()
@@ -691,14 +693,14 @@ pub fn i2c(ctx: &mut Ctx) -> Result<(), Fail> {
     if n > 0 {
         ctx.say(format!("  read {}", hexs(&bytes)));
     }
-    ctx.note(speed.clone());
+    ctx.note(&speed.0);
     if !named {
         ctx.findings.push(format!("no ACK from {addr:#04x}"));
     }
     ctx.put("addr", format!("{addr:#04x}"));
     ctx.put("acks", acks);
     ctx.put("read", hexs(&bytes));
-    ctx.put("speed", speed);
+    ctx.put("speed", &speed.1);
     Ok(())
 }
 
@@ -716,9 +718,9 @@ pub fn i2c_scan(ctx: &mut Ctx) -> Result<(), Fail> {
     if found.len() == 0x70 {
         ctx.warn("every address answered: SDA is held low (no pull-up, or a stuck device), not 112 devices");
     }
-    ctx.note(speed.clone());
+    ctx.note(&speed.0);
     ctx.put("found", found);
-    ctx.put("speed", speed);
+    ctx.put("speed", &speed.1);
     Ok(())
 }
 
@@ -748,10 +750,10 @@ pub fn spi(ctx: &mut Ctx) -> Result<(), Fail> {
         };
         ctx.say(format!("  JEDEC ID: {id}"));
     }
-    ctx.note(speed.clone());
+    ctx.note(&speed.0);
     ctx.put("wrote", hexs(&write));
     ctx.put("read", hexs(&bytes));
-    ctx.put("speed", speed);
+    ctx.put("speed", &speed.1);
     Ok(())
 }
 
@@ -778,10 +780,10 @@ pub fn uart(ctx: &mut Ctx) -> Result<(), Fail> {
     let (_, secs, speed) = bus_run(ctx, &[&tx], &ops)?;
     let want = (text.len() * 10 + 2) as f64 / baud as f64;
     ctx.say(format!("uart 8N1 at {baud} on {tx}: {} bytes sent in {:.1} ms ({:.1} ms at the baud rate: each bit is a wait plus its writes, so the real rate is a bit slower)", text.len(), secs * 1e3, want * 1e3));
-    ctx.note(speed.clone());
+    ctx.note(&speed.0);
     ctx.put("bit_cost_us", cost);
     ctx.put("bytes", text.len());
     ctx.put("seconds", secs);
-    ctx.put("speed", speed);
+    ctx.put("speed", &speed.1);
     Ok(())
 }
