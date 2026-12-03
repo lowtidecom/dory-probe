@@ -35,3 +35,6 @@ table.grid td, table.grid th { border: 1px solid #dde; padding: 0.15em 0.5em; te
 .secmap .sector { min-width: 5.5em; border: 1px solid #bbb; padding: 0.2em; font: 11px/1.25 ui-monospace, Consolas, monospace; }
 .secmap .act { font-weight: bold; }
 .secmap .legend { flex-basis: 100%; }
+svg.wiring text { font: 12px ui-monospace, Consolas, monospace; }
+svg.wiring text.small { font-size: 10px; fill: #555; }
+svg.wiring text.hd { font-weight: bold; }
