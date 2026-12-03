@@ -1,23 +1,27 @@
 #!/usr/bin/env python3
-"""The Dory page's server (dulse-design docs/148, step W1): the page in page/ and the wasm from the crate.
+"""The Dory page's server (dulse-design docs/148 W1, docs/152): the page in page/ and the wasm from the crate.
 
   python web/serve.py           build, take the F429 bench lock, serve, open the page in Chrome. Click
-                                Connect once and pick the Dory, then the command buttons. Ctrl+C stops
-                                the server and gives the lock back.
-  python web/serve.py --check   W1's check on the bench: under the lock, the native `dory` runs info,
-                                pads, scan and doctor, then the page runs the same in Chrome (the grant
-                                from an earlier Connect, else click Connect), and each command's lines are
-                                compared. Exit 1 if any differ.
-  python web/serve.py --test    no hardware: headless Chrome. The lib's fake bench (--fake f4) through the
-                                page against the native dory on the same fake, line for line; then the
+                                Connect once and pick the Dory. Ctrl+C stops the server and gives the lock back.
+  python web/serve.py --check   W1's check on the bench: under the lock, the native `dory` runs info, pads, scan
+                                and doctor, then the page's session runs the same in Chrome (the grant from an
+                                earlier Connect), and each command's lines are compared. Exit 1 if any differ.
+  python web/serve.py --test    no hardware: headless Chrome. docs/152 §152.6's W3 check: the §152.1 command
+                                table through the page's session on the lib's fake benches, line for line
+                                against the native dory on the same fake (plus `bs sample --bsdl` on bs-t8,
+                                `profile` on f4, a file written and downloaded); a session keeping its clock and
+                                halt; a watch's first event before its answer; a Stop within 100 ms; then the
                                 fake WebUSB Dory (page/fake-usb.js) in each mode. Exit 1 on a fail.
 
-Options: --port N (8796), --no-build, --no-open, --serial S (the F429's Dory by default), --chrome PATH.
+Options: --port N (8796), --no-build, --no-open, --serial S (the F429's Dory by default), --chrome PATH,
+--no-lock (serve without taking the F429's lock: for the fake benches, or the page on a `dory serve --ws` that
+holds its own probe).
 """
 import datetime
 import http.server
 import json
 import os
+import re
 import shutil
 import signal
 import socketserver
@@ -37,12 +41,23 @@ DORY = HOST / "target" / "release" / ("dory.exe" if os.name == "nt" else "dory")
 OUT = HERE.parent / "out"
 LOCK = Path("C:/h/locks/nucleo-f429.lock")
 F429_DORY = "D63AAE3CF3F431C4"
-TYPES = {".html": "text/html", ".js": "text/javascript", ".wasm": "application/wasm", ".json": "application/json"}
+TESTDATA = HOST / "tests" / "data"
+TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".json": "application/json"}
 # W1's commands: read only (docs/148 Q7: no flash and no RAM writes from the page in the first round)
 W1 = ["info", "pads", "scan", "doctor"]
 
 reports = []
 report_ready = threading.Condition()
+# the test plans the page asks for (/plan/ID): page/test.js
+PLANS = {}
+
+
+def inside(root, name):
+    """root/name, or a path that isn't there if name climbs out of root (or names a dot file)"""
+    p = (root / name).resolve()
+    if root.resolve() not in p.parents or any(part.startswith(".") for part in Path(name).parts):
+        return root / ".refused"
+    return p
 
 
 def arg(name, default=None):
@@ -70,13 +85,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        name = self.path.split("?")[0].lstrip("/") or "index.html"
+        name = urllib.parse.unquote(self.path.split("?")[0]).lstrip("/") or "index.html"
         if name == "dory_web.wasm":
             self.send_file(WASM)
-        elif "/" in name or name.startswith("."):
-            self.send_error(404)
+        elif name.startswith("plan/"):
+            plan = PLANS.get(name[5:])
+            if plan is None:
+                self.send_error(404)
+                return
+            body = json.dumps(plan).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif name.startswith("testdata/"):
+            self.send_file(inside(TESTDATA, name[9:]))
         else:
-            self.send_file(PAGE / name)
+            self.send_file(inside(PAGE, name))
 
     def do_POST(self):
         if self.path != "/report":
@@ -132,9 +158,9 @@ def wait_report(timeout, run=None):
             report_ready.wait(left)
 
 
-def native(argv):
+def native(argv, cwd=None):
     """`dory ARGV`: its exit code, stdout lines, stderr lines"""
-    p = subprocess.run([str(DORY), *argv], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    p = subprocess.run([str(DORY), *argv], capture_output=True, text=True, encoding="utf-8", errors="replace", cwd=cwd)
     return p.returncode, p.stdout.splitlines(), p.stderr.splitlines()
 
 
@@ -145,8 +171,16 @@ def page_lines(r):
     return r["code"], out, err
 
 
+# a time the host measured (read's "in 0.017 s (4 KB/s", check's "findings (0.07 s)"): not the same twice, natively
+# either
+MEASURED = re.compile(r"in \d+\.\d+ s \(\d+ KB/s|\(\d+\.\d+ s\)")
+
+
 def compare(argv, nat, pg):
-    """What differs between the native run and the page's, as lines to print (empty: the same)"""
+    """What differs between the native run and the page's, as lines to print (empty: the same). A time the host
+    measured is left out of the comparison (MEASURED)."""
+    nat = (nat[0], [MEASURED.sub("(time)", l) for l in nat[1]], [MEASURED.sub("(time)", l) for l in nat[2]])
+    pg = (pg[0], [MEASURED.sub("(time)", l) for l in pg[1]], [MEASURED.sub("(time)", l) for l in pg[2]])
     diffs = []
     for what, a, b in (("exit code", [nat[0]], [pg[0]]), ("stdout", nat[1], pg[1]), ("stderr", nat[2], pg[2])):
         if a == b:
@@ -186,73 +220,152 @@ class Chrome:
         shutil.rmtree(self.prof, ignore_errors=True)
 
 
-def page_url(port, cmds, **q):
-    q["cmds"] = ",".join(cmds)
-    q["report"] = "1"
-    return f"http://localhost:{port}/?{urllib.parse.urlencode(q)}"
-
-
-def headless(port, name, cmds, timeout=120, **q):
-    run = f"t{os.getpid()}-{name}"
-    c = Chrome(page_url(port, cmds, run=run, **q))
+def run_plan(port, steps, timeout=300, url_q=None, open_chrome=None):
+    """The page runs `steps` (page/test.js) in a headless Chrome; its report, or None"""
+    run = f"t{os.getpid()}-{len(PLANS)}"
+    PLANS[run] = {"steps": steps}
+    url = f"http://localhost:{port}/?{urllib.parse.urlencode({'test': run, **(url_q or {})})}"
+    if open_chrome:
+        open_chrome(url)
+        return wait_report(timeout, run)
+    c = Chrome(url)
     try:
         return wait_report(timeout, run)
     finally:
         c.close()
 
 
-# --test: the page against the native dory on the lib's fake bench, then the fake WebUSB Dory
+# docs/152 §152.1's table, by bench: the commands the page runs through its session, each against native
+F4 = ["info", "pads", "scan", "doctor", "check", "halt", "regs", "why", "go", "peek 0x20000000", "read 0x20000000 64",
+      "rom", "faults", "bp 0x08000100", "wp 0x20000000", "watch 0x20000000 --seconds 0.5", "lock status",
+      "uart selftest", "profile"]
+E200 = ["e200 id", "e200 status", "e200 halt", "e200 regs", "e200 faults", "e200 peek 0x40000000", "e200 go", "e200 clocks"]
+BS = ["bs sample --bsdl dory_t8.bsd"]
+
+
+def table_steps():
+    steps = []
+    for bench, cmds, files in (("f4", F4, []), ("e200", E200, []), ("bs-t8", BS, ["dory_t8.bsd"])):
+        for c in cmds:
+            w = c.split()
+            # the command's own words, then its arguments (session.js splits a typed line the same way)
+            n = 2 if w[0] in ("e200", "lock", "uart", "bs") else 1
+            steps.append({"name": f"{bench}: {c}", "kind": "lines", "bench": bench, "command": " ".join(w[:n]), "words": w[n:], "files": files})
+    steps.append({"name": "f4: read --out", "kind": "lines", "bench": "f4", "command": "read", "words": ["0x08000000", "256", "--out", "flash.bin"]})
+    return steps
+
+
+# --test: the page's session against the native dory on the lib's fake benches, then the fake WebUSB Dory
 def run_tests(port):
     fails = 0
-    browser = None
+    checks = 0
 
     def result(name, problems, detail=""):
-        nonlocal fails
+        nonlocal fails, checks
+        checks += 1
         fails += bool(problems)
-        print(f"{'FAIL' if problems else 'ok  '} {name:24} {detail}")
+        print(f"{'FAIL' if problems else 'ok  '} {name:34} {detail}")
         for m in problems:
             print(f"     {m}")
 
-    # 1. --fake f4: every W1 command, native and page, the same lines
-    r = headless(port, "bench", W1, bench="f4")
-    if r is None:
-        result("fake bench f4", ["no report from the page within 120 s"])
-    else:
-        browser = r["env"]["browser"]
-        if not r["env"]["jspi"]:
-            result("JSPI", ["no JSPI in this Chrome"])
-        for res in r["results"]:
-            argv = res["argv"]
-            pg = page_lines(res)
-            nat = native(argv)
-            d = compare(argv, nat, pg)
-            if nat[0] != 0 and not d:
-                d = [f"native exit {nat[0]}: the fake bench should pass {' '.join(argv)}"]
-            result(f"dory {' '.join(argv)}", d, f"{len(pg[1])} lines the same, page {res['ms']} ms")
-
-    # 2. the fake WebUSB Dory: the bridge, the sync, the interfaces (the native dory can't reach this fake, so
-    # the lines are written here)
     s = "FAKE0123456789AB"
-    good = None
-    for mode, cmds, check in [
+    steps = table_steps()
+    steps += [
+        {"name": "session keeps", "kind": "seq", "bench": "f4", "commands": [{"command": "halt"}, {"command": "why"}, {"command": "regs"}]},
+        {"name": "live watch", "kind": "live", "bench": "f4-live", "command": "watch", "words": ["0x20000000", "--seconds", "2"]},
+        {"name": "cancel watch", "kind": "cancel", "bench": "f4-live", "command": "watch", "words": ["0x20000000", "--seconds", "10"], "after_ms": 300},
+    ]
+    usb = [
         ("good", ["info", "scan --swd-only"], None),
         ("stale", ["info", "scan --swd-only"], "same"),
         ("emptyinfo", ["scan --swd-only"], "descriptor"),
         ("bad", ["scan --swd-only"], "malformed"),
         ("nodory", ["info"], "no dory interface"),
         ("locked", ["pads"], "the probe's lock refused dory op 0x03"),
-        ("none", ["info"], "hasn't been granted"),
-    ]:
-        q = {"serial": s, "fake": mode} if mode != "none" else {"serial": s, "nodevice": "1"}
-        r = headless(port, mode, cmds, timeout=60, **q)
-        if r is None:
-            result(f"fake WebUSB {mode}", ["no report from the page within 60 s"])
-            continue
-        res = r["results"]
-        lines = [page_lines(x) for x in res]
+        ("none", [], "hasn't been granted"),
+    ]
+    for mode, cmds, _ in usb:
+        steps.append({"name": f"usb {mode}", "kind": "usb", "mode": mode, "serial": s,
+                      "commands": [{"command": c.split()[0], "words": c.split()[1:]} for c in cmds]})
+    r = run_plan(port, steps)
+    if r is None:
+        print("FAIL no report from the page within 300 s")
+        return 1
+    browser = r["env"]["browser"]
+    if not r["env"]["jspi"]:
+        result("JSPI", ["no JSPI in this Chrome"])
+    res = {x["name"]: x for x in r["results"]}
+
+    # 1. the table: each command's lines, the page's session against native on the same fake
+    with tempfile.TemporaryDirectory(prefix="dory-native-") as tmp:
+        for st in table_steps():
+            x = res.get(st["name"], {})
+            if "out" not in x:
+                result(st["name"], [f"no result: {x.get('error') or x.get('open')}"])
+                continue
+            argv = [*st["command"].split(), *st["words"], "--fake", st["bench"]]
+            nat = native(argv, cwd=TESTDATA if st.get("files") else tmp)
+            pg = page_lines(x)
+            d = compare(argv, nat, pg)
+            if "--out" in st["words"]:
+                f = st["words"][st["words"].index("--out") + 1]
+                want = (Path(tmp) / f).read_bytes().hex()
+                got = [w for w in x.get("written", []) if w["name"] == f]
+                if not got or got[0]["hex"] != want:
+                    d.append(f"{f}: the page's download isn't native's file ({len(want) // 2} bytes)")
+            result(st["name"], d, f"{len(pg[1]) + len(pg[2])} lines the same, exit {pg[0]}, page {x['ms']} ms")
+
+    # 2. a session keeps the clock and the halt between requests (docs/152 Q2)
+    x = res.get("session keeps", {})
+    p = []
+    if "results" not in x:
+        p.append(f"no result: {x}")
+    else:
+        if [y["code"] for y in x["results"]] != [0, 0, 0]:
+            p.append(f"exit codes {[y['code'] for y in x['results']]}")
+        why = " ".join(l for _, l in x["results"][1]["out"])
+        if "halted" not in why:
+            p.append(f"why after halt: {why!r}")
+        if x["facts"].get("clock_checks") != 1:
+            p.append(f"clock checks {x['facts'].get('clock_checks')} in three requests, want 1")
+    result("session keeps clock + halt", p, f"clock checks {x.get('facts', {}).get('clock_checks')}")
+
+    # 3. events as they happen: a 2 s watch's first sample long before its answer
+    x = res.get("live watch", {})
+    p = []
+    if x.get("first_event_ms") is None:
+        p.append(f"no event: {x}")
+    elif not x["first_event_ms"] < x["answer_ms"] - 1000:
+        p.append(f"first event at {x['first_event_ms']:.0f} ms, answer at {x['answer_ms']:.0f} ms")
+    result("watch: first event before end", p, f"first event {x.get('first_event_ms') or 0:.0f} ms, answer {x.get('answer_ms', 0):.0f} ms")
+
+    # 4. Stop: a 10 s watch stopped 300 ms after its first event ends within 100 ms
+    x = res.get("cancel watch", {})
+    p = []
+    if x.get("stop_ms") is None:
+        p.append(f"never stopped: {x}")
+    else:
+        if x["stop_ms"] > 100:
+            p.append(f"stopped {x['stop_ms']:.0f} ms after Stop, want 100 at most")
+        if not x.get("ok"):
+            p.append(f"the stopped watch didn't answer ok: {x}")
+    result("cancel: watch stops in 100 ms", p, f"stop took {x.get('stop_ms') or 0:.0f} ms, answer at {x.get('answer_ms', 0):.0f} ms")
+
+    # 5. the fake WebUSB Dory: the bridge, the sync, the interfaces (the native dory can't reach this fake, so the
+    # lines are written here)
+    good = None
+    for mode, cmds, check in usb:
+        x = res.get(f"usb {mode}", {})
+        o = x.get("open", {})
+        lines = [page_lines(y) for y in x.get("results", [])]
         problems = []
         first = lambda k: (lines[k][1] or lines[k][2] or [""])[0]
-        if mode == "good":
+        if check == "hasn't been granted":
+            if "error" not in o or check not in o["error"].lower():
+                problems.append(f"want the session refused with {check!r}: {o}")
+        elif "error" in o:
+            problems.append(f"session: {o['error']}")
+        elif mode == "good":
             good = lines
             if lines[0][0] != 0 or not first(0).startswith("Dory engine v2: script up to 1024 bytes, 4 slots, 4096 byte response buffer"):
                 problems.append(f"info: exit {lines[0][0]}, {first(0)!r}")
@@ -270,9 +383,10 @@ def run_tests(port):
             text = " ".join(lines[0][2]).lower()
             if lines[0][0] == 0 or check not in text:
                 problems.append(f"want a failure with {check!r}: exit {lines[0][0]}, {lines[0][1] + lines[0][2]}")
-        result(f"fake WebUSB {mode}", problems, "; ".join(f"{' '.join(x['argv'])}: exit {x['code']}" for x in res))
-    total = 4 + 7
-    print(f"{total - fails} of {total} checks pass ({browser or 'no browser'})")
+            if mode == "locked" and o.get("level") != "debug":
+                problems.append(f"the session's level {o.get('level')!r}, want debug (the fake's lock)")
+        result(f"fake WebUSB {mode}", problems, "; ".join(f"exit {y[0]}" for y in lines) or o.get("error", "")[:60])
+    print(f"{checks - fails} of {checks} checks pass ({browser})")
     return 1 if fails else 0
 
 
@@ -297,33 +411,28 @@ def give_lock(stamp):
 
 
 def check(port, serial):
-    """W1's check: native, then the page, on the probe; under the lock (taken by the caller)"""
+    """W1's check: native, then the page's session, on the probe; under the lock (taken by the caller)"""
     nat = {}
     for c in W1:
         argv = [*c.split(), "--probe", serial]
         print(f"native: dory {' '.join(argv)}")
         nat[c] = native(argv)
-    run = f"c{os.getpid()}"
-    # release=1: the page closes the device when it's done, so the next native dory can open it
-    url = page_url(port, W1, serial=serial, run=run, release="1")
-    print(f"page: {url}\n  (the grant from an earlier Connect runs it on load; if not, click Connect and pick the Dory)")
-    if "--no-open" not in sys.argv:
-        subprocess.Popen([chrome_path(), url])
-    end = time.time() + 900
-    while True:
-        r = wait_report(max(1, end - time.time()), run)
-        if r is None or "waiting" not in r:
-            break
-        print(f"page: {r['waiting']}")
+    steps = [{"name": "bench", "kind": "real", "serial": serial, "commands": [{"command": c, "words": []} for c in W1]}]
+    print("page: the grant from an earlier Connect runs it on load (if not: open the page, click Connect, pick the Dory)")
+    opener = None if "--no-open" in sys.argv else (lambda url: subprocess.Popen([chrome_path(), url]))
+    r = run_plan(port, steps, timeout=900, open_chrome=opener)
     if r is None:
         print("FAIL: no report from the page within 15 minutes")
         return 1, None
     OUT.mkdir(exist_ok=True)
     f = OUT / f"webusb-w1-{datetime.datetime.now():%Y%m%d-%H%M%S}.json"
     f.write_text(json.dumps({"native": {c: {"code": v[0], "stdout": v[1], "stderr": v[2]} for c, v in nat.items()}, "page": r}, indent=2))
-    print(f"browser: {r['env']['browser']}; device: {json.dumps(r.get('connected'))}")
+    x = r["results"][0]
+    print(f"browser: {r['env']['browser']}; session: {x.get('open')}")
+    if "error" in x.get("open", {}):
+        return 1, f
     bad = 0
-    for c, res in zip(W1, r["results"]):
+    for c, res in zip(W1, x["results"]):
         argv = [*c.split(), "--probe", serial]
         pg = page_lines(res)
         d = compare(argv, nat[c], pg)
@@ -349,13 +458,13 @@ def main():
         code = run_tests(port)
         srv.shutdown()
         sys.exit(code)
-    stamp = take_lock()
+    stamp = None if "--no-lock" in sys.argv else take_lock()
     try:
         if "--check" in sys.argv:
             code, _ = check(port, serial)
             sys.exit(code)
         url = f"http://localhost:{port}/?serial={serial}"
-        print(f"serving {url}  (lock {LOCK} taken; Ctrl+C gives it back)")
+        print(f"serving {url}  ({f'lock {LOCK} taken; Ctrl+C gives it back' if stamp else 'no lock taken: --no-lock'})")
         print("In Chrome: click Connect, pick the Dory, then a command. After the first time the page connects on load.")
         if "--no-open" not in sys.argv:
             subprocess.Popen([chrome_path(), url])
@@ -365,7 +474,8 @@ def main():
         pass
     finally:
         srv.shutdown()
-        give_lock(stamp)
+        if stamp:
+            give_lock(stamp)
 
 
 if __name__ == "__main__":

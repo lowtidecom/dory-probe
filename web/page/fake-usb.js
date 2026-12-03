@@ -10,7 +10,9 @@
 //   stale     two old answers wait on the CMSIS-DAP IN endpoint before the first request (the sync drops them)
 //   bad       DAP_Info answers carry the wrong command byte (the crate must call that malformed)
 //   nodory    no Dory interface (CMSIS-DAP works, `info` fails)
-//   locked    the probe's lock below full: PADS (op 0x03) answered 0x83, a refusal, as fold2 at `debug` does
+//   locked    the probe's lock at debug: PADS (op 0x03) answered 0x83, a refusal, as fold2 at `debug` does
+//
+// The Dory interface also answers the LOCK status op and the TAP op, which a session sends when it opens.
 
 const ITF = (n, c, s, p, eps) => ({
   interfaceNumber: n,
@@ -98,6 +100,14 @@ class FakeDevice {
         this.push(8, new Uint8Array([body.length, 0, ...body]));
       } else if (f[0] === 0x03 && this.mode === 'locked') {
         this.push(8, Uint8Array.of(1, 0, 0x83));
+      } else if (f[0] === 0x0b && f[1] === 0x00) {
+        // LOCK status, as host/src/fake_link.rs lays it out: full, or debug when locked
+        const body = new Uint8Array(40);
+        body.set([0x0b, 0x00, this.mode === 'locked' ? 2 : 3, 0, 0, 0, 0, 0, 0, 1]);
+        this.push(8, new Uint8Array([body.length, 0, ...body]));
+      } else if (f[0] === 0x0c) {
+        // the UART tap a session holds: the op alone, as the firmware answers
+        this.push(8, Uint8Array.of(1, 0, 0x0c));
       }
     } else {
       throw new DOMException(`no OUT endpoint ${ep}`, 'NotFoundError');

@@ -207,8 +207,8 @@ fn listen(ctx: &Ctx, d: &mut dyn Link, port: u8, secs: f64, until: Option<&str>,
         m
     };
     let Some(buf) = ctx.bench.tap.as_ref().map(|t| t.buf.clone()) else {
-        while Instant::now() < end {
-            let Ok(f) = d.recv(Duration::from_millis(50)) else { continue };
+        while Instant::now() < end && !dory_probe::interrupt::hit() {
+            let Ok(f) = d.recv(Duration::from_millis(20)) else { continue };
             let Some(r) = TapRecord::decode(&f) else { continue };
             if r.port == port && take(r, h) {
                 return;
@@ -229,11 +229,11 @@ fn listen(ctx: &Ctx, d: &mut dyn Link, port: u8, secs: f64, until: Option<&str>,
                 return;
             }
         }
-        if Instant::now() >= end {
+        if Instant::now() >= end || dory_probe::interrupt::hit() {
             return;
         }
         // whatever comes (a TAP record lands in the buffer on the way)
-        let _ = d.recv(Duration::from_millis(50));
+        let _ = d.recv(Duration::from_millis(20));
     }
 }
 

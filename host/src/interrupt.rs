@@ -3,6 +3,11 @@
 //! script is told to stop, and the command ends the normal way, putting things back. A second Ctrl-C does what
 //! Ctrl-C always does (the process ends), in case putting things back is what hangs. Not armed, Ctrl-C is
 //! untouched. On wasm there is no Ctrl-C: arming does nothing.
+//!
+//! A session's client stops a long request the same way (dulse-design docs/152 §152.2 item 3): a session request
+//! runs armed, and [`cancel`] (`dory serve`'s `{"cancel": ID}` line) or the page's Stop button is a Ctrl-C for
+//! that request alone. On the page [`hit`] asks the page (its `cancelled` import), since the page can't write
+//! into the wasm while a request is suspended in it.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
@@ -12,13 +17,31 @@ static ARMED: AtomicUsize = AtomicUsize::new(0);
 #[cfg(test)]
 thread_local!(static TEST_HIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
 
-/// Ctrl-C came while armed
+#[cfg(target_family = "wasm")]
+#[link(wasm_import_module = "dory_page")]
+extern "C" {
+    /// The page's Stop was pressed since this request started: 1, else 0
+    fn cancelled() -> i32;
+}
+
+/// Ctrl-C (or a client's cancel) came while armed
 pub fn hit() -> bool {
     #[cfg(test)]
     if TEST_HIT.with(|h| h.get()) {
         return true;
     }
+    #[cfg(target_family = "wasm")]
+    if ARMED.load(Ordering::SeqCst) > 0 && unsafe { cancelled() } != 0 {
+        HIT.store(true, Ordering::SeqCst);
+    }
     HIT.load(Ordering::SeqCst)
+}
+
+/// A client's cancel: the request running now (armed) stops as it would on Ctrl-C. Nothing running: nothing to do.
+pub fn cancel() {
+    if ARMED.load(Ordering::SeqCst) > 0 {
+        HIT.store(true, Ordering::SeqCst);
+    }
 }
 
 /// A Ctrl-C would be caught now (so a loop should wake up now and then to look)

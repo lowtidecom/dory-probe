@@ -3,8 +3,11 @@
 //! two copies of one definition: the firmware's header comment. A change to one is a change to the other; the
 //! bench (DORY-NEXT.md) is where the firmware's copy is checked.
 //!
-//! Time is simulated: each DAP command takes `us_per_dap` microseconds and DELAY adds its own, so UNTIL and the
-//! timestamps are repeatable.
+//! Time is simulated: each DAP command takes `us_per_dap` microseconds plus one per transfer in it (a read or write
+//! on the wire), and DELAY adds its own, so UNTIL and the timestamps are repeatable. Counting the transfers keeps a
+//! script's rate near a real probe's: at 1 us a command whatever its size, `profile`'s 200-read rounds ran at 200M
+//! samples/s, a second of it took a minute natively, and the fake's access log outgrew wasm32's memory ("capacity
+//! overflow" on the page, docs/152 §152.1).
 
 use crate::dap::Transport;
 use crate::engine::*;
@@ -108,6 +111,15 @@ pub fn script_ok(s: &[u8]) -> bool {
     depth == 0
 }
 
+/// The transfers on the wire a DAP command asks for: DAP_Transfer's count, DAP_TransferBlock's
+fn transfers(cmd: &[u8]) -> u32 {
+    match cmd {
+        [0x05, _, n, ..] => *n as u32,
+        [0x06, _, lo, hi, ..] => u16::from_le_bytes([*lo, *hi]) as u32,
+        _ => 0,
+    }
+}
+
 pub struct Model<T: Transport> {
     pub t: T,
     pub us_per_dap: u32,
@@ -120,7 +132,7 @@ impl<T: Transport> Model<T> {
     }
 
     fn dap(&mut self, cmd: &[u8]) -> Vec<u8> {
-        self.now += self.us_per_dap;
+        self.now += self.us_per_dap + transfers(cmd);
         let mut r = self.t.command(cmd).unwrap_or_default();
         r.truncate(RBUF);
         r

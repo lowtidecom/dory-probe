@@ -429,3 +429,66 @@ fn flash_crc_on_an_e200_resets_first_and_agrees_halted_or_running() {
     assert_eq!(a[6]["result"]["halted"], false, "--reset-after leaves it running: {}", a[6]);
     let _ = std::fs::remove_file(&file);
 }
+
+#[test]
+fn lines_in_a_session_are_the_command_lines_own() {
+    // a fresh session per command, as `dory CMD --fake f4` is a fresh process (docs/152 §152.6's check, natively)
+    for (cmd, args) in [("peek", json!(["0x20000000"])), ("bp", json!(["0x08000100"])), ("peek", json!(["20000000"])), ("nope", json!([]))] {
+        let (_, lines) = serve_lines(&["--fake", "f4"], &[json!({"id": 1, "command": cmd, "args": args, "lines": true})], None);
+        let answer = lines.iter().find(|l| l.get("event").is_none()).unwrap();
+        let events: Vec<Value> = lines.iter().filter(|l| l["event"]["kind"] == "line").map(|l| json!([l["event"]["stderr"], l["event"]["text"]])).collect();
+        assert_eq!(&Value::Array(events), &answer["lines"], "each line as an event, and all of them in the answer");
+        let mut argv = vec![cmd.to_string()];
+        argv.extend(args.as_array().unwrap().iter().map(|a| a.as_str().unwrap().to_string()));
+        argv.extend(["--fake".into(), "f4".into()]);
+        let o = Command::new(dory()).args(&argv).output().unwrap();
+        let mut want = vec![];
+        for (err, text) in [(false, &o.stdout), (true, &o.stderr)] {
+            for l in String::from_utf8_lossy(text).lines() {
+                want.push((err, l.to_string()));
+            }
+        }
+        let mut got: Vec<(bool, String)> = vec![];
+        for l in answer["lines"].as_array().unwrap() {
+            for t in l[1].as_str().unwrap().split('\n') {
+                got.push((l[0].as_bool().unwrap(), t.to_string()));
+            }
+        }
+        // stdout and stderr each in order (the terminal interleaves them its own way)
+        for err in [false, true] {
+            let a: Vec<&String> = want.iter().filter(|w| w.0 == err).map(|w| &w.1).collect();
+            let b: Vec<&String> = got.iter().filter(|w| w.0 == err).map(|w| &w.1).collect();
+            assert_eq!(a, b, "dory {argv:?}: {} lines", if err { "stderr" } else { "stdout" });
+        }
+        assert_eq!(answer["exit"], o.status.code().unwrap(), "dory {argv:?}: {answer}");
+    }
+}
+
+#[test]
+fn a_cancel_line_stops_the_running_watch() {
+    // f4-live sends the watch's records at their own times, so the 10 s watch really runs 10 s unless stopped
+    let mut c = Command::new(dory()).args(["serve", "--fake", "f4-live"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+    let mut tx = c.stdin.take().unwrap();
+    let mut rx = BufReader::new(c.stdout.take().unwrap()).lines();
+    rx.next().unwrap().unwrap();
+    writeln!(tx, "{}", json!({"id": 1, "command": "watch", "args": {"addr": "0x20000000", "seconds": 10}})).unwrap();
+    tx.flush().unwrap();
+    let first: Value = serde_json::from_str(&rx.next().unwrap().unwrap()).unwrap();
+    assert_eq!(first["event"]["kind"], "sample", "{first}");
+    std::thread::sleep(Duration::from_millis(200));
+    let t = std::time::Instant::now();
+    writeln!(tx, "{}", json!({"cancel": 1})).unwrap();
+    tx.flush().unwrap();
+    let answer: Value = serde_json::from_str(&rx.next().unwrap().unwrap()).unwrap();
+    let took = t.elapsed();
+    assert_eq!(answer["id"], 1, "{answer}");
+    assert_eq!(answer["ok"], true, "a stopped watch answers with what it had: {answer}");
+    assert!(took < Duration::from_millis(100), "stopped {took:?} after the cancel");
+    // the session goes on: the next request runs whole
+    writeln!(tx, "{}", json!({"id": 2, "command": "peek", "args": {"addr": "0x20000000"}})).unwrap();
+    tx.flush().unwrap();
+    let next: Value = serde_json::from_str(&rx.next().unwrap().unwrap()).unwrap();
+    assert_eq!(next["ok"], true, "{next}");
+    drop(tx);
+    assert!(c.wait().unwrap().success());
+}

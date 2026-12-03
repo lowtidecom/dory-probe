@@ -2,31 +2,34 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dory</title>
-<style>
-  body { font: 14px/1.4 system-ui, sans-serif; margin: 2em; max-width: 70em; }
-  #out { background: #f4f4f4; padding: 0.8em; font: 13px/1.35 ui-monospace, Consolas, monospace; white-space: pre-wrap; max-height: 70vh; overflow-y: auto; }
-  #log { font: 12px/1.3 ui-monospace, Consolas, monospace; color: #555; white-space: pre-wrap; }
-  button { font-size: 1.05em; padding: 0.35em 0.9em; margin-right: 0.3em; }
-  .cmd { font-weight: bold; margin-top: 0.6em; } .err { color: #666; }
-  .ok { color: #070; } .fail { color: #a00; }
-</style>
+<link rel="stylesheet" href="dory.css">
 </head>
 <body>
-<h1>Dory</h1>
-<p>Runs <code>dory</code>'s own commands on a Dory from this page, through WebUSB: the same code and the same
-lines as the native <code>dory</code>. These four read; none writes the target's flash or RAM. Only the probe
-with serial <code id="serial"></code> is asked for.</p>
-<p><button id="grant">Connect (Chrome's USB chooser)</button> <span id="state">not connected</span></p>
-<p>
-  <button class="c" data-cmd="info" disabled>info</button>
-  <button class="c" data-cmd="pads" disabled>pads</button>
-  <button class="c" data-cmd="scan" disabled>scan</button>
-  <button class="c" data-cmd="doctor" disabled>doctor</button>
-</p>
-<div id="out"></div>
-<p id="env"></p>
-<div id="log"></div>
+<header>
+  <h1>Dory</h1>
+  <span class="conn">
+    <button id="grant">Connect</button>
+    <button id="disconnect">Disconnect</button>
+    <label>or a simulated bench <select id="bench">
+      <option value="">(none)</option>
+      <option value="f4">f4</option>
+      <option value="f4-live">f4-live</option>
+      <option value="f407">f407</option>
+      <option value="e200">e200</option>
+      <option value="bs-t8">bs-t8</option>
+    </select></label>
+    <span id="state">not connected</span>
+  </span>
+  <span id="corner"></span>
+</header>
+<nav id="nav"></nav>
+<main id="views"></main>
+<footer>
+  <p id="env" class="small"></p>
+  <details><summary class="small">page log</summary><div id="log"></div></details>
+</footer>
 <script type="module" src="main.js"></script>
 </body>
 </html>

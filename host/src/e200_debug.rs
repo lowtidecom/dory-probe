@@ -154,7 +154,8 @@ pub fn wait<J: Jtag>(o: &mut Once<J>, timeout: Duration) -> Result<Option<Stop>,
             }
             return Ok(Some(Stop { pc: c.pc, dbsr: d, why }));
         }
-        if t.elapsed() > timeout {
+        // a Ctrl-C or a client's cancel: as a timeout, the core left running
+        if t.elapsed() > timeout || crate::interrupt::hit() {
             return Ok(None);
         }
         crate::clock::sleep(Duration::from_millis(5));
@@ -284,6 +285,9 @@ pub fn sample<J: Jtag>(o: &mut Once<J>, addrs: &[u32], every: Duration, count: u
     let t = Instant::now();
     let mut out = vec![];
     for _ in 0..count {
+        if crate::interrupt::hit() {
+            break;
+        }
         let was = !o.halted();
         if was {
             o.halt()?;
@@ -325,6 +329,9 @@ pub fn capture<J: Jtag>(o: &mut Once<J>, addr: u32, count: usize, timeout: Durat
     let mut hits = vec![];
     let r = (|| -> Result<(), Error> {
         for _ in 0..count {
+            if crate::interrupt::hit() {
+                break;
+            }
             o.resume()?;
             let Some(s) = wait(o, timeout)? else {
                 o.halt()?;

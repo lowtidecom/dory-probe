@@ -17,6 +17,7 @@ pub const SERIAL: &str = "FAKE0001";
 pub const BENCHES: &[(&str, &str)] = &[
     ("f4", "an STM32F4-like chain, SWD DP and Cortex-M core"),
     ("f4-rst", "the f4 with its NRST on GP9 (for dory pins find --reset-search)"),
+    ("f4-live", "the f4 with the engine's records sent at their own times, as a probe sends them (a live watch, and a stop)"),
     ("f407", "the f4 as an STM32F407: DEV_ID 0x413, 1 MB of flash"),
     ("e200", "an MPC5606BK: the JTAGC and the e200z0h's OnCE"),
     ("bs-t8", "a JTAG-DP and the DORY_T8 test part of tests/data/dory_t8.bsd"),
@@ -27,6 +28,8 @@ pub fn bench(name: &str) -> Option<Box<dyn Transport>> {
     Some(match name {
         "f4" => Box::new(Wired::new(Box::new(FakeF4::new()), Some([2, 3, 6, 7]))),
         "f4-rst" => Box::new(Wired::new(Box::new(FakeF4::new()), Some([2, 3, 6, 7])).with_nrst(9)),
+        // the pacing is the Dory interface's (fake_link::FakeDory::paced): the target is the f4's
+        "f4-live" => return bench("f4"),
         "f407" => Box::new(Wired::new(Box::new(FakeF4::f40x()), Some([2, 3, 6, 7]))),
         "e200" => {
             let mut f = crate::fake_e200::FakeE200::new();

@@ -51,6 +51,7 @@ pub mod stub;
 pub mod tck;
 pub mod tck_cache;
 pub mod uart_tap;
+pub mod vfs;
 pub mod topology;
 #[cfg(not(target_family = "wasm"))]
 pub mod usb;

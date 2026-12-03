@@ -42,8 +42,9 @@ pub fn run(d: &mut dyn Link, s: &Script, timeout: Duration, mut on: impl FnMut(&
             d.send(&[0x02])?;
             stopping = true;
         }
-        // armed: wake up every 100 ms to look for a Ctrl-C; otherwise one wait as before
-        let wait = if crate::interrupt::armed() { timeout.saturating_sub(last.elapsed()).min(Duration::from_millis(100)) } else { timeout };
+        // armed: wake up every 20 ms to look for a Ctrl-C or a client's cancel (docs/152 asks for a stop within
+        // 100 ms); otherwise one wait as before
+        let wait = if crate::interrupt::armed() { timeout.saturating_sub(last.elapsed()).min(Duration::from_millis(20)) } else { timeout };
         let frame = match d.recv(wait) {
             Ok(f) => f,
             Err(Error::Timeout(_)) if crate::interrupt::armed() && last.elapsed() < timeout => continue,

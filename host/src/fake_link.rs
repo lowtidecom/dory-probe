@@ -52,6 +52,11 @@ pub struct FakeDory<T: Transport + ?Sized> {
     us: u32,
     /// Every request seen, for tests
     pub log: Vec<Vec<u8>>,
+    /// A script's records go out at their own times (the model's microseconds from the script's start, against the
+    /// host's clock), not all at once: a GUI sees a watch as it runs, and a STOP cuts it short (`--fake f4-live`)
+    pub paced: bool,
+    /// When the running script started, by the host's clock (paced only)
+    script_t0: Option<crate::clock::Instant>,
 }
 
 impl<T: Transport + ?Sized> FakeDory<T> {
@@ -77,7 +82,41 @@ impl<T: Transport + ?Sized> FakeDory<T> {
 ".to_vec(),
             us: 0,
             log: vec![],
+            paced: false,
+            script_t0: None,
         }
+    }
+
+    /// A paced script's frame: when it is due, by the host's clock (records and Done carry the model's time)
+    fn due(&self, f: &[u8]) -> Option<crate::clock::Instant> {
+        let t0 = self.script_t0?;
+        let us = match f {
+            [0x10, a, b, c, d, ..] => u32::from_le_bytes([*a, *b, *c, *d]),
+            [0x11, _, _, _, _, _, a, b, c, d, ..] => u32::from_le_bytes([*a, *b, *c, *d]),
+            _ => return None,
+        };
+        Some(t0 + Duration::from_micros(us as u64))
+    }
+
+    /// STOP on a paced script: the records not yet due are dropped, and Done (reason 1, stopped) goes now
+    fn stop_paced(&mut self) {
+        let Some(t0) = self.script_t0.take() else { return };
+        let now = crate::clock::Instant::now();
+        let elapsed = now.duration_since(t0).as_micros() as u32;
+        let mut kept = VecDeque::new();
+        for f in self.out.drain(..) {
+            match f.first() {
+                Some(0x10) if u32::from_le_bytes([f[1], f[2], f[3], f[4]]) > elapsed => {}
+                Some(0x11) => {
+                    let iterations = u32::from_le_bytes([f[2], f[3], f[4], f[5]]);
+                    kept.push_back(Self::encode(&Event::Done { reason: 1, iterations, us: elapsed }));
+                }
+                _ => kept.push_back(f),
+            }
+        }
+        self.out = kept;
+        // what's left was due already
+        self.script_t0 = Some(t0);
     }
 
     fn encode(e: &Event) -> Vec<u8> {
@@ -160,6 +199,9 @@ impl<T: Transport + ?Sized> FakeDory<T> {
                 f
             }
             0x01 => {
+                if self.paced {
+                    self.script_t0 = Some(crate::clock::Instant::now());
+                }
                 let mut m = crate::engine_model::Model::new(self.t.clone());
                 for e in m.run(&p[1..], None) {
                     let frame = Self::encode(&e);
@@ -167,7 +209,12 @@ impl<T: Transport + ?Sized> FakeDory<T> {
                 }
                 vec![0x01, 0]
             }
-            0x02 => vec![0x02],
+            0x02 => {
+                if self.paced {
+                    self.stop_paced();
+                }
+                vec![0x02]
+            }
             // PINDRIVE: a pin driven low is noted for the fake target (fake_bench::Wired's NRST)
             0x05 if p.len() >= 3 => {
                 if p[2] == 1 && p[1] < 30 {
@@ -276,8 +323,22 @@ impl<T: Transport + ?Sized> Link for FakeDory<T> {
         Ok(())
     }
 
-    fn recv(&mut self, _timeout: Duration) -> Result<Vec<u8>, Error> {
-        self.out.pop_front().ok_or_else(|| Error::Timeout("waiting for the Dory interface (fake: nothing queued)".into()))
+    fn recv(&mut self, timeout: Duration) -> Result<Vec<u8>, Error> {
+        if let Some(due) = self.out.front().and_then(|f| self.due(f)) {
+            let now = crate::clock::Instant::now();
+            if due > now {
+                let wait = due.duration_since(now);
+                crate::clock::sleep(wait.min(timeout));
+                if wait > timeout {
+                    return Err(Error::Timeout("waiting for the Dory interface (fake: the next record isn't due)".into()));
+                }
+            }
+        }
+        let f = self.out.pop_front().ok_or_else(|| Error::Timeout("waiting for the Dory interface (fake: nothing queued)".into()))?;
+        if f.first() == Some(&0x11) {
+            self.script_t0 = None;
+        }
+        Ok(f)
     }
 
     fn serial(&self) -> Option<String> {

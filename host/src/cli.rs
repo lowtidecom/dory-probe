@@ -214,7 +214,7 @@ pub mod groups {
     /// A probe by serial, or a fake bench
     pub const PROBE: &[Arg] = &[
         opt("--probe", Ty::Text, "SERIAL", "the probe (dory list); needed when more than one is attached"),
-        opt("--fake", Ty::Choice(&["f4", "f4-rst", "f407", "e200", "bs-t8", "not-arm"]), "BENCH", "a simulated probe and target (src/fake_bench.rs)"),
+        opt("--fake", Ty::Choice(&["f4", "f4-rst", "f4-live", "f407", "e200", "bs-t8", "not-arm"]), "BENCH", "a simulated probe and target (src/fake_bench.rs)"),
         opt("--part", Ty::Text, "NAME", "the part file to use, when the target doesn't pick one (dory parts list)"),
         opt("--parts", Ty::File, "DIR", "part files that add to the built-in set or replace one of it"),
     ];
@@ -416,7 +416,9 @@ impl Bench {
         let l: Box<dyn Link> = match &self.fake {
             Some(s) => {
                 self.opened = Some(dory_probe::fake_bench::SERIAL.into());
-                Box::new(dory_probe::fake_link::FakeDory::new(s.clone(), dory_probe::fake_bench::SERIAL))
+                let mut d = dory_probe::fake_link::FakeDory::new(s.clone(), dory_probe::fake_bench::SERIAL);
+                d.paced = self.fake_name.as_deref().is_some_and(|n| n.ends_with("-live"));
+                Box::new(d)
             }
             None => {
                 let d = dory_probe::usb::DoryIface::open(self.serial.as_deref())?;
@@ -480,6 +482,9 @@ impl Bench {
 /// Where a line for a person goes: stdout (`err` false) or stderr. Natively printed; on the page (wasm) kept for
 /// [`take_output`], so the page shows the lines the native `dory` prints.
 pub fn emit(err: bool, line: &str) {
+    if let Some(f) = SINK.with(|k| k.borrow().clone()) {
+        return f(err, line);
+    }
     #[cfg(not(target_family = "wasm"))]
     {
         if err {
@@ -490,6 +495,22 @@ pub fn emit(err: bool, line: &str) {
     }
     #[cfg(target_family = "wasm")]
     OUTPUT.with(|o| o.borrow_mut().push((err, line.to_string())));
+}
+
+type Sink = std::rc::Rc<dyn Fn(bool, &str)>;
+
+thread_local! {
+    /// Where [`emit`]'s lines go instead, while [`with_sink`] runs (a session request with `"lines": true`)
+    static SINK: std::cell::RefCell<Option<Sink>> = const { std::cell::RefCell::new(None) };
+}
+
+/// `f` with every line [`emit`] sees sent to `sink` (not printed): a session request that wants the lines a person
+/// would see, as they come
+pub fn with_sink<R>(sink: Sink, f: impl FnOnce() -> R) -> R {
+    let before = SINK.with(|k| k.borrow_mut().replace(sink));
+    let r = f();
+    SINK.with(|k| *k.borrow_mut() = before);
+    r
 }
 
 #[cfg(target_family = "wasm")]
@@ -612,15 +633,15 @@ impl Ctx {
 
     /// A file's bytes
     pub fn read_file(&self, path: &str) -> Result<Vec<u8>, Fail> {
-        std::fs::read(path).map_err(|e| Fail::file(path, e))
+        crate::vfs::read(path).map_err(|e| Fail::file(path, e))
     }
 
     pub fn read_text(&self, path: &str) -> Result<String, Fail> {
-        std::fs::read_to_string(path).map_err(|e| Fail::file(path, e))
+        crate::vfs::read_to_string(path).map_err(|e| Fail::file(path, e))
     }
 
     pub fn write_file(&self, path: &str, bytes: impl AsRef<[u8]>) -> Result<(), Fail> {
-        std::fs::write(path, bytes).map_err(|e| Fail::file(path, e))
+        crate::vfs::write(path, bytes.as_ref()).map_err(|e| Fail::file(path, e))
     }
 }
 

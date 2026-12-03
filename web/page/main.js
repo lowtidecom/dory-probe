@@ -1,132 +1,175 @@
-// The Dory page (docs/148 step W1). Query: ?serial=SERIAL (default the F429's Dory); ?fake=MODE (fake-usb.js, a
-// fake WebUSB Dory: no hardware); ?bench=NAME (the lib's own fake bench, `--fake NAME` on every command: no USB
-// at all); ?cmds=info,scan --swd-only (run those in turn once connected); ?report=1 (POST the results to
-// serve.py's /report); ?run=ID (tags the report); ?release=1 (close the device after the list, so a native dory
-// can open it); ?nodevice=1 (run the list with no device, to see the commands say so).
+// The Dory bench page (docs/148 W1, docs/152 W3 on). One session, two transports (docs/152 §152.4): WebUSB with
+// the whole dory in wasm (transport-usb.js), or a WebSocket to a native `dory serve --ws` (transport-ws.js).
+// Views are ES modules under views/, each `mount(el, ctx)`, loaded when first opened (Q5: no build step).
+//
+// Query: ?serial=SERIAL (the Dory asked for; default the F429's); ?bench=NAME (a fake bench of the lib, no USB);
+// ?fake=MODE (fake-usb.js: a fake WebUSB Dory); ?ws=PORT (the native dory serve on localhost:PORT);
+// ?view=NAME (open that view); ?max_level=LEVEL (the session goes no higher); ?test=ID (serve.py --test: test.js).
 import { F429_DORY, FILTER, findGranted } from './bridge.js';
 import { installFake } from './fake-usb.js';
-import { Dory, describe, jspiPresent } from './dory.js';
+import { UsbTransport, describe, jspiPresent } from './transport-usb.js';
+import { Session } from './session.js';
+import { Files, filesView } from './files.js';
+import { h, lockBadge } from './ui.js';
 
 const q = new URLSearchParams(location.search);
 const serial = q.get('serial') || F429_DORY;
-const fake = q.get('fake');
-const bench = q.get('bench');
-const cmds = (q.get('cmds') || '').split(',').map(s => s.trim()).filter(Boolean);
-const report = q.get('report') === '1';
-const release = q.get('release') === '1';
-const nodevice = q.get('nodevice') === '1';
 const $ = id => document.getElementById(id);
 
 function log(s) {
   console.log(s);
-  $('log').textContent += s + '\n';
+  const l = $('log');
+  if (l) l.textContent += s + '\n';
 }
 
-function show(argv, r) {
-  const o = $('out');
-  const head = document.createElement('div');
-  head.className = 'cmd';
-  head.textContent = `$ dory ${argv.join(' ')}`;
-  o.append(head);
-  for (const [err, line] of r.out) {
-    const d = document.createElement('div');
-    d.className = err ? 'err' : '';
-    d.textContent = line;
-    o.append(d);
-  }
-  const tail = document.createElement('div');
-  tail.className = r.code ? 'fail' : 'ok';
-  tail.textContent = `exit ${r.code}, ${r.ms} ms`;
-  o.append(tail);
-  o.scrollTop = o.scrollHeight;
-}
+// name, label, module
+export const VIEWS = [
+  ['console', 'Console', './views/console.js'],
+  ['memory', 'Memory', './views/memory.js'],
+  ['registers', 'Registers', './views/registers.js'],
+  ['core', 'Core', './views/core.js'],
+  ['breakpoints', 'Breakpoints', './views/breakpoints.js'],
+  ['uart', 'UART', './views/uart.js'],
+  ['flash', 'Flash', './views/flash.js'],
+  ['wiring', 'Wiring', './views/wiring.js'],
+  // the package and boundary-scan pin view is d152-pkg's (docs/152 W8): views/package.js, same mount(el, ctx)
+  ['package', 'Package', './views/package.js'],
+  ['files', 'Files', null],
+];
 
-$('serial').textContent = serial;
-const env = {
+export const env = {
   browser: navigator.userAgentData ? navigator.userAgentData.brands.map(b => `${b.brand} ${b.version}`).join(', ') : navigator.userAgent,
   jspi: jspiPresent(),
   webusb: 'usb' in navigator,
-  fake: fake || null,
-  bench: bench || null,
 };
-$('env').textContent = `JSPI: ${env.jspi}; WebUSB: ${env.webusb}; ${env.browser}`;
-if (fake) installFake(fake, serial);
 
-let dory = null;
-let connected = null;
-
-async function connect(dev) {
-  try {
-    const claimed = await dory.connect(dev);
-    connected = { usb: describe(dev), claimed };
-    log(`device: ${dev.productName} ${dev.serialNumber} (bcdDevice ${dev.deviceVersionMajor}.${dev.deviceVersionMinor}.${dev.deviceVersionSubminor}), interfaces ${JSON.stringify(claimed)} claimed`);
-    $('state').textContent = `connected: ${dev.productName} ${dev.serialNumber}`;
-  } catch (e) {
-    connected = { error: `${e.name}: ${e.message}` };
-    log(`open: ${e.name}: ${e.message}`);
+class App {
+  constructor() {
+    this.views = new Map();
+    this.current = null;
   }
-}
 
-async function run(line) {
-  const argv = line.split(/\s+/).filter(Boolean);
-  if (bench) argv.push('--fake', bench);
-  for (const b of document.querySelectorAll('button.c')) b.disabled = true;
-  const r = await dory.run(argv);
-  for (const b of document.querySelectorAll('button.c')) b.disabled = false;
-  show(argv, r);
-  return { argv, ...r };
-}
-
-async function runList() {
-  const results = [];
-  for (const c of cmds) results.push(await run(c));
-  const result = { run: q.get('run'), serial, env, connected, results };
-  window.doryResult = result;
-  if (release) {
-    await dory.disconnect();
-    $('state').textContent = 'closed (release=1): the native dory can open it';
+  async start() {
+    if (q.get('test')) {
+      const t = await import('./test.js');
+      return t.run(q.get('test'), log);
+    }
+    $('env').textContent = `JSPI: ${env.jspi}; WebUSB: ${env.webusb}; ${env.browser}`;
+    if (q.get('ws')) {
+      const { WsTransport } = await import('./transport-ws.js');
+      this.transport = await WsTransport.connect(`ws://localhost:${q.get('ws')}`, log);
+    } else {
+      if (!env.jspi) {
+        $('state').textContent = 'no JSPI in this browser (WebAssembly.Suspending is missing): Chrome 137 or later, or a native dory serve --ws PORT and ?ws=PORT';
+        return;
+      }
+      if (q.get('fake')) installFake(q.get('fake'), serial);
+      this.transport = await UsbTransport.load(log);
+    }
+    this.session = new Session(this.transport, log);
+    this.files = new Files(this.session, log);
+    this.session.onFile = f => Files.download(f.name, f.bytes);
+    $('corner').append(lockBadge(this.session));
+    this.nav();
+    this.connectUi();
+    await this.autoconnect();
+    await this.show(q.get('view') || 'console');
   }
-  if (report) {
+
+  ctx() {
+    return { session: this.session, files: this.files, log, app: this };
+  }
+
+  nav() {
+    const n = $('nav');
+    for (const [name, label] of VIEWS) {
+      n.append(h('button', { 'data-view': name, onclick: () => this.show(name) }, label));
+    }
+  }
+
+  async show(name) {
+    for (const b of $('nav').children) b.classList.toggle('on', b.dataset.view === name);
+    for (const [, v] of this.views) v.el.hidden = true;
+    let v = this.views.get(name);
+    if (!v) {
+      const el = h('section', { class: 'view' });
+      $('views').append(el);
+      v = { el };
+      this.views.set(name, v);
+      const spec = VIEWS.find(x => x[0] === name);
+      if (!spec) {
+        el.textContent = `no view ${name}`;
+      } else if (name === 'files') {
+        filesView(el, this.files);
+      } else {
+        try {
+          const m = await import(spec[2]);
+          v.api = m.mount(el, this.ctx());
+        } catch (e) {
+          el.append(h('h2', {}, spec[1]), h('p', { class: 'placeholder' }, name === 'package'
+            ? 'The package and boundary-scan pin view (docs/152 W8) is being built in its own session; it lands here.'
+            : `Not loaded: ${e.message}`));
+        }
+      }
+    }
+    v.el.hidden = false;
+    this.current = name;
+    if (v.api && v.api.shown) v.api.shown();
+    for (const [n, o] of this.views) if (n !== name && o.api && o.api.hidden) o.api.hidden();
+  }
+
+  connectUi() {
+    const bench = $('bench');
+    bench.onchange = () => this.openSession({ fake: bench.value || null });
+    $('grant').onclick = async () => {
+      if (this.transport.kind !== 'webusb') return this.openSession({ probe: q.get('serial') });
+      try {
+        // the serial in the filter keeps every other probe out of the chooser (the MPC5606BK's Dory among them)
+        const dev = await navigator.usb.requestDevice({ filters: [{ ...FILTER, serialNumber: serial }] });
+        await this.transport.connect(dev);
+        await this.openSession({});
+      } catch (e) {
+        log(`chooser: ${e.name}: ${e.message}`);
+      }
+    };
+    $('disconnect').onclick = async () => {
+      this.session.close();
+      if (this.transport.disconnect) await this.transport.disconnect();
+      $('state').textContent = 'closed: the native dory can open the probe';
+    };
+  }
+
+  async openSession(o) {
+    $('state').textContent = 'opening a session...';
     try {
-      await fetch('/report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(result) });
+      const f = await this.session.open({ ...o, maxLevel: q.get('max_level') });
+      $('state').textContent = f.said[0];
+      $('state').title = f.said.join('\n');
+      await this.files.usePart(f.part && (f.part.name || f.part));
     } catch (e) {
-      log(`report: ${e.message}`);
+      $('state').textContent = `no session: ${e.message}${e.hint ? ` (${e.hint})` : ''}`;
     }
   }
-}
 
-async function start() {
-  if (!env.jspi) {
-    log('no JSPI in this browser (WebAssembly.Suspending is missing): Chrome 137 or later');
-    if (report) await fetch('/report', { method: 'POST', body: JSON.stringify({ run: q.get('run'), env, error: 'no JSPI' }) });
-    return;
-  }
-  dory = await Dory.load(log);
-  for (const b of document.querySelectorAll('button.c')) {
-    b.disabled = false;
-    b.onclick = () => run(b.dataset.cmd);
-  }
-  if (!bench && !nodevice && env.webusb) {
+  async autoconnect() {
+    const fake = q.get('bench');
+    if (fake) {
+      $('bench').value = fake;
+      return this.openSession({ fake });
+    }
+    if (this.transport.kind === 'ws') return this.openSession({ probe: q.get('serial') });
+    if (!env.webusb) return;
     const dev = await findGranted(serial);
-    if (dev) await connect(dev);
-    else {
-      log(`${serial} not granted yet: click Connect and pick the Dory`);
-      // serve.py --check says so in the terminal, and keeps waiting
-      if (report && cmds.length) fetch('/report', { method: 'POST', body: JSON.stringify({ run: q.get('run'), waiting: 'not granted yet: click Connect in Chrome and pick the Dory' }) });
+    if (!dev) {
+      $('state').textContent = `${serial} not granted yet: Connect, and pick the Dory`;
+      return;
     }
+    const claimed = await this.transport.connect(dev);
+    log(`device: ${dev.productName} ${dev.serialNumber}, interfaces ${JSON.stringify(claimed)} claimed (${JSON.stringify(describe(dev))})`);
+    return this.openSession({});
   }
-  if (cmds.length && (bench || connected || nodevice)) await runList();
 }
 
-$('grant').onclick = async () => {
-  try {
-    // the serial in the filter keeps every other probe out of the chooser (the MPC5606BK's Dory among them)
-    const dev = await navigator.usb.requestDevice({ filters: [{ ...FILTER, serialNumber: serial }] });
-    await connect(dev);
-    if (cmds.length) await runList();
-  } catch (e) {
-    log(`chooser: ${e.name}: ${e.message}`);
-  }
-};
-
-start();
+const app = new App();
+window.doryApp = app;
+app.start().catch(e => log(`start: ${e.stack || e}`));

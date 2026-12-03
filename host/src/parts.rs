@@ -730,8 +730,9 @@ fn op_ok(where_: &str, addr: u32, mask: u32, value: u32) -> Result<(), String> {
 pub fn routine_named(name: &str, part_path: Option<&str>) -> Result<Vec<u8>, String> {
     if let Some(p) = part_path {
         let beside = std::path::Path::new(p).with_file_name(name);
-        if beside.exists() {
-            return std::fs::read(&beside).map_err(|e| format!("{}: {e}", beside.display()));
+        let beside = beside.to_string_lossy();
+        if crate::vfs::exists(&beside) {
+            return crate::vfs::read(&beside).map_err(|e| format!("{beside}: {e}"));
         }
     }
     BUILTIN_ROUTINES.iter().find(|(n, _)| *n == name).map(|(_, b)| b.to_vec()).ok_or_else(|| format!("[flash] routine {name}: not built in, and not beside the part file"))
