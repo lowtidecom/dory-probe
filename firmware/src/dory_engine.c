@@ -460,9 +460,11 @@ static void job(void *arg)
                 if ((iterations & 0xFF) == 0) taskYIELD();
                 break;
             case 0x05: {
-                uint32_t us = rd32(p + 1);
-                if (us >= 2000) vTaskDelay(pdMS_TO_TICKS(us / 1000));
-                else busy_wait_us_32(us);
+                /* Sleep all but the last ms or so in ticks (50 us each), then busy-wait to the deadline. It slept
+                 * us / 1000 whole ms before, so a 2.5 ms wait was 2 ms (docs/153's capture of a 1200 baud UART). */
+                uint32_t us = rd32(p + 1), end = time_us_32() + us;
+                if (us >= 2000) vTaskDelay((us - 1000) / (1000000 / configTICK_RATE_HZ));
+                while ((int32_t)(time_us_32() - end) < 0) tight_loop_contents();
                 break;
             }
             case 0x06: {
