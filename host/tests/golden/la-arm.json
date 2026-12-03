@@ -11,10 +11,11 @@
     "result": {
       "base": 0,
       "count": 8,
+      "pre_words": 102,
       "rate_hz": 1000000.0,
+      "samples": 4096,
       "seconds": 0,
-      "trigger": "now",
-      "words": 1024
+      "trigger": "low:GP5"
     },
     "tck_khz": null,
     "warnings": []

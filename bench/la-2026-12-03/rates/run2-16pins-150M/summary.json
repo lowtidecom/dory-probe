@@ -1,0 +1,44 @@
+[
+ {
+  "pins": 16,
+  "rate": 150000000.0,
+  "rep": 0,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 3624,
+   "shortest": 8,
+   "commonest_short": 8
+  }
+ },
+ {
+  "pins": 16,
+  "rate": 150000000.0,
+  "rep": 1,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 3430,
+   "shortest": 8,
+   "commonest_short": 8
+  }
+ },
+ {
+  "pins": 16,
+  "rate": 150000000.0,
+  "rep": 2,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 3576,
+   "shortest": 8,
+   "commonest_short": 8
+  }
+ }
+]

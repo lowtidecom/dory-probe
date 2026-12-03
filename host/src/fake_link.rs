@@ -47,7 +47,9 @@ pub struct FakeDory<T: Transport + ?Sized> {
     tap_mask: u8,
     loopback: [bool; 2],
     /// the logic-analyser spike (docs/153): words armed, 0 for none; the fake's pins sit idle high
-    la_words: u32,
+    /// the last LAARM: base, count, words, trig, trig pin
+    la: Option<(u8, u8, u32, u8, u8)>,
+    la_div: u32,
     /// What the target prints on port 0 after RSTCAP releases its reset
     pub banner: Vec<u8>,
     /// The probe's microsecond clock: moves 100 us a request
@@ -80,7 +82,8 @@ impl<T: Transport + ?Sized> FakeDory<T> {
             raise_level: 0,
             tap_mask: 0,
             loopback: [false; 2],
-            la_words: 0,
+            la: None,
+            la_div: 0,
             banner: b"fake target: boot
 ".to_vec(),
             us: 0,
@@ -313,29 +316,41 @@ impl<T: Transport + ?Sized> FakeDory<T> {
                 self.loopback[p[1] as usize] = p[2] != 0;
                 vec![0x0F]
             }
-            // LAARM, LASTAT, LAREAD, LASTOP (firmware dory_la.c): done at once, every pin high
-            0x13 if p.len() >= 12 => {
-                self.la_words = u32::from_le_bytes([p[6], p[7], p[8], p[9]]).min(48 * 1024);
+            // LAARM, LASTAT, LAREAD, LASTOP, LAMARKS (firmware dory_la.c): done at once, every pin high. Never
+            // armed (each command's link is a new fake), it answers as if GP0-GP7 had been taken at 1 MHz.
+            0x13 if p.len() >= 16 => {
+                self.la = Some((p[1], p[2], u32::from_le_bytes([p[6], p[7], p[8], p[9]]).min(64 * 1024), p[10], p[11]));
+                self.la_div = (u16::from_le_bytes([p[3], p[4]]) as u32) << 8 | p[5] as u32;
                 let mut f = vec![0x13, 0];
-                f.extend((48 * 1024u32).to_le_bytes());
+                f.extend((64 * 1024u32).to_le_bytes());
                 f
             }
             0x14 => {
-                let mut f = vec![0x14, if self.la_words > 0 { 3 } else { 0 }];
-                f.extend(self.la_words.to_le_bytes());
+                let (base, count, words, trig, tpin) = self.la.unwrap_or((0, 8, 1024, 0, 0));
+                let div = if self.la.is_some() { self.la_div } else { (self.clk_sys / 1_000_000) << 8 };
+                let mut f = vec![0x14, 3];
+                f.extend(words.to_le_bytes());
                 f.extend(self.us.to_le_bytes());
                 f.extend(self.clk_sys.to_le_bytes());
+                f.push(0);
+                f.extend(0u32.to_le_bytes());
+                f.extend(u32::MAX.to_le_bytes());
+                f.extend([base, count]);
+                f.extend(div.to_le_bytes());
+                f.extend([trig, tpin]);
                 f
             }
             0x15 if p.len() >= 7 => {
+                let words = self.la.map(|l| l.2).unwrap_or(1024);
                 let off = u32::from_le_bytes([p[1], p[2], p[3], p[4]]);
-                let k = (u16::from_le_bytes([p[5], p[6]]) as u32).min(1024).min(self.la_words.saturating_sub(off));
+                let k = (u16::from_le_bytes([p[5], p[6]]) as u32).min(1024).min(words.saturating_sub(off));
                 let mut f = vec![0x15];
                 f.extend(off.to_le_bytes());
                 f.extend(std::iter::repeat_n(0xFFu8, k as usize * 4));
                 f
             }
             0x16 => vec![0x16],
+            0x17 => vec![0x17, 0],
             _ => vec![op, 0xFF],
         }
     }

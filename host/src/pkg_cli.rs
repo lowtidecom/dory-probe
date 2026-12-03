@@ -939,6 +939,7 @@ fn say_pull(ctx: &mut Ctx, speed: &Value, i2c: bool) {
 fn bus_run_with(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op], calibrate: Option<usize>, make: MakeOps, rise: &[usize]) -> Result<(Vec<bool>, f64, (String, Value)), Fail> {
     use dory_probe::bus::{BsBus, CoreBus, Op, PinBus};
     let up = bus_pull(ctx)?;
+    let cap = crate::la_cli::BusCap::from_ctx(ctx)?;
     if bus_via(ctx) == "core-direct" {
         let mut oc = on_core(ctx)?;
         let pkg = package(ctx, oc.part.map(|l| l.file.part.name.as_str()))?;
@@ -997,10 +998,23 @@ fn bus_run_with(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op], cali
             };
             r.probe_us = 0;
             let t0 = crate::clock::Instant::now();
-            let s = bus.run(&mut Via::Core(&mut r), &ops)?;
+            let s = match &cap {
+                // docs/153: the capture starts at the transaction's first script (its LASTART op)
+                Some(c) => {
+                    c.arm_start(&mut *r.d)?;
+                    let mut lr = dory_probe::la::StartRunner { d: &mut *r.d, probe_us: 0, started: false, scripts: 0 };
+                    let s = bus.run(&mut Via::Core(&mut lr), &ops)?;
+                    r.probe_us += lr.probe_us;
+                    s
+                }
+                None => bus.run(&mut Via::Core(&mut r), &ops)?,
+            };
             let secs = t0.elapsed().as_secs_f64();
             let probe_s = r.probe_us as f64 / 1e6;
             bus.restore(&mut Via::Core(&mut r))?;
+            if cap.is_some() {
+                crate::la_cli::BusCap::fetch(&mut *r.d)?;
+            }
             Ok((s, secs, probe_s, cost, ops.iter().filter(|o| matches!(o, Op::Set(..))).count(), rise))
         })();
         let fin = oc.finish(ctx);
@@ -1033,6 +1047,9 @@ fn bus_run_with(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op], cali
         let v = json!({"via": "core-direct", "edges": edges, "seconds": secs, "probe_s": probe_s, "edges_per_s": edges as f64 / probe_s.max(1e-9), "bit_cost_us": cost, "pull": pull, "rise": rise});
         return Ok((s, probe_s, (line, v)));
     }
+    if let Some(c) = &cap {
+        c.arm_edge(ctx)?;
+    }
     let mut ch = on_chain(ctx, true)?;
     let x = (|| -> Result<_, Fail> {
         let pkg = package(ctx, ch.run.part.map(|l| l.file.part.name.as_str()))?;
@@ -1064,6 +1081,9 @@ fn bus_run_with(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op], cali
     let fin = ch.run.finish(ctx);
     let v = x?;
     fin?;
+    if cap.is_some() {
+        crate::la_cli::BusCap::fetch_ctx(ctx)?;
+    }
     Ok(v)
 }
 
@@ -1291,9 +1311,16 @@ pub fn i2c(ctx: &mut Ctx) -> Result<(), Fail> {
     let (scl, sda) = (ctx.req("--scl").to_string(), ctx.req("--sda").to_string());
     if bus_via(ctx) == "core" {
         let job = dory_probe::busrun::Job { entry: "i2c_xfer", n_w: write.len() as u32, n_r: n as u32, addr: addr as u32, data: write.clone(), ..Default::default() };
+        let cap = crate::la_cli::BusCap::from_ctx(ctx)?;
+        if let Some(c) = &cap {
+            c.arm_edge(ctx)?;
+        }
         let r = onchip(ctx, parts::BusKind::I2c, &[("SCL", scl.clone()), ("SDA", sda.clone())], None, ctx.num_or("--hz", 100_000), job)?;
         if let Some(f) = onchip_status(&r.out) {
             return Err(f);
+        }
+        if cap.is_some() {
+            crate::la_cli::BusCap::fetch_ctx(ctx)?;
         }
         let named = r.out.status != 2;
         let mut acks = vec![named];
@@ -1320,7 +1347,7 @@ pub fn i2c(ctx: &mut Ctx) -> Result<(), Fail> {
         ctx.put("acks", acks);
         ctx.put("read", hexs(&bytes));
         ctx.put("speed", &r.v);
-        return Ok(());
+        return crate::la_cli::report(ctx, crate::la_cli::Sent::I2c { addr, write: &write, read: &bytes });
     }
     let ops = i.transfer(addr, &write, n);
     let (s, _secs, speed) = bus_run(ctx, &[&scl, &sda], &ops, &[0, 1])?;
@@ -1343,7 +1370,7 @@ pub fn i2c(ctx: &mut Ctx) -> Result<(), Fail> {
     ctx.put("acks", acks);
     ctx.put("read", hexs(&bytes));
     ctx.put("speed", &speed.1);
-    Ok(())
+    crate::la_cli::report(ctx, crate::la_cli::Sent::I2c { addr, write: &write, read: &bytes })
 }
 
 pub fn i2c_scan(ctx: &mut Ctx) -> Result<(), Fail> {
@@ -1401,9 +1428,16 @@ pub fn spi(ctx: &mut Ctx) -> Result<(), Fail> {
     let pins: Vec<String> = ["--cs", "--sck", "--mosi", "--miso"].iter().map(|a| ctx.req(a).to_string()).collect();
     if bus_via(ctx) == "core" {
         let job = dory_probe::busrun::Job { entry: "spi_xfer", n_w: write.len() as u32, n_r: n as u32, data: write.clone(), ..Default::default() };
+        let cap = crate::la_cli::BusCap::from_ctx(ctx)?;
+        if let Some(c) = &cap {
+            c.arm_edge(ctx)?;
+        }
         let r = onchip(ctx, parts::BusKind::Spi, &[("SCK", pins[1].clone()), ("MOSI", pins[2].clone()), ("MISO", pins[3].clone())], Some(&pins[0]), ctx.num_or("--hz", 1_000_000), job)?;
         if let Some(f) = onchip_status(&r.out) {
             return Err(f);
+        }
+        if cap.is_some() {
+            crate::la_cli::BusCap::fetch_ctx(ctx)?;
         }
         let bytes = r.out.read.clone();
         spi_say(ctx, &pins, &write, &bytes);
@@ -1415,7 +1449,7 @@ pub fn spi(ctx: &mut Ctx) -> Result<(), Fail> {
         ctx.put("wrote", hexs(&write));
         ctx.put("read", hexs(&bytes));
         ctx.put("speed", &r.v);
-        return Ok(());
+        return crate::la_cli::report(ctx, crate::la_cli::Sent::Spi { write: &write, read: &bytes });
     }
     let ops = dory_probe::bus::Spi { half_us: ctx.num_or("--half-us", 0) }.transfer(&write, n);
     let names: Vec<&str> = pins.iter().map(String::as_str).collect();
@@ -1429,7 +1463,7 @@ pub fn spi(ctx: &mut Ctx) -> Result<(), Fail> {
     ctx.put("wrote", hexs(&write));
     ctx.put("read", hexs(&bytes));
     ctx.put("speed", &speed.1);
-    Ok(())
+    crate::la_cli::report(ctx, crate::la_cli::Sent::Spi { write: &write, read: &bytes })
 }
 
 /// What a SPI transfer read, and a flash's JEDEC ID in words
@@ -1458,9 +1492,16 @@ pub fn uart(ctx: &mut Ctx) -> Result<(), Fail> {
             return Err(Fail::usage("--baud: 50 at least"));
         }
         let job = dory_probe::busrun::Job { entry: "uart_tx", n_w: text.len() as u32, data: text.as_bytes().to_vec(), ..Default::default() };
+        let cap = crate::la_cli::BusCap::from_ctx(ctx)?;
+        if let Some(c) = &cap {
+            c.arm_edge(ctx)?;
+        }
         let r = onchip(ctx, parts::BusKind::Uart, &[("TX", tx.clone())], None, baud, job)?;
         if let Some(f) = onchip_status(&r.out) {
             return Err(f);
+        }
+        if cap.is_some() {
+            crate::la_cli::BusCap::fetch_ctx(ctx)?;
         }
         let got = r.v["rate"]["got_hz"].as_f64().or(r.v["rate"]["nominal_hz"].as_f64()).unwrap_or(baud as f64);
         ctx.say(format!("uart 8N1 on {tx}: {} bytes at {got:.0} baud ({:+.2}% of {baud})", text.len(), (got / baud as f64 - 1.0) * 100.0));
@@ -1470,7 +1511,7 @@ pub fn uart(ctx: &mut Ctx) -> Result<(), Fail> {
         ctx.put("bytes", text.len());
         ctx.put("baud", got);
         ctx.put("speed", &r.v);
-        return Ok(());
+        return crate::la_cli::report(ctx, crate::la_cli::Sent::Uart { bytes: text.as_bytes(), baud: got });
     }
     if !(50..=19_200).contains(&baud) {
         return Err(Fail::usage("--baud: 50 to 19200 with --via core-direct (a bit is an engine wait, and each edge is a few register writes)"));
@@ -1494,5 +1535,5 @@ pub fn uart(ctx: &mut Ctx) -> Result<(), Fail> {
     ctx.put("bytes", text.len());
     ctx.put("seconds", secs);
     ctx.put("speed", &speed.1);
-    Ok(())
+    crate::la_cli::report(ctx, crate::la_cli::Sent::Uart { bytes: text.as_bytes(), baud: baud as f64 })
 }

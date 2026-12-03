@@ -1,0 +1,35 @@
+[
+ {
+  "case": "no-pre",
+  "bus_ok": true,
+  "la_ok": true,
+  "error": null,
+  "samples": 50000,
+  "trigger_sample": 0,
+  "complete": true,
+  "pre_words": 0,
+  "uart": "\ufffd\ufffd\ufffd\ufffd\ufffdtrigger\r\n"
+ },
+ {
+  "case": "pre-20",
+  "bus_ok": true,
+  "la_ok": true,
+  "error": null,
+  "samples": 50000,
+  "trigger_sample": 10010,
+  "complete": true,
+  "pre_words": 2500,
+  "uart": "hello trigger\r\n"
+ },
+ {
+  "case": "pre-50-long",
+  "bus_ok": true,
+  "la_ok": true,
+  "error": null,
+  "samples": 214484,
+  "trigger_sample": 89491,
+  "complete": true,
+  "pre_words": 31250,
+  "uart": "hello trigger\r\n"
+ }
+]

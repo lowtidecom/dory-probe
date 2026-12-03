@@ -1,0 +1,50 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "la capture",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "base": 0,
+      "complete": true,
+      "count": 16,
+      "decoded": {
+        "uart": {
+          "at": [],
+          "bad_stop": 0,
+          "baud": 9600.0,
+          "hex": "",
+          "measured": false,
+          "pin": "GP5",
+          "text": ""
+        }
+      },
+      "marks": [],
+      "rate_hz": 2000000.0,
+      "rows": [
+        {
+          "edges": 0,
+          "first_edge_us": null,
+          "pin": "GP5",
+          "start": 1
+        },
+        {
+          "edges": 0,
+          "first_edge_us": null,
+          "pin": "GP13",
+          "start": 1
+        }
+      ],
+      "samples": 4000,
+      "seconds": 0,
+      "t_start_us": 0,
+      "trigger_sample": null
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

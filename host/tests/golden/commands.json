@@ -893,39 +893,131 @@
         {
           "args": [
             {
-              "help": "the first pin (GP5)",
+              "help": "Dory's pins to show, GP5,GP13 or GP0-GP15; captured as one block of up to 16 (GP0-GP15)",
               "how": "opt",
-              "name": "--pin",
+              "name": "--pins",
               "type": "text"
             },
             {
-              "help": "pins from --pin (1)",
-              "how": "opt",
-              "name": "--count",
-              "type": "one of 1|2|4|8|16|32"
-            },
-            {
-              "help": "samples a second (1000000)",
+              "help": "samples a second, 1M, 500k (1M; 50M at most with 8 pins, 25M with 16)",
               "how": "opt",
               "name": "--rate",
-              "type": "number"
+              "type": "text"
             },
             {
-              "help": "(as many as the probe's 192 KB holds)",
+              "help": "200ms, 2s or a number of samples (as much as the probe's 256 KB holds)",
               "how": "opt",
-              "name": "--samples",
-              "type": "number"
+              "name": "--depth",
+              "type": "text"
             },
             {
-              "help": "now, a level on --trigger-pin, or when the next engine script starts (now)",
+              "help": "now, low:GPn, high:GPn, script (the engine's next script) or start (its LASTART op) (now)",
               "how": "opt",
               "name": "--trigger",
-              "type": "one of now|low|high|script"
+              "type": "text"
             },
             {
-              "help": "(--pin)",
+              "help": "with a pin trigger, this much of the capture from before it",
               "how": "opt",
-              "name": "--trigger-pin",
+              "name": "--pre",
+              "type": "text"
+            },
+            {
+              "help": "for the trigger and the capture, then stop it (its length + 5)",
+              "how": "opt",
+              "name": "--wait",
+              "type": "decimal"
+            },
+            {
+              "help": ".vcd, .sr (sigrok, PulseView) or .bin (the raw words)",
+              "how": "opt",
+              "name": "--out",
+              "type": "file"
+            },
+            {
+              "help": "decode 8N1 on that pin (the baud measured if not given)",
+              "how": "opt",
+              "name": "--uart",
+              "type": "text"
+            },
+            {
+              "help": "decode I2C on those pins",
+              "how": "opt",
+              "name": "--i2c",
+              "type": "text"
+            },
+            {
+              "help": "decode SPI on those pins (mode 0)",
+              "how": "opt",
+              "name": "--spi",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "la capture",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "a logic-analyser capture of the probe's own pins: armed, taken, brought back, decoded (docs/153; RP2350 only)"
+        },
+        {
+          "args": [
+            {
+              "help": "Dory's pins to show, GP5,GP13 or GP0-GP15; captured as one block of up to 16 (GP0-GP15)",
+              "how": "opt",
+              "name": "--pins",
+              "type": "text"
+            },
+            {
+              "help": "samples a second, 1M, 500k (1M; 50M at most with 8 pins, 25M with 16)",
+              "how": "opt",
+              "name": "--rate",
+              "type": "text"
+            },
+            {
+              "help": "200ms, 2s or a number of samples (as much as the probe's 256 KB holds)",
+              "how": "opt",
+              "name": "--depth",
+              "type": "text"
+            },
+            {
+              "help": "now, low:GPn, high:GPn, script (the engine's next script) or start (its LASTART op) (now)",
+              "how": "opt",
+              "name": "--trigger",
+              "type": "text"
+            },
+            {
+              "help": "with a pin trigger, this much of the capture from before it",
+              "how": "opt",
+              "name": "--pre",
               "type": "text"
             },
             {
@@ -962,7 +1054,7 @@
           "command": "la arm",
           "level": "inspect",
           "level_note": "",
-          "summary": "a logic-analyser capture of the probe's own pins, armed (docs/153 spike; RP2350 only)"
+          "summary": "a capture armed, to read after a transaction (in a `dory serve` session)"
         },
         {
           "args": [
@@ -973,10 +1065,34 @@
               "type": "decimal"
             },
             {
-              "help": "the raw words (sample k = bits k*count.. of the little-endian stream)",
+              "help": "the rows to show (every pin in the capture)",
+              "how": "opt",
+              "name": "--pins",
+              "type": "text"
+            },
+            {
+              "help": ".vcd, .sr (sigrok, PulseView) or .bin (the raw words)",
               "how": "opt",
               "name": "--out",
               "type": "file"
+            },
+            {
+              "help": "decode 8N1 on that pin (the baud measured if not given)",
+              "how": "opt",
+              "name": "--uart",
+              "type": "text"
+            },
+            {
+              "help": "decode I2C on those pins",
+              "how": "opt",
+              "name": "--i2c",
+              "type": "text"
+            },
+            {
+              "help": "decode SPI on those pins (mode 0)",
+              "how": "opt",
+              "name": "--spi",
+              "type": "text"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",
@@ -1013,6 +1129,62 @@
           "level": "inspect",
           "level_note": "",
           "summary": "the capture `la arm` started, back from the probe"
+        },
+        {
+          "args": [
+            {
+              "help": "a .vcd, .sr or .bin",
+              "how": "pos",
+              "name": "FILE",
+              "type": "file"
+            },
+            {
+              "help": "the rows to show (every pin in the file); a .bin's block",
+              "how": "opt",
+              "name": "--pins",
+              "type": "text"
+            },
+            {
+              "help": "a .bin's rate",
+              "how": "opt",
+              "name": "--rate",
+              "type": "text"
+            },
+            {
+              "help": ".vcd, .sr (sigrok, PulseView) or .bin (the raw words)",
+              "how": "opt",
+              "name": "--out",
+              "type": "file"
+            },
+            {
+              "help": "decode 8N1 on that pin (the baud measured if not given)",
+              "how": "opt",
+              "name": "--uart",
+              "type": "text"
+            },
+            {
+              "help": "decode I2C on those pins",
+              "how": "opt",
+              "name": "--i2c",
+              "type": "text"
+            },
+            {
+              "help": "decode SPI on those pins (mode 0)",
+              "how": "opt",
+              "name": "--spi",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "la decode",
+          "level": "-",
+          "level_note": "",
+          "summary": "a capture file decoded (or written as another format)"
         },
         {
           "args": [
@@ -3775,6 +3947,24 @@
               "type": "text"
             },
             {
+              "help": "Dory's pins wired to the bus's, in its order (TX; SCL,SDA; CS,SCK,MOSI[,MISO]): the transaction captured and set against what was meant (docs/153)",
+              "how": "opt",
+              "name": "--capture",
+              "type": "text"
+            },
+            {
+              "help": "--capture's samples a second (1M)",
+              "how": "opt",
+              "name": "--rate",
+              "type": "text"
+            },
+            {
+              "help": "--capture's samples as .vcd, .sr or .bin",
+              "how": "opt",
+              "name": "--capture-out",
+              "type": "file"
+            },
+            {
               "help": "pins to allow driving with no board file saying so (after checking the schematic)",
               "how": "opt",
               "name": "--allow",
@@ -4073,6 +4263,24 @@
               "type": "text"
             },
             {
+              "help": "Dory's pins wired to the bus's, in its order (TX; SCL,SDA; CS,SCK,MOSI[,MISO]): the transaction captured and set against what was meant (docs/153)",
+              "how": "opt",
+              "name": "--capture",
+              "type": "text"
+            },
+            {
+              "help": "--capture's samples a second (1M)",
+              "how": "opt",
+              "name": "--rate",
+              "type": "text"
+            },
+            {
+              "help": "--capture's samples as .vcd, .sr or .bin",
+              "how": "opt",
+              "name": "--capture-out",
+              "type": "file"
+            },
+            {
               "help": "pins to allow driving with no board file saying so (after checking the schematic)",
               "how": "opt",
               "name": "--allow",
@@ -4193,6 +4401,24 @@
               "how": "flag",
               "name": "--bang",
               "type": "text"
+            },
+            {
+              "help": "Dory's pins wired to the bus's, in its order (TX; SCL,SDA; CS,SCK,MOSI[,MISO]): the transaction captured and set against what was meant (docs/153)",
+              "how": "opt",
+              "name": "--capture",
+              "type": "text"
+            },
+            {
+              "help": "--capture's samples a second (1M)",
+              "how": "opt",
+              "name": "--rate",
+              "type": "text"
+            },
+            {
+              "help": "--capture's samples as .vcd, .sr or .bin",
+              "how": "opt",
+              "name": "--capture-out",
+              "type": "file"
             },
             {
               "help": "pins to allow driving with no board file saying so (after checking the schematic)",

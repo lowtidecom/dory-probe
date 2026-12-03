@@ -33,6 +33,8 @@ fn fixtures() -> PathBuf {
     w("e200-stub.json", br#"{"part":"mpc5606bk","load":"0x40001000","bytes":"04430004000000000000","zero_from":"0x40001010","zero_len":16,"stop":"0x40001004","stack_top":"0x40002000","functions":{"add":{"addr":"0x40001000"}}}"#);
     w("m4-stub.json", br#"{"part":"fake","load":"0x20000100","bytes":"7047000000be0000","zero_from":"0x20000108","zero_len":0,"stop":"0x20000104","stack_top":"0x20001000","functions":{"ret":{"addr":"0x20000101"}}}"#);
     w("syms.txt", b"main 0x08000100\nloop 0x08000104\n");
+    // docs/153's spike: run 3's capture of PD5 on the F407 board (GP0-GP7 at 1 MHz), hello 9600 and CR LF
+    w("uart-9600.bin", &std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../bench/la-2026-12-03/f407-uart/run3-fixed-delay/gp0-7-9600.bin")).unwrap());
     // two pins of the fake F4's GPIOA, STM32-style (tests/pins.rs)
     let pin = |n: u32| {
         let f2 = |v: u32| (format!("{:#x}", 3u32 << (2 * n)), format!("{:#x}", v << (2 * n)));
@@ -164,8 +166,13 @@ const CASES: &[(&str, &[&str])] = &[
     ("uart-read", &["uart", "read", "--seconds", "0.05", "--fake", "f4"]),
     ("uart-read-until-timeout", &["uart", "read", "--seconds", "0.05", "--until", "ready", "--fake", "f4"]),
     ("uart-send", &["uart", "send", r"hello\r\n", "--port", "1", "--fake", "f4"]),
-    ("la-arm", &["la", "arm", "--pin", "GP0", "--count", "8", "--rate", "1000000", "--samples", "4096", "--fake", "f4"]),
+    ("la-arm", &["la", "arm", "--pins", "GP0-GP7", "--rate", "1M", "--depth", "4096", "--trigger", "low:GP5", "--pre", "10%", "--fake", "f4"]),
     ("la-read", &["la", "read", "--wait", "0", "--fake", "f4"]),
+    ("la-capture", &["la", "capture", "--pins", "GP5,GP13", "--rate", "2M", "--depth", "2ms", "--uart", "GP5:9600", "--fake", "f4"]),
+    ("la-too-fast", &["la", "capture", "--pins", "GP0-GP15", "--rate", "50M", "--fake", "f4"]),
+    ("la-pre-needs-pin", &["la", "arm", "--pre", "10%", "--fake", "f4"]),
+    ("la-decode-bin", &["la", "decode", "uart-9600.bin", "--pins", "GP0-GP7", "--rate", "1M", "--uart", "GP5"]),
+    ("bus-uart-capture", &["bus", "uart", "PA9", "--text", "hi", "--via", "core-direct", "--baud", "9600", "--allow", "PA9", "--capture", "GP5", "--fake", "f4", "--khz", "4000"]),
     ("uart-reset-capture", &["uart", "reset-capture", "--seconds", "0.05", "--until", "boot", "--fake", "f4"]),
     ("uart-selftest", &["uart", "selftest", "--bytes", "100", "--baud", "1000000", "--fake", "f4"]),
     ("scan-f4", &["scan", "--fake", "f4"]),

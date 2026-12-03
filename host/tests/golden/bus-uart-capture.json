@@ -1,0 +1,51 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "bus uart",
+    "elapsed_ms": 0,
+    "findings": [
+      "the capture doesn't match what the bus command meant to send"
+    ],
+    "level": null,
+    "ok": true,
+    "part": {
+      "by": "DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000",
+      "name": "stm32f42x",
+      "part_source": "builtin",
+      "title": "STM32F42x/43x (2 MB die)"
+    },
+    "probe": "FAKE0001",
+    "result": {
+      "bit_cost_us": 0,
+      "bytes": 2,
+      "capture": {
+        "pins": [
+          "GP5"
+        ],
+        "rate_hz": 1000000.0,
+        "right": false,
+        "samples": 2097152,
+        "trigger_sample": 0,
+        "wire_hex": ""
+      },
+      "seconds": 0,
+      "speed": {
+        "bit_cost_us": 0,
+        "edges": 15,
+        "edges_per_s": 0,
+        "probe_s": 0,
+        "pull": {
+          "asked": "up",
+          "used": "the GPIO's weak pull-up (~40 kOhm) on each released line"
+        },
+        "rise": null,
+        "seconds": 0,
+        "via": "core-direct"
+      }
+    },
+    "tck_khz": 4000,
+    "warnings": [
+      "--via core-direct's UART isn't seen to work: on the F407 board Dory's UART tap heard the right number of bytes at 4800 and 9600 but wrong values (dory-probe outbox 2026-12-02 W9); --via core, the default, runs it on the target"
+    ]
+  }
+}

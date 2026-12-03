@@ -1,0 +1,464 @@
+[
+ {
+  "pins": 8,
+  "rate": 25000000.0,
+  "rep": 0,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 45466,
+   "shortest": 1,
+   "commonest_short": 1
+  }
+ },
+ {
+  "pins": 8,
+  "rate": 25000000.0,
+  "rep": 1,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 45350,
+   "shortest": 1,
+   "commonest_short": 1
+  }
+ },
+ {
+  "pins": 8,
+  "rate": 25000000.0,
+  "rep": 2,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 45465,
+   "shortest": 1,
+   "commonest_short": 1
+  }
+ },
+ {
+  "pins": 8,
+  "rate": 50000000.0,
+  "rep": 0,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 22855,
+   "shortest": 2,
+   "commonest_short": 3
+  }
+ },
+ {
+  "pins": 8,
+  "rate": 50000000.0,
+  "rep": 1,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 22993,
+   "shortest": 2,
+   "commonest_short": 3
+  }
+ },
+ {
+  "pins": 8,
+  "rate": 50000000.0,
+  "rep": 2,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 23022,
+   "shortest": 2,
+   "commonest_short": 3
+  }
+ },
+ {
+  "pins": 8,
+  "rate": 75000000.0,
+  "rep": 0,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 15039,
+   "shortest": 4,
+   "commonest_short": 4
+  }
+ },
+ {
+  "pins": 8,
+  "rate": 75000000.0,
+  "rep": 1,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 15171,
+   "shortest": 4,
+   "commonest_short": 4
+  }
+ },
+ {
+  "pins": 8,
+  "rate": 75000000.0,
+  "rep": 2,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 14904,
+   "shortest": 4,
+   "commonest_short": 4
+  }
+ },
+ {
+  "pins": 8,
+  "rate": 150000000.0,
+  "rep": 0,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 7449,
+   "shortest": 8,
+   "commonest_short": 8
+  }
+ },
+ {
+  "pins": 8,
+  "rate": 150000000.0,
+  "rep": 1,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 7477,
+   "shortest": 8,
+   "commonest_short": 8
+  }
+ },
+ {
+  "pins": 8,
+  "rate": 150000000.0,
+  "rep": 2,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 7431,
+   "shortest": 8,
+   "commonest_short": 8
+  }
+ },
+ {
+  "pins": 16,
+  "rate": 12500000.0,
+  "rep": 0,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 16798,
+   "shortest": 1,
+   "commonest_short": 2
+  }
+ },
+ {
+  "pins": 16,
+  "rate": 12500000.0,
+  "rep": 1,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 16796,
+   "shortest": 1,
+   "commonest_short": 2
+  }
+ },
+ {
+  "pins": 16,
+  "rate": 12500000.0,
+  "rep": 2,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 16761,
+   "shortest": 1,
+   "commonest_short": 2
+  }
+ },
+ {
+  "pins": 16,
+  "rate": 25000000.0,
+  "rep": 0,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 22761,
+   "shortest": 1,
+   "commonest_short": 1
+  }
+ },
+ {
+  "pins": 16,
+  "rate": 25000000.0,
+  "rep": 1,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 22933,
+   "shortest": 1,
+   "commonest_short": 1
+  }
+ },
+ {
+  "pins": 16,
+  "rate": 25000000.0,
+  "rep": 2,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 22947,
+   "shortest": 1,
+   "commonest_short": 1
+  }
+ },
+ {
+  "pins": 16,
+  "rate": 37500000.0,
+  "rep": 0,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 14996,
+   "shortest": 2,
+   "commonest_short": 2
+  }
+ },
+ {
+  "pins": 16,
+  "rate": 37500000.0,
+  "rep": 1,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 14905,
+   "shortest": 2,
+   "commonest_short": 2
+  }
+ },
+ {
+  "pins": 16,
+  "rate": 37500000.0,
+  "rep": 2,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 14971,
+   "shortest": 2,
+   "commonest_short": 2
+  }
+ },
+ {
+  "pins": 16,
+  "rate": 50000000.0,
+  "rep": 0,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 11563,
+   "shortest": 2,
+   "commonest_short": 3
+  }
+ },
+ {
+  "pins": 16,
+  "rate": 50000000.0,
+  "rep": 1,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 11543,
+   "shortest": 2,
+   "commonest_short": 3
+  }
+ },
+ {
+  "pins": 16,
+  "rate": 50000000.0,
+  "rep": 2,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 11432,
+   "shortest": 2,
+   "commonest_short": 3
+  }
+ },
+ {
+  "pins": 16,
+  "rate": 75000000.0,
+  "rep": 0,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 7456,
+   "shortest": 4,
+   "commonest_short": 4
+  }
+ },
+ {
+  "pins": 16,
+  "rate": 75000000.0,
+  "rep": 1,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 7570,
+   "shortest": 4,
+   "commonest_short": 4
+  }
+ },
+ {
+  "pins": 16,
+  "rate": 75000000.0,
+  "rep": 2,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 7524,
+   "shortest": 4,
+   "commonest_short": 4
+  }
+ },
+ {
+  "pins": 4,
+  "rate": 150000000.0,
+  "rep": 0,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 14938,
+   "shortest": 8,
+   "commonest_short": 8
+  }
+ },
+ {
+  "pins": 4,
+  "rate": 150000000.0,
+  "rep": 1,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 15061,
+   "shortest": 8,
+   "commonest_short": 8
+  }
+ },
+ {
+  "pins": 4,
+  "rate": 150000000.0,
+  "rep": 2,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 14942,
+   "shortest": 8,
+   "commonest_short": 8
+  }
+ },
+ {
+  "pins": 1,
+  "rate": 150000000.0,
+  "rep": 0,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 60041,
+   "shortest": 8,
+   "commonest_short": 8
+  }
+ },
+ {
+  "pins": 1,
+  "rate": 150000000.0,
+  "rep": 1,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 59891,
+   "shortest": 8,
+   "commonest_short": 8
+  }
+ },
+ {
+  "pins": 1,
+  "rate": 150000000.0,
+  "rep": 2,
+  "read_ok": true,
+  "la_ok": true,
+  "stalled": false,
+  "error": null,
+  "swclk": {
+   "high_pulses": 60271,
+   "shortest": 8,
+   "commonest_short": 8
+  }
+ }
+]

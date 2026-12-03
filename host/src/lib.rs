@@ -42,6 +42,7 @@ pub mod interrupt;
 
 pub mod jtag;
 pub mod jtag_ir;
+pub mod la;
 pub mod link;
 pub mod live;
 pub mod lock;

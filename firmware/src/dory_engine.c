@@ -31,6 +31,7 @@
  *        byte the target sends after its reset is in the tap                         -> 0x0E ts_us u32 (released)
  *   0x0F TAPLOOP port u8, on u8: the UART's own loopback (TX to RX inside the RP2350), a self-test of the tap
  *        with nothing wired                                                           -> 0x0F
+ *   0x13-0x17 LAARM, LASTAT, LAREAD, LASTOP, LAMARKS: the logic analyser, src/dory_la.c's header
  * Probe to host, while the tap is on (any time, not only while a script runs; request() skips them):
  *   0x12 TAP port u8, ts_us u32, drops u32, data: bytes the target sent. ts_us: when the probe took the first of
  *        them from the UART's FIFO, which it empties every half FIFO's time (16 bytes; 1.4 ms at 115200), so a
@@ -69,6 +70,8 @@
  *   0x0D DAPR    slot u8, len u16, at u16, roff u16, add u32, bytes: as DAP, with the u32 at byte `at` of the
  *                command replaced by (R word at roff) + add, R being the last response: follow a pointer just
  *                read (the stacked frame at a halted core's SP, say)
+ *   0x10 LASTART  a logic-analyser capture armed for it (LAARM trig 4) starts sampling (src/dory_la.c)
+ *   0x11 LAMARK   tag u8: the time and the capture's word count go in its side log (LAMARKS)
  *
  * Every DAP command, here or from CMSIS-DAP on interface 0, runs under dap_wire (one at a time).
  *
@@ -285,6 +288,8 @@ static uint32_t op_len(const uint8_t *p, uint32_t left)
     case 0x0D: if (left < 12) return 0; n = 12 + rd16(p + 2); break;
     case 0x0E: n = 5; break;
     case 0x0F: if (left < 4) return 0; n = 4 + rd16(p + 2); break;
+    case 0x10: n = 1; break;
+    case 0x11: n = 2; break;
     default: return 0;
     }
     return n <= left ? n : 0;
@@ -546,6 +551,12 @@ static void job(void *arg)
             case 0x0B:
                 if ((R_word(rd16(p + 1)) & rd32(p + 3)) == rd32(p + 7)) next = skip_ops(next, rd16(p + 11));
                 break;
+            case 0x10: /* LASTART: a capture armed for it starts sampling (docs/153, dory_la.c) */
+                dory_la_start_op();
+                break;
+            case 0x11: /* LAMARK tag: the time and the capture's word count, in its side log */
+                dory_la_mark(p[1]);
+                break;
             default:
                 reason = 2;
                 next = script_len;
@@ -740,7 +751,7 @@ static void handle(const uint8_t *f, uint32_t n)
         out[0] = 0x08;
         send_frame(out, 1, NULL, 0);
         break;
-    case 0x13: case 0x14: case 0x15: case 0x16: { /* the logic-analyser spike, dory_la.c (inspect: reads pins) */
+    case 0x13: case 0x14: case 0x15: case 0x16: case 0x17: { /* the logic analyser, dory_la.c (inspect: reads pins) */
         const uint8_t *body;
         uint32_t bn, k = dory_la_op(f, n, out, &body, &bn);
         if (k) send_frame(out, k, bn ? body : NULL, bn);

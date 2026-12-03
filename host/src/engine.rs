@@ -20,6 +20,9 @@ pub const OP_DAPIDX: u8 = 0x0C;
 pub const OP_DAPR: u8 = 0x0D;
 pub const OP_UNTIL: u8 = 0x0E;
 pub const OP_BSPROG: u8 = 0x0F;
+/// docs/153's logic analyser: a capture armed for it starts sampling; a mark (tag u8) in its side log
+pub const OP_LASTART: u8 = 0x10;
+pub const OP_LAMARK: u8 = 0x11;
 
 /// The slot value that means "don't emit"
 pub const NO_EMIT: u8 = 0xFF;

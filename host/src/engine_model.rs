@@ -37,7 +37,8 @@ pub fn op_len(p: &[u8]) -> usize {
             4 + rd16(&p[2..]) as usize
         }
         OP_LOOP | OP_DELAY | OP_UNTIL => 5,
-        OP_END => 1,
+        OP_END | OP_LASTART => 1,
+        OP_LAMARK => 2,
         OP_WAITDAP => {
             if p.len() < 3 {
                 return 0;
@@ -255,6 +256,8 @@ impl<T: Transport> Model<T> {
                     }
                 }
                 OP_EMIT => emit(p[1], &r, self.now),
+                // the logic analyser's (docs/153): the model has no capture, so nothing to start or mark
+                OP_LASTART | OP_LAMARK => {}
                 OP_SKIPIF => {
                     if word(&r, rd16(&p[1..]) as usize) & rd32(&p[3..]) == rd32(&p[7..]) {
                         let mut k = rd16(&p[11..]);
