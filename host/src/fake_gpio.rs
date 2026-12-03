@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 pub const BASE: u32 = 0x4002_0000;
 pub const PORTS: u32 = 11;
 const MODER: u32 = 0x00;
+const OTYPER: u32 = 0x04;
 const PUPDR: u32 = 0x0C;
 const IDR: u32 = 0x10;
 const ODR: u32 = 0x14;
@@ -33,9 +34,12 @@ pub fn idr_port(addr: u32) -> Option<u32> {
 pub fn pin(mem: &BTreeMap<u32, u32>, port: u32, bit: u8) -> (Option<bool>, Option<bool>) {
     let r = |o: u32| mem.get(&(port + o)).copied().unwrap_or(0);
     let f2 = |v: u32| (v >> (2 * bit as u32)) & 3;
+    let high = r(ODR) >> bit & 1 == 1;
+    // an open-drain output (OTYPER 1) set high is let go: its pull, or whatever else drives it
+    let let_go = f2(r(MODER)) == 1 && r(OTYPER) >> bit & 1 == 1 && high;
     match f2(r(MODER)) {
-        1 => (Some(r(ODR) >> bit & 1 == 1), None),
-        0 => (
+        1 if !let_go => (Some(high), None),
+        0 | 1 => (
             None,
             match f2(r(PUPDR)) {
                 1 => Some(true),
@@ -53,7 +57,7 @@ pub fn idr(mem: &BTreeMap<u32, u32>, port: u32) -> u32 {
     (0..16u8).fold(0, |w, b| {
         let level = match pin(mem, port, b) {
             (Some(l), _) => l,
-            (None, pull) if (mode >> (2 * b as u32)) & 3 == 0 => BOARD.with(|m| m.borrow().get(&(port, b)).copied()).or(pull).unwrap_or(FLOATS_TO),
+            (None, pull) if (mode >> (2 * b as u32)) & 3 <= 1 => BOARD.with(|m| m.borrow().get(&(port, b)).copied()).or(pull).unwrap_or(FLOATS_TO),
             _ => false,
         };
         if level {

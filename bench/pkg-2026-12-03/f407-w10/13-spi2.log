@@ -1,0 +1,38 @@
+# after scripts/part_bus_from_af.py found SPI2 SCK/MOSI (the table's 'SPI2_SCKI2S2_CK' cells)
+> dory bus spi --jedec --cs PB12 --sck PB13 --mosi PB15 --miso PB14 --allow PB12,PB13,PB15
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 55 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+(the pins' registers put back; the core resumed)
+spi (mode 0, CS PB12 SCK PB13 MOSI PB15 MISO PB14): wrote 9f, read ff ff ff
+  JEDEC ID: all ones: nothing drove MISO (no flash, or MISO pulled up)
+SPI2 (PB13 SCK AF5, PB15 MOSI AF5, PB14 MISO AF5), PCLK1 16 MHz (HSI 16 MHz): /16 (BR 3), 1000000 Hz (+0.00% of 1000000)
+32 bits in 0.068 ms by the core's cycle counter: about 470588 bits/s overall, the gaps between bytes included
+routine stm32f4-bus.elf spi_xfer at 0x2000075c: 1088 cycles (0.07 ms at HCLK 16 MHz); 3380 bytes of RAM at 0x20000000 saved and put back, the core's registers too
+SPI2's clock was off: on for the run, its registers put back and the clock off again
+pull: the GPIO's weak pull-up (~40 kOhm) on the open-drain or input lines
+
+> dory bus spi --write 9f --read 3 --hz 400000 --cs PB12 --sck PB13 --mosi PB15 --miso PB14 --allow PB12,PB13,PB15
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 56 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+(the pins' registers put back; the core resumed)
+spi (mode 0, CS PB12 SCK PB13 MOSI PB15 MISO PB14): wrote 9f, read ff ff ff
+SPI2 (PB13 SCK AF5, PB15 MOSI AF5, PB14 MISO AF5), PCLK1 16 MHz (HSI 16 MHz): /64 (BR 5), 250000 Hz (-37.50% of 400000)
+32 bits in 0.162 ms by the core's cycle counter: about 198142 bits/s overall, the gaps between bytes included
+routine stm32f4-bus.elf spi_xfer at 0x2000075c: 2584 cycles (0.16 ms at HCLK 16 MHz); 3380 bytes of RAM at 0x20000000 saved and put back, the core's registers too
+SPI2's clock was off: on for the run, its registers put back and the clock off again
+pull: the GPIO's weak pull-up (~40 kOhm) on the open-drain or input lines
+
+> dory why
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 50 ms)
+core running; DFSR 0x00 []
+
+> dory read 0x2001ffc0 16
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 16 bytes at 0x2001ffc0 in 0.254 s (0 KB/s, SWD 3.750 MHz asked 4000 kHz)
+2001ffc0: 17 fa 7e c0 07 00 00 00 01 00 00 00 03 f0 02 00
+
+> dory read 0xE000ED28 8
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 8 bytes at 0xe000ed28 in 0.237 s (0 KB/s, SWD 3.750 MHz asked 4000 kHz)
+e000ed28: 00 00 00 00 00 00 00 00
+

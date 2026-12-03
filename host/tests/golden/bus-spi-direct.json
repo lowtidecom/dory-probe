@@ -1,0 +1,40 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "bus spi",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": {
+      "by": "DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000",
+      "name": "stm32f42x",
+      "part_source": "builtin",
+      "title": "STM32F42x/43x (2 MB die)"
+    },
+    "probe": "FAKE0001",
+    "result": {
+      "pull": {
+        "asked": "up",
+        "used": "the GPIO's weak pull-up (~40 kOhm) on each released line"
+      },
+      "read": "ef 40 18",
+      "speed": {
+        "bit_cost_us": null,
+        "edges": 101,
+        "edges_per_s": 0,
+        "probe_s": 0,
+        "pull": {
+          "asked": "up",
+          "used": "the GPIO's weak pull-up (~40 kOhm) on each released line"
+        },
+        "rise": null,
+        "seconds": 0,
+        "via": "core-direct"
+      },
+      "wrote": "9f"
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

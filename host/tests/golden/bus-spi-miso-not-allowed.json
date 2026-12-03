@@ -1,0 +1,83 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "bus spi",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": {
+      "by": "DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000",
+      "name": "stm32f42x",
+      "part_source": "builtin",
+      "title": "STM32F42x/43x (2 MB die)"
+    },
+    "probe": "FAKE0001",
+    "result": {
+      "pull": {
+        "asked": "up",
+        "used": "the GPIO's weak pull-up (~40 kOhm) on the open-drain or input lines"
+      },
+      "read": "ef 40 18",
+      "speed": {
+        "clock": {
+          "hclk_hz": 16000000,
+          "pclk1_hz": 16000000,
+          "pclk2_hz": 16000000,
+          "rcc_cfgr": "0x00000000",
+          "rcc_pllcfgr": "0x00000000",
+          "source": "HSI 16 MHz",
+          "sysclk_hz": 16000000
+        },
+        "engine": {
+          "af": [
+            5,
+            5,
+            5
+          ],
+          "clock": "apb2",
+          "kind": "peripheral",
+          "periph": "SPI1",
+          "regs": [
+            [
+              "0x04",
+              "0x0"
+            ],
+            [
+              "0x00",
+              "0x35c"
+            ]
+          ]
+        },
+        "periph_was_on": false,
+        "pull": {
+          "asked": "up",
+          "used": "the GPIO's weak pull-up (~40 kOhm) on the open-drain or input lines"
+        },
+        "ram": {
+          "base": "0x20000000",
+          "bytes": 3380
+        },
+        "rate": {
+          "asked_hz": 1000000,
+          "dividers": "/16 (BR 3)",
+          "error_pct": 0.0,
+          "got_hz": 1000000.0,
+          "measured_bits_per_s": 0
+        },
+        "routine": {
+          "at": "0x2000075c",
+          "cycles": 269,
+          "entry": "spi_xfer",
+          "file": "stm32f4-bus.elf",
+          "seconds": 0
+        },
+        "status": 0,
+        "via": "core"
+      },
+      "wrote": "9f"
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

@@ -88,7 +88,12 @@ impl FakeCore {
     }
 
     fn run(&mut self) {
-        if let (Some(pc), Some(mut h)) = (self.pending_pc, self.routine.take()) {
+        // the routine taken only when there's a PC for it, so a plain resume keeps it for the next call
+        let call = match self.pending_pc {
+            Some(pc) => self.routine.take().map(|h| (pc, h)),
+            None => None,
+        };
+        if let Some((pc, mut h)) = call {
             let r = h(pc, &mut self.regs, &mut self.mem.mem);
             self.routine = Some(h);
             match r {

@@ -1,0 +1,5 @@
+  1200 routine: 
+  2400 routine: 
+  1200 --bang: {'cycles': 13333, 'kind': 'bit-bang', 'why': '--bang'} {'asked_hz': 1200, 'measured_bits_per_s': 1184.1928023774644, 'nominal_hz': 1200.0300007500186}; Dory heard 'hello 1200 ok' WRONG
+  4800 routine: 
+2 of 4 heard right

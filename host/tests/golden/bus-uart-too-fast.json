@@ -1,0 +1,25 @@
+{
+  "exit": 1,
+  "json": {
+    "command": "bus uart",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "unsupported",
+      "message": "2000000 baud from a 16 MHz clock: BRR 8 is out of range (16-65535)"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": {
+      "by": "DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000",
+      "name": "stm32f42x",
+      "part_source": "builtin",
+      "title": "STM32F42x/43x (2 MB die)"
+    },
+    "probe": "FAKE0001",
+    "result": {},
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

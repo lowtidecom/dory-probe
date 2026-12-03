@@ -1,0 +1,19 @@
+# firmware fault record at 0x2001ffc0 after run 1 (count +8, IPSR|class +0xc, stacked PC +0x10, SP +0x14)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 64 bytes at 0x2001ffc0 in 0.222 s (0 KB/s, SWD 3.750 MHz asked 4000 kHz)
+2001ffc0: 17 fa 7e c0 06 00 00 00 01 00 00 00 03 f0 02 00
+2001ffd0: d2 05 00 20 c0 0c 00 20 01 00 00 00 03 f0 02 00
+2001ffe0: d2 05 00 20 00 00 00 00 00 00 00 00 00 00 00 00
+2001fff0: 00 00 00 00 00 00 00 00 00 00 00 00 72 33 b2 d7
+# MPU_TYPE, MPU_CTRL
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 8 bytes at 0xe000ed90 in 0.240 s (0 KB/s, SWD 3.750 MHz asked 4000 kHz)
+e000ed90: 00 08 00 00 05 00 00 00
+# CFSR HFSR
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 8 bytes at 0xe000ed28 in 0.226 s (0 KB/s, SWD 3.750 MHz asked 4000 kHz)
+e000ed28: 01 00 00 00 00 00 00 40
+# SHCSR
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 4 bytes at 0xe000ed24 in 0.233 s (0 KB/s, SWD 3.750 MHz asked 4000 kHz)
+e000ed24: 00 00 00 00

@@ -97,6 +97,8 @@ pub struct PartFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flash: Option<Flash>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bus: Option<BusSection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clocks: Option<Clocks>,
 }
 
@@ -104,6 +106,7 @@ pub struct PartFile {
 /// level, each with its numbers from the file. Each says why it isn't data. The count shows in `dory parts list`.
 pub const BEHAVIOURS: &[(&str, &str)] = &[
     ("mpc560xb-me-cgm", "an MPC560xB's system clock: ME_GS's clock select, and on the FMPLL the crystal x NDIV / IDF / ODF (a formula; no expression language for one)"),
+    ("stm32f4-rcc", "an STM32F4's bus clocks for `dory bus` (docs/152 W10): RCC_CFGR's SWS and prescalers, and on the PLL PLLCFGR's M, N and P (a formula; no expression language for one)"),
     ("mpc56-censorship", "an MPC56xx shadow-sector write checked against RM Table 5-4: whether the new censorship words leave JTAG open (safety logic)"),
 ];
 
@@ -547,8 +550,92 @@ impl SizeRead {
     }
 }
 
+/// docs/152 W10: what `dory bus` needs to run a bus on the chip's own peripherals, from a routine in its RAM
+/// (`routine`, the entry points uart_tx, i2c_xfer, i2c_scan, spi_xfer: host/flash/stm32f4_bus.c)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BusSection {
+    pub routine: String,
+    /// where the routine, its stack, the job and the bytes go; saved first and put back after
+    pub ram: RamUse,
+    pub clock: BusClock,
+    pub gpio: GpioLayout,
+    /// written for the run and put back after (the IWDG frozen while halted)
+    #[serde(default)]
+    pub setup: Vec<NamedOp>,
+    pub ports: Vec<BusPort>,
+    #[serde(default)]
+    pub periph: Vec<Periph>,
+    pub cite: String,
+    #[serde(default = "not_run")]
+    pub checked: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BusClock {
+    /// a named behaviour ([`BEHAVIOURS`]): stm32f4-rcc
+    pub kind: String,
+    pub rcc: u32,
+    pub hsi_hz: u32,
+}
+
+/// A GPIO port's register offsets
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GpioLayout {
+    pub moder: u32,
+    pub otyper: u32,
+    pub ospeedr: u32,
+    pub pupdr: u32,
+    pub odr: u32,
+    /// AFRL; AFRH follows it
+    pub afr: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BusPort {
+    /// the letter: pins are P<name><n>
+    pub name: String,
+    pub base: u32,
+    /// its clock
+    pub enable: Op,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BusKind {
+    Uart,
+    I2c,
+    Spi,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Periph {
+    pub name: String,
+    pub kind: BusKind,
+    pub base: u32,
+    /// apb1 or apb2: which prescaler its clock comes through
+    pub clock: String,
+    pub enable: Op,
+    /// its registers (offsets) in put-back order; the last turns it on, so it's written 0 first
+    pub save: Vec<u32>,
+    pub pins: Vec<PeriphPin>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PeriphPin {
+    pub pin: String,
+    /// TX; SCL, SDA; SCK, MISO, MOSI
+    pub signal: String,
+    pub af: u8,
+}
+
 /// The shipped flash routines: (file name, bytes)
-pub const BUILTIN_ROUTINES: &[(&str, &[u8])] = &[("stm32f4.flm", include_bytes!("../../parts/flash/stm32f4.flm")), ("mpc56.json", include_bytes!("../../parts/flash/mpc56.json")), ("stm32f4-x8.flm", include_bytes!("../../parts/flash/stm32f4-x8.flm"))];
+pub const BUILTIN_ROUTINES: &[(&str, &[u8])] = &[("stm32f4.flm", include_bytes!("../../parts/flash/stm32f4.flm")), ("mpc56.json", include_bytes!("../../parts/flash/mpc56.json")), ("stm32f4-x8.flm", include_bytes!("../../parts/flash/stm32f4-x8.flm")), ("stm32f4-bus.elf", include_bytes!("../../parts/flash/stm32f4-bus.elf"))];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -883,6 +970,45 @@ impl PartFile {
             }
             if c.fxosc_hz == 0 {
                 return Err("[clocks] fxosc_hz 0".into());
+            }
+        }
+        if let Some(b) = &self.bus {
+            let r = &b.routine;
+            if r.is_empty() || r.contains(['/', '\\']) || r.starts_with('.') {
+                return Err(format!("[bus] routine {r:?}: a file name, no path"));
+            }
+            if b.clock.kind != "stm32f4-rcc" {
+                return Err(format!("[bus] clock kind {:?}: stm32f4-rcc is the only one", b.clock.kind));
+            }
+            let m = self.memory.as_ref().ok_or("[bus] with no [memory]: its ram is [memory] ram's")?;
+            let end = b.ram.base as u64 + b.ram.size as u64;
+            if !b.ram.base.is_multiple_of(8) || b.ram.size < 0x1000 || !m.ram.iter().any(|r| r.base <= b.ram.base && end <= r.base as u64 + r.len()) {
+                return Err(format!("[bus] ram {:#010x}+{:#x}: 8-byte aligned, 4 KB at least, inside one [memory] ram region", b.ram.base, b.ram.size));
+            }
+            let names: std::collections::BTreeSet<&str> = self.pins.as_ref().map(|p| p.pin.iter().map(|d| d.name.as_str()).collect()).unwrap_or_default();
+            for p in &b.periph {
+                if p.clock != "apb1" && p.clock != "apb2" {
+                    return Err(format!("[bus] {}: clock {:?}, apb1 or apb2", p.name, p.clock));
+                }
+                if p.save.is_empty() {
+                    return Err(format!("[bus] {}: no registers to save", p.name));
+                }
+                let want: &[&str] = match p.kind {
+                    BusKind::Uart => &["TX"],
+                    BusKind::I2c => &["SCL", "SDA"],
+                    BusKind::Spi => &["SCK", "MISO", "MOSI"],
+                };
+                for q in &p.pins {
+                    if !want.contains(&q.signal.as_str()) || q.af > 15 {
+                        return Err(format!("[bus] {} {}: {} AF{} (a {:?} has {}, AF0-15)", p.name, q.pin, q.signal, q.af, p.kind, want.join(", ")));
+                    }
+                    if !names.is_empty() && !names.contains(q.pin.as_str()) {
+                        return Err(format!("[bus] {} {}: not one of [pins]'s", p.name, q.pin));
+                    }
+                    if !b.ports.iter().any(|o| q.pin.len() > 2 && q.pin[1..2] == o.name) {
+                        return Err(format!("[bus] {} {}: its port isn't in [bus] ports", p.name, q.pin));
+                    }
+                }
             }
         }
         if let Some(f) = &self.flash {

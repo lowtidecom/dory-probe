@@ -2,10 +2,11 @@
 
 *🤖WARNING🤖: This file LLM generated and may read oddly. Will eventually be human-edited for that real-life touch and typos.*
 
-The routines `dory flash` loads into target RAM (dulse-design docs/147 §147.6).
+The routines `dory flash` (dulse-design docs/147 §147.6) and `dory bus` (docs/152 W10) load into target RAM.
 
 * `stm32f4_flm.c` is an FLM for the STM32F40x/41x/42x/43x. `build.sh` builds it twice (WSL `arm-none-eabi-gcc`): `parts/flash/stm32f4.flm` is x32 for VDD 2.7-3.6 V, and `stm32f4-x8.flm` is x8 for any VDD from 1.8 V.
 * `mpc56_prog.s` is the e200 routine for the MPC5606B, in VLE (CodeWarrior's `mwasmeppc`). `mpc56_extract.py` turns its object file into `parts/flash/mpc56.json`.
+* `stm32f4_bus.c` is the bus routine for the STM32F4s (docs/152 W10): `dory bus uart/i2c/i2c-scan/spi` with the default `--via core` loads it into the `[bus] ram` window and runs one entry per transfer. It drives the chip's own USART, I2C or SPI when `busrun` gave it a base, else it bit-bangs the pins on the DWT cycle counter. The job block layout (status, where, base, spin, the pins, the data) is `struct job` at the top of the file and has to match `Job` in `host/src/busrun.rs`. `build.sh` builds it to `parts/flash/stm32f4-bus.elf` and refuses it if gcc put in a memset/memcpy call or a 32-bit instruction other than BL (armv6-m instructions, though the bit-bang needs the DWT cycle counter, so an M0 would need another timer).
 * `flm.ld` is the linker script for an FLM: PrgCode at 0, PrgData, DevDscr.
 
 The built files are committed, so you only need a cross compiler if you change one.

@@ -308,11 +308,18 @@ struct RoutineBus<'a> {
 impl crate::fake_thumb::Bus for RoutineBus<'_> {
     fn read(&mut self, a: u32, size: u32) -> u32 {
         let w = a & !3;
-        let word = if w == SR { self.f.poll_sr() } else { self.f.read(w).unwrap_or_else(|| *self.mem.get(&w).unwrap_or(&0)) };
+        let word = match crate::fake_f4periph::read(self.mem, w) {
+            Some(v) => v,
+            None if w == SR => self.f.poll_sr(),
+            None => self.f.read(w).unwrap_or_else(|| *self.mem.get(&w).unwrap_or(&0)),
+        };
         let mask = if size == 4 { u32::MAX } else { (1 << (8 * size)) - 1 };
         (word >> (8 * (a & 3))) & mask
     }
     fn write(&mut self, a: u32, v: u32, size: u32) {
+        if size == 4 && crate::fake_f4periph::write(self.mem, a, v) {
+            return;
+        }
         if self.f.write_sized(a, v, size) {
             return;
         }
@@ -323,6 +330,7 @@ impl crate::fake_thumb::Bus for RoutineBus<'_> {
         self.mem.insert(w, (old & !mask) | ((v << sh) & mask));
     }
     fn tick(&mut self) -> bool {
+        crate::fake_f4periph::tick(self.mem);
         self.f.tick()
     }
 }
@@ -336,7 +344,9 @@ pub fn run_routine(pc: u32, regs: &mut [u32; 21], mem: &mut BTreeMap<u32, u32>, 
         return Ran::NotRoutine;
     }
     regs[15] = pc;
-    match crate::fake_thumb::run(regs, &mut RoutineBus { mem, f: &mut *f }, BUDGET) {
+    let stop = crate::fake_thumb::run(regs, &mut RoutineBus { mem, f: &mut *f }, BUDGET);
+    crate::fake_f4periph::routine_done();
+    match stop {
         crate::fake_thumb::Stop::Bkpt(_) => Ran::Returned,
         crate::fake_thumb::Stop::Budget | crate::fake_thumb::Stop::Reset => Ran::Running,
         crate::fake_thumb::Stop::Undefined(a, op) => {

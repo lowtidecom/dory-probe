@@ -1,0 +1,10 @@
+  9600 routine: measured 9543.692215926036 bit/s; Dory heard 'hello 9600\r\n\x00' OK
+115200 routine: measured 113624.8351425383 bit/s; Dory heard 'hello 115200\r\n\x00' OK
+  9600 --bang: {'cycles': 1667, 'kind': 'bit-bang', 'why': '--bang'} {'asked_hz': 9600, 'measured_bits_per_s': 9437.347318957763, 'nominal_hz': 9598.080383923216}; Dory heard 'hello 9600\r\n�' OK
+115200 --bang: {'cycles': 139, 'kind': 'bit-bang', 'why': '--bang'} {'asked_hz': 115200, 'measured_bits_per_s': 113022.85685453353, 'nominal_hz': 115107.91366906474}; Dory heard 'hello 115200\r\n\x00' OK
+  1200 routine: measured 1196.0485545877807 bit/s; Dory heard 'hello 1200\r' WRONG
+460800 routine: measured 444532.6453661441 bit/s; Dory heard 'hello 460800\r\n\x00' OK
+  9600 --via core-direct: None None; Dory heard '�����������' WRONG
+5 of 7 heard right
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 50 ms)
+core running; DFSR 0x01 ["HALTED (halt request or step)"]

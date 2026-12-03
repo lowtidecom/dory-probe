@@ -864,10 +864,14 @@ pub fn cross(ctx: &mut Ctx) -> Result<(), Fail> {
 
 /// A bus pin's refusal: the pad and the part file's rules, then the board file. A bus drives its pins, so a pin
 /// with no board file row (or no board file) needs `--allow`; the floating test isn't used, since an I2C line with
-/// its pull-ups on the board never floats.
-fn bus_refusal(lim: &Limits, pkg: &Package, pin: &str) -> Option<String> {
+/// its pull-ups on the board never floats. An input (SPI's MISO) is only read, so the part file's rules are all
+/// that apply to it.
+fn bus_refusal(lim: &Limits, pkg: &Package, pin: &str, input: bool) -> Option<String> {
     if let Some(r) = lim.refusal(pkg, pin, Want::Up) {
         return Some(r);
+    }
+    if input {
+        return None;
     }
     let allowed = lim.allow.contains(&pin.to_ascii_uppercase());
     let row = lim.board.as_ref().and_then(|b| b.rows.iter().find(|r| r.pin.eq_ignore_ascii_case(pin)));
@@ -877,6 +881,11 @@ fn bus_refusal(lim: &Limits, pkg: &Package, pin: &str) -> Option<String> {
         Some(r) => Some(format!("{pin}: the board file has it as `{}` ({}), not a pin a bus may drive", if r.test == parts::Test::Pull { "pull" } else { "skip" }, if r.why.is_empty() { &r.net } else { &r.why })),
         None => Some(format!("{pin}: a bus drives its pins, and no board file row says {pin} may be driven; pass --allow {pin} after checking the schematic")),
     }
+}
+
+/// Whether `pin` is the bus's input only (SPI's --miso)
+fn bus_input(ctx: &Ctx, pin: &str) -> bool {
+    ctx.get("--miso").is_some_and(|m| m.eq_ignore_ascii_case(pin))
 }
 
 /// Run one bus transaction on the run's back end, the pins put back after; (samples, seconds, a line about speed)
@@ -925,12 +934,12 @@ fn say_pull(ctx: &mut Ctx, speed: &Value, i2c: bool) {
 fn bus_run_with(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op], calibrate: Option<usize>, make: MakeOps, rise: &[usize]) -> Result<(Vec<bool>, f64, (String, Value)), Fail> {
     use dory_probe::bus::{BsBus, CoreBus, Op, PinBus};
     let up = bus_pull(ctx)?;
-    if via_name(ctx) == "core" {
+    if bus_via(ctx) == "core-direct" {
         let mut oc = on_core(ctx)?;
         let pkg = package(ctx, oc.part.map(|l| l.file.part.name.as_str()))?;
         let lim = Limits::new(ctx, oc.part)?;
         for n in names {
-            if let Some(why) = bus_refusal(&lim, &pkg, n) {
+            if let Some(why) = bus_refusal(&lim, &pkg, n, bus_input(ctx, n)) {
                 return Err(Fail::from(Error::Refused(why)));
             }
         }
@@ -993,7 +1002,7 @@ fn bus_run_with(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op], cali
         let (s, secs, probe_s, cost, edges, rise) = x?;
         fin?;
         let edge_us = probe_s * 1e6 / (edges.max(1) as f64);
-        let line = format!("core: {edges} edges in {:.1} ms on the probe ({:.0} edges/s; {:.1} ms with USB)", probe_s * 1e3, edges as f64 / probe_s.max(1e-9), secs * 1e3);
+        let line = format!("core-direct: {edges} edges in {:.1} ms on the probe ({:.0} edges/s; {:.1} ms with USB)", probe_s * 1e3, edges as f64 / probe_s.max(1e-9), secs * 1e3);
         let rise = rise.map(|(per, n, lines)| {
             let ls: Vec<Value> = lines
                 .iter()
@@ -1016,7 +1025,7 @@ fn bus_run_with(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op], cali
             json!({"sample_us": per, "lines": ls, "note": note, "pull_up_ohms_typ": PULL_UP_OHMS, "max_bus_pf_standard": c_std, "max_bus_pf_fast": c_fast})
         });
         let pull = json!({"asked": if up { "up" } else { "none" }, "used": if up { "the GPIO's weak pull-up (~40 kOhm) on each released line" } else { "none: a released line is an input with no pull" }});
-        let v = json!({"via": "core", "edges": edges, "seconds": secs, "probe_s": probe_s, "edges_per_s": edges as f64 / probe_s.max(1e-9), "bit_cost_us": cost, "pull": pull, "rise": rise});
+        let v = json!({"via": "core-direct", "edges": edges, "seconds": secs, "probe_s": probe_s, "edges_per_s": edges as f64 / probe_s.max(1e-9), "bit_cost_us": cost, "pull": pull, "rise": rise});
         return Ok((s, probe_s, (line, v)));
     }
     let mut ch = on_chain(ctx, true)?;
@@ -1024,7 +1033,7 @@ fn bus_run_with(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op], cali
         let pkg = package(ctx, ch.run.part.map(|l| l.file.part.name.as_str()))?;
         let lim = Limits::new(ctx, ch.run.part)?;
         for n in names {
-            if let Some(why) = bus_refusal(&lim, &pkg, n) {
+            if let Some(why) = bus_refusal(&lim, &pkg, n, bus_input(ctx, n)) {
                 return Err(Fail::from(Error::Refused(why)));
             }
         }
@@ -1053,6 +1062,205 @@ fn bus_run_with(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op], cali
     Ok(v)
 }
 
+/// `--via` for the bus commands: core (the routine in the target's RAM, the default), core-direct (the probe
+/// bit-bangs the GPIO registers) or bs
+fn bus_via(ctx: &Ctx) -> &'static str {
+    match ctx.get("--via") {
+        Some("bs") => "bs",
+        Some("core-direct") => "core-direct",
+        _ => "core",
+    }
+}
+
+// ------------------------------------------------------------------ on-target routines (docs/152 W10)
+
+/// What an on-target run gave: the routine's outcome, the JSON for `speed`, the lines to say
+struct OnChip {
+    out: dory_probe::busrun::Outcome,
+    v: Value,
+    lines: Vec<String>,
+}
+
+/// Run a bus on the target's core: `roles` (signal, pin) are the bus's pins in the routine's order (UART: TX; I2C:
+/// SCL, SDA; SPI: SCK, MOSI, MISO, then `cs`), `hz` the rate asked. The peripheral when one has every role on its
+/// pins (and no --bang), else the DWT bit-bang. Clocks on and everything put back by busrun::run; the core resumed
+/// as found.
+fn onchip(ctx: &mut Ctx, kind: parts::BusKind, roles: &[(&str, String)], cs: Option<&str>, hz: u32, mut job: dory_probe::busrun::Job) -> Result<OnChip, Fail> {
+    use dory_probe::busrun::{self as br, PinUse};
+    use parts::BusKind;
+    let up = bus_pull(ctx)?;
+    let pull = if up { 1 } else { 0 };
+    let mut oc = on_core(ctx)?;
+    let l = oc.part.ok_or_else(|| Fail::new("no_target", "no part file was picked, so there's no routine or peripheral table").hint("`--part NAME`, or --via core-direct with a pin list"))?;
+    let bus = l.file.bus.as_ref().ok_or_else(|| Fail::new("unsupported", format!("{}: the part file has no [bus] section (no routine for its RAM)", l.file.part.name)).hint("--via core-direct: the probe bit-bangs the GPIO registers instead"))?;
+    let pkg = package(ctx, Some(l.file.part.name.as_str()))?;
+    let lim = Limits::new(ctx, oc.part)?;
+    let all: Vec<&str> = roles.iter().map(|(_, p)| p.as_str()).chain(cs).collect();
+    for n in &all {
+        if let Some(why) = bus_refusal(&lim, &pkg, n, bus_input(ctx, n)) {
+            return Err(Fail::from(Error::Refused(why)));
+        }
+    }
+    let path = (l.origin == parts::Origin::External).then_some(l.path.as_str());
+    let bytes = parts::routine_named(&bus.routine, path).map_err(|e| Fail::new("unsupported", e))?;
+    let routine = dory_probe::flm::Routine::parse(&bytes, &["uart_tx", "i2c_xfer", "i2c_scan", "spi_xfer"]).map_err(|e| Fail::new("unsupported", format!("[bus] routine {}: {e}", bus.routine)))?;
+    let gp = |n: &str| br::gpio_pin(bus, n).map_err(|e| Fail::new("unsupported", e));
+    let pins: Vec<br::Gp> = roles.iter().map(|(_, p)| gp(p)).collect::<Result<_, _>>()?;
+    let cs_pin = cs.map(gp).transpose()?;
+    oc.halt()?;
+    let x = (|| -> Result<OnChip, Fail> {
+        let rcc = bus.clock.rcc;
+        let cfgr = cortexm::read32(&mut oc.dap, rcc + 0x08)?;
+        let pllcfgr = cortexm::read32(&mut oc.dap, rcc + 0x04)?;
+        let ck = br::clocks(cfgr, pllcfgr, bus.clock.hsi_hz, ctx.num("--hse-hz")).map_err(|e| Fail::new("unsupported", e).hint("--hse-hz HZ"))?;
+        let rs: Vec<(&str, &str)> = roles.iter().map(|(s, p)| (*s, p.as_str())).collect();
+        let picked = if ctx.flag("--bang") { Err("--bang".to_string()) } else { br::pick(bus, kind, &rs) };
+        let mut uses: Vec<(br::Gp, PinUse)> = vec![];
+        let (engine, rate_v, words, plan, enable) = match &picked {
+            Ok((per, afs)) => {
+                let pclk = ck.pclk(&per.clock);
+                let rate = match kind {
+                    BusKind::Uart => br::uart_rate(pclk, hz),
+                    BusKind::I2c => br::i2c_rate(pclk, hz),
+                    BusKind::Spi => br::spi_rate(pclk, hz),
+                }
+                .map_err(|e| Fail::new("unsupported", e))?;
+                if let Some(c) = &cs_pin {
+                    uses.push((c.clone(), PinUse::Out { level: true }));
+                    job.pins[0] = c.port;
+                    job.pins[1] = c.bit;
+                }
+                for (k, g) in pins.iter().enumerate() {
+                    let u = match kind {
+                        BusKind::I2c => PinUse::Af { af: afs[k], open_drain: true, pull, fast: false },
+                        BusKind::Spi => PinUse::Af { af: afs[k], open_drain: false, pull: if roles[k].0 == "MISO" { pull } else { 0 }, fast: true },
+                        BusKind::Uart => PinUse::Af { af: afs[k], open_drain: false, pull: 0, fast: false },
+                    };
+                    uses.push((g.clone(), u));
+                }
+                job.base = per.base;
+                let err = (rate.got_hz / hz as f64 - 1.0) * 100.0;
+                let afs_s: Vec<String> = pins.iter().zip(afs).zip(roles).map(|((g, a), (s, _))| format!("{} {s} AF{a}", g.name)).collect();
+                let words = format!("{} ({}), {} {} ({}): {}, {:.0} Hz ({:+.2}% of {hz})", per.name, afs_s.join(", "), per.clock.to_uppercase().replace("APB", "PCLK"), mhz(pclk), ck.source, rate.words, rate.got_hz, err);
+                let plan = br::Plan::new(bus, &uses, Some((per, &rate)));
+                let engine = json!({"kind": "peripheral", "periph": per.name, "af": afs, "clock": per.clock, "regs": rate.regs.iter().map(|(o, v)| json!([format!("{o:#04x}"), format!("{v:#x}")])).collect::<Vec<_>>()});
+                (engine, json!({"asked_hz": hz, "got_hz": rate.got_hz, "error_pct": err, "dividers": rate.words}), words, plan, Some(per.enable))
+            }
+            Err(why) => {
+                // a rate the user didn't name comes down to what the bit-bang can do (a UART's baud never does)
+                let asked = match kind {
+                    BusKind::Uart => true,
+                    _ => ctx.has("--hz"),
+                };
+                let cyc = match br::bang_cycles(ck.hclk, kind, hz) {
+                    Ok(c) => c,
+                    Err(_) if !asked => br::bang_cycles(ck.hclk, kind, ck.hclk / 80).map_err(|e| Fail::new("unsupported", e))?,
+                    Err(e) => return Err(Fail::new("unsupported", e)),
+                };
+                job.cycles = cyc;
+                let mut all_pins: Vec<(br::Gp, PinUse)> = vec![];
+                match kind {
+                    BusKind::Uart => all_pins.push((pins[0].clone(), PinUse::Out { level: true })),
+                    BusKind::I2c => {
+                        for g in &pins {
+                            all_pins.push((g.clone(), PinUse::OpenDrain { pull }));
+                        }
+                    }
+                    BusKind::Spi => {
+                        // the routine's order: CS, SCK, MOSI, MISO
+                        let c = cs_pin.clone().ok_or_else(|| Fail::usage("spi: --cs"))?;
+                        all_pins.push((c, PinUse::Out { level: true }));
+                        all_pins.push((pins[0].clone(), PinUse::Out { level: false }));
+                        all_pins.push((pins[1].clone(), PinUse::Out { level: false }));
+                        all_pins.push((pins[2].clone(), PinUse::In { pull }));
+                    }
+                }
+                for (k, (g, _)) in all_pins.iter().enumerate() {
+                    job.pins[2 * k] = g.port;
+                    job.pins[2 * k + 1] = g.bit;
+                }
+                uses = all_pins;
+                let nominal = match kind {
+                    BusKind::Uart => ck.hclk as f64 / cyc as f64,
+                    _ => ck.hclk as f64 / (2.0 * cyc as f64),
+                };
+                let why_s = if why == "--bang" { "--bang".to_string() } else { why.clone() };
+                let words = format!("a bit-bang on the core ({why_s}), {} cycles {} at HCLK {} ({}): {:.0} Hz{}", cyc, if kind == BusKind::Uart { "a bit" } else { "a half clock" }, mhz(ck.hclk), ck.source, nominal, if kind == BusKind::Uart { "" } else { " at most (each bit's own code adds to it)" });
+                let plan = br::Plan::new(bus, &uses, None);
+                (json!({"kind": "bit-bang", "why": why_s, "cycles": cyc}), json!({"asked_hz": hz, "nominal_hz": nominal}), words, plan, None)
+            }
+        };
+        job.spin = (ck.hclk / 20).max(100_000);
+        let bits = (job.data.len() + job.n_r as usize + 2) as f64 * if job.entry == "i2c_scan" { 112.0 * 10.0 } else { 10.0 };
+        let timeout = std::time::Duration::from_secs_f64(3.0 + 3.0 * bits / hz.max(1) as f64);
+        let out = br::run(&mut oc.dap, &mut *oc.d, bus, &routine, &plan, &job, enable, timeout)?;
+        let secs = out.took as f64 / ck.hclk as f64;
+        // the bits on the wire, against the routine's own time: the rate it really ran at, starts and stops and
+        // the code between bytes included
+        let bits = match job.entry {
+            "uart_tx" => 10 * job.n_w,
+            "spi_xfer" => 8 * (job.n_w + job.n_r),
+            "i2c_scan" => 9 * 112,
+            _ => 9 * (1 + job.n_w + if job.n_r > 0 { 1 + job.n_r } else { 0 }),
+        };
+        let measured = if secs > 0.0 && out.status == 0 { Some(bits as f64 / secs) } else { None };
+        let mut lines = vec![words.clone()];
+        if let Some(m) = measured {
+            lines.push(format!("{bits} bits in {:.3} ms by the core's cycle counter: about {m:.0} bits/s overall, the gaps between bytes included", secs * 1e3));
+        }
+        let mut rate_v = rate_v;
+        rate_v["measured_bits_per_s"] = json!(measured);
+        lines.push(format!(
+            "routine {} {} at {:#010x}: {} cycles ({:.2} ms at HCLK {}); {} bytes of RAM at {:#010x} saved and put back, the core's registers too",
+            bus.routine, job.entry, out.entry_at, out.took, secs * 1e3, mhz(ck.hclk), out.ram.1, out.ram.0
+        ));
+        if let (Ok((per, _)), Some(was)) = (&picked, out.periph_was_on) {
+            lines.push(if was {
+                format!("{}'s clock was already on (the firmware's?): its {} registers were put back, but anything it was sending when dory halted the core is cut", per.name, per.save.len())
+            } else {
+                format!("{}'s clock was off: on for the run, its registers put back and the clock off again", per.name)
+            });
+        }
+        let clock = json!({"sysclk_hz": ck.sysclk, "hclk_hz": ck.hclk, "pclk1_hz": ck.pclk1, "pclk2_hz": ck.pclk2, "source": ck.source, "rcc_cfgr": format!("{cfgr:#010x}"), "rcc_pllcfgr": format!("{pllcfgr:#010x}")});
+        let pullv = json!({"asked": if up { "up" } else { "none" }, "used": if kind == BusKind::Uart { "none: the TX pin is driven" } else if up { "the GPIO's weak pull-up (~40 kOhm) on the open-drain or input lines" } else { "none: the board's own pull-ups only" }});
+        let v = json!({
+            "via": "core",
+            "engine": engine,
+            "clock": clock,
+            "rate": rate_v,
+            "routine": {"file": bus.routine, "entry": job.entry, "at": format!("{:#010x}", out.entry_at), "cycles": out.took, "seconds": secs},
+            "ram": {"base": format!("{:#010x}", out.ram.0), "bytes": out.ram.1},
+            "status": out.status,
+            "pull": pullv,
+            "periph_was_on": out.periph_was_on,
+        });
+        Ok(OnChip { out, v, lines })
+    })();
+    let fin = oc.finish(ctx);
+    let r = x?;
+    fin?;
+    Ok(r)
+}
+
+fn mhz(hz: u32) -> String {
+    let m = hz as f64 / 1e6;
+    if (m - m.round()).abs() < 1e-6 {
+        format!("{} MHz", m.round())
+    } else {
+        format!("{m:.3} MHz")
+    }
+}
+
+/// The routine's status as a Fail, when it isn't one the command reports itself (a NACK is a result)
+fn onchip_status(o: &dory_probe::busrun::Outcome) -> Option<Fail> {
+    use dory_probe::busrun::{status_words, where_words};
+    match o.status {
+        0 | 2 | 3 => None,
+        1 => Some(Fail::new("timeout", format!("the routine: {} (waiting for {})", status_words(1), where_words(o.at)))),
+        s => Some(Fail::new("target_fault", format!("the routine: {}", status_words(s)))),
+    }
+}
+
 fn hex_bytes(s: Option<&str>) -> Result<Vec<u8>, Fail> {
     let Some(s) = s else { return Ok(vec![]) };
     let t: String = s.chars().filter(|c| !c.is_whitespace() && *c != ',' && *c != ':').collect();
@@ -1076,6 +1284,39 @@ pub fn i2c(ctx: &mut Ctx) -> Result<(), Fail> {
     let n = ctx.num_or("--read", 0) as usize;
     let i = dory_probe::bus::I2c { half_us: ctx.num_or("--half-us", 0) };
     let (scl, sda) = (ctx.req("--scl").to_string(), ctx.req("--sda").to_string());
+    if bus_via(ctx) == "core" {
+        let job = dory_probe::busrun::Job { entry: "i2c_xfer", n_w: write.len() as u32, n_r: n as u32, addr: addr as u32, data: write.clone(), ..Default::default() };
+        let r = onchip(ctx, parts::BusKind::I2c, &[("SCL", scl.clone()), ("SDA", sda.clone())], None, ctx.num_or("--hz", 100_000), job)?;
+        if let Some(f) = onchip_status(&r.out) {
+            return Err(f);
+        }
+        let named = r.out.status != 2;
+        let mut acks = vec![named];
+        acks.extend((0..write.len() as u32).map(|k| named && (r.out.status == 0 || k < r.out.acks)));
+        let bytes = if r.out.status == 0 { r.out.read.clone() } else { vec![] };
+        ctx.say(format!("i2c {addr:#04x} on SCL {scl} SDA {sda}: {}", if named { "ACK" } else { "no ACK: nothing at that address, or no pull-ups" }));
+        if !write.is_empty() && named {
+            ctx.say(format!("  wrote {}: {}", hexs(&write), acks.iter().skip(1).map(|a| if *a { "ACK" } else { "NACK" }).collect::<Vec<_>>().join(" ")));
+        }
+        if n > 0 && r.out.status == 0 {
+            ctx.say(format!("  read {}", hexs(&bytes)));
+        }
+        for l in &r.lines {
+            ctx.note(l);
+        }
+        say_pull(ctx, &r.v, true);
+        if !named {
+            ctx.findings.push(format!("no ACK from {addr:#04x}"));
+        } else if r.out.status == 3 {
+            ctx.findings.push(format!("{addr:#04x} NACKed write byte {}", r.out.at));
+        }
+        ctx.put("pull", &r.v["pull"]);
+        ctx.put("addr", format!("{addr:#04x}"));
+        ctx.put("acks", acks);
+        ctx.put("read", hexs(&bytes));
+        ctx.put("speed", &r.v);
+        return Ok(());
+    }
     let ops = i.transfer(addr, &write, n);
     let (s, _secs, speed) = bus_run(ctx, &[&scl, &sda], &ops, &[0, 1])?;
     let (acks, bytes) = dory_probe::bus::I2c::decode(write.len(), n, &s);
@@ -1103,6 +1344,26 @@ pub fn i2c(ctx: &mut Ctx) -> Result<(), Fail> {
 pub fn i2c_scan(ctx: &mut Ctx) -> Result<(), Fail> {
     let i = dory_probe::bus::I2c { half_us: ctx.num_or("--half-us", 0) };
     let (scl, sda) = (ctx.req("--scl").to_string(), ctx.req("--sda").to_string());
+    if bus_via(ctx) == "core" {
+        let job = dory_probe::busrun::Job { entry: "i2c_scan", ..Default::default() };
+        let r = onchip(ctx, parts::BusKind::I2c, &[("SCL", scl.clone()), ("SDA", sda.clone())], None, ctx.num_or("--hz", 100_000), job)?;
+        if let Some(f) = onchip_status(&r.out) {
+            return Err(f);
+        }
+        let found: Vec<String> = (0x08u8..0x78).filter(|a| r.out.read[*a as usize / 8] >> (a % 8) & 1 == 1).map(|a| format!("{a:#04x}")).collect();
+        ctx.say(format!("i2c scan 0x08-0x77 on SCL {scl} SDA {sda}: {}", if found.is_empty() { "nothing answered".into() } else { found.join(" ") }));
+        if found.len() == 0x70 {
+            ctx.warn("every address answered: SDA is held low (no pull-up, or a stuck device), not 112 devices");
+        }
+        for l in &r.lines {
+            ctx.note(l);
+        }
+        say_pull(ctx, &r.v, true);
+        ctx.put("pull", &r.v["pull"]);
+        ctx.put("found", found);
+        ctx.put("speed", &r.v);
+        return Ok(());
+    }
     // every address in one transaction: start, the address with write, its ack, stop
     let mut ops = vec![];
     for a in 0x08u8..0x78 {
@@ -1133,21 +1394,30 @@ pub fn spi(ctx: &mut Ctx) -> Result<(), Fail> {
         return Err(Fail::usage("spi: --write HEX, --read N, or --jedec"));
     }
     let pins: Vec<String> = ["--cs", "--sck", "--mosi", "--miso"].iter().map(|a| ctx.req(a).to_string()).collect();
+    if bus_via(ctx) == "core" {
+        let job = dory_probe::busrun::Job { entry: "spi_xfer", n_w: write.len() as u32, n_r: n as u32, data: write.clone(), ..Default::default() };
+        let r = onchip(ctx, parts::BusKind::Spi, &[("SCK", pins[1].clone()), ("MOSI", pins[2].clone()), ("MISO", pins[3].clone())], Some(&pins[0]), ctx.num_or("--hz", 1_000_000), job)?;
+        if let Some(f) = onchip_status(&r.out) {
+            return Err(f);
+        }
+        let bytes = r.out.read.clone();
+        spi_say(ctx, &pins, &write, &bytes);
+        for l in &r.lines {
+            ctx.note(l);
+        }
+        say_pull(ctx, &r.v, false);
+        ctx.put("pull", &r.v["pull"]);
+        ctx.put("wrote", hexs(&write));
+        ctx.put("read", hexs(&bytes));
+        ctx.put("speed", &r.v);
+        return Ok(());
+    }
     let ops = dory_probe::bus::Spi { half_us: ctx.num_or("--half-us", 0) }.transfer(&write, n);
     let names: Vec<&str> = pins.iter().map(String::as_str).collect();
     // MISO is only read: its refusal is a pull's
     let (s, _, speed) = bus_run(ctx, &names, &ops, &[])?;
     let bytes = dory_probe::bus::Spi::decode(&s);
-    ctx.say(format!("spi (mode 0, CS {} SCK {} MOSI {} MISO {}): wrote {}, read {}", pins[0], pins[1], pins[2], pins[3], hexs(&write), if bytes.is_empty() { "-".into() } else { hexs(&bytes) }));
-    if ctx.flag("--jedec") {
-        let id = match bytes.as_slice() {
-            [0xFF, 0xFF, 0xFF] => "all ones: nothing drove MISO (no flash, or MISO pulled up)".to_string(),
-            [0, 0, 0] => "all zeros: MISO held low".to_string(),
-            [m, t, c] => format!("manufacturer {m:#04x}, type {t:#04x}, capacity {c:#04x} ({} bytes if it's the usual 2^c)", if (10..=32).contains(c) { (1u64 << c).to_string() } else { "?".into() }),
-            _ => "?".into(),
-        };
-        ctx.say(format!("  JEDEC ID: {id}"));
-    }
+    spi_say(ctx, &pins, &write, &bytes);
     ctx.note(&speed.0);
     say_pull(ctx, &speed.1, false);
     ctx.put("pull", &speed.1["pull"]);
@@ -1157,16 +1427,49 @@ pub fn spi(ctx: &mut Ctx) -> Result<(), Fail> {
     Ok(())
 }
 
+/// What a SPI transfer read, and a flash's JEDEC ID in words
+fn spi_say(ctx: &mut Ctx, pins: &[String], write: &[u8], bytes: &[u8]) {
+    ctx.say(format!("spi (mode 0, CS {} SCK {} MOSI {} MISO {}): wrote {}, read {}", pins[0], pins[1], pins[2], pins[3], hexs(write), if bytes.is_empty() { "-".into() } else { hexs(bytes) }));
+    if ctx.flag("--jedec") {
+        let id = match bytes {
+            [0xFF, 0xFF, 0xFF] => "all ones: nothing drove MISO (no flash, or MISO pulled up)".to_string(),
+            [0, 0, 0] => "all zeros: MISO held low".to_string(),
+            [m, t, c] => format!("manufacturer {m:#04x}, type {t:#04x}, capacity {c:#04x} ({} bytes if it's the usual 2^c)", if (10..=32).contains(c) { (1u64 << c).to_string() } else { "?".into() }),
+            _ => "?".into(),
+        };
+        ctx.say(format!("  JEDEC ID: {id}"));
+    }
+}
+
 pub fn uart(ctx: &mut Ctx) -> Result<(), Fail> {
-    if via_name(ctx) == "bs" {
+    if bus_via(ctx) == "bs" {
         return Err(Fail::new("unsupported", "a UART by boundary scan: a scan can't be timed to a baud rate (each is as long as the chain); --via core"));
     }
     let baud = ctx.num_or("--baud", 9600);
-    if !(50..=19_200).contains(&baud) {
-        return Err(Fail::usage("--baud: 50 to 19200 (a bit is an engine wait, and each edge is a few register writes)"));
+    let text = ctx.req("--text").replace("\\r", "\r").replace("\\n", "\n").replace("\\t", "\t");
+    let tx = ctx.req("PIN").to_string();
+    if bus_via(ctx) == "core" {
+        if baud < 50 {
+            return Err(Fail::usage("--baud: 50 at least"));
+        }
+        let job = dory_probe::busrun::Job { entry: "uart_tx", n_w: text.len() as u32, data: text.as_bytes().to_vec(), ..Default::default() };
+        let r = onchip(ctx, parts::BusKind::Uart, &[("TX", tx.clone())], None, baud, job)?;
+        if let Some(f) = onchip_status(&r.out) {
+            return Err(f);
+        }
+        let got = r.v["rate"]["got_hz"].as_f64().or(r.v["rate"]["nominal_hz"].as_f64()).unwrap_or(baud as f64);
+        ctx.say(format!("uart 8N1 on {tx}: {} bytes at {got:.0} baud ({:+.2}% of {baud})", text.len(), (got / baud as f64 - 1.0) * 100.0));
+        for l in &r.lines {
+            ctx.note(l);
+        }
+        ctx.put("bytes", text.len());
+        ctx.put("baud", got);
+        ctx.put("speed", &r.v);
+        return Ok(());
     }
-    let text = ctx.req("TEXT").replace("\\r", "\r").replace("\\n", "\n").replace("\\t", "\t");
-    let tx = ctx.req("--tx").to_string();
+    if !(50..=19_200).contains(&baud) {
+        return Err(Fail::usage("--baud: 50 to 19200 with --via core-direct (a bit is an engine wait, and each edge is a few register writes)"));
+    }
     // each bit is a register write and a wait: the write's time on the probe, timed now, comes off each wait
     let bit = 1_000_000 / baud;
     let bytes = text.as_bytes().to_vec();
@@ -1181,7 +1484,7 @@ pub fn uart(ctx: &mut Ctx) -> Result<(), Fail> {
     let want = (text.len() * 10 + 2) as f64 / baud as f64;
     ctx.say(format!("uart 8N1 at {baud} on {tx}: {} bytes in {:.1} ms on the probe ({:.1} ms at the baud rate, with the idle before)", text.len(), secs * 1e3, want * 1e3));
     ctx.note(&speed.0);
-    ctx.warn("not seen to work yet: on the F407 board Dory's UART tap heard the right number of bytes at 4800 and 9600 but wrong values, and one byte at 1200 (dory-probe outbox 2026-12-02 W9); check it with a scope or logic analyser before trusting it");
+    ctx.warn("--via core-direct's UART isn't seen to work: on the F407 board Dory's UART tap heard the right number of bytes at 4800 and 9600 but wrong values (dory-probe outbox 2026-12-02 W9); --via core, the default, runs it on the target");
     ctx.put("bit_cost_us", cost);
     ctx.put("bytes", text.len());
     ctx.put("seconds", secs);

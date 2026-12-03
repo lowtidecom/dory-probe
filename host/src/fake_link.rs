@@ -188,6 +188,9 @@ impl<T: Transport + ?Sized> FakeDory<T> {
     fn answer(&mut self, p: &[u8]) -> Vec<u8> {
         let op = p[0];
         self.us = self.us.wrapping_add(100);
+        // what the target sent on PD5 since the last request (an f4 bench's bus routine), into the tap
+        let heard = crate::fake_f4periph::UART_WIRE.with(|w| std::mem::take(&mut *w.borrow_mut()));
+        self.tap(0, &heard);
         match op {
             0x00 => {
                 let mut f = vec![0x00, self.engine_version];
@@ -273,6 +276,10 @@ impl<T: Transport + ?Sized> FakeDory<T> {
             0x0B => self.lock(p),
             0x0C if p.len() >= 2 => {
                 self.tap_mask = p[1] & 3;
+                // port 0's baud, when set: what the f4 benches' PD5 is heard at (fake_f4periph.rs)
+                if let Some(b) = p.get(2..6).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]])).filter(|&b| b != 0) {
+                    crate::fake_f4periph::TAP_BAUD.with(|t| t.set(b));
+                }
                 // as the firmware: the op alone
                 vec![0x0C]
             }

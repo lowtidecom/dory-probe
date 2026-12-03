@@ -121,6 +121,253 @@ size_kb = { addr = 0x1FFF7A20, bits = "31:16" }
 cite = "RM0090 rev 22 §3.5-3.9 (FLASH_KEYR, FLASH_SR, FLASH_CR: the unlock, sector erase and x32/x8 program sequences; SNB 16-27 for bank 2), §3.6.2 Table 13 (PSIZE by supply), §21.3 and §38.16.4 (IWDG, DBG_IWDG_STOP at 0xE0042008 bit 12), §39.2 (FLASH_SIZE, the half-word at 0x1FFF7A22); §6.2 (HSI 16 MHz after reset). The routine is host/flash/stm32f4_flm.c, shared by the F40x/F41x and F42x/F43x files"
 checked = "bench 2026-12-02, NUCLEO-F429ZI (Dory D63AAE3CF3F431C4): 32 KB new at 0x08008000 in 0.89 s, the same again 0.13 s (all skipped), bank 2 sector 12 by plan then --commit, a stale --commit refused, the board's 2 MB put back and read back equal (dory-probe bench/flash-parts-2026-12-02/f429)"
 
+[bus]
+routine = "stm32f4-bus.elf"                 # host/flash/stm32f4_bus.c: uart_tx, i2c_xfer, i2c_scan, spi_xfer
+ram = { base = 0x20000000, size = 0x1000 }  # saved before the routine goes in and put back after
+clock = { kind = "stm32f4-rcc", rcc = 0x40023800, hsi_hz = 16000000 }
+gpio = { moder = 0x00, otyper = 0x04, ospeedr = 0x08, pupdr = 0x0C, odr = 0x14, afr = 0x20 }
+setup = [ { addr = 0xE0042008, mask = 0x00001000, value = 0x00001000, what = "DBGMCU_APB1_FZ DBG_IWDG_STOP: the IWDG stopped while the core is halted around the routine (the routine feeds it while it runs)" } ]
+ports = [
+    { name = "A", base = 0x40020000, enable = { addr = 0x40023830, mask = 0x00000001, value = 0x00000001 } },
+    { name = "B", base = 0x40020400, enable = { addr = 0x40023830, mask = 0x00000002, value = 0x00000002 } },
+    { name = "C", base = 0x40020800, enable = { addr = 0x40023830, mask = 0x00000004, value = 0x00000004 } },
+    { name = "D", base = 0x40020C00, enable = { addr = 0x40023830, mask = 0x00000008, value = 0x00000008 } },
+    { name = "E", base = 0x40021000, enable = { addr = 0x40023830, mask = 0x00000010, value = 0x00000010 } },
+    { name = "F", base = 0x40021400, enable = { addr = 0x40023830, mask = 0x00000020, value = 0x00000020 } },
+    { name = "G", base = 0x40021800, enable = { addr = 0x40023830, mask = 0x00000040, value = 0x00000040 } },
+    { name = "H", base = 0x40021C00, enable = { addr = 0x40023830, mask = 0x00000080, value = 0x00000080 } },
+]
+cite = "dulse-design docs/152 W10. RM0090 rev 22: Table 1 (the peripherals' bases), §6.3/§7.3 (RCC_CFGR, PLLCFGR, AHB1ENR, APB1ENR/APB2ENR and their RSTRs), §8.4 (GPIO MODER, OTYPER, OSPEEDR, PUPDR, ODR, AFRL/AFRH), §30.6 (USART), §27.6 (I2C), §28.5 (SPI), §38.16.4 (DBG_IWDG_STOP). The AFs: DS9405 rev 14, the alternate function table (dulse hw/docs/DS_STM32F429/af.json), the part's own pins only, by scripts/part_bus_from_af.py"
+checked = "not run on the board"
+
+[[bus.periph]]
+name = "SPI2"
+kind = "spi"
+base = 0x40003800
+clock = "apb1"
+enable = { addr = 0x40023840, mask = 0x00004000, value = 0x00004000 }
+save = [0x04, 0x10, 0x1C, 0x20, 0x00]
+pins = [
+    { pin = "PB14", signal = "MISO", af = 5 },
+    { pin = "PC2", signal = "MISO", af = 5 },
+    { pin = "PB15", signal = "MOSI", af = 5 },
+    { pin = "PC3", signal = "MOSI", af = 5 },
+    { pin = "PB10", signal = "SCK", af = 5 },
+    { pin = "PB13", signal = "SCK", af = 5 },
+    { pin = "PD3", signal = "SCK", af = 5 },
+]
+
+[[bus.periph]]
+name = "SPI3"
+kind = "spi"
+base = 0x40003C00
+clock = "apb1"
+enable = { addr = 0x40023840, mask = 0x00008000, value = 0x00008000 }
+save = [0x04, 0x10, 0x1C, 0x20, 0x00]
+pins = [
+    { pin = "PB4", signal = "MISO", af = 6 },
+    { pin = "PC11", signal = "MISO", af = 6 },
+    { pin = "PB5", signal = "MOSI", af = 6 },
+    { pin = "PC12", signal = "MOSI", af = 6 },
+    { pin = "PD6", signal = "MOSI", af = 5 },
+    { pin = "PB3", signal = "SCK", af = 6 },
+    { pin = "PC10", signal = "SCK", af = 6 },
+]
+
+[[bus.periph]]
+name = "USART2"
+kind = "uart"
+base = 0x40004400
+clock = "apb1"
+enable = { addr = 0x40023840, mask = 0x00020000, value = 0x00020000 }
+save = [0x08, 0x10, 0x14, 0x18, 0x0C]
+pins = [
+    { pin = "PA2", signal = "TX", af = 7 },
+    { pin = "PD5", signal = "TX", af = 7 },
+]
+
+[[bus.periph]]
+name = "USART3"
+kind = "uart"
+base = 0x40004800
+clock = "apb1"
+enable = { addr = 0x40023840, mask = 0x00040000, value = 0x00040000 }
+save = [0x08, 0x10, 0x14, 0x18, 0x0C]
+pins = [
+    { pin = "PB10", signal = "TX", af = 7 },
+    { pin = "PC10", signal = "TX", af = 7 },
+    { pin = "PD8", signal = "TX", af = 7 },
+]
+
+[[bus.periph]]
+name = "UART4"
+kind = "uart"
+base = 0x40004C00
+clock = "apb1"
+enable = { addr = 0x40023840, mask = 0x00080000, value = 0x00080000 }
+save = [0x08, 0x10, 0x14, 0x18, 0x0C]
+pins = [
+    { pin = "PA0", signal = "TX", af = 8 },
+    { pin = "PC10", signal = "TX", af = 8 },
+]
+
+[[bus.periph]]
+name = "UART5"
+kind = "uart"
+base = 0x40005000
+clock = "apb1"
+enable = { addr = 0x40023840, mask = 0x00100000, value = 0x00100000 }
+save = [0x08, 0x10, 0x14, 0x18, 0x0C]
+pins = [
+    { pin = "PC12", signal = "TX", af = 8 },
+]
+
+[[bus.periph]]
+name = "I2C1"
+kind = "i2c"
+base = 0x40005400
+clock = "apb1"
+enable = { addr = 0x40023840, mask = 0x00200000, value = 0x00200000 }
+save = [0x04, 0x08, 0x0C, 0x1C, 0x20, 0x24, 0x00]
+pins = [
+    { pin = "PB6", signal = "SCL", af = 4 },
+    { pin = "PB8", signal = "SCL", af = 4 },
+    { pin = "PB7", signal = "SDA", af = 4 },
+    { pin = "PB9", signal = "SDA", af = 4 },
+]
+
+[[bus.periph]]
+name = "I2C2"
+kind = "i2c"
+base = 0x40005800
+clock = "apb1"
+enable = { addr = 0x40023840, mask = 0x00400000, value = 0x00400000 }
+save = [0x04, 0x08, 0x0C, 0x1C, 0x20, 0x24, 0x00]
+pins = [
+    { pin = "PB10", signal = "SCL", af = 4 },
+    { pin = "PF1", signal = "SCL", af = 4 },
+    { pin = "PB11", signal = "SDA", af = 4 },
+    { pin = "PF0", signal = "SDA", af = 4 },
+]
+
+[[bus.periph]]
+name = "I2C3"
+kind = "i2c"
+base = 0x40005C00
+clock = "apb1"
+enable = { addr = 0x40023840, mask = 0x00800000, value = 0x00800000 }
+save = [0x04, 0x08, 0x0C, 0x1C, 0x20, 0x24, 0x00]
+pins = [
+    { pin = "PA8", signal = "SCL", af = 4 },
+    { pin = "PC9", signal = "SDA", af = 4 },
+]
+
+[[bus.periph]]
+name = "UART7"
+kind = "uart"
+base = 0x40007800
+clock = "apb1"
+enable = { addr = 0x40023840, mask = 0x40000000, value = 0x40000000 }
+save = [0x08, 0x10, 0x14, 0x18, 0x0C]
+pins = [
+    { pin = "PE8", signal = "TX", af = 8 },
+    { pin = "PF7", signal = "TX", af = 8 },
+]
+
+[[bus.periph]]
+name = "UART8"
+kind = "uart"
+base = 0x40007C00
+clock = "apb1"
+enable = { addr = 0x40023840, mask = 0x80000000, value = 0x80000000 }
+save = [0x08, 0x10, 0x14, 0x18, 0x0C]
+pins = [
+    { pin = "PE1", signal = "TX", af = 8 },
+]
+
+[[bus.periph]]
+name = "USART1"
+kind = "uart"
+base = 0x40011000
+clock = "apb2"
+enable = { addr = 0x40023844, mask = 0x00000010, value = 0x00000010 }
+save = [0x08, 0x10, 0x14, 0x18, 0x0C]
+pins = [
+    { pin = "PA9", signal = "TX", af = 7 },
+    { pin = "PB6", signal = "TX", af = 7 },
+]
+
+[[bus.periph]]
+name = "USART6"
+kind = "uart"
+base = 0x40011400
+clock = "apb2"
+enable = { addr = 0x40023844, mask = 0x00000020, value = 0x00000020 }
+save = [0x08, 0x10, 0x14, 0x18, 0x0C]
+pins = [
+    { pin = "PC6", signal = "TX", af = 8 },
+    { pin = "PG14", signal = "TX", af = 8 },
+]
+
+[[bus.periph]]
+name = "SPI1"
+kind = "spi"
+base = 0x40013000
+clock = "apb2"
+enable = { addr = 0x40023844, mask = 0x00001000, value = 0x00001000 }
+save = [0x04, 0x10, 0x1C, 0x20, 0x00]
+pins = [
+    { pin = "PA6", signal = "MISO", af = 5 },
+    { pin = "PB4", signal = "MISO", af = 5 },
+    { pin = "PA7", signal = "MOSI", af = 5 },
+    { pin = "PB5", signal = "MOSI", af = 5 },
+    { pin = "PA5", signal = "SCK", af = 5 },
+    { pin = "PB3", signal = "SCK", af = 5 },
+]
+
+[[bus.periph]]
+name = "SPI4"
+kind = "spi"
+base = 0x40013400
+clock = "apb2"
+enable = { addr = 0x40023844, mask = 0x00002000, value = 0x00002000 }
+save = [0x04, 0x10, 0x1C, 0x20, 0x00]
+pins = [
+    { pin = "PE5", signal = "MISO", af = 5 },
+    { pin = "PE13", signal = "MISO", af = 5 },
+    { pin = "PE6", signal = "MOSI", af = 5 },
+    { pin = "PE14", signal = "MOSI", af = 5 },
+    { pin = "PE2", signal = "SCK", af = 5 },
+    { pin = "PE12", signal = "SCK", af = 5 },
+]
+
+[[bus.periph]]
+name = "SPI5"
+kind = "spi"
+base = 0x40015000
+clock = "apb2"
+enable = { addr = 0x40023844, mask = 0x00100000, value = 0x00100000 }
+save = [0x04, 0x10, 0x1C, 0x20, 0x00]
+pins = [
+    { pin = "PF8", signal = "MISO", af = 5 },
+    { pin = "PF9", signal = "MOSI", af = 5 },
+    { pin = "PF11", signal = "MOSI", af = 5 },
+    { pin = "PF7", signal = "SCK", af = 5 },
+]
+
+[[bus.periph]]
+name = "SPI6"
+kind = "spi"
+base = 0x40015400
+clock = "apb2"
+enable = { addr = 0x40023844, mask = 0x00200000, value = 0x00200000 }
+save = [0x04, 0x10, 0x1C, 0x20, 0x00]
+pins = [
+    { pin = "PG12", signal = "MISO", af = 5 },
+    { pin = "PG14", signal = "MOSI", af = 5 },
+    { pin = "PG13", signal = "SCK", af = 5 },
+]
+
 [pins]
 cite = "DS_STM32F429 rev 14 §2 Table 2 (114 GPIOs in the LQFP144 column; port H has PH0 and PH1 only); RM0090 §8.4 (GPIOx_MODER, OTYPER, PUPDR, IDR, ODR at +0x00, +0x04, +0x0C, +0x10, +0x14), §6.3.10 (RCC_AHB1ENR); dulse model STM32F429 via dulsec debug pins; `float` (an input, no pull) by scripts/part_pins_from_list.py --float stm32: MODER input and GPIOx_PUPDR 00, RM0090 §8.4.4 (2026-12-02, docs/152 W8)"
 checked = "bench 2026-12-01, NUCLEO-F429ZI: dory pins with this file and bench/f429/nucleo-f429zi-pins.csv, the same classes as master's binary with dulsec's list"

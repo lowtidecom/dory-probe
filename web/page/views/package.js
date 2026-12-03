@@ -85,20 +85,25 @@ export function describe(st) {
   return `${st.mode}${st.why ? `: ${st.why}` : ''}, reads ${lv}`;
 }
 
-// ------------------------------------------------------------------ buses (docs/152 W9)
+// ------------------------------------------------------------------ buses (docs/152 W9, W10)
 
 // I2C, SPI or a UART transmitter on chosen pins, through `dory bus` on the view's back end. A pin field takes the pad
 // clicked last when it's focused and empty ('use pad'), or a name typed in. The bus pins need --allow or a board
-// file that says `yes`, like any drive.
+// file that says `yes`, like any drive. With the core back end the engine picks the on-target routine (W10: the
+// chip's own peripheral where the pins have one, else a bit-bang on the cycle counter), the routine's bit-bang
+// (--bang), or the probe-side bit-bang (--via core-direct).
 const BUSES = {
-  'i2c-scan': { label: 'I2C scan', pins: ['--scl', '--sda'], extra: [] },
-  i2c: { label: 'I2C read', pins: ['--scl', '--sda'], extra: [['ADDR', '0x76'], ['--write', 'd0'], ['--read', '1']] },
-  spi: { label: 'SPI flash JEDEC ID', pins: ['--cs', '--sck', '--mosi', '--miso'], extra: [['--jedec', true]] },
-  uart: { label: 'UART send', pins: ['--tx'], extra: [['TEXT', 'hello\\r\\n'], ['--baud', '9600']] },
+  'i2c-scan': { label: 'I2C scan', pins: ['--scl', '--sda'], extra: [['--hz', '', '100000 (bit-bang: as fast as it goes)']] },
+  i2c: { label: 'I2C read', pins: ['--scl', '--sda'], extra: [['ADDR', '0x76'], ['--write', 'd0'], ['--read', '1'], ['--hz', '', '100000 (bit-bang: as fast as it goes)']] },
+  spi: { label: 'SPI flash JEDEC ID', pins: ['--cs', '--sck', '--mosi', '--miso'], extra: [['--jedec', true], ['--hz', '', '1000000 (bit-bang: as fast as it goes)']] },
+  uart: { label: 'UART send', pins: ['PIN'], extra: [['--text', 'hello\\r\\n'], ['--baud', '115200']] },
 };
+const ENGINES = [['routine', 'on-target routine (peripheral, else bit-bang)'], ['bang', 'on-target routine, bit-bang'], ['direct', 'probe-side bit-bang (core-direct)']];
+const argName = p => p.replace(/^--/, '').toLowerCase();
 
-function busPanel(session, words, allow, selected) {
+function busPanel(session, words, allow, selected, via) {
   const kind = h('select', {}, ...Object.entries(BUSES).map(([k, b]) => h('option', { value: k }, b.label)));
+  const engine = h('select', { title: 'with the core back end: what runs the bus' }, ...ENGINES.map(([v, t]) => h('option', { value: v }, t)));
   // the released lines' pull (--pull): the GPIO's weak pull-up, or none (the board's own); boundary scan has none
   const pull = h('select', { title: "a released line: the GPIO's weak pull-up (~40k), or none (the board's own pull-ups only). Boundary scan has no pull cells either way." },
     h('option', { value: 'up' }, 'pull-up on'), h('option', { value: 'none' }, 'no pull-up'));
@@ -110,16 +115,16 @@ function busPanel(session, words, allow, selected) {
     inputs.clear();
     const b = BUSES[kind.value];
     for (const p of b.pins) {
-      const i = h('input', { type: 'text', size: 6, placeholder: p.slice(2).toUpperCase(), title: `${p}: a pad name, or click a pad then 'use pad'` });
+      const i = h('input', { type: 'text', size: 6, placeholder: argName(p).toUpperCase(), title: `${p}: a pad name, or click a pad then 'use pad'` });
       const use = h('button', { title: 'the pad clicked last', onclick: () => { const s = selected(); if (s) i.value = s.name; } }, 'use pad');
       inputs.set(p, i);
-      fields.append(` ${p.slice(2)} `, i, use);
+      fields.append(` ${argName(p)} `, i, use);
     }
-    for (const [name, def] of b.extra) {
+    for (const [name, def, hint] of b.extra) {
       if (def === true) continue;
-      const i = h('input', { type: 'text', size: name === 'TEXT' ? 14 : 6, value: def, title: name });
+      const i = h('input', { type: 'text', size: name === '--text' ? 14 : 7, value: def, title: hint ? `${name}: empty is ${hint}` : name, placeholder: hint ? hint.split(' ')[0] : '' });
       inputs.set(name, i);
-      fields.append(` ${name.replace(/^--/, '').toLowerCase()} `, i);
+      fields.append(` ${argName(name)} `, i);
     }
   };
   kind.onchange = () => { pull.disabled = kind.value === 'uart'; draw(); };
@@ -137,10 +142,21 @@ function busPanel(session, words, allow, selected) {
     if (kind.value !== 'uart') opts.push('--pull', pull.value);
     const pins = b.pins.map(p => inputs.get(p).value.trim()).filter(Boolean);
     if (pins.length !== b.pins.length) {
-      out.textContent = `pick the ${b.pins.map(p => p.slice(2)).join(', ')} pins`;
+      out.textContent = `pick the ${b.pins.map(argName).join(', ')} pins`;
       return;
     }
     const w = words([...pos, ...opts]);
+    // the core back end: the engine picked here (boundary scan has no routine)
+    const vi = w.indexOf('--via');
+    if (vi >= 0 && w[vi + 1] === 'core') {
+      if (engine.value === 'direct') w[vi + 1] = 'core-direct';
+      if (engine.value === 'bang') w.push('--bang');
+    }
+    // --hz is the routine's; core-direct and boundary scan go as fast as they go
+    if (vi >= 0 && w[vi + 1] !== 'core') {
+      const hi = w.indexOf('--hz');
+      if (hi >= 0) w.splice(hi, 2);
+    }
     if (allow.value.trim()) w.push('--allow', allow.value.trim());
     out.textContent = `dory bus ${kind.value} ${w.join(' ')} ...`;
     const r = await session.run(`bus ${kind.value}`, w, { lines: true });
@@ -148,8 +164,11 @@ function busPanel(session, words, allow, selected) {
     out.textContent = r.ok ? `${lines || JSON.stringify(r.result, null, 1)}` : errText(r);
   };
   const btn = h('button', { onclick: go }, 'Run');
-  return h('div', { class: 'pkg-bus' }, h('h3', {}, 'Bus'), kind, ' ', pull, fields, ' ', btn,
-    h('div', { class: 'small' }, 'Bit-banged on the back end picked above: the core runs a whole transaction as one engine script; boundary scan is one scan an edge (no pull-ups of its own, so I2C needs the board\'s). No clock stretching. A UART is the core only.'), out);
+  const drawEngine = () => { engine.disabled = via.value !== 'core'; };
+  via.addEventListener('change', drawEngine);
+  drawEngine();
+  return h('div', { class: 'pkg-bus' }, h('h3', {}, 'Bus'), kind, ' ', engine, ' ', pull, fields, ' ', btn,
+    h('div', { class: 'small' }, 'Core: a routine in the target\'s RAM runs the chip\'s own USART/I2C/SPI where the pins have one (clocks on and put back, rate from the clock it reads out of RCC), else a bit-bang timed on its cycle counter; the result says which ran and the rate it got. Probe-side and boundary scan are bit-banged from the probe (boundary scan has no pull-ups of its own, so I2C needs the board\'s). A UART is the core only.'), out);
 }
 
 // ------------------------------------------------------------------ the view
@@ -456,7 +475,7 @@ export function mount(el, { session, files }) {
     status,
     h('div', { class: 'pkg-wrap', style: 'display:flex;gap:1em;align-items:flex-start;flex-wrap:wrap' }, h('div', { style: 'flex:1 1 520px' }, svg), panel),
     h('div', { class: 'small' }, 'Orange reads 1, blue 0, grey not read. A black edge: an output. A dashed edge: an input (orange dashes pulled up, blue down, grey no pull). Purple: another function. Red and dark pads are supplies and ground.'),
-    busPanel(session, words, allow, () => sel),
+    busPanel(session, words, allow, () => sel, via),
   );
   drawPanel();
   drawControl();

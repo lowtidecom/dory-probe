@@ -3615,16 +3615,34 @@
               "type": "number"
             },
             {
-              "help": "at least this half a clock, core only (0: as fast as the probe goes)",
+              "help": "the clock, core only (100000; 400000 at most)",
+              "how": "opt",
+              "name": "--hz",
+              "type": "number"
+            },
+            {
+              "help": "at least this half a clock, core-direct only (0: as fast as the probe goes)",
               "how": "opt",
               "name": "--half-us",
               "type": "number"
             },
             {
-              "help": "core: the part file's GPIO writes over SWD (default); bs: boundary scan over JTAG",
+              "help": "core: a routine in the target's RAM, on its own peripheral where the pins have one, else a bit-bang timed by the core (default); core-direct: the probe bit-bangs the GPIO registers over SWD; bs: boundary scan over JTAG",
               "how": "opt",
               "name": "--via",
-              "type": "one of core|bs"
+              "type": "one of core|core-direct|bs"
+            },
+            {
+              "help": "the board's HSE crystal, needed when the core runs from it (core only)",
+              "how": "opt",
+              "name": "--hse-hz",
+              "type": "number"
+            },
+            {
+              "help": "the core's bit-bang even where the pins have the peripheral (core only)",
+              "how": "flag",
+              "name": "--bang",
+              "type": "text"
             },
             {
               "help": "a released line: the GPIO's weak pull-up (up, the default) or none, the board's own pull-ups only (boundary scan has no pull cells either way)",
@@ -3714,7 +3732,7 @@
           "command": "bus i2c",
           "level": "pintest",
           "level_note": "",
-          "summary": "I2C master bit-banged on two pins: write, then read after a repeated start"
+          "summary": "I2C master: write, then read after a repeated start (the target's own I2C, or bit-banged)"
         },
         {
           "args": [
@@ -3731,16 +3749,34 @@
               "type": "text"
             },
             {
-              "help": "at least this half a clock, core only (0: as fast as the probe goes)",
+              "help": "the clock, core only (100000; 400000 at most)",
+              "how": "opt",
+              "name": "--hz",
+              "type": "number"
+            },
+            {
+              "help": "at least this half a clock, core-direct only (0: as fast as the probe goes)",
               "how": "opt",
               "name": "--half-us",
               "type": "number"
             },
             {
-              "help": "core: the part file's GPIO writes over SWD (default); bs: boundary scan over JTAG",
+              "help": "core: a routine in the target's RAM, on its own peripheral where the pins have one, else a bit-bang timed by the core (default); core-direct: the probe bit-bangs the GPIO registers over SWD; bs: boundary scan over JTAG",
               "how": "opt",
               "name": "--via",
-              "type": "one of core|bs"
+              "type": "one of core|core-direct|bs"
+            },
+            {
+              "help": "the board's HSE crystal, needed when the core runs from it (core only)",
+              "how": "opt",
+              "name": "--hse-hz",
+              "type": "number"
+            },
+            {
+              "help": "the core's bit-bang even where the pins have the peripheral (core only)",
+              "how": "flag",
+              "name": "--bang",
+              "type": "text"
             },
             {
               "help": "a released line: the GPIO's weak pull-up (up, the default) or none, the board's own pull-ups only (boundary scan has no pull cells either way)",
@@ -3830,7 +3866,7 @@
           "command": "bus i2c-scan",
           "level": "pintest",
           "level_note": "",
-          "summary": "which I2C addresses 0x08-0x77 ACK, bit-banged"
+          "summary": "which I2C addresses 0x08-0x77 ACK"
         },
         {
           "args": [
@@ -3877,16 +3913,34 @@
               "type": "text"
             },
             {
-              "help": "at least this half a clock, core only (0: as fast as the probe goes)",
+              "help": "the clock at most, core only (1000000)",
+              "how": "opt",
+              "name": "--hz",
+              "type": "number"
+            },
+            {
+              "help": "at least this half a clock, core-direct only (0: as fast as the probe goes)",
               "how": "opt",
               "name": "--half-us",
               "type": "number"
             },
             {
-              "help": "core: the part file's GPIO writes over SWD (default); bs: boundary scan over JTAG",
+              "help": "core: a routine in the target's RAM, on its own peripheral where the pins have one, else a bit-bang timed by the core (default); core-direct: the probe bit-bangs the GPIO registers over SWD; bs: boundary scan over JTAG",
               "how": "opt",
               "name": "--via",
-              "type": "one of core|bs"
+              "type": "one of core|core-direct|bs"
+            },
+            {
+              "help": "the board's HSE crystal, needed when the core runs from it (core only)",
+              "how": "opt",
+              "name": "--hse-hz",
+              "type": "number"
+            },
+            {
+              "help": "the core's bit-bang even where the pins have the peripheral (core only)",
+              "how": "flag",
+              "name": "--bang",
+              "type": "text"
             },
             {
               "help": "a released line: the GPIO's weak pull-up (up, the default) or none, the board's own pull-ups only (boundary scan has no pull cells either way)",
@@ -3976,33 +4030,45 @@
           "command": "bus spi",
           "level": "pintest",
           "level_note": "",
-          "summary": "SPI master (mode 0) bit-banged on four pins"
+          "summary": "SPI master (mode 0) on four pins: the target's own SPI, or bit-banged"
         },
         {
           "args": [
             {
-              "help": "the bytes (\\r \\n \\t as escapes)",
+              "help": "the TX pin",
               "how": "pos",
-              "name": "TEXT",
+              "name": "PIN",
               "type": "text"
             },
             {
-              "help": "",
+              "help": "the bytes (\\r \\n \\t as escapes)",
               "how": "need",
-              "name": "--tx",
+              "name": "--text",
               "type": "text"
             },
             {
-              "help": "(9600; 19200 at most, and less where a register write is slow)",
+              "help": "(9600; 19200 at most with core-direct)",
               "how": "opt",
               "name": "--baud",
               "type": "number"
             },
             {
-              "help": "core: the part file's GPIO writes over SWD (default); bs: boundary scan over JTAG",
+              "help": "core: a routine in the target's RAM, on its own peripheral where the pins have one, else a bit-bang timed by the core (default); core-direct: the probe bit-bangs the GPIO registers over SWD; bs: boundary scan over JTAG",
               "how": "opt",
               "name": "--via",
-              "type": "one of core|bs"
+              "type": "one of core|core-direct|bs"
+            },
+            {
+              "help": "the board's HSE crystal, needed when the core runs from it (core only)",
+              "how": "opt",
+              "name": "--hse-hz",
+              "type": "number"
+            },
+            {
+              "help": "the core's bit-bang even where the pins have the peripheral (core only)",
+              "how": "flag",
+              "name": "--bang",
+              "type": "text"
             },
             {
               "help": "pins to allow driving with no board file saying so (after checking the schematic)",
@@ -4074,7 +4140,7 @@
           "command": "bus uart",
           "level": "pintest",
           "level_note": "",
-          "summary": "a UART transmitter bit-banged on one pin, timed by the probe's engine (core only; not yet seen to work on a receiver)"
+          "summary": "a UART transmitter (8N1) on one pin: the target's own USART, or bit-banged (not boundary scan)"
         },
         {
           "args": [

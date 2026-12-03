@@ -66,6 +66,7 @@ Read in this order:
 
 - Package view (docs/152 W8), 2026-12-02, branch d152-pkg: `parts/packages/` (F42x LQFP144, F40x LQFP100, MPC5606BK LQFP144 from the data sheets' tables, checked against ST's PIN_MAPs and the part files), `package.rs` (geometry only), `pinstate.rs` (one Backend, core and boundary scan; bs refuses pulls), a `float` op in the part files, `dory pkg show|get|set|cross`, `web/page/views/package.js`. F429: `pkg cross` 38 of 38 agree; F407 core only (TDI not wired), Dory's UART as a second instrument both ways. A drive needs the pin to float first when a board file is given, `--allow` with none. `outbox/2026-12-02-dory-d152-pkg-w8.md`, Q1-Q4.
 - Buses on pins (docs/152 W9), 2026-12-02: `bus.rs` (I2C, SPI mode 0, UART TX over a PinBus: the core's register writes as one engine script, or EXTEST scans as a probe scan program), `dory bus i2c|i2c-scan|spi|uart`, a Bus panel in the package view, fake bench `f4-bus` (I2C device 0x76, SPI NOR EF4018). F429 speeds both about 10k edges or scans a second. Real-device check waits on wiring (no I2C part, SPI flash or analyser on any board). UART TX bit-bang not yet right on the F407 (Dory's tap: right byte count at 4800/9600, wrong values); the tap loses bytes while an engine script busy-waits. `outbox/2026-12-02-dory-d152-pkg-w9.md`.
+- Bus routines on the target (docs/152 W10), 2026-12-03: `dory bus uart|i2c|i2c-scan|spi` now default to `--via core`, a routine in the target's RAM (`host/flash/stm32f4_bus.c`, `host/src/busrun.rs`) on the chip's own USART/I2C/SPI where the pins have the AF, else a bit-bang on DWT CYCCNT; W9's probe-side bit-bang is `--via core-direct`. `[bus]` in the F40x/F42x part files. On the F407: PD5 into Dory GP5 right at 2400-460800 (USART2) and 9600/115200 (bit-bang); 1200 loses the last 1-4 bytes in Dory's tap (the routine's CYCCNT says it sent them all; the same receiver bug as docs/153 Q10), open. `pins.rs`'s put-back (W9's path, `pkg set`) writes ODR before MODER, a ~50 us glitch on a pin that was an input: open. The routine turns the MPU off for the run (the board's firmware has SRAM XN: the first run faulted it, a reset put it back). `outbox/2026-12-03-dory-d152-pkg-w10.md`.
 Known open, in short: G6920 (MPC Dory deaf on the ASMedia/VIA port; host no longer cancels reads, not proven), G6796
 (later, F429 Dory first), engine scripts (`read`, watch, profile) don't step down on wire errors, JTAG-DP wire errors
 tested on fakes only, the e200z7 parts (MPC5777C, MPC5676R) and the MPC5748G not reached by Dory yet.
@@ -87,7 +88,7 @@ OpenOCD over SWD through Dory.
    ~/.cargo/git. A WSL fetch of a new pin needs Windows git's credentials (variables in the journal: "dulse side and the first target").
 4. Firmware: cJTAG; how the classic Pico's restriction is built (docs/141 Q3); DAP_Transfer over JTAG still takes
    ARM's slow macro path.
-5. Q10, the USB VID/PID (docs/141 ง141.9): proposed 1209:0001 on the bench, NewAE 0x2B3E later. The owner's.
+5. Q10, the USB VID/PID (docs/141 ยง141.9): proposed 1209:0001 on the bench, NewAE 0x2B3E later. The owner's.
 6. **G6796, later, F429 Dory first (owner, 2026-11-30, Q10): a DAP_SWJ_Sequence that hangs the probe after a failed
    fast read.** On the F429's Dory (fold2), right after a block read at 37.5 MHz fails with ACK
    0x00 in `dory doctor`'s step 7, the next DAP_SWJ_Sequence (the line reset: 51 ones) gets no answer, and the
@@ -264,7 +265,7 @@ The F429 model has no `[core] cpuid`: 0x410FC241 is the reading its core errata 
 JTAG, same board (PA15 TDI, PB3 TDO added): `dory scan --jtag-only` finds 0x4BA00477 then
 0x06419041 (nearest TDO first), IR capture 9 bits with the one split [4, 5], 10/10 at 1 MHz
 and 5/5 at 4 MHz; `dulsec debug scan` with the board's wire set to jtag matches the model
-(RM0090 Figure 487's order and ง38.5's IR lengths, now seen on silicon). Through the JTAG-DP
+(RM0090 Figure 487's order and ยง38.5's IR lengths, now seen on silicon). Through the JTAG-DP
 (`cargo run --example jtagdp -- SERIAL 4,5 E0042000 E000ED00`): debug power-up acked, AP0
 AHB3-AP, DBGMCU_IDCODE and CPUID read as over SWD; DPIDR reads 0 (the Cortex-M4's JTAG-DP
 identifies itself through the TAP IDCODE). pyOCD over JTAG fails ("Unexpected ACK 0"); it

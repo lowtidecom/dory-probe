@@ -1,0 +1,9 @@
+  9600 routine: measured 9516.634283675008 bit/s; Dory heard 'hello 9600\r\n' OK
+115200 routine: measured 113751.77737152143 bit/s; Dory heard 'hello 115200\r\n' OK
+  9600 --bang:; Dory heard 'hello 9600\r\n' OK
+115200 --bang:; Dory heard 'hello 115200\r\n' OK
+  1200 routine: measured 1192.2740640648597 bit/s; Dory heard 'hello 1200\r' WRONG
+460800 routine: measured 444532.6453661441 bit/s; Dory heard 'hello 460800\r\n' OK
+  9600 --via core-direct: None None; Dory heard '�����������' WRONG
+5 of 7 heard right
+  pad   86 PD5    1  input, no pull
