@@ -259,11 +259,11 @@ pub fn layout(p: &Package) -> Vec<Placed> {
 }
 
 /// The package against a BSDL's PIN_MAP: for each port the BSDL maps, the pad at that number must be the same
-/// signal. A BSDL calls a GPIO by its JTAG name where it has one ("JTCK" for PA14), writes '+' as "_PLUS" and may
+/// signal. A BSDL calls a GPIO by its JTAG name where it has one ("JTCK" for PA14), writes '+' as "_PLUS" or "PLUS" and may
 /// leave out an active-low N ("JTRST" for the data sheet's NJTRST), so a port also matches a word of the pad's
 /// data-sheet label, with or without its leading N. Returns (ports checked, disagreements).
 pub fn check_bsdl(p: &Package, b: &Bsdl) -> (usize, Vec<String>) {
-    let norm = |s: &str| s.to_ascii_uppercase().replace("_PLUS", "+").replace('_', "");
+    let norm = |s: &str| s.to_ascii_uppercase().replace("_PLUS", "+").replace("PLUS", "+").replace('_', "");
     let mut n = 0;
     let mut bad = vec![];
     for (port, pins) in &b.pin_map {
@@ -408,9 +408,9 @@ mod tests {
         let s = Set::builtin().unwrap();
         let p = s.pick("stm32f40x", None).unwrap();
         // a hand-made BSDL with two ports right, one on the wrong pad, one by its JTAG name
-        let b = Bsdl { pin_map: [("PA0".to_string(), vec!["23".to_string()]), ("PD7".to_string(), vec!["88".to_string()]), ("PD6".to_string(), vec!["88".to_string()]), ("JTCK".to_string(), vec!["76".to_string()]), ("JTRST".to_string(), vec!["90".to_string()])].into_iter().collect(), ..Default::default() };
+        let b = Bsdl { pin_map: [("PA0".to_string(), vec!["23".to_string()]), ("PD7".to_string(), vec!["88".to_string()]), ("PD6".to_string(), vec!["88".to_string()]), ("JTCK".to_string(), vec!["76".to_string()]), ("JTRST".to_string(), vec!["90".to_string()]), ("VREFPLUS".to_string(), vec!["21".to_string()])].into_iter().collect(), ..Default::default() };
         let (n, bad) = check_bsdl(p, &b);
-        assert_eq!(n, 5);
+        assert_eq!(n, 6);
         assert_eq!(bad, ["pad 88: the BSDL's PD6, the data sheet's PD7 (PD7)"]);
     }
 }
