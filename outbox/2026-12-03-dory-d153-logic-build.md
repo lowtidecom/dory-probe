@@ -57,7 +57,9 @@ summaries in `bench/la-2026-12-03/rates/` (the .bin captures deleted, 256 KB eac
 
 - Q10 (UART0 receiver dropping bytes with `drops` 0) is in DORY-NEXT.md, Open item 9, as its own task.
 - pkg_cli's warning that core-direct's UART "isn't seen to work" is stale now. It's d152-pkg's text.
-- `scripts/reflash.ps1` always times out on D862, but the probe comes back fine afterwards.
+- `scripts/reflash.ps1` timed out on every reflash of D862 here (the probe came back fine). a896bff on master fixes
+  that, so it's only for the record.
 - No page test for the Logic view (serve.py and test.js are d152's). A `lines` step running `la capture` on the fake
   would be the cheap one.
-- D862 is left on this build's firmware, which is master's firmware once this lands.
+- D862 is left on this build's firmware. d152-pkg's reflash to master-a1b0759 came before my bench runs, and master
+  hasn't touched firmware since, so what's on D862 is master's firmware once this lands.
