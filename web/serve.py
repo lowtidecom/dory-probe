@@ -22,6 +22,10 @@
                                 backup's same 32 KB written back from the view, then all of the flash read
                                 natively and compared with the backup, and the board reset to run its image.
 
+  --bench w4|w5 --ws PORT       the same over the WebSocket transport (W7): a native `dory serve --ws PORT` holds
+                                the probe and the page runs headless (Chrome, or --browser PATH, Firefox say),
+                                no WebUSB grant needed.
+
 Options: --port N (8796), --no-build, --no-open, --serial S (the F429's Dory by default), --chrome PATH,
 --no-lock (serve without taking the F429's lock: for the fake benches, or the page on a `dory serve --ws` that
 holds its own probe).
@@ -61,6 +65,8 @@ reports = []
 report_ready = threading.Condition()
 # the test plans the page asks for (/plan/ID): page/test.js
 PLANS = {}
+# the step the page said it started last (/progress), for a page that never reports
+LAST_STEP = [None]
 
 
 def inside(root, name):
@@ -116,6 +122,12 @@ class Handler(http.server.BaseHTTPRequestHandler):
             self.send_file(inside(PAGE, name))
 
     def do_POST(self):
+        if self.path == "/progress":
+            n = int(self.headers.get("Content-Length", 0))
+            LAST_STEP[0] = json.loads(self.rfile.read(n)).get("step")
+            self.send_response(204)
+            self.end_headers()
+            return
         if self.path != "/report":
             self.send_error(404)
             return
@@ -318,9 +330,24 @@ def run_tests(port):
     for mode, cmds, _ in usb:
         steps.append({"name": f"usb {mode}", "kind": "usb", "mode": mode, "serial": s,
                       "commands": [{"command": c.split()[0], "words": c.split()[1:]} for c in cmds]})
-    r = run_plan(port, steps)
+    # W7: the same through the WebSocket to a native `dory serve --ws` (the page loads no wasm for these)
+    wsport = port + 1000
+    for st in table_steps():
+        if st["bench"] == "f4":
+            steps.append({**st, "name": "ws " + st["name"], "ws": wsport})
+    steps += [
+        {"name": "ws session keeps", "kind": "seq", "bench": "f4", "ws": wsport, "commands": [{"command": "halt"}, {"command": "why"}, {"command": "regs"}]},
+        {"name": "ws cancel watch", "kind": "cancel", "bench": "f4-live", "ws": wsport, "command": "watch", "words": ["0x20000000", "--seconds", "10"], "after_ms": 300},
+        {"name": "ws memory view", "kind": "w4", "bench": "f4-live", "ws": wsport, "ranges": [[0x20000000, 64], [0x08000000, 128]], "live_s": 0.6},
+        {"name": "ws flash view", "kind": "flash", "bench": "f4", "ws": wsport, "write": True, "option_bytes": True, "images": ["t.bin", "t.hex"], "files": test_images()},
+    ]
+    nws = NativeWs(wsport)
+    try:
+        r = run_plan(port, steps)
+    finally:
+        nws.close()
     if r is None:
-        print("FAIL no report from the page within 300 s")
+        print(f"FAIL no report from the page within 300 s (its last step: {LAST_STEP[0]})")
         return 1
     browser = r["env"]["browser"]
     if not r["env"]["jspi"]:
@@ -345,6 +372,52 @@ def run_tests(port):
                 if not got or got[0]["hex"] != want:
                     d.append(f"{f}: the page's download isn't native's file ({len(want) // 2} bytes)")
             result(st["name"], d, f"{len(pg[1]) + len(pg[2])} lines the same, exit {pg[0]}, page {x['ms']} ms")
+
+    # 1b. W7: the f4 table again through the native session over the WebSocket, against native, line for line
+    with tempfile.TemporaryDirectory(prefix="dory-native-") as tmp:
+        for st in table_steps():
+            if st["bench"] != "f4":
+                continue
+            x = res.get("ws " + st["name"], {})
+            if "out" not in x:
+                result("ws " + st["name"], [f"no result: {x.get('error') or x.get('open')}"])
+                continue
+            argv = [*st["command"].split(), *st["words"], "--fake", st["bench"]]
+            nat = native(argv, cwd=tmp)
+            pg = page_lines(x)
+            d = compare(argv, nat, pg)
+            if "--out" in st["words"]:
+                f = st["words"][st["words"].index("--out") + 1]
+                got = [w for w in x.get("written", []) if w["name"] == f]
+                if not got or got[0]["hex"] != (Path(tmp) / f).read_bytes().hex():
+                    d.append(f"{f}: the download over the WebSocket isn't native's file")
+            result("ws " + st["name"], d, f"{len(pg[1]) + len(pg[2])} lines the same, exit {pg[0]}, {x['ms']} ms")
+    x = res.get("ws session keeps", {})
+    p = [] if x.get("facts", {}).get("clock_checks") == 1 and "halted" in " ".join(l for _, l in x["results"][1]["out"]) else [f"{x}"[:300]]
+    result("ws session keeps clock + halt", p)
+    x = res.get("ws cancel watch", {})
+    p = [] if x.get("stop_ms") is not None and x["stop_ms"] <= 100 and x.get("ok") else [f"{x}"[:300]]
+    result("ws cancel: watch stops in 100 ms", p, f"stop took {x.get('stop_ms') or 0:.0f} ms")
+    x = res.get("ws memory view", {})
+    p = []
+    for rd in x.get("reads", []):
+        n = len(rd["hex"] or "") // 2
+        nat = native(["read", hex(rd["addr"]), str(n or 1), "--fake", "f4"])
+        want = "".join(l.split(":", 1)[1].replace(" ", "") for l in nat[1] if ":" in l)
+        if not rd["hex"] or rd["hex"] != want:
+            p.append(f"{hex(rd['addr'])}: page {rd['hex']!r} native {want!r} ({rd['status']})")
+    if not x.get("reads"):
+        p.append(f"{x}"[:300])
+    result("ws memory view as dory read", p)
+    x = res.get("ws flash view", {})
+    p = []
+    for name in ("t.bin", "t.hex"):
+        y = x.get(name, {})
+        if "nothing left to write" not in str((y.get("written") or {}).get("status")) or "is the image" not in str(y.get("verified")):
+            p.append(f"{name}: {y}"[:300])
+    if "RDP=170 (level 0)" not in (x.get("option_bytes") or ""):
+        p.append(f"option bytes: {x.get('option_bytes')!r}"[:200])
+    result("ws flash view: plan, write, verify", p)
 
     # 2. a session keeps the clock and the halt between requests (docs/152 Q2)
     x = res.get("session keeps", {})
@@ -518,15 +591,74 @@ def check(port, serial):
     return (1 if bad else 0), f
 
 
+class NativeWs:
+    """`dory serve --ws PORT` as this script's own child, stopped by its own PID (never by name)"""
+
+    def __init__(self, port, *extra):
+        self.port = port
+        self.p = subprocess.Popen([str(DORY), "serve", "--ws", str(port), *extra], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        first = self.p.stdout.readline()
+        if '"ws"' not in first:
+            raise SystemExit(f"FAIL: dory serve --ws {port}: {first!r} {self.p.stderr.read() if self.p.poll() is not None else ''}")
+
+    def close(self):
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(self.p.pid), "/T", "/F"], capture_output=True)
+        else:
+            self.p.kill()
+        self.p.wait()
+
+
+def page_runner(port, ws):
+    """How a bench step's page is opened: over the WebSocket, headless Chrome (no grant needed) or the browser
+    --browser names; over WebUSB, the user's Chrome with its grant"""
+    if ws:
+        return lambda url: headless_browser(url)
+    return None if "--no-open" in sys.argv else (lambda url: subprocess.Popen([chrome_path(), url]))
+
+
+_browsers = []
+
+
+def headless_browser(url):
+    b = arg("--browser")
+    if b:
+        prof = tempfile.mkdtemp(prefix="dory-page-ff-")
+        p = subprocess.Popen([b, "--headless", "--profile", prof, "--no-remote", url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        _browsers.append(("pid", p, prof))
+    else:
+        _browsers.append(("chrome", Chrome(url), None))
+
+
+def close_browsers():
+    while _browsers:
+        kind, b, prof = _browsers.pop()
+        if kind == "chrome":
+            b.close()
+        else:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/PID", str(b.pid), "/T", "/F"], capture_output=True)
+            else:
+                b.kill()
+            b.wait()
+            shutil.rmtree(prof, ignore_errors=True)
+
+
 def bench_w4(port, serial):
     """W4's check: the memory view against `dory read`, and live mode showing a counter move"""
     ranges = [(0x20000000, 256), (0x08000000, 256)]
     OUT.mkdir(exist_ok=True)
     before = {a: native(["read", hex(a), str(n), "--out", str(OUT / f"w4-{a:08x}-a.bin"), "--probe", serial]) for a, n in ranges}
-    steps = [{"name": "w4", "kind": "w4", "serial": serial, "ranges": [list(r) for r in ranges], "live_s": 3, "registers": "RCC", "core": True}]
-    opener = None if "--no-open" in sys.argv else (lambda url: subprocess.Popen([chrome_path(), url]))
-    print("page: the memory view in Chrome (the grant from an earlier Connect)")
-    r = run_plan(port, steps, timeout=300, open_chrome=opener)
+    ws = int(arg("--ws", "0"))
+    steps = [{"name": "w4", "kind": "w4", "serial": serial, "ranges": [list(r) for r in ranges], "live_s": 3, "registers": "RCC", "core": True, "ws": ws or None}]
+    nws = NativeWs(ws) if ws else None
+    print(f"page: the memory view, {'over the WebSocket to a native dory serve --ws ' + str(ws) + ' in ' + (arg('--browser') or 'headless Chrome') if ws else 'in Chrome (the grant from an earlier Connect)'}")
+    try:
+        r = run_plan(port, steps, timeout=300, open_chrome=page_runner(port, ws))
+    finally:
+        close_browsers()
+        if nws:
+            nws.close()
     if r is None:
         print("FAIL: no report from the page")
         return 1
@@ -592,11 +724,17 @@ def bench_w5(port, serial):
     if pattern == old:
         pattern = bytes(b ^ 0xFF for b in pattern)
     files = {"w5-pattern.bin": base64.b64encode(pattern).decode(), "w5-restore.bin": base64.b64encode(old).decode()}
+    ws = int(arg("--ws", "0"))
     steps = [{"name": "w5", "kind": "flash", "serial": serial, "write": True, "option_bytes": True, "at": hex(at),
-              "images": ["w5-pattern.bin", "w5-restore.bin"], "files": files}]
-    opener = None if "--no-open" in sys.argv else (lambda url: subprocess.Popen([chrome_path(), url]))
-    print("page: the flash view in Chrome (the grant from an earlier Connect)")
-    r = run_plan(port, steps, timeout=600, open_chrome=opener)
+              "images": ["w5-pattern.bin", "w5-restore.bin"], "files": files, "ws": ws or None}]
+    nws = NativeWs(ws) if ws else None
+    print(f"page: the flash view, {'over the WebSocket to a native dory serve --ws ' + str(ws) if ws else 'in Chrome (the grant from an earlier Connect)'}")
+    try:
+        r = run_plan(port, steps, timeout=600, open_chrome=page_runner(port, ws))
+    finally:
+        close_browsers()
+        if nws:
+            nws.close()
     after = OUT / f"w5-{serial}-{stamp}-after.bin"
     c2 = native(["read", "0x08000000", str(size), "--out", str(after), "--khz", "10000", "--probe", serial])
     same = after.exists() and after.read_bytes() == backup.read_bytes()

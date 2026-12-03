@@ -38,7 +38,7 @@ export class Session {
 
   // A session on the transport's probe, or on a fake bench (`fake`): the standing facts, or throws
   async open(opts = {}) {
-    const r = await this.t.open({ fake: opts.fake || null, max_level: opts.maxLevel || null });
+    const r = await this.t.open({ fake: opts.fake || null, max_level: opts.maxLevel || null, probe: opts.probe || null });
     if (r.error) {
       this.facts = null;
       this.changed();

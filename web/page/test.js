@@ -41,7 +41,8 @@ async function open(s, opts) {
 }
 
 async function runStep(step, log) {
-  const t = step.kind === 'usb' ? null : await UsbTransport.load(log);
+  // a WebSocket step needs no wasm (Firefox has no JSPI to load it with)
+  const t0 = step.kind === 'usb' ? null : step.ws ? { log } : await UsbTransport.load(log);
   if (step.kind === 'usb') {
     const dev = installFake(step.mode, step.serial);
     const tu = await UsbTransport.load(log);
@@ -57,20 +58,23 @@ async function runStep(step, log) {
     const { findGranted } = await import('./bridge.js');
     const dev = await findGranted(step.serial);
     if (!dev) return { open: { error: 'not granted: open the page once and click Connect' } };
-    await t.connect(dev);
-    const s = new Session(t, log);
+    await t0.connect(dev);
+    const s = new Session(t0, log);
     const o = await open(s, {});
     const res = { open: o.error ? { error: o.error } : { said: o.facts.said, level: o.facts.level }, results: [] };
-    if (!o.error) for (const c of step.commands) res.results.push(await lines(t, s, c));
+    if (!o.error) for (const c of step.commands) res.results.push(await lines(t0, s, c));
     s.close();
-    await t.disconnect();
+    await t0.disconnect();
     return res;
   }
-  if (step.kind === 'w4') return w4(t, step, log);
-  if (step.kind === 'flash') return flashStep(t, step, log);
+  if (step.kind === 'w4') return w4(t0, step, log);
+  if (step.kind === 'flash') return flashStep(t0, step, log);
+  const b = await bench(t0, step);
+  if (b.error) return { open: { error: b.error } };
+  const t = b.t;
   for (const f of step.files || []) await t.putFile(f, await fileFrom(f));
   const s = new Session(t, log);
-  const o = await open(s, { fake: step.bench });
+  const o = await open(s, b.openWith);
   if (o.error) return { open: { error: o.error } };
   if (step.kind === 'lines') return lines(t, s, step);
   if (step.kind === 'seq') {
@@ -102,16 +106,28 @@ async function runStep(step, log) {
 
 // docs/152 W4's bench check: the memory view itself, on the real Dory (or a fake bench): its bytes for a range,
 // then live mode, counting the changes it shows
-async function w4(t, step, log) {
-  let s;
+// The transport a bench step runs on: the WebSocket to a native `dory serve --ws` (step.ws, the probe by serial), or
+// this browser's WebUSB grant for step.serial, or the wasm's fake bench. {t, error, openWith}
+async function bench(t, step) {
+  if (step.ws) {
+    const { WsTransport } = await import('./transport-ws.js');
+    return { t: await WsTransport.connect(`ws://127.0.0.1:${step.ws}`, t.log), openWith: { probe: step.serial || null, fake: step.bench || null } };
+  }
   if (step.serial) {
     const { findGranted } = await import('./bridge.js');
     const dev = await findGranted(step.serial);
-    if (!dev) return { open: { error: 'not granted: open the page once and click Connect' } };
+    if (!dev) return { error: 'not granted: open the page once and click Connect' };
     await t.connect(dev);
   }
-  s = new Session(t, log);
-  const o = await open(s, { fake: step.bench || null });
+  return { t, openWith: { fake: step.bench || null } };
+}
+
+async function w4(t0, step, log) {
+  const b = await bench(t0, step);
+  if (b.error) return { open: { error: b.error } };
+  const t = b.t;
+  const s = new Session(t, log);
+  const o = await open(s, b.openWith);
   if (o.error) return { open: { error: o.error } };
   const { Files } = await import('./files.js');
   const files = new Files(s, log);
@@ -128,10 +144,10 @@ async function w4(t, step, log) {
   await api.test.read(step.ranges[0][0], step.ranges[0][1]);
   api.test.live();
   const samples = [];
-  const t0 = performance.now();
-  while (performance.now() - t0 < step.live_s * 1000) {
+  const tl = performance.now();
+  while (performance.now() - tl < step.live_s * 1000) {
     await new Promise(r => setTimeout(r, 250));
-    samples.push({ ms: Math.round(performance.now() - t0), changed: api.test.changedCells(), status: api.test.status() });
+    samples.push({ ms: Math.round(performance.now() - tl), changed: api.test.changedCells(), status: api.test.status() });
   }
   api.test.stop();
   await s.run('session', {}); // waits for the watch to end (requests queue)
@@ -149,22 +165,20 @@ async function w4(t, step, log) {
     out.core = await cv.test.refresh();
   }
   s.close();
-  if (step.serial) await t.disconnect();
+  if (step.serial && !step.ws) await t.disconnect();
+  if (step.ws) t.ws.close();
   return out;
 }
 
 // docs/152 W5: the flash view itself. An image (from /testdata, or made here: step.make = bytes of a pattern),
 // planned, written by its plan's hash, verified, the option bytes read; and, with step.max_level, the same write
 // refused by the session's level. On the real Dory (step.serial) or a fake bench.
-async function flashStep(t, step, log) {
-  if (step.serial) {
-    const { findGranted } = await import('./bridge.js');
-    const dev = await findGranted(step.serial);
-    if (!dev) return { open: { error: 'not granted: open the page once and click Connect' } };
-    await t.connect(dev);
-  }
+async function flashStep(t0, step, log) {
+  const b = await bench(t0, step);
+  if (b.error) return { open: { error: b.error } };
+  const t = b.t;
   const s = new Session(t, log);
-  const o = await open(s, { fake: step.bench || null, maxLevel: step.max_level || null });
+  const o = await open(s, { ...b.openWith, maxLevel: step.max_level || null });
   if (o.error) return { open: { error: o.error } };
   const { Files } = await import('./files.js');
   const files = new Files(s, log);
@@ -194,7 +208,8 @@ async function flashStep(t, step, log) {
   }
   if (step.option_bytes) out.option_bytes = await v.test.optionBytes();
   s.close();
-  if (step.serial) await t.disconnect();
+  if (step.serial && !step.ws) await t.disconnect();
+  if (step.ws) t.ws.close();
   return out;
 }
 
@@ -202,6 +217,8 @@ export async function run(id, log) {
   const plan = await (await fetch(`/plan/${encodeURIComponent(id)}`)).json();
   const results = [];
   for (const step of plan.steps) {
+    // where the page is, for serve.py to say if it hangs
+    fetch('/progress', { method: 'POST', body: JSON.stringify({ run: id, step: step.name }) }).catch(() => {});
     let r;
     try {
       r = await runStep(step, log);
@@ -209,7 +226,7 @@ export async function run(id, log) {
       r = { error: `${e.name}: ${e.message}` };
     } finally {
       // a real Dory is let go whatever happened: a tab that keeps it claimed locks out every later run (and native)
-      if (step.serial && step.kind !== 'usb') {
+      if (step.serial && step.kind !== 'usb' && !step.ws) {
         try {
           const { findGranted } = await import('./bridge.js');
           const d = await findGranted(step.serial);

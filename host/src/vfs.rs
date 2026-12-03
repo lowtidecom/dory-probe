@@ -4,44 +4,108 @@
 //! docs/152 §152.2 items 4 and 5). A command says the name as it would a path, so `--bsdl STM32F429.bsd` works
 //! the same on both.
 
+// The page's files: a map by name, and the files commands wrote, for the page to take. On the page (wasm) always;
+// natively only in a thread that turned it on ([`overlay`]), a `dory serve --ws` connection, whose page hands its
+// files over the socket and takes written ones back as downloads.
+mod mem {
+    use std::cell::RefCell;
+    use std::collections::BTreeMap;
+
+    thread_local! {
+        pub static FILES: RefCell<Option<BTreeMap<String, Vec<u8>>>> = const { RefCell::new(None) };
+        pub static WRITTEN: RefCell<Vec<(String, Vec<u8>)>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// A path as the page names it: the file name alone (a picked file has no folder)
+    pub fn key(path: &str) -> &str {
+        path.rsplit(['/', '\\']).next().unwrap_or(path)
+    }
+
+    pub fn on() -> bool {
+        cfg!(target_family = "wasm") || FILES.with(|f| f.borrow().is_some())
+    }
+
+    pub fn get(path: &str) -> Option<Vec<u8>> {
+        FILES.with(|f| f.borrow().as_ref().and_then(|m| m.get(key(path)).cloned()))
+    }
+
+    pub fn put(name: &str, bytes: Vec<u8>) {
+        FILES.with(|f| {
+            f.borrow_mut().get_or_insert_with(BTreeMap::new).insert(key(name).to_string(), bytes);
+        });
+    }
+
+    pub fn write(path: &str, bytes: &[u8]) {
+        put(path, bytes.to_vec());
+        WRITTEN.with(|w| w.borrow_mut().push((key(path).to_string(), bytes.to_vec())));
+    }
+}
+
+/// Natively: from now on this thread's files are the page's (a map by name, disk paths still read), and what
+/// commands write goes back to the page ([`take_written`]), not to disk
+pub fn overlay() {
+    mem::FILES.with(|f| {
+        f.borrow_mut().get_or_insert_with(Default::default);
+    });
+}
+
+pub fn put(name: &str, bytes: Vec<u8>) {
+    mem::put(name, bytes)
+}
+
+pub fn remove(name: &str) {
+    mem::FILES.with(|f| {
+        if let Some(m) = f.borrow_mut().as_mut() {
+            m.remove(mem::key(name));
+        }
+    });
+}
+
+pub fn names() -> Vec<(String, usize)> {
+    mem::FILES.with(|f| f.borrow().as_ref().map(|m| m.iter().map(|(k, v)| (k.clone(), v.len())).collect()).unwrap_or_default())
+}
+
+pub fn take_written() -> Vec<(String, Vec<u8>)> {
+    mem::WRITTEN.with(|w| std::mem::take(&mut *w.borrow_mut()))
+}
+
 #[cfg(not(target_family = "wasm"))]
 mod imp {
+    use super::mem;
+
     pub fn read(path: &str) -> std::io::Result<Vec<u8>> {
-        std::fs::read(path)
+        match mem::get(path) {
+            Some(b) => Ok(b),
+            None => std::fs::read(path),
+        }
     }
 
     pub fn read_to_string(path: &str) -> std::io::Result<String> {
-        std::fs::read_to_string(path)
+        match mem::get(path) {
+            Some(b) => String::from_utf8(b).map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "stream did not contain valid UTF-8")),
+            None => std::fs::read_to_string(path),
+        }
     }
 
     pub fn write(path: &str, bytes: &[u8]) -> std::io::Result<()> {
+        if mem::on() {
+            mem::write(path, bytes);
+            return Ok(());
+        }
         std::fs::write(path, bytes)
     }
 
     pub fn exists(path: &str) -> bool {
-        std::path::Path::new(path).exists()
+        mem::get(path).is_some() || std::path::Path::new(path).exists()
     }
 }
 
 #[cfg(target_family = "wasm")]
 mod imp {
-    use std::cell::RefCell;
-    use std::collections::BTreeMap;
-
-    thread_local! {
-        static FILES: RefCell<BTreeMap<String, Vec<u8>>> = const { RefCell::new(BTreeMap::new()) };
-        static WRITTEN: RefCell<Vec<(String, Vec<u8>)>> = const { RefCell::new(Vec::new()) };
-    }
-
-    /// A path as the page names it: the file name alone (a picked file has no folder)
-    fn key(path: &str) -> &str {
-        path.rsplit(['/', '\\']).next().unwrap_or(path)
-    }
+    use super::mem;
 
     pub fn read(path: &str) -> std::io::Result<Vec<u8>> {
-        FILES.with(|f| f.borrow().get(key(path)).cloned()).ok_or_else(|| {
-            std::io::Error::new(std::io::ErrorKind::NotFound, "not picked on the page (the Files panel: pick it, and it is kept for this part)")
-        })
+        mem::get(path).ok_or_else(|| std::io::Error::new(std::io::ErrorKind::NotFound, "not picked on the page (the Files panel: pick it, and it is kept for this part)"))
     }
 
     /// std's words for a file that isn't UTF-8, so the page says what `dory` does
@@ -50,30 +114,12 @@ mod imp {
     }
 
     pub fn write(path: &str, bytes: &[u8]) -> std::io::Result<()> {
-        let k = key(path).to_string();
-        FILES.with(|f| f.borrow_mut().insert(k.clone(), bytes.to_vec()));
-        WRITTEN.with(|w| w.borrow_mut().push((k, bytes.to_vec())));
+        mem::write(path, bytes);
         Ok(())
     }
 
     pub fn exists(path: &str) -> bool {
-        FILES.with(|f| f.borrow().contains_key(key(path)))
-    }
-
-    pub fn put(name: &str, bytes: Vec<u8>) {
-        FILES.with(|f| f.borrow_mut().insert(key(name).to_string(), bytes));
-    }
-
-    pub fn remove(name: &str) {
-        FILES.with(|f| f.borrow_mut().remove(key(name)));
-    }
-
-    pub fn names() -> Vec<(String, usize)> {
-        FILES.with(|f| f.borrow().iter().map(|(k, v)| (k.clone(), v.len())).collect())
-    }
-
-    pub fn take_written() -> Vec<(String, Vec<u8>)> {
-        WRITTEN.with(|w| std::mem::take(&mut *w.borrow_mut()))
+        mem::get(path).is_some()
     }
 }
 

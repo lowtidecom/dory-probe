@@ -58,7 +58,19 @@ const UART_BAUD: Arg = opt("--baud", Num, "B", "(115200)");
 pub static TABLE: &[Cmd] = &[
     c(&["commands"], &[flag("--markdown", "the README's table")], NOPROBE, None, "every command: its arguments, level and summary", crate::base_cli::cmd_commands),
     // ---- a session
-    c(&["serve"], &SESSION, &[PROBE], None, "a session on JSON lines (stdin, stdout) that holds the probe open: one request a line, one answer a line", crate::serve::cmd_serve),
+    c(
+        &["serve"],
+        &[
+            SESSION[0],
+            SESSION[1],
+            opt("--ws", Num, "PORT", "a WebSocket on 127.0.0.1:PORT instead of stdin: a session a connection, for the bench page (web/page, ?ws=PORT)"),
+            many("--origin", Text, "URL", "with --ws: a page origin let in besides this computer's own"),
+        ],
+        &[PROBE],
+        None,
+        "a session on JSON lines (stdin, stdout, or a WebSocket with --ws) that holds the probe open: one request a line, one answer a line",
+        crate::serve::cmd_serve,
+    ),
     c(&["mcp"], &SESSION, &[PROBE], None, "an MCP server on stdio over the same session: about a dozen tools by intent, those the level allows", crate::mcp::cmd_mcp),
     // ---- the probe
     c(&["list"], &[], &[PROBE], None, "the CMSIS-DAP probes attached, and any Pico in BOOTSEL", crate::base_cli::cmd_list),

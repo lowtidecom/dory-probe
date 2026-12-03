@@ -57,7 +57,7 @@ class App {
     $('env').textContent = `JSPI: ${env.jspi}; WebUSB: ${env.webusb}; ${env.browser}`;
     if (q.get('ws')) {
       const { WsTransport } = await import('./transport-ws.js');
-      this.transport = await WsTransport.connect(`ws://localhost:${q.get('ws')}`, log);
+      this.transport = await WsTransport.connect(`ws://127.0.0.1:${q.get('ws')}`, log);
     } else {
       if (!env.jspi) {
         $('state').textContent = 'no JSPI in this browser (WebAssembly.Suspending is missing): Chrome 137 or later, or a native dory serve --ws PORT and ?ws=PORT';
@@ -119,6 +119,7 @@ class App {
   }
 
   connectUi() {
+    if (this.transport.kind === 'ws') this.probePicker();
     const bench = $('bench');
     bench.onchange = () => this.openSession({ fake: bench.value || null });
     $('grant').onclick = async () => {
@@ -139,6 +140,25 @@ class App {
     };
   }
 
+  // with dory serve --ws: the probes on that computer, to pick one (each tab holds its own session)
+  async probePicker() {
+    const sel = h('select', { id: 'probe', title: 'the probes dory serve sees (dory list)' });
+    $('grant').textContent = 'Open';
+    $('grant').before(sel);
+    let list = [];
+    try {
+      list = (await this.transport.list()).probes || [];
+    } catch (e) {
+      log(`list: ${e.message}`);
+    }
+    for (const p of list) {
+      const s = p.serial || p.found?.serial || '';
+      sel.append(h('option', { value: s, selected: s === (q.get('serial') || serial) }, `${s} ${p.product || ''}`));
+    }
+    if (!list.length) sel.append(h('option', { value: '' }, '(no probes: a fake bench, then)'));
+    $('grant').onclick = () => this.openSession({ probe: sel.value || null });
+  }
+
   async openSession(o) {
     $('state').textContent = 'opening a session...';
     try {
@@ -157,7 +177,7 @@ class App {
       $('bench').value = fake;
       return this.openSession({ fake });
     }
-    if (this.transport.kind === 'ws') return this.openSession({ probe: q.get('serial') });
+    if (this.transport.kind === 'ws') return q.get('serial') ? this.openSession({ probe: q.get('serial') }) : undefined;
     if (!env.webusb) return;
     const dev = await findGranted(serial);
     if (!dev) {

@@ -14,6 +14,17 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 static HIT: AtomicBool = AtomicBool::new(false);
 static ARMED: AtomicUsize = AtomicUsize::new(0);
 
+thread_local! {
+    /// This thread's own cancel, set from another thread (a `dory serve --ws` connection's reader): one connection's
+    /// Stop doesn't stop another connection's request
+    static FLAG: std::cell::RefCell<Option<std::sync::Arc<AtomicBool>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// The flag that cancels this thread's requests (None: only Ctrl-C and [`cancel`] do)
+pub fn set_cancel_flag(f: Option<std::sync::Arc<AtomicBool>>) {
+    FLAG.with(|k| *k.borrow_mut() = f);
+}
+
 #[cfg(test)]
 thread_local!(static TEST_HIT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) });
 
@@ -34,7 +45,7 @@ pub fn hit() -> bool {
     if ARMED.load(Ordering::SeqCst) > 0 && unsafe { cancelled() } != 0 {
         HIT.store(true, Ordering::SeqCst);
     }
-    HIT.load(Ordering::SeqCst)
+    HIT.load(Ordering::SeqCst) || FLAG.with(|k| k.borrow().as_ref().is_some_and(|f| f.load(Ordering::SeqCst)))
 }
 
 /// A client's cancel: the request running now (armed) stops as it would on Ctrl-C. Nothing running: nothing to do.

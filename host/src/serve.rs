@@ -500,6 +500,12 @@ pub mod holder {
 /// `dory serve`
 pub fn cmd_serve(ctx: &mut Ctx) -> Result<(), Fail> {
     let (probe, fake, max, core) = session_args(ctx)?;
+    if let Some(port) = ctx.num("--ws") {
+        #[cfg(not(target_family = "wasm"))]
+        return crate::ws::run(port as u16, crate::ws::Defaults { probe, fake, max, core, origins: ctx.all("--origin").iter().map(|s| s.to_string()).collect() });
+        #[cfg(target_family = "wasm")]
+        return Err(Fail::new("unsupported", format!("--ws {port}: the page is the other end of it")));
+    }
     let mut s = Session::open(crate::commands::TABLE, probe.as_deref(), fake.as_deref(), max, core)?;
     s.out = Some(std::rc::Rc::new(|v: Value| write_line(&v)));
     write_line(&json!({"session": s.facts()}));
