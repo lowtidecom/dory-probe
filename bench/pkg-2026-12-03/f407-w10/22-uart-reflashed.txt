@@ -1,0 +1,10 @@
+  9600 routine: {'af': [7], 'clock': 'apb1', 'kind': 'peripheral', 'periph': 'USART2', 'regs': [['0x08', '0x683'], ['0x10', '0x0'], ['0x14', '0x0'], ['0x0c', '0x2008']]} {'asked_hz': 9600, 'dividers': 'BRR 0x683', 'error_pct': -0.019996000799837876, 'got_hz': 9598.080383923216, 'measured_bits_per_s': 9554.140127388535}; Dory heard 'hello 9600\r\n' OK
+115200 routine: {'af': [7], 'clock': 'apb1', 'kind': 'peripheral', 'periph': 'USART2', 'regs': [['0x08', '0x8b'], ['0x10', '0x0'], ['0x14', '0x0'], ['0x0c', '0x2008']]} {'asked_hz': 115200, 'dividers': 'BRR 0x8b', 'error_pct': -0.07993605115907965, 'got_hz': 115107.91366906474, 'measured_bits_per_s': 114396.60895766303}; Dory heard 'hello 115200\r\n' OK
+  9600 --bang: {'cycles': 1667, 'kind': 'bit-bang', 'why': '--bang'} {'asked_hz': 9600, 'measured_bits_per_s': 9437.347318957763, 'nominal_hz': 9598.080383923216}; Dory heard 'hello 9600\r\n' OK
+115200 --bang: {'cycles': 139, 'kind': 'bit-bang', 'why': '--bang'} {'asked_hz': 115200, 'measured_bits_per_s': 113022.85685453353, 'nominal_hz': 115107.91366906474}; Dory heard 'hello 115200\r\n' OK
+  1200 routine: {'af': [7], 'clock': 'apb1', 'kind': 'peripheral', 'periph': 'USART2', 'regs': [['0x08', '0x3415'], ['0x10', '0x0'], ['0x14', '0x0'], ['0x0c', '0x2008']]} {'asked_hz': 1200, 'dividers': 'BRR 0x3415', 'error_pct': 0.002500062501553657, 'got_hz': 1200.0300007500186, 'measured_bits_per_s': 1191.3463578928556}; Dory heard 'hello 1200\r' WRONG
+460800 routine: {'af': [7], 'clock': 'apb1', 'kind': 'peripheral', 'periph': 'USART2', 'regs': [['0x08', '0x23'], ['0x10', '0x0'], ['0x14', '0x0'], ['0x0c', '0x2008']]} {'asked_hz': 460800, 'dividers': 'BRR 0x23', 'error_pct': -0.7936507936507908, 'got_hz': 457142.85714285716, 'measured_bits_per_s': 444444.44444444444}; Dory heard 'hello 460800\r\n' OK
+  9600 --via core-direct: None None; Dory heard 'hello 9600' WRONG
+5 of 7 heard right
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 48 ms)
+core running; DFSR 0x01 ["HALTED (halt request or step)"]

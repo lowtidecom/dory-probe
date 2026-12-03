@@ -38,3 +38,23 @@ PD5` and Dory's own tap says what it heard, all in one `dory serve` session.
   MISO.
 
 Each set ends with `dory why` (core running) and CFSR 0. The firmware runs as found.
+
+Later the same day, for the pins.rs put-back fix and the Dory reflash (docs/153's DELAY fix, a1b0759):
+
+- `17-glitch-before.*`, `18-glitch-after.*` (`putback_glitch.py`): `pkg set PD5=high` then its put-back, 5 times each
+  at 921600 and 115200 with Dory's tap listening. Before (dory at cb79d9c, ODR back before MODER) every put-back
+  gave the tap one byte: 0x00 at 921600, so the low lasts more than ~9 bit times (10 us), and a byte with its top bit
+  set at 115200, so less than ~8 bit times (70 us). That fits docs/153's 47 us. After (MODER let go first): 0 bytes
+  in all 10.
+- `19-dory-before.log`, `20-reflash.log`, `21-doctor.log`, `22-uart-reflashed.*`: the F407's Dory (level full)
+  reflashed with `out/dory_on_pico2.master-a1b0759.uf2`, doctor clean to 18.75 MHz, the W10 UART check 5 of 7 as before
+  (the 1200 tail and core-direct at 9600). `reflash.ps1` said it timed out waiting for the Dory to come back, but
+  that was the script: it read `dory list --json` as a bare list, and the answer is `{result: {probes}}` now (fixed).
+- `23-check-flash.log`: an attempt to compare the flash with the image through the boot ROM's CURRENT.UF2, which the
+  RP2350's boot ROM doesn't have. The firmware gives no build ID either, so what says it's the new image is the copy
+  (the drive went away, the boot ROM took it) and `28` below. Copied again on the way out of BOOTSEL.
+- `28-coredirect-reflashed.*` (`uart_w10_coredirect.py`): core-direct at 1200, 2400, 4800 now gets the byte values
+  right (W9 had them wrong at 4800 and 9600), but still loses the tail: the tap misses bytes while an engine script
+  busy-waits (W9, docs/153 Q10). 9600 still has wrong bits.
+- `24-f429-before.log`: the F429's Dory (D63AAE3CF3F431C4) was open in another program (Access denied, no dory
+  process), so not reflashed from here.

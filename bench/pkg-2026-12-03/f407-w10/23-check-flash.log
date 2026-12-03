@@ -1,0 +1,23 @@
+D862B9E03D302176 is in BOOTSEL mode: boot ROM 2e8a:000f D862B9E03D302176
+drive G:
+UF2 Bootloader v1.0
+Model: Raspberry Pi RP2350
+Board-ID: RP2350
+Traceback (most recent call last):
+  File "C:\dwt\d152-pkg\bench\pkg-2026-12-03\f407-w10\uf2_compare.py", line 17, in <module>
+    img, cur = blocks(sys.argv[1]), blocks(sys.argv[2])
+                                    ~~~~~~^^^^^^^^^^^^^
+  File "C:\dwt\d152-pkg\bench\pkg-2026-12-03\f407-w10\uf2_compare.py", line 6, in blocks
+    b = open(path, "rb").read()
+        ~~~~^^^^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: 'C:/Users/c_ofl/AppData/Local/Temp/claude/e9a4710c8927120a/7aa9be59-11cd-40ec-85f3-ca2b75c68ca7/scratchpad/f407-dory-current.uf2'
+copying C:\dwt\d152-pkg\out\dory_on_pico2.master-a1b0759.uf2 to G: (rp2350)
+timed out after 60 s waiting for a Dory on USB
+At C:\dwt\d152-pkg\scripts\reflash.ps1:33 char:5
++     throw "timed out after $TimeoutSec s waiting for $what"
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (timed out after...r a Dory on USB:String) [], RuntimeException
+    + FullyQualifiedErrorId : timed out after 60 s waiting for a Dory on USB
+ 
+Dory engine v2: script up to 20480 bytes, 8 slots, 1040 byte response buffer
+chip: SYSINFO CHIP_ID 0x20004927 (part 0x0004, revision 2)

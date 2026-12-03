@@ -1,0 +1,9 @@
+D862B9E03D302176 in BOOTSEL mode (boot ROM serial )
+copying C:\dwt\d152-pkg\out\dory_on_pico2.master-a1b0759.uf2 to G: (rp2350)
+timed out after 20 s waiting for a Dory on USB
+At C:\dwt\d152-pkg\scripts\reflash.ps1:33 char:5
++     throw "timed out after $TimeoutSec s waiting for $what"
++     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (timed out after...r a Dory on USB:String) [], RuntimeException
+    + FullyQualifiedErrorId : timed out after 20 s waiting for a Dory on USB
+ 
