@@ -108,6 +108,15 @@ OpenOCD over SWD through Dory.
    direction; RTT or SWO while another debugger uses the CMSIS-DAP interface; `dory doctor`'s searches on a board
    that is really miswired; flash-f4 bank 2; engine scripts (`read`, watch, profile) don't step down on wire
    errors; JTAG-DP wire errors tested on fakes only; the e200z7 parts (MPC5777C, MPC5676R) and the MPC5748G.
+9. docs/153 Q10, its own task (owner, 2026-12-03): Dory's UART0 receiver (GP5, CDC "Dory UART0") loses bytes,
+   and `drops` says 0. In the spike's run 3 the wire was right (the logic analyser saw all 12 bytes at 1200, 2400,
+   4800 and 9600) but the receiver heard 5-10 of them. Suspects, none checked yet: the receiver isn't read while
+   the engine busy-waits (anything under 2 ms), the autobaud re-locking on a line's own bits, and the ~47 us glitch
+   from uart_tx's put-back order, which a receiver may take as a byte.
+   - Test: `bench/la-2026-12-03/f407-uart/la_uart_check.py` run 3 again, with "Dory's UART heard" matching the
+     wire at 1200-9600, 12 of 12 each time, and `drops` counting anything it does lose. `dory bus uart ... --capture`
+     now does the wire side in one command.
+   - Needs the F407 board (stm32f407-custom.lock) and a reflash of its Dory, D862B9E03D302176.
 
 ## Pins (Pico and Pico 2, `firmware/include/board_pico_config.h`)
 
@@ -500,3 +509,13 @@ Planted-error tests: a twin IDCODE fails the set, a wrong GPIOA PUPDR offset fai
 fails fake_mpc. Bench and numbers in `outbox/2026-12-01-dory-b-parts.md`. F429 bs reruns (2026-12-01, level full
 again): through the part file, `bs measure`'s map is byte for byte bs-unify's of 2026-11-30; `--bsdl` still needed on
 the Arm shape, as before. TRK the same after W8: every pin bs-unify mapped has the same cells.
+
+## Logic analyser (docs/153, 2026-12-03, branch d153-logic)
+
+`dory la capture/arm/read/decode`, `--capture` on `bus i2c/spi/uart`, pre-trigger, LASTART/LAMARK in scripts, VCD
+and sigrok .sr out, and a Logic view in the page. pio2 + DMA on the RP2350 only (a Pico Dory says "not on this chip").
+Measured on D862 with 256 KB SWD reads streaming at the same time: no lost samples at 8 pins up to 150 MHz and at 16
+pins up to 150 MHz too, so the promised 50 MHz / 25 MHz has headroom; 32 pins at 150 MHz does stall, and RXSTALL
+catches it. Numbers and captures in `bench/la-2026-12-03/` and `outbox/2026-12-03-d153-logic-build.md`.
+Found on the way: uart_tx's stop bit lands 40-90 us early at 1200-9600 (bus.rs, each byte runs short), and the
+pkg_cli warning that core-direct's UART "isn't seen to work" is stale now that the capture sees it working.
