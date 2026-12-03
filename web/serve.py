@@ -144,6 +144,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
 class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
+    # HTTPServer sets SO_REUSEADDR, which on Windows lets a second server bind a port the first one holds, and then
+    # one of them gets the other's page requests (a --test run went to a --no-lock server on the same port)
+    allow_reuse_address = False
 
 
 def build():
@@ -280,6 +283,18 @@ def table_steps():
     return steps
 
 
+def elf_text(e):
+    """(file offset, 64, address) of 64 bytes into an ELF32's first executable PT_LOAD"""
+    import struct
+    phoff, = struct.unpack_from("<I", e, 28)
+    phentsize, phnum = struct.unpack_from("<HH", e, 42)
+    for i in range(phnum):
+        typ, off, vaddr, paddr, filesz, memsz, flags = struct.unpack_from("<IIIIIII", e, phoff + i * phentsize)
+        if typ == 1 and flags & 1 and filesz >= 64:
+            return [off, 64, vaddr]
+    return [0, 64, 0]
+
+
 def test_images():
     """A 20 KB pattern as a .bin (at the flash's start) and the same pattern as Intel HEX at 0x08008000, base64"""
     import base64
@@ -345,6 +360,13 @@ def run_tests(port):
         {"name": "ws memory view", "kind": "w4", "bench": "f4-live", "ws": wsport, "ranges": [[0x20000000, 64], [0x08000000, 128]], "live_s": 0.6},
         {"name": "ws flash view", "kind": "flash", "bench": "f4", "ws": wsport, "write": True, "option_bytes": True, "images": ["t.bin", "t.hex"], "files": test_images()},
     ]
+    # dulse's module, when a dulse build has been copied into page/dulse (not in the repository, so CI skips this)
+    dulse_elf = Path(arg("--dulse-elf", str(HERE.parent.parent / "d152-dulse-wasm" / "tests" / "images" / "access_idioms_f429.elf")))
+    have_dulse = (PAGE / "dulse" / "dulsec.wasm").exists() and dulse_elf.exists()
+    if have_dulse:
+        import base64
+        e = dulse_elf.read_bytes()
+        steps.append({"name": "dulse", "kind": "dulse", "part": "stm32f42x", "elf": base64.b64encode(e).decode(), "window": elf_text(e)})
     nws = NativeWs(wsport)
     try:
         r = run_plan(port, steps)
@@ -499,6 +521,18 @@ def run_tests(port):
     if not x.get("refused") or x["refused"].get("kind") != "refused_by_level":
         p.append(f"the request: {x.get('refused')}")
     result("flash view at inspect: refused", p, (x.get("allows") or {}).get("why", ""))
+
+    # 6c. dulse's module through the page's hook (when it's in the page)
+    if have_dulse:
+        x = res.get("dulse", {})
+        c = x.get("check") or {}
+        dl = x.get("disasm") or []
+        p = []
+        if c.get("code") not in (0, 1) or c.get("board") != "nucleo-f429zi":
+            p.append(f"check: {x}"[:300])
+        if not dl or not all(i.get("text") for i in dl):
+            p.append(f"disasm: {dl}"[:300])
+        result("dulse: check and disasm", p, f"{x.get('version', '')[:40]}; check exit {c.get('code')}, {c.get('findings')} finding(s); {dl[:1]}")
 
     # 6b. the wiring view (W6): doctor and pins find line for line, and drawn
     p, detail = wiring_check(res.get("wiring view", {}), ["--fake", "f4"])

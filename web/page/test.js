@@ -70,6 +70,7 @@ async function runStep(step, log) {
   if (step.kind === 'w4') return w4(t0, step, log);
   if (step.kind === 'flash') return flashStep(t0, step, log);
   if (step.kind === 'wiring') return wiringStep(t0, step, log);
+  if (step.kind === 'dulse') return dulseStep(step);
   const b = await bench(t0, step);
   if (b.error) return { open: { error: b.error } };
   const t = b.t;
@@ -234,6 +235,17 @@ async function wiringStep(t0, step, log) {
   if (step.serial && !step.ws) await t.disconnect();
   if (step.ws) t.ws.close();
   return out;
+}
+
+// dulse's module through dulse-hook.js (only when web/page/dulse/ has it): `dulsec check` of an image as the flash
+// view runs it, and a disassembly window as the core view asks for one
+async function dulseStep(step) {
+  const { loadDulse } = await import('./dulse-hook.js');
+  const d = await loadDulse();
+  const img = Uint8Array.from(atob(step.elf), c => c.charCodeAt(0));
+  const c = await d.check(img, { part: step.part, name: 'image.elf' });
+  const lines = await d.disasm('thumb', img.subarray(step.window[0], step.window[0] + step.window[1]), step.window[2], { elf: img });
+  return { version: d.version, check: { ok: c.ok, code: c.code, findings: c.findings.length, board: c.board }, disasm: lines.slice(0, 6) };
 }
 
 export async function run(id, log) {

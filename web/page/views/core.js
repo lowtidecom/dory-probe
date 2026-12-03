@@ -77,8 +77,9 @@ export function mount(el, { session, files }) {
     }
     try {
       const d = await loadDulse();
-      for (const ins of d.disasm('thumb', b, at & ~3)) {
-        codeEl.append(h('div', { class: ins.addr === pc ? 'changed' : '' }, `${hex(ins.addr)}  ${ins.text}${syms && symbolAt(syms, ins.addr) ? `   <${symbolAt(syms, ins.addr)}>` : ''}`));
+      for (const ins of await d.disasm('thumb', b, at & ~3)) {
+        const where = ins.where || (syms ? symbolAt(syms, ins.addr) : '');
+        codeEl.append(h('div', { class: ins.addr === pc ? 'changed' : ins.ok ? '' : 'small' }, `${hex(ins.addr)}  ${ins.text}${where ? `   <${where}>` : ''}`));
       }
       codeEl.append(h('div', { class: 'small' }, `dulse ${d.version}`));
     } catch (e) {

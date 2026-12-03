@@ -3,3 +3,5 @@
 /out/
 /bsdl/
 /web/target/
+# dulse's wasm module and its hw bundles, copied in from a dulse build (web/page/dulse-hook.js)
+/web/page/dulse/
