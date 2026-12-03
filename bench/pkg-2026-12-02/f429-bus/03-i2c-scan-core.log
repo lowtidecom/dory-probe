@@ -1,0 +1,5 @@
+TCK 10000 kHz (searched in 0.1 s: the target's ID differs from the cached one's; highest clean 20000 kHz; kept in probe RAM)
+part stm32f42x (DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000)
+(the pins' registers put back; the core resumed)
+i2c scan 0x08-0x77 on SCL PE9 SDA PD14: nothing answered
+core: 3808 edges in 417.7 ms (9116 edges/s) as one engine script set

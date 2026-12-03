@@ -576,3 +576,212 @@ pub fn cross(ctx: &mut Ctx) -> Result<(), Fail> {
     ctx.put("skipped", skipped);
     Ok(())
 }
+
+// ------------------------------------------------------------------ buses (docs/152 W9)
+
+/// A bus pin's refusal: the pad and the part file's rules, then the board file. A bus drives its pins, so a pin
+/// with no board file row (or no board file) needs `--allow`; the floating test isn't used, since an I2C line with
+/// its pull-ups on the board never floats.
+fn bus_refusal(lim: &Limits, pkg: &Package, pin: &str) -> Option<String> {
+    if let Some(r) = lim.refusal(pkg, pin, Want::Up) {
+        return Some(r);
+    }
+    let allowed = lim.allow.contains(&pin.to_ascii_uppercase());
+    let row = lim.board.as_ref().and_then(|b| b.rows.iter().find(|r| r.pin.eq_ignore_ascii_case(pin)));
+    match row {
+        _ if allowed => None,
+        Some(r) if r.test == parts::Test::Yes => None,
+        Some(r) => Some(format!("{pin}: the board file has it as `{}` ({}), not a pin a bus may drive", if r.test == parts::Test::Pull { "pull" } else { "skip" }, if r.why.is_empty() { &r.net } else { &r.why })),
+        None => Some(format!("{pin}: a bus drives its pins, and no board file row says {pin} may be driven; pass --allow {pin} after checking the schematic")),
+    }
+}
+
+/// Run one bus transaction on the run's back end, the pins put back after; (samples, seconds, a line about speed)
+fn bus_run(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op]) -> Result<(Vec<bool>, f64, String), Fail> {
+    use dory_probe::bus::{BsBus, CoreBus, PinBus};
+    let edges = ops.iter().filter(|o| matches!(o, dory_probe::bus::Op::Set(..))).count();
+    if via_name(ctx) == "core" {
+        let mut oc = on_core(ctx)?;
+        let pkg = package(ctx, oc.part.map(|l| l.file.part.name.as_str()))?;
+        let lim = Limits::new(ctx, oc.part)?;
+        for n in names {
+            if let Some(why) = bus_refusal(&lim, &pkg, n) {
+                return Err(Fail::from(Error::Refused(why)));
+            }
+        }
+        let mut bus = CoreBus::new(oc.core.list.clone(), names).map_err(|e| Fail::new("unsupported", e))?;
+        oc.halt()?;
+        let x = (|| -> Result<_, Fail> {
+            let mut r = dory_probe::pins::EngineRunner { d: &mut *oc.d };
+            let t0 = crate::clock::Instant::now();
+            let s = bus.run(&mut Via::Core(&mut r), ops)?;
+            let secs = t0.elapsed().as_secs_f64();
+            bus.restore(&mut Via::Core(&mut r))?;
+            Ok((s, secs))
+        })();
+        let fin = oc.finish(ctx);
+        let (s, secs) = x?;
+        fin?;
+        let line = format!("core: {edges} edges in {:.1} ms ({:.0} edges/s) as one engine script set", secs * 1e3, edges as f64 / secs.max(1e-9));
+        return Ok((s, secs, line));
+    }
+    let mut ch = on_chain(ctx, true)?;
+    let x = (|| -> Result<_, Fail> {
+        let pkg = package(ctx, ch.run.part.map(|l| l.file.part.name.as_str()))?;
+        let lim = Limits::new(ctx, ch.run.part)?;
+        for n in names {
+            if let Some(why) = bus_refusal(&lim, &pkg, n) {
+                return Err(Fail::from(Error::Refused(why)));
+            }
+        }
+        let ports: Vec<String> = names.iter().map(|n| ch.run.part.map(|l| l.file.bsdl_port(n)).unwrap_or_else(|| n.to_string())).collect();
+        let mut bus = BsBus::new(ch.bs.bsdl.clone(), ports).map_err(|e| Fail::new("unsupported", e))?;
+        let t0 = crate::clock::Instant::now();
+        let r = bus.run(&mut Via::Chain(ch.run.p()), ops);
+        let secs = t0.elapsed().as_secs_f64();
+        let back = bus.restore(&mut Via::Chain(ch.run.p()));
+        let s = r?;
+        back?;
+        let line = format!(
+            "bs: {} scans in {:.1} ms ({:.0} scans/s), {}",
+            bus.scans,
+            secs * 1e3,
+            bus.scans as f64 / secs.max(1e-9),
+            if bus.on_probe == Some(true) { "as a scan program on the probe" } else { "one scan at a time from the host" }
+        );
+        Ok((s, secs, line))
+    })();
+    let fin = ch.run.finish(ctx);
+    let v = x?;
+    fin?;
+    Ok(v)
+}
+
+fn hex_bytes(s: Option<&str>) -> Result<Vec<u8>, Fail> {
+    let Some(s) = s else { return Ok(vec![]) };
+    let t: String = s.chars().filter(|c| !c.is_whitespace() && *c != ',' && *c != ':').collect();
+    let t = t.trim_start_matches("0x");
+    if t.len() % 2 != 0 {
+        return Err(Fail::usage(format!("{s}: hex bytes, two digits each (9f, d0 or 0xd0)")));
+    }
+    (0..t.len()).step_by(2).map(|k| u8::from_str_radix(&t[k..k + 2], 16).map_err(|_| Fail::usage(format!("{s}: not hex")))).collect()
+}
+
+fn hexs(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect::<Vec<_>>().join(" ")
+}
+
+pub fn i2c(ctx: &mut Ctx) -> Result<(), Fail> {
+    let addr = ctx.num("ADDR").unwrap_or(0) as u8;
+    if addr > 0x7F {
+        return Err(Fail::usage("ADDR: a 7-bit address (0x00-0x7f)"));
+    }
+    let write = hex_bytes(ctx.get("--write"))?;
+    let n = ctx.num_or("--read", 0) as usize;
+    let i = dory_probe::bus::I2c { half_us: ctx.num_or("--half-us", 0) };
+    let (scl, sda) = (ctx.req("--scl").to_string(), ctx.req("--sda").to_string());
+    let ops = i.transfer(addr, &write, n);
+    let (s, _secs, speed) = bus_run(ctx, &[&scl, &sda], &ops)?;
+    let (acks, bytes) = dory_probe::bus::I2c::decode(write.len(), n, &s);
+    let named = acks.first().copied().unwrap_or(false);
+    ctx.say(format!("i2c {addr:#04x} on SCL {scl} SDA {sda} (bit-banged, no clock stretching): {}", if named { "ACK" } else { "no ACK: nothing at that address, or no pull-ups" }));
+    if !write.is_empty() {
+        ctx.say(format!("  wrote {}: {}", hexs(&write), acks.iter().skip(1).take(write.len()).map(|a| if *a { "ACK" } else { "NACK" }).collect::<Vec<_>>().join(" ")));
+    }
+    if n > 0 {
+        ctx.say(format!("  read {}", hexs(&bytes)));
+    }
+    ctx.note(speed.clone());
+    if !named {
+        ctx.findings.push(format!("no ACK from {addr:#04x}"));
+    }
+    ctx.put("addr", format!("{addr:#04x}"));
+    ctx.put("acks", acks);
+    ctx.put("read", hexs(&bytes));
+    ctx.put("speed", speed);
+    Ok(())
+}
+
+pub fn i2c_scan(ctx: &mut Ctx) -> Result<(), Fail> {
+    let i = dory_probe::bus::I2c { half_us: ctx.num_or("--half-us", 0) };
+    let (scl, sda) = (ctx.req("--scl").to_string(), ctx.req("--sda").to_string());
+    // every address in one transaction: start, the address with write, its ack, stop
+    let mut ops = vec![];
+    for a in 0x08u8..0x78 {
+        ops.extend(i.transfer(a, &[], 0));
+    }
+    let (s, _, speed) = bus_run(ctx, &[&scl, &sda], &ops)?;
+    let found: Vec<String> = (0x08u8..0x78).zip(&s).filter(|(_, b)| !**b).map(|(a, _)| format!("{a:#04x}")).collect();
+    ctx.say(format!("i2c scan 0x08-0x77 on SCL {scl} SDA {sda}: {}", if found.is_empty() { "nothing answered".into() } else { found.join(" ") }));
+    if found.len() == 0x70 {
+        ctx.warn("every address answered: SDA is held low (no pull-up, or a stuck device), not 112 devices");
+    }
+    ctx.note(speed.clone());
+    ctx.put("found", found);
+    ctx.put("speed", speed);
+    Ok(())
+}
+
+pub fn spi(ctx: &mut Ctx) -> Result<(), Fail> {
+    let mut write = hex_bytes(ctx.get("--write"))?;
+    let mut n = ctx.num_or("--read", 0) as usize;
+    if ctx.flag("--jedec") {
+        write = vec![0x9F];
+        n = 3;
+    }
+    if write.is_empty() && n == 0 {
+        return Err(Fail::usage("spi: --write HEX, --read N, or --jedec"));
+    }
+    let pins: Vec<String> = ["--cs", "--sck", "--mosi", "--miso"].iter().map(|a| ctx.req(a).to_string()).collect();
+    let ops = dory_probe::bus::Spi { half_us: ctx.num_or("--half-us", 0) }.transfer(&write, n);
+    let names: Vec<&str> = pins.iter().map(String::as_str).collect();
+    // MISO is only read: its refusal is a pull's
+    let (s, _, speed) = bus_run(ctx, &names, &ops)?;
+    let bytes = dory_probe::bus::Spi::decode(&s);
+    ctx.say(format!("spi (mode 0, CS {} SCK {} MOSI {} MISO {}): wrote {}, read {}", pins[0], pins[1], pins[2], pins[3], hexs(&write), if bytes.is_empty() { "-".into() } else { hexs(&bytes) }));
+    if ctx.flag("--jedec") {
+        let id = match bytes.as_slice() {
+            [0xFF, 0xFF, 0xFF] => "all ones: nothing drove MISO (no flash, or MISO pulled up)".to_string(),
+            [0, 0, 0] => "all zeros: MISO held low".to_string(),
+            [m, t, c] => format!("manufacturer {m:#04x}, type {t:#04x}, capacity {c:#04x} ({} bytes if it's the usual 2^c)", if (10..=32).contains(c) { (1u64 << c).to_string() } else { "?".into() }),
+            _ => "?".into(),
+        };
+        ctx.say(format!("  JEDEC ID: {id}"));
+    }
+    ctx.note(speed.clone());
+    ctx.put("wrote", hexs(&write));
+    ctx.put("read", hexs(&bytes));
+    ctx.put("speed", speed);
+    Ok(())
+}
+
+pub fn uart(ctx: &mut Ctx) -> Result<(), Fail> {
+    if via_name(ctx) == "bs" {
+        return Err(Fail::new("unsupported", "a UART by boundary scan: a scan can't be timed to a baud rate (each is as long as the chain); --via core"));
+    }
+    let baud = ctx.num_or("--baud", 9600);
+    if !(50..=19_200).contains(&baud) {
+        return Err(Fail::usage("--baud: 50 to 19200 (a bit is an engine wait, and each edge is a few register writes)"));
+    }
+    let text = ctx.req("TEXT").replace("\\r", "\r").replace("\\n", "\n").replace("\\t", "\t");
+    let tx = ctx.req("--tx").to_string();
+    // each bit is a register write and a wait: what the write costs comes off the wait, measured now
+    let (_, t1, _) = bus_run(ctx, &[&tx], &dory_probe::bus::uart_calibration(20))?;
+    let (_, t2, _) = bus_run(ctx, &[&tx], &dory_probe::bus::uart_calibration(220))?;
+    let cost = (((t2 - t1) / 200.0) * 1e6 - 1.0).max(0.0) as u32;
+    let bit = 1_000_000 / baud;
+    if cost * 20 > bit {
+        return Err(Fail::new("unsupported", format!("a bit at {baud} baud is {bit} us, and a register write costs {cost} us here: the bit time can't be held within 5%; a lower --baud")));
+    }
+    ctx.note(format!("a bit's register write costs {cost} us here: each wait is {} us for a {bit} us bit", bit.saturating_sub(cost)));
+    let ops = dory_probe::bus::uart_tx(text.as_bytes(), baud, cost);
+    let (_, secs, speed) = bus_run(ctx, &[&tx], &ops)?;
+    let want = (text.len() * 10 + 2) as f64 / baud as f64;
+    ctx.say(format!("uart 8N1 at {baud} on {tx}: {} bytes sent in {:.1} ms ({:.1} ms at the baud rate: each bit is a wait plus its writes, so the real rate is a bit slower)", text.len(), secs * 1e3, want * 1e3));
+    ctx.note(speed.clone());
+    ctx.put("bit_cost_us", cost);
+    ctx.put("bytes", text.len());
+    ctx.put("seconds", secs);
+    ctx.put("speed", speed);
+    Ok(())
+}

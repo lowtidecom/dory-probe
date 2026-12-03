@@ -324,7 +324,8 @@ impl Backend for CoreBackend {
     }
 }
 
-struct ViaRunner<'a, 'b>(&'a mut Via<'b>);
+/// A [`Via`] as the pin checks' [`Runner`]
+pub struct ViaRunner<'a, 'b>(pub &'a mut Via<'b>);
 
 impl Runner for ViaRunner<'_, '_> {
     fn run(&mut self, steps: &[Step]) -> Result<Vec<Vec<u32>>, Error> {

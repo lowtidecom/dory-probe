@@ -102,3 +102,181 @@ mod tests {
         assert_eq!(idr_port(BASE + 0x414), None);
     }
 }
+
+// ------------------------------------------------------------------ the f4-bus bench's devices (docs/152 W9)
+
+/// A made-up I2C device for the tests, BMP280-like: address 0x76, 256 registers, register 0xD0 (the ID) reads 0x58.
+/// A write's first byte sets the register pointer, later bytes write registers; reads go on from the pointer. No
+/// clock stretching.
+#[derive(Debug, Clone)]
+pub struct FakeI2c {
+    pub addr: u8,
+    pub regs: [u8; 256],
+    ptr: u8,
+    st: I2cState,
+    scl: bool,
+    sda: bool,
+    /// the device holds SDA low now
+    pub pulls_low: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum I2cState {
+    Idle,
+    /// receiving: bits so far, the byte, whether it's the address byte, whether the pointer is set
+    Rx { bits: u8, acc: u8, first: bool, have_ptr: bool },
+    /// holding the ACK, then reading (true) or receiving
+    Ack { read: bool, have_ptr: bool },
+    /// sending: the byte, the bit being sent
+    Tx { byte: u8, bit: u8 },
+    /// the master's ACK bit; its level when SCL rose
+    AckIn(bool),
+}
+
+impl FakeI2c {
+    pub fn new(addr: u8) -> FakeI2c {
+        let mut regs = [0u8; 256];
+        regs[0xD0] = 0x58;
+        FakeI2c { addr, regs, ptr: 0, st: I2cState::Idle, scl: true, sda: true, pulls_low: false }
+    }
+
+    fn put_bit(&mut self, byte: u8, bit: u8) {
+        self.pulls_low = byte >> (7 - bit) & 1 == 0;
+    }
+
+    /// The bus's levels now (SDA as the wire is: the master's and this device's together); edges against the last call
+    pub fn step(&mut self, scl: bool, sda: bool) {
+        use I2cState::*;
+        let (ps, pd) = (self.scl, self.sda);
+        self.scl = scl;
+        self.sda = sda;
+        if ps && scl && pd && !sda && !self.pulls_low {
+            self.st = Rx { bits: 0, acc: 0, first: true, have_ptr: false };
+            return;
+        }
+        if ps && scl && !pd && sda {
+            self.st = Idle;
+            self.pulls_low = false;
+            return;
+        }
+        let rise = !ps && scl;
+        let fall = ps && !scl;
+        match self.st {
+            Rx { bits, acc, first, have_ptr } if rise => self.st = Rx { bits: bits + 1, acc: acc << 1 | sda as u8, first, have_ptr },
+            Rx { bits: 8, acc, first, have_ptr } if fall => {
+                if first {
+                    if acc >> 1 == self.addr {
+                        self.pulls_low = true;
+                        self.st = Ack { read: acc & 1 == 1, have_ptr: false };
+                    } else {
+                        self.st = Idle;
+                    }
+                } else {
+                    if have_ptr {
+                        self.regs[self.ptr as usize] = acc;
+                        self.ptr = self.ptr.wrapping_add(1);
+                    } else {
+                        self.ptr = acc;
+                    }
+                    self.pulls_low = true;
+                    self.st = Ack { read: false, have_ptr: true };
+                }
+            }
+            Ack { read, have_ptr } if fall => {
+                self.pulls_low = false;
+                if read {
+                    let b = self.regs[self.ptr as usize];
+                    self.put_bit(b, 0);
+                    self.st = Tx { byte: b, bit: 0 };
+                } else {
+                    self.st = Rx { bits: 0, acc: 0, first: false, have_ptr };
+                }
+            }
+            Tx { byte, bit } if fall => {
+                if bit == 7 {
+                    self.pulls_low = false;
+                    self.st = AckIn(true);
+                } else {
+                    self.put_bit(byte, bit + 1);
+                    self.st = Tx { byte, bit: bit + 1 };
+                }
+            }
+            AckIn(_) if rise => self.st = AckIn(sda),
+            AckIn(nack) if fall => {
+                self.ptr = self.ptr.wrapping_add(1);
+                if nack {
+                    self.st = Idle;
+                } else {
+                    let b = self.regs[self.ptr as usize];
+                    self.put_bit(b, 0);
+                    self.st = Tx { byte: b, bit: 0 };
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// What the f4-bus bench has on its pins: the I2C device on PB8 (SCL) and PB9 (SDA), with board pull-ups; a SPI NOR
+/// (JEDEC EF 40 18, 16 MB) on PA4 CS, PA5 SCK, PA6 MISO, PA7 MOSI
+pub struct BusBoard {
+    pub i2c: FakeI2c,
+    pub nor: crate::fake_bs::FakeSpiNor,
+}
+
+thread_local! {
+    pub static BUS: std::cell::RefCell<Option<BusBoard>> = const { std::cell::RefCell::new(None) };
+}
+
+const GPIOB: u32 = BASE + 0x400;
+
+/// A pin's level on the wire: the core's drive, else what the board drives ([`BOARD`]), else its pull, else
+/// `idle` (a board pull-up, or nothing)
+fn wire(mem: &BTreeMap<u32, u32>, port: u32, bit: u8, idle: bool) -> bool {
+    match pin(mem, port, bit) {
+        (Some(l), _) => l,
+        (None, pull) => BOARD.with(|b| b.borrow().get(&(port, bit)).copied()).or(pull).unwrap_or(idle),
+    }
+}
+
+/// After each core write on the f4-bus bench: the devices see the pins, and what they drive goes on [`BOARD`]
+pub fn bus_step(mem: &BTreeMap<u32, u32>) {
+    BUS.with(|b| {
+        let mut b = b.borrow_mut();
+        let Some(bb) = b.as_mut() else { return };
+        // I2C: open drain with board pull-ups, so SDA is low if either side pulls it
+        let scl = match pin(mem, GPIOB, 8) {
+            (Some(l), _) => l,
+            _ => true,
+        };
+        let master_sda = match pin(mem, GPIOB, 9) {
+            (Some(l), _) => l,
+            _ => true,
+        };
+        bb.i2c.step(scl, master_sda && !bb.i2c.pulls_low);
+        BOARD.with(|m| {
+            let mut m = m.borrow_mut();
+            if bb.i2c.pulls_low {
+                m.insert((GPIOB, 9), false);
+            } else {
+                m.remove(&(GPIOB, 9));
+            }
+        });
+        // SPI NOR
+        let (cs, sck, mosi) = (wire(mem, BASE, 4, true), wire(mem, BASE, 5, false), wire(mem, BASE, 7, false));
+        bb.nor.pins(cs, sck, mosi);
+        BOARD.with(|m| {
+            let mut m = m.borrow_mut();
+            match bb.nor.miso {
+                Some(l) => m.insert((BASE, 6), l),
+                None => m.remove(&(BASE, 6)),
+            };
+        });
+    });
+}
+
+/// The f4-bus bench's devices, fresh (this thread's)
+pub fn install_bus() {
+    BOARD.with(|b| b.borrow_mut().clear());
+    BUS.with(|b| *b.borrow_mut() = Some(BusBoard { i2c: FakeI2c::new(0x76), nor: crate::fake_bs::FakeSpiNor::new([0xEF, 0x40, 0x18], 1 << 24) }));
+}

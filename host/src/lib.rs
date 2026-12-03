@@ -9,6 +9,7 @@ extern crate self as dory_probe;
 
 pub mod adi;
 pub mod bscan;
+pub mod bus;
 pub mod check;
 pub mod clock;
 pub mod cortexm;

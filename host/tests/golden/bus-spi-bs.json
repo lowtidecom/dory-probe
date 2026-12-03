@@ -1,0 +1,25 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "bus spi",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "chain": [
+        "0x4ba00477",
+        "0x3d0c50fd"
+      ],
+      "left_as": "the core resumed if it was running",
+      "read": "ff ff ff",
+      "shape": "adi-jtagdp-plus-boundary-tap",
+      "speed": "bs: 125 scans in N ms (93647 scans/s), as a scan program on the probe",
+      "wrote": "9f"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

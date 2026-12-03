@@ -1,0 +1,5 @@
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 52 ms)
+part stm32f42x (DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000)
+(the pins' registers put back; the core resumed)
+uart 8N1 at 9600 on PE9: 7 bytes sent in 15.7 ms (7.5 ms at the baud rate: each bit is a wait plus its writes, so the real rate is a bit slower)
+core: 71 edges in 15.7 ms (4524 edges/s) as one engine script set
