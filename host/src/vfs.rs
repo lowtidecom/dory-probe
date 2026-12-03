@@ -21,8 +21,10 @@ mod mem {
         path.rsplit(['/', '\\']).next().unwrap_or(path)
     }
 
+    /// Natively: the thread turned the overlay on (on the page it always is)
+    #[cfg(not(target_family = "wasm"))]
     pub fn on() -> bool {
-        cfg!(target_family = "wasm") || FILES.with(|f| f.borrow().is_some())
+        FILES.with(|f| f.borrow().is_some())
     }
 
     pub fn get(path: &str) -> Option<Vec<u8>> {

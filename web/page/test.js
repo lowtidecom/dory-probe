@@ -69,6 +69,7 @@ async function runStep(step, log) {
   }
   if (step.kind === 'w4') return w4(t0, step, log);
   if (step.kind === 'flash') return flashStep(t0, step, log);
+  if (step.kind === 'wiring') return wiringStep(t0, step, log);
   const b = await bench(t0, step);
   if (b.error) return { open: { error: b.error } };
   const t = b.t;
@@ -207,6 +208,28 @@ async function flashStep(t0, step, log) {
     out[name] = r;
   }
   if (step.option_bytes) out.option_bytes = await v.test.optionBytes();
+  s.close();
+  if (step.serial && !step.ws) await t.disconnect();
+  if (step.ws) t.ws.close();
+  return out;
+}
+
+// docs/152 W6: doctor and pins find with their lines (for serve.py to hold against native), then the wiring view's
+// own drawing of both
+async function wiringStep(t0, step, log) {
+  const b = await bench(t0, step);
+  if (b.error) return { open: { error: b.error } };
+  const t = b.t;
+  const s = new Session(t, log);
+  const o = await open(s, b.openWith);
+  if (o.error) return { open: { error: o.error } };
+  const out = { lines: {} };
+  for (const c of step.commands) out.lines[[c.command, ...(c.words || [])].join(' ')] = await lines(t, s, c);
+  const el = document.createElement('section');
+  document.body.append(el);
+  const v = (await import('./views/wiring.js')).mount(el, { session: s, log });
+  out.doctor = await v.test.doctor();
+  if (step.find) out.find = await v.test.find(step.find);
   s.close();
   if (step.serial && !step.ws) await t.disconnect();
   if (step.ws) t.ws.close();

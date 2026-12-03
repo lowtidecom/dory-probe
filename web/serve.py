@@ -13,6 +13,8 @@
                                 halt; a watch's first event before its answer; a Stop within 100 ms; then the
                                 fake WebUSB Dory (page/fake-usb.js) in each mode. Exit 1 on a fail.
 
+  python serve.py --bench w6    docs/152 W6's check on the F429: doctor and pins find through the page against
+                                native, line for line, and the wiring view's drawing of both.
   python serve.py --bench w4    docs/152 W4's check on the F429: the memory view's bytes for RAM and flash ranges
                                 against native `dory read` before and after, then its live mode on RAM that the
                                 running image changes. In Chrome with the grant from an earlier Connect.
@@ -316,6 +318,8 @@ def run_tests(port):
          "images": ["t.bin", "t.hex"], "files": test_images()},
         {"name": "flash view at inspect", "kind": "flash", "bench": "f4", "write": True, "max_level": "inspect",
          "images": ["t.bin"], "files": test_images()},
+        {"name": "wiring view", "kind": "wiring", "bench": "f4", "find": "2,3,6,7",
+         "commands": [{"command": "doctor"}, {"command": "pins find", "words": ["--pins", "2,3,6,7"]}]},
         {"name": "memory view", "kind": "w4", "bench": "f4-live", "ranges": [[0x20000000, 64], [0x08000000, 128]], "live_s": 0.6},
     ]
     usb = [
@@ -495,6 +499,10 @@ def run_tests(port):
     if not x.get("refused") or x["refused"].get("kind") != "refused_by_level":
         p.append(f"the request: {x.get('refused')}")
     result("flash view at inspect: refused", p, (x.get("allows") or {}).get("why", ""))
+
+    # 6b. the wiring view (W6): doctor and pins find line for line, and drawn
+    p, detail = wiring_check(res.get("wiring view", {}), ["--fake", "f4"])
+    result("wiring view: doctor, pins find", p, detail)
 
     # 7. the fake WebUSB Dory: the bridge, the sync, the interfaces (the native dory can't reach this fake, so the
     # lines are written here)
@@ -767,6 +775,66 @@ def bench_w5(port, serial):
     return 1 if bad else 0
 
 
+def wiring_check(x, serial_args, cwd=None, before=None):
+    """The wiring step's lines against native (`before`: native runs made just before the page, by command, since
+    doctor and pins find change what drives the pins), and its drawing; (problems, detail)"""
+    p = []
+    for cmd, y in (x.get("lines") or {}).items():
+        argv = [*cmd.split(), *serial_args]
+        nat = (before or {}).get(cmd) or native(argv, cwd=cwd)
+        d = compare(argv, nat, page_lines(y))
+        p += d
+    if not x.get("lines"):
+        p.append(f"no lines: {x}"[:300])
+    dr = x.get("doctor") or {}
+    if not dr.get("wires"):
+        p.append(f"the wiring view drew no wires after doctor: {dr}"[:300])
+    fd = x.get("find")
+    if fd is not None and (not fd.get("wires") or fd.get("moved")):
+        p.append(f"pins find in the view: {fd}"[:300])
+    return p, f"doctor: {dr.get('wires')} wires; pins find: {fd and fd.get('wires')} wires, moved {fd and fd.get('moved')}"
+
+
+def bench_w6(port, serial):
+    """W6's check on the F429: doctor and pins find through the page (lines against native), and the wiring view"""
+    ws = int(arg("--ws", "0"))
+    steps = [{"name": "w6", "kind": "wiring", "serial": serial, "ws": ws or None, "find": "2,3,6,7",
+              "commands": [{"command": "doctor"}, {"command": "pins find", "words": ["--pins", "2,3,6,7"]}]}]
+    # native just before the page, in the page's order: doctor twice (the second is what the page's first should
+    # see), then pins find
+    d1 = native(["doctor", "--probe", serial])
+    d2 = native(["doctor", "--probe", serial])
+    pf = native(["pins", "find", "--pins", "2,3,6,7", "--probe", serial])
+    d3 = native(["doctor", "--probe", serial])
+    stable = compare(["doctor"], d1, d2)
+    print(f"native doctor twice: {'the same' if not stable else 'DIFFERENT: ' + '; '.join(stable)}")
+    print(f"native doctor after pins find: {'the same as before it' if not compare(['doctor'], d2, d3) else 'different from before it: ' + '; '.join(compare(['doctor'], d2, d3))}")
+    nws = NativeWs(ws) if ws else None
+    try:
+        r = run_plan(port, steps, timeout=600, open_chrome=page_runner(port, ws))
+    finally:
+        close_browsers()
+        if nws:
+            nws.close()
+    if r is None:
+        print("FAIL: no report from the page")
+        return 1
+    x = r["results"][0]
+    f = OUT / f"w6-{datetime.datetime.now():%Y%m%d-%H%M%S}.json"
+    OUT.mkdir(exist_ok=True)
+    f.write_text(json.dumps(r, indent=2))
+    if "open" in x:
+        print(f"FAIL: session: {x['open']}")
+        return 1
+    # the page's doctor follows a doctor (d3), as d2 follows d1: doctor alone doesn't leave GP7 (TDO) the same (G7264)
+    p, detail = wiring_check(x, ["--probe", serial], before={"doctor": d2, "pins find --pins 2,3,6,7": pf})
+    print(f"{'FAIL' if p else 'ok  '} doctor and pins find through the page, line for line, and the wiring view: {detail}")
+    for m in p:
+        print(f"     {m}")
+    print(f"saved {f}")
+    return 1 if p else 0
+
+
 def main():
     port = int(arg("--port", "8796"))
     serial = arg("--serial", F429_DORY)
@@ -790,6 +858,8 @@ def main():
             sys.exit(bench_w4(port, serial))
         if arg("--bench") == "w5":
             sys.exit(bench_w5(port, serial))
+        if arg("--bench") == "w6":
+            sys.exit(bench_w6(port, serial))
         url = f"http://localhost:{port}/?serial={serial}"
         print(f"serving {url}  ({f'lock {LOCK} taken; Ctrl+C gives it back' if stamp else 'no lock taken: --no-lock'})")
         print("In Chrome: click Connect, pick the Dory, then a command. After the first time the page connects on load.")

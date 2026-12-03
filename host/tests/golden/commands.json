@@ -45,6 +45,18 @@
               "type": "one of cortex-m|e200"
             },
             {
+              "help": "a WebSocket on 127.0.0.1:PORT instead of stdin: a session a connection, for the bench page (web/page, ?ws=PORT)",
+              "how": "opt",
+              "name": "--ws",
+              "type": "number"
+            },
+            {
+              "help": "with --ws: a page origin let in besides this computer's own",
+              "how": "many",
+              "name": "--origin",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -78,7 +90,7 @@
           "command": "serve",
           "level": "-",
           "level_note": "",
-          "summary": "a session on JSON lines (stdin, stdout) that holds the probe open: one request a line, one answer a line"
+          "summary": "a session on JSON lines (stdin, stdout, or a WebSocket with --ws) that holds the probe open: one request a line, one answer a line"
         },
         {
           "args": [

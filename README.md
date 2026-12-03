@@ -181,7 +181,7 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | Command | Arguments | Level | What it does |
 |---|---|---|---|
 | `dory commands` | `[--markdown]` | - | every command: its arguments, level and summary |
-| `dory serve` | `[--max-level LEVEL] [--core CORE]` | - | a session on JSON lines (stdin, stdout) that holds the probe open: one request a line, one answer a line |
+| `dory serve` | `[--max-level LEVEL] [--core CORE] [--ws PORT] [--origin URL]..` | - | a session on JSON lines (stdin, stdout, or a WebSocket with --ws) that holds the probe open: one request a line, one answer a line |
 | `dory mcp` | `[--max-level LEVEL] [--core CORE]` | - | an MCP server on stdio over the same session: about a dozen tools by intent, those the level allows |
 | `dory list` |  | - | the CMSIS-DAP probes attached, and any Pico in BOOTSEL |
 | `dory scan` | `[--jtag-only] [--swd-only] [--khz N]` | inspect | the JTAG chain (IDCODEs, IR lengths) and the SWD DP and APs, with no model |

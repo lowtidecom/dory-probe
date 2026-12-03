@@ -516,3 +516,63 @@ fn flash_in_a_session_sends_each_sector_as_it_goes() {
     // two 16 KB sectors: each erased, the image in two 16 KB buffers, each sector verified
     assert_eq!(phases, ["erase", "erase", "program", "program", "verify", "verify"], "{lines:?}");
 }
+
+#[test]
+fn serve_ws_lets_in_this_computers_pages_only() {
+    use std::io::Read;
+    use std::net::TcpStream;
+    // port 0: the system picks one, and the first line says which
+    let mut c = Command::new(dory()).args(["serve", "--ws", "0", "--fake", "f4"]).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+    let mut out = BufReader::new(c.stdout.take().unwrap());
+    let mut first = String::new();
+    out.read_line(&mut first).unwrap();
+    let url = serde_json::from_str::<Value>(&first).unwrap()["ws"].as_str().unwrap().to_string();
+    let port: u16 = url.rsplit(':').next().unwrap().parse().unwrap();
+    let hello = |origin: &str| {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        write!(s, "GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nOrigin: {origin}\r\n\r\n").unwrap();
+        let mut b = vec![0u8; 512];
+        let mut got = vec![];
+        while !got.windows(4).any(|w| w == b"\r\n\r\n") {
+            let n = s.read(&mut b).unwrap();
+            if n == 0 {
+                break;
+            }
+            got.extend_from_slice(&b[..n]);
+        }
+        (s, String::from_utf8_lossy(&got).into_owned())
+    };
+    let (_, r) = hello("https://evil.example");
+    assert!(r.starts_with("HTTP/1.1 403"), "{r}");
+    let (mut s, r) = hello("http://localhost:8796");
+    assert!(r.starts_with("HTTP/1.1 101"), "{r}");
+    // RFC 6455 §1.3's key and answer
+    assert!(r.contains("Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo="), "{r}");
+    let frame = |text: &str| {
+        let p = text.as_bytes();
+        let mut f = vec![0x81, 0x80 | p.len() as u8, 1, 2, 3, 4];
+        f.extend(p.iter().enumerate().map(|(i, b)| b ^ [1, 2, 3, 4][i % 4]));
+        f
+    };
+    let read = |s: &mut TcpStream| -> Value {
+        let mut h = [0u8; 2];
+        s.read_exact(&mut h).unwrap();
+        let mut n = (h[1] & 0x7F) as usize;
+        if n == 126 {
+            let mut l = [0u8; 2];
+            s.read_exact(&mut l).unwrap();
+            n = u16::from_be_bytes(l) as usize;
+        }
+        let mut p = vec![0u8; n];
+        s.read_exact(&mut p).unwrap();
+        serde_json::from_slice(&p).unwrap()
+    };
+    s.write_all(&frame(r#"{"open": {"fake": "f4"}}"#)).unwrap();
+    assert!(read(&mut s)["session"]["said"][0].as_str().unwrap().contains("FAKE0001"));
+    s.write_all(&frame(r#"{"id": 7, "command": "peek", "args": ["0x20000010"]}"#)).unwrap();
+    let a = read(&mut s);
+    assert_eq!(a["id"], 7, "{a}");
+    assert_eq!(a["result"]["value"], "0x0000002a", "{a}");
+    let _ = c.kill();
+    let _ = c.wait();
+}
