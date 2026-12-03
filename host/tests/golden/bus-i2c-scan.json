@@ -18,8 +18,10 @@
         "0x76"
       ],
       "speed": {
+        "bit_cost_us": null,
         "edges": 3808,
         "edges_per_s": 0,
+        "probe_s": 0,
         "seconds": 0,
         "via": "core"
       }

@@ -22,8 +22,10 @@
       "addr": "0x76",
       "read": "58",
       "speed": {
+        "bit_cost_us": null,
         "edges": 113,
         "edges_per_s": 0,
+        "probe_s": 0,
         "seconds": 0,
         "via": "core"
       }

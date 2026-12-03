@@ -37,6 +37,9 @@ pub enum Op {
     Set(usize, Line),
     Sample(usize),
     WaitUs(u32),
+    /// a 3 ms wait that lets the probe do its other work (the core only): the engine busy-waits a wait under 2 ms and
+    /// sleeps a longer one, and Dory's own UART receiver isn't read while it busy-waits (G-note in the W9 outbox)
+    Gap,
 }
 
 pub trait PinBus {
@@ -105,6 +108,7 @@ impl CoreBus {
                 }
                 // a zero wait would split the engine's batch of writes for nothing
                 Op::WaitUs(0) => {}
+                Op::Gap => steps.push(Step::Delay(3000)),
                 Op::WaitUs(us) => steps.push(Step::Delay(us)),
             }
         }
@@ -124,6 +128,9 @@ impl PinBus for CoreBus {
             self.saved = Some(s);
         }
         let (steps, samples) = self.steps(ops);
+        if steps.is_empty() {
+            return Ok(vec![]);
+        }
         let res = crate::pinstate::ViaRunner(via).run(&steps)?;
         Ok(res.iter().zip(&samples).map(|(w, &(_, bit))| w.first().is_some_and(|w| w >> bit & 1 == 1)).collect())
     }
@@ -179,7 +186,7 @@ impl BsBus {
                 }
                 // this scan's capture is the pins as the last scan left them
                 Op::Sample(k) => out.push((self.img.clone(), self.bsdl.pin(&self.ports[k]).input)),
-                Op::WaitUs(_) => {}
+                Op::WaitUs(_) | Op::Gap => {}
             }
         }
         Ok(out)
@@ -353,17 +360,19 @@ pub fn uart_tx(bytes: &[u8], baud: u32, cost_us: u32) -> Vec<Op> {
         for k in 0..8 {
             o.extend([Op::Set(0, if b >> k & 1 == 1 { Line::High } else { Line::Low }), Op::WaitUs(bit)]);
         }
-        o.extend([Op::Set(0, Line::High), Op::WaitUs(bit)]);
+        o.extend([Op::Set(0, Line::High), Op::WaitUs(bit), Op::Gap]);
     }
     o
 }
 
-/// For the UART's bit time: `n` single-pin level changes each followed by a 1 us wait (so each is its own engine
-/// transfer, as a UART bit is). Time it for two `n`, and the difference over the difference in `n` is one bit's cost.
+/// For the UART's bit time: `n` writes on the pin each followed by a 1 us wait (so each is its own engine transfer,
+/// as a UART bit is), timed on the probe for two `n`; the difference over the difference in `n` is one write's cost.
+/// The pin goes between driven high and its pull-up, so the line stays high throughout: a receiver that autobauds
+/// (Dory's does) never sees an edge to lock onto.
 pub fn uart_calibration(n: usize) -> Vec<Op> {
     let mut o = vec![Op::Set(0, Line::High)];
     for k in 0..n {
-        o.extend([Op::Set(0, if k % 2 == 0 { Line::Low } else { Line::High }), Op::WaitUs(1)]);
+        o.extend([Op::Set(0, if k % 2 == 0 { Line::Release } else { Line::High }), Op::WaitUs(1)]);
     }
     o.push(Op::Set(0, Line::High));
     o

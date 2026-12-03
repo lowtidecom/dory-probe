@@ -3920,7 +3920,7 @@
           "command": "bus uart",
           "level": "pintest",
           "level_note": "",
-          "summary": "a UART transmitter bit-banged on one pin, timed by the probe's engine (core only)"
+          "summary": "a UART transmitter bit-banged on one pin, timed by the probe's engine (core only; not yet seen to work on a receiver)"
         },
         {
           "args": [

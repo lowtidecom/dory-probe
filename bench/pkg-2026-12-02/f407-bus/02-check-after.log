@@ -1,0 +1,2 @@
+findings (0.37 s):
+  - every PC sample is in 0x08000390-0x08000392: the firmware is in a tight loop there (waiting on a flag?)

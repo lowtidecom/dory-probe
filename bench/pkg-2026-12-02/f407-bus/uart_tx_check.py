@@ -2,6 +2,7 @@
 UART0 RX, so the core bit-bangs a line on PD5 (`dory bus uart`) and Dory's own UART tap, at the same baud, says what it
 heard. One `dory serve` session: the tap is on all session and keeps every byte."""
 import json, subprocess, sys
+sys.stdout.reconfigure(encoding="utf-8")
 dory, probe, out = sys.argv[1:4]
 p = subprocess.Popen([dory, "serve", "--probe", probe], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
 log = open(out, "w", encoding="utf-8")

@@ -597,9 +597,16 @@ fn bus_refusal(lim: &Limits, pkg: &Package, pin: &str) -> Option<String> {
 }
 
 /// Run one bus transaction on the run's back end, the pins put back after; (samples, seconds, a line about speed)
+/// `calibrate`: before the run, time single writes on that bus pin on the probe and hand the cost (us) to `make`,
+/// which builds the ops instead (the UART: each bit's wait less one write)
+type MakeOps<'a> = Option<&'a dyn Fn(u32) -> Vec<dory_probe::bus::Op>>;
+
 fn bus_run(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op]) -> Result<(Vec<bool>, f64, (String, Value)), Fail> {
-    use dory_probe::bus::{BsBus, CoreBus, PinBus};
-    let edges = ops.iter().filter(|o| matches!(o, dory_probe::bus::Op::Set(..))).count();
+    bus_run_with(ctx, names, ops, None, None)
+}
+
+fn bus_run_with(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op], calibrate: Option<usize>, make: MakeOps) -> Result<(Vec<bool>, f64, (String, Value)), Fail> {
+    use dory_probe::bus::{BsBus, CoreBus, Op, PinBus};
     if via_name(ctx) == "core" {
         let mut oc = on_core(ctx)?;
         let pkg = package(ctx, oc.part.map(|l| l.file.part.name.as_str()))?;
@@ -612,19 +619,40 @@ fn bus_run(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op]) -> Result
         let mut bus = CoreBus::new(oc.core.list.clone(), names).map_err(|e| Fail::new("unsupported", e))?;
         oc.halt()?;
         let x = (|| -> Result<_, Fail> {
-            let mut r = dory_probe::pins::EngineRunner { d: &mut *oc.d };
+            let mut r = dory_probe::pins::TimedEngine { d: &mut *oc.d, probe_us: 0 };
+            // the pins saved first (bus.run's first call), so the transaction's own time is its scripts alone
+            bus.run(&mut Via::Core(&mut r), &[])?;
+            let cost = match calibrate {
+                Some(pin) => {
+                    let mut t = [0u64; 2];
+                    for (k, n) in [20usize, 220].into_iter().enumerate() {
+                        r.probe_us = 0;
+                        let cal: Vec<Op> = dory_probe::bus::uart_calibration(n).into_iter().map(|o| match o { Op::Set(_, l) => Op::Set(pin, l), x => x }).collect();
+                        bus.run(&mut Via::Core(&mut r), &cal)?;
+                        t[k] = r.probe_us;
+                    }
+                    Some(((t[1].saturating_sub(t[0])) as f64 / 200.0 - 1.0).max(0.0) as u32)
+                }
+                None => None,
+            };
+            let ops: Vec<Op> = match (cost, &make) {
+                (Some(c), Some(f)) => f(c),
+                _ => ops.to_vec(),
+            };
+            r.probe_us = 0;
             let t0 = crate::clock::Instant::now();
-            let s = bus.run(&mut Via::Core(&mut r), ops)?;
+            let s = bus.run(&mut Via::Core(&mut r), &ops)?;
             let secs = t0.elapsed().as_secs_f64();
+            let probe_s = r.probe_us as f64 / 1e6;
             bus.restore(&mut Via::Core(&mut r))?;
-            Ok((s, secs))
+            Ok((s, secs, probe_s, cost, ops.iter().filter(|o| matches!(o, Op::Set(..))).count()))
         })();
         let fin = oc.finish(ctx);
-        let (s, secs) = x?;
+        let (s, secs, probe_s, cost, edges) = x?;
         fin?;
-        let line = format!("core: {edges} edges in {:.1} ms ({:.0} edges/s) as one engine script set", secs * 1e3, edges as f64 / secs.max(1e-9));
-        let v = json!({"via": "core", "edges": edges, "seconds": secs, "edges_per_s": edges as f64 / secs.max(1e-9)});
-        return Ok((s, secs, (line, v)));
+        let line = format!("core: {edges} edges in {:.1} ms on the probe ({:.0} edges/s; {:.1} ms with USB)", probe_s * 1e3, edges as f64 / probe_s.max(1e-9), secs * 1e3);
+        let v = json!({"via": "core", "edges": edges, "seconds": secs, "probe_s": probe_s, "edges_per_s": edges as f64 / probe_s.max(1e-9), "bit_cost_us": cost});
+        return Ok((s, probe_s, (line, v)));
     }
     let mut ch = on_chain(ctx, true)?;
     let x = (|| -> Result<_, Fail> {
@@ -767,20 +795,21 @@ pub fn uart(ctx: &mut Ctx) -> Result<(), Fail> {
     }
     let text = ctx.req("TEXT").replace("\\r", "\r").replace("\\n", "\n").replace("\\t", "\t");
     let tx = ctx.req("--tx").to_string();
-    // each bit is a register write and a wait: what the write costs comes off the wait, measured now
-    let (_, t1, _) = bus_run(ctx, &[&tx], &dory_probe::bus::uart_calibration(20))?;
-    let (_, t2, _) = bus_run(ctx, &[&tx], &dory_probe::bus::uart_calibration(220))?;
-    let cost = (((t2 - t1) / 200.0) * 1e6 - 1.0).max(0.0) as u32;
+    // each bit is a register write and a wait: the write's time on the probe, timed now, comes off each wait
     let bit = 1_000_000 / baud;
-    if cost * 20 > bit {
-        return Err(Fail::new("unsupported", format!("a bit at {baud} baud is {bit} us, and a register write costs {cost} us here: the bit time can't be held within 5%; a lower --baud")));
+    let bytes = text.as_bytes().to_vec();
+    // nothing is sent when the write alone is longer than a bit
+    let make = move |cost: u32| if cost >= bit { vec![] } else { dory_probe::bus::uart_tx(&bytes, baud, cost) };
+    let (_, secs, speed) = bus_run_with(ctx, &[&tx], &[], Some(0), Some(&make))?;
+    let cost = speed.1["bit_cost_us"].as_u64().unwrap_or(0) as u32;
+    if cost >= bit {
+        return Err(Fail::new("unsupported", format!("a bit at {baud} baud is {bit} us, and a register write alone takes {cost} us on the probe; a lower --baud")));
     }
-    ctx.note(format!("a bit's register write costs {cost} us here: each wait is {} us for a {bit} us bit", bit.saturating_sub(cost)));
-    let ops = dory_probe::bus::uart_tx(text.as_bytes(), baud, cost);
-    let (_, secs, speed) = bus_run(ctx, &[&tx], &ops)?;
+    ctx.note(format!("a bit's register write takes {cost} us on the probe: each wait is {} us for a {bit} us bit", bit.saturating_sub(cost)));
     let want = (text.len() * 10 + 2) as f64 / baud as f64;
-    ctx.say(format!("uart 8N1 at {baud} on {tx}: {} bytes sent in {:.1} ms ({:.1} ms at the baud rate: each bit is a wait plus its writes, so the real rate is a bit slower)", text.len(), secs * 1e3, want * 1e3));
+    ctx.say(format!("uart 8N1 at {baud} on {tx}: {} bytes in {:.1} ms on the probe ({:.1} ms at the baud rate, with the idle before)", text.len(), secs * 1e3, want * 1e3));
     ctx.note(&speed.0);
+    ctx.warn("not seen to work yet: on the F407 board Dory's UART tap heard the right number of bytes at 4800 and 9600 but wrong values, and one byte at 1200 (dory-probe outbox 2026-12-02 W9); check it with a scope or logic analyser before trusting it");
     ctx.put("bit_cost_us", cost);
     ctx.put("bytes", text.len());
     ctx.put("seconds", secs);

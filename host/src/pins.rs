@@ -279,6 +279,25 @@ impl Runner for EngineRunner<'_> {
     }
 }
 
+/// [`EngineRunner`] that adds up how long its scripts ran on the probe (their Done frames: no USB time in it)
+pub struct TimedEngine<'a> {
+    pub d: &'a mut dyn crate::link::Link,
+    pub probe_us: u64,
+}
+
+impl Runner for TimedEngine<'_> {
+    fn run(&mut self, steps: &[Step]) -> Result<Vec<Vec<u32>>, Error> {
+        let mut res = vec![];
+        for (s, owners) in scripts(steps) {
+            let (recs, us) = crate::doctor::run_collect_timed(self.d, &s)?;
+            self.probe_us += us as u64;
+            collect(&mut res, &owners, recs)?;
+        }
+        res.resize(sample_count(steps), vec![]);
+        Ok(res)
+    }
+}
+
 /// The same scripts on the engine model (engine_model.rs), over any transport
 pub struct ModelRunner<T: Transport> {
     pub model: crate::engine_model::Model<T>,

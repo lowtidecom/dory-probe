@@ -16,8 +16,10 @@
     "result": {
       "read": "ef 40 18",
       "speed": {
+        "bit_cost_us": null,
         "edges": 101,
         "edges_per_s": 0,
+        "probe_s": 0,
         "seconds": 0,
         "via": "core"
       },
