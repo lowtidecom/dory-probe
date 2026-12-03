@@ -200,7 +200,7 @@ impl CoreBackend {
 
     /// The writes that put everything back as found (the setup last), while holding: kept on file by a session
     pub fn put_back_writes(&self) -> Option<Vec<(u32, u32)>> {
-        self.saved.as_ref().map(|s| crate::pins::put_back_writes(&self.list, s))
+        self.saved.as_ref().map(|s| crate::pins::put_back_writes(&self.list, s, Some(&self.cur)))
     }
 
     /// The pin registers as this backend has them now (while holding)
@@ -333,7 +333,7 @@ impl Backend for CoreBackend {
 
     fn restore(&mut self, via: &mut Via) -> Result<(), Error> {
         if let Some(s) = self.saved.take() {
-            crate::pins::restore(&self.list, &mut ViaRunner(via), &s)?;
+            crate::pins::restore(&self.list, &mut ViaRunner(via), &s, Some(&self.cur))?;
             self.cur.clear();
         }
         Ok(())

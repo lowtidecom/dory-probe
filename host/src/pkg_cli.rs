@@ -249,7 +249,12 @@ impl OnCore {
         if me.in_hold {
             ctx.note("(inside the session's hold: the core stays halted and the pins stay set until pkg release)");
             ctx.put("in_hold", true);
-            ctx.bench.held = Some(Held { core: me.core, was_running: me.was_running == Some(true), part: me.part });
+            let held = Held { core: me.core, was_running: me.was_running == Some(true), part: me.part };
+            // the record again: its put-back lets go the pins this changed first
+            if let Some(s) = file_serial(ctx) {
+                hold_file::write(&s, &hold_record(ctx.bench.opened.as_deref(), &held));
+            }
+            ctx.bench.held = Some(held);
             return Ok(());
         }
         me.finish_now(ctx)

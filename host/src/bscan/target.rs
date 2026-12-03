@@ -372,7 +372,7 @@ pub fn survey<P: Target + ?Sized>(p: &mut P, list: &PinList, bsdl: &Bsdl, settle
         }
         Ok(s)
     })();
-    let back = pins::restore(list, &mut CpuRunner(p), &saved);
+    let back = pins::restore(list, &mut CpuRunner(p), &saved, None);
     let s = r?;
     back?;
     Ok(s)
@@ -418,7 +418,7 @@ pub fn pulls_off<P: Target + ?Sized>(p: &mut P, list: &PinList, bsdl: &Bsdl, pad
         }
         Ok(out)
     })();
-    let back = pins::restore(list, &mut CpuRunner(p), &saved);
+    let back = pins::restore(list, &mut CpuRunner(p), &saved, None);
     let v = r?;
     back?;
     Ok(v)
@@ -549,7 +549,7 @@ pub fn measure<P: Target + ?Sized>(p: &mut P, list: &PinList, image: &[bool], la
         }
         Ok((noisy, safe, map))
     })();
-    let back = pins::restore(list, &mut CpuRunner(p), &saved);
+    let back = pins::restore(list, &mut CpuRunner(p), &saved, None);
     let (noisy, measured_safe, mut map) = res?;
     back?;
     let learn_s = t0.elapsed().as_secs_f64();

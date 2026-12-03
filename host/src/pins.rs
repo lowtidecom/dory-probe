@@ -448,15 +448,51 @@ pub fn inputs(list: &PinList, runner: &mut dyn Runner) -> Result<Vec<(String, bo
     Ok(list.pins.iter().filter(|p| p.skip.is_none()).map(|p| (p.name.clone(), bit(&w, &reads, p, 0))).collect())
 }
 
-/// Everything back as [`save`] found it, the setup registers last
-pub fn restore(list: &PinList, runner: &mut dyn Runner, saved: &Saved) -> Result<(), Error> {
-    restore_writes(runner, &put_back_writes(list, saved))
+/// Everything back as [`save`] found it, the setup registers last. `now` is the pin registers as they are (None:
+/// take every tested pin as changed), see [`put_back_writes`].
+pub fn restore(list: &PinList, runner: &mut dyn Runner, saved: &Saved, now: Option<&BTreeMap<u32, u32>>) -> Result<(), Error> {
+    restore_writes(runner, &put_back_writes(list, saved, now))
+}
+
+/// The pin's input state as found (its float, pull_up or pull_down ops, whichever the saved registers hold)
+fn found_input<'a>(p: &'a Pin, saved: &BTreeMap<u32, u32>) -> Option<&'a [FieldOp]> {
+    let holds = |ops: &[FieldOp]| !ops.is_empty() && ops.iter().all(|o| saved.get(&o.addr).is_some_and(|v| v & o.mask == o.value & o.mask));
+    [&p.ops.float, &p.ops.pull_up, &p.ops.pull_down].into_iter().find(|ops| holds(ops)).map(|v| v.as_slice())
 }
 
 /// [`restore`]'s writes, in its order: what a session keeps on file while it holds the pins, so a later process can
-/// put them back if this one dies
-pub fn put_back_writes(list: &PinList, saved: &Saved) -> Vec<(u32, u32)> {
-    list.registers.iter().chain(&saved.1).map(|&a| (a, saved.0[&a])).collect()
+/// put them back if this one dies.
+///
+/// First each pin that changed is let go: back to its input state as found (mode and pull), or to `float` if it
+/// was found as something else (an output, an AF). Then every pin register as found, in the part file's order
+/// (the output level before the mode), then the setup. Writing ODR first while a pin was still our output put a
+/// ~47 us low on PD5 at every put-back (docs/153's capture of the core-direct UART, W10's trailing 0x00).
+pub fn put_back_writes(list: &PinList, saved: &Saved, now: Option<&BTreeMap<u32, u32>>) -> Vec<(u32, u32)> {
+    let mut cur: BTreeMap<u32, u32> = list.registers.iter().map(|&a| (a, now.and_then(|n| n.get(&a)).copied().unwrap_or(saved.0[&a]))).collect();
+    let before = cur.clone();
+    let mut let_go: Vec<u32> = vec![];
+    for p in list.pins.iter().filter(|p| p.skip.is_none()) {
+        let ops = [&p.ops.pull_up, &p.ops.pull_down, &p.ops.drive_high, &p.ops.drive_low, &p.ops.float];
+        let changed = match now {
+            None => true,
+            Some(_) => ops.iter().flat_map(|v| v.iter()).any(|o| cur.get(&o.addr).map(|v| v & o.mask) != saved.0.get(&o.addr).map(|v| v & o.mask)),
+        };
+        if !changed {
+            continue;
+        }
+        let go = found_input(p, &saved.0).unwrap_or(&p.ops.float);
+        for o in go {
+            if let Some(v) = cur.get_mut(&o.addr) {
+                *v = (*v & !o.mask) | (o.value & o.mask);
+                if !let_go.contains(&o.addr) {
+                    let_go.push(o.addr);
+                }
+            }
+        }
+    }
+    let mut out: Vec<(u32, u32)> = list.registers.iter().filter(|a| let_go.contains(a) && (now.is_none() || cur[a] != before[a])).map(|&a| (a, cur[&a])).collect();
+    out.extend(list.registers.iter().chain(&saved.1).map(|&a| (a, saved.0[&a])));
+    out
 }
 
 pub fn restore_writes(runner: &mut dyn Runner, writes: &[(u32, u32)]) -> Result<(), Error> {
@@ -587,7 +623,7 @@ pub fn check(list: &PinList, runner: &mut dyn Runner, set: Settings) -> Result<R
     let reads = list.reads();
     let saved = save(list, runner)?;
     let result = run_passes(list, &tested, &reads, &saved.0, runner, set);
-    let restored = restore(list, runner, &saved);
+    let restored = restore(list, runner, &saved, None);
     let r = result?;
     restored?;
     Ok(r)

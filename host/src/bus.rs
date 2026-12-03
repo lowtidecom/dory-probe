@@ -155,7 +155,7 @@ impl PinBus for CoreBus {
 
     fn restore(&mut self, via: &mut Via) -> Result<(), Error> {
         if let Some(s) = self.saved.take() {
-            crate::pins::restore(&self.list, &mut crate::pinstate::ViaRunner(via), &s)?;
+            crate::pins::restore(&self.list, &mut crate::pinstate::ViaRunner(via), &s, Some(&self.cur))?;
         }
         Ok(())
     }
