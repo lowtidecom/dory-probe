@@ -17,6 +17,11 @@
                                 against native `dory read` before and after, then its live mode on RAM that the
                                 running image changes. In Chrome with the grant from an earlier Connect.
 
+  python serve.py --bench w5    docs/152 W5's check on the F429: the whole flash backed up natively, a 32 KB
+                                pattern written at 0x08008000 from the flash view (plan, commit, verify), the
+                                backup's same 32 KB written back from the view, then all of the flash read
+                                natively and compared with the backup, and the board reset to run its image.
+
 Options: --port N (8796), --no-build, --no-open, --serial S (the F429's Dory by default), --chrome PATH,
 --no-lock (serve without taking the F429's lock: for the fake benches, or the page on a `dory serve --ws` that
 holds its own probe).
@@ -45,6 +50,8 @@ DORY = HOST / "target" / "release" / ("dory.exe" if os.name == "nt" else "dory")
 OUT = HERE.parent / "out"
 LOCK = Path("C:/h/locks/nucleo-f429.lock")
 F429_DORY = "D63AAE3CF3F431C4"
+# each bench Dory's board lock (--serial picks the Dory, and so the lock)
+LOCKS = {F429_DORY: LOCK, "D862B9E03D302176": Path("C:/h/locks/stm32f407-custom.lock")}
 TESTDATA = HOST / "tests" / "data"
 TYPES = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".json": "application/json"}
 # W1's commands: read only (docs/148 Q7: no flash and no RAM writes from the page in the first round)
@@ -259,6 +266,21 @@ def table_steps():
     return steps
 
 
+def test_images():
+    """A 20 KB pattern as a .bin (at the flash's start) and the same pattern as Intel HEX at 0x08008000, base64"""
+    import base64
+    data = bytes((i * 7 + (i >> 8)) & 0xFF for i in range(20 * 1024))
+    lines = [":020000040800F2"]
+    for off in range(0, len(data), 16):
+        a = 0x8000 + off
+        chunk = data[off:off + 16]
+        rec = bytes([len(chunk), a >> 8, a & 0xFF, 0]) + chunk
+        lines.append(":" + (rec + bytes([(-sum(rec)) & 0xFF])).hex().upper())
+    lines.append(":00000001FF")
+    hexfile = "".join(line + "\n" for line in lines)
+    return {"t.bin": base64.b64encode(data).decode(), "t.hex": base64.b64encode(hexfile.encode()).decode()}
+
+
 # --test: the page's session against the native dory on the lib's fake benches, then the fake WebUSB Dory
 def run_tests(port):
     fails = 0
@@ -278,6 +300,10 @@ def run_tests(port):
         {"name": "session keeps", "kind": "seq", "bench": "f4", "commands": [{"command": "halt"}, {"command": "why"}, {"command": "regs"}]},
         {"name": "live watch", "kind": "live", "bench": "f4-live", "command": "watch", "words": ["0x20000000", "--seconds", "2"]},
         {"name": "cancel watch", "kind": "cancel", "bench": "f4-live", "command": "watch", "words": ["0x20000000", "--seconds", "10"], "after_ms": 300},
+        {"name": "flash view", "kind": "flash", "bench": "f4", "write": True, "option_bytes": True,
+         "images": ["t.bin", "t.hex"], "files": test_images()},
+        {"name": "flash view at inspect", "kind": "flash", "bench": "f4", "write": True, "max_level": "inspect",
+         "images": ["t.bin"], "files": test_images()},
         {"name": "memory view", "kind": "w4", "bench": "f4-live", "ranges": [[0x20000000, 64], [0x08000000, 128]], "live_s": 0.6},
     ]
     usb = [
@@ -369,7 +395,35 @@ def run_tests(port):
         p.append(f"live mode: {x.get('live') or x}")
     result("memory view as dory read", p, f"{len(x.get('reads', []))} ranges")
 
-    # 6. the fake WebUSB Dory: the bridge, the sync, the interfaces (the native dory can't reach this fake, so the
+    # 6. the flash view (W5): plan, write by the plan's hash, verify, the option bytes read only; at inspect, refused
+    x = res.get("flash view", {})
+    p = []
+    for name, want_at in (("t.bin", "0x08000000"), ("t.hex", "0x08008000")):
+        y = x.get(name, {})
+        pl = (y.get("prepared") or {}).get("plan")
+        if not pl or pl["addr"] != want_at or pl["bytes"] != 20 * 1024:
+            p.append(f"{name}: plan {pl and {k: pl[k] for k in ('addr', 'bytes', 'hash')}} ({(y.get('prepared') or {}).get('status')}), want 20480 bytes at {want_at}")
+            continue
+        if "routine stm32f4.flm" not in (pl.get("routine_why") and "routine " + pl["routine_why"] or ""):
+            p.append(f"{name}: routine_why {pl.get('routine_why')!r}")
+        w = y.get("written") or {}
+        if "nothing left to write" not in str(w.get("status", "")):
+            p.append(f"{name}: write: {w.get('status')}")
+        if "is the image" not in str(y.get("verified")):
+            p.append(f"{name}: verify: {y.get('verified')}")
+    ob = x.get("option_bytes") or ""
+    if "RDP=170 (level 0)" not in ob:
+        p.append(f"option bytes: {ob[:200]!r}")
+    result("flash view: plan, write, verify", p, f"{', '.join(n for n in ('t.bin', 't.hex') if n in x)}; option bytes {'read' if 'RDP' in ob else 'missing'}")
+    x = res.get("flash view at inspect", {}).get("t.bin", {})
+    p = []
+    if (x.get("allows") or {}).get("ok") is not False or "needs debug" not in (x.get("allows") or {}).get("why", ""):
+        p.append(f"the Write button: {x.get('allows')}")
+    if not x.get("refused") or x["refused"].get("kind") != "refused_by_level":
+        p.append(f"the request: {x.get('refused')}")
+    result("flash view at inspect: refused", p, (x.get("allows") or {}).get("why", ""))
+
+    # 7. the fake WebUSB Dory: the bridge, the sync, the interfaces (the native dory can't reach this fake, so the
     # lines are written here)
     good = None
     for mode, cmds, check in usb:
@@ -408,8 +462,10 @@ def run_tests(port):
     return 1 if fails else 0
 
 
-def take_lock():
-    stamp = f"dory-w1-page web/serve.py pid {os.getpid()} {datetime.datetime.now():%Y-%m-%d %H:%M}\n"
+def take_lock(serial=F429_DORY):
+    global LOCK
+    LOCK = LOCKS.get(serial, LOCK)
+    stamp = f"dory page web/serve.py (d152) pid {os.getpid()} {datetime.datetime.now():%Y-%m-%d %H:%M}\n"
     try:
         fd = os.open(LOCK, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
     except FileExistsError:
@@ -516,6 +572,63 @@ def bench_w4(port, serial):
     return 1 if bad else 0
 
 
+def bench_w5(port, serial):
+    """W5's check on one board: a pattern flashed from the page and verified, the board's own bytes put back from
+    the page, then the whole flash compared natively with the backup taken first"""
+    import base64
+    OUT.mkdir(exist_ok=True)
+    stamp = f"{datetime.datetime.now():%Y%m%d-%H%M%S}"
+    size = int(arg("--flash-kb", "2048")) * 1024
+    at = 0x08008000
+    n = 32 * 1024
+    backup = OUT / f"w5-{serial}-{stamp}-backup.bin"
+    print(f"native: backing up {size // 1024} KB of flash to {backup}")
+    c = native(["read", "0x08000000", str(size), "--out", str(backup), "--khz", "10000", "--probe", serial])
+    if c[0] != 0 or not backup.exists() or backup.stat().st_size != size:
+        print(f"FAIL: backup: {c}")
+        return 1
+    old = backup.read_bytes()[at - 0x08000000:at - 0x08000000 + n]
+    pattern = bytes((i * 13 + 0x5A + (i >> 9)) & 0xFF for i in range(n))
+    if pattern == old:
+        pattern = bytes(b ^ 0xFF for b in pattern)
+    files = {"w5-pattern.bin": base64.b64encode(pattern).decode(), "w5-restore.bin": base64.b64encode(old).decode()}
+    steps = [{"name": "w5", "kind": "flash", "serial": serial, "write": True, "option_bytes": True, "at": hex(at),
+              "images": ["w5-pattern.bin", "w5-restore.bin"], "files": files}]
+    opener = None if "--no-open" in sys.argv else (lambda url: subprocess.Popen([chrome_path(), url]))
+    print("page: the flash view in Chrome (the grant from an earlier Connect)")
+    r = run_plan(port, steps, timeout=600, open_chrome=opener)
+    after = OUT / f"w5-{serial}-{stamp}-after.bin"
+    c2 = native(["read", "0x08000000", str(size), "--out", str(after), "--khz", "10000", "--probe", serial])
+    same = after.exists() and after.read_bytes() == backup.read_bytes()
+    rst = native(["reset", "--probe", serial])
+    f = OUT / f"w5-{serial}-{stamp}.json"
+    f.write_text(json.dumps(r, indent=2))
+    bad = 0
+    if r is None:
+        print("FAIL: no report from the page")
+        bad += 1
+    else:
+        x = r["results"][0]
+        if "open" in x:
+            print(f"FAIL: session: {x['open']}")
+            bad += 1
+        for name in ("w5-pattern.bin", "w5-restore.bin"):
+            y = x.get(name, {})
+            pl = (y.get("prepared") or {}).get("plan") or {}
+            w = y.get("written") or {}
+            okw = "nothing left to write" in str(w.get("status")) and "is the image" in str(y.get("verified"))
+            bad += not okw
+            print(f"{'ok  ' if okw else 'FAIL'} {name}: plan {pl.get('hash')} ({', '.join(s_['action'] for s_ in pl.get('sectors', []))}); {w.get('status')}; {y.get('verified')}")
+            print(f"     {w.get('report')}")
+            print(f"     routine {pl.get('routine_why')}")
+        print(f"     option bytes: {(x.get('option_bytes') or '').splitlines()[:2]}")
+    print(f"{'ok  ' if same else 'FAIL'} the whole flash read natively after: {'the same as the backup' if same else 'DIFFERS from the backup ' + str(backup)} ({c2[2][-1:] if c2[2] else ''})")
+    bad += not same
+    print(f"     reset: exit {rst[0]} {rst[1][-1:] + rst[2][-1:]}")
+    print(f"saved {f}")
+    return 1 if bad else 0
+
+
 def main():
     port = int(arg("--port", "8796"))
     serial = arg("--serial", F429_DORY)
@@ -530,13 +643,15 @@ def main():
         code = run_tests(port)
         srv.shutdown()
         sys.exit(code)
-    stamp = None if "--no-lock" in sys.argv else take_lock()
+    stamp = None if "--no-lock" in sys.argv else take_lock(serial)
     try:
         if "--check" in sys.argv:
             code, _ = check(port, serial)
             sys.exit(code)
         if arg("--bench") == "w4":
             sys.exit(bench_w4(port, serial))
+        if arg("--bench") == "w5":
+            sys.exit(bench_w5(port, serial))
         url = f"http://localhost:{port}/?serial={serial}"
         print(f"serving {url}  ({f'lock {LOCK} taken; Ctrl+C gives it back' if stamp else 'no lock taken: --no-lock'})")
         print("In Chrome: click Connect, pick the Dory, then a command. After the first time the page connects on load.")

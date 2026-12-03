@@ -31,3 +31,7 @@ table.grid td, table.grid th { border: 1px solid #dde; padding: 0.15em 0.5em; te
 .hex td { padding: 0 0.25em; }
 .changed { background: #ffe58a; transition: background 0.2s; }
 .placeholder { color: #777; border: 1px dashed #bbb; padding: 0.6em; }
+.secmap { display: flex; flex-wrap: wrap; gap: 2px; margin: 0.4em 0; max-width: 60em; }
+.secmap .sector { min-width: 5.5em; border: 1px solid #bbb; padding: 0.2em; font: 11px/1.25 ui-monospace, Consolas, monospace; }
+.secmap .act { font-weight: bold; }
+.secmap .legend { flex-basis: 100%; }

@@ -93,6 +93,11 @@ pub struct Target<'a> {
     pub routine_sha256: String,
     pub flm: Flm,
     pub ram: RamLayout,
+    /// Why this routine, in words: the supply against each routine's VDD range (docs/147 `[flash]`), or the file given
+    pub routine_why: String,
+    /// Each sector's erase, each buffer's program and each sector's verify as they happen (a session's events: the
+    /// page's progress bar, docs/152 §152.3 item 1); none outside a session
+    pub progress: Option<std::rc::Rc<dyn Fn(serde_json::Value)>>,
 }
 
 impl<'a> Target<'a> {
@@ -100,18 +105,35 @@ impl<'a> Target<'a> {
     /// or `routine`, a file the user gave (a vendor's FLM)
     pub fn new(part: &'a PartFile, part_path: Option<&str>, routine: Option<(&str, Vec<u8>)>, vdd: Option<u32>) -> Result<Target<'a>, String> {
         let f = part.flash.as_ref().ok_or_else(|| format!("{}: the part file has no [flash] section: dory can't flash it yet", part.part.name))?;
-        let (name, bytes) = match routine {
-            Some((n, b)) => (n.to_string(), b),
+        let (name, bytes, why) = match routine {
+            Some((n, b)) => (n.to_string(), b, format!("{n}: the routine given (--routine), not the part file's")),
             None => {
                 let n = part.pick_routine(vdd)?;
                 let b = crate::parts::routine_named(&n, part_path)?;
-                (n, b)
+                let why = match f.vdd_mv {
+                    None => format!("{n}: the part file's only routine"),
+                    Some(r) => {
+                        let (v, said) = match vdd {
+                            Some(v) => (v, "--vdd"),
+                            None => (f.supply_mv.unwrap_or(0), "the part file's supply_mv"),
+                        };
+                        let all: Vec<String> = std::iter::once((&f.routine, r)).chain(f.alt.iter().map(|a| (&a.routine, a.vdd_mv))).map(|(a, r)| format!("{a} {}-{} mV", r[0], r[1])).collect();
+                        format!("{n}: a {v} mV supply ({said}) is in its range, the first that fits of {}", all.join(", "))
+                    }
+                };
+                (n, b, why)
             }
         };
         let flm = Flm::parse(&bytes).map_err(|e| format!("routine {name}: {e}"))?;
         part.check_routine(&flm).map_err(|e| format!("{}: {e}", part.part.name))?;
         let ram = RamLayout::new(f.ram, &flm)?;
-        Ok(Target { part, routine: name, routine_sha256: crate::e200_trace::sha256(&bytes), flm, ram })
+        Ok(Target { part, routine: name, routine_sha256: crate::e200_trace::sha256(&bytes), flm, ram, routine_why: why, progress: None })
+    }
+
+    fn progress(&self, v: serde_json::Value) {
+        if let Some(f) = &self.progress {
+            f(v)
+        }
     }
 }
 
@@ -132,6 +154,8 @@ pub struct SectorOut {
 pub struct Plan {
     pub part: String,
     pub routine: String,
+    /// why that routine (not in the hash: the routine's own bytes are)
+    pub routine_why: String,
     #[serde(serialize_with = "crate::hex::u32")]
     pub addr: u32,
     pub bytes: u32,
@@ -208,7 +232,7 @@ pub fn plan(t: &Target, size_kb: Option<u32>, addr: u32, image: &[u8], old: &[u8
     let erase = out.iter().filter(|s| s.action.starts_with("erase")).count() as u32;
     let program_bytes = writes.iter().map(|w| w.1 as u64).sum();
     let hash = crate::e200_trace::sha256(key.as_bytes())[..16].to_string();
-    Ok(Plan { part: t.part.part.name.clone(), routine: t.routine.clone(), addr, bytes: image.len() as u32, image_sha256: crate::e200_trace::sha256(image), size_kb, sectors: out, erase, program_bytes, hash, writes, first, new })
+    Ok(Plan { part: t.part.part.name.clone(), routine: t.routine.clone(), routine_why: t.routine_why.clone(), addr, bytes: image.len() as u32, image_sha256: crate::e200_trace::sha256(image), size_kb, sectors: out, erase, program_bytes, hash, writes, first, new })
 }
 
 #[derive(Debug, Default, Clone, Serialize)]
@@ -397,7 +421,9 @@ pub fn commit_cortexm<T: Transport>(dap: &mut Dap<T>, d: &mut dyn Link, t: &Targ
     let t0 = Instant::now();
     if p.erase > 0 {
         init(dap, t, 1)?;
-        for s in p.sectors.iter().filter(|s| s.action.starts_with("erase")) {
+        let n = p.sectors.iter().filter(|s| s.action.starts_with("erase")).count();
+        for (k, s) in p.sectors.iter().filter(|s| s.action.starts_with("erase")).enumerate() {
+            t.progress(serde_json::json!({"kind": "flash", "phase": "erase", "addr": format!("{:#010x}", s.addr), "size": s.size, "done": k, "of": n}));
             let rc = call(dap, t, &format!("EraseSector({:#010x})", s.addr), t.flm.entries.erase_sector, &[s.addr], to_erase)?;
             check_rc(&format!("EraseSector({:#010x})", s.addr), rc)?;
         }
@@ -422,6 +448,7 @@ pub fn commit_cortexm<T: Transport>(dap: &mut Dap<T>, d: &mut dyn Link, t: &Targ
         fill(d, t.ram.bufs[0], &chunks[0].1)?;
         for i in 0..chunks.len() {
             let (dst, c) = &chunks[i];
+            t.progress(serde_json::json!({"kind": "flash", "phase": "program", "addr": format!("{dst:#010x}"), "size": c.len() * 4, "done": i, "of": chunks.len()}));
             let buf = t.ram.bufs[i % 2];
             let len = c.len() as u32 * 4;
             let mut done = 0;
@@ -445,6 +472,7 @@ pub fn commit_cortexm<T: Transport>(dap: &mut Dap<T>, d: &mut dyn Link, t: &Targ
     // verify the sectors erased or programmed (a skipped one was just read and matched)
     let t0 = Instant::now();
     for s in p.sectors.iter().filter(|s| s.action != "skip") {
+        t.progress(serde_json::json!({"kind": "flash", "phase": "verify", "addr": format!("{:#010x}", s.addr), "size": s.size}));
         let off = (s.addr - p.first) as usize;
         let want = &p.new[off..off + s.size as usize];
         let got = read_bytes(d, s.addr, s.size)?;

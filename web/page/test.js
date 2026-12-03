@@ -67,6 +67,7 @@ async function runStep(step, log) {
     return res;
   }
   if (step.kind === 'w4') return w4(t, step, log);
+  if (step.kind === 'flash') return flashStep(t, step, log);
   for (const f of step.files || []) await t.putFile(f, await fileFrom(f));
   const s = new Session(t, log);
   const o = await open(s, { fake: step.bench });
@@ -147,6 +148,51 @@ async function w4(t, step, log) {
     const cv = (await import('./views/core.js')).mount(el3, { session: s, files, log });
     out.core = await cv.test.refresh();
   }
+  s.close();
+  if (step.serial) await t.disconnect();
+  return out;
+}
+
+// docs/152 W5: the flash view itself. An image (from /testdata, or made here: step.make = bytes of a pattern),
+// planned, written by its plan's hash, verified, the option bytes read; and, with step.max_level, the same write
+// refused by the session's level. On the real Dory (step.serial) or a fake bench.
+async function flashStep(t, step, log) {
+  if (step.serial) {
+    const { findGranted } = await import('./bridge.js');
+    const dev = await findGranted(step.serial);
+    if (!dev) return { open: { error: 'not granted: open the page once and click Connect' } };
+    await t.connect(dev);
+  }
+  const s = new Session(t, log);
+  const o = await open(s, { fake: step.bench || null, maxLevel: step.max_level || null });
+  if (o.error) return { open: { error: o.error } };
+  const { Files } = await import('./files.js');
+  const files = new Files(s, log);
+  files.opfs = false; // a test's files aren't kept
+  for (const [name, b64] of Object.entries(step.files || {})) {
+    const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    await files.add(new File([bytes], name));
+  }
+  const el = document.createElement('section');
+  document.body.append(el);
+  const v = (await import('./views/flash.js')).mount(el, { session: s, files, log });
+  const out = {};
+  for (const name of step.images) {
+    const r = { name, prepared: await v.test.prepare(name, step.at) };
+    if (step.write) {
+      if (step.max_level) {
+        // the button is greyed out; the request itself is refused by the session too
+        r.allows = s.allows('flash');
+        const a = await s.run('flash', { file: name, addr: r.prepared.plan ? r.prepared.plan.addr : '0x08000000', commit: r.prepared.plan ? r.prepared.plan.hash : '0' });
+        r.refused = a.error || null;
+      } else {
+        r.written = await v.test.write();
+        r.verified = await v.test.verify();
+      }
+    }
+    out[name] = r;
+  }
+  if (step.option_bytes) out.option_bytes = await v.test.optionBytes();
   s.close();
   if (step.serial) await t.disconnect();
   return out;

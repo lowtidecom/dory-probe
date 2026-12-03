@@ -23,6 +23,7 @@
         "part": "stm32f40x",
         "program_bytes": 131072,
         "routine": "stm32f4.flm",
+        "routine_why": "stm32f4.flm: a 3300 mV supply (the part file's supply_mv) is in its range, the first that fits of stm32f4.flm 2700-3600 mV, stm32f4-x8.flm 1800-3600 mV",
         "sectors": [
           {
             "action": "erase+program",

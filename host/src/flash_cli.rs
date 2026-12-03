@@ -93,6 +93,7 @@ fn say_plan(ctx: &mut Ctx, p: &Plan) {
         p.size_kb.map(|k| format!(" ({k} KB of flash)")).unwrap_or_default(),
         p.hash
     ));
+    ctx.say(format!("  routine {}", p.routine_why));
     for s in &p.sectors {
         ctx.say(format!(
             "  {:#010x} {:>6} KB  {}{}",
@@ -118,7 +119,8 @@ pub fn write(ctx: &mut Ctx) -> Result<(), Fail> {
     let image = ctx.read_file(&f)?;
     let want = ctx.get("--commit").map(str::to_string);
     let (mut dap, mut d) = connect(ctx)?;
-    let (l, t) = target(ctx, &mut dap)?;
+    let (l, mut t) = target(ctx, &mut dap)?;
+    t.progress = ctx.events.clone();
     crate::part_cli::with_flash(ctx, &mut dap, l, |ctx, dap| {
         let t0 = dory_probe::clock::Instant::now();
         let (p, r) = flash::flash_cortexm(dap, &mut *d, &t, at, &image, want.as_deref())?;

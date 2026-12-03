@@ -492,3 +492,27 @@ fn a_cancel_line_stops_the_running_watch() {
     drop(tx);
     assert!(c.wait().unwrap().success());
 }
+
+#[test]
+fn flash_in_a_session_sends_each_sector_as_it_goes() {
+    let dir = std::env::temp_dir().join(format!("dory-flash-events-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let img = dir.join("img.bin");
+    std::fs::write(&img, (0..20_000u32).map(|i| (i * 7) as u8).collect::<Vec<u8>>()).unwrap();
+    let f = img.to_string_lossy().to_string();
+    let (_, lines) = serve_lines(&["--fake", "f4"], &[json!({"id": 1, "command": "flash plan", "args": {"file": f, "addr": "0x08008000"}})], None);
+    let plan = &lines.last().unwrap()["result"]["plan"];
+    assert!(plan["routine_why"].as_str().unwrap().contains("3300 mV"), "{plan}");
+    let hash = plan["hash"].as_str().unwrap().to_string();
+    let (_, lines) = serve_lines(
+        &["--fake", "f4"],
+        &[json!({"id": 2, "command": "flash", "args": {"file": f, "addr": "0x08008000", "commit": hash}})],
+        None,
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    let phases: Vec<&str> = lines.iter().filter(|l| l["event"]["kind"] == "flash").map(|l| l["event"]["phase"].as_str().unwrap()).collect();
+    let answer = lines.last().unwrap();
+    assert_eq!(answer["ok"], true, "{answer}");
+    // two 16 KB sectors: each erased, the image in two 16 KB buffers, each sector verified
+    assert_eq!(phases, ["erase", "erase", "program", "program", "verify", "verify"], "{lines:?}");
+}
