@@ -103,6 +103,7 @@
 #include "probe_config.h"
 #include "dory_engine.h"
 #include "dory_lock.h"
+#include "dory_la.h"
 #include "cdc_uart.h"
 #include "jtag_gpio.h"
 #include "swo_rx.pio.h"
@@ -422,6 +423,7 @@ static void job(void *arg)
     (void)arg;
     for (;;) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        dory_la_script_started(); /* docs/153: a capture armed on the next script starts here */
         uint32_t t0 = time_us_32(), iterations = 0, pc = 0;
         uint32_t loop_pc[DEPTH], loop_left[DEPTH], loop_i[DEPTH];
         int sp = 0;
@@ -738,6 +740,12 @@ static void handle(const uint8_t *f, uint32_t n)
         out[0] = 0x08;
         send_frame(out, 1, NULL, 0);
         break;
+    case 0x13: case 0x14: case 0x15: case 0x16: { /* the logic-analyser spike, dory_la.c (inspect: reads pins) */
+        const uint8_t *body;
+        uint32_t bn, k = dory_la_op(f, n, out, &body, &bn);
+        if (k) send_frame(out, k, bn ? body : NULL, bn);
+        break;
+    }
     case 0x05:
         if (n < 3 || f[1] >= 30) return;
         if (!dory_lock_pins_ok(1u << f[1])) { out[0] = 0x85; send_frame(out, 1, NULL, 0); break; }

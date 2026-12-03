@@ -46,6 +46,8 @@ pub struct FakeDory<T: Transport + ?Sized> {
     /// Ports the tap is on for (bit n port n), and each UART's own loopback
     tap_mask: u8,
     loopback: [bool; 2],
+    /// the logic-analyser spike (docs/153): words armed, 0 for none; the fake's pins sit idle high
+    la_words: u32,
     /// What the target prints on port 0 after RSTCAP releases its reset
     pub banner: Vec<u8>,
     /// The probe's microsecond clock: moves 100 us a request
@@ -78,6 +80,7 @@ impl<T: Transport + ?Sized> FakeDory<T> {
             raise_level: 0,
             tap_mask: 0,
             loopback: [false; 2],
+            la_words: 0,
             banner: b"fake target: boot
 ".to_vec(),
             us: 0,
@@ -310,6 +313,29 @@ impl<T: Transport + ?Sized> FakeDory<T> {
                 self.loopback[p[1] as usize] = p[2] != 0;
                 vec![0x0F]
             }
+            // LAARM, LASTAT, LAREAD, LASTOP (firmware dory_la.c): done at once, every pin high
+            0x13 if p.len() >= 12 => {
+                self.la_words = u32::from_le_bytes([p[6], p[7], p[8], p[9]]).min(48 * 1024);
+                let mut f = vec![0x13, 0];
+                f.extend((48 * 1024u32).to_le_bytes());
+                f
+            }
+            0x14 => {
+                let mut f = vec![0x14, if self.la_words > 0 { 3 } else { 0 }];
+                f.extend(self.la_words.to_le_bytes());
+                f.extend(self.us.to_le_bytes());
+                f.extend(self.clk_sys.to_le_bytes());
+                f
+            }
+            0x15 if p.len() >= 7 => {
+                let off = u32::from_le_bytes([p[1], p[2], p[3], p[4]]);
+                let k = (u16::from_le_bytes([p[5], p[6]]) as u32).min(1024).min(self.la_words.saturating_sub(off));
+                let mut f = vec![0x15];
+                f.extend(off.to_le_bytes());
+                f.extend(std::iter::repeat_n(0xFFu8, k as usize * 4));
+                f
+            }
+            0x16 => vec![0x16],
             _ => vec![op, 0xFF],
         }
     }

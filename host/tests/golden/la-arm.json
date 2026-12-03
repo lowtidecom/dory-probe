@@ -1,0 +1,22 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "la arm",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "base": 0,
+      "count": 8,
+      "rate_hz": 1000000.0,
+      "seconds": 0,
+      "trigger": "now",
+      "words": 1024
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

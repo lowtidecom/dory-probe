@@ -29,6 +29,7 @@ add_executable(debugprobe
         src/dory_engine.c
         src/dory_button.c
         src/dory_lock.c
+        src/dory_la.c
 )
 
 target_sources(debugprobe PRIVATE

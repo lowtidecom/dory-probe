@@ -200,6 +200,8 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory lock set` | `LEVEL [--list LIST]` | - | lower the probe's level (no button) |
 | `dory lock raise` | `LEVEL [--list LIST]` | full | ask to raise it: somebody presses the probe's BOOTSEL button within 10 s |
 | `dory uart read` | `[--port N] [--baud B] [--seconds S] [--until TEXT] [--since WHEN]` | inspect | what the target sends on a UART, from the probe's tap, with the probe's microsecond times |
+| `dory la arm` | `[--pin GPn] [--count N] [--rate HZ] [--samples N] [--trigger WORD] [--trigger-pin GPn]` | inspect | a logic-analyser capture of the probe's own pins, armed (docs/153 spike; RP2350 only) |
+| `dory la read` | `[--wait S] [--out FILE.bin]` | inspect | the capture `la arm` started, back from the probe |
 | `dory uart send` | `TEXT [--port N] [--baud B]` | inspect | send bytes on a UART |
 | `dory uart reset-capture` | `[--port N] [--baud B] [--seconds S] [--low-ms MS] [--until TEXT]` | inspect | the boot log: the tap armed on the probe, then nRESET pulsed by it, times from the release |
 | `dory uart selftest` | `[--port N] [--baud B] [--bytes N]` | - | the UART's own loopback inside the probe: every byte back in the tap? |

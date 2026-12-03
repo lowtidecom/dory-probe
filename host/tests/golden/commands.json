@@ -893,6 +893,130 @@
         {
           "args": [
             {
+              "help": "the first pin (GP5)",
+              "how": "opt",
+              "name": "--pin",
+              "type": "text"
+            },
+            {
+              "help": "pins from --pin (1)",
+              "how": "opt",
+              "name": "--count",
+              "type": "one of 1|2|4|8|16|32"
+            },
+            {
+              "help": "samples a second (1000000)",
+              "how": "opt",
+              "name": "--rate",
+              "type": "number"
+            },
+            {
+              "help": "(as many as the probe's 192 KB holds)",
+              "how": "opt",
+              "name": "--samples",
+              "type": "number"
+            },
+            {
+              "help": "now, a level on --trigger-pin, or when the next engine script starts (now)",
+              "how": "opt",
+              "name": "--trigger",
+              "type": "one of now|low|high|script"
+            },
+            {
+              "help": "(--pin)",
+              "how": "opt",
+              "name": "--trigger-pin",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "la arm",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "a logic-analyser capture of the probe's own pins, armed (docs/153 spike; RP2350 only)"
+        },
+        {
+          "args": [
+            {
+              "help": "for the capture to finish, then stop it (5)",
+              "how": "opt",
+              "name": "--wait",
+              "type": "decimal"
+            },
+            {
+              "help": "the raw words (sample k = bits k*count.. of the little-endian stream)",
+              "how": "opt",
+              "name": "--out",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "la read",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "the capture `la arm` started, back from the probe"
+        },
+        {
+          "args": [
+            {
               "help": "the bytes (\\r \\n \\t as escapes)",
               "how": "pos",
               "name": "TEXT",

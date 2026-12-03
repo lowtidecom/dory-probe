@@ -1,0 +1,21 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "la read",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "clk_sys_hz": 150000000,
+      "complete": false,
+      "out": null,
+      "t_start_us": 0,
+      "words": 0
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

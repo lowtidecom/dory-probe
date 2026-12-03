@@ -73,6 +73,7 @@ pub mod commands;
 pub mod e200_cli;
 pub mod flash_cli;
 pub mod find_cli;
+pub mod la_cli;
 pub mod lock_cli;
 pub mod mcp;
 pub mod part_cli;
