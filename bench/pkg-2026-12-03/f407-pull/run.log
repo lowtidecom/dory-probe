@@ -1,0 +1,51 @@
+== pulled up (pin: level)
+PE4:0 PE5:0 PE6:0 PE7:1 PE8:1 PE9:0 PE10:0 PE11:0 PE12:1 PE13:1 PE14:1 PE15:1 PC0:0 PC1:0 PC2:0 PC3:0 PB10:1 PB11:1 PB12:1 PB13:1 
+== pulled down (pin: level)
+PE4:0 PE5:0 PE6:0 PE7:0 PE8:1 PE9:0 PE10:0 PE11:0 PE12:0 PE13:0 PE14:0 PE15:0 PC0:0 PC1:0 PC2:0 PC3:0 PB10:1 PB11:1 PB12:0 PB13:0 
+> dory bus i2c 0x76 --write d0 --read 1 --scl PE12 --sda PE13 --allow PE12,PE13 
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 55 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+(the pins' registers put back; the core resumed)
+i2c 0x76 on SCL PE12 SDA PE13 (bit-banged, no clock stretching): no ACK: nothing at that address, or no pull-ups
+  wrote d0: NACK
+  read ff
+core: 113 edges in 4.5 ms on the probe (25139 edges/s; 9.5 ms with USB)
+pull: the GPIO's weak pull-up (~40 kOhm) on each released line
+  PE12: let go from low, read 1 at sample 1 of 32 (each 88.9 us on the probe): it rose within about 88.9 us
+  PE13: let go from low, read 1 at sample 1 of 32 (each 88.9 us on the probe): it rose within about 88.9 us
+if the board has no pull-ups of its own, the GPIO's ~40 kOhm pull-up (30-50k) alone sets the rise: I2C's 1 us standard-mode rise then allows about 30 pF of bus, and 400 kHz's 300 ns about 9 pF, so fit 4.7 kOhm for a real device or a longer bus. At this bit-bang's 40 us an edge (about 6.3 kHz SCL) the pull-up isn't what limits it.
+> dory bus i2c 0x76 --write d0 --read 1 --scl PE12 --sda PE13 --allow PE12,PE13 --pull none
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 55 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+(the pins' registers put back; the core resumed)
+i2c 0x76 on SCL PE12 SDA PE13 (bit-banged, no clock stretching): ACK
+  wrote d0: ACK
+  read 00
+core: 113 edges in 2.9 ms on the probe (39538 edges/s; 5.9 ms with USB)
+pull: none: a released line is an input with no pull
+--pull none: a released line floats, so I2C needs the board's own pull-ups (4.7 kOhm to 3.3 V is usual)
+> dory bus i2c-scan --scl PE12 --sda PE13 --allow PE12,PE13
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 55 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+(the pins' registers put back; the core resumed)
+i2c scan 0x08-0x77 on SCL PE12 SDA PE13: nothing answered
+core: 3808 edges in 112.9 ms on the probe (33736 edges/s; 266.9 ms with USB)
+pull: the GPIO's weak pull-up (~40 kOhm) on each released line
+  PE12: let go from low, read 1 at sample 1 of 32 (each 91.7 us on the probe): it rose within about 91.7 us
+  PE13: let go from low, read 1 at sample 1 of 32 (each 91.7 us on the probe): it rose within about 91.7 us
+if the board has no pull-ups of its own, the GPIO's ~40 kOhm pull-up (30-50k) alone sets the rise: I2C's 1 us standard-mode rise then allows about 30 pF of bus, and 400 kHz's 300 ns about 9 pF, so fit 4.7 kOhm for a real device or a longer bus. At this bit-bang's 30 us an edge (about 8.4 kHz SCL) the pull-up isn't what limits it.
+> dory bus i2c-scan --scl PE12 --sda PE13 --allow PE12,PE13 --pull none
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 57 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+(the pins' registers put back; the core resumed)
+i2c scan 0x08-0x77 on SCL PE12 SDA PE13: 0x08 0x09 0x0a 0x0b 0x0c 0x0d 0x0e 0x0f 0x10 0x11 0x12 0x13 0x14 0x15 0x16 0x17 0x18 0x19 0x1a 0x1b 0x1c 0x1d 0x1e 0x1f 0x20 0x21 0x22 0x23 0x24 0x25 0x26 0x27 0x28 0x29 0x2a 0x2b 0x2c 0x2d 0x2e 0x2f 0x30 0x31 0x32 0x33 0x34 0x35 0x36 0x37 0x38 0x39 0x3a 0x3b 0x3c 0x3d 0x3e 0x3f 0x40 0x41 0x42 0x43 0x44 0x45 0x46 0x47 0x48 0x49 0x4a 0x4b 0x4c 0x4d 0x4e 0x4f 0x50 0x51 0x52 0x53 0x54 0x55 0x56 0x57 0x58 0x59 0x5a 0x5b 0x5c 0x5d 0x5e 0x5f 0x60 0x61 0x62 0x63 0x64 0x65 0x66 0x67 0x68 0x69 0x6a 0x6b 0x6c 0x6d 0x6e 0x6f 0x70 0x71 0x72 0x73 0x74 0x75 0x76 0x77
+every address answered: SDA is held low (no pull-up, or a stuck device), not 112 devices
+core: 3808 edges in 63.1 ms on the probe (60357 edges/s; 148.2 ms with USB)
+pull: none: a released line is an input with no pull
+--pull none: a released line floats, so I2C needs the board's own pull-ups (4.7 kOhm to 3.3 V is usual)
+> rise fields, 3 runs (--json)
+sample_us 89.97 [('PE12', 1, 89.96875), ('PE13', 1, 89.96875)] edges/s 20325
+sample_us 90.91 [('PE12', 1, 90.90625), ('PE13', 1, 90.90625)] edges/s 20340
+sample_us 90.50 [('PE12', 1, 90.5), ('PE13', 1, 90.5)] edges/s 20778
+> dory why
+core running; DFSR 0x01 ["HALTED (halt request or step)"]

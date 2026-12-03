@@ -99,6 +99,9 @@ const BUSES = {
 
 function busPanel(session, words, allow, selected) {
   const kind = h('select', {}, ...Object.entries(BUSES).map(([k, b]) => h('option', { value: k }, b.label)));
+  // the released lines' pull (--pull): the GPIO's weak pull-up, or none (the board's own); boundary scan has none
+  const pull = h('select', { title: "a released line: the GPIO's weak pull-up (~40k), or none (the board's own pull-ups only). Boundary scan has no pull cells either way." },
+    h('option', { value: 'up' }, 'pull-up on'), h('option', { value: 'none' }, 'no pull-up'));
   const fields = h('span', {});
   const out = h('pre', { class: 'mono small' });
   const inputs = new Map();
@@ -119,7 +122,7 @@ function busPanel(session, words, allow, selected) {
       fields.append(` ${name.replace(/^--/, '').toLowerCase()} `, i);
     }
   };
-  kind.onchange = draw;
+  kind.onchange = () => { pull.disabled = kind.value === 'uart'; draw(); };
   draw();
   const go = async () => {
     const b = BUSES[kind.value];
@@ -131,6 +134,7 @@ function busPanel(session, words, allow, selected) {
       else pos.push(i.value.trim());
     }
     for (const [name, def] of b.extra) if (def === true) opts.push(name);
+    if (kind.value !== 'uart') opts.push('--pull', pull.value);
     const pins = b.pins.map(p => inputs.get(p).value.trim()).filter(Boolean);
     if (pins.length !== b.pins.length) {
       out.textContent = `pick the ${b.pins.map(p => p.slice(2)).join(', ')} pins`;
@@ -144,7 +148,7 @@ function busPanel(session, words, allow, selected) {
     out.textContent = r.ok ? `${lines || JSON.stringify(r.result, null, 1)}` : errText(r);
   };
   const btn = h('button', { onclick: go }, 'Run');
-  return h('div', { class: 'pkg-bus' }, h('h3', {}, 'Bus'), kind, fields, ' ', btn,
+  return h('div', { class: 'pkg-bus' }, h('h3', {}, 'Bus'), kind, ' ', pull, fields, ' ', btn,
     h('div', { class: 'small' }, 'Bit-banged on the back end picked above: the core runs a whole transaction as one engine script; boundary scan is one scan an edge (no pull-ups of its own, so I2C needs the board\'s). No clock stretching. A UART is the core only.'), out);
 }
 

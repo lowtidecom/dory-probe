@@ -58,6 +58,9 @@ pub struct CoreBus {
     pins: Vec<usize>,
     saved: Option<Saved>,
     cur: BTreeMap<u32, u32>,
+    /// a released line: the GPIO's weak pull-up (true, the default) or an input with no pull (the board's pull-ups
+    /// only)
+    pub pull_up: bool,
 }
 
 impl CoreBus {
@@ -71,7 +74,7 @@ impl CoreBus {
             }
             pins.push(k);
         }
-        Ok(CoreBus { list, pins, saved: None, cur: BTreeMap::new() })
+        Ok(CoreBus { list, pins, saved: None, cur: BTreeMap::new(), pull_up: true })
     }
 
     fn ops(&self, pin: usize, l: Line) -> &[FieldOp] {
@@ -79,8 +82,23 @@ impl CoreBus {
         match l {
             Line::Low => &p.ops.drive_low,
             Line::High => &p.ops.drive_high,
-            Line::Release => &p.ops.pull_up,
+            Line::Release if self.pull_up => &p.ops.pull_up,
+            Line::Release => &p.ops.float,
         }
+    }
+
+    /// A line driven low, let go onto its pull, then its input read `n` times back to back in one engine transfer
+    /// (the rise check): the steps, and the input's bit. The pins must be saved first ([`PinBus::run`] with no ops).
+    pub fn rise_steps(&mut self, k: usize, n: u32) -> (Vec<Step>, u8) {
+        let (mut steps, _) = self.steps(&[Op::Set(k, Line::Low), Op::Set(k, Line::Release)]);
+        let p = &self.list.pins[self.pins[k]];
+        steps.push(Step::Sample(vec![p.read], n));
+        (steps, p.bit)
+    }
+
+    /// One pin's input register, `n` reads back to back
+    pub fn sample_steps(&self, k: usize, n: u32) -> Vec<Step> {
+        vec![Step::Sample(vec![self.list.pins[self.pins[k]].read], n)]
     }
 
     /// The ops as pin-check steps: a Set writes the registers its field writes change, in the part file's order

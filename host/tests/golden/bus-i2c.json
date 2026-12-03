@@ -20,12 +20,41 @@
         true
       ],
       "addr": "0x76",
+      "pull": {
+        "asked": "up",
+        "used": "the GPIO's weak pull-up (~40 kOhm) on each released line"
+      },
       "read": "58",
       "speed": {
         "bit_cost_us": null,
         "edges": 113,
         "edges_per_s": 0,
         "probe_s": 0,
+        "pull": {
+          "asked": "up",
+          "used": "the GPIO's weak pull-up (~40 kOhm) on each released line"
+        },
+        "rise": {
+          "lines": [
+            {
+              "high_at_sample": 1,
+              "pin": "PB8",
+              "within_us": 0,
+              "words": "let go from low, read 1 on the first read after: it rose in under N us, a read's time on the probe, which is as fine as the probe can time it (~40 kOhm into a few pF is a fraction of a us; a scope gives the real rise)"
+            },
+            {
+              "high_at_sample": 1,
+              "pin": "PB9",
+              "within_us": 0,
+              "words": "let go from low, read 1 on the first read after: it rose in under N us, a read's time on the probe, which is as fine as the probe can time it (~40 kOhm into a few pF is a fraction of a us; a scope gives the real rise)"
+            }
+          ],
+          "max_bus_pf_fast": 8.851646406231557,
+          "max_bus_pf_standard": 29.505488020771864,
+          "note": "if the board has no pull-ups of its own, the GPIO's ~40 kOhm pull-up (30-50k) alone sets the rise: I2C's N us standard-mode rise then allows about 30 pF of bus, and 400 kHz's 300 ns about 9 pF, so fit 4.7 kOhm for a real device or a longer bus. At this bit-bang's N us an edge (about 66.6 kHz SCL) the pull-up isn't what limits it.",
+          "pull_up_ohms_typ": 40000.0,
+          "sample_us": 0
+        },
         "seconds": 0,
         "via": "core"
       }

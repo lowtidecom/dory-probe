@@ -1,0 +1,47 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "bus i2c",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": {
+      "by": "DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000",
+      "name": "stm32f42x",
+      "part_source": "builtin",
+      "title": "STM32F42x/43x (2 MB die)"
+    },
+    "probe": "FAKE0001",
+    "result": {
+      "acks": [
+        true,
+        true,
+        true
+      ],
+      "addr": "0x76",
+      "pull": {
+        "asked": "none",
+        "used": "none: a released line is an input with no pull"
+      },
+      "read": "00",
+      "speed": {
+        "bit_cost_us": null,
+        "edges": 113,
+        "edges_per_s": 0,
+        "probe_s": 0,
+        "pull": {
+          "asked": "none",
+          "used": "none: a released line is an input with no pull"
+        },
+        "rise": null,
+        "seconds": 0,
+        "via": "core"
+      }
+    },
+    "tck_khz": 4000,
+    "warnings": [
+      "--pull none: a released line floats, so I2C needs the board's own pull-ups (4.7 kOhm to 3.3 V is usual)"
+    ]
+  }
+}

@@ -22,6 +22,11 @@
         "edges": 21,
         "edges_per_s": 0,
         "probe_s": 0,
+        "pull": {
+          "asked": "up",
+          "used": "the GPIO's weak pull-up (~40 kOhm) on each released line"
+        },
+        "rise": null,
         "seconds": 0,
         "via": "core"
       }

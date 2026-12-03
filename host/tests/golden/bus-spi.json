@@ -14,12 +14,21 @@
     },
     "probe": "FAKE0001",
     "result": {
+      "pull": {
+        "asked": "up",
+        "used": "the GPIO's weak pull-up (~40 kOhm) on each released line"
+      },
       "read": "ef 40 18",
       "speed": {
         "bit_cost_us": null,
         "edges": 101,
         "edges_per_s": 0,
         "probe_s": 0,
+        "pull": {
+          "asked": "up",
+          "used": "the GPIO's weak pull-up (~40 kOhm) on each released line"
+        },
+        "rise": null,
         "seconds": 0,
         "via": "core"
       },

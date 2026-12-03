@@ -884,12 +884,47 @@ fn bus_refusal(lim: &Limits, pkg: &Package, pin: &str) -> Option<String> {
 /// which builds the ops instead (the UART: each bit's wait less one write)
 type MakeOps<'a> = Option<&'a dyn Fn(u32) -> Vec<dory_probe::bus::Op>>;
 
-fn bus_run(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op]) -> Result<(Vec<bool>, f64, (String, Value)), Fail> {
-    bus_run_with(ctx, names, ops, None, None)
+fn bus_run(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op], rise: &[usize]) -> Result<(Vec<bool>, f64, (String, Value)), Fail> {
+    bus_run_with(ctx, names, ops, None, None, rise)
 }
 
-fn bus_run_with(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op], calibrate: Option<usize>, make: MakeOps) -> Result<(Vec<bool>, f64, (String, Value)), Fail> {
+/// `--pull up|none`: up (the default) unless none
+fn bus_pull(ctx: &Ctx) -> Result<bool, Fail> {
+    match ctx.get("--pull") {
+        None | Some("up") => Ok(true),
+        Some("none") => Ok(false),
+        Some(x) => Err(Fail::usage(format!("--pull {x}: up or none"))),
+    }
+}
+
+/// The GPIO's weak pull-up on an STM32F4 (data sheet R_PU: 30 to 50 kOhm, 40 typical)
+const PULL_UP_OHMS: f64 = 40e3;
+
+/// What the pull on the released lines was, said once with the result: which was used, and for I2C what the
+/// internal pull-up alone allows. `rise`: the core's check (each line driven low, let go, sampled until it reads 1).
+fn say_pull(ctx: &mut Ctx, speed: &Value, i2c: bool) {
+    let p = &speed["pull"];
+    ctx.note(format!("pull: {}", p["used"].as_str().unwrap_or("?")));
+    // said when asked for by name: the default's `pull` field says it already, without a warning on every bs run
+    if ctx.get("--pull") == Some("up") && speed["via"] == "bs" {
+        ctx.warn("--pull up on boundary scan: a BSDL has no pull cells, so a released line is the output turned off and only the board's own pull-ups lift it");
+    }
+    if p["asked"] == "none" && i2c {
+        ctx.warn("--pull none: a released line floats, so I2C needs the board's own pull-ups (4.7 kOhm to 3.3 V is usual)");
+    }
+    if let Some(r) = speed.get("rise").filter(|r| !r.is_null()) {
+        for l in r["lines"].as_array().into_iter().flatten() {
+            ctx.note(format!("  {}: {}", l["pin"].as_str().unwrap_or("?"), l["words"].as_str().unwrap_or("")));
+        }
+        if let Some(n) = r["note"].as_str() {
+            ctx.note(n);
+        }
+    }
+}
+
+fn bus_run_with(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op], calibrate: Option<usize>, make: MakeOps, rise: &[usize]) -> Result<(Vec<bool>, f64, (String, Value)), Fail> {
     use dory_probe::bus::{BsBus, CoreBus, Op, PinBus};
+    let up = bus_pull(ctx)?;
     if via_name(ctx) == "core" {
         let mut oc = on_core(ctx)?;
         let pkg = package(ctx, oc.part.map(|l| l.file.part.name.as_str()))?;
@@ -900,11 +935,35 @@ fn bus_run_with(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op], cali
             }
         }
         let mut bus = CoreBus::new(oc.core.list.clone(), names).map_err(|e| Fail::new("unsupported", e))?;
+        bus.pull_up = up;
         oc.halt()?;
         let x = (|| -> Result<_, Fail> {
             let mut r = dory_probe::pins::TimedEngine { d: &mut *oc.d, probe_us: 0 };
             // the pins saved first (bus.run's first call), so the transaction's own time is its scripts alone
             bus.run(&mut Via::Core(&mut r), &[])?;
+            // the rise check: the time a sample takes on the probe, then each line driven low, let go onto its
+            // pull, and sampled back to back until it reads 1
+            let rise = if up && !rise.is_empty() {
+                use dory_probe::pins::Runner;
+                // N reads in one transfer, back to back; their time from two runs' difference on the probe
+                const N: usize = 200;
+                r.probe_us = 0;
+                r.run(&bus.sample_steps(rise[0], 8))?;
+                let t8 = r.probe_us;
+                r.probe_us = 0;
+                r.run(&bus.sample_steps(rise[0], N as u32 + 8))?;
+                let per = r.probe_us.saturating_sub(t8) as f64 / N as f64;
+                let mut lines = vec![];
+                for &k in rise {
+                    let (steps, bit) = bus.rise_steps(k, N as u32);
+                    let got = r.run(&steps)?;
+                    let words = got.last().cloned().unwrap_or_default();
+                    lines.push((k, words.iter().position(|w| w >> bit & 1 == 1)));
+                }
+                Some((per, N, lines))
+            } else {
+                None
+            };
             let cost = match calibrate {
                 Some(pin) => {
                     let mut t = [0u64; 2];
@@ -928,13 +987,36 @@ fn bus_run_with(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op], cali
             let secs = t0.elapsed().as_secs_f64();
             let probe_s = r.probe_us as f64 / 1e6;
             bus.restore(&mut Via::Core(&mut r))?;
-            Ok((s, secs, probe_s, cost, ops.iter().filter(|o| matches!(o, Op::Set(..))).count()))
+            Ok((s, secs, probe_s, cost, ops.iter().filter(|o| matches!(o, Op::Set(..))).count(), rise))
         })();
         let fin = oc.finish(ctx);
-        let (s, secs, probe_s, cost, edges) = x?;
+        let (s, secs, probe_s, cost, edges, rise) = x?;
         fin?;
+        let edge_us = probe_s * 1e6 / (edges.max(1) as f64);
         let line = format!("core: {edges} edges in {:.1} ms on the probe ({:.0} edges/s; {:.1} ms with USB)", probe_s * 1e3, edges as f64 / probe_s.max(1e-9), secs * 1e3);
-        let v = json!({"via": "core", "edges": edges, "seconds": secs, "probe_s": probe_s, "edges_per_s": edges as f64 / probe_s.max(1e-9), "bit_cost_us": cost});
+        let rise = rise.map(|(per, n, lines)| {
+            let ls: Vec<Value> = lines
+                .iter()
+                .map(|(k, at)| {
+                    let words = match at {
+                        Some(0) => format!("let go from low, read 1 on the first read after: it rose in under {per:.0} us, a read's time on the probe, which is as fine as the probe can time it (~40 kOhm into a few pF is a fraction of a us; a scope gives the real rise)"),
+                        Some(i) => format!("let go from low, read 1 at read {} of {n} (each {per:.1} us on the probe): it rose in about {:.0} us, slow for I2C (a big bus capacitance, or something pulling against it)", i + 1, per * (*i + 1) as f64),
+                        None => format!("let go from low, still 0 after {n} samples ({:.0} us): something holds it low, or there's no pull to lift it", per * n as f64),
+                    };
+                    json!({"pin": names[*k], "high_at_sample": at.map(|i| i + 1), "within_us": at.map(|i| per * (i + 1) as f64), "words": words})
+                })
+                .collect();
+            // I2C rise is 30 to 70%: 0.8473 R C; standard mode allows 1000 ns, fast mode 300 ns
+            let c_std = 1000e-9 / (0.8473 * PULL_UP_OHMS) * 1e12;
+            let c_fast = 300e-9 / (0.8473 * PULL_UP_OHMS) * 1e12;
+            let note = format!(
+                "if the board has no pull-ups of its own, the GPIO's ~40 kOhm pull-up (30-50k) alone sets the rise: I2C's 1 us standard-mode rise then allows about {c_std:.0} pF of bus, and 400 kHz's 300 ns about {c_fast:.0} pF, so fit 4.7 kOhm for a real device or a longer bus. At this bit-bang's {edge_us:.0} us an edge (about {:.1} kHz SCL) the pull-up isn't what limits it.",
+                1e3 / (4.0 * edge_us)
+            );
+            json!({"sample_us": per, "lines": ls, "note": note, "pull_up_ohms_typ": PULL_UP_OHMS, "max_bus_pf_standard": c_std, "max_bus_pf_fast": c_fast})
+        });
+        let pull = json!({"asked": if up { "up" } else { "none" }, "used": if up { "the GPIO's weak pull-up (~40 kOhm) on each released line" } else { "none: a released line is an input with no pull" }});
+        let v = json!({"via": "core", "edges": edges, "seconds": secs, "probe_s": probe_s, "edges_per_s": edges as f64 / probe_s.max(1e-9), "bit_cost_us": cost, "pull": pull, "rise": rise});
         return Ok((s, probe_s, (line, v)));
     }
     let mut ch = on_chain(ctx, true)?;
@@ -961,7 +1043,8 @@ fn bus_run_with(ctx: &mut Ctx, names: &[&str], ops: &[dory_probe::bus::Op], cali
             bus.scans as f64 / secs.max(1e-9),
             if bus.on_probe == Some(true) { "as a scan program on the probe" } else { "one scan at a time from the host" }
         );
-        let v = json!({"via": "bs", "scans": bus.scans, "seconds": secs, "scans_per_s": bus.scans as f64 / secs.max(1e-9), "on_probe": bus.on_probe == Some(true)});
+        let pull = json!({"asked": if up { "up" } else { "none" }, "used": "none: boundary scan has no pull cells, a released line is the output turned off (the board's pull-ups only)"});
+        let v = json!({"via": "bs", "scans": bus.scans, "seconds": secs, "scans_per_s": bus.scans as f64 / secs.max(1e-9), "on_probe": bus.on_probe == Some(true), "pull": pull});
         Ok((s, secs, (line, v)))
     })();
     let fin = ch.run.finish(ctx);
@@ -994,7 +1077,7 @@ pub fn i2c(ctx: &mut Ctx) -> Result<(), Fail> {
     let i = dory_probe::bus::I2c { half_us: ctx.num_or("--half-us", 0) };
     let (scl, sda) = (ctx.req("--scl").to_string(), ctx.req("--sda").to_string());
     let ops = i.transfer(addr, &write, n);
-    let (s, _secs, speed) = bus_run(ctx, &[&scl, &sda], &ops)?;
+    let (s, _secs, speed) = bus_run(ctx, &[&scl, &sda], &ops, &[0, 1])?;
     let (acks, bytes) = dory_probe::bus::I2c::decode(write.len(), n, &s);
     let named = acks.first().copied().unwrap_or(false);
     ctx.say(format!("i2c {addr:#04x} on SCL {scl} SDA {sda} (bit-banged, no clock stretching): {}", if named { "ACK" } else { "no ACK: nothing at that address, or no pull-ups" }));
@@ -1005,6 +1088,8 @@ pub fn i2c(ctx: &mut Ctx) -> Result<(), Fail> {
         ctx.say(format!("  read {}", hexs(&bytes)));
     }
     ctx.note(&speed.0);
+    say_pull(ctx, &speed.1, true);
+    ctx.put("pull", &speed.1["pull"]);
     if !named {
         ctx.findings.push(format!("no ACK from {addr:#04x}"));
     }
@@ -1023,13 +1108,15 @@ pub fn i2c_scan(ctx: &mut Ctx) -> Result<(), Fail> {
     for a in 0x08u8..0x78 {
         ops.extend(i.transfer(a, &[], 0));
     }
-    let (s, _, speed) = bus_run(ctx, &[&scl, &sda], &ops)?;
+    let (s, _, speed) = bus_run(ctx, &[&scl, &sda], &ops, &[0, 1])?;
     let found: Vec<String> = (0x08u8..0x78).zip(&s).filter(|(_, b)| !**b).map(|(a, _)| format!("{a:#04x}")).collect();
     ctx.say(format!("i2c scan 0x08-0x77 on SCL {scl} SDA {sda}: {}", if found.is_empty() { "nothing answered".into() } else { found.join(" ") }));
     if found.len() == 0x70 {
         ctx.warn("every address answered: SDA is held low (no pull-up, or a stuck device), not 112 devices");
     }
     ctx.note(&speed.0);
+    say_pull(ctx, &speed.1, true);
+    ctx.put("pull", &speed.1["pull"]);
     ctx.put("found", found);
     ctx.put("speed", &speed.1);
     Ok(())
@@ -1049,7 +1136,7 @@ pub fn spi(ctx: &mut Ctx) -> Result<(), Fail> {
     let ops = dory_probe::bus::Spi { half_us: ctx.num_or("--half-us", 0) }.transfer(&write, n);
     let names: Vec<&str> = pins.iter().map(String::as_str).collect();
     // MISO is only read: its refusal is a pull's
-    let (s, _, speed) = bus_run(ctx, &names, &ops)?;
+    let (s, _, speed) = bus_run(ctx, &names, &ops, &[])?;
     let bytes = dory_probe::bus::Spi::decode(&s);
     ctx.say(format!("spi (mode 0, CS {} SCK {} MOSI {} MISO {}): wrote {}, read {}", pins[0], pins[1], pins[2], pins[3], hexs(&write), if bytes.is_empty() { "-".into() } else { hexs(&bytes) }));
     if ctx.flag("--jedec") {
@@ -1062,6 +1149,8 @@ pub fn spi(ctx: &mut Ctx) -> Result<(), Fail> {
         ctx.say(format!("  JEDEC ID: {id}"));
     }
     ctx.note(&speed.0);
+    say_pull(ctx, &speed.1, false);
+    ctx.put("pull", &speed.1["pull"]);
     ctx.put("wrote", hexs(&write));
     ctx.put("read", hexs(&bytes));
     ctx.put("speed", &speed.1);
@@ -1083,7 +1172,7 @@ pub fn uart(ctx: &mut Ctx) -> Result<(), Fail> {
     let bytes = text.as_bytes().to_vec();
     // nothing is sent when the write alone is longer than a bit
     let make = move |cost: u32| if cost >= bit { vec![] } else { dory_probe::bus::uart_tx(&bytes, baud, cost) };
-    let (_, secs, speed) = bus_run_with(ctx, &[&tx], &[], Some(0), Some(&make))?;
+    let (_, secs, speed) = bus_run_with(ctx, &[&tx], &[], Some(0), Some(&make), &[])?;
     let cost = speed.1["bit_cost_us"].as_u64().unwrap_or(0) as u32;
     if cost >= bit {
         return Err(Fail::new("unsupported", format!("a bit at {baud} baud is {bit} us, and a register write alone takes {cost} us on the probe; a lower --baud")));

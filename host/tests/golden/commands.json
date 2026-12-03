@@ -3627,6 +3627,12 @@
               "type": "one of core|bs"
             },
             {
+              "help": "a released line: the GPIO's weak pull-up (up, the default) or none, the board's own pull-ups only (boundary scan has no pull cells either way)",
+              "how": "opt",
+              "name": "--pull",
+              "type": "text"
+            },
+            {
               "help": "pins to allow driving with no board file saying so (after checking the schematic)",
               "how": "opt",
               "name": "--allow",
@@ -3735,6 +3741,12 @@
               "how": "opt",
               "name": "--via",
               "type": "one of core|bs"
+            },
+            {
+              "help": "a released line: the GPIO's weak pull-up (up, the default) or none, the board's own pull-ups only (boundary scan has no pull cells either way)",
+              "how": "opt",
+              "name": "--pull",
+              "type": "text"
             },
             {
               "help": "pins to allow driving with no board file saying so (after checking the schematic)",
@@ -3875,6 +3887,12 @@
               "how": "opt",
               "name": "--via",
               "type": "one of core|bs"
+            },
+            {
+              "help": "a released line: the GPIO's weak pull-up (up, the default) or none, the board's own pull-ups only (boundary scan has no pull cells either way)",
+              "how": "opt",
+              "name": "--pull",
+              "type": "text"
             },
             {
               "help": "pins to allow driving with no board file saying so (after checking the schematic)",
