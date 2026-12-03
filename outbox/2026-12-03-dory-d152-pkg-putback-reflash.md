@@ -33,7 +33,12 @@ the d153 firmware on the Dory, and the tap gives a clean yes/no.
   the byte values right at 1200, 2400 and 4800 (W9 had them wrong at 4800), but the tap still loses the tail.
 - **NOTE:** the firmware gives no build ID (bcdDevice only) and the RP2350's boot ROM has no CURRENT.UF2 to read
   back, so what says the new image is on there is the copy going through and the core-direct change above.
-- F429's Dory D63AAE3CF3F431C4: NOT reflashed. Another program had it open (Access denied, no board lock held, no
-  dory process: probably a WebUSB page). Still on e5-final-04fb946. Asked the coordinator.
+- F429's Dory D63AAE3CF3F431C4: NOT reflashed at first. Another program had it open (Access denied, no board lock
+  held, no dory process: probably a WebUSB page). Later the same day, after the owner closed it: reflashed to master
+  4ec331b's firmware (with the LA ops), `out/dory_on_pico2.master-4ec331b.uf2`, sha256 a73466a5...d112. `dory doctor`
+  clean (18.75 MHz), W10's routine on USART3/PD8 at 115200 and 9600 by its own numbers (nothing listens on this PC),
+  `la capture` answers. Logs in `bench/pkg-2026-12-03/f429-reflash/`.
+- The F407's Dory then: left alone, as the d153 session had already put its build on it, and that image
+  (`d153-logic/out/dory_on_pico2.d153-build.uf2`) is the same bytes as master-4ec331b's. `la capture` answers on it.
 - `scripts/reflash.ps1` timed out waiting for the Dory to come back even when it was back: it read `dory list --json`
   as a bare list, and the answer is `{result: {probes}}` now. Fixed (a896bff), not rerun on a probe since.
