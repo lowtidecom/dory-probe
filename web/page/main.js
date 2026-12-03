@@ -32,6 +32,8 @@ export const VIEWS = [
   ['uart', 'UART', './views/uart.js'],
   ['flash', 'Flash', './views/flash.js'],
   ['wiring', 'Wiring', './views/wiring.js'],
+  // docs/153's logic analyser: the probe's own pins captured, drawn and decoded
+  ['logic', 'Logic', './views/logic.js'],
   // the package and boundary-scan pin view is d152-pkg's (docs/152 W8): views/package.js, same mount(el, ctx)
   ['package', 'Package', './views/package.js'],
   ['files', 'Files', null],

@@ -237,9 +237,20 @@ fn decode(ctx: &mut Ctx, c: &Capture) -> Result<(), Fail> {
             return Err(usage("--i2c SCL,SDA"));
         }
         need(c, &p)?;
-        let words = la::i2c_words(&la::i2c(c, p[0], p[1]));
+        let ev = la::i2c(c, p[0], p[1]);
+        let words = la::i2c_words(&ev);
         ctx.say(format!("i2c SCL GP{} SDA GP{}: {}", p[0], p[1], if words.is_empty() { "nothing" } else { &words }));
-        out.insert("i2c".into(), json!({"scl": format!("GP{}", p[0]), "sda": format!("GP{}", p[1]), "words": words}));
+        // each event at its sample, for a view to draw over the trace
+        let events: Vec<Value> = ev
+            .iter()
+            .map(|e| match e {
+                la::I2c::Start { at, repeated } => json!({"at": at, "text": if *repeated { "Sr" } else { "S" }}),
+                la::I2c::Stop { at } => json!({"at": at, "text": "P"}),
+                la::I2c::Byte { at, value, ack, addr: true } => json!({"at": at, "text": format!("{:02x}{}{}", value >> 1, if value & 1 == 1 { "R" } else { "W" }, if *ack { "+" } else { "-" })}),
+                la::I2c::Byte { at, value, ack, .. } => json!({"at": at, "text": format!("{value:02x}{}", if *ack { "+" } else { "-" })}),
+            })
+            .collect();
+        out.insert("i2c".into(), json!({"scl": format!("GP{}", p[0]), "sda": format!("GP{}", p[1]), "words": words, "events": events}));
     }
     if let Some(s) = ctx.get("--spi").map(str::to_string) {
         let mut parts: Vec<&str> = s.split(',').collect();
