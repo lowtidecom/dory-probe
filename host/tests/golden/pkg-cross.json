@@ -1,0 +1,227 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "pkg cross",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "agree": 12,
+      "chain": [
+        "0x4ba00477",
+        "0x3d0c50fd"
+      ],
+      "left_as": "the core resumed if it was running",
+      "shape": "adi-jtagdp-plus-boundary-tap",
+      "skipped": [
+        {
+          "pin": "P0",
+          "set_by": "core",
+          "want": "float",
+          "why": "the part file has no writes for an input with no pull (its pins have no `float`)"
+        },
+        {
+          "pin": "P1",
+          "set_by": "core",
+          "want": "float",
+          "why": "the part file has no writes for an input with no pull (its pins have no `float`)"
+        }
+      ],
+      "steps": [
+        {
+          "agree": true,
+          "other_not_read": null,
+          "other_read": {
+            "level": 1,
+            "mode": "input",
+            "pull": "unknown"
+          },
+          "pin": "P0",
+          "set_by": "core",
+          "setter_read": {
+            "level": 1,
+            "mode": "input",
+            "pull": "up"
+          },
+          "want": "up"
+        },
+        {
+          "agree": true,
+          "other_not_read": null,
+          "other_read": {
+            "level": 0,
+            "mode": "input",
+            "pull": "unknown"
+          },
+          "pin": "P0",
+          "set_by": "core",
+          "setter_read": {
+            "level": 0,
+            "mode": "input",
+            "pull": "down"
+          },
+          "want": "down"
+        },
+        {
+          "agree": true,
+          "other_not_read": null,
+          "other_read": {
+            "driven": 1,
+            "level": 1,
+            "mode": "output"
+          },
+          "pin": "P0",
+          "set_by": "core",
+          "setter_read": {
+            "driven": 1,
+            "level": 1,
+            "mode": "output"
+          },
+          "want": "high"
+        },
+        {
+          "agree": true,
+          "other_not_read": null,
+          "other_read": {
+            "driven": 0,
+            "level": 0,
+            "mode": "output"
+          },
+          "pin": "P0",
+          "set_by": "core",
+          "setter_read": {
+            "driven": 0,
+            "level": 0,
+            "mode": "output"
+          },
+          "want": "low"
+        },
+        {
+          "agree": true,
+          "other_not_read": "not read: EXTEST holds RSTN low, so the core is in reset",
+          "other_read": null,
+          "pin": "P0",
+          "set_by": "bs",
+          "setter_read": {
+            "driven": 1,
+            "level": 1,
+            "mode": "output"
+          },
+          "want": "high"
+        },
+        {
+          "agree": true,
+          "other_not_read": "not read: EXTEST holds RSTN low, so the core is in reset",
+          "other_read": null,
+          "pin": "P0",
+          "set_by": "bs",
+          "setter_read": {
+            "driven": 0,
+            "level": 0,
+            "mode": "output"
+          },
+          "want": "low"
+        },
+        {
+          "agree": true,
+          "other_not_read": null,
+          "other_read": {
+            "level": 1,
+            "mode": "input",
+            "pull": "unknown"
+          },
+          "pin": "P1",
+          "set_by": "core",
+          "setter_read": {
+            "level": 1,
+            "mode": "input",
+            "pull": "up"
+          },
+          "want": "up"
+        },
+        {
+          "agree": true,
+          "other_not_read": null,
+          "other_read": {
+            "level": 0,
+            "mode": "input",
+            "pull": "unknown"
+          },
+          "pin": "P1",
+          "set_by": "core",
+          "setter_read": {
+            "level": 0,
+            "mode": "input",
+            "pull": "down"
+          },
+          "want": "down"
+        },
+        {
+          "agree": true,
+          "other_not_read": null,
+          "other_read": {
+            "driven": 1,
+            "level": 1,
+            "mode": "output"
+          },
+          "pin": "P1",
+          "set_by": "core",
+          "setter_read": {
+            "driven": 1,
+            "level": 1,
+            "mode": "output"
+          },
+          "want": "high"
+        },
+        {
+          "agree": true,
+          "other_not_read": null,
+          "other_read": {
+            "driven": 0,
+            "level": 0,
+            "mode": "output"
+          },
+          "pin": "P1",
+          "set_by": "core",
+          "setter_read": {
+            "driven": 0,
+            "level": 0,
+            "mode": "output"
+          },
+          "want": "low"
+        },
+        {
+          "agree": true,
+          "other_not_read": "not read: EXTEST holds RSTN low, so the core is in reset",
+          "other_read": null,
+          "pin": "P1",
+          "set_by": "bs",
+          "setter_read": {
+            "driven": 1,
+            "level": 1,
+            "mode": "output"
+          },
+          "want": "high"
+        },
+        {
+          "agree": true,
+          "other_not_read": "not read: EXTEST holds RSTN low, so the core is in reset",
+          "other_read": null,
+          "pin": "P1",
+          "set_by": "bs",
+          "setter_read": {
+            "driven": 0,
+            "level": 0,
+            "mode": "output"
+          },
+          "want": "low"
+        }
+      ]
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

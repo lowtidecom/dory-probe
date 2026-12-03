@@ -1,0 +1,28 @@
+{
+  "exit": 1,
+  "json": {
+    "command": "pkg set",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "refused_by_policy",
+      "message": "P0=up: boundary scan sets no pulls: DORY_T8 has no pull cells, so P0 keeps the pull its GPIO had (the reset value: EXTEST holds the part in reset)"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "chain": [
+        "0x4ba00477",
+        "0x3d0c50fd"
+      ],
+      "left_as": "the core resumed if it was running",
+      "shape": "adi-jtagdp-plus-boundary-tap",
+      "via": "bs"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

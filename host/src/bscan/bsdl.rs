@@ -167,7 +167,7 @@ impl Pattern {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Bsdl {
     pub entity: String,
     pub ports: Vec<Port>,

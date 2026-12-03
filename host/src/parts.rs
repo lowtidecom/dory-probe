@@ -593,6 +593,9 @@ pub struct PinDef {
     pub pull_down: Vec<Op>,
     pub drive_high: Vec<Op>,
     pub drive_low: Vec<Op>,
+    /// an input with no pull (docs/152 W8): written by `scripts/part_pins_from_list.py --float RULE`
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub float: Vec<Op>,
     /// what the debug wire or the clock uses the pin for ([`ROLES`])
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub roles: Vec<String>,
@@ -1120,7 +1123,7 @@ impl PartFile {
                     name: d.name.clone(),
                     read: d.read,
                     bit: d.bit,
-                    ops: PinOps { pull_up: ops(&d.pull_up), pull_down: ops(&d.pull_down), drive_high: ops(&d.drive_high), drive_low: ops(&d.drive_low) },
+                    ops: PinOps { pull_up: ops(&d.pull_up), pull_down: ops(&d.pull_down), drive_high: ops(&d.drive_high), drive_low: ops(&d.drive_low), float: ops(&d.float) },
                     never_drive: row.filter(|r| r.test == Test::Pull && skip.is_none()).map(|_| why.clone()),
                     skip,
                     expect: row.filter(|r| !r.expect.is_empty()).map(|r| r.expect.clone()),

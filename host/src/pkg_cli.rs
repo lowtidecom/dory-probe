@@ -1,0 +1,517 @@
+//! `dory pkg ...` (dulse-design docs/152 W8): the part's package as its pads, each pad's state, and pins set, through
+//! the core (the part file's GPIO writes, over SWD) or boundary scan (SAMPLE and EXTEST, over JTAG). The package and
+//! the pin state are lib modules (src/package.rs, src/pinstate.rs); this is the command side.
+//!
+//! - `pkg show`: the package, no probe. With `--bsdl` the pads are checked against the BSDL's PIN_MAP.
+//! - `pkg get`: every pad's level and how the back end sees it. Reads only (inspect).
+//! - `pkg set PIN=STATE ..`: pins set, read back, held `--hold S`, then everything put back (pintest).
+//! - `pkg cross PIN ..`: each pin set by one back end and read by the other (pintest): the §152.6 check.
+//!
+//! What may be set is decided before anything is sent (src/pinstate.rs `refusal`): not a supply, crystal, strap or
+//! the debug wire's pin; within the board file's limits; and with no board file, no driving a pin the run doesn't
+//! name with `--allow`.
+
+use crate::base_cli::DapB;
+use crate::bscan_cli;
+use crate::cli::{Ctx, Fail};
+use dory_probe::bscan::bsdl::Bsdl;
+use dory_probe::cortexm;
+use dory_probe::dap::Error;
+use dory_probe::package::{self, Kind, Package};
+use dory_probe::parts::{self, Loaded, Wire};
+use dory_probe::pinstate::{self, Backend, BoardLimit, BsBackend, CoreBackend, PinRead, Via, Want};
+use serde_json::{json, Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+
+/// The package: `--package FILE.toml`, or the part's by name (`--package lqfp144`) or its only one
+fn package(ctx: &Ctx, part: Option<&str>) -> Result<Package, Fail> {
+    let arg = ctx.get("--package");
+    if let Some(f) = arg.filter(|a| a.ends_with(".toml")) {
+        return Package::parse(&ctx.read_text(f)?, f).map_err(|e| Fail::file(f, e));
+    }
+    let part = part.ok_or_else(|| Fail::new("no_target", "no part file was picked, so no package").hint("--part NAME, or --package FILE.toml"))?;
+    let set = package::Set::builtin().map_err(|e| Fail::new("unsupported", e))?;
+    set.pick(part, arg).cloned().map_err(|e| Fail::new("unsupported", e))
+}
+
+/// The run's limits on setting pins: the board file's rows, `--allow`, the part file's roles
+struct Limits {
+    board: Option<parts::Board>,
+    allow: BTreeSet<String>,
+    roles: BTreeMap<String, Vec<String>>,
+}
+
+impl Limits {
+    fn new(ctx: &Ctx, part: Option<&Loaded>) -> Result<Limits, Fail> {
+        let board = match ctx.get("--board") {
+            Some(b) => Some(parts::Board::parse(&ctx.read_text(b)?, b).map_err(|e| Fail::file(b, e))?),
+            None => None,
+        };
+        let allow = ctx.get("--allow").map(|s| s.split(',').map(|p| p.trim().to_ascii_uppercase()).filter(|p| !p.is_empty()).collect()).unwrap_or_default();
+        let roles = part.and_then(|l| l.file.pins.as_ref()).map(|p| p.pin.iter().filter(|d| !d.roles.is_empty()).map(|d| (d.name.to_ascii_uppercase(), d.roles.clone())).collect()).unwrap_or_default();
+        Ok(Limits { board, allow, roles })
+    }
+
+    fn refusal(&self, pkg: &Package, pin: &str, want: Want) -> Option<String> {
+        let kind = pkg.by_name(pin).first().map(|p| p.kind);
+        let roles = self.roles.get(&pin.to_ascii_uppercase()).cloned().unwrap_or_default();
+        let row = self.board.as_ref().map(|b| {
+            b.rows.iter().find(|r| r.pin.eq_ignore_ascii_case(pin)).map(|r| BoardLimit {
+                test: match r.test {
+                    parts::Test::Yes => "yes",
+                    parts::Test::Pull => "pull",
+                    parts::Test::Skip => "skip",
+                }
+                .into(),
+                why: if r.why.is_empty() { r.net.clone() } else { r.why.clone() },
+            })
+        });
+        pinstate::refusal(pin, want, kind, &roles, row.as_ref().map(|r| r.as_ref()), self.allow.contains(&pin.to_ascii_uppercase()))
+    }
+}
+
+/// `PIN=STATE` words, the pin by its name or its pad number
+fn wants(ctx: &Ctx, pkg: &Package) -> Result<Vec<(String, Want)>, Fail> {
+    let mut out = vec![];
+    for w in ctx.all("PIN=STATE") {
+        let (p, s) = w.split_once('=').ok_or_else(|| Fail::usage(format!("{w}: PIN=STATE (in, up, down, high, low)")))?;
+        let want = Want::parse(s).ok_or_else(|| Fail::usage(format!("{w}: the state is in, up, down, high or low")))?;
+        let pad = pkg.find(p).ok_or_else(|| Fail::usage(format!("{p}: no pad of {} has that number or name", pkg.name)))?;
+        out.push((pad.name.clone(), want));
+    }
+    Ok(out)
+}
+
+/// The io pads' names, in pad order, or the ones named on the command line
+fn pin_names(ctx: &Ctx, pkg: &Package, arg: &str) -> Result<Vec<String>, Fail> {
+    let named = ctx.all(arg);
+    if named.is_empty() {
+        return Ok(pkg.pad.iter().filter(|p| p.kind == Kind::Io).map(|p| p.name.clone()).collect());
+    }
+    named.iter().map(|n| pkg.find(n).map(|p| p.name.clone()).ok_or_else(|| Fail::usage(format!("{n}: no pad of {} has that number or name", pkg.name)))).collect()
+}
+
+fn pads_json(pkg: &Package, reads: &BTreeMap<String, PinRead>) -> Vec<Value> {
+    pkg.pad
+        .iter()
+        .filter_map(|p| reads.get(&p.name).map(|r| {
+            let mut v = r.json();
+            v["pad"] = json!(p.n);
+            v["pin"] = json!(p.name);
+            v
+        }))
+        .collect()
+}
+
+fn say_reads(ctx: &Ctx, pkg: &Package, reads: &BTreeMap<String, PinRead>, only: Option<&[String]>) {
+    for p in &pkg.pad {
+        if only.is_some_and(|o| !o.contains(&p.name)) {
+            continue;
+        }
+        if let Some(r) = reads.get(&p.name) {
+            ctx.say(format!("  pad {:>4} {:<6} {}  {}", p.n, p.name, r.level.map(|l| (l as u8).to_string()).unwrap_or("?".into()), r.seen.words()));
+        }
+    }
+}
+
+// ------------------------------------------------------------------ show
+
+pub fn show(ctx: &mut Ctx) -> Result<(), Fail> {
+    let set = parts::active();
+    let part = match ctx.get("PART") {
+        Some(n) => Some(set.get(n).ok_or_else(|| Fail::usage(format!("{n}: no such part file (dory parts list: {})", set.names().join(", "))))?),
+        None => None,
+    };
+    let pkg = package(ctx, part.map(|l| l.file.part.name.as_str()))?;
+    let part = part.or_else(|| set.get(&pkg.part));
+    let mut kinds: BTreeMap<String, usize> = BTreeMap::new();
+    for p in &pkg.pad {
+        *kinds.entry(serde_json::to_value(p.kind).unwrap().as_str().unwrap_or("").to_string()).or_default() += 1;
+    }
+    ctx.say(format!("{} {} ({:?}, {} pads, {} mm body, {} mm pitch): {}", pkg.part, pkg.name, pkg.outline, pkg.pads, pkg.body_mm, pkg.pitch_mm, kinds.iter().map(|(k, n)| format!("{n} {k}")).collect::<Vec<_>>().join(", ")));
+    ctx.say(format!("  from: {}", pkg.cite));
+    let placed = package::layout(&pkg);
+    let roles: BTreeMap<String, Vec<String>> = part.and_then(|l| l.file.pins.as_ref()).map(|p| p.pin.iter().map(|d| (d.name.clone(), d.roles.clone())).collect()).unwrap_or_default();
+    for side in ["left", "bottom", "right", "top", "under"] {
+        let names: Vec<String> = placed
+            .iter()
+            .filter(|x| serde_json::to_value(x.side).unwrap() == side)
+            .filter_map(|x| pkg.by_number(&x.n).map(|p| format!("{}:{}", p.n, p.name)))
+            .collect();
+        if !names.is_empty() {
+            ctx.say(format!("  {side}: {}", names.join(" ")));
+        }
+    }
+    let pads: Vec<Value> = pkg
+        .pad
+        .iter()
+        .zip(&placed)
+        .map(|(p, x)| {
+            json!({"n": p.n, "name": p.name, "label": p.label, "kind": p.kind, "x": x.x, "y": x.y, "w": x.w, "h": x.h, "side": x.side,
+                   "roles": roles.get(&p.name).cloned().unwrap_or_default()})
+        })
+        .collect();
+    let mut checks = Map::new();
+    if let Some(l) = part {
+        let bad = package::check_part(&pkg, &l.file);
+        ctx.say(format!("  against the part file {}: {}", l.file.part.name, if bad.is_empty() { "every io pad a pin of it, every pin on a pad".into() } else { format!("{} differences", bad.len()) }));
+        ctx.findings.extend(bad.iter().cloned());
+        checks.insert("part_file".into(), json!({"part": l.file.part.name, "differences": bad}));
+    }
+    if let Some(b) = ctx.get("--bsdl").map(str::to_string) {
+        let bsdl = Bsdl::parse(&ctx.read_text(&b)?).map_err(|e| Fail::file(&b, format!("{e:?}")))?;
+        let (n, bad) = package::check_bsdl(&pkg, &bsdl);
+        ctx.say(format!("  against {}'s PIN_MAP: {} ports, {}", bsdl.entity, n, if bad.is_empty() { "all on the pads the data sheet has".into() } else { format!("{} disagree", bad.len()) }));
+        for x in &bad {
+            ctx.say(format!("    {x}"));
+        }
+        ctx.findings.extend(bad.iter().cloned());
+        checks.insert("bsdl".into(), json!({"entity": bsdl.entity, "ports": n, "differences": bad}));
+    }
+    ctx.put("package", json!({"name": pkg.name, "part": pkg.part, "outline": pkg.outline, "pads": pkg.pads, "body_mm": pkg.body_mm, "pitch_mm": pkg.pitch_mm, "rows": pkg.rows, "cols": pkg.cols, "cite": pkg.cite, "checked": pkg.checked}));
+    ctx.put("pads", pads);
+    ctx.put("checks", checks);
+    Ok(())
+}
+
+// ------------------------------------------------------------------ the two back ends, connected
+
+/// The core over SWD: the probe, the part, its pins and how to put the core back
+struct OnCore {
+    dap: DapB,
+    d: Box<dyn dory_probe::link::Link>,
+    part: Option<&'static Loaded>,
+    core: CoreBackend,
+    was_running: Option<bool>,
+}
+
+fn no_pull(part: Option<&Loaded>) -> BTreeSet<String> {
+    part.and_then(|l| l.file.pins.as_ref()).map(|p| p.pin.iter().filter(|d| d.no_pull).map(|d| d.name.clone()).collect()).unwrap_or_default()
+}
+
+/// The pins' writes: `--list`, or the part file's with the board file on top (the wire's own pins left alone)
+fn pin_list(ctx: &mut Ctx, part: Option<&Loaded>, wire: Wire) -> Result<dory_probe::pins::PinList, Fail> {
+    if ctx.has("--list") {
+        return crate::part_cli::pin_list(ctx, part, wire);
+    }
+    let l = part.ok_or_else(|| Fail::new("no_target", "no part file was picked, so there are no pin writes").hint("`--part NAME`, or a pin list with `--list FILE`"))?;
+    let board = match ctx.get("--board") {
+        Some(b) => Some(parts::Board::parse(&ctx.read_text(b)?, b).map_err(|e| Fail::file(b, e))?),
+        None => None,
+    };
+    l.file.pin_list(board.as_ref(), Some(wire)).map_err(|e| Fail::new("unsupported", e))
+}
+
+fn on_core(ctx: &mut Ctx) -> Result<OnCore, Fail> {
+    let (mut dap, d) = crate::base_cli::connect(ctx)?;
+    let part = if ctx.has("--list") { None } else { crate::part_cli::pick_swd(ctx, &mut dap)?.0 };
+    let list = pin_list(ctx, part, Wire::Swd)?;
+    Ok(OnCore { dap, d, part, core: CoreBackend::new(list, no_pull(part)), was_running: None })
+}
+
+impl OnCore {
+    fn halt(&mut self) -> Result<(), Fail> {
+        let running = cortexm::read32(&mut self.dap, cortexm::DHCSR)? & cortexm::S_HALT == 0;
+        if running {
+            cortexm::halt(&mut self.dap)?;
+        }
+        self.was_running = Some(running);
+        Ok(())
+    }
+
+    /// The pins put back, then the core as found
+    fn finish(&mut self, ctx: &mut Ctx) -> Result<(), Fail> {
+        let mut r = dory_probe::pins::EngineRunner { d: &mut *self.d };
+        let x = self.core.restore(&mut Via::Core(&mut r));
+        if self.was_running == Some(true) {
+            cortexm::resume(&mut self.dap)?;
+        }
+        if self.was_running.is_some() {
+            ctx.note(format!("(the pins' registers put back; the core {})", if self.was_running == Some(true) { "resumed" } else { "left halted, as found" }));
+        }
+        x.map_err(Fail::from)
+    }
+}
+
+
+/// Boundary scan over JTAG: the adapter, its cell map, and the part file's names for the BSDL's ports
+struct OnChain {
+    run: bscan_cli::Run,
+    bs: BsBackend,
+}
+
+fn on_chain(ctx: &mut Ctx, reset_into_debug: bool) -> Result<OnChain, Fail> {
+    let mut run = bscan_cli::connect_as(ctx, reset_into_debug)?;
+    let b = match bscan_cli::cells(ctx, run.part) {
+        Ok(Some(b)) => b,
+        Ok(None) => {
+            run.finish(ctx)?;
+            return Err(Fail::usage("boundary scan: --bsdl or --map (the cell map) is needed"));
+        }
+        Err(e) => {
+            run.finish(ctx)?;
+            return Err(e);
+        }
+    };
+    let ports = run.part.and_then(|l| l.file.pins.as_ref()).map(|p| p.pin.iter().filter_map(|d| d.port.clone().map(|x| (d.name.clone(), x))).collect()).unwrap_or_default();
+    Ok(OnChain { run, bs: BsBackend::new(b, ports) })
+}
+
+fn via_name(ctx: &Ctx) -> &'static str {
+    match ctx.get("--via") {
+        Some("bs") => "bs",
+        _ => "core",
+    }
+}
+
+/// Read every `secs` / 4 until `secs` is up (or Ctrl-C), each read an event: a page's view polls nothing while a
+/// set is held. Returns the reads made.
+fn hold(ctx: &mut Ctx, pkg: &Package, secs: f64, mut read: impl FnMut() -> Result<BTreeMap<String, PinRead>, Error>) -> Result<usize, Fail> {
+    if secs <= 0.0 {
+        return Ok(0);
+    }
+    let _g = dory_probe::interrupt::arm();
+    let t0 = crate::clock::Instant::now();
+    let mut n = 0;
+    ctx.note(format!("holding for {secs} s (Ctrl-C ends it early), then putting the pins back"));
+    while t0.elapsed().as_secs_f64() < secs && !dory_probe::interrupt::hit() {
+        crate::clock::sleep(Duration::from_millis(250));
+        let r = read()?;
+        n += 1;
+        ctx.event(json!({"kind": "pins", "t_s": t0.elapsed().as_secs_f64(), "pads": pads_json(pkg, &r)}));
+    }
+    Ok(n)
+}
+
+// ------------------------------------------------------------------ get
+
+pub fn get(ctx: &mut Ctx) -> Result<(), Fail> {
+    let via = via_name(ctx);
+    ctx.put("via", via);
+    if via == "core" {
+        let mut oc = on_core(ctx)?;
+        let pkg = package(ctx, oc.part.map(|l| l.file.part.name.as_str()))?;
+        let names = pin_names(ctx, &pkg, "PIN")?;
+        let mut r = dory_probe::pins::EngineRunner { d: &mut *oc.d };
+        let reads = oc.core.read(&mut Via::Core(&mut r), &names)?;
+        ctx.say(format!("{} {}, by the core's registers ({} pins; the core left as it was, nothing written):", pkg.part, pkg.name, reads.len()));
+        say_reads(ctx, &pkg, &reads, None);
+        ctx.put("package", &pkg.name);
+        ctx.put("pads", pads_json(&pkg, &reads));
+        return Ok(());
+    }
+    let mut ch = on_chain(ctx, false)?;
+    let x = (|| -> Result<_, Fail> {
+        let pkg = package(ctx, ch.run.part.map(|l| l.file.part.name.as_str()))?;
+        let names = pin_names(ctx, &pkg, "PIN")?;
+        let reads = ch.bs.read(&mut Via::Chain(ch.run.p()), &names)?;
+        Ok((pkg, reads))
+    })();
+    let fin = ch.run.finish(ctx);
+    let (pkg, reads) = x?;
+    fin?;
+    ctx.say(format!("{} {}, by SAMPLE ({} pins; 'driven' is the core's output enable as the control cells capture it, pulls aren't seen):", pkg.part, pkg.name, reads.len()));
+    say_reads(ctx, &pkg, &reads, None);
+    ctx.put("package", &pkg.name);
+    ctx.put("pads", pads_json(&pkg, &reads));
+    Ok(())
+}
+
+// ------------------------------------------------------------------ set
+
+fn check_wants(ctx: &mut Ctx, pkg: &Package, lim: &Limits, be: &dyn Backend, want: &[(String, Want)]) -> Result<(), Fail> {
+    for (p, w) in want {
+        if let Some(why) = lim.refusal(pkg, p, *w).or_else(|| be.cannot(p, *w)) {
+            return Err(Fail::from(Error::Refused(format!("{p}={}: {why}", w.name()))));
+        }
+        if let Some(n) = be.note(p, *w) {
+            ctx.note(format!("{p}: {n}"));
+        }
+    }
+    Ok(())
+}
+
+fn say_set(ctx: &mut Ctx, pkg: &Package, want: &[(String, Want)], reads: &BTreeMap<String, PinRead>, be: &dyn Backend) {
+    let mut out = vec![];
+    for (p, w) in want {
+        let r = reads.get(p);
+        let level = r.and_then(|r| r.level);
+        let ok = match w {
+            Want::High => level == Some(true),
+            Want::Low => level == Some(false),
+            _ => true,
+        };
+        ctx.say(format!(
+            "{p} (pad {}) {}: reads {}, {}{}",
+            pkg.by_name(p).first().map(|d| d.n.as_str()).unwrap_or("?"),
+            w.name(),
+            level.map(|l| (l as u8).to_string()).unwrap_or("?".into()),
+            r.map(|r| r.seen.words()).unwrap_or_default(),
+            if ok { "" } else { "  <- not the level it was driven to: something on the board holds it" }
+        ));
+        if !ok {
+            ctx.findings.push(format!("{p} driven {} by {} reads {}", w.name(), be.name(), level.map(|l| (l as u8).to_string()).unwrap_or("?".into())));
+        }
+        out.push(json!({"pin": p, "want": w, "read": r.map(|r| r.json()), "note": be.note(p, *w)}));
+    }
+    ctx.put("set", out);
+}
+
+pub fn set(ctx: &mut Ctx) -> Result<(), Fail> {
+    let via = via_name(ctx);
+    let secs = ctx.float_or("--hold", 0.0);
+    ctx.put("via", via);
+    if via == "core" {
+        let mut oc = on_core(ctx)?;
+        let pkg = package(ctx, oc.part.map(|l| l.file.part.name.as_str()))?;
+        let want = wants(ctx, &pkg)?;
+        let lim = Limits::new(ctx, oc.part)?;
+        check_wants(ctx, &pkg, &lim, &oc.core, &want)?;
+        let names = pin_names(ctx, &pkg, "--no-such-arg")?;
+        oc.halt()?;
+        let x = (|| -> Result<_, Fail> {
+            let mut r = dory_probe::pins::EngineRunner { d: &mut *oc.d };
+            oc.core.set(&mut Via::Core(&mut r), &want)?;
+            let reads = oc.core.read(&mut Via::Core(&mut r), &names)?;
+            say_set(ctx, &pkg, &want, &reads, &oc.core);
+            let n = hold(ctx, &pkg, secs, || oc.core.read(&mut Via::Core(&mut dory_probe::pins::EngineRunner { d: &mut *oc.d }), &names))?;
+            Ok((reads, n))
+        })();
+        let fin = oc.finish(ctx);
+        let (reads, n) = x?;
+        fin?;
+        ctx.put("pads", pads_json(&pkg, &reads));
+        ctx.put("held", json!({"seconds": secs, "reads": n}));
+        ctx.put("put_back", true);
+        return Ok(());
+    }
+    let mut ch = on_chain(ctx, true)?;
+    let x = (|| -> Result<_, Fail> {
+        let pkg = package(ctx, ch.run.part.map(|l| l.file.part.name.as_str()))?;
+        let want = wants(ctx, &pkg)?;
+        let lim = Limits::new(ctx, ch.run.part)?;
+        check_wants(ctx, &pkg, &lim, &ch.bs, &want)?;
+        if let Some(c) = ch.bs.compliance() {
+            ctx.note(format!("EXTEST runs with {c} held (the BSDL's compliance pattern): the part is in reset while these pins are driven"));
+        }
+        let names = pin_names(ctx, &pkg, "--no-such-arg")?;
+        let r = (|| -> Result<_, Fail> {
+            ch.bs.set(&mut Via::Chain(ch.run.p()), &want)?;
+            let reads = ch.bs.read(&mut Via::Chain(ch.run.p()), &names)?;
+            say_set(ctx, &pkg, &want, &reads, &ch.bs);
+            let n = hold(ctx, &pkg, secs, || ch.bs.read(&mut Via::Chain(ch.run.p()), &names))?;
+            Ok((reads, n))
+        })();
+        let back = ch.bs.restore(&mut Via::Chain(ch.run.p()));
+        let (reads, n) = r?;
+        back?;
+        Ok((pkg, reads, n))
+    })();
+    let fin = ch.run.finish(ctx);
+    let (pkg, reads, n) = x?;
+    fin?;
+    ctx.put("pads", pads_json(&pkg, &reads));
+    ctx.put("held", json!({"seconds": secs, "reads": n}));
+    ctx.put("put_back", true);
+    Ok(())
+}
+
+// ------------------------------------------------------------------ cross
+
+/// One step of the cross check: a pin set by one back end, read by both
+fn row(by: &str, pin: &str, want: Want, setter: Option<&PinRead>, other: Option<&PinRead>, other_why: Option<String>) -> (Value, bool, String) {
+    let lv = |r: Option<&PinRead>| r.and_then(|r| r.level);
+    let want_level = match want {
+        Want::High => Some(true),
+        Want::Low => Some(false),
+        _ => None,
+    };
+    // agree: the two back ends read the same level; a drive also reads the level it was driven to
+    let both = lv(setter).is_some() && lv(other).is_some();
+    let agree = match (both, want_level) {
+        (true, Some(l)) => lv(setter) == Some(l) && lv(other) == Some(l),
+        (true, None) => lv(setter) == lv(other),
+        (false, Some(l)) => lv(setter) == Some(l),
+        (false, None) => true,
+    };
+    let s = |r: Option<&PinRead>| r.map(|r| format!("{} ({})", r.level.map(|l| (l as u8).to_string()).unwrap_or("?".into()), r.seen.words())).unwrap_or("-".into());
+    let other_by = if by == "core" { "bs" } else { "core" };
+    let line = format!(
+        "  {pin:<6} {by:>4} sets {:<5} {by} reads {:<34} {other_by} reads {}{}",
+        want.name(),
+        s(setter),
+        other_why.clone().unwrap_or_else(|| s(other)),
+        if agree { "" } else { "   <- DISAGREE" }
+    );
+    let v = json!({"pin": pin, "set_by": by, "want": want, "setter_read": setter.map(|r| r.json()), "other_read": other.map(|r| r.json()), "other_not_read": other_why, "agree": agree});
+    (v, agree, line)
+}
+
+pub fn cross(ctx: &mut Ctx) -> Result<(), Fail> {
+    let mut ch = on_chain(ctx, true)?;
+    let x = (|| -> Result<_, Fail> {
+        let pkg = package(ctx, ch.run.part.map(|l| l.file.part.name.as_str()))?;
+        let pins = pin_names(ctx, &pkg, "PIN")?;
+        let lim = Limits::new(ctx, ch.run.part)?;
+        let list = pin_list(ctx, ch.run.part, Wire::Jtag)?;
+        let mut core = CoreBackend::new(list, no_pull(ch.run.part));
+        let compliance = ch.bs.compliance();
+        ctx.say(format!("{} {}: each pin set through the core then read by SAMPLE, then driven by EXTEST and read back:", pkg.part, pkg.name));
+        let (mut rows, mut agree, mut skipped) = (vec![], 0, vec![]);
+        for p in &pins {
+            for w in [Want::Up, Want::Down, Want::Float, Want::High, Want::Low] {
+                if let Some(why) = lim.refusal(&pkg, p, w).or_else(|| core.cannot(p, w)) {
+                    skipped.push(json!({"pin": p, "set_by": "core", "want": w, "why": why}));
+                    continue;
+                }
+                core.set(&mut Via::Chain(ch.run.p()), &[(p.clone(), w)])?;
+                let c = core.read(&mut Via::Chain(ch.run.p()), std::slice::from_ref(p))?;
+                let b = ch.bs.read(&mut Via::Chain(ch.run.p()), std::slice::from_ref(p))?;
+                let (v, ok, line) = row("core", p, w, c.get(p), b.get(p), None);
+                ctx.say(line);
+                agree += ok as usize;
+                rows.push(v);
+            }
+            core.restore(&mut Via::Chain(ch.run.p()))?;
+            for w in [Want::High, Want::Low] {
+                if let Some(why) = lim.refusal(&pkg, p, w).or_else(|| ch.bs.cannot(p, w)) {
+                    skipped.push(json!({"pin": p, "set_by": "bs", "want": w, "why": why}));
+                    continue;
+                }
+                let r = (|| -> Result<_, Fail> {
+                    ch.bs.set(&mut Via::Chain(ch.run.p()), &[(p.clone(), w)])?;
+                    let b = ch.bs.read(&mut Via::Chain(ch.run.p()), std::slice::from_ref(p))?;
+                    // the core can't be asked while the compliance pattern holds the part in reset
+                    let (c, why) = match &compliance {
+                        Some(cp) => (None, Some(format!("not read: EXTEST holds {cp}, so the core is in reset"))),
+                        None => (core.read(&mut Via::Chain(ch.run.p()), std::slice::from_ref(p))?.remove(p), None),
+                    };
+                    Ok((b, c, why))
+                })();
+                let back = ch.bs.restore(&mut Via::Chain(ch.run.p()));
+                let (b, c, why) = r?;
+                back?;
+                let (v, ok, line) = row("bs", p, w, b.get(p), c.as_ref(), why);
+                ctx.say(line);
+                agree += ok as usize;
+                rows.push(v);
+            }
+        }
+        Ok((rows, agree, skipped))
+    })();
+    let fin = ch.run.finish(ctx);
+    let (rows, agree, skipped) = x?;
+    fin?;
+    ctx.say(format!("{} of {} steps agree; {} skipped (refused)", agree, rows.len(), skipped.len()));
+    for s in &skipped {
+        ctx.note(format!("  skipped {} {} by {}: {}", s["pin"].as_str().unwrap_or(""), s["want"].as_str().unwrap_or(""), s["set_by"].as_str().unwrap_or(""), s["why"].as_str().unwrap_or("")));
+    }
+    for r in rows.iter().filter(|r| r["agree"] == false) {
+        ctx.findings.push(format!("{} set {} by {}: the back ends disagree", r["pin"].as_str().unwrap_or(""), r["want"].as_str().unwrap_or(""), r["set_by"].as_str().unwrap_or("")));
+    }
+    ctx.put("steps", rows);
+    ctx.put("agree", agree);
+    ctx.put("skipped", skipped);
+    Ok(())
+}

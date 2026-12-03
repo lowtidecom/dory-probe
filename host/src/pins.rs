@@ -65,6 +65,9 @@ pub struct PinOps {
     pub pull_down: Vec<FieldOp>,
     pub drive_high: Vec<FieldOp>,
     pub drive_low: Vec<FieldOp>,
+    /// an input with no pull (docs/152 W8); empty where the part file doesn't say how
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub float: Vec<FieldOp>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -129,8 +132,8 @@ impl PinList {
             if p.bit > 31 {
                 return Err(format!("{}: bit {} is not in a 32-bit register", p.name, p.bit));
             }
-            for (what, ops) in [("pull_up", &p.ops.pull_up), ("pull_down", &p.ops.pull_down), ("drive_high", &p.ops.drive_high), ("drive_low", &p.ops.drive_low)] {
-                if ops.is_empty() && p.skip.is_none() {
+            for (what, ops) in [("pull_up", &p.ops.pull_up), ("pull_down", &p.ops.pull_down), ("drive_high", &p.ops.drive_high), ("drive_low", &p.ops.drive_low), ("float", &p.ops.float)] {
+                if ops.is_empty() && p.skip.is_none() && what != "float" {
                     return Err(format!("{}: no {what} ops", p.name));
                 }
                 for o in ops {
@@ -151,7 +154,8 @@ impl PinList {
         Ok(())
     }
 
-    fn reads(&self) -> Vec<u32> {
+    /// The input registers, each once
+    pub fn reads(&self) -> Vec<u32> {
         let mut r = vec![];
         for p in self.pins.iter().filter(|p| p.skip.is_none()) {
             if !r.contains(&p.read) {
@@ -351,6 +355,13 @@ impl<T: Transport> Runner for DapRunner<'_, T> {
 
 /// The registers as found, to put back with [`restore`]
 pub struct Saved(BTreeMap<u32, u32>, Vec<u32>);
+
+impl Saved {
+    /// A register as it was found
+    pub fn value(&self, addr: u32) -> Option<u32> {
+        self.0.get(&addr).copied()
+    }
+}
 
 /// Read the setup registers, write the setup (the ports' clocks on), then read every pin register. In that order
 /// because an unclocked port reads 0: on the F429 a save before the clock enable read GPIOA's MODER as 0, and

@@ -24,6 +24,9 @@ const BOARD: Arg = opt("--board", File, "BOARD.csv", "the board file: pins to sk
 const ROUTINE: Arg = opt("--routine", File, "FILE.flm", "an FLM to use instead of the part file's routine (a vendor's, from its CMSIS pack)");
 const VDD: Arg = opt("--vdd", Num, "MV", "Cortex-M: the board's supply in mV, which picks the routine by the part file's [flash] vdd_mv (default: its supply_mv)");
 const PARTS_DIR: Arg = opt("--parts", File, "DIR", "part files that add to the built-in set or replace one of it");
+const PKG: Arg = opt("--package", Text, "NAME|FILE.toml", "the package: the part's by name (lqfp144), or a package file (the part's only one if none)");
+const VIA: Arg = opt("--via", Choice(&["core", "bs"]), "", "core: the part file's GPIO writes over SWD (default); bs: boundary scan over JTAG");
+const ALLOW_PINS: Arg = opt("--allow", Text, "P,Q", "pins to allow driving with no board file saying so (after checking the schematic)");
 const SAFE: Arg = opt("--safe", Text, "P,Q", "the pins the board allows driving (all others refused)");
 const ALLOW: Arg = opt("--allow", Text, "P", "a pin the drive policy refuses, allowed for this run");
 /// The e200's flash flags (a Cortex-M refuses them)
@@ -257,6 +260,18 @@ pub static TABLE: &[Cmd] = &[
         summary: "a board's quick status with no test: the wire, the core, the pins, the boundary TAP",
         run: check_cli::run,
     },
+    // ---- the package view (docs/152 W8)
+    c(&["pkg", "show"], &[pos_opt("PART", Text, "the part (dory parts list); else the package file's"), PKG, opt("--bsdl", File, "", "check the pads against this BSDL's PIN_MAP")], NOPROBE, None, "the part's package: each pad's number, name, kind and place (no probe)", crate::pkg_cli::show),
+    c(&["pkg", "get"], &[pos_any("PIN", Text, "pads by name or number (every io pad if none)"), VIA, PKG, LIST, BOARD, BS_BSDL, BS_MAP], SWD, Inspect, "each pad's level and mode, by the core's registers or by SAMPLE; nothing written", crate::pkg_cli::get),
+    c(
+        &["pkg", "set"],
+        &[pos_many("PIN=STATE", Text, "in, up, down, high or low; the pin by name or pad number"), VIA, opt("--hold", Float, "S", "keep them set this long, read every 0.25 s (0)"), ALLOW_PINS, PKG, LIST, BOARD, BS_BSDL, BS_MAP],
+        SWD,
+        Pintest,
+        "set pins (input with the pull up, down or off; output high or low), read back, then put everything back",
+        crate::pkg_cli::set,
+    ),
+    c(&["pkg", "cross"], &[pos_many("PIN", Text, "pads by name or number"), ALLOW_PINS, PKG, LIST, BOARD, BS_BSDL, BS_MAP], SWD, Pintest, "each pin set by the core and read by SAMPLE, then driven by EXTEST and read back: the two back ends against each other", crate::pkg_cli::cross),
     // ---- boundary scan
     c(&["bs", "length"], &[BS_BSDL, BS_MAP], SWD, Inspect, "the boundary register's length, by shifting", bs::bs_length),
     c(&["bs", "sample"], &[pos_any("PIN", Text, "pins to show (all if none)"), BS_BSDL, BS_MAP], SWD, Inspect, "SAMPLE: each pin's level", bs::bs_sample),

@@ -122,7 +122,7 @@ cite = "RM0090 rev 22 §3.5-3.9 (FLASH_KEYR, FLASH_SR, FLASH_CR: the unlock, sec
 checked = "bench 2026-12-02, NUCLEO-F429ZI (Dory D63AAE3CF3F431C4): 32 KB new at 0x08008000 in 0.89 s, the same again 0.13 s (all skipped), bank 2 sector 12 by plan then --commit, a stale --commit refused, the board's 2 MB put back and read back equal (dory-probe bench/flash-parts-2026-12-02/f429)"
 
 [pins]
-cite = "DS_STM32F429 rev 14 §2 Table 2 (114 GPIOs in the LQFP144 column; port H has PH0 and PH1 only); RM0090 §8.4 (GPIOx_MODER, OTYPER, PUPDR, IDR, ODR at +0x00, +0x04, +0x0C, +0x10, +0x14), §6.3.10 (RCC_AHB1ENR); dulse model STM32F429 via dulsec debug pins"
+cite = "DS_STM32F429 rev 14 §2 Table 2 (114 GPIOs in the LQFP144 column; port H has PH0 and PH1 only); RM0090 §8.4 (GPIOx_MODER, OTYPER, PUPDR, IDR, ODR at +0x00, +0x04, +0x0C, +0x10, +0x14), §6.3.10 (RCC_AHB1ENR); dulse model STM32F429 via dulsec debug pins; `float` (an input, no pull) by scripts/part_pins_from_list.py --float stm32: MODER input and GPIOx_PUPDR 00, RM0090 §8.4.4 (2026-12-02, docs/152 W8)"
 checked = "bench 2026-12-01, NUCLEO-F429ZI: dory pins with this file and bench/f429/nucleo-f429zi-pins.csv, the same classes as master's binary with dulsec's list"
 setup = [{ addr = 0x40023830, mask = 0x00000001, value = 0x00000001 }, { addr = 0x40023830, mask = 0x00000002, value = 0x00000002 }, { addr = 0x40023830, mask = 0x00000004, value = 0x00000004 }, { addr = 0x40023830, mask = 0x00000008, value = 0x00000008 }, { addr = 0x40023830, mask = 0x00000010, value = 0x00000010 }, { addr = 0x40023830, mask = 0x00000020, value = 0x00000020 }, { addr = 0x40023830, mask = 0x00000040, value = 0x00000040 }, { addr = 0x40023830, mask = 0x00000080, value = 0x00000080 }]
 registers = [
@@ -140,6 +140,7 @@ read = 0x40020010
 bit = 0
 pull_up = [{ addr = 0x40020000, mask = 0x00000003, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00000003, value = 0x00000001 }]
 pull_down = [{ addr = 0x40020000, mask = 0x00000003, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00000003, value = 0x00000002 }]
+float = [{ addr = 0x40020000, mask = 0x00000003, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00000003, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020014, mask = 0x00000001, value = 0x00000001 }, { addr = 0x40020004, mask = 0x00000001, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40020000, mask = 0x00000003, value = 0x00000001 }]
 drive_low = [{ addr = 0x40020014, mask = 0x00000001, value = 0x00000000 }, { addr = 0x40020004, mask = 0x00000001, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40020000, mask = 0x00000003, value = 0x00000001 }]
 
@@ -149,6 +150,7 @@ read = 0x40020010
 bit = 1
 pull_up = [{ addr = 0x40020000, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x0000000C, value = 0x00000004 }]
 pull_down = [{ addr = 0x40020000, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x0000000C, value = 0x00000008 }]
+float = [{ addr = 0x40020000, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x0000000C, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020014, mask = 0x00000002, value = 0x00000002 }, { addr = 0x40020004, mask = 0x00000002, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40020000, mask = 0x0000000C, value = 0x00000004 }]
 drive_low = [{ addr = 0x40020014, mask = 0x00000002, value = 0x00000000 }, { addr = 0x40020004, mask = 0x00000002, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40020000, mask = 0x0000000C, value = 0x00000004 }]
 
@@ -158,6 +160,7 @@ read = 0x40020010
 bit = 2
 pull_up = [{ addr = 0x40020000, mask = 0x00000030, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00000030, value = 0x00000010 }]
 pull_down = [{ addr = 0x40020000, mask = 0x00000030, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00000030, value = 0x00000020 }]
+float = [{ addr = 0x40020000, mask = 0x00000030, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00000030, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020014, mask = 0x00000004, value = 0x00000004 }, { addr = 0x40020004, mask = 0x00000004, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00000030, value = 0x00000000 }, { addr = 0x40020000, mask = 0x00000030, value = 0x00000010 }]
 drive_low = [{ addr = 0x40020014, mask = 0x00000004, value = 0x00000000 }, { addr = 0x40020004, mask = 0x00000004, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00000030, value = 0x00000000 }, { addr = 0x40020000, mask = 0x00000030, value = 0x00000010 }]
 
@@ -167,6 +170,7 @@ read = 0x40020010
 bit = 3
 pull_up = [{ addr = 0x40020000, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x000000C0, value = 0x00000040 }]
 pull_down = [{ addr = 0x40020000, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x000000C0, value = 0x00000080 }]
+float = [{ addr = 0x40020000, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x000000C0, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020014, mask = 0x00000008, value = 0x00000008 }, { addr = 0x40020004, mask = 0x00000008, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x40020000, mask = 0x000000C0, value = 0x00000040 }]
 drive_low = [{ addr = 0x40020014, mask = 0x00000008, value = 0x00000000 }, { addr = 0x40020004, mask = 0x00000008, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x40020000, mask = 0x000000C0, value = 0x00000040 }]
 
@@ -176,6 +180,7 @@ read = 0x40020010
 bit = 4
 pull_up = [{ addr = 0x40020000, mask = 0x00000300, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00000300, value = 0x00000100 }]
 pull_down = [{ addr = 0x40020000, mask = 0x00000300, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00000300, value = 0x00000200 }]
+float = [{ addr = 0x40020000, mask = 0x00000300, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00000300, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020014, mask = 0x00000010, value = 0x00000010 }, { addr = 0x40020004, mask = 0x00000010, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00000300, value = 0x00000000 }, { addr = 0x40020000, mask = 0x00000300, value = 0x00000100 }]
 drive_low = [{ addr = 0x40020014, mask = 0x00000010, value = 0x00000000 }, { addr = 0x40020004, mask = 0x00000010, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00000300, value = 0x00000000 }, { addr = 0x40020000, mask = 0x00000300, value = 0x00000100 }]
 
@@ -185,6 +190,7 @@ read = 0x40020010
 bit = 5
 pull_up = [{ addr = 0x40020000, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00000C00, value = 0x00000400 }]
 pull_down = [{ addr = 0x40020000, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00000C00, value = 0x00000800 }]
+float = [{ addr = 0x40020000, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00000C00, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020014, mask = 0x00000020, value = 0x00000020 }, { addr = 0x40020004, mask = 0x00000020, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x40020000, mask = 0x00000C00, value = 0x00000400 }]
 drive_low = [{ addr = 0x40020014, mask = 0x00000020, value = 0x00000000 }, { addr = 0x40020004, mask = 0x00000020, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x40020000, mask = 0x00000C00, value = 0x00000400 }]
 
@@ -194,6 +200,7 @@ read = 0x40020010
 bit = 6
 pull_up = [{ addr = 0x40020000, mask = 0x00003000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00003000, value = 0x00001000 }]
 pull_down = [{ addr = 0x40020000, mask = 0x00003000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00003000, value = 0x00002000 }]
+float = [{ addr = 0x40020000, mask = 0x00003000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00003000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020014, mask = 0x00000040, value = 0x00000040 }, { addr = 0x40020004, mask = 0x00000040, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00003000, value = 0x00000000 }, { addr = 0x40020000, mask = 0x00003000, value = 0x00001000 }]
 drive_low = [{ addr = 0x40020014, mask = 0x00000040, value = 0x00000000 }, { addr = 0x40020004, mask = 0x00000040, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00003000, value = 0x00000000 }, { addr = 0x40020000, mask = 0x00003000, value = 0x00001000 }]
 
@@ -203,6 +210,7 @@ read = 0x40020010
 bit = 7
 pull_up = [{ addr = 0x40020000, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x0000C000, value = 0x00004000 }]
 pull_down = [{ addr = 0x40020000, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x0000C000, value = 0x00008000 }]
+float = [{ addr = 0x40020000, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x0000C000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020014, mask = 0x00000080, value = 0x00000080 }, { addr = 0x40020004, mask = 0x00000080, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x40020000, mask = 0x0000C000, value = 0x00004000 }]
 drive_low = [{ addr = 0x40020014, mask = 0x00000080, value = 0x00000000 }, { addr = 0x40020004, mask = 0x00000080, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x40020000, mask = 0x0000C000, value = 0x00004000 }]
 
@@ -212,6 +220,7 @@ read = 0x40020010
 bit = 8
 pull_up = [{ addr = 0x40020000, mask = 0x00030000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00030000, value = 0x00010000 }]
 pull_down = [{ addr = 0x40020000, mask = 0x00030000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00030000, value = 0x00020000 }]
+float = [{ addr = 0x40020000, mask = 0x00030000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00030000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020014, mask = 0x00000100, value = 0x00000100 }, { addr = 0x40020004, mask = 0x00000100, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00030000, value = 0x00000000 }, { addr = 0x40020000, mask = 0x00030000, value = 0x00010000 }]
 drive_low = [{ addr = 0x40020014, mask = 0x00000100, value = 0x00000000 }, { addr = 0x40020004, mask = 0x00000100, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00030000, value = 0x00000000 }, { addr = 0x40020000, mask = 0x00030000, value = 0x00010000 }]
 
@@ -221,6 +230,7 @@ read = 0x40020010
 bit = 9
 pull_up = [{ addr = 0x40020000, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x000C0000, value = 0x00040000 }]
 pull_down = [{ addr = 0x40020000, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x000C0000, value = 0x00080000 }]
+float = [{ addr = 0x40020000, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x000C0000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020014, mask = 0x00000200, value = 0x00000200 }, { addr = 0x40020004, mask = 0x00000200, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x40020000, mask = 0x000C0000, value = 0x00040000 }]
 drive_low = [{ addr = 0x40020014, mask = 0x00000200, value = 0x00000000 }, { addr = 0x40020004, mask = 0x00000200, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x40020000, mask = 0x000C0000, value = 0x00040000 }]
 
@@ -230,6 +240,7 @@ read = 0x40020010
 bit = 10
 pull_up = [{ addr = 0x40020000, mask = 0x00300000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00300000, value = 0x00100000 }]
 pull_down = [{ addr = 0x40020000, mask = 0x00300000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00300000, value = 0x00200000 }]
+float = [{ addr = 0x40020000, mask = 0x00300000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00300000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020014, mask = 0x00000400, value = 0x00000400 }, { addr = 0x40020004, mask = 0x00000400, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00300000, value = 0x00000000 }, { addr = 0x40020000, mask = 0x00300000, value = 0x00100000 }]
 drive_low = [{ addr = 0x40020014, mask = 0x00000400, value = 0x00000000 }, { addr = 0x40020004, mask = 0x00000400, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00300000, value = 0x00000000 }, { addr = 0x40020000, mask = 0x00300000, value = 0x00100000 }]
 
@@ -239,6 +250,7 @@ read = 0x40020010
 bit = 11
 pull_up = [{ addr = 0x40020000, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00C00000, value = 0x00400000 }]
 pull_down = [{ addr = 0x40020000, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00C00000, value = 0x00800000 }]
+float = [{ addr = 0x40020000, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00C00000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020014, mask = 0x00000800, value = 0x00000800 }, { addr = 0x40020004, mask = 0x00000800, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x40020000, mask = 0x00C00000, value = 0x00400000 }]
 drive_low = [{ addr = 0x40020014, mask = 0x00000800, value = 0x00000000 }, { addr = 0x40020004, mask = 0x00000800, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x40020000, mask = 0x00C00000, value = 0x00400000 }]
 
@@ -248,6 +260,7 @@ read = 0x40020010
 bit = 12
 pull_up = [{ addr = 0x40020000, mask = 0x03000000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x03000000, value = 0x01000000 }]
 pull_down = [{ addr = 0x40020000, mask = 0x03000000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x03000000, value = 0x02000000 }]
+float = [{ addr = 0x40020000, mask = 0x03000000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x03000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020014, mask = 0x00001000, value = 0x00001000 }, { addr = 0x40020004, mask = 0x00001000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x03000000, value = 0x00000000 }, { addr = 0x40020000, mask = 0x03000000, value = 0x01000000 }]
 drive_low = [{ addr = 0x40020014, mask = 0x00001000, value = 0x00000000 }, { addr = 0x40020004, mask = 0x00001000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x03000000, value = 0x00000000 }, { addr = 0x40020000, mask = 0x03000000, value = 0x01000000 }]
 
@@ -257,6 +270,7 @@ read = 0x40020010
 bit = 13
 pull_up = [{ addr = 0x40020000, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x0C000000, value = 0x04000000 }]
 pull_down = [{ addr = 0x40020000, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x0C000000, value = 0x08000000 }]
+float = [{ addr = 0x40020000, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x0C000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020014, mask = 0x00002000, value = 0x00002000 }, { addr = 0x40020004, mask = 0x00002000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x40020000, mask = 0x0C000000, value = 0x04000000 }]
 drive_low = [{ addr = 0x40020014, mask = 0x00002000, value = 0x00000000 }, { addr = 0x40020004, mask = 0x00002000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x40020000, mask = 0x0C000000, value = 0x04000000 }]
 roles = ["swdio", "tms"]
@@ -267,6 +281,7 @@ read = 0x40020010
 bit = 14
 pull_up = [{ addr = 0x40020000, mask = 0x30000000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x30000000, value = 0x10000000 }]
 pull_down = [{ addr = 0x40020000, mask = 0x30000000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x30000000, value = 0x20000000 }]
+float = [{ addr = 0x40020000, mask = 0x30000000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x30000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020014, mask = 0x00004000, value = 0x00004000 }, { addr = 0x40020004, mask = 0x00004000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x30000000, value = 0x00000000 }, { addr = 0x40020000, mask = 0x30000000, value = 0x10000000 }]
 drive_low = [{ addr = 0x40020014, mask = 0x00004000, value = 0x00000000 }, { addr = 0x40020004, mask = 0x00004000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0x30000000, value = 0x00000000 }, { addr = 0x40020000, mask = 0x30000000, value = 0x10000000 }]
 roles = ["swclk", "tck"]
@@ -277,6 +292,7 @@ read = 0x40020010
 bit = 15
 pull_up = [{ addr = 0x40020000, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0xC0000000, value = 0x40000000 }]
 pull_down = [{ addr = 0x40020000, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0xC0000000, value = 0x80000000 }]
+float = [{ addr = 0x40020000, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0xC0000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020014, mask = 0x00008000, value = 0x00008000 }, { addr = 0x40020004, mask = 0x00008000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x40020000, mask = 0xC0000000, value = 0x40000000 }]
 drive_low = [{ addr = 0x40020014, mask = 0x00008000, value = 0x00000000 }, { addr = 0x40020004, mask = 0x00008000, value = 0x00000000 }, { addr = 0x4002000C, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x40020000, mask = 0xC0000000, value = 0x40000000 }]
 roles = ["tdi"]
@@ -287,6 +303,7 @@ read = 0x40020410
 bit = 0
 pull_up = [{ addr = 0x40020400, mask = 0x00000003, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00000003, value = 0x00000001 }]
 pull_down = [{ addr = 0x40020400, mask = 0x00000003, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00000003, value = 0x00000002 }]
+float = [{ addr = 0x40020400, mask = 0x00000003, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00000003, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020414, mask = 0x00000001, value = 0x00000001 }, { addr = 0x40020404, mask = 0x00000001, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40020400, mask = 0x00000003, value = 0x00000001 }]
 drive_low = [{ addr = 0x40020414, mask = 0x00000001, value = 0x00000000 }, { addr = 0x40020404, mask = 0x00000001, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40020400, mask = 0x00000003, value = 0x00000001 }]
 
@@ -296,6 +313,7 @@ read = 0x40020410
 bit = 1
 pull_up = [{ addr = 0x40020400, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x0000000C, value = 0x00000004 }]
 pull_down = [{ addr = 0x40020400, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x0000000C, value = 0x00000008 }]
+float = [{ addr = 0x40020400, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x0000000C, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020414, mask = 0x00000002, value = 0x00000002 }, { addr = 0x40020404, mask = 0x00000002, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40020400, mask = 0x0000000C, value = 0x00000004 }]
 drive_low = [{ addr = 0x40020414, mask = 0x00000002, value = 0x00000000 }, { addr = 0x40020404, mask = 0x00000002, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40020400, mask = 0x0000000C, value = 0x00000004 }]
 
@@ -305,6 +323,7 @@ read = 0x40020410
 bit = 2
 pull_up = [{ addr = 0x40020400, mask = 0x00000030, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00000030, value = 0x00000010 }]
 pull_down = [{ addr = 0x40020400, mask = 0x00000030, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00000030, value = 0x00000020 }]
+float = [{ addr = 0x40020400, mask = 0x00000030, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00000030, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020414, mask = 0x00000004, value = 0x00000004 }, { addr = 0x40020404, mask = 0x00000004, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00000030, value = 0x00000000 }, { addr = 0x40020400, mask = 0x00000030, value = 0x00000010 }]
 drive_low = [{ addr = 0x40020414, mask = 0x00000004, value = 0x00000000 }, { addr = 0x40020404, mask = 0x00000004, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00000030, value = 0x00000000 }, { addr = 0x40020400, mask = 0x00000030, value = 0x00000010 }]
 
@@ -314,6 +333,7 @@ read = 0x40020410
 bit = 3
 pull_up = [{ addr = 0x40020400, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x000000C0, value = 0x00000040 }]
 pull_down = [{ addr = 0x40020400, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x000000C0, value = 0x00000080 }]
+float = [{ addr = 0x40020400, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x000000C0, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020414, mask = 0x00000008, value = 0x00000008 }, { addr = 0x40020404, mask = 0x00000008, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x40020400, mask = 0x000000C0, value = 0x00000040 }]
 drive_low = [{ addr = 0x40020414, mask = 0x00000008, value = 0x00000000 }, { addr = 0x40020404, mask = 0x00000008, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x40020400, mask = 0x000000C0, value = 0x00000040 }]
 roles = ["tdo", "swo"]
@@ -324,6 +344,7 @@ read = 0x40020410
 bit = 4
 pull_up = [{ addr = 0x40020400, mask = 0x00000300, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00000300, value = 0x00000100 }]
 pull_down = [{ addr = 0x40020400, mask = 0x00000300, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00000300, value = 0x00000200 }]
+float = [{ addr = 0x40020400, mask = 0x00000300, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00000300, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020414, mask = 0x00000010, value = 0x00000010 }, { addr = 0x40020404, mask = 0x00000010, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00000300, value = 0x00000000 }, { addr = 0x40020400, mask = 0x00000300, value = 0x00000100 }]
 drive_low = [{ addr = 0x40020414, mask = 0x00000010, value = 0x00000000 }, { addr = 0x40020404, mask = 0x00000010, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00000300, value = 0x00000000 }, { addr = 0x40020400, mask = 0x00000300, value = 0x00000100 }]
 roles = ["ntrst"]
@@ -334,6 +355,7 @@ read = 0x40020410
 bit = 5
 pull_up = [{ addr = 0x40020400, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00000C00, value = 0x00000400 }]
 pull_down = [{ addr = 0x40020400, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00000C00, value = 0x00000800 }]
+float = [{ addr = 0x40020400, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00000C00, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020414, mask = 0x00000020, value = 0x00000020 }, { addr = 0x40020404, mask = 0x00000020, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x40020400, mask = 0x00000C00, value = 0x00000400 }]
 drive_low = [{ addr = 0x40020414, mask = 0x00000020, value = 0x00000000 }, { addr = 0x40020404, mask = 0x00000020, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x40020400, mask = 0x00000C00, value = 0x00000400 }]
 
@@ -343,6 +365,7 @@ read = 0x40020410
 bit = 6
 pull_up = [{ addr = 0x40020400, mask = 0x00003000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00003000, value = 0x00001000 }]
 pull_down = [{ addr = 0x40020400, mask = 0x00003000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00003000, value = 0x00002000 }]
+float = [{ addr = 0x40020400, mask = 0x00003000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00003000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020414, mask = 0x00000040, value = 0x00000040 }, { addr = 0x40020404, mask = 0x00000040, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00003000, value = 0x00000000 }, { addr = 0x40020400, mask = 0x00003000, value = 0x00001000 }]
 drive_low = [{ addr = 0x40020414, mask = 0x00000040, value = 0x00000000 }, { addr = 0x40020404, mask = 0x00000040, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00003000, value = 0x00000000 }, { addr = 0x40020400, mask = 0x00003000, value = 0x00001000 }]
 
@@ -352,6 +375,7 @@ read = 0x40020410
 bit = 7
 pull_up = [{ addr = 0x40020400, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x0000C000, value = 0x00004000 }]
 pull_down = [{ addr = 0x40020400, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x0000C000, value = 0x00008000 }]
+float = [{ addr = 0x40020400, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x0000C000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020414, mask = 0x00000080, value = 0x00000080 }, { addr = 0x40020404, mask = 0x00000080, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x40020400, mask = 0x0000C000, value = 0x00004000 }]
 drive_low = [{ addr = 0x40020414, mask = 0x00000080, value = 0x00000000 }, { addr = 0x40020404, mask = 0x00000080, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x40020400, mask = 0x0000C000, value = 0x00004000 }]
 
@@ -361,6 +385,7 @@ read = 0x40020410
 bit = 8
 pull_up = [{ addr = 0x40020400, mask = 0x00030000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00030000, value = 0x00010000 }]
 pull_down = [{ addr = 0x40020400, mask = 0x00030000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00030000, value = 0x00020000 }]
+float = [{ addr = 0x40020400, mask = 0x00030000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00030000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020414, mask = 0x00000100, value = 0x00000100 }, { addr = 0x40020404, mask = 0x00000100, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00030000, value = 0x00000000 }, { addr = 0x40020400, mask = 0x00030000, value = 0x00010000 }]
 drive_low = [{ addr = 0x40020414, mask = 0x00000100, value = 0x00000000 }, { addr = 0x40020404, mask = 0x00000100, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00030000, value = 0x00000000 }, { addr = 0x40020400, mask = 0x00030000, value = 0x00010000 }]
 
@@ -370,6 +395,7 @@ read = 0x40020410
 bit = 9
 pull_up = [{ addr = 0x40020400, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x000C0000, value = 0x00040000 }]
 pull_down = [{ addr = 0x40020400, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x000C0000, value = 0x00080000 }]
+float = [{ addr = 0x40020400, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x000C0000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020414, mask = 0x00000200, value = 0x00000200 }, { addr = 0x40020404, mask = 0x00000200, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x40020400, mask = 0x000C0000, value = 0x00040000 }]
 drive_low = [{ addr = 0x40020414, mask = 0x00000200, value = 0x00000000 }, { addr = 0x40020404, mask = 0x00000200, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x40020400, mask = 0x000C0000, value = 0x00040000 }]
 
@@ -379,6 +405,7 @@ read = 0x40020410
 bit = 10
 pull_up = [{ addr = 0x40020400, mask = 0x00300000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00300000, value = 0x00100000 }]
 pull_down = [{ addr = 0x40020400, mask = 0x00300000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00300000, value = 0x00200000 }]
+float = [{ addr = 0x40020400, mask = 0x00300000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00300000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020414, mask = 0x00000400, value = 0x00000400 }, { addr = 0x40020404, mask = 0x00000400, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00300000, value = 0x00000000 }, { addr = 0x40020400, mask = 0x00300000, value = 0x00100000 }]
 drive_low = [{ addr = 0x40020414, mask = 0x00000400, value = 0x00000000 }, { addr = 0x40020404, mask = 0x00000400, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00300000, value = 0x00000000 }, { addr = 0x40020400, mask = 0x00300000, value = 0x00100000 }]
 
@@ -388,6 +415,7 @@ read = 0x40020410
 bit = 11
 pull_up = [{ addr = 0x40020400, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00C00000, value = 0x00400000 }]
 pull_down = [{ addr = 0x40020400, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00C00000, value = 0x00800000 }]
+float = [{ addr = 0x40020400, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00C00000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020414, mask = 0x00000800, value = 0x00000800 }, { addr = 0x40020404, mask = 0x00000800, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x40020400, mask = 0x00C00000, value = 0x00400000 }]
 drive_low = [{ addr = 0x40020414, mask = 0x00000800, value = 0x00000000 }, { addr = 0x40020404, mask = 0x00000800, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x40020400, mask = 0x00C00000, value = 0x00400000 }]
 
@@ -397,6 +425,7 @@ read = 0x40020410
 bit = 12
 pull_up = [{ addr = 0x40020400, mask = 0x03000000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x03000000, value = 0x01000000 }]
 pull_down = [{ addr = 0x40020400, mask = 0x03000000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x03000000, value = 0x02000000 }]
+float = [{ addr = 0x40020400, mask = 0x03000000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x03000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020414, mask = 0x00001000, value = 0x00001000 }, { addr = 0x40020404, mask = 0x00001000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x03000000, value = 0x00000000 }, { addr = 0x40020400, mask = 0x03000000, value = 0x01000000 }]
 drive_low = [{ addr = 0x40020414, mask = 0x00001000, value = 0x00000000 }, { addr = 0x40020404, mask = 0x00001000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x03000000, value = 0x00000000 }, { addr = 0x40020400, mask = 0x03000000, value = 0x01000000 }]
 
@@ -406,6 +435,7 @@ read = 0x40020410
 bit = 13
 pull_up = [{ addr = 0x40020400, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x0C000000, value = 0x04000000 }]
 pull_down = [{ addr = 0x40020400, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x0C000000, value = 0x08000000 }]
+float = [{ addr = 0x40020400, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x0C000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020414, mask = 0x00002000, value = 0x00002000 }, { addr = 0x40020404, mask = 0x00002000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x40020400, mask = 0x0C000000, value = 0x04000000 }]
 drive_low = [{ addr = 0x40020414, mask = 0x00002000, value = 0x00000000 }, { addr = 0x40020404, mask = 0x00002000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x40020400, mask = 0x0C000000, value = 0x04000000 }]
 
@@ -415,6 +445,7 @@ read = 0x40020410
 bit = 14
 pull_up = [{ addr = 0x40020400, mask = 0x30000000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x30000000, value = 0x10000000 }]
 pull_down = [{ addr = 0x40020400, mask = 0x30000000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x30000000, value = 0x20000000 }]
+float = [{ addr = 0x40020400, mask = 0x30000000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x30000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020414, mask = 0x00004000, value = 0x00004000 }, { addr = 0x40020404, mask = 0x00004000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x30000000, value = 0x00000000 }, { addr = 0x40020400, mask = 0x30000000, value = 0x10000000 }]
 drive_low = [{ addr = 0x40020414, mask = 0x00004000, value = 0x00000000 }, { addr = 0x40020404, mask = 0x00004000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0x30000000, value = 0x00000000 }, { addr = 0x40020400, mask = 0x30000000, value = 0x10000000 }]
 
@@ -424,6 +455,7 @@ read = 0x40020410
 bit = 15
 pull_up = [{ addr = 0x40020400, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0xC0000000, value = 0x40000000 }]
 pull_down = [{ addr = 0x40020400, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0xC0000000, value = 0x80000000 }]
+float = [{ addr = 0x40020400, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0xC0000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020414, mask = 0x00008000, value = 0x00008000 }, { addr = 0x40020404, mask = 0x00008000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x40020400, mask = 0xC0000000, value = 0x40000000 }]
 drive_low = [{ addr = 0x40020414, mask = 0x00008000, value = 0x00000000 }, { addr = 0x40020404, mask = 0x00008000, value = 0x00000000 }, { addr = 0x4002040C, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x40020400, mask = 0xC0000000, value = 0x40000000 }]
 
@@ -433,6 +465,7 @@ read = 0x40020810
 bit = 0
 pull_up = [{ addr = 0x40020800, mask = 0x00000003, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00000003, value = 0x00000001 }]
 pull_down = [{ addr = 0x40020800, mask = 0x00000003, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00000003, value = 0x00000002 }]
+float = [{ addr = 0x40020800, mask = 0x00000003, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00000003, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020814, mask = 0x00000001, value = 0x00000001 }, { addr = 0x40020804, mask = 0x00000001, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40020800, mask = 0x00000003, value = 0x00000001 }]
 drive_low = [{ addr = 0x40020814, mask = 0x00000001, value = 0x00000000 }, { addr = 0x40020804, mask = 0x00000001, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40020800, mask = 0x00000003, value = 0x00000001 }]
 
@@ -442,6 +475,7 @@ read = 0x40020810
 bit = 1
 pull_up = [{ addr = 0x40020800, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x0000000C, value = 0x00000004 }]
 pull_down = [{ addr = 0x40020800, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x0000000C, value = 0x00000008 }]
+float = [{ addr = 0x40020800, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x0000000C, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020814, mask = 0x00000002, value = 0x00000002 }, { addr = 0x40020804, mask = 0x00000002, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40020800, mask = 0x0000000C, value = 0x00000004 }]
 drive_low = [{ addr = 0x40020814, mask = 0x00000002, value = 0x00000000 }, { addr = 0x40020804, mask = 0x00000002, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40020800, mask = 0x0000000C, value = 0x00000004 }]
 
@@ -451,6 +485,7 @@ read = 0x40020810
 bit = 2
 pull_up = [{ addr = 0x40020800, mask = 0x00000030, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00000030, value = 0x00000010 }]
 pull_down = [{ addr = 0x40020800, mask = 0x00000030, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00000030, value = 0x00000020 }]
+float = [{ addr = 0x40020800, mask = 0x00000030, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00000030, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020814, mask = 0x00000004, value = 0x00000004 }, { addr = 0x40020804, mask = 0x00000004, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00000030, value = 0x00000000 }, { addr = 0x40020800, mask = 0x00000030, value = 0x00000010 }]
 drive_low = [{ addr = 0x40020814, mask = 0x00000004, value = 0x00000000 }, { addr = 0x40020804, mask = 0x00000004, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00000030, value = 0x00000000 }, { addr = 0x40020800, mask = 0x00000030, value = 0x00000010 }]
 
@@ -460,6 +495,7 @@ read = 0x40020810
 bit = 3
 pull_up = [{ addr = 0x40020800, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x000000C0, value = 0x00000040 }]
 pull_down = [{ addr = 0x40020800, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x000000C0, value = 0x00000080 }]
+float = [{ addr = 0x40020800, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x000000C0, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020814, mask = 0x00000008, value = 0x00000008 }, { addr = 0x40020804, mask = 0x00000008, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x40020800, mask = 0x000000C0, value = 0x00000040 }]
 drive_low = [{ addr = 0x40020814, mask = 0x00000008, value = 0x00000000 }, { addr = 0x40020804, mask = 0x00000008, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x40020800, mask = 0x000000C0, value = 0x00000040 }]
 
@@ -469,6 +505,7 @@ read = 0x40020810
 bit = 4
 pull_up = [{ addr = 0x40020800, mask = 0x00000300, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00000300, value = 0x00000100 }]
 pull_down = [{ addr = 0x40020800, mask = 0x00000300, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00000300, value = 0x00000200 }]
+float = [{ addr = 0x40020800, mask = 0x00000300, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00000300, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020814, mask = 0x00000010, value = 0x00000010 }, { addr = 0x40020804, mask = 0x00000010, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00000300, value = 0x00000000 }, { addr = 0x40020800, mask = 0x00000300, value = 0x00000100 }]
 drive_low = [{ addr = 0x40020814, mask = 0x00000010, value = 0x00000000 }, { addr = 0x40020804, mask = 0x00000010, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00000300, value = 0x00000000 }, { addr = 0x40020800, mask = 0x00000300, value = 0x00000100 }]
 
@@ -478,6 +515,7 @@ read = 0x40020810
 bit = 5
 pull_up = [{ addr = 0x40020800, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00000C00, value = 0x00000400 }]
 pull_down = [{ addr = 0x40020800, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00000C00, value = 0x00000800 }]
+float = [{ addr = 0x40020800, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00000C00, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020814, mask = 0x00000020, value = 0x00000020 }, { addr = 0x40020804, mask = 0x00000020, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x40020800, mask = 0x00000C00, value = 0x00000400 }]
 drive_low = [{ addr = 0x40020814, mask = 0x00000020, value = 0x00000000 }, { addr = 0x40020804, mask = 0x00000020, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x40020800, mask = 0x00000C00, value = 0x00000400 }]
 
@@ -487,6 +525,7 @@ read = 0x40020810
 bit = 6
 pull_up = [{ addr = 0x40020800, mask = 0x00003000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00003000, value = 0x00001000 }]
 pull_down = [{ addr = 0x40020800, mask = 0x00003000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00003000, value = 0x00002000 }]
+float = [{ addr = 0x40020800, mask = 0x00003000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00003000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020814, mask = 0x00000040, value = 0x00000040 }, { addr = 0x40020804, mask = 0x00000040, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00003000, value = 0x00000000 }, { addr = 0x40020800, mask = 0x00003000, value = 0x00001000 }]
 drive_low = [{ addr = 0x40020814, mask = 0x00000040, value = 0x00000000 }, { addr = 0x40020804, mask = 0x00000040, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00003000, value = 0x00000000 }, { addr = 0x40020800, mask = 0x00003000, value = 0x00001000 }]
 
@@ -496,6 +535,7 @@ read = 0x40020810
 bit = 7
 pull_up = [{ addr = 0x40020800, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x0000C000, value = 0x00004000 }]
 pull_down = [{ addr = 0x40020800, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x0000C000, value = 0x00008000 }]
+float = [{ addr = 0x40020800, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x0000C000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020814, mask = 0x00000080, value = 0x00000080 }, { addr = 0x40020804, mask = 0x00000080, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x40020800, mask = 0x0000C000, value = 0x00004000 }]
 drive_low = [{ addr = 0x40020814, mask = 0x00000080, value = 0x00000000 }, { addr = 0x40020804, mask = 0x00000080, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x40020800, mask = 0x0000C000, value = 0x00004000 }]
 
@@ -505,6 +545,7 @@ read = 0x40020810
 bit = 8
 pull_up = [{ addr = 0x40020800, mask = 0x00030000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00030000, value = 0x00010000 }]
 pull_down = [{ addr = 0x40020800, mask = 0x00030000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00030000, value = 0x00020000 }]
+float = [{ addr = 0x40020800, mask = 0x00030000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00030000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020814, mask = 0x00000100, value = 0x00000100 }, { addr = 0x40020804, mask = 0x00000100, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00030000, value = 0x00000000 }, { addr = 0x40020800, mask = 0x00030000, value = 0x00010000 }]
 drive_low = [{ addr = 0x40020814, mask = 0x00000100, value = 0x00000000 }, { addr = 0x40020804, mask = 0x00000100, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00030000, value = 0x00000000 }, { addr = 0x40020800, mask = 0x00030000, value = 0x00010000 }]
 
@@ -514,6 +555,7 @@ read = 0x40020810
 bit = 9
 pull_up = [{ addr = 0x40020800, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x000C0000, value = 0x00040000 }]
 pull_down = [{ addr = 0x40020800, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x000C0000, value = 0x00080000 }]
+float = [{ addr = 0x40020800, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x000C0000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020814, mask = 0x00000200, value = 0x00000200 }, { addr = 0x40020804, mask = 0x00000200, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x40020800, mask = 0x000C0000, value = 0x00040000 }]
 drive_low = [{ addr = 0x40020814, mask = 0x00000200, value = 0x00000000 }, { addr = 0x40020804, mask = 0x00000200, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x40020800, mask = 0x000C0000, value = 0x00040000 }]
 
@@ -523,6 +565,7 @@ read = 0x40020810
 bit = 10
 pull_up = [{ addr = 0x40020800, mask = 0x00300000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00300000, value = 0x00100000 }]
 pull_down = [{ addr = 0x40020800, mask = 0x00300000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00300000, value = 0x00200000 }]
+float = [{ addr = 0x40020800, mask = 0x00300000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00300000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020814, mask = 0x00000400, value = 0x00000400 }, { addr = 0x40020804, mask = 0x00000400, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00300000, value = 0x00000000 }, { addr = 0x40020800, mask = 0x00300000, value = 0x00100000 }]
 drive_low = [{ addr = 0x40020814, mask = 0x00000400, value = 0x00000000 }, { addr = 0x40020804, mask = 0x00000400, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00300000, value = 0x00000000 }, { addr = 0x40020800, mask = 0x00300000, value = 0x00100000 }]
 
@@ -532,6 +575,7 @@ read = 0x40020810
 bit = 11
 pull_up = [{ addr = 0x40020800, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00C00000, value = 0x00400000 }]
 pull_down = [{ addr = 0x40020800, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00C00000, value = 0x00800000 }]
+float = [{ addr = 0x40020800, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00C00000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020814, mask = 0x00000800, value = 0x00000800 }, { addr = 0x40020804, mask = 0x00000800, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x40020800, mask = 0x00C00000, value = 0x00400000 }]
 drive_low = [{ addr = 0x40020814, mask = 0x00000800, value = 0x00000000 }, { addr = 0x40020804, mask = 0x00000800, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x40020800, mask = 0x00C00000, value = 0x00400000 }]
 
@@ -541,6 +585,7 @@ read = 0x40020810
 bit = 12
 pull_up = [{ addr = 0x40020800, mask = 0x03000000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x03000000, value = 0x01000000 }]
 pull_down = [{ addr = 0x40020800, mask = 0x03000000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x03000000, value = 0x02000000 }]
+float = [{ addr = 0x40020800, mask = 0x03000000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x03000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020814, mask = 0x00001000, value = 0x00001000 }, { addr = 0x40020804, mask = 0x00001000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x03000000, value = 0x00000000 }, { addr = 0x40020800, mask = 0x03000000, value = 0x01000000 }]
 drive_low = [{ addr = 0x40020814, mask = 0x00001000, value = 0x00000000 }, { addr = 0x40020804, mask = 0x00001000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x03000000, value = 0x00000000 }, { addr = 0x40020800, mask = 0x03000000, value = 0x01000000 }]
 
@@ -550,6 +595,7 @@ read = 0x40020810
 bit = 13
 pull_up = [{ addr = 0x40020800, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x0C000000, value = 0x04000000 }]
 pull_down = [{ addr = 0x40020800, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x0C000000, value = 0x08000000 }]
+float = [{ addr = 0x40020800, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x0C000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020814, mask = 0x00002000, value = 0x00002000 }, { addr = 0x40020804, mask = 0x00002000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x40020800, mask = 0x0C000000, value = 0x04000000 }]
 drive_low = [{ addr = 0x40020814, mask = 0x00002000, value = 0x00000000 }, { addr = 0x40020804, mask = 0x00002000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x40020800, mask = 0x0C000000, value = 0x04000000 }]
 
@@ -559,6 +605,7 @@ read = 0x40020810
 bit = 14
 pull_up = [{ addr = 0x40020800, mask = 0x30000000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x30000000, value = 0x10000000 }]
 pull_down = [{ addr = 0x40020800, mask = 0x30000000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x30000000, value = 0x20000000 }]
+float = [{ addr = 0x40020800, mask = 0x30000000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x30000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020814, mask = 0x00004000, value = 0x00004000 }, { addr = 0x40020804, mask = 0x00004000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x30000000, value = 0x00000000 }, { addr = 0x40020800, mask = 0x30000000, value = 0x10000000 }]
 drive_low = [{ addr = 0x40020814, mask = 0x00004000, value = 0x00000000 }, { addr = 0x40020804, mask = 0x00004000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0x30000000, value = 0x00000000 }, { addr = 0x40020800, mask = 0x30000000, value = 0x10000000 }]
 
@@ -568,6 +615,7 @@ read = 0x40020810
 bit = 15
 pull_up = [{ addr = 0x40020800, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0xC0000000, value = 0x40000000 }]
 pull_down = [{ addr = 0x40020800, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0xC0000000, value = 0x80000000 }]
+float = [{ addr = 0x40020800, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0xC0000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020814, mask = 0x00008000, value = 0x00008000 }, { addr = 0x40020804, mask = 0x00008000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x40020800, mask = 0xC0000000, value = 0x40000000 }]
 drive_low = [{ addr = 0x40020814, mask = 0x00008000, value = 0x00000000 }, { addr = 0x40020804, mask = 0x00008000, value = 0x00000000 }, { addr = 0x4002080C, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x40020800, mask = 0xC0000000, value = 0x40000000 }]
 
@@ -577,6 +625,7 @@ read = 0x40020C10
 bit = 0
 pull_up = [{ addr = 0x40020C00, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00000003, value = 0x00000001 }]
 pull_down = [{ addr = 0x40020C00, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00000003, value = 0x00000002 }]
+float = [{ addr = 0x40020C00, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00000003, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020C14, mask = 0x00000001, value = 0x00000001 }, { addr = 0x40020C04, mask = 0x00000001, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x00000003, value = 0x00000001 }]
 drive_low = [{ addr = 0x40020C14, mask = 0x00000001, value = 0x00000000 }, { addr = 0x40020C04, mask = 0x00000001, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x00000003, value = 0x00000001 }]
 
@@ -586,6 +635,7 @@ read = 0x40020C10
 bit = 1
 pull_up = [{ addr = 0x40020C00, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x0000000C, value = 0x00000004 }]
 pull_down = [{ addr = 0x40020C00, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x0000000C, value = 0x00000008 }]
+float = [{ addr = 0x40020C00, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x0000000C, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020C14, mask = 0x00000002, value = 0x00000002 }, { addr = 0x40020C04, mask = 0x00000002, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x0000000C, value = 0x00000004 }]
 drive_low = [{ addr = 0x40020C14, mask = 0x00000002, value = 0x00000000 }, { addr = 0x40020C04, mask = 0x00000002, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x0000000C, value = 0x00000004 }]
 
@@ -595,6 +645,7 @@ read = 0x40020C10
 bit = 2
 pull_up = [{ addr = 0x40020C00, mask = 0x00000030, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00000030, value = 0x00000010 }]
 pull_down = [{ addr = 0x40020C00, mask = 0x00000030, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00000030, value = 0x00000020 }]
+float = [{ addr = 0x40020C00, mask = 0x00000030, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00000030, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020C14, mask = 0x00000004, value = 0x00000004 }, { addr = 0x40020C04, mask = 0x00000004, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00000030, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x00000030, value = 0x00000010 }]
 drive_low = [{ addr = 0x40020C14, mask = 0x00000004, value = 0x00000000 }, { addr = 0x40020C04, mask = 0x00000004, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00000030, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x00000030, value = 0x00000010 }]
 
@@ -604,6 +655,7 @@ read = 0x40020C10
 bit = 3
 pull_up = [{ addr = 0x40020C00, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x000000C0, value = 0x00000040 }]
 pull_down = [{ addr = 0x40020C00, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x000000C0, value = 0x00000080 }]
+float = [{ addr = 0x40020C00, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x000000C0, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020C14, mask = 0x00000008, value = 0x00000008 }, { addr = 0x40020C04, mask = 0x00000008, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x000000C0, value = 0x00000040 }]
 drive_low = [{ addr = 0x40020C14, mask = 0x00000008, value = 0x00000000 }, { addr = 0x40020C04, mask = 0x00000008, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x000000C0, value = 0x00000040 }]
 
@@ -613,6 +665,7 @@ read = 0x40020C10
 bit = 4
 pull_up = [{ addr = 0x40020C00, mask = 0x00000300, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00000300, value = 0x00000100 }]
 pull_down = [{ addr = 0x40020C00, mask = 0x00000300, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00000300, value = 0x00000200 }]
+float = [{ addr = 0x40020C00, mask = 0x00000300, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00000300, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020C14, mask = 0x00000010, value = 0x00000010 }, { addr = 0x40020C04, mask = 0x00000010, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00000300, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x00000300, value = 0x00000100 }]
 drive_low = [{ addr = 0x40020C14, mask = 0x00000010, value = 0x00000000 }, { addr = 0x40020C04, mask = 0x00000010, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00000300, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x00000300, value = 0x00000100 }]
 
@@ -622,6 +675,7 @@ read = 0x40020C10
 bit = 5
 pull_up = [{ addr = 0x40020C00, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00000C00, value = 0x00000400 }]
 pull_down = [{ addr = 0x40020C00, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00000C00, value = 0x00000800 }]
+float = [{ addr = 0x40020C00, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00000C00, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020C14, mask = 0x00000020, value = 0x00000020 }, { addr = 0x40020C04, mask = 0x00000020, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x00000C00, value = 0x00000400 }]
 drive_low = [{ addr = 0x40020C14, mask = 0x00000020, value = 0x00000000 }, { addr = 0x40020C04, mask = 0x00000020, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x00000C00, value = 0x00000400 }]
 
@@ -631,6 +685,7 @@ read = 0x40020C10
 bit = 6
 pull_up = [{ addr = 0x40020C00, mask = 0x00003000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00003000, value = 0x00001000 }]
 pull_down = [{ addr = 0x40020C00, mask = 0x00003000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00003000, value = 0x00002000 }]
+float = [{ addr = 0x40020C00, mask = 0x00003000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00003000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020C14, mask = 0x00000040, value = 0x00000040 }, { addr = 0x40020C04, mask = 0x00000040, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00003000, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x00003000, value = 0x00001000 }]
 drive_low = [{ addr = 0x40020C14, mask = 0x00000040, value = 0x00000000 }, { addr = 0x40020C04, mask = 0x00000040, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00003000, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x00003000, value = 0x00001000 }]
 
@@ -640,6 +695,7 @@ read = 0x40020C10
 bit = 7
 pull_up = [{ addr = 0x40020C00, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x0000C000, value = 0x00004000 }]
 pull_down = [{ addr = 0x40020C00, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x0000C000, value = 0x00008000 }]
+float = [{ addr = 0x40020C00, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x0000C000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020C14, mask = 0x00000080, value = 0x00000080 }, { addr = 0x40020C04, mask = 0x00000080, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x0000C000, value = 0x00004000 }]
 drive_low = [{ addr = 0x40020C14, mask = 0x00000080, value = 0x00000000 }, { addr = 0x40020C04, mask = 0x00000080, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x0000C000, value = 0x00004000 }]
 
@@ -649,6 +705,7 @@ read = 0x40020C10
 bit = 8
 pull_up = [{ addr = 0x40020C00, mask = 0x00030000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00030000, value = 0x00010000 }]
 pull_down = [{ addr = 0x40020C00, mask = 0x00030000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00030000, value = 0x00020000 }]
+float = [{ addr = 0x40020C00, mask = 0x00030000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00030000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020C14, mask = 0x00000100, value = 0x00000100 }, { addr = 0x40020C04, mask = 0x00000100, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00030000, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x00030000, value = 0x00010000 }]
 drive_low = [{ addr = 0x40020C14, mask = 0x00000100, value = 0x00000000 }, { addr = 0x40020C04, mask = 0x00000100, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00030000, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x00030000, value = 0x00010000 }]
 
@@ -658,6 +715,7 @@ read = 0x40020C10
 bit = 9
 pull_up = [{ addr = 0x40020C00, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x000C0000, value = 0x00040000 }]
 pull_down = [{ addr = 0x40020C00, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x000C0000, value = 0x00080000 }]
+float = [{ addr = 0x40020C00, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x000C0000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020C14, mask = 0x00000200, value = 0x00000200 }, { addr = 0x40020C04, mask = 0x00000200, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x000C0000, value = 0x00040000 }]
 drive_low = [{ addr = 0x40020C14, mask = 0x00000200, value = 0x00000000 }, { addr = 0x40020C04, mask = 0x00000200, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x000C0000, value = 0x00040000 }]
 
@@ -667,6 +725,7 @@ read = 0x40020C10
 bit = 10
 pull_up = [{ addr = 0x40020C00, mask = 0x00300000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00300000, value = 0x00100000 }]
 pull_down = [{ addr = 0x40020C00, mask = 0x00300000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00300000, value = 0x00200000 }]
+float = [{ addr = 0x40020C00, mask = 0x00300000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00300000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020C14, mask = 0x00000400, value = 0x00000400 }, { addr = 0x40020C04, mask = 0x00000400, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00300000, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x00300000, value = 0x00100000 }]
 drive_low = [{ addr = 0x40020C14, mask = 0x00000400, value = 0x00000000 }, { addr = 0x40020C04, mask = 0x00000400, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00300000, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x00300000, value = 0x00100000 }]
 
@@ -676,6 +735,7 @@ read = 0x40020C10
 bit = 11
 pull_up = [{ addr = 0x40020C00, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00C00000, value = 0x00400000 }]
 pull_down = [{ addr = 0x40020C00, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00C00000, value = 0x00800000 }]
+float = [{ addr = 0x40020C00, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00C00000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020C14, mask = 0x00000800, value = 0x00000800 }, { addr = 0x40020C04, mask = 0x00000800, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x00C00000, value = 0x00400000 }]
 drive_low = [{ addr = 0x40020C14, mask = 0x00000800, value = 0x00000000 }, { addr = 0x40020C04, mask = 0x00000800, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x00C00000, value = 0x00400000 }]
 
@@ -685,6 +745,7 @@ read = 0x40020C10
 bit = 12
 pull_up = [{ addr = 0x40020C00, mask = 0x03000000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x03000000, value = 0x01000000 }]
 pull_down = [{ addr = 0x40020C00, mask = 0x03000000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x03000000, value = 0x02000000 }]
+float = [{ addr = 0x40020C00, mask = 0x03000000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x03000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020C14, mask = 0x00001000, value = 0x00001000 }, { addr = 0x40020C04, mask = 0x00001000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x03000000, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x03000000, value = 0x01000000 }]
 drive_low = [{ addr = 0x40020C14, mask = 0x00001000, value = 0x00000000 }, { addr = 0x40020C04, mask = 0x00001000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x03000000, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x03000000, value = 0x01000000 }]
 
@@ -694,6 +755,7 @@ read = 0x40020C10
 bit = 13
 pull_up = [{ addr = 0x40020C00, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x0C000000, value = 0x04000000 }]
 pull_down = [{ addr = 0x40020C00, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x0C000000, value = 0x08000000 }]
+float = [{ addr = 0x40020C00, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x0C000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020C14, mask = 0x00002000, value = 0x00002000 }, { addr = 0x40020C04, mask = 0x00002000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x0C000000, value = 0x04000000 }]
 drive_low = [{ addr = 0x40020C14, mask = 0x00002000, value = 0x00000000 }, { addr = 0x40020C04, mask = 0x00002000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x0C000000, value = 0x04000000 }]
 
@@ -703,6 +765,7 @@ read = 0x40020C10
 bit = 14
 pull_up = [{ addr = 0x40020C00, mask = 0x30000000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x30000000, value = 0x10000000 }]
 pull_down = [{ addr = 0x40020C00, mask = 0x30000000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x30000000, value = 0x20000000 }]
+float = [{ addr = 0x40020C00, mask = 0x30000000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x30000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020C14, mask = 0x00004000, value = 0x00004000 }, { addr = 0x40020C04, mask = 0x00004000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x30000000, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x30000000, value = 0x10000000 }]
 drive_low = [{ addr = 0x40020C14, mask = 0x00004000, value = 0x00000000 }, { addr = 0x40020C04, mask = 0x00004000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0x30000000, value = 0x00000000 }, { addr = 0x40020C00, mask = 0x30000000, value = 0x10000000 }]
 
@@ -712,6 +775,7 @@ read = 0x40020C10
 bit = 15
 pull_up = [{ addr = 0x40020C00, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0xC0000000, value = 0x40000000 }]
 pull_down = [{ addr = 0x40020C00, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0xC0000000, value = 0x80000000 }]
+float = [{ addr = 0x40020C00, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0xC0000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40020C14, mask = 0x00008000, value = 0x00008000 }, { addr = 0x40020C04, mask = 0x00008000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x40020C00, mask = 0xC0000000, value = 0x40000000 }]
 drive_low = [{ addr = 0x40020C14, mask = 0x00008000, value = 0x00000000 }, { addr = 0x40020C04, mask = 0x00008000, value = 0x00000000 }, { addr = 0x40020C0C, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x40020C00, mask = 0xC0000000, value = 0x40000000 }]
 
@@ -721,6 +785,7 @@ read = 0x40021010
 bit = 0
 pull_up = [{ addr = 0x40021000, mask = 0x00000003, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00000003, value = 0x00000001 }]
 pull_down = [{ addr = 0x40021000, mask = 0x00000003, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00000003, value = 0x00000002 }]
+float = [{ addr = 0x40021000, mask = 0x00000003, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00000003, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021014, mask = 0x00000001, value = 0x00000001 }, { addr = 0x40021004, mask = 0x00000001, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40021000, mask = 0x00000003, value = 0x00000001 }]
 drive_low = [{ addr = 0x40021014, mask = 0x00000001, value = 0x00000000 }, { addr = 0x40021004, mask = 0x00000001, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40021000, mask = 0x00000003, value = 0x00000001 }]
 
@@ -730,6 +795,7 @@ read = 0x40021010
 bit = 1
 pull_up = [{ addr = 0x40021000, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x0000000C, value = 0x00000004 }]
 pull_down = [{ addr = 0x40021000, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x0000000C, value = 0x00000008 }]
+float = [{ addr = 0x40021000, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x0000000C, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021014, mask = 0x00000002, value = 0x00000002 }, { addr = 0x40021004, mask = 0x00000002, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40021000, mask = 0x0000000C, value = 0x00000004 }]
 drive_low = [{ addr = 0x40021014, mask = 0x00000002, value = 0x00000000 }, { addr = 0x40021004, mask = 0x00000002, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40021000, mask = 0x0000000C, value = 0x00000004 }]
 
@@ -739,6 +805,7 @@ read = 0x40021010
 bit = 2
 pull_up = [{ addr = 0x40021000, mask = 0x00000030, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00000030, value = 0x00000010 }]
 pull_down = [{ addr = 0x40021000, mask = 0x00000030, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00000030, value = 0x00000020 }]
+float = [{ addr = 0x40021000, mask = 0x00000030, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00000030, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021014, mask = 0x00000004, value = 0x00000004 }, { addr = 0x40021004, mask = 0x00000004, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00000030, value = 0x00000000 }, { addr = 0x40021000, mask = 0x00000030, value = 0x00000010 }]
 drive_low = [{ addr = 0x40021014, mask = 0x00000004, value = 0x00000000 }, { addr = 0x40021004, mask = 0x00000004, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00000030, value = 0x00000000 }, { addr = 0x40021000, mask = 0x00000030, value = 0x00000010 }]
 
@@ -748,6 +815,7 @@ read = 0x40021010
 bit = 3
 pull_up = [{ addr = 0x40021000, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x000000C0, value = 0x00000040 }]
 pull_down = [{ addr = 0x40021000, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x000000C0, value = 0x00000080 }]
+float = [{ addr = 0x40021000, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x000000C0, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021014, mask = 0x00000008, value = 0x00000008 }, { addr = 0x40021004, mask = 0x00000008, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x40021000, mask = 0x000000C0, value = 0x00000040 }]
 drive_low = [{ addr = 0x40021014, mask = 0x00000008, value = 0x00000000 }, { addr = 0x40021004, mask = 0x00000008, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x40021000, mask = 0x000000C0, value = 0x00000040 }]
 
@@ -757,6 +825,7 @@ read = 0x40021010
 bit = 4
 pull_up = [{ addr = 0x40021000, mask = 0x00000300, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00000300, value = 0x00000100 }]
 pull_down = [{ addr = 0x40021000, mask = 0x00000300, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00000300, value = 0x00000200 }]
+float = [{ addr = 0x40021000, mask = 0x00000300, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00000300, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021014, mask = 0x00000010, value = 0x00000010 }, { addr = 0x40021004, mask = 0x00000010, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00000300, value = 0x00000000 }, { addr = 0x40021000, mask = 0x00000300, value = 0x00000100 }]
 drive_low = [{ addr = 0x40021014, mask = 0x00000010, value = 0x00000000 }, { addr = 0x40021004, mask = 0x00000010, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00000300, value = 0x00000000 }, { addr = 0x40021000, mask = 0x00000300, value = 0x00000100 }]
 
@@ -766,6 +835,7 @@ read = 0x40021010
 bit = 5
 pull_up = [{ addr = 0x40021000, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00000C00, value = 0x00000400 }]
 pull_down = [{ addr = 0x40021000, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00000C00, value = 0x00000800 }]
+float = [{ addr = 0x40021000, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00000C00, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021014, mask = 0x00000020, value = 0x00000020 }, { addr = 0x40021004, mask = 0x00000020, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x40021000, mask = 0x00000C00, value = 0x00000400 }]
 drive_low = [{ addr = 0x40021014, mask = 0x00000020, value = 0x00000000 }, { addr = 0x40021004, mask = 0x00000020, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x40021000, mask = 0x00000C00, value = 0x00000400 }]
 
@@ -775,6 +845,7 @@ read = 0x40021010
 bit = 6
 pull_up = [{ addr = 0x40021000, mask = 0x00003000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00003000, value = 0x00001000 }]
 pull_down = [{ addr = 0x40021000, mask = 0x00003000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00003000, value = 0x00002000 }]
+float = [{ addr = 0x40021000, mask = 0x00003000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00003000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021014, mask = 0x00000040, value = 0x00000040 }, { addr = 0x40021004, mask = 0x00000040, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00003000, value = 0x00000000 }, { addr = 0x40021000, mask = 0x00003000, value = 0x00001000 }]
 drive_low = [{ addr = 0x40021014, mask = 0x00000040, value = 0x00000000 }, { addr = 0x40021004, mask = 0x00000040, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00003000, value = 0x00000000 }, { addr = 0x40021000, mask = 0x00003000, value = 0x00001000 }]
 
@@ -784,6 +855,7 @@ read = 0x40021010
 bit = 7
 pull_up = [{ addr = 0x40021000, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x0000C000, value = 0x00004000 }]
 pull_down = [{ addr = 0x40021000, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x0000C000, value = 0x00008000 }]
+float = [{ addr = 0x40021000, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x0000C000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021014, mask = 0x00000080, value = 0x00000080 }, { addr = 0x40021004, mask = 0x00000080, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x40021000, mask = 0x0000C000, value = 0x00004000 }]
 drive_low = [{ addr = 0x40021014, mask = 0x00000080, value = 0x00000000 }, { addr = 0x40021004, mask = 0x00000080, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x40021000, mask = 0x0000C000, value = 0x00004000 }]
 
@@ -793,6 +865,7 @@ read = 0x40021010
 bit = 8
 pull_up = [{ addr = 0x40021000, mask = 0x00030000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00030000, value = 0x00010000 }]
 pull_down = [{ addr = 0x40021000, mask = 0x00030000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00030000, value = 0x00020000 }]
+float = [{ addr = 0x40021000, mask = 0x00030000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00030000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021014, mask = 0x00000100, value = 0x00000100 }, { addr = 0x40021004, mask = 0x00000100, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00030000, value = 0x00000000 }, { addr = 0x40021000, mask = 0x00030000, value = 0x00010000 }]
 drive_low = [{ addr = 0x40021014, mask = 0x00000100, value = 0x00000000 }, { addr = 0x40021004, mask = 0x00000100, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00030000, value = 0x00000000 }, { addr = 0x40021000, mask = 0x00030000, value = 0x00010000 }]
 
@@ -802,6 +875,7 @@ read = 0x40021010
 bit = 9
 pull_up = [{ addr = 0x40021000, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x000C0000, value = 0x00040000 }]
 pull_down = [{ addr = 0x40021000, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x000C0000, value = 0x00080000 }]
+float = [{ addr = 0x40021000, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x000C0000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021014, mask = 0x00000200, value = 0x00000200 }, { addr = 0x40021004, mask = 0x00000200, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x40021000, mask = 0x000C0000, value = 0x00040000 }]
 drive_low = [{ addr = 0x40021014, mask = 0x00000200, value = 0x00000000 }, { addr = 0x40021004, mask = 0x00000200, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x40021000, mask = 0x000C0000, value = 0x00040000 }]
 
@@ -811,6 +885,7 @@ read = 0x40021010
 bit = 10
 pull_up = [{ addr = 0x40021000, mask = 0x00300000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00300000, value = 0x00100000 }]
 pull_down = [{ addr = 0x40021000, mask = 0x00300000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00300000, value = 0x00200000 }]
+float = [{ addr = 0x40021000, mask = 0x00300000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00300000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021014, mask = 0x00000400, value = 0x00000400 }, { addr = 0x40021004, mask = 0x00000400, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00300000, value = 0x00000000 }, { addr = 0x40021000, mask = 0x00300000, value = 0x00100000 }]
 drive_low = [{ addr = 0x40021014, mask = 0x00000400, value = 0x00000000 }, { addr = 0x40021004, mask = 0x00000400, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00300000, value = 0x00000000 }, { addr = 0x40021000, mask = 0x00300000, value = 0x00100000 }]
 
@@ -820,6 +895,7 @@ read = 0x40021010
 bit = 11
 pull_up = [{ addr = 0x40021000, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00C00000, value = 0x00400000 }]
 pull_down = [{ addr = 0x40021000, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00C00000, value = 0x00800000 }]
+float = [{ addr = 0x40021000, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00C00000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021014, mask = 0x00000800, value = 0x00000800 }, { addr = 0x40021004, mask = 0x00000800, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x40021000, mask = 0x00C00000, value = 0x00400000 }]
 drive_low = [{ addr = 0x40021014, mask = 0x00000800, value = 0x00000000 }, { addr = 0x40021004, mask = 0x00000800, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x40021000, mask = 0x00C00000, value = 0x00400000 }]
 
@@ -829,6 +905,7 @@ read = 0x40021010
 bit = 12
 pull_up = [{ addr = 0x40021000, mask = 0x03000000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x03000000, value = 0x01000000 }]
 pull_down = [{ addr = 0x40021000, mask = 0x03000000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x03000000, value = 0x02000000 }]
+float = [{ addr = 0x40021000, mask = 0x03000000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x03000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021014, mask = 0x00001000, value = 0x00001000 }, { addr = 0x40021004, mask = 0x00001000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x03000000, value = 0x00000000 }, { addr = 0x40021000, mask = 0x03000000, value = 0x01000000 }]
 drive_low = [{ addr = 0x40021014, mask = 0x00001000, value = 0x00000000 }, { addr = 0x40021004, mask = 0x00001000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x03000000, value = 0x00000000 }, { addr = 0x40021000, mask = 0x03000000, value = 0x01000000 }]
 
@@ -838,6 +915,7 @@ read = 0x40021010
 bit = 13
 pull_up = [{ addr = 0x40021000, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x0C000000, value = 0x04000000 }]
 pull_down = [{ addr = 0x40021000, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x0C000000, value = 0x08000000 }]
+float = [{ addr = 0x40021000, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x0C000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021014, mask = 0x00002000, value = 0x00002000 }, { addr = 0x40021004, mask = 0x00002000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x40021000, mask = 0x0C000000, value = 0x04000000 }]
 drive_low = [{ addr = 0x40021014, mask = 0x00002000, value = 0x00000000 }, { addr = 0x40021004, mask = 0x00002000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x40021000, mask = 0x0C000000, value = 0x04000000 }]
 
@@ -847,6 +925,7 @@ read = 0x40021010
 bit = 14
 pull_up = [{ addr = 0x40021000, mask = 0x30000000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x30000000, value = 0x10000000 }]
 pull_down = [{ addr = 0x40021000, mask = 0x30000000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x30000000, value = 0x20000000 }]
+float = [{ addr = 0x40021000, mask = 0x30000000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x30000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021014, mask = 0x00004000, value = 0x00004000 }, { addr = 0x40021004, mask = 0x00004000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x30000000, value = 0x00000000 }, { addr = 0x40021000, mask = 0x30000000, value = 0x10000000 }]
 drive_low = [{ addr = 0x40021014, mask = 0x00004000, value = 0x00000000 }, { addr = 0x40021004, mask = 0x00004000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0x30000000, value = 0x00000000 }, { addr = 0x40021000, mask = 0x30000000, value = 0x10000000 }]
 
@@ -856,6 +935,7 @@ read = 0x40021010
 bit = 15
 pull_up = [{ addr = 0x40021000, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0xC0000000, value = 0x40000000 }]
 pull_down = [{ addr = 0x40021000, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0xC0000000, value = 0x80000000 }]
+float = [{ addr = 0x40021000, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0xC0000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021014, mask = 0x00008000, value = 0x00008000 }, { addr = 0x40021004, mask = 0x00008000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x40021000, mask = 0xC0000000, value = 0x40000000 }]
 drive_low = [{ addr = 0x40021014, mask = 0x00008000, value = 0x00000000 }, { addr = 0x40021004, mask = 0x00008000, value = 0x00000000 }, { addr = 0x4002100C, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x40021000, mask = 0xC0000000, value = 0x40000000 }]
 
@@ -865,6 +945,7 @@ read = 0x40021410
 bit = 0
 pull_up = [{ addr = 0x40021400, mask = 0x00000003, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00000003, value = 0x00000001 }]
 pull_down = [{ addr = 0x40021400, mask = 0x00000003, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00000003, value = 0x00000002 }]
+float = [{ addr = 0x40021400, mask = 0x00000003, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00000003, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021414, mask = 0x00000001, value = 0x00000001 }, { addr = 0x40021404, mask = 0x00000001, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40021400, mask = 0x00000003, value = 0x00000001 }]
 drive_low = [{ addr = 0x40021414, mask = 0x00000001, value = 0x00000000 }, { addr = 0x40021404, mask = 0x00000001, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40021400, mask = 0x00000003, value = 0x00000001 }]
 
@@ -874,6 +955,7 @@ read = 0x40021410
 bit = 1
 pull_up = [{ addr = 0x40021400, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x0000000C, value = 0x00000004 }]
 pull_down = [{ addr = 0x40021400, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x0000000C, value = 0x00000008 }]
+float = [{ addr = 0x40021400, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x0000000C, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021414, mask = 0x00000002, value = 0x00000002 }, { addr = 0x40021404, mask = 0x00000002, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40021400, mask = 0x0000000C, value = 0x00000004 }]
 drive_low = [{ addr = 0x40021414, mask = 0x00000002, value = 0x00000000 }, { addr = 0x40021404, mask = 0x00000002, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40021400, mask = 0x0000000C, value = 0x00000004 }]
 
@@ -883,6 +965,7 @@ read = 0x40021410
 bit = 2
 pull_up = [{ addr = 0x40021400, mask = 0x00000030, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00000030, value = 0x00000010 }]
 pull_down = [{ addr = 0x40021400, mask = 0x00000030, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00000030, value = 0x00000020 }]
+float = [{ addr = 0x40021400, mask = 0x00000030, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00000030, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021414, mask = 0x00000004, value = 0x00000004 }, { addr = 0x40021404, mask = 0x00000004, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00000030, value = 0x00000000 }, { addr = 0x40021400, mask = 0x00000030, value = 0x00000010 }]
 drive_low = [{ addr = 0x40021414, mask = 0x00000004, value = 0x00000000 }, { addr = 0x40021404, mask = 0x00000004, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00000030, value = 0x00000000 }, { addr = 0x40021400, mask = 0x00000030, value = 0x00000010 }]
 
@@ -892,6 +975,7 @@ read = 0x40021410
 bit = 3
 pull_up = [{ addr = 0x40021400, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x000000C0, value = 0x00000040 }]
 pull_down = [{ addr = 0x40021400, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x000000C0, value = 0x00000080 }]
+float = [{ addr = 0x40021400, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x000000C0, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021414, mask = 0x00000008, value = 0x00000008 }, { addr = 0x40021404, mask = 0x00000008, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x40021400, mask = 0x000000C0, value = 0x00000040 }]
 drive_low = [{ addr = 0x40021414, mask = 0x00000008, value = 0x00000000 }, { addr = 0x40021404, mask = 0x00000008, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x40021400, mask = 0x000000C0, value = 0x00000040 }]
 
@@ -901,6 +985,7 @@ read = 0x40021410
 bit = 4
 pull_up = [{ addr = 0x40021400, mask = 0x00000300, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00000300, value = 0x00000100 }]
 pull_down = [{ addr = 0x40021400, mask = 0x00000300, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00000300, value = 0x00000200 }]
+float = [{ addr = 0x40021400, mask = 0x00000300, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00000300, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021414, mask = 0x00000010, value = 0x00000010 }, { addr = 0x40021404, mask = 0x00000010, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00000300, value = 0x00000000 }, { addr = 0x40021400, mask = 0x00000300, value = 0x00000100 }]
 drive_low = [{ addr = 0x40021414, mask = 0x00000010, value = 0x00000000 }, { addr = 0x40021404, mask = 0x00000010, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00000300, value = 0x00000000 }, { addr = 0x40021400, mask = 0x00000300, value = 0x00000100 }]
 
@@ -910,6 +995,7 @@ read = 0x40021410
 bit = 5
 pull_up = [{ addr = 0x40021400, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00000C00, value = 0x00000400 }]
 pull_down = [{ addr = 0x40021400, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00000C00, value = 0x00000800 }]
+float = [{ addr = 0x40021400, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00000C00, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021414, mask = 0x00000020, value = 0x00000020 }, { addr = 0x40021404, mask = 0x00000020, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x40021400, mask = 0x00000C00, value = 0x00000400 }]
 drive_low = [{ addr = 0x40021414, mask = 0x00000020, value = 0x00000000 }, { addr = 0x40021404, mask = 0x00000020, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x40021400, mask = 0x00000C00, value = 0x00000400 }]
 
@@ -919,6 +1005,7 @@ read = 0x40021410
 bit = 6
 pull_up = [{ addr = 0x40021400, mask = 0x00003000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00003000, value = 0x00001000 }]
 pull_down = [{ addr = 0x40021400, mask = 0x00003000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00003000, value = 0x00002000 }]
+float = [{ addr = 0x40021400, mask = 0x00003000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00003000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021414, mask = 0x00000040, value = 0x00000040 }, { addr = 0x40021404, mask = 0x00000040, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00003000, value = 0x00000000 }, { addr = 0x40021400, mask = 0x00003000, value = 0x00001000 }]
 drive_low = [{ addr = 0x40021414, mask = 0x00000040, value = 0x00000000 }, { addr = 0x40021404, mask = 0x00000040, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00003000, value = 0x00000000 }, { addr = 0x40021400, mask = 0x00003000, value = 0x00001000 }]
 
@@ -928,6 +1015,7 @@ read = 0x40021410
 bit = 7
 pull_up = [{ addr = 0x40021400, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x0000C000, value = 0x00004000 }]
 pull_down = [{ addr = 0x40021400, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x0000C000, value = 0x00008000 }]
+float = [{ addr = 0x40021400, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x0000C000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021414, mask = 0x00000080, value = 0x00000080 }, { addr = 0x40021404, mask = 0x00000080, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x40021400, mask = 0x0000C000, value = 0x00004000 }]
 drive_low = [{ addr = 0x40021414, mask = 0x00000080, value = 0x00000000 }, { addr = 0x40021404, mask = 0x00000080, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x40021400, mask = 0x0000C000, value = 0x00004000 }]
 
@@ -937,6 +1025,7 @@ read = 0x40021410
 bit = 8
 pull_up = [{ addr = 0x40021400, mask = 0x00030000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00030000, value = 0x00010000 }]
 pull_down = [{ addr = 0x40021400, mask = 0x00030000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00030000, value = 0x00020000 }]
+float = [{ addr = 0x40021400, mask = 0x00030000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00030000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021414, mask = 0x00000100, value = 0x00000100 }, { addr = 0x40021404, mask = 0x00000100, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00030000, value = 0x00000000 }, { addr = 0x40021400, mask = 0x00030000, value = 0x00010000 }]
 drive_low = [{ addr = 0x40021414, mask = 0x00000100, value = 0x00000000 }, { addr = 0x40021404, mask = 0x00000100, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00030000, value = 0x00000000 }, { addr = 0x40021400, mask = 0x00030000, value = 0x00010000 }]
 
@@ -946,6 +1035,7 @@ read = 0x40021410
 bit = 9
 pull_up = [{ addr = 0x40021400, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x000C0000, value = 0x00040000 }]
 pull_down = [{ addr = 0x40021400, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x000C0000, value = 0x00080000 }]
+float = [{ addr = 0x40021400, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x000C0000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021414, mask = 0x00000200, value = 0x00000200 }, { addr = 0x40021404, mask = 0x00000200, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x40021400, mask = 0x000C0000, value = 0x00040000 }]
 drive_low = [{ addr = 0x40021414, mask = 0x00000200, value = 0x00000000 }, { addr = 0x40021404, mask = 0x00000200, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x40021400, mask = 0x000C0000, value = 0x00040000 }]
 
@@ -955,6 +1045,7 @@ read = 0x40021410
 bit = 10
 pull_up = [{ addr = 0x40021400, mask = 0x00300000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00300000, value = 0x00100000 }]
 pull_down = [{ addr = 0x40021400, mask = 0x00300000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00300000, value = 0x00200000 }]
+float = [{ addr = 0x40021400, mask = 0x00300000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00300000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021414, mask = 0x00000400, value = 0x00000400 }, { addr = 0x40021404, mask = 0x00000400, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00300000, value = 0x00000000 }, { addr = 0x40021400, mask = 0x00300000, value = 0x00100000 }]
 drive_low = [{ addr = 0x40021414, mask = 0x00000400, value = 0x00000000 }, { addr = 0x40021404, mask = 0x00000400, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00300000, value = 0x00000000 }, { addr = 0x40021400, mask = 0x00300000, value = 0x00100000 }]
 
@@ -964,6 +1055,7 @@ read = 0x40021410
 bit = 11
 pull_up = [{ addr = 0x40021400, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00C00000, value = 0x00400000 }]
 pull_down = [{ addr = 0x40021400, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00C00000, value = 0x00800000 }]
+float = [{ addr = 0x40021400, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00C00000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021414, mask = 0x00000800, value = 0x00000800 }, { addr = 0x40021404, mask = 0x00000800, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x40021400, mask = 0x00C00000, value = 0x00400000 }]
 drive_low = [{ addr = 0x40021414, mask = 0x00000800, value = 0x00000000 }, { addr = 0x40021404, mask = 0x00000800, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x40021400, mask = 0x00C00000, value = 0x00400000 }]
 
@@ -973,6 +1065,7 @@ read = 0x40021410
 bit = 12
 pull_up = [{ addr = 0x40021400, mask = 0x03000000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x03000000, value = 0x01000000 }]
 pull_down = [{ addr = 0x40021400, mask = 0x03000000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x03000000, value = 0x02000000 }]
+float = [{ addr = 0x40021400, mask = 0x03000000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x03000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021414, mask = 0x00001000, value = 0x00001000 }, { addr = 0x40021404, mask = 0x00001000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x03000000, value = 0x00000000 }, { addr = 0x40021400, mask = 0x03000000, value = 0x01000000 }]
 drive_low = [{ addr = 0x40021414, mask = 0x00001000, value = 0x00000000 }, { addr = 0x40021404, mask = 0x00001000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x03000000, value = 0x00000000 }, { addr = 0x40021400, mask = 0x03000000, value = 0x01000000 }]
 
@@ -982,6 +1075,7 @@ read = 0x40021410
 bit = 13
 pull_up = [{ addr = 0x40021400, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x0C000000, value = 0x04000000 }]
 pull_down = [{ addr = 0x40021400, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x0C000000, value = 0x08000000 }]
+float = [{ addr = 0x40021400, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x0C000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021414, mask = 0x00002000, value = 0x00002000 }, { addr = 0x40021404, mask = 0x00002000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x40021400, mask = 0x0C000000, value = 0x04000000 }]
 drive_low = [{ addr = 0x40021414, mask = 0x00002000, value = 0x00000000 }, { addr = 0x40021404, mask = 0x00002000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x40021400, mask = 0x0C000000, value = 0x04000000 }]
 
@@ -991,6 +1085,7 @@ read = 0x40021410
 bit = 14
 pull_up = [{ addr = 0x40021400, mask = 0x30000000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x30000000, value = 0x10000000 }]
 pull_down = [{ addr = 0x40021400, mask = 0x30000000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x30000000, value = 0x20000000 }]
+float = [{ addr = 0x40021400, mask = 0x30000000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x30000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021414, mask = 0x00004000, value = 0x00004000 }, { addr = 0x40021404, mask = 0x00004000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x30000000, value = 0x00000000 }, { addr = 0x40021400, mask = 0x30000000, value = 0x10000000 }]
 drive_low = [{ addr = 0x40021414, mask = 0x00004000, value = 0x00000000 }, { addr = 0x40021404, mask = 0x00004000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0x30000000, value = 0x00000000 }, { addr = 0x40021400, mask = 0x30000000, value = 0x10000000 }]
 
@@ -1000,6 +1095,7 @@ read = 0x40021410
 bit = 15
 pull_up = [{ addr = 0x40021400, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0xC0000000, value = 0x40000000 }]
 pull_down = [{ addr = 0x40021400, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0xC0000000, value = 0x80000000 }]
+float = [{ addr = 0x40021400, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0xC0000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021414, mask = 0x00008000, value = 0x00008000 }, { addr = 0x40021404, mask = 0x00008000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x40021400, mask = 0xC0000000, value = 0x40000000 }]
 drive_low = [{ addr = 0x40021414, mask = 0x00008000, value = 0x00000000 }, { addr = 0x40021404, mask = 0x00008000, value = 0x00000000 }, { addr = 0x4002140C, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x40021400, mask = 0xC0000000, value = 0x40000000 }]
 
@@ -1009,6 +1105,7 @@ read = 0x40021810
 bit = 0
 pull_up = [{ addr = 0x40021800, mask = 0x00000003, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00000003, value = 0x00000001 }]
 pull_down = [{ addr = 0x40021800, mask = 0x00000003, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00000003, value = 0x00000002 }]
+float = [{ addr = 0x40021800, mask = 0x00000003, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00000003, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021814, mask = 0x00000001, value = 0x00000001 }, { addr = 0x40021804, mask = 0x00000001, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40021800, mask = 0x00000003, value = 0x00000001 }]
 drive_low = [{ addr = 0x40021814, mask = 0x00000001, value = 0x00000000 }, { addr = 0x40021804, mask = 0x00000001, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40021800, mask = 0x00000003, value = 0x00000001 }]
 
@@ -1018,6 +1115,7 @@ read = 0x40021810
 bit = 1
 pull_up = [{ addr = 0x40021800, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x0000000C, value = 0x00000004 }]
 pull_down = [{ addr = 0x40021800, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x0000000C, value = 0x00000008 }]
+float = [{ addr = 0x40021800, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x0000000C, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021814, mask = 0x00000002, value = 0x00000002 }, { addr = 0x40021804, mask = 0x00000002, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40021800, mask = 0x0000000C, value = 0x00000004 }]
 drive_low = [{ addr = 0x40021814, mask = 0x00000002, value = 0x00000000 }, { addr = 0x40021804, mask = 0x00000002, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40021800, mask = 0x0000000C, value = 0x00000004 }]
 
@@ -1027,6 +1125,7 @@ read = 0x40021810
 bit = 2
 pull_up = [{ addr = 0x40021800, mask = 0x00000030, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00000030, value = 0x00000010 }]
 pull_down = [{ addr = 0x40021800, mask = 0x00000030, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00000030, value = 0x00000020 }]
+float = [{ addr = 0x40021800, mask = 0x00000030, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00000030, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021814, mask = 0x00000004, value = 0x00000004 }, { addr = 0x40021804, mask = 0x00000004, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00000030, value = 0x00000000 }, { addr = 0x40021800, mask = 0x00000030, value = 0x00000010 }]
 drive_low = [{ addr = 0x40021814, mask = 0x00000004, value = 0x00000000 }, { addr = 0x40021804, mask = 0x00000004, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00000030, value = 0x00000000 }, { addr = 0x40021800, mask = 0x00000030, value = 0x00000010 }]
 
@@ -1036,6 +1135,7 @@ read = 0x40021810
 bit = 3
 pull_up = [{ addr = 0x40021800, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x000000C0, value = 0x00000040 }]
 pull_down = [{ addr = 0x40021800, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x000000C0, value = 0x00000080 }]
+float = [{ addr = 0x40021800, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x000000C0, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021814, mask = 0x00000008, value = 0x00000008 }, { addr = 0x40021804, mask = 0x00000008, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x40021800, mask = 0x000000C0, value = 0x00000040 }]
 drive_low = [{ addr = 0x40021814, mask = 0x00000008, value = 0x00000000 }, { addr = 0x40021804, mask = 0x00000008, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x000000C0, value = 0x00000000 }, { addr = 0x40021800, mask = 0x000000C0, value = 0x00000040 }]
 
@@ -1045,6 +1145,7 @@ read = 0x40021810
 bit = 4
 pull_up = [{ addr = 0x40021800, mask = 0x00000300, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00000300, value = 0x00000100 }]
 pull_down = [{ addr = 0x40021800, mask = 0x00000300, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00000300, value = 0x00000200 }]
+float = [{ addr = 0x40021800, mask = 0x00000300, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00000300, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021814, mask = 0x00000010, value = 0x00000010 }, { addr = 0x40021804, mask = 0x00000010, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00000300, value = 0x00000000 }, { addr = 0x40021800, mask = 0x00000300, value = 0x00000100 }]
 drive_low = [{ addr = 0x40021814, mask = 0x00000010, value = 0x00000000 }, { addr = 0x40021804, mask = 0x00000010, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00000300, value = 0x00000000 }, { addr = 0x40021800, mask = 0x00000300, value = 0x00000100 }]
 
@@ -1054,6 +1155,7 @@ read = 0x40021810
 bit = 5
 pull_up = [{ addr = 0x40021800, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00000C00, value = 0x00000400 }]
 pull_down = [{ addr = 0x40021800, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00000C00, value = 0x00000800 }]
+float = [{ addr = 0x40021800, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00000C00, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021814, mask = 0x00000020, value = 0x00000020 }, { addr = 0x40021804, mask = 0x00000020, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x40021800, mask = 0x00000C00, value = 0x00000400 }]
 drive_low = [{ addr = 0x40021814, mask = 0x00000020, value = 0x00000000 }, { addr = 0x40021804, mask = 0x00000020, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00000C00, value = 0x00000000 }, { addr = 0x40021800, mask = 0x00000C00, value = 0x00000400 }]
 
@@ -1063,6 +1165,7 @@ read = 0x40021810
 bit = 6
 pull_up = [{ addr = 0x40021800, mask = 0x00003000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00003000, value = 0x00001000 }]
 pull_down = [{ addr = 0x40021800, mask = 0x00003000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00003000, value = 0x00002000 }]
+float = [{ addr = 0x40021800, mask = 0x00003000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00003000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021814, mask = 0x00000040, value = 0x00000040 }, { addr = 0x40021804, mask = 0x00000040, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00003000, value = 0x00000000 }, { addr = 0x40021800, mask = 0x00003000, value = 0x00001000 }]
 drive_low = [{ addr = 0x40021814, mask = 0x00000040, value = 0x00000000 }, { addr = 0x40021804, mask = 0x00000040, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00003000, value = 0x00000000 }, { addr = 0x40021800, mask = 0x00003000, value = 0x00001000 }]
 
@@ -1072,6 +1175,7 @@ read = 0x40021810
 bit = 7
 pull_up = [{ addr = 0x40021800, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x0000C000, value = 0x00004000 }]
 pull_down = [{ addr = 0x40021800, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x0000C000, value = 0x00008000 }]
+float = [{ addr = 0x40021800, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x0000C000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021814, mask = 0x00000080, value = 0x00000080 }, { addr = 0x40021804, mask = 0x00000080, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x40021800, mask = 0x0000C000, value = 0x00004000 }]
 drive_low = [{ addr = 0x40021814, mask = 0x00000080, value = 0x00000000 }, { addr = 0x40021804, mask = 0x00000080, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x0000C000, value = 0x00000000 }, { addr = 0x40021800, mask = 0x0000C000, value = 0x00004000 }]
 
@@ -1081,6 +1185,7 @@ read = 0x40021810
 bit = 8
 pull_up = [{ addr = 0x40021800, mask = 0x00030000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00030000, value = 0x00010000 }]
 pull_down = [{ addr = 0x40021800, mask = 0x00030000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00030000, value = 0x00020000 }]
+float = [{ addr = 0x40021800, mask = 0x00030000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00030000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021814, mask = 0x00000100, value = 0x00000100 }, { addr = 0x40021804, mask = 0x00000100, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00030000, value = 0x00000000 }, { addr = 0x40021800, mask = 0x00030000, value = 0x00010000 }]
 drive_low = [{ addr = 0x40021814, mask = 0x00000100, value = 0x00000000 }, { addr = 0x40021804, mask = 0x00000100, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00030000, value = 0x00000000 }, { addr = 0x40021800, mask = 0x00030000, value = 0x00010000 }]
 
@@ -1090,6 +1195,7 @@ read = 0x40021810
 bit = 9
 pull_up = [{ addr = 0x40021800, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x000C0000, value = 0x00040000 }]
 pull_down = [{ addr = 0x40021800, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x000C0000, value = 0x00080000 }]
+float = [{ addr = 0x40021800, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x000C0000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021814, mask = 0x00000200, value = 0x00000200 }, { addr = 0x40021804, mask = 0x00000200, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x40021800, mask = 0x000C0000, value = 0x00040000 }]
 drive_low = [{ addr = 0x40021814, mask = 0x00000200, value = 0x00000000 }, { addr = 0x40021804, mask = 0x00000200, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x000C0000, value = 0x00000000 }, { addr = 0x40021800, mask = 0x000C0000, value = 0x00040000 }]
 
@@ -1099,6 +1205,7 @@ read = 0x40021810
 bit = 10
 pull_up = [{ addr = 0x40021800, mask = 0x00300000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00300000, value = 0x00100000 }]
 pull_down = [{ addr = 0x40021800, mask = 0x00300000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00300000, value = 0x00200000 }]
+float = [{ addr = 0x40021800, mask = 0x00300000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00300000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021814, mask = 0x00000400, value = 0x00000400 }, { addr = 0x40021804, mask = 0x00000400, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00300000, value = 0x00000000 }, { addr = 0x40021800, mask = 0x00300000, value = 0x00100000 }]
 drive_low = [{ addr = 0x40021814, mask = 0x00000400, value = 0x00000000 }, { addr = 0x40021804, mask = 0x00000400, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00300000, value = 0x00000000 }, { addr = 0x40021800, mask = 0x00300000, value = 0x00100000 }]
 
@@ -1108,6 +1215,7 @@ read = 0x40021810
 bit = 11
 pull_up = [{ addr = 0x40021800, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00C00000, value = 0x00400000 }]
 pull_down = [{ addr = 0x40021800, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00C00000, value = 0x00800000 }]
+float = [{ addr = 0x40021800, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00C00000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021814, mask = 0x00000800, value = 0x00000800 }, { addr = 0x40021804, mask = 0x00000800, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x40021800, mask = 0x00C00000, value = 0x00400000 }]
 drive_low = [{ addr = 0x40021814, mask = 0x00000800, value = 0x00000000 }, { addr = 0x40021804, mask = 0x00000800, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x00C00000, value = 0x00000000 }, { addr = 0x40021800, mask = 0x00C00000, value = 0x00400000 }]
 
@@ -1117,6 +1225,7 @@ read = 0x40021810
 bit = 12
 pull_up = [{ addr = 0x40021800, mask = 0x03000000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x03000000, value = 0x01000000 }]
 pull_down = [{ addr = 0x40021800, mask = 0x03000000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x03000000, value = 0x02000000 }]
+float = [{ addr = 0x40021800, mask = 0x03000000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x03000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021814, mask = 0x00001000, value = 0x00001000 }, { addr = 0x40021804, mask = 0x00001000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x03000000, value = 0x00000000 }, { addr = 0x40021800, mask = 0x03000000, value = 0x01000000 }]
 drive_low = [{ addr = 0x40021814, mask = 0x00001000, value = 0x00000000 }, { addr = 0x40021804, mask = 0x00001000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x03000000, value = 0x00000000 }, { addr = 0x40021800, mask = 0x03000000, value = 0x01000000 }]
 
@@ -1126,6 +1235,7 @@ read = 0x40021810
 bit = 13
 pull_up = [{ addr = 0x40021800, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x0C000000, value = 0x04000000 }]
 pull_down = [{ addr = 0x40021800, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x0C000000, value = 0x08000000 }]
+float = [{ addr = 0x40021800, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x0C000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021814, mask = 0x00002000, value = 0x00002000 }, { addr = 0x40021804, mask = 0x00002000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x40021800, mask = 0x0C000000, value = 0x04000000 }]
 drive_low = [{ addr = 0x40021814, mask = 0x00002000, value = 0x00000000 }, { addr = 0x40021804, mask = 0x00002000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x0C000000, value = 0x00000000 }, { addr = 0x40021800, mask = 0x0C000000, value = 0x04000000 }]
 
@@ -1135,6 +1245,7 @@ read = 0x40021810
 bit = 14
 pull_up = [{ addr = 0x40021800, mask = 0x30000000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x30000000, value = 0x10000000 }]
 pull_down = [{ addr = 0x40021800, mask = 0x30000000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x30000000, value = 0x20000000 }]
+float = [{ addr = 0x40021800, mask = 0x30000000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x30000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021814, mask = 0x00004000, value = 0x00004000 }, { addr = 0x40021804, mask = 0x00004000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x30000000, value = 0x00000000 }, { addr = 0x40021800, mask = 0x30000000, value = 0x10000000 }]
 drive_low = [{ addr = 0x40021814, mask = 0x00004000, value = 0x00000000 }, { addr = 0x40021804, mask = 0x00004000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0x30000000, value = 0x00000000 }, { addr = 0x40021800, mask = 0x30000000, value = 0x10000000 }]
 
@@ -1144,6 +1255,7 @@ read = 0x40021810
 bit = 15
 pull_up = [{ addr = 0x40021800, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0xC0000000, value = 0x40000000 }]
 pull_down = [{ addr = 0x40021800, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0xC0000000, value = 0x80000000 }]
+float = [{ addr = 0x40021800, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0xC0000000, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021814, mask = 0x00008000, value = 0x00008000 }, { addr = 0x40021804, mask = 0x00008000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x40021800, mask = 0xC0000000, value = 0x40000000 }]
 drive_low = [{ addr = 0x40021814, mask = 0x00008000, value = 0x00000000 }, { addr = 0x40021804, mask = 0x00008000, value = 0x00000000 }, { addr = 0x4002180C, mask = 0xC0000000, value = 0x00000000 }, { addr = 0x40021800, mask = 0xC0000000, value = 0x40000000 }]
 
@@ -1153,6 +1265,7 @@ read = 0x40021C10
 bit = 0
 pull_up = [{ addr = 0x40021C00, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40021C0C, mask = 0x00000003, value = 0x00000001 }]
 pull_down = [{ addr = 0x40021C00, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40021C0C, mask = 0x00000003, value = 0x00000002 }]
+float = [{ addr = 0x40021C00, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40021C0C, mask = 0x00000003, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021C14, mask = 0x00000001, value = 0x00000001 }, { addr = 0x40021C04, mask = 0x00000001, value = 0x00000000 }, { addr = 0x40021C0C, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40021C00, mask = 0x00000003, value = 0x00000001 }]
 drive_low = [{ addr = 0x40021C14, mask = 0x00000001, value = 0x00000000 }, { addr = 0x40021C04, mask = 0x00000001, value = 0x00000000 }, { addr = 0x40021C0C, mask = 0x00000003, value = 0x00000000 }, { addr = 0x40021C00, mask = 0x00000003, value = 0x00000001 }]
 roles = ["osc_in"]
@@ -1163,6 +1276,7 @@ read = 0x40021C10
 bit = 1
 pull_up = [{ addr = 0x40021C00, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40021C0C, mask = 0x0000000C, value = 0x00000004 }]
 pull_down = [{ addr = 0x40021C00, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40021C0C, mask = 0x0000000C, value = 0x00000008 }]
+float = [{ addr = 0x40021C00, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40021C0C, mask = 0x0000000C, value = 0x00000000 }]
 drive_high = [{ addr = 0x40021C14, mask = 0x00000002, value = 0x00000002 }, { addr = 0x40021C04, mask = 0x00000002, value = 0x00000000 }, { addr = 0x40021C0C, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40021C00, mask = 0x0000000C, value = 0x00000004 }]
 drive_low = [{ addr = 0x40021C14, mask = 0x00000002, value = 0x00000000 }, { addr = 0x40021C04, mask = 0x00000002, value = 0x00000000 }, { addr = 0x40021C0C, mask = 0x0000000C, value = 0x00000000 }, { addr = 0x40021C00, mask = 0x0000000C, value = 0x00000004 }]
 roles = ["osc_out"]

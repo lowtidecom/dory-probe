@@ -20,8 +20,41 @@
         "ir_capture": "0001",
         "ir_length": 4,
         "noisy": [],
-        "pins": [],
-        "safe_image": "01010110110110110110011101101",
+        "pins": [
+          {
+            "control": [
+              [
+                5,
+                false
+              ]
+            ],
+            "extest": "drove high and low",
+            "input": [
+              3
+            ],
+            "output": [
+              4
+            ],
+            "pin": "P0"
+          },
+          {
+            "control": [
+              [
+                8,
+                false
+              ]
+            ],
+            "extest": "drove high and low",
+            "input": [
+              6
+            ],
+            "output": [
+              7
+            ],
+            "pin": "P1"
+          }
+        ],
+        "safe_image": "01000100110110110110011101101",
         "safe_image_differs_at": []
       },
       "shape": "adi-jtagdp-plus-boundary-tap"

@@ -1,0 +1,103 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "pkg get",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "chain": [
+        "0x4ba00477",
+        "0x3d0c50fd"
+      ],
+      "left_as": "the core resumed if it was running",
+      "package": "qfn24",
+      "pads": [
+        {
+          "level": 1,
+          "mode": "input",
+          "pad": "6",
+          "pin": "IN0",
+          "pull": "unknown"
+        },
+        {
+          "level": 1,
+          "mode": "input",
+          "pad": "7",
+          "pin": "P0",
+          "pull": "unknown"
+        },
+        {
+          "level": 1,
+          "mode": "input",
+          "pad": "8",
+          "pin": "P1",
+          "pull": "unknown"
+        },
+        {
+          "level": 1,
+          "mode": "input",
+          "pad": "9",
+          "pin": "P2",
+          "pull": "unknown"
+        },
+        {
+          "level": 1,
+          "mode": "input",
+          "pad": "10",
+          "pin": "P3",
+          "pull": "unknown"
+        },
+        {
+          "level": 1,
+          "mode": "input",
+          "pad": "11",
+          "pin": "P4",
+          "pull": "unknown"
+        },
+        {
+          "level": 1,
+          "mode": "input",
+          "pad": "12",
+          "pin": "P5",
+          "pull": "unknown"
+        },
+        {
+          "level": 1,
+          "mode": "input",
+          "pad": "13",
+          "pin": "P6",
+          "pull": "unknown"
+        },
+        {
+          "driven": 0,
+          "level": null,
+          "mode": "output",
+          "pad": "14",
+          "pin": "P7"
+        },
+        {
+          "level": 1,
+          "mode": "input",
+          "pad": "15",
+          "pin": "D(0)",
+          "pull": "unknown"
+        },
+        {
+          "level": 1,
+          "mode": "input",
+          "pad": "16",
+          "pin": "D(1)",
+          "pull": "unknown"
+        }
+      ],
+      "shape": "adi-jtagdp-plus-boundary-tap",
+      "via": "bs"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

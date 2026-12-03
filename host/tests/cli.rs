@@ -20,6 +20,7 @@ fn fixtures() -> PathBuf {
     std::fs::create_dir_all(&d).unwrap();
     let w = |n: &str, b: &[u8]| std::fs::write(d.join(n), b).unwrap();
     w("t8.bsd", include_bytes!("data/dory_t8.bsd"));
+    w("t8-qfn24.toml", include_bytes!("data/dory_t8-qfn24.toml"));
     // a Cortex-M image: SP, then the reset vector (Thumb), then a word
     let img: Vec<u8> = [0x2000_1000u32, 0x2000_0009, 0xE7FE_E7FE].iter().flat_map(|v| v.to_le_bytes()).collect();
     w("m4.bin", &img);
@@ -232,6 +233,18 @@ const CASES: &[(&str, &[&str])] = &[
     ("check-f4-pins", &["check", "--fake", "f4", "--samples", "8", "--list", "f4-pins.json", "--walk"]),
     ("check-e200", &["check", "--fake", "e200", "--samples", "2"]),
     ("check-bs-t8", &["check", "--fake", "bs-t8", "--bsdl", "t8.bsd"]),
+    ("pkg-show", &["pkg", "show", "stm32f40x"]),
+    ("pkg-show-t8", &["pkg", "show", "--package", "t8-qfn24.toml", "--bsdl", "t8.bsd"]),
+    ("pkg-get", &["pkg", "get", "PA9", "PA10", "PA13", "--fake", "f4", "--khz", "4000"]),
+    ("pkg-get-bs", &["pkg", "get", "--via", "bs", "--package", "t8-qfn24.toml", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("pkg-set", &["pkg", "set", "PA9=high", "PA10=up", "41=down", "--allow", "PA9", "--fake", "f4", "--khz", "4000"]),
+    ("pkg-set-no-board", &["pkg", "set", "PA9=high", "--fake", "f4", "--khz", "4000"]),
+    ("pkg-set-debug-pin", &["pkg", "set", "PA13=up", "--fake", "f4", "--khz", "4000"]),
+    ("pkg-set-supply", &["pkg", "set", "VDD=low", "--fake", "f4", "--khz", "4000"]),
+    ("pkg-set-board-pull", &["pkg", "set", "PE10=low", "--board", "board.csv", "--fake", "f4", "--khz", "4000"]),
+    ("pkg-set-bs", &["pkg", "set", "P0=high", "P1=in", "--via", "bs", "--allow", "P0", "--package", "t8-qfn24.toml", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("pkg-set-bs-pull", &["pkg", "set", "P0=up", "--via", "bs", "--package", "t8-qfn24.toml", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("pkg-cross", &["pkg", "cross", "P0", "P1", "--allow", "P0,P1", "--list", "t8-pins.json", "--package", "t8-qfn24.toml", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
     ("bs-length", &["bs", "length", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
     ("bs-length-e200", &["bs", "length", "--fake", "e200", "--khz", "1000"]),
     ("bs-ir-e200", &["bs", "ir", "--max", "64", "--fake", "e200", "--khz", "1000"]),

@@ -3129,6 +3129,326 @@
         {
           "args": [
             {
+              "help": "the part (dory parts list); else the package file's",
+              "how": "posopt",
+              "name": "PART",
+              "type": "text"
+            },
+            {
+              "help": "the package: the part's by name (lqfp144), or a package file (the part's only one if none)",
+              "how": "opt",
+              "name": "--package",
+              "type": "text"
+            },
+            {
+              "help": "check the pads against this BSDL's PIN_MAP",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "pkg show",
+          "level": "-",
+          "level_note": "",
+          "summary": "the part's package: each pad's number, name, kind and place (no probe)"
+        },
+        {
+          "args": [
+            {
+              "help": "pads by name or number (every io pad if none)",
+              "how": "posany",
+              "name": "PIN",
+              "type": "text"
+            },
+            {
+              "help": "core: the part file's GPIO writes over SWD (default); bs: boundary scan over JTAG",
+              "how": "opt",
+              "name": "--via",
+              "type": "one of core|bs"
+            },
+            {
+              "help": "the package: the part's by name (lqfp144), or a package file (the part's only one if none)",
+              "how": "opt",
+              "name": "--package",
+              "type": "text"
+            },
+            {
+              "help": "a pin list (dulsec debug pins) instead of the part file's pins",
+              "how": "opt",
+              "name": "--list",
+              "type": "file"
+            },
+            {
+              "help": "the board file: pins to skip, never drive, expect (docs/147 §147.7)",
+              "how": "opt",
+              "name": "--board",
+              "type": "file"
+            },
+            {
+              "help": "the part's BSDL: the cell map (and on an Arm part, the opcodes)",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "a cell map `dory bs measure --out` wrote",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "pkg get",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "each pad's level and mode, by the core's registers or by SAMPLE; nothing written"
+        },
+        {
+          "args": [
+            {
+              "help": "in, up, down, high or low; the pin by name or pad number",
+              "how": "posmany",
+              "name": "PIN=STATE",
+              "type": "text"
+            },
+            {
+              "help": "core: the part file's GPIO writes over SWD (default); bs: boundary scan over JTAG",
+              "how": "opt",
+              "name": "--via",
+              "type": "one of core|bs"
+            },
+            {
+              "help": "keep them set this long, read every N s (0)",
+              "how": "opt",
+              "name": "--hold",
+              "type": "decimal"
+            },
+            {
+              "help": "pins to allow driving with no board file saying so (after checking the schematic)",
+              "how": "opt",
+              "name": "--allow",
+              "type": "text"
+            },
+            {
+              "help": "the package: the part's by name (lqfp144), or a package file (the part's only one if none)",
+              "how": "opt",
+              "name": "--package",
+              "type": "text"
+            },
+            {
+              "help": "a pin list (dulsec debug pins) instead of the part file's pins",
+              "how": "opt",
+              "name": "--list",
+              "type": "file"
+            },
+            {
+              "help": "the board file: pins to skip, never drive, expect (docs/147 §147.7)",
+              "how": "opt",
+              "name": "--board",
+              "type": "file"
+            },
+            {
+              "help": "the part's BSDL: the cell map (and on an Arm part, the opcodes)",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "a cell map `dory bs measure --out` wrote",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "pkg set",
+          "level": "pintest",
+          "level_note": "",
+          "summary": "set pins (input with the pull up, down or off; output high or low), read back, then put everything back"
+        },
+        {
+          "args": [
+            {
+              "help": "pads by name or number",
+              "how": "posmany",
+              "name": "PIN",
+              "type": "text"
+            },
+            {
+              "help": "pins to allow driving with no board file saying so (after checking the schematic)",
+              "how": "opt",
+              "name": "--allow",
+              "type": "text"
+            },
+            {
+              "help": "the package: the part's by name (lqfp144), or a package file (the part's only one if none)",
+              "how": "opt",
+              "name": "--package",
+              "type": "text"
+            },
+            {
+              "help": "a pin list (dulsec debug pins) instead of the part file's pins",
+              "how": "opt",
+              "name": "--list",
+              "type": "file"
+            },
+            {
+              "help": "the board file: pins to skip, never drive, expect (docs/147 §147.7)",
+              "how": "opt",
+              "name": "--board",
+              "type": "file"
+            },
+            {
+              "help": "the part's BSDL: the cell map (and on an Arm part, the opcodes)",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "a cell map `dory bs measure --out` wrote",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "pkg cross",
+          "level": "pintest",
+          "level_note": "",
+          "summary": "each pin set by the core and read by SAMPLE, then driven by EXTEST and read back: the two back ends against each other"
+        },
+        {
+          "args": [
+            {
               "help": "the part's BSDL: the cell map (and on an Arm part, the opcodes)",
               "how": "opt",
               "name": "--bsdl",
