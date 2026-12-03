@@ -1,0 +1,6 @@
+tap before: 0
+PD5 low: True [0]
+tap after PD5 low: {"bytes": 1, "drops": 0, "host_dropped_bytes": 0, "lines": [{"partial": true, "text": "\u0000", "us": 0}], "since": "last read", "text": "\u0000", "time_from": "the first byte"}
+PD6 idle: [{'level': 1, 'mode': 'input', 'pad': '87', 'pin': 'PD6', 'pull': 'none'}]
+send: True 280
+PD6 while Dory sends: [0, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]

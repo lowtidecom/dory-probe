@@ -1,0 +1,9 @@
+# The owner's STM32F407VGT6 board (Dory D862B9E03D302176): the board's half of the pin checks (docs/147 §147.7), from
+# what the owner told the bring-up session (dulse-bench results/f407-custom-2026-12/README.md); there is no schematic in
+# the workspace, so every pin not listed here is unknown, and a drive needs it to float (dory pkg set) or --allow.
+# The debug pins (PA13, PA14, PA15, PB3, PB4) are left alone by their roles in parts/stm32f40x.toml; PH0/PH1 carry
+# the 20 MHz crystal (roles osc_in/osc_out).
+pin,test,net,expect,why
+PD5,yes,USART2_TX,,"USART2 TX to Dory GP5 (UART0 RX, an input on the probe)"
+PD6,pull,USART2_RX,,"USART2 RX from Dory GP4 (UART0 TX): the probe drives it, so never driven"
+PD7,yes,LED,,"the LED, lit when low (owner)"

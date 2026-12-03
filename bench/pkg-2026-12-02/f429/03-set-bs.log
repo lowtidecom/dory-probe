@@ -1,0 +1,12 @@
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 19 ms)
+part stm32f42x (IDCODE 0x06419041)
+adi-jtagdp-plus-boundary-tap (an Arm JTAG-DP and the part's boundary-scan TAP on one chain): chain IDCODEs 0x4ba00477 0x06419041
+PF13: output off: the pad floats, or is held by its GPIO's reset pull
+EXTEST runs with NRST low held (the BSDL's compliance pattern): the part is in reset while these pins are driven
+PB0: follows the pull up and the pull down, so nothing on the board holds it: driving it
+PB7: follows the pull up and the pull down, so nothing on the board holds it: driving it
+PB0 (pad 46) high: reads 1, output high
+PB7 (pad 137) low: reads 0, output low
+PF13 (pad 53) in: reads 1, not driven (input; pull not seen)
+holding for 2 s (Ctrl-C ends it early), then putting the pins back
+(left with IDCODE loaded and EXTEST off; the core resumed if it was running)

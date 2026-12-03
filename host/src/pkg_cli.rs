@@ -53,6 +53,13 @@ impl Limits {
         Ok(Limits { board, allow, roles })
     }
 
+    /// A drive the board file allows (a `yes` row, or no row) is only for a pin that floats ("pulled, and driven when
+    /// it floats", docs/147 §147.7): the pin is pulled up then down through the core first, and refused if the board
+    /// holds it. A pin named with `--allow` skips the test: the run's word for it, after the schematic.
+    fn needs_float_test(&self, pin: &str, want: Want) -> bool {
+        want.drives() && self.board.is_some() && !self.allow.contains(&pin.to_ascii_uppercase())
+    }
+
     fn refusal(&self, pkg: &Package, pin: &str, want: Want) -> Option<String> {
         let kind = pkg.by_name(pin).first().map(|p| p.kind);
         let roles = self.roles.get(&pin.to_ascii_uppercase()).cloned().unwrap_or_default();
@@ -313,12 +320,38 @@ pub fn get(ctx: &mut Ctx) -> Result<(), Fail> {
     fin?;
     ctx.say(format!("{} {}, by SAMPLE ({} pins; 'driven' is the core's output enable as the control cells capture it, pulls aren't seen):", pkg.part, pkg.name, reads.len()));
     say_reads(ctx, &pkg, &reads, None);
+    let missing: Vec<String> = pin_names(ctx, &pkg, "PIN")?.into_iter().filter(|n| !reads.contains_key(n)).collect();
+    if !missing.is_empty() {
+        ctx.say(format!("  no boundary cells (not in the BSDL under these names; the JTAG pins never are): {}", missing.join(" ")));
+        ctx.put("no_cells", &missing);
+    }
     ctx.put("package", &pkg.name);
     ctx.put("pads", pads_json(&pkg, &reads));
     Ok(())
 }
 
 // ------------------------------------------------------------------ set
+
+/// The floating test before a drive (Limits::needs_float_test): the pin pulled up, read, pulled down, read, through
+/// the core's registers; then the registers put back. Err with the refusal if the pin doesn't follow both pulls.
+fn float_test(ctx: &mut Ctx, core: &mut CoreBackend, via: &mut Via, pin: &str) -> Result<(), Fail> {
+    let p = [pin.to_string()];
+    core.set(via, &[(pin.to_string(), Want::Up)])?;
+    let up = core.read(via, &p)?.get(pin).and_then(|r| r.level);
+    core.set(via, &[(pin.to_string(), Want::Down)])?;
+    let down = core.read(via, &p)?.get(pin).and_then(|r| r.level);
+    core.restore(via)?;
+    let lv = |x: Option<bool>| x.map(|l| (l as u8).to_string()).unwrap_or("?".into());
+    if up == Some(true) && down == Some(false) {
+        ctx.note(format!("{pin}: follows the pull up and the pull down, so nothing on the board holds it: driving it"));
+        return Ok(());
+    }
+    Err(Fail::from(Error::Refused(format!(
+        "{pin}: the board holds it (reads {} pulled up, {} pulled down), and the board file allows a drive only on a pin that floats; --allow {pin} after checking the schematic",
+        lv(up),
+        lv(down)
+    ))))
+}
 
 fn check_wants(ctx: &mut Ctx, pkg: &Package, lim: &Limits, be: &dyn Backend, want: &[(String, Want)]) -> Result<(), Fail> {
     for (p, w) in want {
@@ -372,6 +405,11 @@ pub fn set(ctx: &mut Ctx) -> Result<(), Fail> {
         oc.halt()?;
         let x = (|| -> Result<_, Fail> {
             let mut r = dory_probe::pins::EngineRunner { d: &mut *oc.d };
+            for (p, w) in &want {
+                if lim.needs_float_test(p, *w) {
+                    float_test(ctx, &mut oc.core, &mut Via::Core(&mut r), p)?;
+                }
+            }
             oc.core.set(&mut Via::Core(&mut r), &want)?;
             let reads = oc.core.read(&mut Via::Core(&mut r), &names)?;
             say_set(ctx, &pkg, &want, &reads, &oc.core);
@@ -396,6 +434,17 @@ pub fn set(ctx: &mut Ctx) -> Result<(), Fail> {
             ctx.note(format!("EXTEST runs with {c} held (the BSDL's compliance pattern): the part is in reset while these pins are driven"));
         }
         let names = pin_names(ctx, &pkg, "--no-such-arg")?;
+        if want.iter().any(|(p, w)| lim.needs_float_test(p, *w)) {
+            let list = pin_list(ctx, ch.run.part, Wire::Jtag)?;
+            let mut core = CoreBackend::new(list, no_pull(ch.run.part));
+            for (p, w) in &want {
+                if lim.needs_float_test(p, *w) {
+                    let r = float_test(ctx, &mut core, &mut Via::Chain(ch.run.p()), p);
+                    core.restore(&mut Via::Chain(ch.run.p()))?;
+                    r?;
+                }
+            }
+        }
         let r = (|| -> Result<_, Fail> {
             ch.bs.set(&mut Via::Chain(ch.run.p()), &want)?;
             let reads = ch.bs.read(&mut Via::Chain(ch.run.p()), &names)?;
@@ -460,7 +509,12 @@ pub fn cross(ctx: &mut Ctx) -> Result<(), Fail> {
         ctx.say(format!("{} {}: each pin set through the core then read by SAMPLE, then driven by EXTEST and read back:", pkg.part, pkg.name));
         let (mut rows, mut agree, mut skipped) = (vec![], 0, vec![]);
         for p in &pins {
+            let mut pulled: BTreeMap<&str, Option<bool>> = BTreeMap::new();
             for w in [Want::Up, Want::Down, Want::Float, Want::High, Want::Low] {
+                if w.drives() && lim.needs_float_test(p, w) && !(pulled.get("up") == Some(&Some(true)) && pulled.get("down") == Some(&Some(false))) {
+                    skipped.push(json!({"pin": p, "set_by": "core", "want": w, "why": "the board holds it (it didn't follow both pulls just now) and the board file drives only a pin that floats"}));
+                    continue;
+                }
                 if let Some(why) = lim.refusal(&pkg, p, w).or_else(|| core.cannot(p, w)) {
                     skipped.push(json!({"pin": p, "set_by": "core", "want": w, "why": why}));
                     continue;
@@ -468,6 +522,9 @@ pub fn cross(ctx: &mut Ctx) -> Result<(), Fail> {
                 core.set(&mut Via::Chain(ch.run.p()), &[(p.clone(), w)])?;
                 let c = core.read(&mut Via::Chain(ch.run.p()), std::slice::from_ref(p))?;
                 let b = ch.bs.read(&mut Via::Chain(ch.run.p()), std::slice::from_ref(p))?;
+                if !w.drives() {
+                    pulled.insert(w.name(), c.get(p).and_then(|r| r.level));
+                }
                 let (v, ok, line) = row("core", p, w, c.get(p), b.get(p), None);
                 ctx.say(line);
                 agree += ok as usize;
@@ -475,6 +532,10 @@ pub fn cross(ctx: &mut Ctx) -> Result<(), Fail> {
             }
             core.restore(&mut Via::Chain(ch.run.p()))?;
             for w in [Want::High, Want::Low] {
+                if lim.needs_float_test(p, w) && !(pulled.get("up") == Some(&Some(true)) && pulled.get("down") == Some(&Some(false))) {
+                    skipped.push(json!({"pin": p, "set_by": "bs", "want": w, "why": "the board holds it (it didn't follow both pulls) and the board file drives only a pin that floats"}));
+                    continue;
+                }
                 if let Some(why) = lim.refusal(&pkg, p, w).or_else(|| ch.bs.cannot(p, w)) {
                     skipped.push(json!({"pin": p, "set_by": "bs", "want": w, "why": why}));
                     continue;

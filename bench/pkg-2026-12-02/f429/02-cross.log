@@ -1,0 +1,48 @@
+TCK 10000 kHz (searched in 0.1 s: the target's ID differs from the cached one's; highest clean 20000 kHz; kept in probe RAM)
+part stm32f42x (IDCODE 0x06419041)
+adi-jtagdp-plus-boundary-tap (an Arm JTAG-DP and the part's boundary-scan TAP on one chain): chain IDCODEs 0x4ba00477 0x06419041
+stm32f42x lqfp144: each pin set through the core then read by SAMPLE, then driven by EXTEST and read back:
+  PB0    core sets up    core reads 1 (input, pulled up)               bs reads 1 (not driven (input; pull not seen))
+  PB0    core sets down  core reads 0 (input, pulled down)             bs reads 0 (not driven (input; pull not seen))
+  PB0    core sets in    core reads 0 (input, no pull)                 bs reads 0 (not driven (input; pull not seen))
+  PB0    core sets high  core reads 1 (output high)                    bs reads 1 (output high)
+  PB0    core sets low   core reads 0 (output low)                     bs reads 0 (output low)
+  PB0      bs sets high  bs reads 1 (output high)                    core reads not read: EXTEST holds NRST low, so the core is in reset
+  PB0      bs sets low   bs reads 0 (output low)                     core reads not read: EXTEST holds NRST low, so the core is in reset
+  PB7    core sets up    core reads 1 (input, pulled up)               bs reads 1 (not driven (input; pull not seen))
+  PB7    core sets down  core reads 0 (input, pulled down)             bs reads 0 (not driven (input; pull not seen))
+  PB7    core sets in    core reads 0 (input, no pull)                 bs reads 0 (not driven (input; pull not seen))
+  PB7    core sets high  core reads 1 (output high)                    bs reads 1 (output high)
+  PB7    core sets low   core reads 0 (output low)                     bs reads 0 (output low)
+  PB7      bs sets high  bs reads 1 (output high)                    core reads not read: EXTEST holds NRST low, so the core is in reset
+  PB7      bs sets low   bs reads 0 (output low)                     core reads not read: EXTEST holds NRST low, so the core is in reset
+  PB14   core sets up    core reads 0 (input, pulled up)               bs reads 0 (not driven (input; pull not seen))
+  PB14   core sets down  core reads 0 (input, pulled down)             bs reads 0 (not driven (input; pull not seen))
+  PB14   core sets in    core reads 0 (input, no pull)                 bs reads 0 (not driven (input; pull not seen))
+  PF13   core sets up    core reads 1 (input, pulled up)               bs reads 1 (not driven (input; pull not seen))
+  PF13   core sets down  core reads 0 (input, pulled down)             bs reads 0 (not driven (input; pull not seen))
+  PF13   core sets in    core reads 0 (input, no pull)                 bs reads 0 (not driven (input; pull not seen))
+  PF13   core sets high  core reads 1 (output high)                    bs reads 1 (output high)
+  PF13   core sets low   core reads 0 (output low)                     bs reads 0 (output low)
+  PF13     bs sets high  bs reads 1 (output high)                    core reads not read: EXTEST holds NRST low, so the core is in reset
+  PF13     bs sets low   bs reads 0 (output low)                     core reads not read: EXTEST holds NRST low, so the core is in reset
+  PE9    core sets up    core reads 1 (input, pulled up)               bs reads 1 (not driven (input; pull not seen))
+  PE9    core sets down  core reads 0 (input, pulled down)             bs reads 0 (not driven (input; pull not seen))
+  PE9    core sets in    core reads 0 (input, no pull)                 bs reads 0 (not driven (input; pull not seen))
+  PE9    core sets high  core reads 1 (output high)                    bs reads 1 (output high)
+  PE9    core sets low   core reads 0 (output low)                     bs reads 0 (output low)
+  PE9      bs sets high  bs reads 1 (output high)                    core reads not read: EXTEST holds NRST low, so the core is in reset
+  PE9      bs sets low   bs reads 0 (output low)                     core reads not read: EXTEST holds NRST low, so the core is in reset
+  PD14   core sets up    core reads 1 (input, pulled up)               bs reads 1 (not driven (input; pull not seen))
+  PD14   core sets down  core reads 0 (input, pulled down)             bs reads 0 (not driven (input; pull not seen))
+  PD14   core sets in    core reads 0 (input, no pull)                 bs reads 0 (not driven (input; pull not seen))
+  PD14   core sets high  core reads 1 (output high)                    bs reads 1 (output high)
+  PD14   core sets low   core reads 0 (output low)                     bs reads 0 (output low)
+  PD14     bs sets high  bs reads 1 (output high)                    core reads not read: EXTEST holds NRST low, so the core is in reset
+  PD14     bs sets low   bs reads 0 (output low)                     core reads not read: EXTEST holds NRST low, so the core is in reset
+(left with IDCODE loaded and EXTEST off; the core resumed if it was running)
+38 of 38 steps agree; 4 skipped (refused)
+  skipped PB14 high by core: the board holds it (it didn't follow both pulls just now) and the board file drives only a pin that floats
+  skipped PB14 low by core: the board holds it (it didn't follow both pulls just now) and the board file drives only a pin that floats
+  skipped PB14 high by bs: the board holds it (it didn't follow both pulls) and the board file drives only a pin that floats
+  skipped PB14 low by bs: the board holds it (it didn't follow both pulls) and the board file drives only a pin that floats

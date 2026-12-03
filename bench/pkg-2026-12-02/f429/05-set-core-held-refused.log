@@ -1,0 +1,4 @@
+TCK 10000 kHz (searched in 0.1 s: the target's ID differs from the cached one's; highest clean 20000 kHz; kept in probe RAM)
+part stm32f42x (DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000)
+(the pins' registers put back; the core resumed)
+dory pkg set: PB14: the board holds it (reads 0 pulled up, 0 pulled down), and the board file allows a drive only on a pin that floats; --allow PB14 after checking the schematic

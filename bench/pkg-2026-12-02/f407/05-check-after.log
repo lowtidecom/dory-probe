@@ -1,0 +1,4 @@
+   UID1 (0x1fff7a14 = 0x37325011): U_ID 0x37325011
+   UID2 (0x1fff7a18 = 0x20343953): U_ID 0x20343953
+findings (0.43 s):
+  - every PC sample is in 0x080003b0-0x080003b2: the firmware is in a tight loop there (waiting on a flag?)

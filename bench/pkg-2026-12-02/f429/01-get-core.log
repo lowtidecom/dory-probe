@@ -1,0 +1,10 @@
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 56 ms)
+part stm32f42x (DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000)
+stm32f42x lqfp144, by the core's registers (7 pins; the core left as it was, nothing written):
+  pad   46 PB0    0  input, no pull
+  pad   53 PF13   0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   60 PE9    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   75 PB14   0  input, no pull
+  pad   85 PD14   0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad  105 PA13   0  other: none of the part file's input or output states: an alternate function, analog, or open drain, by its registers
+  pad  137 PB7    1  input, no pull

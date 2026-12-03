@@ -1,0 +1,5 @@
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 19 ms)
+part stm32f42x (IDCODE 0x06419041)
+adi-jtagdp-plus-boundary-tap (an Arm JTAG-DP and the part's boundary-scan TAP on one chain): chain IDCODEs 0x4ba00477 0x06419041
+(left with IDCODE loaded and EXTEST off; the core resumed if it was running)
+dory pkg set: PB0=up: boundary scan sets no pulls: STM32F42x_43x_LQFP144 has no pull cells, so PB0 keeps the pull its GPIO had (the reset value: EXTEST holds the part in reset)

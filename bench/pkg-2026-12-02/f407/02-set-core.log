@@ -1,0 +1,5 @@
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 68 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+PD7: follows the pull up and the pull down, so nothing on the board holds it: driving it
+(the pins' registers put back; the core resumed)
+dory pkg set: PD5: the board holds it (reads 1 pulled up, 1 pulled down), and the board file allows a drive only on a pin that floats; --allow PD5 after checking the schematic

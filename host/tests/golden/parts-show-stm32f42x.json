@@ -179,7 +179,7 @@
         },
         "pins": {
           "checked": "bench 2026-12-01, NUCLEO-F429ZI: dory pins with this file and bench/f429/nucleo-f429zi-pins.csv, the same classes as master's binary with dulsec's list",
-          "cite": "DS_STM32F429 rev 14 §2 Table 2 (114 GPIOs in the LQFP144 column; port H has PH0 and PH1 only); RM0090 §8.4 (GPIOx_MODER, OTYPER, PUPDR, IDR, ODR at +0x00, +0x04, +0x0C, +0x10, +0x14), §6.3.10 (RCC_AHB1ENR); dulse model STM32F429 via dulsec debug pins",
+          "cite": "DS_STM32F429 rev 14 §2 Table 2 (114 GPIOs in the LQFP144 column; port H has PH0 and PH1 only); RM0090 §8.4 (GPIOx_MODER, OTYPER, PUPDR, IDR, ODR at +0x00, +0x04, +0x0C, +0x10, +0x14), §6.3.10 (RCC_AHB1ENR); dulse model STM32F429 via dulsec debug pins; `float` (an input, no pull) by scripts/part_pins_from_list.py --float stm32: MODER input and GPIOx_PUPDR 00, RM0090 §8.4.4 (2026-12-02, docs/152 W8)",
           "pin_count": 114,
           "registers": [
             1073872916,

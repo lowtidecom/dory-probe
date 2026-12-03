@@ -241,6 +241,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("pkg-set-no-board", &["pkg", "set", "PA9=high", "--fake", "f4", "--khz", "4000"]),
     ("pkg-set-debug-pin", &["pkg", "set", "PA13=up", "--fake", "f4", "--khz", "4000"]),
     ("pkg-set-supply", &["pkg", "set", "VDD=low", "--fake", "f4", "--khz", "4000"]),
+    ("pkg-set-board-floats", &["pkg", "set", "PE9=high", "--board", "board.csv", "--fake", "f4", "--khz", "4000"]),
     ("pkg-set-board-pull", &["pkg", "set", "PE10=low", "--board", "board.csv", "--fake", "f4", "--khz", "4000"]),
     ("pkg-set-bs", &["pkg", "set", "P0=high", "P1=in", "--via", "bs", "--allow", "P0", "--package", "t8-qfn24.toml", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
     ("pkg-set-bs-pull", &["pkg", "set", "P0=up", "--via", "bs", "--package", "t8-qfn24.toml", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
