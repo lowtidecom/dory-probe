@@ -23,7 +23,7 @@ use std::sync::OnceLock;
 pub const FORMAT: u32 = 1;
 
 /// The shipped part files: (file name, text)
-pub const BUILTIN: &[(&str, &str)] = &[("stm32f42x.toml", include_str!("../../parts/stm32f42x.toml")), ("mpc5606b.toml", include_str!("../../parts/mpc5606b.toml")), ("stm32f40x.toml", include_str!("../../parts/stm32f40x.toml"))];
+pub const BUILTIN: &[(&str, &str)] = &[("stm32f42x.toml", include_str!("../../parts/stm32f42x.toml")), ("mpc5606b.toml", include_str!("../../parts/mpc5606b.toml")), ("stm32f40x.toml", include_str!("../../parts/stm32f40x.toml")), ("stm32l562.toml", include_str!("../../parts/stm32l562.toml"))];
 
 /// An IDCODE with its version nibble cleared
 pub fn idcode_key(id: u32) -> u32 {
@@ -1643,7 +1643,7 @@ mod tests {
     #[test]
     fn the_builtin_set_loads_and_has_no_double_claims() {
         let s = Set::builtin().unwrap();
-        assert_eq!(s.names(), ["stm32f42x", "mpc5606b", "stm32f40x"]);
+        assert_eq!(s.names(), ["stm32f42x", "mpc5606b", "stm32f40x", "stm32l562"]);
         assert!(s.is_e200(0x06A4_401D));
         assert!(s.is_e200(0x16A4_401D), "another mask revision");
         assert!(!s.is_e200(0x0641_9041));
@@ -1767,6 +1767,35 @@ mod tests {
         assert!(reads.is_empty());
         // the right ROM table but a DEV_ID no part file has (0x433, the STM32F401; 0x413 is stm32f40x's)
         assert!(s.pick_swd(0x2BA0_1477, rom, None, &mut |_| Ok(0x433)).unwrap().is_none());
+        // the STM32L562 (a Cortex-M33): its own ROM table part (0x472), then DBGMCU_IDCODE at the L5's address, as read
+        // on the owner's STM32L562E-DK (0x20006472)
+        let mut reads = vec![];
+        let p = s.pick_swd(0x0BE1_2477, Some(Rom { designer: 0x020, part: 0x472 }), None, &mut |a| {
+            reads.push(a);
+            Ok(0x2000_6472)
+        });
+        assert_eq!(p.unwrap().unwrap().0.file.part.name, "stm32l562");
+        assert_eq!(reads, [0xE004_4000]);
+        assert!(s.pick_swd(0x0BE1_2477, Some(Rom { designer: 0x020, part: 0x472 }), None, &mut |_| Ok(0x2000_6482)).unwrap().is_none(), "another DEV_ID");
+    }
+
+    #[test]
+    fn the_stm32l562_pins_and_a_board_file() {
+        // the UFBGA132's 106 I/O balls, port G behind PWR_CR2.IOSV (RM0438 §8.6.2), the debug pins by role
+        let s = Set::builtin().unwrap();
+        let f = &s.get("stm32l562").unwrap().file;
+        let b = Board::parse("pin,test,net,expect,why\nPD3,yes,LED_RED,F|H,\"R70 360R, LD9, 3V3\"\nPH0,pull,LCD_PWR_ON,,\"R29\"\nPA13,skip,T.SWDIO,,debug\n", "t.csv").unwrap();
+        let l = f.pin_list(Some(&b), Some(Wire::Swd)).unwrap();
+        assert_eq!(l.pins.len(), 106);
+        let pin = |n: &str| l.pins.iter().find(|p| p.name == n).unwrap();
+        assert!(pin("PA14").skip.as_deref().unwrap().contains("swd"));
+        assert!(pin("PH0").never_drive.is_some());
+        assert_eq!(pin("PD3").expect.as_deref(), Some("F|H"));
+        assert_eq!((pin("PG12").read, pin("PG12").bit), (0x4202_1810, 12), "GPIOG's IDR, the non-secure alias");
+        let setup: Vec<(u32, u32)> = l.setup.iter().map(|o| (o.addr, o.mask)).collect();
+        assert!(setup.ends_with(&[(0x4002_1058, 1 << 28), (0x4000_7004, 1 << 9)]), "PWREN, then IOSV: {setup:x?}");
+        assert!(!l.pins.iter().any(|p| ["PF6", "PG11", "PH2"].contains(&p.name.as_str())), "not balls of the UFBGA132");
+        assert!(f.pin_list(Some(&Board::parse("pin,test\nPF6,yes\n", "t").unwrap()), None).unwrap_err().contains("PF6 is not a pin"));
     }
 
     #[test]

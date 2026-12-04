@@ -74,16 +74,17 @@ level it needs (the lock of dulse-design docs/148, `dory lock status`) and the f
   command.
 - Exit codes: 0 done, 1 failed, 2 usage, 3 timed out (a core still running when the command waited for a halt).
 
-Part files (dulse-design docs/147): what `dory` knows about a part is data, in `parts/*.toml`, one file per die,
-built into the binary. `dory parts list` shows them, where each one is from and how far each section has been checked
-on a bench; `dory parts show NAME` prints one. A command picks the part from what the target reads as: the JTAG
-chain's IDCODEs, or over SWD the DPIDR and the ROM table, then the reads the file lists (the F42x's DEV_ID), and says
-which in one line on stderr and the result's `part`. A part with no file still gets everything the architecture
-gives; a command that needs one says so. `--parts DIR` adds files or replaces one (`part_source` is then
-`external`); a file with a key this format doesn't know, an address that can't be right, or an IDCODE another file
-claims is refused before the command runs. Shipped: `stm32f42x` (the STM32F42x/43x 2 MB die) and `mpc5606b`. The
-board's half of the pin checks is a board file, CSV with `pin,test,net,expect,why` (`test` is `yes`, `pull` or
-`skip`); `bench/f429/nucleo-f429zi-pins.csv` and `bench/mpc5606bk/trk-pins.csv` are two.
+Part files (dulse-design docs/147): what `dory` knows about a part is data, in `parts/*.toml`, one file per die, built
+into the binary. `dory parts list` shows them, where each one is from and how far each section has been checked on a
+bench; `dory parts show NAME` prints one. A command picks the part from what the target reads as: the JTAG chain's
+IDCODEs, or over SWD the DPIDR and the ROM table, then the reads the file lists (the F42x's DEV_ID), and says which in
+one line on stderr and the result's `part`. A part with no file still gets everything the architecture gives; a
+command that needs one says so. `--parts DIR` adds files or replaces one (`part_source` is then `external`); a file
+with a key this format doesn't know, an address that can't be right, or an IDCODE another file claims is refused
+before the command runs. Shipped: `stm32f42x` (the STM32F42x/43x 2 MB die), `stm32f40x`, `mpc5606b`, and `stm32l562`
+(the STM32L552/562: identify, survey and pins only, the UFBGA132's 106 pins; not yet run on a board). The board's half
+of the pin checks is a board file, CSV with `pin,test,net,expect,why` (`test` is `yes`, `pull` or `skip`);
+`bench/f429/nucleo-f429zi-pins.csv` and `bench/mpc5606bk/trk-pins.csv` are two.
 
 How the clock is chosen: `--khz auto` is the default for JTAG, the e200 and SWD (`--khz N` is a fixed clock;
 `dory read` and doctor's step 7 keep a fixed 4 MHz; `dory bs` on an e200 chain, where the search needs the
