@@ -36,6 +36,7 @@
 #include "hardware/timer.h"
 #include "hardware/irq.h"
 #include "dory_la.h"
+#include "dory_trig.h"
 
 /* 252 KB. 64 K words did fit until the FI trigger's code (src/dory_trig.c) landed in the same image, which
  * put .heap 632 bytes past the end of RAM on a Pico 2 - everything is copied to RAM here. One word in 64 of
@@ -90,6 +91,8 @@ static void drop_handler(uint num)
     irq_handler_t h = irq_get_exclusive_handler(num);
     if (h) irq_remove_handler(num, h);
 }
+
+bool dory_la_holds_pio(void) { return la_sm >= 0; }
 
 static void la_halt(void)
 {
@@ -263,6 +266,7 @@ static uint8_t la_arm(const uint8_t *f, uint32_t n)
     la_prog[1] = pio_encode_in(pio_pins, count & 31); /* 32 is encoded as 0 */
     /* the trigger's programs live in pio2 as well and there is not room for both: say which it is, rather
      * than calling it bad arguments (the trigger refuses the other way round with its own status 1) */
+    if (dory_trig_holds_pio()) return 3; /* the trigger is in pio2: the two interfere, so one at a time */
     if (!pio_can_add_program(pio2, &la_program)) return 3;
     la_off = pio_add_program(pio2, &la_program);
     la_sm = pio_claim_unused_sm(pio2, false);
@@ -434,6 +438,7 @@ uint32_t dory_la_op(const uint8_t *f, uint32_t n, uint8_t *out, const uint8_t **
     return 0;
 }
 #else
+bool dory_la_holds_pio(void) { return false; }
 void dory_la_script_started(void) {}
 void dory_la_start_op(void) {}
 void dory_la_mark(uint8_t tag) { (void)tag; }

@@ -786,8 +786,18 @@ docs/153's logic analyser landed on master first and took script ops 0x10/0x11 (
 TRIGWAIT, 0x14 TRIGPIN, and firmware op 0x18 TRIG. Any firmware built before this merge answers the old numbers,
 so host and probe have to match - `dory info`'s ver does not distinguish them.
 
-Both the trigger and a capture want pio2, and there is not instruction room for both: whichever arms second is
-refused (the trigger with status 1, LAARM with status 3), rather than one of them quietly sampling the wrong pin.
+Both the trigger and a capture live in pio2 and cannot share it. Found on the bench, which is why there is an
+interlock rather than a room check: with a pre-trigger capture armed, the trigger armed and asserted and then
+never released, leaving GP14 high. So the firmware now refuses either way round - the trigger with status 5
+(DONE 2 from a script), LAARM with a new status 3, each message naming the other feature. `bench/trig-renumber-2026-12-04/`.
+
+Re-measured on the new image, on the U585 on the CW308 rather than the F407 the first numbers came from: a DP
+read is 46 edges, a `--peek` 92, a `--poke` 105 - the same counts on a different part, as SWD framing should be.
+T1 fires 3 of 3; T2 says "no edge came on GP15", nothing being wired to trigger-in on that rig.
+
+The depth it cost: LA_WORDS 64 K -> 63 K words (256 -> 252 KB), because the trigger's code put .heap 632 bytes
+past the end of RAM on a Pico 2. 1,888 bytes spare now, so the next addition to this image needs a decision
+about what comes off.
 
 ### T2 is built, 2026-12-04
 

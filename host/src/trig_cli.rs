@@ -38,11 +38,13 @@ pub fn trig_reply(f: &[u8]) -> Option<(u8, u32, u32, u32)> {
     Some((f[1], w(2), w(6), w(10)))
 }
 
-/// The kind for a status, from cli.rs KINDS: 1 and 4 are the firmware's doing, 2 the lock's, 3 the shot's
+/// The kind for a status, from cli.rs KINDS: 1 and 4 are the firmware's doing, 2 the lock's, 3 the shot's,
+/// 5 a logic-analyser capture holding pio2
 pub fn status_kind(s: u8) -> &'static str {
     match s {
         1 | 4 => "unsupported",
         2 => "refused_by_level",
+        5 => "probe_busy",
         _ => "timeout",
     }
 }
@@ -54,6 +56,7 @@ pub fn status_words(s: u8) -> &'static str {
         2 => "refused by the probe's lock (it drives nRESET)",
         3 => "the pulse never finished",
         4 => "the firmware does not know that trigger mode",
+        5 => "a logic-analyser capture holds pio2: `dory la read` takes it and stops it, then try again",
         _ => "an unknown status",
     }
 }
@@ -239,6 +242,14 @@ fn command_mode(ctx: &mut Ctx) -> Result<(), Fail> {
     }
     ctx.put("shots_fired", rows.clone());
     if let engine::Event::Done { reason, .. } = done {
+        if reason == 4 {
+            return Err(Fail::new("refused_by_level", "the probe's lock refuses the trigger pins (GP14 and GP15)"));
+        }
+        // the arm's own refusals all come back as DONE 2, and a capture holding pio2 is the one worth naming:
+        // a script with a trigger op in it is not a script the engine does not understand
+        if reason == 2 {
+            return Err(Fail::new("probe_busy", "the probe refused the arm: pio2 has no room for the trigger - a logic-analyser capture is armed in it (`dory la read` takes it and stops it) - or firmware older than this op"));
+        }
         if reason != 0 {
             return Err(Fail::new("timeout", format!("the script ended: {}", engine::done_reason(reason))));
         }
@@ -354,7 +365,7 @@ fn pin_mode(ctx: &mut Ctx) -> Result<(), Fail> {
             return Err(Fail::new("refused_by_level", "the probe's lock refuses the trigger pins (GP14 and GP15)"));
         }
         if reason == 2 {
-            return Err(Fail::new("unsupported", "the probe refused the arm: pio2 has no room for the trigger (a logic-analyser capture holds it - `dory la stop` first), or firmware without op 0x14"));
+            return Err(Fail::new("unsupported", "the probe refused the arm: pio2 has no room for the trigger - a logic-analyser capture is armed in it (`dory la read` takes it and stops it) - or firmware older than this op"));
         }
         if reason != 0 {
             return Err(Fail::new("timeout", format!("the script ended: {}", engine::done_reason(reason))));

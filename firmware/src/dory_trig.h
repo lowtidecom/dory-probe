@@ -21,7 +21,8 @@ struct dory_trig_shot {
                            * microsecond resolution, so it cannot see the jitter the delay is built to avoid) */
 };
 
-/* 0 fired, 1 no PIO room (two state machines and both programs in one block), 3 the pulse never finished */
+/* 0 fired, 1 no PIO room (two state machines and both programs in one block), 3 the pulse never finished,
+ * 5 a logic-analyser capture holds pio2 */
 uint8_t dory_trig_shot(struct dory_trig_shot *s);
 
 /* The command trigger (Q4-Q6, decided 2026-12-04): the trigger pin asserted on the `at`th rising edge of
@@ -35,7 +36,7 @@ struct dory_trig_arm {
     bool active_low;
 };
 
-/* 0 armed, 1 no PIO room, 2 refused by the lock, 4 a count that is not a shot */
+/* 0 armed, 1 no PIO room, 2 refused by the lock, 4 a count that is not a shot, 5 a capture holds pio2 */
 uint8_t dory_trig_arm(const struct dory_trig_arm *a);
 
 /* T2: the trigger pin asserted a count of clk_sys cycles after an edge on the trigger-in pin (GP15), so the
@@ -62,5 +63,9 @@ uint8_t dory_trig_state(void);
 uint8_t dory_trig_wait(uint32_t timeout_us, uint32_t *waited_us);
 /* The machine stopped, its program out of the block, the trigger pin back to a plain low output */
 void dory_trig_disarm(void);
+
+/* True while a trigger holds its pio2 machine and program. A capture refuses to arm then (dory_la.c): the two
+ * interfere in the block rather than sharing it. */
+bool dory_trig_holds_pio(void);
 
 #endif

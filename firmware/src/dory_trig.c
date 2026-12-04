@@ -25,6 +25,7 @@
 #include "probe_config.h"
 #include "probe.h"
 #include "dory_lock.h"
+#include "dory_la.h"
 #include "dory_trig.h"
 #include "trig.pio.h"
 
@@ -59,6 +60,7 @@ uint8_t dory_trig_shot(struct dory_trig_shot *s)
     PIO pio = TRIG_PIO;
     if (s->delay_cyc < 1) s->delay_cyc = 1;
     if (s->width_cyc < 1) s->width_cyc = 1;
+    if (dory_la_holds_pio()) return 5;
 
     if (!pio_can_add_program(pio, &trig_rst_program) || !pio_can_add_program(pio, &trig_pulse_program)) return 1;
     int sm_rst = pio_claim_unused_sm(pio, false);
@@ -143,11 +145,14 @@ static struct {
     bool measure;
 } cmd;
 
+bool dory_trig_holds_pio(void) { return cmd.live; }
+
 uint8_t dory_trig_arm(const struct dory_trig_arm *a)
 {
     PIO pio = TRIG_PIO;
     if (cmd.live) dory_trig_disarm();
     if (a->at == 0) return 4;
+    if (dory_la_holds_pio()) return 5;
     /* the lock owns the pins; the wire itself is gated where the DAP command runs */
     if (!dory_lock_pins_ok(1u << PROBE_PIN_TRIG)) return 2;
 
@@ -201,6 +206,7 @@ uint8_t dory_trig_pin_arm(const struct dory_trig_pin *p)
 {
     PIO pio = TRIG_PIO;
     if (cmd.live) dory_trig_disarm();
+    if (dory_la_holds_pio()) return 5;
     uint32_t delay_cyc = p->delay_cyc < 1 ? 1 : p->delay_cyc;
     uint32_t width_cyc = p->width_cyc < 1 ? 1 : p->width_cyc;
     /* both pins are the lock's business, the watched one included: it is wired to the target */
