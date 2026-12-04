@@ -70,6 +70,7 @@ pub mod mcp;
 pub mod part_cli;
 pub mod serve;
 pub mod tck_cli;
+pub mod trig_cli;
 /// On wasm the page does the USB, through WebUSB (step W0 of dulse-design docs/148)
 #[cfg(target_family = "wasm")]
 #[path = "web.rs"]

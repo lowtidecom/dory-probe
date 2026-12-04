@@ -31,6 +31,12 @@
  *        byte the target sends after its reset is in the tap                         -> 0x0E ts_us u32 (released)
  *   0x0F TAPLOOP port u8, on u8: the UART's own loopback (TX to RX inside the RP2350), a self-test of the tap
  *        with nothing wired                                                           -> 0x0F
+ *   0x13 TRIG mode u8 (0: after nRESET's release), low_ms u16, delay_cyc u32, width_cyc u32, flags u8 (bit 0:
+ *        active low): one shot of the FI trigger on GP14 (src/dory_trig.c, src/trig.pio) - nRESET held low,
+ *        released, and the pin asserted delay_cyc clk_sys cycles later for width_cyc of them, both edges from
+ *        PIO machines started on the same clock. The campaign loop is the host's.
+ *                      -> 0x13 status u8 (0 fired, 1 no PIO room, 2 refused by the lock, 3 the pulse never
+ *                         finished, 4 unknown mode), ts_us u32 (the release), elapsed_us u32, clk_sys_hz u32
  * Probe to host, while the tap is on (any time, not only while a script runs; request() skips them):
  *   0x12 TAP port u8, ts_us u32, drops u32, data: bytes the target sent. ts_us: when the probe took the first of
  *        them from the UART's FIFO, which it empties every half FIFO's time (16 bytes; 1.4 ms at 115200), so a
@@ -105,6 +111,7 @@
 #include "dory_lock.h"
 #include "cdc_uart.h"
 #include "jtag_gpio.h"
+#include "dory_trig.h"
 #include "swo_rx.pio.h"
 
 #define FRAME_MAX   20484
@@ -706,6 +713,37 @@ static void handle(const uint8_t *f, uint32_t n)
         out[0] = 0x0F;
         send_frame(out, 1, NULL, 0);
         break;
+    case 0x13: {
+        if (n < 13) return;
+        out[0] = 0x13;
+        wr32(out + 2, 0);
+        wr32(out + 6, 0);
+        wr32(out + 10, clock_get_hz(clk_sys));
+        /* it drives nRESET, which the lock counts as a debug pin */
+        if (!dory_lock_pins_ok((1u << PROBE_PIN_RESET) | (1u << PROBE_PIN_TRIG))) {
+            out[1] = 2;
+            send_frame(out, 14, NULL, 0);
+            break;
+        }
+        if (f[1] != 0) {
+            out[1] = 4;
+            send_frame(out, 14, NULL, 0);
+            break;
+        }
+        struct dory_trig_shot s = {
+            .low_ms = rd16(f + 2),
+            .delay_cyc = rd32(f + 4),
+            .width_cyc = rd32(f + 8),
+            .active_low = (f[12] & 1) != 0,
+        };
+        xSemaphoreTake(dap_wire, portMAX_DELAY);
+        out[1] = dory_trig_shot(&s);
+        xSemaphoreGive(dap_wire);
+        wr32(out + 2, s.ts_us);
+        wr32(out + 6, s.elapsed_us);
+        send_frame(out, 14, NULL, 0);
+        break;
+    }
     case 0x09:
         if (n < 5) return;
         swo_baud = rd32(f + 1);

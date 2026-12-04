@@ -51,6 +51,12 @@ extern volatile uint8_t dory_pin_swclk, dory_pin_swdio, dory_pin_tdi, dory_pin_t
 // Target reset config
 #define PROBE_PIN_RESET 1
 
+// Dory: the FI trigger (DORY-NEXT.md, Q1 decided 2026-12-03). GP14 is physical pin 19 with a GND on pin 18
+// beside it, which is the return a coax pigtail wants; GP15 is the trigger in, for a later mode. Neither is
+// used by anything else, and GP14 is channel A of PWM slice 7 if the PIO pair ever has to give way.
+#define PROBE_PIN_TRIG 14
+#define PROBE_PIN_TRIGIN 15
+
 // UART config
 #define PROBE_UART_TX 4
 #define PROBE_UART_RX 5

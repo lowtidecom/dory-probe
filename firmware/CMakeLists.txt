@@ -29,6 +29,7 @@ add_executable(debugprobe
         src/dory_engine.c
         src/dory_button.c
         src/dory_lock.c
+        src/dory_trig.c
 )
 
 target_sources(debugprobe PRIVATE
@@ -52,6 +53,7 @@ pico_generate_pio_header(debugprobe ${CMAKE_CURRENT_LIST_DIR}/src/probe_oen.pio)
 pico_generate_pio_header(debugprobe ${CMAKE_CURRENT_LIST_DIR}/src/autobaud.pio)
 pico_generate_pio_header(debugprobe ${CMAKE_CURRENT_LIST_DIR}/src/swo_rx.pio)
 pico_generate_pio_header(debugprobe ${CMAKE_CURRENT_LIST_DIR}/src/jtag_seq.pio)
+pico_generate_pio_header(debugprobe ${CMAKE_CURRENT_LIST_DIR}/src/trig.pio)
 
 target_include_directories(debugprobe PRIVATE src)
 

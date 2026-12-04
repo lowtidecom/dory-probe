@@ -252,6 +252,22 @@ impl<T: Transport + ?Sized> FakeDory<T> {
                 self.tap(0, &b);
                 f
             }
+            // TRIG: one shot of the FI trigger. The fake has no pins, so it answers as a probe that fired:
+            // the release's timestamp, and a shot as long as the delay and the pulse come to at this clock
+            0x13 if p.len() >= 13 => {
+                let w = |at: usize| u32::from_le_bytes([p[at], p[at + 1], p[at + 2], p[at + 3]]);
+                let (delay, width) = (w(4), w(8));
+                let low_ms = u16::from_le_bytes([p[2], p[3]]) as u32;
+                self.us = self.us.wrapping_add(low_ms * 1000);
+                let ts = self.us;
+                let took = ((delay as u64 + width as u64) * 1_000_000 / self.clk_sys.max(1) as u64) as u32;
+                self.us = self.us.wrapping_add(took);
+                let mut f = vec![0x13, if p[1] == 0 { 0 } else { 4 }];
+                f.extend(ts.to_le_bytes());
+                f.extend(took.to_le_bytes());
+                f.extend(self.clk_sys.to_le_bytes());
+                f
+            }
             0x0F if p.len() >= 3 && p[1] < 2 => {
                 self.loopback[p[1] as usize] = p[2] != 0;
                 vec![0x0F]

@@ -1005,6 +1005,80 @@
         {
           "args": [
             {
+              "help": "the delay from nRESET's release, in microseconds (0: the next clock)",
+              "how": "opt",
+              "name": "--after-reset",
+              "type": "decimal"
+            },
+            {
+              "help": "the delay in probe clocks instead, exactly (dory info has the clock)",
+              "how": "opt",
+              "name": "--cycles",
+              "type": "number"
+            },
+            {
+              "help": "how long the pin is asserted (1)",
+              "how": "opt",
+              "name": "--width",
+              "type": "decimal"
+            },
+            {
+              "help": "the asserted level (high: a ChipWhisperer's trigger-in)",
+              "how": "opt",
+              "name": "--active",
+              "type": "one of high|low"
+            },
+            {
+              "help": "nRESET held low first (20)",
+              "how": "opt",
+              "name": "--low-ms",
+              "type": "number"
+            },
+            {
+              "help": "repeat the shot this many times (1)",
+              "how": "opt",
+              "name": "--shots",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "trigger",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "a trigger for a glitcher on GP14: nRESET released, then the pin asserted N probe clocks later, both edges from PIO"
+        },
+        {
+          "args": [
+            {
               "help": "the probe's UART (0)",
               "how": "opt",
               "name": "--port",

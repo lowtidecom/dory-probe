@@ -202,6 +202,7 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory uart read` | `[--port N] [--baud B] [--seconds S] [--until TEXT] [--since WHEN]` | inspect | what the target sends on a UART, from the probe's tap, with the probe's microsecond times |
 | `dory uart send` | `TEXT [--port N] [--baud B]` | inspect | send bytes on a UART |
 | `dory uart reset-capture` | `[--port N] [--baud B] [--seconds S] [--low-ms MS] [--until TEXT]` | inspect | the boot log: the tap armed on the probe, then nRESET pulsed by it, times from the release |
+| `dory trigger` | `[--after-reset US] [--cycles N] [--width US] [--active LEVEL] [--low-ms MS] [--shots N]` | inspect | a trigger for a glitcher on GP14: nRESET released, then the pin asserted N probe clocks later, both edges from PIO |
 | `dory uart selftest` | `[--port N] [--baud B] [--bytes N]` | - | the UART's own loopback inside the probe: every byte back in the tap? |
 | `dory read` | `ADDR BYTES [--out FILE] [--khz N]` | inspect | a fast read through the engine (block reads, split at 1 KB) |
 | `dory peek` | `ADDR [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | read a word |

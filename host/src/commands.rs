@@ -109,6 +109,21 @@ pub static TABLE: &[Cmd] = &[
         "the boot log: the tap armed on the probe, then nRESET pulsed by it, times from the release",
         crate::lock_cli::reset_capture,
     ),
+    c(
+        &["trigger"],
+        &[
+            opt("--after-reset", Float, "US", "the delay from nRESET's release, in microseconds (0: the next clock)"),
+            opt("--cycles", Num, "N", "the delay in probe clocks instead, exactly (dory info has the clock)"),
+            opt("--width", Float, "US", "how long the pin is asserted (1)"),
+            opt("--active", Choice(&["high", "low"]), "LEVEL", "the asserted level (high: a ChipWhisperer's trigger-in)"),
+            opt("--low-ms", Num, "MS", "nRESET held low first (20)"),
+            opt("--shots", Num, "N", "repeat the shot this many times (1)"),
+        ],
+        &[PROBE],
+        Inspect,
+        "a trigger for a glitcher on GP14: nRESET released, then the pin asserted N probe clocks later, both edges from PIO",
+        crate::trig_cli::trigger,
+    ),
     c(&["uart", "selftest"], &[UART_PORT, UART_BAUD, opt("--bytes", Num, "N", "(1024)")], &[PROBE], None, "the UART's own loopback inside the probe: every byte back in the tap?", crate::lock_cli::selftest),
     // ---- a Cortex-M over SWD
     c(&["read"], &[pos("ADDR", Addr, "the first byte"), pos("BYTES", Num, "how many"), opt("--out", File, "", "to a file, not a hex dump"), opt("--khz", Num, "N", "the clock (4000)")], &[PROBE], Inspect, "a fast read through the engine (block reads, split at 1 KB)", crate::base_cli::cmd_read),

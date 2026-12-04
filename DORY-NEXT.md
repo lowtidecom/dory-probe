@@ -595,6 +595,60 @@ anyway (WIRING.md says so about the LED pin), so T1 targets pio2 and the Pico ge
   the loop will lean on - nRESET low for N ms, released, the target's first UART bytes captured with a `ts_us` -
   so the verb should sit next to it and report the same timestamp.
 
+### T1 is built, 2026-12-03
+
+Firmware `src/trig.pio` and `src/dory_trig.c`, engine op 0x13 TRIG, host verb `dory trigger` (src/trig_cli.rs).
+One shot is nRESET held low, released, and GP14 asserted `--cycles` probe clocks later for `--width`
+microseconds. `--active low` idles the pin high and pulls it down for the pulse, by the pad's output invert, so
+the PIO program is the same either way. `--shots N` repeats it; the loop that decides what to try next is still
+the host's (Q3).
+
+Both edges come from the two state machines described above, started with `pio_enable_sm_mask_in_sync`. The
+counts go into x and y while the machines are stopped, and that is where the first build was wrong: `out x, 32`
+on its own shifts zeros in, because autopull is off, so every shot asserted the trigger at once whatever the
+delay was asked for. A `pull` before each `out` fixed it. Worth remembering that a PIO delay that is instant is
+usually an empty OSR and not a wrong count.
+
+What the bench says, on Dory D862B9E03D302176 (Pico 2, clk_sys 150 MHz, the owner's F407 board as the target):
+
+| delay asked | cycles | the shot, by the probe's own clock |
+|---|---|---|
+| 1 us | 150 | 3 us |
+| 1 ms | 150 000 | 1001 us |
+| 10 ms (active low) | 1 500 000 | 10049 us |
+| 100 ms | 15 000 000 | 100049 us |
+
+That is the probe's microsecond clock timing its own wait loop, so it says the counter is real and the shot
+ends - it cannot see the jitter the design exists to avoid. Measurement 1 above is still the one that matters,
+and it wants a scope. `dory scan --swd-only` finds the F407 after the shots, so nRESET is properly released and
+the pins go back to plain IO.
+
+### Next: a trigger on a command Dory itself sends
+
+The owner's 2026-12-03 ask, and it is a better fit for Dory than any of T1-T3: trigger on a particular SWD or
+JTAG command going out - an unlock, a password write, a command the part will reject - so a ChipWhisperer can
+take a power trace of what the target does with it. SCA on locked against unlocked status, on accepted against
+rejected commands, and FI aimed at the comparison rather than at boot.
+
+Why it suits Dory: Dory is the one driving the wire, so it does not have to recognise anything. It knows which
+transaction is going out and when. And SWCLK is the target's own time base for that transaction, so a state
+machine that counts SWCLK edges puts the trigger on a chosen bit of a chosen transaction - the ACK, the data
+phase, the parity bit, or N bits into the next one. Input mapping is free in PIO, so a machine in pio2 can watch
+GP2 without touching the SWD machine on pio0 that drives it.
+
+- Q4: where does the edge come from - a machine counting SWCLK (or TCK) edges after the host arms it, or the CPU
+  asserting the pin around the DAP call? Proposed: count edges. The CPU route is a write that lands somewhere
+  in the hundreds of nanoseconds, and it gets worse the more the engine is doing; counting edges is bounded by
+  one SWCLK period and lands on a bit, which is the unit the attack is aimed at.
+- Q5: a pulse only, or a window - assert at bit A and release at bit B, so the glitcher's capture covers one
+  transaction? Proposed: both, since it is the same program with a second count. A window is what segmenting a
+  trace per command wants.
+- Q6: how does the host name the point? Proposed: edges after arming, raw, plus a helper that works out the
+  phase offsets of a DAP_Transfer (8 request bits, turnaround, 3 ACK, 32 data, parity) so `--at ack` and
+  `--at data` mean something without the caller counting by hand.
+
+Not decided, nothing built. T1's pulse program is most of it: what is new is the clock source and the arming.
+
 ### The case it is for, with no device named
 
 The case that prompted this is a part at RDP level 2 with no debug port and a boot-locked secure boot address.

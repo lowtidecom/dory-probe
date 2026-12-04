@@ -164,6 +164,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("uart-read-until-timeout", &["uart", "read", "--seconds", "0.05", "--until", "ready", "--fake", "f4"]),
     ("uart-send", &["uart", "send", r"hello\r\n", "--port", "1", "--fake", "f4"]),
     ("uart-reset-capture", &["uart", "reset-capture", "--seconds", "0.05", "--until", "boot", "--fake", "f4"]),
+    ("trigger", &["trigger", "--cycles", "150", "--width", "0.1", "--shots", "2", "--fake", "f4"]),
     ("uart-selftest", &["uart", "selftest", "--bytes", "100", "--baud", "1000000", "--fake", "f4"]),
     ("scan-f4", &["scan", "--fake", "f4"]),
     ("scan-e200", &["scan", "--fake", "e200"]),

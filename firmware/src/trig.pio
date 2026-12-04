@@ -1,0 +1,39 @@
+; SPDX-License-Identifier: Apache-2.0
+; A trigger for fault injection, for Dory (src/dory_trig.c, DORY-NEXT.md "FI trigger"). Two state machines in
+; one PIO block, started on the same clock with pio_enable_sm_mask_in_sync: trig_rst releases nRESET and
+; trig_pulse counts, so the delay between the two edges is exact in clk_sys cycles and no CPU write sits
+; between them. The counts come from x and y, which the CPU loads with `out` while both machines are stopped.
+
+; nRESET on its own pin: the CPU holds it low before arming (set pins, 0 / set pindirs, 1 by pio_sm_exec),
+; and the first cycle after the start releases it. Open drain: the pad's pull-up and the target's take the line.
+.program trig_rst
+    set pindirs, 0
+halt:
+    jmp halt
+
+; x = the delay in cycles minus one, y = the pulse width in cycles minus one. The delay loop runs x+1 times
+; (jmp x-- jumps while x is not zero, then falls through), so the assert lands x+2 cycles after the start and
+; x+1 cycles after nRESET's release above. irq 0 says the shot is over, for the CPU's own timestamp.
+.program trig_pulse
+delay:
+    jmp x-- delay
+    set pins, 1
+width:
+    jmp y-- width
+    set pins, 0
+    irq 0
+halt:
+    jmp halt
+
+% c-sdk {
+#include "hardware/clocks.h"
+
+/* One pin, driven, no clock divider: both machines tick on clk_sys */
+static inline void trig_sm_init(PIO pio, uint sm, uint offset, uint pin, bool pulse)
+{
+    pio_sm_config c = pulse ? trig_pulse_program_get_default_config(offset) : trig_rst_program_get_default_config(offset);
+    sm_config_set_set_pins(&c, pin, 1);
+    sm_config_set_clkdiv_int_frac(&c, 1, 0);
+    pio_sm_init(pio, sm, offset, &c);
+}
+%}
