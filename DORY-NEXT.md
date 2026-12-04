@@ -497,3 +497,85 @@ Planted-error tests: a twin IDCODE fails the set, a wrong GPIOA PUPDR offset fai
 fails fake_mpc. Bench and numbers in `outbox/2026-12-01-dory-b-parts.md`. F429 bs reruns (2026-12-01, level full
 again): through the part file, `bs measure`'s map is byte for byte bs-unify's of 2026-11-30; `--bsdl` still needed on
 the Arm shape, as before. TRK the same after W8: every pin bs-unify mapped has the same cells.
+## FI trigger (nothing built, 2026-12-03)
+
+Asked for after a session about voltage fault injection on a locked part: can Dory give an accurate trigger for
+a glitcher. As it stands, no, and the gap is worth writing down because the pieces are nearly all here.
+
+What Dory is not, first: there is no pulse generator and no crowbar in it, and none is proposed. The shot comes
+from a ChipWhisperer. What Dory would supply is the time reference, the reset, the re-flash between attempts and
+the log - which is most of the rig by line count, and all of it on a part whose debug port is dead.
+
+### What exists already
+
+- `PINDRIVE pin, mode` (engine op 0x05 host-side, `dory_engine.c`) drives any pin low or high, and `PADCFG`
+  sets drive strength, slew and Schmitt per pin. So the output half is done.
+- The script engine runs on the probe with no USB round trip per step, and has delays, loops, waits on a value
+  and timestamps. `INFO` reports `clk_sys_hz`, so a script can know the probe's clock.
+- `dory capture` already does the shape of a hit-handler: a write watchpoint where, at each hit, the engine
+  reads PC, LR, r0-r3 and the word and resumes.
+- The UART tap (`TAP`, op 0x0C) sees the target's UART bytes with a `ts_us` for the first of each run.
+- Free pins on the header: GP8, GP9, GP10, GP11, GP14, GP15 and up are not in WIRING.md's table. GP0 is free
+  too but sits next to nRESET on GP1.
+
+### Why that is not yet a trigger
+
+The engine's delay is `DELAY us u32` and it runs in a FreeRTOS task with USB interrupts live. Microsecond
+granularity, and the jitter is whatever the scheduler and the USB stack do - hundreds of microseconds at worst.
+Voltage FI wants a time base whose jitter is under about 10 ns and repeatable shot to shot, because the window
+being aimed at is a single instruction. A software delay in a task cannot be that, however carefully it is
+written, so this is not a tuning job: the delay has to leave the CPU.
+
+### Three modes, in the order they are worth building
+
+T1, delay after reset. Dory releases nRESET on GP1 and asserts the trigger pin N probe clocks later, the whole
+path in PIO or a PWM slice armed beforehand, so no CPU and no USB in it. Jitter should come out at one or two
+`clk_sys` cycles (8 to 16 ns at 125 MHz) plus whatever the nRESET release edge itself costs. This is the only
+mode that works on a part with no debug port, which is the case that prompted it, and boot code is the friendly
+case for FI because it runs the same way every time. Build this one first.
+
+T2, trigger on a line Dory already watches. A pattern on the target's UART (the tap), the first SWO byte, or a
+plain input edge on a spare pin - an SD card CLK burst, a display chip-select, anything exposed. PIO can match a
+byte on a UART line; the jitter is then about one bit time, which is coarse but it is a time reference tied to
+the target's own behaviour rather than to reset. Worth having for anything that happens long after boot.
+
+T3, the target's own DWT, armed by Dory. Dory sets a DWT comparator over SWD and the target asserts a pin from a
+one-instruction stub, or the comparator's ITM event goes out on SWO. The deterministic edge here is the target's
+own store, not anything Dory does, so Dory's job is arming, reading the result and the orchestration. Needs a
+live debug port, which rules it out for a locked part, and the SWO-event path needs measuring before anyone
+claims a number for it. Last, and the cheapest of the three once T1's plumbing exists.
+
+### What to measure before claiming any of it works
+
+1. Jitter, as a histogram over at least a thousand shots on a scope, Dory's trigger against the glitcher's own
+   trigger-in. A mean offset is a calibration; the spread is the number that matters.
+2. nRESET release to the first trigger edge, so T1's N can be stated as a delay from a real edge and not from
+   "when the script got round to it".
+3. Drift against the target's clock over a long delay: the probe's `clk_sys` and the target's oscillator are
+   independent, so a 10 ms delay has their difference in it. This decides whether T1 is usable far from reset or
+   only in the boot window.
+4. Whether a PIO state machine can be armed while SWD or JTAG is connected, given both already run on PIO. If
+   the state machines or the pins collide, T1 may have to wait for the debug side to be idle, which is fine for
+   a reset-based trigger and not for T2.
+
+### Open questions for the owner
+
+- Q1: which pin, and does Dory get a labelled trigger output in WIRING.md (and on any future carrier, an SMA)?
+  Proposed: GP14 for the trigger out and GP15 for a trigger in, both documented, neither used by anything today.
+- Q2: does `dory` get a verb of its own for this (`dory trigger --after-reset N`), or is it a script the host
+  builds like the other engine users? Proposed: a verb, because the arming order matters and a wrong order is a
+  silently missed shot.
+- Q3: is the glitcher's side of the rig in scope at all - reading back whether the shot landed, counting
+  attempts, stopping on a win? Proposed: not in Dory. Dory resets, triggers, re-flashes and reads; the campaign
+  loop belongs in the bench tooling with the ChipWhisperer.
+
+### The case it is for, with no device named
+
+The case that prompted this is a part at RDP level 2 with no debug port and a boot-locked secure boot address.
+On a part like that, T3 is unavailable by construction and T1 is the only accurate trigger there is, with T2 as
+the fallback where the interesting code runs later than boot. The usual way round it is to do the parameter
+sweep on a carrier part you own, with SWD alive and the same option-byte configuration short of the permanent
+level, then replay the winning parameters on the locked board - which needs T1 to be as repeatable as the
+carrier rig's trigger, or the replay proves nothing. One number to have before any of it: the BOR level a
+production configuration programs will reset the part on a deep enough droop, so the BOR is itself a parameter
+of the sweep and not a constant.
