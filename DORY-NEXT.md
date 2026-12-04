@@ -640,14 +640,66 @@ GP2 without touching the SWD machine on pio0 that drives it.
   asserting the pin around the DAP call? Proposed: count edges. The CPU route is a write that lands somewhere
   in the hundreds of nanoseconds, and it gets worse the more the engine is doing; counting edges is bounded by
   one SWCLK period and lands on a bit, which is the unit the attack is aimed at.
+  **Decided 2026-12-04: count rising edges**, and reading the code makes a better case for it than the jitter
+  argument above did. probe.c returns from a write as soon as the command is in the TX FIFO ("Return immediately
+  so we can cue up the next command"), and the FIFO holds four words, so when the CPU comes back from a DAP call
+  the bits may not have gone out yet and three more commands can be queued ahead of them. `put` can also block
+  there on a full FIFO with USB interrupts live. So the CPU's problem is not only that its write jitters, it is
+  that it does not know where on the wire it is. A machine in another block can read GP2 whoever drives the pad -
+  output select is per pad, inputs are not - so pio2 watches SWCLK while pio0 side-sets it. That costs two
+  clk_sys cycles through the input synchroniser, which is a constant offset and not jitter, and engine op 0x07
+  INSYNC already turns it off per pin if 13 ns matters. The other half of the arming exists as well:
+  `probe_wait_idle()` waits for TXSTALL on the SWD machine, which is how the wire is known to be quiet before
+  the count starts.
+  JTAG makes the same point harder. TCK idles high where SWCLK idles low, and jtag_pio.c hands TCK back to SIO
+  to bit-bang TMS between PIO batches, so the gap between TCK edges is not uniform at all. Counting edges keys
+  off the edge the target samples on rather than off a model of when that edge should have happened, so none of
+  that matters; a CPU-side delay would have to model it.
 - Q5: a pulse only, or a window - assert at bit A and release at bit B, so the glitcher's capture covers one
   transaction? Proposed: both, since it is the same program with a second count. A window is what segmenting a
   trace per command wants.
+  **Decided 2026-12-04: both.** `--at A` asserts on the Ath rising edge after the arm, `--until B` releases on a
+  later one, and `--width US` keeps T1's clk_sys count for a glitcher that wants a short pulse and does not care
+  where it ends. It is trig_pulse with the delay count fed from edges instead of clocks, so the width half is
+  already written and measured.
 - Q6: how does the host name the point? Proposed: edges after arming, raw, plus a helper that works out the
   phase offsets of a DAP_Transfer (8 request bits, turnaround, 3 ACK, 32 data, parity) so `--at ack` and
   `--at data` mean something without the caller counting by hand.
+  **Decided 2026-12-04: `--at N` raw edges is what the firmware takes, and the host also accepts the phase
+  names** - and the layout turns out to be a constant here rather than something to negotiate. DAP.c defaults
+  `swd_conf.turnaround` to 1, and dory_lock_filter.h refuses a DAP_SWD_Configure with any other turnaround while
+  the lock is on, so a transfer on Dory is always this, counting rising edges from the arm:
 
-Not decided, nothing built. T1's pulse program is most of it: what is new is the clock source and the arming.
+  | edge | SWD read | SWD write |
+  | --- | --- | --- |
+  | 1-8 | request (start, APnDP, RnW, A[2:3], parity, stop, park) | same |
+  | 9 | turnaround | turnaround |
+  | 10-12 | ACK[0..2], LSB first, OK = 1,0,0 | same |
+  | 13 | data[0] | turnaround |
+  | 14-44 | data[1..31] | data[0..30] |
+  | 45 | parity | data[31] |
+  | 46 | turnaround | parity |
+
+  So `--at ack` is 10, `--at data` is 13 on a read and 14 on a write, `--at parity` 45 or 46, and `--at data+5`
+  for an offset into the word. Past 46 come the idle clocks DAP_TransferConfigure asked for, which the host also
+  knows, so "N bits into the next transaction" is still a number the host can work out. Resolving it host-side
+  keeps the DAP layout in one place: the probe counts edges and knows nothing about what they mean, and the host
+  prints the number it worked out so a wrong one is visible.
+
+### Where the watched transaction comes from
+
+Decided with the above: a script op, `0x10 TRIGARM` (script ops 0x01-0x0F are all taken), because the script
+engine already has `DAP` as script op 0x01 and runs on the probe with no USB round trip per step. So the shot is
+two ops - arm with the edge counts, then the DAP packet - and a loop around them is a campaign with no host in
+the timing path. Everything the host sees is the same `dory trigger` verb with a different mode byte in op 0x13.
+
+Arming for a transaction some *other* DAP host sends (openocd, pyocd) is not offered. The count has to start
+with the wire quiet, which means taking `dap_wire` and draining the SWD machine, and Dory cannot tell where
+another host's bits begin once it lets go. It could be added later as "arm and pass the next transfer through",
+but not as part of this.
+
+Still to build: the edge-counting program and the arm, so the clock source and the arming. T1's pulse half is
+done.
 
 ### The case it is for, with no device named
 
