@@ -22,6 +22,7 @@ pub const OP_UNTIL: u8 = 0x0E;
 pub const OP_BSPROG: u8 = 0x0F;
 pub const OP_TRIGARM: u8 = 0x10;
 pub const OP_TRIGWAIT: u8 = 0x11;
+pub const OP_TRIGPIN: u8 = 0x12;
 
 /// The slot value that means "don't emit"
 pub const NO_EMIT: u8 = 0xFF;
@@ -143,7 +144,17 @@ impl Script {
         self.0.push(active_low as u8 | ((width_mode as u8) << 1));
         self
     }
-    /// Wait for the armed shot, emit [state u8, waited_us u32] as `slot`, and disarm
+    /// Arm the FI trigger on an edge of the trigger-in pin (GP15): the pin asserted `delay_cyc` clk_sys cycles
+    /// after the watched edge, for `width_cyc` of them. `falling` arms on the line going low instead of high,
+    /// and `measure` has the probe count its wait for the edge (TRIGWAIT reads it back). T2 in DORY-NEXT.md.
+    pub fn trig_pin(&mut self, delay_cyc: u32, width_cyc: u32, falling: bool, active_low: bool, measure: bool) -> &mut Self {
+        self.0.push(OP_TRIGPIN);
+        self.0.extend(delay_cyc.to_le_bytes());
+        self.0.extend(width_cyc.to_le_bytes());
+        self.0.push(active_low as u8 | ((falling as u8) << 1) | ((measure as u8) << 2));
+        self
+    }
+    /// Wait for the armed shot, emit [state u8, waited_us u32, measured_cyc u32] as `slot`, and disarm
     pub fn trig_wait(&mut self, slot: u8, timeout_us: u32) -> &mut Self {
         self.0.extend([OP_TRIGWAIT, slot]);
         self.0.extend(timeout_us.to_le_bytes());
@@ -267,12 +278,14 @@ pub fn decode(frame: &[u8]) -> Option<Event> {
     }
 }
 
-/// A TRIGWAIT record: the shot's state, and how long the probe waited for it
-pub fn trig_record(d: &[u8]) -> Option<(u8, u32)> {
+/// A TRIGWAIT record: the shot's state, how long the probe waited for it, and TRIGPIN --measure's count of
+/// clk_sys cycles from the arm to the watched edge (0 when nothing measured one)
+pub fn trig_record(d: &[u8]) -> Option<(u8, u32, u32)> {
     if d.len() < 5 {
         return None;
     }
-    Some((d[0], u32::from_le_bytes([d[1], d[2], d[3], d[4]])))
+    let w = |at: usize| u32::from_le_bytes([d[at], d[at + 1], d[at + 2], d[at + 3]]);
+    Some((d[0], w(1), if d.len() >= 9 { w(5) } else { 0 }))
 }
 
 pub fn trig_state_words(s: u8) -> &'static str {
@@ -280,6 +293,17 @@ pub fn trig_state_words(s: u8) -> &'static str {
         0 => "fired",
         1 => "asserted and not released (the release edge never came)",
         2 => "never asserted: the transaction had fewer edges than the count",
+        3 => "not armed",
+        _ => "an unknown state",
+    }
+}
+
+/// The same states, said for a shot waiting on the trigger-in pin rather than on a transaction's edges
+pub fn trig_pin_state_words(s: u8) -> &'static str {
+    match s {
+        0 => "fired",
+        1 => "asserted and not released",
+        2 => "never asserted: no edge came on GP15",
         3 => "not armed",
         _ => "an unknown state",
     }
@@ -298,6 +322,14 @@ pub fn done_reason(r: u8) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// TRIGWAIT's record grew a measured interval for T2, and old firmware's five bytes still decode
+    #[test]
+    fn a_trigwait_record_reads_either_length() {
+        assert_eq!(trig_record(&[0, 5, 0, 0, 0, 0x90, 1, 0, 0]), Some((0, 5, 400)));
+        assert_eq!(trig_record(&[2, 0, 0, 0, 0]), Some((2, 0, 0)));
+        assert_eq!(trig_record(&[0, 1, 2]), None);
+    }
 
     /// The DAP commands a script runs, loops unrolled, DAPIDX applied with the innermost loop's pass
     fn dap_cmds(s: &Script) -> Vec<Vec<u8>> {

@@ -79,9 +79,14 @@
  *                edge): the FI trigger armed on SWCLK's (or TCK's) rising edges, with the wire drained first,
  *                so edge 1 is the first bit of the next DAP op's transaction (src/dory_trig.c, src/trig.pio).
  *                A live arm is dropped first, and the script's end disarms. Refused by the lock: DONE 4
- *   0x11 TRIGWAIT slot u8, timeout_us u32: wait for the shot, emit [state u8, waited_us u32] as `slot` (state
- *                0 finished, 1 asserted and not released, 2 never asserted - the count was past the
- *                transaction - 3 not armed), and disarm
+ *   0x11 TRIGWAIT slot u8, timeout_us u32: wait for the shot, emit [state u8, waited_us u32, measured_cyc u32]
+ *                as `slot` (state 0 finished, 1 asserted and not released, 2 never asserted - the count was
+ *                past the transaction, or the watched edge never came - 3 not armed), and disarm.
+ *                measured_cyc is TRIGPIN --measure's count and 0 otherwise
+ *   0x12 TRIGPIN delay u32, width u32, flags u8 (bit 0: active low, bit 1: arm on the line going low, bit 2:
+ *                count the wait for the edge): T2, the trigger pin asserted `delay` clk_sys cycles after an
+ *                edge on GP15, for `width` of them. Nothing on this path is Dory's own doing, so the shot can
+ *                sit anywhere in the target's run. Waited for by TRIGWAIT. Refused by the lock: DONE 4
  *
  * Every DAP command, here or from CMSIS-DAP on interface 0, runs under dap_wire (one at a time).
  *
@@ -300,6 +305,7 @@ static uint32_t op_len(const uint8_t *p, uint32_t left)
     case 0x0F: if (left < 4) return 0; n = 4 + rd16(p + 2); break;
     case 0x10: n = 1 + 4 + 4 + 1; break;
     case 0x11: n = 1 + 1 + 4; break;
+    case 0x12: n = 1 + 4 + 4 + 1; break;
     default: return 0;
     }
     return n <= left ? n : 0;
@@ -571,11 +577,21 @@ static void job(void *arg)
             }
             case 0x11: {
                 uint32_t waited = 0;
-                uint8_t rec[5];
+                uint8_t rec[9];
                 rec[0] = dory_trig_wait(rd32(p + 2), &waited);
                 wr32(rec + 1, waited);
+                wr32(rec + 5, dory_trig_measured()); /* before the disarm: it reads the machine's RX FIFO */
                 dory_trig_disarm();
                 if (p[1] != 0xFF) emit(p[1], rec, sizeof rec);
+                break;
+            }
+            case 0x12: {
+                struct dory_trig_pin tp = {
+                    .delay_cyc = rd32(p + 1), .width_cyc = rd32(p + 5),
+                    .active_low = (p[9] & 1) != 0, .falling = (p[9] & 2) != 0, .measure = (p[9] & 4) != 0,
+                };
+                uint8_t st = dory_trig_pin_arm(&tp);
+                if (st) { reason = st == 2 ? 4 : 2; next = script_len; }
                 break;
             }
             default:

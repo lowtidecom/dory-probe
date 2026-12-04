@@ -44,6 +44,7 @@ pub fn op_len(p: &[u8]) -> usize {
         OP_HIST => 10,
         OP_TRIGARM => 10,
         OP_TRIGWAIT => 6,
+        OP_TRIGPIN => 10,
         OP_HISTOUT | OP_EMIT => 2,
         OP_BREAKIF => 11,
         OP_SKIPIF => 13,
@@ -292,6 +293,10 @@ impl<T: Transport> Model<T> {
                 // single SWD transfer (46 edges with the turnaround the lock pins at 1), which is the one
                 // failure the host reports and so the one worth modelling.
                 OP_TRIGARM => armed = Some(rd32(&p[1..])),
+                // T2 watches a pin the model has no more than it has a wire, so it answers as a probe whose
+                // edge came. A shot that never saw its edge is the real failure here and the model cannot
+                // produce it; only hardware can.
+                OP_TRIGPIN => armed = Some(1),
                 OP_TRIGWAIT => {
                     let state = match armed {
                         None => 3,
@@ -299,7 +304,8 @@ impl<T: Transport> Model<T> {
                         Some(_) => 0,
                     };
                     let mut rec = vec![state];
-                    rec.extend(0u32.to_le_bytes());
+                    rec.extend(0u32.to_le_bytes()); // waited_us
+                    rec.extend(0u32.to_le_bytes()); // measured_cyc: nothing here counts cycles
                     if p[1] != NO_EMIT {
                         emit(p[1], &rec, self.now);
                     }

@@ -18,7 +18,7 @@ numbers are the Pico / Pico 2 header (pin 1 is GP0, top left with the USB connec
 | GP13 | 17 | UART1 RX | target TX |
 | GND | 18 | ground | the trigger's return: wire this one to the glitcher, not another GND |
 | GP14 | 19 | trigger out (`dory trigger`, idle low) | a glitcher's trigger in |
-| GP15 | 20 | trigger in (nothing uses it yet) | |
+| GP15 | 20 | trigger in (`dory trigger --on-pin`, an input) | a pin the target raises |
 
 Limits today:
 
@@ -29,6 +29,11 @@ Limits today:
 - The trigger (GP14) is two PIO state machines started on the same clock, so its delay from nRESET's
   release is exact in probe clocks. On a Pico 2 it uses pio2, which nothing else does; on a Pico it takes
   what is free beside SWD and JTAG and refuses the shot when there is none.
+- The other two triggers count edges rather than probe clocks, and take one machine in the same block:
+  `--at` counts SWCLK (or TCK) inside a transaction Dory sends, `--on-pin` counts from an edge the target
+  raises on GP15. The rig this was built for has GP14 on a ChipWhisperer-Husky userio pin and GP15 on a
+  CW308's GPIO3, which also goes to the target. GP15 is a plain 3.3 V input with no protection on it beyond
+  the pad's, so do not hang it off anything that can swing outside the rail.
 - SWD and JTAG both run on PIO (JTAG since the fold2 firmware, 4baca5d; ARM's DAP_Transfer over JTAG still takes the slow macro path). cJTAG is not built yet.
 - The Pico 2 build drives GP25 as the LED. Do not flash it on a Pico 2 W, where GP25 belongs to
   the wireless chip; the plain Pico 2 is the board this was built for.
