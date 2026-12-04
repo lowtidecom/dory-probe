@@ -81,6 +81,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -131,6 +137,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -167,6 +179,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -223,6 +241,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -315,6 +339,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -351,6 +381,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -415,6 +451,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -453,6 +495,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -489,6 +537,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -559,6 +613,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -595,6 +655,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -635,6 +701,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -673,6 +745,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -709,6 +787,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -761,6 +845,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -809,6 +899,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -877,6 +973,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -977,6 +1079,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -1043,6 +1151,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -1117,6 +1231,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -1231,6 +1351,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -1299,6 +1425,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -1353,6 +1485,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -1417,6 +1555,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -1459,6 +1603,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1523,6 +1673,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -1573,6 +1729,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -1621,6 +1783,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1685,6 +1853,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -1735,6 +1909,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -1783,6 +1963,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1839,6 +2025,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1901,6 +2093,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1969,6 +2167,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -2063,6 +2267,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -2131,6 +2341,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -2197,6 +2413,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -2273,6 +2495,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -2339,6 +2567,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -2409,6 +2643,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -2475,6 +2715,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -2569,6 +2815,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -2643,6 +2895,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -2679,6 +2937,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -2803,6 +3067,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -2889,6 +3159,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -2973,6 +3249,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -3091,6 +3373,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -3183,6 +3471,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -3257,6 +3551,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -3305,6 +3605,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -3409,6 +3715,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -3541,6 +3853,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -3603,6 +3921,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -3657,6 +3981,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -3763,6 +4093,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -3853,6 +4189,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -4025,6 +4367,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -4157,6 +4505,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -4341,6 +4695,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -4469,6 +4829,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -4529,6 +4895,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -4597,6 +4969,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -4679,6 +5057,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -4759,6 +5143,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -4837,6 +5227,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -4937,6 +5333,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -5029,6 +5431,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "the debug clock; auto (the default) reuses or finds one",
               "how": "opt",
               "name": "--khz",
@@ -5107,6 +5515,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -5193,6 +5607,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -5321,6 +5741,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -5357,6 +5783,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -5421,6 +5853,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -5483,6 +5921,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -5543,6 +5987,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -5613,6 +6063,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -5673,6 +6129,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -5743,6 +6205,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -5811,6 +6279,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -5877,6 +6351,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -5959,6 +6439,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -6027,6 +6513,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -6087,6 +6579,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -6157,6 +6655,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -6225,6 +6729,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -6285,6 +6795,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -6353,6 +6869,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -6435,6 +6957,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -6515,6 +7043,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -6589,6 +7123,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -6661,6 +7201,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -6743,6 +7289,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -6815,6 +7367,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -6915,6 +7473,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
               "how": "opt",
               "name": "--khz",
@@ -6987,6 +7551,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -7103,6 +7673,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",

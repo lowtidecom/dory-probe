@@ -172,6 +172,30 @@
           ],
           "source": "hand: RM0438 rev 8 (§6.9.12, §8.6.2, §9.8.17, §9.8.19, §11.6, §52.4.1, §52.11.1); ST's STM32_open_pin_data STM32L562QEIxQ.xml; dulse model STM32L562",
           "title": "STM32L552/562 (DEV_ID 0x472)"
+        },
+        {
+          "arch": "e200",
+          "behaviours": [],
+          "file": "mpc5777c.toml",
+          "identify": "JTAG IDCODE 0x1837701d 0x0837701d",
+          "name": "mpc5777c",
+          "part_source": "builtin",
+          "sections": [
+            {
+              "checked": "bench 2026-12-04, MPC5777C-DEVB on bench-d9: IDCODE 0x1837701D (3N45H) at 10 kHz-1 MHz, with JCOMP high; 0x0837701D not seen",
+              "section": "identify"
+            },
+            {
+              "checked": "bench 2026-12-04, MPC5777C-DEVB (J115, JCOMP on Dory GP8): one TAP, IR 5, Capture-IR 0b00001; Core0's OnCE JTAG ID 0x07C4601D; a halt kept across a JCOMP release between two dory commands",
+              "section": "debug"
+            },
+            {
+              "checked": "bench 2026-12-04: Core0 halted at 0x0081AB42 (Large blocks), the DEVB's previous image running; SRAM at 0x40000000 read and written by the e200 doctor's clock check",
+              "section": "memory"
+            }
+          ],
+          "source": "hand: MPC5777C RM Rev. 8.1 and its IO definition sheet; no Dulse model of the pins or flash yet",
+          "title": "MPC5777C (2x e200z759n3)"
         }
       ]
     },

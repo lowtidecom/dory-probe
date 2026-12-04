@@ -217,6 +217,7 @@ pub mod groups {
         opt("--fake", Ty::Choice(&["f4", "f4-rst", "f4-live", "f4-bus", "f407", "e200", "bs-t8", "not-arm"]), "BENCH", "a simulated probe and target (src/fake_bench.rs)"),
         opt("--part", Ty::Text, "NAME", "the part file to use, when the target doesn't pick one (dory parts list)"),
         opt("--parts", Ty::File, "DIR", "part files that add to the built-in set or replace one of it"),
+        opt("--tap-enable", Ty::Text, "GPn[=high|low]", "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end"),
     ];
     /// The clock, found by `auto`
     pub const CLOCK: &[Arg] = &[
@@ -328,6 +329,12 @@ pub struct Bench {
     /// `pkg take`'s hold: the core halted, the ports' clocks on and the pins as the session's requests set them,
     /// until `pkg release` or the session's end (src/pkg_cli.rs)
     pub held: Option<crate::pkg_cli::Held>,
+    /// `--tap-enable`: the Dory pin wired to the target's TAP enable and the level that enables it
+    pub tap_enable: Option<(u8, bool)>,
+    /// the pin is being driven now, and is let go when the bench is dropped (the command's or the session's end)
+    tap_enable_on: bool,
+    /// a `--tap-enable` that didn't parse: the first command that would touch the wire fails with it
+    tap_enable_bad: Option<String>,
 }
 
 /// The tap a session keeps on: its ports and bauds, and the host buffer every TAP record lands in
@@ -338,15 +345,52 @@ pub struct SessionTap {
     pub baud: [u32; 2],
 }
 
+/// `GP8`, `GP8=high`, `8=low`: the pin and whether high enables. Dory's own pins are refused.
+pub fn parse_tap_enable(spec: &str) -> Result<(u8, bool), String> {
+    let (pin, level) = spec.split_once('=').unwrap_or((spec, "high"));
+    let high = match level.to_ascii_lowercase().as_str() {
+        "high" | "1" => true,
+        "low" | "0" => false,
+        l => return Err(format!("--tap-enable {spec}: `{l}` isn't high or low")),
+    };
+    let n = pin.trim().trim_start_matches("GP").trim_start_matches("gp");
+    let p: u8 = n.parse().map_err(|_| format!("--tap-enable {spec}: `{pin}` isn't a GP number"))?;
+    if p >= 30 {
+        return Err(format!("--tap-enable {spec}: the Pico has GP0-GP29"));
+    }
+    if let Some((_, what)) = dory_probe::doctor::PINS.iter().chain(dory_probe::pins_find::DORY_OWN).find(|o| o.0 == p) {
+        return Err(format!("--tap-enable {spec}: GP{p} is Dory's own ({what})"));
+    }
+    Ok((p, high))
+}
+
+impl Drop for Bench {
+    /// The TAP-enable pin let go at the end: an input again, so the board's own pull (JCOMP's pull-down) decides
+    fn drop(&mut self) {
+        if !self.tap_enable_on {
+            return;
+        }
+        if let Some((pin, _)) = self.tap_enable.take() {
+            self.tap_enable_on = false;
+            self.dap_kept = None;
+            if let Ok(mut l) = self.link() {
+                let _ = l.request(&[0x05, pin, 0]);
+            }
+        }
+    }
+}
+
 impl Bench {
     pub fn new(serial: Option<&str>, fake: Option<&str>) -> Bench {
         let t = fake.and_then(dory_probe::fake_bench::bench).map(|t| dory_probe::fake_link::Shared(std::rc::Rc::new(std::cell::RefCell::new(t))));
-        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, settled: false, tap: None, held: None }
+        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, settled: false, tap: None, held: None, tap_enable: None, tap_enable_on: false, tap_enable_bad: None }
     }
 
     /// A bench that keeps what it opens, for a session
     pub fn session(serial: Option<&str>, fake: Option<&str>) -> Bench {
-        Bench { keep: true, ..Bench::new(serial, fake) }
+        let mut b = Bench::new(serial, fake);
+        b.keep = true;
+        b
     }
 
     pub fn is_fake(&self) -> bool {
@@ -379,6 +423,7 @@ impl Bench {
     }
 
     fn open_dap(&mut self) -> Result<(dory_probe::fake_link::Shared<Box<dyn Transport>>, Option<dory_probe::usb::Found>), Error> {
+        self.raise_tap_enable()?;
         if let Some(k) = &self.dap_kept {
             return Ok(k.clone());
         }
@@ -398,6 +443,31 @@ impl Bench {
             self.dap_kept = Some(k.clone());
         }
         Ok(k)
+    }
+
+    /// Drive the TAP-enable pin before anything goes on the wire (PINDRIVE, op 0x05 on Dory's interface: it stays
+    /// driven between requests until put back). The target's TAP is in reset until it is: an MPC5777C with JCOMP
+    /// low answers nothing at all, TDO left high-Z.
+    fn raise_tap_enable(&mut self) -> Result<(), Error> {
+        if let Some(e) = &self.tap_enable_bad {
+            return Err(Error::Transport(e.clone()));
+        }
+        let Some((pin, high)) = self.tap_enable else { return Ok(()) };
+        if self.tap_enable_on || self.fake.is_some() {
+            return Ok(());
+        }
+        let mut l = self.link()?;
+        Self::drive_tap_enable(&mut *l, pin, high)?;
+        self.tap_enable_on = true;
+        Ok(())
+    }
+
+    fn drive_tap_enable(l: &mut dyn Link, pin: u8, high: bool) -> Result<(), Error> {
+        let f = l.request(&[0x05, pin, if high { 2 } else { 1 }])?;
+        if f.first() == Some(&0x85) {
+            return Err(Error::Transport(format!("the probe's lock refused to drive GP{pin} (--tap-enable): `dory lock status`")));
+        }
+        Ok(())
     }
 
     /// CMSIS-DAP
@@ -424,8 +494,14 @@ impl Bench {
                 Box::new(d)
             }
             None => {
-                let d = dory_probe::usb::DoryIface::open(self.serial.as_deref())?;
+                let mut d = dory_probe::usb::DoryIface::open(self.serial.as_deref())?;
                 self.opened = d.serial().or(self.opened.take());
+                // the interface can be opened once at a time: a command holding it while it opens CMSIS-DAP
+                // can't have the pin raised then, so it's raised here, on the first open
+                if let (Some((pin, high)), false, None) = (self.tap_enable, self.tap_enable_on, &self.tap_enable_bad) {
+                    Self::drive_tap_enable(&mut d, pin, high)?;
+                    self.tap_enable_on = true;
+                }
                 Box::new(d)
             }
         };
@@ -547,7 +623,16 @@ pub struct Ctx {
 }
 
 impl Ctx {
-    pub fn new(cmd: &'static Cmd, json: bool, vals: BTreeMap<&'static str, Vec<String>>, bench: Bench) -> Ctx {
+    pub fn new(cmd: &'static Cmd, json: bool, vals: BTreeMap<&'static str, Vec<String>>, mut bench: Bench) -> Ctx {
+        // checked again where it's raised; a bad one fails the command there, with its message
+        // a session keeps the pin its first request named: a later one naming another is refused when it'd raise it
+        if let Some(spec) = vals.get("--tap-enable").and_then(|v| v.first()) {
+            match parse_tap_enable(spec) {
+                Ok(t) if bench.tap_enable.is_none_or(|had| had == t) => bench.tap_enable = Some(t),
+                Ok(_) => bench.tap_enable_bad = Some(format!("--tap-enable {spec}: this session already holds GP{}", bench.tap_enable.unwrap().0)),
+                Err(e) => bench.tap_enable_bad = Some(e),
+            }
+        }
         Ctx { cmd, json, vals, bench, result: Map::new(), findings: vec![], warnings: vec![], tck_khz: None, level: None, part: None, events: None }
     }
 
@@ -860,12 +945,12 @@ pub fn run(table: &'static [Cmd], args: &[String]) -> i32 {
     }
 }
 
-/// The table as Markdown, for the README (tests/cli.rs checks the README's copy). `--probe`, `--fake` and `--json`
-/// are left out of the rows: the README says them once.
+/// The table as Markdown, for the README (tests/cli.rs checks the README's copy). `--probe`, `--fake`, `--json`,
+/// `--part`, `--parts` and `--tap-enable` are left out of the rows: the README says them once.
 pub fn markdown(table: &'static [Cmd]) -> String {
     let mut s = String::from("| Command | Arguments | Level | What it does |\n|---|---|---|---|\n");
     for c in table {
-        let args: Vec<String> = c.all_args().filter(|a| !["--probe", "--fake", "--json", "--part", "--parts"].contains(&a.name)).map(|a| a.word()).collect();
+        let args: Vec<String> = c.all_args().filter(|a| !["--probe", "--fake", "--json", "--part", "--parts", "--tap-enable"].contains(&a.name)).map(|a| a.word()).collect();
         let args = args.join(" ").replace('|', r"\|");
         let level = if c.level_note.is_empty() { c.level.name().to_string() } else { format!("{} ({})", c.level.name(), c.level_note) };
         s.push_str(&format!("| `dory {}` | {} | {} | {} |\n", c.name(), if args.is_empty() { String::new() } else { format!("`{args}`") }, level, c.summary.replace('|', r"\|")));
@@ -899,6 +984,17 @@ pub fn table_json(table: &'static [Cmd]) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tap_enable_specs() {
+        assert_eq!(parse_tap_enable("GP8"), Ok((8, true)));
+        assert_eq!(parse_tap_enable("gp9=low"), Ok((9, false)));
+        assert_eq!(parse_tap_enable("10=high"), Ok((10, true)));
+        assert!(parse_tap_enable("GP8=up").is_err());
+        assert!(parse_tap_enable("GP30").is_err());
+        // Dory's own pins (TCK here) are refused by name
+        assert!(parse_tap_enable("GP2").unwrap_err().contains("Dory's own"));
+    }
 
     #[test]
     fn the_number_rule() {

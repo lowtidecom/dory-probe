@@ -65,6 +65,10 @@ level it needs (the lock of dulse-design docs/148, `dory lock status`) and the f
   simulated probe and target instead (`host/src/fake_bench.rs`).
 - `--part NAME` names the part file when the target doesn't pick one, and `--parts DIR` adds part files to the
   built-in set or replaces one of it (below).
+- `--tap-enable GPn[=high|low]` names a free Dory pin wired to the target's TAP enable, such as an MPC5777C's JCOMP,
+  which holds every TAP in reset while it is low. Dory drives it (high unless `=low`) before it connects and lets it
+  go, as an input, when the command or the `serve` session ends. A halted e200 core stays halted across that
+  (MPC5777C, 2026-12-04). `dory scan` names the parts that need one when nothing answers.
 - `--json` prints one JSON object on stdout and nothing else there:
   `{"ok", "command", "probe", "part", "level", "tck_khz", "result", "findings", "warnings", "elapsed_ms"}`, and
   `"error": {"kind", "message", "hint"}` when `ok` is false. `kind` is one of `usage`, `no_probe`, `probe_busy`,

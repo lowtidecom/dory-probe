@@ -16,18 +16,23 @@
           "status": "ok"
         },
         {
+          "check": "part",
+          "detail": "mpc5606b (MPC5606BK (e200z0h)), by its IDCODE",
+          "status": "ok"
+        },
+        {
           "check": "capture-ir",
           "detail": "0b00001: as the 0N13E silicon (RM rev 2 says 0b10101)",
           "status": "ok"
         },
         {
           "check": "idcode",
-          "detail": "0x06A4401D (MPC5606BK) expected: 1 MHz 0/20 wrong (last 0x06a4401d), 4 MHz 0/20 wrong (last 0x06a4401d), 8 MHz 0/20 wrong (last 0x06a4401d)",
+          "detail": "0x06A4401D (MPC5606BK (e200z0h)) expected: 1 MHz 0/20 wrong (last 0x06a4401d), 4 MHz 0/20 wrong (last 0x06a4401d), 8 MHz 0/20 wrong (last 0x06a4401d)",
           "status": "ok"
         },
         {
           "check": "once",
-          "detail": "OnCE JTAG ID 0x07c1c01d (0x07C1C01D on this board), OSR 0x201 [MCLK], nRESET high",
+          "detail": "OnCE JTAG ID 0x07c1c01d (0x07C1C01D expected), OSR 0x201 [MCLK], nRESET high",
           "status": "ok"
         },
         {

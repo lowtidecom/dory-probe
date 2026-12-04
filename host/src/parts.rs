@@ -23,7 +23,7 @@ use std::sync::OnceLock;
 pub const FORMAT: u32 = 1;
 
 /// The shipped part files: (file name, text)
-pub const BUILTIN: &[(&str, &str)] = &[("stm32f42x.toml", include_str!("../../parts/stm32f42x.toml")), ("mpc5606b.toml", include_str!("../../parts/mpc5606b.toml")), ("stm32f40x.toml", include_str!("../../parts/stm32f40x.toml")), ("stm32l562.toml", include_str!("../../parts/stm32l562.toml"))];
+pub const BUILTIN: &[(&str, &str)] = &[("stm32f42x.toml", include_str!("../../parts/stm32f42x.toml")), ("mpc5606b.toml", include_str!("../../parts/mpc5606b.toml")), ("stm32f40x.toml", include_str!("../../parts/stm32f40x.toml")), ("stm32l562.toml", include_str!("../../parts/stm32l562.toml")), ("mpc5777c.toml", include_str!("../../parts/mpc5777c.toml"))];
 
 /// An IDCODE with its version nibble cleared
 pub fn idcode_key(id: u32) -> u32 {
@@ -201,9 +201,23 @@ pub struct DebugSection {
     pub once: Option<TapDesc>,
     #[serde(default)]
     pub aps: Vec<ApDesc>,
+    /// a pin that holds the TAP in reset until it is at its level (the MPC5777C's JCOMP): nothing answers on the
+    /// chain without it, so it has to be wired to a free Dory pin and named with `--tap-enable GPn`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tap_enable: Option<TapEnable>,
     pub cite: String,
     #[serde(default = "not_run")]
     pub checked: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TapEnable {
+    /// the part's name for the pin
+    pub pin: String,
+    /// "high" or "low": the level that lets the TAP out of reset
+    pub level: String,
+    pub what: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -859,6 +873,11 @@ impl PartFile {
             for t in &d.jtag {
                 if !(2..=32).contains(&t.ir_len) {
                     return Err(format!("[debug] TAP {:#010x}: IR length {}", t.idcode, t.ir_len));
+                }
+            }
+            if let Some(t) = &d.tap_enable {
+                if t.level != "high" && t.level != "low" {
+                    return Err(format!("[debug] tap_enable {}: level {:?}, not \"high\" or \"low\"", t.pin, t.level));
                 }
             }
         }
@@ -1643,7 +1662,7 @@ mod tests {
     #[test]
     fn the_builtin_set_loads_and_has_no_double_claims() {
         let s = Set::builtin().unwrap();
-        assert_eq!(s.names(), ["stm32f42x", "mpc5606b", "stm32f40x", "stm32l562"]);
+        assert_eq!(s.names(), ["stm32f42x", "mpc5606b", "stm32f40x", "stm32l562", "mpc5777c"]);
         assert!(s.is_e200(0x06A4_401D));
         assert!(s.is_e200(0x16A4_401D), "another mask revision");
         assert!(!s.is_e200(0x0641_9041));
@@ -1777,6 +1796,20 @@ mod tests {
         assert_eq!(p.unwrap().unwrap().0.file.part.name, "stm32l562");
         assert_eq!(reads, [0xE004_4000]);
         assert!(s.pick_swd(0x0BE1_2477, Some(Rom { designer: 0x020, part: 0x472 }), None, &mut |_| Ok(0x2000_6482)).unwrap().is_none(), "another DEV_ID");
+    }
+
+    #[test]
+    fn a_tap_enable_level_is_high_or_low() {
+        let t = BUILTIN.iter().find(|b| b.0 == "mpc5777c.toml").unwrap().1;
+        let f = PartFile::parse(t).unwrap();
+        let te = f.debug.as_ref().unwrap().tap_enable.as_ref().unwrap();
+        assert_eq!((te.pin.as_str(), te.level.as_str()), ("JCOMP", "high"));
+        assert!(PartFile::parse(&t.replace("level = \"high\"", "level = \"up\"")).unwrap_err().contains("not \"high\" or \"low\""));
+        // the 3N45H and the 2N45H both pick it, and its OnCE ID is Core0's as read on the DEVB
+        let s = Set::builtin().unwrap();
+        assert_eq!(s.by_idcode(0x1837_701D).unwrap().file.part.name, "mpc5777c");
+        assert_eq!(s.by_idcode(0x0837_701D).unwrap().file.part.name, "mpc5777c");
+        assert_eq!(s.by_once_id(0x07C4_601D).unwrap().file.part.name, "mpc5777c");
     }
 
     #[test]

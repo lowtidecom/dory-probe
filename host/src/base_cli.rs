@@ -58,7 +58,18 @@ fn print_scan(ctx: &Ctx, s: &Scan) {
         None => ctx.say("jtag: not scanned"),
         Some(Err(e)) => ctx.say(format!("jtag: {e}")),
         Some(Ok(c)) if c.tdo_stuck_low => ctx.say("jtag: TDO reads all zeros (stuck low, or the target is unpowered)"),
-        Some(Ok(c)) if c.taps.is_empty() => ctx.say("jtag: no TAP answered"),
+        Some(Ok(c)) if c.taps.is_empty() => {
+            ctx.say("jtag: no TAP answered");
+            // a part whose TAP stays in reset until a pin is held answers nothing at all, so say which ones
+            if ctx.bench.tap_enable.is_none() {
+                let need: Vec<String> = dory_probe::parts::active().parts.iter().filter_map(|l| l.file.debug.as_ref()?.tap_enable.as_ref().map(|t| format!("{}'s {} {}", l.file.part.name, t.pin, t.level))).collect();
+                if !need.is_empty() {
+                    let h = format!("a TAP with an enable pin answers nothing until it is held ({}): wire it to a free Dory pin and pass --tap-enable GPn", need.join(", "));
+                    ctx.say(format!("      {h}"));
+
+                }
+            }
+        }
         Some(Ok(c)) => {
             let ids: Vec<String> = c
                 .taps
@@ -357,7 +368,7 @@ pub fn cmd_info(ctx: &mut Ctx) -> Result<(), Fail> {
 pub fn cmd_pads(ctx: &mut Ctx) -> Result<(), Fail> {
     let mut d = ctx.bench.link()?;
     // GP8 and GP9: nothing of Dory's on them, the control (a pin nothing holds must follow both pulls)
-    let mask: u32 = (1 << 1) | (1 << 2) | (1 << 3) | (1 << 6) | (1 << 7) | (1 << 8) | (1 << 9);
+    let mask: u32 = ((1 << 1) | (1 << 2) | (1 << 3) | (1 << 6) | (1 << 7) | (1 << 8) | (1 << 9)) & !ctx.bench.tap_enable.map_or(0, |t| 1u32 << t.0);
     // Pull up, release and read; pull down, release and read. A pin nothing holds keeps the level it was left
     // at (its own capacitance); a pin the target holds goes back to the target's level. Released, not fighting:
     // the target's pulls (STM32 about 40 kOhm) and Dory's (about 50) are too close for a tug of war to read cleanly.
@@ -367,7 +378,14 @@ pub fn cmd_pads(ctx: &mut Ctx) -> Result<(), Fail> {
     let after_down = dory_probe::doctor::pads(&mut *d, mask, 0, 200)?;
     let mut held = 0;
     let mut pins = vec![];
+    // a --tap-enable pin is driven by Dory for the run: named as such, its readback is Dory's own level
+    let tap = ctx.bench.tap_enable;
     for (pin, name) in [(1, "nRESET"), (2, "SWCLK/TCK"), (3, "SWDIO/TMS"), (6, "TDI"), (7, "TDO"), (8, "(control)"), (9, "(control)")] {
+        if let Some((tp, high)) = tap.filter(|t| t.0 == pin) {
+            ctx.say(format!("GP{tp:<2} {:10} driven {} by Dory (--tap-enable): the TAP enable, not read", "(tap en)", if high { "high" } else { "low" }));
+            pins.push(serde_json::json!({"gp": tp, "name": "tap enable", "state": if high { "driven_high" } else { "driven_low" }}));
+            continue;
+        }
         let (u, dn) = ((after_up >> pin) & 1, (after_down >> pin) & 1);
         let (state, what) = match (u, dn) {
             (1, 0) => ("floating", "keeps what Dory left: nothing holds it (unconnected, or the target unpowered)"),
@@ -426,11 +444,17 @@ fn doctor(ctx: &mut Ctx) -> Result<(), Fail> {
     let mut steps = serde_json::Map::new();
     // 1. the pins
     ctx.say("1. pins, each pulled up then down by Dory and released:");
-    let all: Vec<u8> = PINS.iter().map(|p| p.0).chain(CONTROLS).collect();
+    // a --tap-enable pin is Dory's for this run: driven, so neither a control nor read
+    let tap = ctx.bench.tap_enable;
+    let controls: Vec<u8> = CONTROLS.iter().copied().filter(|c| tap.is_none_or(|t| t.0 != *c)).collect();
+    let all: Vec<u8> = PINS.iter().map(|p| p.0).chain(controls.iter().copied()).collect();
     let states = pin_states(&mut *d, &all)?;
     for (p, st) in &states {
         let name = PINS.iter().find(|x| x.0 == *p).map(|x| x.1).unwrap_or("(control, nothing of Dory's)");
         ctx.say(format!("   GP{p:<2} {name:28} {}", st.words()));
+    }
+    if let Some((p, high)) = tap {
+        ctx.say(format!("   GP{p:<2} {:28} driven {} by Dory (--tap-enable), not read", "(tap enable)", if high { "high" } else { "low" }));
     }
     steps.insert("pins".into(), serde_json::json!(states.iter().map(|(p, s)| serde_json::json!({"gp": p, "state": format!("{s:?}")})).collect::<Vec<_>>()));
     let held = states.iter().filter(|(p, s)| PINS.iter().any(|x| x.0 == *p) && *s != PinState::Floating).count();
@@ -438,7 +462,7 @@ fn doctor(ctx: &mut Ctx) -> Result<(), Fail> {
         ctx.findings.push("nothing holds any debug pin: the target is unpowered or not connected; check its power and GND first".into());
         ctx.say("   nothing holds any debug pin: the target is unpowered or not connected; check its power and GND first");
     }
-    if states.iter().any(|(p, s)| CONTROLS.contains(p) && *s != PinState::Floating) {
+    if states.iter().any(|(p, s)| controls.contains(p) && *s != PinState::Floating) {
         ctx.say("   a control pin is held: the readback can't be trusted on this Pico");
         ctx.warnings.push("a control pin is held: the readback can't be trusted on this Pico".into());
     }

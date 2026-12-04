@@ -107,7 +107,8 @@ OpenOCD over SWD through Dory.
 8. Not done or not checked, from the journal: SPI flash over boundary scan has never seen a real flash; RTT down
    direction; RTT or SWO while another debugger uses the CMSIS-DAP interface; `dory doctor`'s searches on a board
    that is really miswired; flash-f4 bank 2; engine scripts (`read`, watch, profile) don't step down on wire
-   errors; JTAG-DP wire errors tested on fakes only; the e200z7 parts (MPC5777C, MPC5676R) and the MPC5748G.
+   errors; JTAG-DP wire errors tested on fakes only; the e200z7 parts (MPC5777C started 2026-12-04, its own
+   section below; MPC5676R) and the MPC5748G.
 9. docs/153 Q10, its own task (owner, 2026-12-03): Dory's UART0 receiver (GP5, CDC "Dory UART0") loses bytes,
    and `drops` says 0. In the spike's run 3 the wire was right (the logic analyser saw all 12 bytes at 1200, 2400,
    4800 and 9600) but the receiver heard 5-10 of them. Suspects, none checked yet: the receiver isn't read while
@@ -519,3 +520,34 @@ pins up to 150 MHz too, so the promised 50 MHz / 25 MHz has headroom; 32 pins at
 catches it. Numbers and captures in `bench/la-2026-12-03/` and `outbox/2026-12-03-d153-logic-build.md`.
 Found on the way: uart_tx's stop bit lands 40-90 us early at 1200-9600 (bus.rs, each byte runs short), and the
 pkg_cli warning that core-direct's UART "isn't seen to work" is stale now that the capture sees it working.
+
+## MPC5777C on the MPC5777C-DEVB (2026-12-04, branch mpc5777c)
+
+Bench: NXP MPC5777C-DEVB on bench-d9 (bench@192.168.1.34), Dory 1C3EB85637B5D9F5 (the MPC5606BK's) on J115:
+TDI 1, TDO 3, TCK 5, RESET_B 9, TMS 10, JCOMP 14 -> GP8, GND 2. The JTAG pads are on VDDE2, which this board calls
+VDDEX1 and sets with J17 (3V3 here); J33 sets only the header's VDD_JTAG. RESET_B is pulled to 5 V by R19 (4.7k).
+The owner OKs flashing and erasing this board, and reflashing this Dory (2026-12-04).
+
+- `--tap-enable GPn[=high|low]` on every probe command: PINDRIVE (op 0x05, no firmware change) raises it before
+  CMSIS-DAP or Dory's interface is used and lets it go (input) when the command or session ends. JCOMP has a
+  pull-down (10k R21 on the DEVB): without it nothing answers at all. `[debug] tap_enable` in the part file, and
+  `dory scan` names the parts that need one when nothing answers. pads and doctor show the pin as Dory's.
+- Measured: a Core0 halt survives JCOMP going low between two commands (halt, then status in a new command: still
+  DEBUG at the same PC, `go` resumes it), though RM p.2938 says JCOMP resets every TAP controller.
+- parts/mpc5777c.toml: 0x1837701D (3N45H, read) and 0x0837701D (2N45H, from the errata sheet), IR 5, Core0's OnCE
+  0x07C4601D (read), the RM's memory map. No [pins], [flash], [clocks]: there is no Dulse model or C55 routine yet.
+- `dory e200 doctor` takes the expected IDCODE, OnCE ID and memory map from the part its IDCODE picks, and runs the
+  SWT/RGM/C90/PFCR checks only on a part with a C90 [flash] (the MPC560xB). On the DEVB: all ok, PC 0x0081AB42 in
+  the Large blocks (the board's old image), engine reads 11.9 KB/s at 1 MHz, clean to 12.5 MHz TCK.
+- REACH.md (dulse-bench mpc5777c-ingest): P0 0x1837701D = 3N45H, P1 IR 5 one TAP, P2 for Core0 only.
+
+Open, in order:
+1. **Breakpoints don't stick on the z7**: `e200 break` writes IAC2 and reads back 0. The z0h path sets IACs with
+   stuffed mtspr; on the e200z759n3 with DBCR0[EDM] set they are probably the OnCE's to write (core manual ch. 12,
+   the OnCE register select), not the core's. Not looked at beyond the one failure.
+2. Core1: ACCESS_AUX_ONCE_1 (11001). Nothing loads it; needs a core choice on the e200 commands and the part file.
+3. REACH P3-P5: reset-halt (the BAM at 0xFFFF_C000, RCHW search order of AN5191 Table 1), the SIU_RSR/PFCR reads
+   by stuffing then Nexus RWA (MPC5777C-OUTBOX Q2, proposed: stuffing with D_DMDIS first), one VLE and one Book E
+   stuffed instruction.
+4. Flash: a C55 routine (the RM's flash chapter); `dory flash` refuses the part until then. Never censorship,
+   passwords or the shadow/UTEST areas (coordinator, 2026-12-04).

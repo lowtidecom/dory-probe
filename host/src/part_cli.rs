@@ -195,6 +195,9 @@ pub fn show(ctx: &mut Ctx) -> Result<(), Fail> {
         if let Some(t) = &d.once {
             ctx.say(format!("  debug: OnCE TAP {:#010x} IR {} ({})", t.idcode, t.ir_len, t.what));
         }
+        if let Some(t) = &d.tap_enable {
+            ctx.say(format!("  debug: TAP enable {} {} ({})", t.pin, t.level, t.what));
+        }
     }
     if let Some(m) = &f.memory {
         for r in m.flash.iter().chain(&m.ram).chain(&m.boot_rom) {

@@ -261,6 +261,17 @@ pub fn region(pc: u32) -> &'static str {
     }
 }
 
+/// A PC's region by the part file's [memory] (its boot ROM named as the vendor's boot code), or the MPC5606BK's map
+/// when there's no part file to go by
+pub fn region_of(part: Option<&crate::parts::PartFile>, pc: u32) -> String {
+    let Some(m) = part.and_then(|p| p.memory.as_ref()) else { return region(pc).to_string() };
+    let hit = |r: &crate::parts::Region| (r.base as u64..r.base as u64 + r.len()).contains(&(pc as u64));
+    if let Some(r) = m.boot_rom.iter().find(|r| hit(r)) {
+        return format!("{} (the vendor's boot code: no valid boot word, or serial boot)", r.name);
+    }
+    m.flash.iter().chain(&m.ram).find(|r| hit(r)).map(|r| r.name.clone()).unwrap_or_else(|| "somewhere unmapped".into())
+}
+
 /// PC samples by halting: each one stops the core for a few ms (the z0h has no PC sampling while running).
 /// Returns (pc, count) most frequent first, and the samples taken.
 pub fn profile<J: Jtag>(o: &mut Once<J>, samples: usize, gap: Duration) -> Result<(Vec<(u32, usize)>, usize), Error> {
@@ -718,9 +729,12 @@ fn check(v: &mut Vec<Check>, check: &'static str, status: &'static str, detail: 
 /// 6. the engine path: a block read fast and slow, the same words.
 pub fn doctor<T: Transport, R: crate::e200_fast::Runner<T>>(mut j: crate::e200_fast::EngineJtag<T, R>, khz: u32) -> (Vec<Check>, Option<Once<crate::e200_fast::EngineJtag<T, R>>>) {
     let mut v = vec![];
+    let part: Option<&'static crate::parts::PartFile>;
     // 1. the chain, as `dory scan` sees it (it starts with a Test-Logic-Reset)
     match crate::jtag::scan_chain(&mut j.dap) {
         Ok(c) => {
+            // the part file the first IDCODE names: what the later checks expect comes from it
+            part = c.taps.iter().filter_map(|t| t.idcode).find_map(|id| crate::parts::active().by_idcode(id)).map(|l| &l.file);
             let total = c.ir.as_ref().map(|i| i.total);
             let ids: Vec<String> = c.taps.iter().map(|t| t.idcode.map(|i| format!("{i:#010x}")).unwrap_or("BYPASS".into())).collect();
             if c.tdo_stuck_low {
@@ -743,6 +757,15 @@ pub fn doctor<T: Transport, R: crate::e200_fast::Runner<T>>(mut j: crate::e200_f
             return (v, None);
         }
     }
+    match part {
+        Some(p) => check(&mut v, "part", "ok", format!("{} ({}), by its IDCODE", p.part.name, p.part.title)),
+        None => check(&mut v, "part", "warn", "no part file names this IDCODE: the MPC5606BK's values are expected below"),
+    }
+    let want_id = part.map_or(vec![0x06A4_401D], |p| p.identify.jtag.clone());
+    let want_once = part.and_then(|p| p.debug.as_ref()?.once.as_ref().map(|t| t.idcode)).unwrap_or(0x07C1_C01D);
+    let name = part.map_or("MPC5606BK", |p| p.part.title.as_str());
+    // the SWT, RGM, C90 flash and PFCR checks read the MPC560xB's registers: a part with the C90 flash in its file only
+    let mpc56 = part.is_none_or(|p| crate::flash_mpc56::C90::from_loaded(crate::parts::active().get(&p.part.name).unwrap()).is_ok());
     // 2. Capture-IR
     let _ = j.pause_dr();
     match j.scans(&[e200::Scan::ir(e200::IR_BYPASS as u64, e200::JTAGC_IR_LEN)]) {
@@ -769,7 +792,7 @@ pub fn doctor<T: Transport, R: crate::e200_fast::Runner<T>>(mut j: crate::e200_f
             match e200::idcode(&mut j) {
                 Ok(id) => {
                     last = id;
-                    if id != 0x06A4_401D {
+                    if !want_id.contains(&id) {
                         bad += 1;
                     }
                 }
@@ -782,7 +805,8 @@ pub fn doctor<T: Transport, R: crate::e200_fast::Runner<T>>(mut j: crate::e200_f
         detail.push(format!("{} MHz {}/20 wrong (last {last:#010x})", k / 1000, bad));
     }
     let _ = j.dap.swj_clock(khz * 1000);
-    check(&mut v, "idcode", worst, format!("0x06A4401D (MPC5606BK) expected: {}", detail.join(", ")));
+    let ids: Vec<String> = want_id.iter().map(|i| format!("{i:#010X}")).collect();
+    check(&mut v, "idcode", worst, format!("{} ({name}) expected: {}", ids.join(" or "), detail.join(", ")));
     // 4. the OnCE
     let mut o = match Once::attach(j, false) {
         Ok(o) => o,
@@ -794,7 +818,7 @@ pub fn doctor<T: Transport, R: crate::e200_fast::Runner<T>>(mut j: crate::e200_f
     let id = o.read32(rs::JTAG_ID).unwrap_or(0);
     let s = o.status().unwrap_or(e200::Osr(0));
     let pin = o.j.dap.swj_pins(0, 0, 0).map(|p| p & 0x80 != 0);
-    let mut st = if id == 0x07C1_C01D { "ok" } else { "warn" };
+    let mut st = if id == want_once { "ok" } else { "warn" };
     let mut notes = vec![];
     if s.0 & e200::osr::RESET != 0 {
         st = "fail";
@@ -811,7 +835,7 @@ pub fn doctor<T: Transport, R: crate::e200_fast::Runner<T>>(mut j: crate::e200_f
         st = "fail";
         notes.push("nRESET reads low at the probe");
     }
-    check(&mut v, "once", st, format!("OnCE JTAG ID {id:#010x} (0x07C1C01D on this board), OSR {s}, nRESET {}{}{}", match pin {
+    check(&mut v, "once", st, format!("OnCE JTAG ID {id:#010x} ({want_once:#010X} expected), OSR {s}, nRESET {}{}{}", match pin {
         Ok(true) => "high",
         Ok(false) => "low",
         Err(_) => "unread",
@@ -821,8 +845,12 @@ pub fn doctor<T: Transport, R: crate::e200_fast::Runner<T>>(mut j: crate::e200_f
     if s.0 & (e200::osr::RESET | e200::osr::CHKSTOP) == 0 {
         match o.halt() {
             Ok(e) => {
-                let pcs = if e.ctl & e200::ctl::PCINV != 0 { "invalid (stopped at a reset)".to_string() } else { format!("{:#010x}, {}", e.pc, region(e.pc)) };
+                let pcs = if e.ctl & e200::ctl::PCINV != 0 { "invalid (stopped at a reset)".to_string() } else { format!("{:#010x}, {}", e.pc, region_of(part, e.pc)) };
                 check(&mut v, "pc", "ok", format!("{} the core was {}", pcs, if was_running { "running (halted for this, resumed after)" } else { "halted" }));
+                if !mpc56 {
+                    check(&mut v, "registers", "warn", format!("no SWT, reset, flash or PFCR checks for {name}: the doctor reads the MPC560xB's registers only"));
+                }
+                if mpc56 {
                 match o.read32_mem(e200::SWT_CR) {
                     Ok(cr) if cr & e200::SWT_CR_WEN != 0 => check(&mut v, "swt", "warn", format!("SWT_CR {cr:#010x}: on, frozen while halted; a program left running is reset in ms (`--swt-off`; the BAM turns it off when it runs)")),
                     Ok(cr) => check(&mut v, "swt", "ok", format!("SWT_CR {cr:#010x}: off")),
@@ -832,7 +860,7 @@ pub fn doctor<T: Transport, R: crate::e200_fast::Runner<T>>(mut j: crate::e200_f
                     Ok(r) => check(&mut v, "resets", if r & 0x4 != 0 { "warn" } else { "ok" }, format!("RGM_FES {:#06x} RGM_DES {:#06x}: {}", r >> 16, r & 0xFFFF, reset_flags(r >> 16, r & 0xFFFF).join(", "))),
                     Err(e) => check(&mut v, "resets", "fail", e.to_string()),
                 }
-                let c90 = crate::flash_mpc56::C90::for_idcode(0x06A4_401D);
+                let c90 = crate::flash_mpc56::C90::for_idcode(want_id[0]);
                 if let Err(e) = &c90 {
                     check(&mut v, "flash", "fail", e.clone());
                 }
@@ -853,6 +881,7 @@ pub fn doctor<T: Transport, R: crate::e200_fast::Runner<T>>(mut j: crate::e200_f
                         check(&mut v, "pfcr", if ok { "ok" } else { "warn" }, format!("PFCR0 {:#010x} PFCR1 {:#010x}: APC {} RWSC (ERR006620: unequal turns flash ECC reporting off)", p[0], p[1], if ok { "=" } else { "!=" }));
                     }
                     Err(e) => check(&mut v, "pfcr", "fail", e.to_string()),
+                }
                 }
                 // 6. the engine path against the plain one
                 let t = Instant::now();
