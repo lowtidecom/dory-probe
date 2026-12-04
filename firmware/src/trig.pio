@@ -94,6 +94,81 @@ width:
 halt:
     jmp halt
 
+; ---- T2, a trigger on a watched line (DORY-NEXT.md "FI trigger", T2)
+; The target raises a pin, Dory sees it on the trigger-in pin and asserts the trigger out a counted number of
+; clk_sys cycles later. Same shape as the command trigger: one machine, counts pulled from the TX FIFO, irq 1
+; for "asserted" and irq 0 for "the shot is over", no CPU write between the watched edge and the assert.
+;
+; Rising or falling is the pad's input invert and not a second program (gpio_set_inover), the way the asserted
+; level is the output invert. So this always waits for the line low and then high, and on a falling-edge arm the
+; pad has already turned both of those round.
+;
+; The low first is deliberate: a line that is already high when the machine starts is not an edge, and arming
+; on it would put the shot wherever the arm happened to land, which is the jitter this exists to avoid.
+
+.program trig_pin
+    pull block
+    out x, 32                   ; the delay from the edge to the assert, in cycles, minus one
+    pull block
+    out y, 32                   ; the pulse, in cycles, minus one
+    wait 0 pin 0
+    wait 1 pin 0                ; the edge
+delay:
+    jmp x-- delay
+    set pins, 1                 ; x + 2 cycles after the edge was seen, plus the two of the input synchroniser
+    irq 1
+width:
+    jmp y-- width
+    set pins, 0
+    irq 0
+halt:
+    jmp halt
+
+; The same with the wait replaced by a polling loop that counts, so the probe can say how long it waited for the
+; edge. `wait` cannot count (it blocks), so this polls `jmp pin` instead and both halves of the poll are padded
+; to three instructions so that one pass is three cycles whichever half it is in: the count is then
+; 3 x (passes), and the host turns it into nanoseconds with clk_sys.
+;
+; What that number is and is not. It is the interval from the machine starting to the target's edge, which is
+; the target's own variability and the thing worth a histogram. It is NOT the edge-to-assert jitter: that is
+; x + 6 cycles by construction here, so the probe counting it would only read back its own arithmetic. A scope
+; on the two pins is still the only thing that measures that.
+;
+; Resolution is one pass, 3 cycles (20 ns at 150 MHz), and the delay costs four more cycles than trig_pin does
+; because the width is pulled after the edge rather than before it (y is the timer until then).
+
+.program trig_pin_m
+    pull block
+    out x, 32                   ; the delay, in cycles, minus one
+    mov y, !null                ; the timer, counting down from 0xFFFFFFFF
+lo:
+    jmp y-- lo_t
+lo_t:
+    jmp pin lo_again            ; still high: not yet the low the edge rises from
+    jmp hi
+lo_again:
+    jmp lo
+hi:
+    jmp y-- hi_t
+hi_t:
+    jmp pin armed               ; the edge
+    jmp hi
+armed:
+    in y, 32
+    push noblock                ; the timer at the edge, for dory_trig_measured
+    pull block
+    out y, 32                   ; the pulse, in cycles, minus one
+delay:
+    jmp x-- delay
+    set pins, 1
+    irq 1
+width:
+    jmp y-- width
+    set pins, 0
+    irq 0
+halt:
+    jmp halt
+
 % c-sdk {
 #include "hardware/clocks.h"
 
@@ -110,6 +185,16 @@ static inline void trig_cmd_sm_init(PIO pio, uint sm, uint offset, uint clk_pin,
 {
     pio_sm_config c = width ? trig_cmd_w_program_get_default_config(offset) : trig_cmd_program_get_default_config(offset);
     sm_config_set_in_pins(&c, clk_pin);
+    sm_config_set_set_pins(&c, trig_pin, 1);
+    sm_config_set_clkdiv_int_frac(&c, 1, 0);
+    pio_sm_init(pio, sm, offset, &c);
+}
+/* The watched line in, the trigger pin driven. jmp_pin as well as in_base, for the counting version */
+static inline void trig_pin_sm_init(PIO pio, uint sm, uint offset, uint in_pin, uint trig_pin, bool measure)
+{
+    pio_sm_config c = measure ? trig_pin_m_program_get_default_config(offset) : trig_pin_program_get_default_config(offset);
+    sm_config_set_in_pins(&c, in_pin);
+    sm_config_set_jmp_pin(&c, in_pin);
     sm_config_set_set_pins(&c, trig_pin, 1);
     sm_config_set_clkdiv_int_frac(&c, 1, 0);
     pio_sm_init(pio, sm, offset, &c);

@@ -34,9 +34,11 @@
 #define TRIG_PIO pio1   /* a Pico: beside SWO and the JTAG shifts */
 #endif
 
-/* The trigger pin back to a plain low output, whatever polarity it was asserted with */
+/* The trigger pin back to a plain low output, whatever polarity it was asserted with, and the watched pin's
+ * input invert off (a falling-edge arm turns it on) */
 static void restore_trig_pin(void)
 {
+    gpio_set_inover(PROBE_PIN_TRIGIN, GPIO_OVERRIDE_NORMAL);
     gpio_set_outover(PROBE_PIN_TRIG, GPIO_OVERRIDE_NORMAL);
     gpio_set_function(PROBE_PIN_TRIG, GPIO_FUNC_SIO);
     gpio_put(PROBE_PIN_TRIG, 0);
@@ -137,7 +139,8 @@ static struct {
     bool live;
     uint sm;
     uint offset;
-    bool width_mode;
+    const pio_program_t *prog;
+    bool measure;
 } cmd;
 
 uint8_t dory_trig_arm(const struct dory_trig_arm *a)
@@ -156,7 +159,8 @@ uint8_t dory_trig_arm(const struct dory_trig_arm *a)
     cmd.live = true;
     cmd.sm = (uint)sm;
     cmd.offset = off;
-    cmd.width_mode = a->width_mode;
+    cmd.prog = prog;
+    cmd.measure = false;
 
     /* SWCLK is an output of the SWD machine in another block; reading it needs the pad's input on (and on the
      * RP2350, its isolation latch cleared, as the engine's SWO receive does) */
@@ -184,6 +188,72 @@ uint8_t dory_trig_arm(const struct dory_trig_arm *a)
     probe_drain();
     pio_sm_set_enabled(pio, cmd.sm, true);
     return 0;
+}
+
+/* ---- T2: an edge on the trigger-in pin, not a clock Dory drives.
+ *
+ * The same machine and the same two flags as the command trigger, so dory_trig_state, dory_trig_wait and
+ * dory_trig_disarm do not care which of the four programs is loaded. What is different is where the edge comes
+ * from: nothing on this path is Dory's own doing, so the shot can sit anywhere in the target's run rather than
+ * in the boot window T1 is stuck with.
+ */
+uint8_t dory_trig_pin_arm(const struct dory_trig_pin *p)
+{
+    PIO pio = TRIG_PIO;
+    if (cmd.live) dory_trig_disarm();
+    uint32_t delay_cyc = p->delay_cyc < 1 ? 1 : p->delay_cyc;
+    uint32_t width_cyc = p->width_cyc < 1 ? 1 : p->width_cyc;
+    /* both pins are the lock's business, the watched one included: it is wired to the target */
+    if (!dory_lock_pins_ok((1u << PROBE_PIN_TRIG) | (1u << PROBE_PIN_TRIGIN))) return 2;
+
+    const pio_program_t *prog = p->measure ? &trig_pin_m_program : &trig_pin_program;
+    if (!pio_can_add_program(pio, prog)) return 1;
+    int sm = pio_claim_unused_sm(pio, false);
+    if (sm < 0) return 1;
+    uint off = pio_add_program(pio, prog);
+    cmd.live = true;
+    cmd.sm = (uint)sm;
+    cmd.offset = off;
+    cmd.prog = prog;
+    cmd.measure = p->measure;
+
+    /* the watched pin: an input with its pad input on, and on the RP2350 its isolation latch cleared. A
+     * falling-edge arm is the pad's input invert, so the program waits low-then-high either way. */
+    gpio_set_function(PROBE_PIN_TRIGIN, GPIO_FUNC_SIO);
+    gpio_set_dir(PROBE_PIN_TRIGIN, GPIO_IN);
+    gpio_set_input_enabled(PROBE_PIN_TRIGIN, true);
+    gpio_set_inover(PROBE_PIN_TRIGIN, p->falling ? GPIO_OVERRIDE_INVERT : GPIO_OVERRIDE_NORMAL);
+#if PICO_RP2350
+    hw_clear_bits(&pads_bank0_hw->io[PROBE_PIN_TRIGIN], PADS_BANK0_GPIO0_ISO_BITS);
+#endif
+    trig_pin_sm_init(pio, cmd.sm, off, PROBE_PIN_TRIGIN, PROBE_PIN_TRIG, p->measure);
+
+    gpio_set_outover(PROBE_PIN_TRIG, p->active_low ? GPIO_OVERRIDE_INVERT : GPIO_OVERRIDE_NORMAL);
+    pio_sm_exec(pio, cmd.sm, pio_encode_set(pio_pins, 0));
+    pio_sm_exec(pio, cmd.sm, pio_encode_set(pio_pindirs, 1));
+    pio_gpio_init(pio, PROBE_PIN_TRIG);
+
+    /* the counts, pulled by the program itself. trig_pin_m pulls the width after the edge, so both words sit
+     * in the FIFO from here either way and no pull can block in the timing path. */
+    pio_sm_put(pio, cmd.sm, delay_cyc - 1);
+    pio_sm_put(pio, cmd.sm, width_cyc - 1);
+    pio_interrupt_clear(pio, 0);
+    pio_interrupt_clear(pio, 1);
+    pio_sm_set_enabled(pio, cmd.sm, true);
+    return 0;
+}
+
+/* Three clk_sys cycles a pass of trig_pin_m's polling loop, both halves padded to that (src/trig.pio) */
+#define TRIG_PIN_POLL_CYC 3u
+
+uint32_t dory_trig_measured(void)
+{
+    if (!cmd.live || !cmd.measure) return 0;
+    PIO pio = TRIG_PIO;
+    if (pio_sm_is_rx_fifo_empty(pio, cmd.sm)) return 0;
+    uint32_t y = pio_sm_get(pio, cmd.sm);
+    uint64_t cyc = (uint64_t)(0xFFFFFFFFu - y) * TRIG_PIN_POLL_CYC;
+    return cyc > 0xFFFFFFFFu ? 0xFFFFFFFFu : (uint32_t)cyc;
 }
 
 uint8_t dory_trig_state(void)
@@ -216,7 +286,7 @@ void dory_trig_disarm(void)
     restore_trig_pin();
     pio_interrupt_clear(pio, 0);
     pio_interrupt_clear(pio, 1);
-    pio_remove_program(pio, cmd.width_mode ? &trig_cmd_w_program : &trig_cmd_program, cmd.offset);
+    pio_remove_program(pio, cmd.prog, cmd.offset);
     pio_sm_unclaim(pio, cmd.sm);
     cmd.live = false;
 }

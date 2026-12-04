@@ -37,6 +37,25 @@ struct dory_trig_arm {
 
 /* 0 armed, 1 no PIO room, 2 refused by the lock, 4 a count that is not a shot */
 uint8_t dory_trig_arm(const struct dory_trig_arm *a);
+
+/* T2: the trigger pin asserted a count of clk_sys cycles after an edge on the trigger-in pin (GP15), so the
+ * shot can be placed against something the target's own firmware signals. Rising or falling is the pad's
+ * input invert, so there is one program for both. */
+struct dory_trig_pin {
+    uint32_t delay_cyc;  /* the watched edge to the assert, in clk_sys cycles (1 or more) */
+    uint32_t width_cyc;  /* the pulse, in clk_sys cycles (1 or more) */
+    bool falling;        /* arm on the line going low instead of high */
+    bool active_low;     /* the trigger pin idles high and is pulled low for the pulse */
+    bool measure;        /* count the wait for the edge as well: dory_trig_measured */
+};
+
+/* 0 armed, 1 no PIO room, 2 refused by the lock */
+uint8_t dory_trig_pin_arm(const struct dory_trig_pin *p);
+
+/* With `measure`: the arm to the watched edge, in clk_sys cycles, 3 cycles of resolution. 0 when there is no
+ * count to read (not armed, not measuring, or the edge has not come). Not the edge-to-assert jitter, which is
+ * fixed by the program and wants a scope. Read it before the disarm. */
+uint32_t dory_trig_measured(void);
 /* 0 the shot finished, 1 asserted but not released, 2 armed and not asserted, 3 not armed */
 uint8_t dory_trig_state(void);
 /* Poll for the shot until it finishes or `timeout_us` passes; the state, and the wait in `waited_us` */
