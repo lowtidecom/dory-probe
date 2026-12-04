@@ -14,6 +14,9 @@ On GitHub: lowtidecom/dory-probe (private; lowtidecom/dulse-dory until 2026-11-2
   been pushed since 2026-11-28. `scripts/ci-local.sh` runs the same steps on the desk.
 - Decided, not built: dulse-design docs/147 (part files) and docs/148 (command table, `dory serve`, `dory mcp`, the
   lock, WebUSB). The sessions are in dulse-bench `briefs/dory-agents-and-parts.md`.
+- Draft, nothing approved or built (2026-12-01): dulse-design docs/149 (Dory on FPGAs: boundary scan, a bring-up
+  image loaded by Dory, pulls by frame writes; XC7A35T/50T and iCE40 first). Its Q1-Q7 are open, and its
+  section 149.10 is the list of checks to make before any build.
 - Two Dorys on this PC: D63AAE3CF3F431C4 on the NUCLEO-F429ZI, 1C3EB85637B5D9F5 on the TRK-MPC560xB.
 
 ## Where to start (2026-11-30 evening)
@@ -118,6 +121,13 @@ OpenOCD over SWD through Dory.
      wire at 1200-9600, 12 of 12 each time, and `drops` counting anything it does lose. `dory bus uart ... --capture`
      now does the wire side in one command.
    - Needs the F407 board (stm32f407-custom.lock) and a reflash of its Dory, D862B9E03D302176.
+
+- docs/150 (board netlists across netlift, Dory and dulse; owner decided Q1-Q10 as proposed 2026-12-02, file in
+  dulse-design, not committed yet). For Dory: the board CSV (pin,test,net,expect,why) stays the join, and Dory
+  doesn't get a netlist reader. The KiCad import is an exporter outside Dory (dulsec from [pinscan], or netlift's
+  exporter; a Rust one on dulse branch board-links `crates/boardlinks/src/export.rs`, never run against a probe yet).
+  Later, not asked for yet: `--net NAME` on pin commands, and a probe panel in netlift through `dory serve`. A
+  finding for part files: a per-pad "not a GPIO" fact (the RP2354A's QSPI pads came out as free).
 
 ## Pins (Pico and Pico 2, `firmware/include/board_pico_config.h`)
 
@@ -510,7 +520,8 @@ Planted-error tests: a twin IDCODE fails the set, a wrong GPIOA PUPDR offset fai
 fails fake_mpc. Bench and numbers in `outbox/2026-12-01-dory-b-parts.md`. F429 bs reruns (2026-12-01, level full
 again): through the part file, `bs measure`'s map is byte for byte bs-unify's of 2026-11-30; `--bsdl` still needed on
 the Arm shape, as before. TRK the same after W8: every pin bs-unify mapped has the same cells.
-## FI trigger (nothing built, 2026-12-03)
+
+## FI trigger (T1, T2 and the command trigger built 2026-12-03/04; the section below was written before any of it)
 
 Asked for after a session about voltage fault injection on a locked part: can Dory give an accurate trigger for
 a glitcher. As it stands, no, and the gap is worth writing down because the pieces are nearly all here.
@@ -768,6 +779,76 @@ carrier rig's trigger, or the replay proves nothing. One number to have before a
 production configuration programs will reset the part on a deep enough droop, so the BOR is itself a parameter
 of the sweep and not a constant.
 
+### Op numbers moved, 2026-12-04
+
+docs/153's logic analyser landed on master first and took script ops 0x10/0x11 (LASTART, LAMARK) and firmware ops
+0x13-0x17, which is what the trigger had used. So the trigger now sits above it: script ops 0x12 TRIGARM, 0x13
+TRIGWAIT, 0x14 TRIGPIN, and firmware op 0x18 TRIG. Any firmware built before this merge answers the old numbers,
+so host and probe have to match - `dory info`'s ver does not distinguish them.
+
+Both the trigger and a capture want pio2, and there is not instruction room for both: whichever arms second is
+refused (the trigger with status 1, LAARM with status 3), rather than one of them quietly sampling the wrong pin.
+
+### T2 is built, 2026-12-04
+
+`dory trigger --on-pin rising|falling`, the third reference edge: the target raises a pin, Dory sees it on GP15
+and asserts GP14 `--delay` microseconds (or `--delay-cycles` probe clocks) later for `--width`. `--active`,
+`--shots` and the pin are as the other two, and `--seconds` is how long the probe waits for the edge before
+giving up. It runs as an engine script of arm-and-wait, so the wait and the `--shots` loop are both on the
+probe: script op `0x12 TRIGPIN delay u32, width u32, flags u8`, waited for by the TRIGWAIT the command trigger
+already had, whose record grew a third field for the measurement below.
+
+The rig this is for, measured on the bench today: GP14 to a ChipWhisperer-Husky userio D0 (`trigger.triggers =
+"userio_d0"`, `glitch.trigger_src = "ext_single"`), GP15 to a CW308's GPIO3, which also runs to PA11 on a U585.
+So the glitch can be placed against something the target's own firmware signals, which is the thing T1 cannot
+do once boot is over.
+
+One state machine, same block, counting clk_sys cycles, nothing of the CPU between the watched edge and the
+assert. Two choices worth writing down:
+
+- Rising against falling is the pad's input invert (`gpio_set_inover`), not a second program, so trig_pin waits
+  for the line low and then high either way and a falling-edge arm has the pad turn both of those round first.
+  Same trick the asserted level already used on the output side.
+- The low first is deliberate. A line that is already high when the machine starts is not an edge, and arming
+  on it would put the shot wherever the arm happened to land, which is the jitter this exists to avoid. The cost
+  is that a target which parks the line high has to be reset, or wired the other way up.
+
+Both pins go through `dory_lock_pins_ok` together, the watched one included: it is wired to the target as much
+as the trigger out is.
+
+#### The measured interval, and the number it is not
+
+`--measure` reports how long the probe waited for the edge, to 3 clk_sys cycles. What it is NOT is the
+edge-to-assert jitter. That interval is `delay + 2` cycles by construction in a single state machine, so a probe
+counting it would only read back its own arithmetic; a scope on GP14 against GP15 is still the only thing that
+measures it, which is the same scope measurement 1 has wanted since T1.
+
+What it is: the arm to the target's edge, which is the target firmware's own variability, and the thing a
+histogram over a few hundred shots is actually interesting for. `dory` prints it per shot and then the spread as
+one line, which is what a sweep wants to read.
+
+`wait` cannot count, since it blocks, so the measuring version polls `jmp pin` against a free-running `y`
+counting down from 0xFFFFFFFF, pushes `y` at the edge, and pulls the width afterwards. Both halves of the poll
+are padded to three instructions so one pass is three cycles whichever half it is in, and the firmware turns
+passes into cycles. Costs: 20 ns of resolution at 150 MHz, and four more cycles of fixed edge-to-assert offset
+than the plain program, because the width is pulled after the edge rather than before it. 21 instructions
+against 13, which is a real question on a plain Pico where this shares pio1 with SWO and the JTAG shifts; on a
+Pico 2 it is pio2 and there is room.
+
+#### What is untested until it is on the bench
+
+All of it, in the sense that matters. `--fake` has no pins, so it checks the script shape, the flag bits and the
+record decode and then answers "fired" with no measurement. Nobody has yet seen GP15 read at all, nor the input
+invert turn a falling edge round, nor the three-cycle arithmetic come out right, nor the "no edge came on GP15"
+path, nor whether the measuring program fits on a plain Pico.
+
+A check that needs no glitcher: with nothing on GP15, the shot must time out saying no edge came. Then two
+Dorys, one's GP14 into the other's GP15, gives an edge at a delay T1 already states exactly, so `--measure` can
+be read against a known number rather than against a guess.
+
+One thing not built: `--on-pin` cannot kick the target off first. Arm, write a register that starts the routine,
+then wait is three script ops and would make this useful for code that only runs on command, but `--poke`
+already means the command trigger, so it wants a flag of its own.
 ## Logic analyser (docs/153, 2026-12-03, branch d153-logic)
 
 `dory la capture/arm/read/decode`, `--capture` on `bus i2c/spi/uart`, pre-trigger, LASTART/LAMARK in scripts, VCD

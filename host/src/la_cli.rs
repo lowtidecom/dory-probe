@@ -105,6 +105,7 @@ fn do_arm(d: &mut dyn Link, a: &la::Arm) -> Result<f64, Fail> {
     match la::arm(d, a)? {
         Ok(r) => Ok(r),
         Err(la::Refusal::NotOnChip) => Err(Fail::new("unsupported", "no pio2 on this chip: the capture needs an RP2350 (Pico 2) Dory")),
+        Err(la::Refusal::PioTaken) => Err(Fail::new("busy", "pio2 has no room left for the capture: the FI trigger is armed in it. `dory trigger --disarm` first - a capture and a trigger cannot both run")),
         Err(la::Refusal::Bad(f)) => Err(Fail::new("unsupported", format!("the probe refused the capture ({f:02x?}): pins, depth or rate out of range, or firmware older than docs/153's"))),
     }
 }

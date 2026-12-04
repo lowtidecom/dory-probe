@@ -12,7 +12,8 @@
  *        the sample rate), words u32, trig u8 (0 now, 1 pin low, 2 pin high, 3 when the next script starts, 4 at
  *        the engine's LASTART op), trig_pin u8, pre u32 (words kept from before a pin trigger: the buffer is a
  *        ring until the trigger, then `words - pre` more are taken; 0 for none)
- *        -> 0x13 status u8 (0 armed, 1 not on this chip, 2 bad arguments), max_words u32
+ *        -> 0x13 status u8 (0 armed, 1 not on this chip, 2 bad arguments, 3 pio2 is taken - the FI trigger
+ *           holds it, src/dory_trig.c), max_words u32
  *   0x14 LASTAT -> 0x14 state u8 (0 idle, 1 armed, 2 running, 3 done, 4 stopping), words u32 (taken so far, or in
  *        the capture once done), t_start_us u32 (the probe's clock when sampling started; 0 for a pin trigger),
  *        clk_sys u32, flags u8 (1: the FIFO overflowed, samples were lost; 2: a ring capture went round at least
@@ -36,7 +37,11 @@
 #include "hardware/irq.h"
 #include "dory_la.h"
 
-#define LA_WORDS (64 * 1024) /* 256 KB */
+/* 252 KB. 64 K words did fit until the FI trigger's code (src/dory_trig.c) landed in the same image, which
+ * put .heap 632 bytes past the end of RAM on a Pico 2 - everything is copied to RAM here. One word in 64 of
+ * the depth buys the trigger. Measured after: 522,400 of RAM's 524,288 bytes, so 1,888 spare - the next
+ * thing added to this image will have to take a page off LA_WORDS again. */
+#define LA_WORDS (63 * 1024)
 #define LA_MARKS 64
 
 #if PICO_RP2350
@@ -256,11 +261,14 @@ static uint8_t la_arm(const uint8_t *f, uint32_t n)
     /* a pin trigger without pre: the capture state machine waits on the pin itself, so it's exact to a sample */
     la_prog[0] = ((trig == 1 || trig == 2) && !pre) ? pio_encode_wait_gpio(trig == 2, tpin) : pio_encode_nop();
     la_prog[1] = pio_encode_in(pio_pins, count & 31); /* 32 is encoded as 0 */
-    if (!pio_can_add_program(pio2, &la_program)) return 2;
+    /* the trigger's programs live in pio2 as well and there is not room for both: say which it is, rather
+     * than calling it bad arguments (the trigger refuses the other way round with its own status 1) */
+    if (!pio_can_add_program(pio2, &la_program)) return 3;
     la_off = pio_add_program(pio2, &la_program);
     la_sm = pio_claim_unused_sm(pio2, false);
     la_dma = dma_claim_unused_channel(false);
-    if (la_sm < 0 || la_dma < 0) { la_halt(); return 2; }
+    if (la_sm < 0) { la_halt(); return 3; }
+    if (la_dma < 0) { la_halt(); return 2; }
 
     pio_sm_config c = pio_get_default_sm_config();
     sm_config_set_in_pins(&c, base);
@@ -286,6 +294,7 @@ static uint8_t la_arm(const uint8_t *f, uint32_t n)
         la_tprog[0] = pio_encode_wait_gpio(trig == 2, tpin);
         la_tprog[1] = pio_encode_irq_set(false, 0);
         la_tprog[2] = 0; /* jmp to itself, filled in below */
+        bool no_pio_room = la_tsm < 0 || !pio_can_add_program(pio2, &la_tprogram);
         if (la_ctl < 0 || la_tsm < 0 || la_alarm < 0 || !pio_can_add_program(pio2, &la_tprogram)) {
             /* nothing of the ring set up yet: give back what was claimed, then the rest as usual */
             if (la_ctl >= 0) dma_channel_unclaim(la_ctl);
@@ -293,7 +302,7 @@ static uint8_t la_arm(const uint8_t *f, uint32_t n)
             if (la_alarm >= 0) hardware_alarm_unclaim(la_alarm);
             la_ctl = la_tsm = la_alarm = -1;
             la_halt();
-            return 2;
+            return no_pio_room ? 3 : 2;
         }
         la_toff = pio_add_program(pio2, &la_tprogram);
         pio2->instr_mem[la_toff + 2] = pio_encode_jmp(la_toff + 2);

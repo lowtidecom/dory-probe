@@ -1550,7 +1550,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1563,6 +1563,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",

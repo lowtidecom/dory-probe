@@ -11,8 +11,8 @@ use crate::link::Link;
 use crate::pins::{Runner, Step};
 use std::time::Duration;
 
-/// The probe's buffer: 256 KB
-pub const MAX_WORDS: u32 = 64 * 1024;
+/// The probe's buffer: 252 KB (it was 256 KB until the FI trigger's code shared the image, dory_la.c)
+pub const MAX_WORDS: u32 = 63 * 1024;
 /// The rate promised, by pins in the block (docs/153 Q3, the owner's numbers); faster is refused. Measured
 /// 2026-12-03 on the D862 Dory with SWD block reads streaming over USB alongside (bench/la-2026-12-03/rates): no
 /// lost samples at 150 MHz (the PIO's top rate) with 1, 4, 8 or 16 pins; 32 pins at 150 MHz does lose them.
@@ -193,6 +193,8 @@ pub fn rate_of(clk: u32, div256: u32) -> f64 {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Refusal {
     NotOnChip,
+    /// pio2 has no instruction room left: the FI trigger is holding it (firmware dory_trig.c)
+    PioTaken,
     Bad(Vec<u8>),
 }
 
@@ -211,6 +213,7 @@ pub fn arm(d: &mut dyn Link, a: &Arm) -> Result<Result<f64, Refusal>, Error> {
     Ok(match f.get(1) {
         Some(0) => Ok(rate_of(clk, div)),
         Some(1) => Err(Refusal::NotOnChip),
+        Some(3) => Err(Refusal::PioTaken),
         _ => Err(Refusal::Bad(f)),
     })
 }

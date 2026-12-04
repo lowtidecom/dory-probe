@@ -354,7 +354,7 @@ fn pin_mode(ctx: &mut Ctx) -> Result<(), Fail> {
             return Err(Fail::new("refused_by_level", "the probe's lock refuses the trigger pins (GP14 and GP15)"));
         }
         if reason == 2 {
-            return Err(Fail::new("unsupported", "the probe refused the arm: no PIO machine free for the trigger, or firmware without op 0x14"));
+            return Err(Fail::new("unsupported", "the probe refused the arm: pio2 has no room for the trigger (a logic-analyser capture holds it - `dory la stop` first), or firmware without op 0x14"));
         }
         if reason != 0 {
             return Err(Fail::new("timeout", format!("the script ended: {}", engine::done_reason(reason))));

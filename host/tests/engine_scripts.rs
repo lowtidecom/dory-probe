@@ -192,9 +192,9 @@ fn the_trigger_arms_waits_and_says_which_shots_landed() {
     s.dap(0, &engine::transfer(&[dory_probe::dap::Access::DpRead(0)]));
     s.trig_wait(1, 1_000_000);
     assert!(script_ok(&s.0));
-    // op 0x10, at u32, until u32, flags: the layout the firmware's op_len and its case read
-    assert_eq!(&s.0[..10], &[0x10, 10, 0, 0, 0, 46, 0, 0, 0, 0]);
-    assert_eq!(s.0[s.0.len() - 6..], [0x11, 1, 0x40, 0x42, 0x0F, 0x00]);
+    // TRIGARM, at u32, until u32, flags: the layout the firmware's op_len and its case read
+    assert_eq!(&s.0[..10], &[engine::OP_TRIGARM, 10, 0, 0, 0, 46, 0, 0, 0, 0]);
+    assert_eq!(s.0[s.0.len() - 6..], [engine::OP_TRIGWAIT, 1, 0x40, 0x42, 0x0F, 0x00]);
 
     let mut m = Model::new(FakeMem::default());
     let ev = m.run(&s.0, None);
@@ -227,8 +227,8 @@ fn the_pin_trigger_arms_on_an_edge_the_target_raises() {
     s.trig_pin(225, 150, false, false, false);
     s.trig_wait(1, 2_000_000);
     assert!(script_ok(&s.0));
-    // op 0x12, delay u32, width u32, flags: the layout the firmware's op_len and its case read
-    assert_eq!(&s.0[..10], &[0x12, 225, 0, 0, 0, 150, 0, 0, 0, 0]);
+    // TRIGPIN, delay u32, width u32, flags: the layout the firmware's op_len and its case read
+    assert_eq!(&s.0[..10], &[engine::OP_TRIGPIN, 225, 0, 0, 0, 150, 0, 0, 0, 0]);
 
     // bit 0 active low, bit 1 the falling edge, bit 2 measure
     let f = |falling, low, measure| {
