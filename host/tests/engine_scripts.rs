@@ -181,3 +181,39 @@ fn malformed_scripts_are_refused_as_the_firmware_refuses_them() {
     assert!(!script_ok(&chg_none.0), "DAPCHG needs a slot to compare against");
     assert!(!script_ok(&[0x7F]), "an unknown op");
 }
+
+/// The command trigger's two ops (DORY-NEXT.md Q4-Q6): the arm carries the edge counts the firmware reads, and
+/// the wait emits a state. The model has no wire, so what this pins down is the script shape and the one answer
+/// that matters - a count past the end of a transfer never asserts, and the host must not call that a shot.
+#[test]
+fn the_trigger_arms_waits_and_says_which_shots_landed() {
+    let mut s = Script::new();
+    s.trig_arm(10, 46, false, false);
+    s.dap(0, &engine::transfer(&[dory_probe::dap::Access::DpRead(0)]));
+    s.trig_wait(1, 1_000_000);
+    assert!(script_ok(&s.0));
+    // op 0x10, at u32, until u32, flags: the layout the firmware's op_len and its case read
+    assert_eq!(&s.0[..10], &[0x10, 10, 0, 0, 0, 46, 0, 0, 0, 0]);
+    assert_eq!(s.0[s.0.len() - 6..], [0x11, 1, 0x40, 0x42, 0x0F, 0x00]);
+
+    let mut m = Model::new(FakeMem::default());
+    let ev = m.run(&s.0, None);
+    let (state, _) = engine::trig_record(&records(&ev).iter().find(|(slot, _)| *slot == 1).unwrap().1).unwrap();
+    assert_eq!(state, 0, "edge 10 is the ACK of a transfer that has 46 of them");
+    assert_eq!(done(&ev).0, 0);
+
+    // the same script with the assert past the end of the transaction
+    let mut s = Script::new();
+    s.trig_arm(200, 0, true, false);
+    s.dap(NO_EMIT, &engine::transfer(&[dory_probe::dap::Access::DpRead(0)]));
+    s.trig_wait(1, 1_000);
+    let mut m = Model::new(FakeMem::default());
+    let ev = m.run(&s.0, None);
+    let (state, _) = engine::trig_record(&records(&ev)[0].1).unwrap();
+    assert_eq!(state, 2, "never asserted");
+
+    // edge 0 is not a shot, and the firmware refuses the script rather than arming a machine that cannot fire
+    let mut s = Script::new();
+    s.trig_arm(0, 1, false, false);
+    assert!(!script_ok(&s.0));
+}

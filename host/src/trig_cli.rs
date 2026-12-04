@@ -5,6 +5,12 @@
 //!
 //! The campaign loop is not Dory's (Q3): `--shots` repeats the shot so a sweep can be scripted around it, but
 //! reading back whether the glitch landed belongs to the bench tooling with the ChipWhisperer.
+//!
+//! `--at` instead of `--after-reset` is the command trigger (Q4-Q6, decided 2026-12-04): the pin asserted on a
+//! chosen bit of a chosen SWD transaction, counted in rising edges of SWCLK by a state machine of its own, so
+//! the shot lands on the ACK, the data phase or the parity bit of an unlock write rather than somewhere in the
+//! hundreds of nanoseconds a CPU write would. It runs as an engine script - arm, the transaction, wait - so
+//! nothing host-side is in the timing path, and a `--shots` sweep loops on the probe.
 
 use crate::cli::{Ctx, Fail};
 
@@ -27,6 +33,15 @@ pub fn trig_reply(f: &[u8]) -> Option<(u8, u32, u32, u32)> {
     Some((f[1], w(2), w(6), w(10)))
 }
 
+/// The kind for a status, from cli.rs KINDS: 1 and 4 are the firmware's doing, 2 the lock's, 3 the shot's
+pub fn status_kind(s: u8) -> &'static str {
+    match s {
+        1 | 4 => "unsupported",
+        2 => "refused_by_level",
+        _ => "timeout",
+    }
+}
+
 pub fn status_words(s: u8) -> &'static str {
     match s {
         0 => "fired",
@@ -47,7 +62,198 @@ fn clk_sys_hz(ctx: &mut Ctx) -> Result<u32, Fail> {
     Ok(u32::from_le_bytes([f[11], f[12], f[13], f[14]]))
 }
 
+/// Where on the wire the trigger lands: rising edges after the arm, raw, or a phase of the transfer that
+/// follows the arm. The phases are a constant and not a negotiation because the lock pins the SWD turnaround at
+/// 1 (DAP.c's default, dory_lock_filter.h refuses any other), so, counting from 1: 1-8 the request, 9 the
+/// turnaround, 10-12 the ACK, then a read has 13-44 data and 45 parity, a write 13 turnaround, 14-45 data and
+/// 46 parity. `data+5` is an offset into the word.
+pub fn point(s: &str, is_read: bool) -> Result<u32, String> {
+    let (name, off) = match s.split_once('+') {
+        Some((n, o)) => (n.trim(), crate::cli::num(o.trim())?),
+        None => (s.trim(), 0),
+    };
+    let base = match name {
+        "request" | "start" => 1,
+        "ack" => 10,
+        "data" => {
+            if is_read {
+                13
+            } else {
+                14
+            }
+        }
+        "parity" => {
+            if is_read {
+                45
+            } else {
+                46
+            }
+        }
+        "end" => 46,
+        n => crate::cli::num(n)?,
+    };
+    if base == 0 {
+        return Err("edge 0 is not a shot: the first edge of the transaction is 1".into());
+    }
+    Ok(base + off)
+}
+
+/// The transaction the shot is counted against: one SWD transfer, named three ways
+enum Watched {
+    Dp(u8),
+    Peek(u32),
+    Poke(u32, u32),
+}
+
+/// The command trigger: an engine script of arm, the transaction, wait
+fn command_mode(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::dap::Access;
+    use dory_probe::engine::{self, transfer, Script, CSW_WORD, NO_EMIT};
+
+    let at_s = ctx.get("--at").unwrap_or("ack").to_string();
+    let until_s = ctx.get("--until").map(str::to_string);
+    let poke = ctx.get("--poke").map(str::to_string);
+    let (peek, dp) = (ctx.num("--peek"), ctx.num("--dp"));
+    let active_low = ctx.get("--active") == Some("low");
+    let shots = ctx.num_or("--shots", 1).clamp(1, 10_000);
+    let bad = |m: String| Fail::usage(m);
+
+    let watched = match (&poke, peek, dp) {
+        (Some(s), None, None) => {
+            let (a, v) = s.split_once('=').ok_or_else(|| bad(format!("--poke {s}: it wants ADDR=VALUE")))?;
+            Watched::Poke(crate::cli::num(a.trim()).map_err(bad)?, crate::cli::num(v.trim()).map_err(bad)?)
+        }
+        (None, Some(a), None) => Watched::Peek(a),
+        // the DP's own IDCODE by default: one transfer, and the one that still answers on a locked part
+        (None, None, r) => Watched::Dp(r.unwrap_or(0) as u8),
+        _ => return Err(Fail::usage("--dp, --peek and --poke are three ways to name one transaction: give one")),
+    };
+    let is_read = !matches!(watched, Watched::Poke(..));
+
+    let at = point(&at_s, is_read).map_err(|e| bad(format!("--at {at_s}: {e}")))?;
+    let until = match &until_s {
+        Some(s) => Some(point(s, is_read).map_err(|e| bad(format!("--until {s}: {e}")))?),
+        None => None,
+    };
+    if let Some(u) = until {
+        if u < at {
+            return Err(bad(format!("--until is edge {u} and --at edge {at}: the release cannot be before the assert")));
+        }
+    }
+    let hz = clk_sys_hz(ctx)?;
+    let width_cyc = ((ctx.float_or("--width", 1.0) * 1e-6 * hz as f64).round()).clamp(1.0, u32::MAX as f64) as u32;
+
+    let what = match &watched {
+        Watched::Dp(r) => format!("a DP read of register {:#x}", r * 4),
+        Watched::Peek(a) => format!("a word read from {a:#010x}"),
+        Watched::Poke(a, v) => format!("a write of {v:#010x} to {a:#010x}"),
+    };
+    ctx.put(
+        "trigger",
+        serde_json::json!({
+            "pin": 14, "active_low": active_low, "clk_sys_hz": hz, "shots": shots,
+            "at_edge": at, "at": at_s, "until_edge": until, "until": until_s,
+            "width_cycles": until.map_or(Some(width_cyc), |_| None),
+            "watched": what, "read": is_read,
+        }),
+    );
+
+    // the setup goes before the arm, so the only edges counted are the access itself
+    let access = match &watched {
+        Watched::Dp(r) => Access::DpRead(*r),
+        Watched::Peek(_) => Access::ApRead(0xC),
+        Watched::Poke(_, v) => Access::ApWrite(0xC, *v),
+    };
+    let mut s = Script::new();
+    match &watched {
+        Watched::Dp(_) => {}
+        Watched::Peek(a) | Watched::Poke(a, _) => {
+            // CSW without auto-increment, so TAR stays put and the setup is outside the loop
+            s.dap(
+                NO_EMIT,
+                &transfer(&[Access::DpWrite(dory_probe::adi::DP_SELECT, 0), Access::ApWrite(0x0, CSW_WORD), Access::ApWrite(0x4, *a)]),
+            );
+        }
+    }
+    if shots > 1 {
+        s.repeat(shots);
+    }
+    s.trig_arm(at, until.unwrap_or(width_cyc), until.is_none(), active_low);
+    s.dap(0, &transfer(&[access]));
+    s.trig_wait(1, 1_000_000);
+    if shots > 1 {
+        s.end();
+    }
+
+    let (_dap, mut d) = crate::base_cli::connect(ctx)?;
+    ctx.say(format!(
+        "trigger on GP14, {} on edge {at} of {what}, released {}",
+        if active_low { "low" } else { "high" },
+        match until {
+            Some(u) => format!("on edge {u} ({} edges of SWCLK later)", u - at),
+            None => format!("after {width_cyc} cycles of {hz} Hz ({:.0} ns)", width_cyc as f64 * 1e9 / hz as f64),
+        }
+    ));
+
+    let mut rows: Vec<serde_json::Value> = vec![];
+    let mut lines = vec![];
+    let mut answer: Option<Vec<u8>> = None;
+    let mut fired = 0u32;
+    let done = dory_probe::live::run(&mut *d, &s, std::time::Duration::from_secs(5), |ev| {
+        if let engine::Event::Record { slot, data, .. } = ev {
+            if *slot == 0 {
+                answer = Some(data.clone());
+            } else if let Some((state, waited)) = engine::trig_record(data) {
+                if state == 0 {
+                    fired += 1;
+                }
+                let word = answer.as_deref().and_then(|a| engine::transfer_words(a).ok()).and_then(|w| w.first().copied());
+                rows.push(serde_json::json!({
+                    "shot": rows.len() + 1, "state": state, "state_words": engine::trig_state_words(state),
+                    "waited_us": waited, "answer": word.map(|v| format!("{v:#010x}")),
+                }));
+                if rows.len() <= 8 {
+                    lines.push(format!(
+                        "shot {}: {}{}",
+                        rows.len(),
+                        engine::trig_state_words(state),
+                        match word {
+                            Some(v) => format!(", the transaction answered {v:#010x}"),
+                            None => String::new(),
+                        }
+                    ));
+                }
+            }
+        }
+        true
+    })
+    .map_err(|e| Fail::new("wire_error", format!("the trigger script: {e}")))?;
+    drop(d);
+    for l in lines {
+        ctx.say(l);
+    }
+    ctx.put("shots_fired", rows.clone());
+    if let engine::Event::Done { reason, .. } = done {
+        if reason != 0 {
+            return Err(Fail::new("timeout", format!("the script ended: {}", engine::done_reason(reason))));
+        }
+    }
+    ctx.note(format!("{fired} of {} shot(s) fired", rows.len()));
+    if fired as usize != rows.len() || rows.is_empty() {
+        let state = rows.first().and_then(|r| r["state"].as_u64()).unwrap_or(3) as u8;
+        return Err(Fail::new(
+            "timeout",
+            format!("{fired} of {shots} shot(s) fired: {}", engine::trig_state_words(state)),
+        ));
+    }
+    Ok(())
+}
+
 pub fn trigger(ctx: &mut Ctx) -> Result<(), Fail> {
+    // --at names a bit of a transaction, --after-reset (or --cycles) a delay from nRESET's release
+    if ctx.get("--at").is_some() || ctx.get("--poke").is_some() || ctx.get("--peek").is_some() || ctx.get("--dp").is_some() {
+        return command_mode(ctx);
+    }
     let hz = clk_sys_hz(ctx)?;
     let per_cycle_ns = 1e9 / hz as f64;
     let cyc = |us: f64| -> u32 {
@@ -90,7 +296,7 @@ pub fn trigger(ctx: &mut Ctx) -> Result<(), Fail> {
         let (status, ts_us, elapsed_us, _) =
             trig_reply(&f).ok_or_else(|| Fail::new("unsupported", format!("TRIG answer {f:02x?}: firmware without it?")))?;
         if status != 0 {
-            return Err(Fail::new("trigger_failed", format!("shot {}: {}", shot + 1, status_words(status))));
+            return Err(Fail::new(status_kind(status), format!("shot {}: {}", shot + 1, status_words(status))));
         }
         // the probe's own microsecond clock, so this is a sanity check and not the jitter: a scope on GP14
         // against the glitcher's trigger-in is the only thing that measures that (DORY-NEXT.md, measurement 1)
@@ -120,6 +326,29 @@ mod tests {
         assert_eq!(trig_request(0, 1, 1, 1, true)[12], 1);
         // 13 bytes is what the firmware's length check wants
         assert_eq!(trig_request(0, 0, 1, 1, false).len(), 13);
+    }
+
+    /// The transfer layout Q6 decided, which is a constant because the lock pins the turnaround at 1: a
+    /// wrong number here puts the glitch on the wrong bit, and nothing downstream would notice
+    #[test]
+    fn the_phase_names_are_where_the_bits_are() {
+        // the request is 8 bits, then one turnaround, so the ACK starts at edge 10 either way
+        assert_eq!(point("ack", true), Ok(10));
+        assert_eq!(point("ack", false), Ok(10));
+        // a read turns the line round before the data, a write after the ACK: one edge apart
+        assert_eq!(point("data", true), Ok(13));
+        assert_eq!(point("data", false), Ok(14));
+        assert_eq!(point("parity", true), Ok(45));
+        assert_eq!(point("parity", false), Ok(46));
+        assert_eq!(point("request", true), Ok(1));
+        // 32 data bits, so the last one is 31 edges past the first
+        assert_eq!(point("data+31", true), Ok(44));
+        assert_eq!(point("data+5", false), Ok(19));
+        // a raw count is an edge count, hex or decimal
+        assert_eq!(point("7", true), Ok(7));
+        assert_eq!(point("0x10", true), Ok(16));
+        assert!(point("0", true).is_err(), "edge 0 is not a shot");
+        assert!(point("squid", true).is_err());
     }
 
     #[test]

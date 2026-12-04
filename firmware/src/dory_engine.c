@@ -75,6 +75,13 @@
  *   0x0D DAPR    slot u8, len u16, at u16, roff u16, add u32, bytes: as DAP, with the u32 at byte `at` of the
  *                command replaced by (R word at roff) + add, R being the last response: follow a pointer just
  *                read (the stacked frame at a halted core's SP, say)
+ *   0x10 TRIGARM at u32, until u32, flags u8 (bit 0: active low, bit 1: `until` is clk_sys cycles and not an
+ *                edge): the FI trigger armed on SWCLK's (or TCK's) rising edges, with the wire drained first,
+ *                so edge 1 is the first bit of the next DAP op's transaction (src/dory_trig.c, src/trig.pio).
+ *                A live arm is dropped first, and the script's end disarms. Refused by the lock: DONE 4
+ *   0x11 TRIGWAIT slot u8, timeout_us u32: wait for the shot, emit [state u8, waited_us u32] as `slot` (state
+ *                0 finished, 1 asserted and not released, 2 never asserted - the count was past the
+ *                transaction - 3 not armed), and disarm
  *
  * Every DAP command, here or from CMSIS-DAP on interface 0, runs under dap_wire (one at a time).
  *
@@ -291,6 +298,8 @@ static uint32_t op_len(const uint8_t *p, uint32_t left)
     case 0x0D: if (left < 12) return 0; n = 12 + rd16(p + 2); break;
     case 0x0E: n = 5; break;
     case 0x0F: if (left < 4) return 0; n = 4 + rd16(p + 2); break;
+    case 0x10: n = 1 + 4 + 4 + 1; break;
+    case 0x11: n = 1 + 1 + 4; break;
     default: return 0;
     }
     return n <= left ? n : 0;
@@ -311,6 +320,8 @@ static bool script_ok(void)
         }
         if (script[pc] == 0x06 && rd16(script + pc + 1) > RBUF) return false;
         if (script[pc] == 0x0F && script[pc + 1] != 0xFF && script[pc + 1] >= SLOTS) return false;
+        if (script[pc] == 0x11 && script[pc + 1] != 0xFF && script[pc + 1] >= SLOTS) return false;
+        if (script[pc] == 0x10 && rd32(script + pc + 1) == 0) return false; /* edge 0 is not a shot */
         if (script[pc] == 0x0D) {
             if (script[pc + 1] != 0xFF && script[pc + 1] >= SLOTS) return false;
             if (rd16(script + pc + 2) > RBUF || (uint32_t)rd16(script + pc + 4) + 4 > rd16(script + pc + 2)) return false;
@@ -549,12 +560,31 @@ static void job(void *arg)
             case 0x0B:
                 if ((R_word(rd16(p + 1)) & rd32(p + 3)) == rd32(p + 7)) next = skip_ops(next, rd16(p + 11));
                 break;
+            case 0x10: {
+                struct dory_trig_arm a = {
+                    .at = rd32(p + 1), .until = rd32(p + 5),
+                    .active_low = (p[9] & 1) != 0, .width_mode = (p[9] & 2) != 0,
+                };
+                uint8_t st = dory_trig_arm(&a);
+                if (st) { reason = st == 2 ? 4 : 2; next = script_len; }
+                break;
+            }
+            case 0x11: {
+                uint32_t waited = 0;
+                uint8_t rec[5];
+                rec[0] = dory_trig_wait(rd32(p + 2), &waited);
+                wr32(rec + 1, waited);
+                dory_trig_disarm();
+                if (p[1] != 0xFF) emit(p[1], rec, sizeof rec);
+                break;
+            }
             default:
                 reason = 2;
                 next = script_len;
             }
             pc = next;
         }
+        dory_trig_disarm(); /* a script that stopped between the arm and the wait leaves no machine running */
         uint8_t d[10];
         d[0] = 0x11;
         d[1] = reason;

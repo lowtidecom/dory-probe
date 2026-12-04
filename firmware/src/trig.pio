@@ -25,6 +25,75 @@ width:
 halt:
     jmp halt
 
+; ---- the command trigger (DORY-NEXT.md Q4-Q6, decided 2026-12-04)
+; The trigger pin asserted on the Nth rising edge of SWCLK (or TCK) after the arm. The arm is done with the SWD
+; state machine stalled (probe_drain), so edge N is bit N of the next transaction Dory sends: the host counts in
+; bits, the machine counts edges, and neither has to recognise anything on the wire. The in pin is SWCLK, which
+; a machine in any block can read whoever drives the pad - output select is per pad, inputs are not - and the
+; set pin is the trigger. Rising edges, because that is where the target samples, and it is one per bit whether
+; the line idles low (SWD) or high (JTAG).
+;
+; Two words into the TX FIFO: the edges before the assert edge, then the release count. These programs pull them
+; themselves, so there is no loading of the OSR by hand (which is what T1 got wrong first time).
+; irq 1 says it asserted and irq 0 that the shot finished, so the state is two flag reads and no PC decoding.
+; trig_cmd releases on a later edge, trig_cmd_w after a count of clk_sys cycles; only one is ever loaded.
+
+.program trig_cmd
+    pull block
+    out x, 32                   ; edges before the assert edge
+    pull block
+    out y, 32                   ; edges from the assert edge to the release edge
+pre:
+    jmp x-- pre_edge
+    jmp arm
+pre_edge:
+    wait 0 pin 0
+    wait 1 pin 0
+    jmp pre
+arm:
+    wait 0 pin 0
+    wait 1 pin 0
+    set pins, 1                 ; one cycle after the edge is seen
+    irq 1
+post:
+    jmp y-- post_edge
+    jmp done
+post_edge:
+    wait 0 pin 0
+    wait 1 pin 0
+    jmp post
+done:
+    set pins, 0
+    irq 0
+halt:
+    jmp halt
+
+; The same, with the release a count of clk_sys cycles instead of an edge: a glitcher that wants a short pulse
+; and does not care where it ends. y + 1 cycles, as T1's width loop.
+.program trig_cmd_w
+    pull block
+    out x, 32
+    pull block
+    out y, 32
+pre:
+    jmp x-- pre_edge
+    jmp arm
+pre_edge:
+    wait 0 pin 0
+    wait 1 pin 0
+    jmp pre
+arm:
+    wait 0 pin 0
+    wait 1 pin 0
+    set pins, 1
+    irq 1
+width:
+    jmp y-- width
+    set pins, 0
+    irq 0
+halt:
+    jmp halt
+
 % c-sdk {
 #include "hardware/clocks.h"
 
@@ -33,6 +102,15 @@ static inline void trig_sm_init(PIO pio, uint sm, uint offset, uint pin, bool pu
 {
     pio_sm_config c = pulse ? trig_pulse_program_get_default_config(offset) : trig_rst_program_get_default_config(offset);
     sm_config_set_set_pins(&c, pin, 1);
+    sm_config_set_clkdiv_int_frac(&c, 1, 0);
+    pio_sm_init(pio, sm, offset, &c);
+}
+/* The command trigger: SWCLK (or TCK) in, the trigger pin driven, no divider */
+static inline void trig_cmd_sm_init(PIO pio, uint sm, uint offset, uint clk_pin, uint trig_pin, bool width)
+{
+    pio_sm_config c = width ? trig_cmd_w_program_get_default_config(offset) : trig_cmd_program_get_default_config(offset);
+    sm_config_set_in_pins(&c, clk_pin);
+    sm_config_set_set_pins(&c, trig_pin, 1);
     sm_config_set_clkdiv_int_frac(&c, 1, 0);
     pio_sm_init(pio, sm, offset, &c);
 }

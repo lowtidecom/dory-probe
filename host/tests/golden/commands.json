@@ -1017,6 +1017,36 @@
               "type": "number"
             },
             {
+              "help": "the other trigger: the bit of an SWD transaction the pin is asserted on, as rising edges of SWCLK after the arm, or request, ack, data, parity (+N for an offset)",
+              "how": "opt",
+              "name": "--at",
+              "type": "text"
+            },
+            {
+              "help": "with --at: release on that bit instead of after --width",
+              "how": "opt",
+              "name": "--until",
+              "type": "text"
+            },
+            {
+              "help": "with --at: the watched transaction is a DP register read (0, DPIDR: the one a locked part still answers)",
+              "how": "opt",
+              "name": "--dp",
+              "type": "number"
+            },
+            {
+              "help": "with --at: a word read through the MEM-AP (its TAR is set up before the arm)",
+              "how": "opt",
+              "name": "--peek",
+              "type": "address"
+            },
+            {
+              "help": "with --at: a word write, the shape an unlock or a password write has",
+              "how": "opt",
+              "name": "--poke",
+              "type": "text"
+            },
+            {
               "help": "how long the pin is asserted (1)",
               "how": "opt",
               "name": "--width",
@@ -1065,6 +1095,18 @@
               "type": "file"
             },
             {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -1073,8 +1115,8 @@
           ],
           "command": "trigger",
           "level": "inspect",
-          "level_note": "",
-          "summary": "a trigger for a glitcher on GP14: nRESET released, then the pin asserted N probe clocks later, both edges from PIO"
+          "level_note": "with --poke: debug",
+          "summary": "a trigger for a glitcher on GP14: N probe clocks after nRESET's release, or on a chosen bit of an SWD transaction, the edges counted in PIO either way"
         },
         {
           "args": [

@@ -698,8 +698,51 @@ with the wire quiet, which means taking `dap_wire` and draining the SWD machine,
 another host's bits begin once it lets go. It could be added later as "arm and pass the next transfer through",
 but not as part of this.
 
-Still to build: the edge-counting program and the arm, so the clock source and the arming. T1's pulse half is
-done.
+Built the same day: see "The command trigger is built" below.
+
+### The command trigger is built, 2026-12-04
+
+`dory trigger --at <POINT>` instead of `--after-reset`. POINT is a count of SWCLK rising edges after the arm, or
+one of request, ack, data, parity (`data+5` for an offset into the word), which the host turns into an edge
+number and prints. `--until POINT` releases on a later edge, `--width US` keeps T1's clk_sys count, `--active
+low` and `--shots N` are as before. What is watched is `--dp REG` (a DP register read, 0 = DPIDR, the default
+and the one a locked part still answers), `--peek ADDR` or `--poke ADDR=VALUE`.
+
+It runs as an engine script, so nothing host-side is in the timing path and `--shots` loops on the probe: two
+new script ops, `0x10 TRIGARM at u32, until u32, flags u8` and `0x11 TRIGWAIT slot u8, timeout_us u32`. The arm
+drains the SWD machine first (probe.c's TXSTALL wait, now `probe_drain()`), claims a machine in pio2 and loads
+one of two programs - trig_cmd releases on an edge, trig_cmd_w after a count of cycles - and TRIGWAIT emits
+[state, waited_us] and disarms. `irq 1` says the pin asserted and `irq 0` that the shot finished, so a shot that
+never asserted is told apart from one still waiting for its release edge, and the host reports it rather than
+calling it a hit. For `--peek` and `--poke` the TAR setup goes out before the arm, with CSW auto-increment off
+so it stays put round the loop.
+
+What the bench says, on the owner's F407 board (probe D862B9E03D302176, Pico 2, clk_sys 150 MHz). The trigger
+fires on edge 10 of a DPIDR read and the read still answers 0x2ba01477, `dory scan` finds the part afterwards,
+and `--active low` and a window both work. The useful measurement, though, is that sweeping `--at` finds where
+a packet's edges run out, and that counts the bits of the real transaction without a scope:
+
+| what is on the wire | edges | what that is |
+| --- | --- | --- |
+| `--dp 0` (a DP read) | 46 | 8 request, 1 turnaround, 3 ACK, 32 data, 1 parity, 1 turnaround - the layout Q6 printed, exactly |
+| `--peek` (an AP read) | 92 | the AP read, then the DP RDBUFF read CMSIS-DAP's DAP_Transfer adds to fetch the data |
+| `--poke` (an AP write) | 105 | the write (46), 13 edges, then an RDBUFF read (46): DAP_Transfer checks the last write |
+
+So edge 47 on a `--dp` read never asserts and edge 46 always does, every run. The 13 edges in the middle of a
+write packet are a transfer that stopped after its ACK (8 + 1 + 3 + 1 is the WAIT path in sw_dp_pio.c, with no
+data phase), retried by the `while (response_value == DAP_TRANSFER_WAIT) && retry--` round the RDBUFF read in
+DAP.c. Deterministic across shots, but not identified directly: nothing here reads the ACK back.
+
+The count stays exact at every clock the probe has, which is the thing I expected to break: the counting loop
+is three instructions, so a SWCLK period of four clk_sys cycles is the floor, and at `--khz 37500` on a 150 MHz
+probe that is exactly where it sits. Edge 46 fires and 47 does not at 1, 20, 30 and 37.5 MHz, so no edges go
+missing (the waits resolve in one cycle each, which is what leaves the room).
+
+Two things this cannot show. The one-edge difference between a read's data phase (13) and a write's (14) needs a
+scope: both packets have the same total, so firing or not cannot tell them apart. And `--at` past the end of the
+transfer lands in whatever DAP_Transfer appends, which the host does not name - the numbers above are this
+target at this moment, not a promise. A scope on GP14 against SWCLK is still the measurement that would turn
+the layout from arithmetic into a picture, and it is the same scope measurement 1 wants for T1's jitter.
 
 ### The case it is for, with no device named
 

@@ -24,4 +24,24 @@ struct dory_trig_shot {
 /* 0 fired, 1 no PIO room (two state machines and both programs in one block), 3 the pulse never finished */
 uint8_t dory_trig_shot(struct dory_trig_shot *s);
 
+/* The command trigger (Q4-Q6, decided 2026-12-04): the trigger pin asserted on the `at`th rising edge of
+ * SWCLK (or TCK) after the arm, and released on edge `until` or after a count of clk_sys cycles. Armed with the
+ * wire quiet, so edge 1 is the first bit of the next transaction Dory sends. */
+struct dory_trig_arm {
+    uint32_t at;        /* the edge the pin is asserted on; 1 is the first, and 0 is not a shot */
+    uint32_t until;     /* edge mode: release on this edge (not past `at`: the shortest pulse the machine can
+                         * make). width mode: the pulse in clk_sys cycles. */
+    bool width_mode;
+    bool active_low;
+};
+
+/* 0 armed, 1 no PIO room, 2 refused by the lock, 4 a count that is not a shot */
+uint8_t dory_trig_arm(const struct dory_trig_arm *a);
+/* 0 the shot finished, 1 asserted but not released, 2 armed and not asserted, 3 not armed */
+uint8_t dory_trig_state(void);
+/* Poll for the shot until it finishes or `timeout_us` passes; the state, and the wait in `waited_us` */
+uint8_t dory_trig_wait(uint32_t timeout_us, uint32_t *waited_us);
+/* The machine stopped, its program out of the block, the trigger pin back to a plain low output */
+void dory_trig_disarm(void);
+
 #endif

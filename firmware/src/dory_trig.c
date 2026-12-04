@@ -18,10 +18,13 @@
 #include "hardware/gpio.h"
 #include "hardware/pio.h"
 #include "hardware/pio_instructions.h"
+#include "hardware/structs/pads_bank0.h"
 #include "FreeRTOS.h"
 #include "task.h"
 
 #include "probe_config.h"
+#include "probe.h"
+#include "dory_lock.h"
 #include "dory_trig.h"
 #include "trig.pio.h"
 
@@ -31,16 +34,22 @@
 #define TRIG_PIO pio1   /* a Pico: beside SWO and the JTAG shifts */
 #endif
 
+/* The trigger pin back to a plain low output, whatever polarity it was asserted with */
+static void restore_trig_pin(void)
+{
+    gpio_set_outover(PROBE_PIN_TRIG, GPIO_OVERRIDE_NORMAL);
+    gpio_set_function(PROBE_PIN_TRIG, GPIO_FUNC_SIO);
+    gpio_put(PROBE_PIN_TRIG, 0);
+    gpio_set_dir(PROBE_PIN_TRIG, GPIO_OUT);
+}
+
 /* nRESET back to plain IO and released, the trigger pin back to its idle level */
 static void restore_pins(void)
 {
     gpio_set_function(PROBE_PIN_RESET, GPIO_FUNC_SIO);
     gpio_pull_up(PROBE_PIN_RESET);
     gpio_set_dir(PROBE_PIN_RESET, GPIO_IN);
-    gpio_set_outover(PROBE_PIN_TRIG, GPIO_OVERRIDE_NORMAL);
-    gpio_set_function(PROBE_PIN_TRIG, GPIO_FUNC_SIO);
-    gpio_put(PROBE_PIN_TRIG, 0);
-    gpio_set_dir(PROBE_PIN_TRIG, GPIO_OUT);
+    restore_trig_pin();
 }
 
 uint8_t dory_trig_shot(struct dory_trig_shot *s)
@@ -112,4 +121,102 @@ uint8_t dory_trig_shot(struct dory_trig_shot *s)
     pio_sm_unclaim(pio, (uint)sm_pulse);
     pio_sm_unclaim(pio, (uint)sm_rst);
     return status;
+}
+
+/* ---- the command trigger: edges of SWCLK (or TCK), not clk_sys cycles.
+ *
+ * Why edges and not a delay the CPU times (Q4): probe.c returns from a write as soon as the command is in the
+ * SWD machine's TX FIFO, and that FIFO holds four words, so by the time the CPU is back from a DAP call the bits
+ * may not have gone out and three more commands can be queued ahead of them. The CPU does not know where on the
+ * wire it is, which is worse than its jitter. A machine counting the clock the target samples on does, and it
+ * does not care who generated the edge - which matters for JTAG, where TCK idles high and jtag_pio.c bit-bangs
+ * TMS on SIO between PIO batches, so the spacing is not uniform at all.
+ */
+
+static struct {
+    bool live;
+    uint sm;
+    uint offset;
+    bool width_mode;
+} cmd;
+
+uint8_t dory_trig_arm(const struct dory_trig_arm *a)
+{
+    PIO pio = TRIG_PIO;
+    if (cmd.live) dory_trig_disarm();
+    if (a->at == 0) return 4;
+    /* the lock owns the pins; the wire itself is gated where the DAP command runs */
+    if (!dory_lock_pins_ok(1u << PROBE_PIN_TRIG)) return 2;
+
+    const pio_program_t *prog = a->width_mode ? &trig_cmd_w_program : &trig_cmd_program;
+    if (!pio_can_add_program(pio, prog)) return 1;
+    int sm = pio_claim_unused_sm(pio, false);
+    if (sm < 0) return 1;
+    uint off = pio_add_program(pio, prog);
+    cmd.live = true;
+    cmd.sm = (uint)sm;
+    cmd.offset = off;
+    cmd.width_mode = a->width_mode;
+
+    /* SWCLK is an output of the SWD machine in another block; reading it needs the pad's input on (and on the
+     * RP2350, its isolation latch cleared, as the engine's SWO receive does) */
+    uint clk = PROBE_PIN_SWCLK;
+    gpio_set_input_enabled(clk, true);
+#if PICO_RP2350
+    hw_clear_bits(&pads_bank0_hw->io[clk], PADS_BANK0_GPIO0_ISO_BITS);
+#endif
+    trig_cmd_sm_init(pio, cmd.sm, off, clk, PROBE_PIN_TRIG, a->width_mode);
+
+    /* as T1: the polarity lives in the pad, so the program is the same either way */
+    gpio_set_outover(PROBE_PIN_TRIG, a->active_low ? GPIO_OVERRIDE_INVERT : GPIO_OVERRIDE_NORMAL);
+    pio_sm_exec(pio, cmd.sm, pio_encode_set(pio_pins, 0));
+    pio_sm_exec(pio, cmd.sm, pio_encode_set(pio_pindirs, 1));
+    pio_gpio_init(pio, PROBE_PIN_TRIG);
+
+    /* the two counts: the program pulls them itself, so the FIFO is all this takes */
+    pio_sm_put(pio, cmd.sm, a->at - 1);
+    if (a->width_mode) pio_sm_put(pio, cmd.sm, a->until ? a->until - 1 : 0);
+    else pio_sm_put(pio, cmd.sm, a->until > a->at ? a->until - a->at : 0);
+    pio_interrupt_clear(pio, 0);
+    pio_interrupt_clear(pio, 1);
+
+    /* the wire quiet before the first counted edge, or the count starts in the middle of somebody's bits */
+    probe_drain();
+    pio_sm_set_enabled(pio, cmd.sm, true);
+    return 0;
+}
+
+uint8_t dory_trig_state(void)
+{
+    if (!cmd.live) return 3;
+    PIO pio = TRIG_PIO;
+    if (pio_interrupt_get(pio, 0)) return 0;
+    if (pio_interrupt_get(pio, 1)) return 1;
+    return 2;
+}
+
+uint8_t dory_trig_wait(uint32_t timeout_us, uint32_t *waited_us)
+{
+    uint64_t t0 = time_us_64();
+    uint8_t st = dory_trig_state();
+    while (st != 0 && st != 3) {
+        if (time_us_64() - t0 > timeout_us) break;
+        if (time_us_64() - t0 > 2000) vTaskDelay(1);
+        st = dory_trig_state();
+    }
+    if (waited_us) *waited_us = (uint32_t)(time_us_64() - t0);
+    return st;
+}
+
+void dory_trig_disarm(void)
+{
+    if (!cmd.live) return;
+    PIO pio = TRIG_PIO;
+    pio_sm_set_enabled(pio, cmd.sm, false);
+    restore_trig_pin();
+    pio_interrupt_clear(pio, 0);
+    pio_interrupt_clear(pio, 1);
+    pio_remove_program(pio, cmd.width_mode ? &trig_cmd_w_program : &trig_cmd_program, cmd.offset);
+    pio_sm_unclaim(pio, cmd.sm);
+    cmd.live = false;
 }

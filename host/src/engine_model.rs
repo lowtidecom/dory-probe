@@ -42,6 +42,8 @@ pub fn op_len(p: &[u8]) -> usize {
             3 + rd16(&p[1..]) as usize + 14
         }
         OP_HIST => 10,
+        OP_TRIGARM => 10,
+        OP_TRIGWAIT => 6,
         OP_HISTOUT | OP_EMIT => 2,
         OP_BREAKIF => 11,
         OP_SKIPIF => 13,
@@ -87,7 +89,8 @@ pub fn script_ok(s: &[u8]) -> bool {
             OP_DAPCHG if s[pc + 1] == NO_EMIT => return false,
             OP_WAITDAP if rd16(&s[pc + 1..]) as usize > RBUF => return false,
             OP_DAPIDX | OP_DAPR if !slot_ok(s[pc + 1]) || rd16(&s[pc + 2..]) as usize > RBUF || rd16(&s[pc + 4..]) as usize + 4 > rd16(&s[pc + 2..]) as usize => return false,
-            OP_HISTOUT | OP_EMIT | OP_BSPROG if !slot_ok(s[pc + 1]) => return false,
+            OP_HISTOUT | OP_EMIT | OP_BSPROG | OP_TRIGWAIT if !slot_ok(s[pc + 1]) => return false,
+            OP_TRIGARM if rd32(&s[pc + 1..]) == 0 => return false,
             OP_HIST if rd16(&s[pc + 8..]) == 0 || rd16(&s[pc + 8..]) as usize > HIST_MAX => return false,
             OP_LOOP => {
                 depth += 1;
@@ -140,6 +143,7 @@ impl<T: Transport> Model<T> {
         let mut hist_n = 0usize;
         let (mut loop_pc, mut loop_left, mut loop_i) = ([0usize; DEPTH], [0u32; DEPTH], [0u32; DEPTH]);
         let (mut sp, mut pc, mut iterations, mut reason) = (0usize, 0usize, 0u32, 0u8);
+        let mut armed: Option<u32> = None;
         let word = |r: &[u8], off: usize| if off + 4 <= r.len() { rd32(&r[off..]) } else { 0 };
         let skip_to_end = |from: usize| {
             let (mut depth, mut pc) = (0, from);
@@ -283,6 +287,24 @@ impl<T: Transport> Model<T> {
                         next = s.len();
                     }
                 },
+                // The FI trigger. The model has no pins and no wire, so it cannot time anything: it keeps the
+                // count and answers as a probe whose shot fired, except where the count is past the end of a
+                // single SWD transfer (46 edges with the turnaround the lock pins at 1), which is the one
+                // failure the host reports and so the one worth modelling.
+                OP_TRIGARM => armed = Some(rd32(&p[1..])),
+                OP_TRIGWAIT => {
+                    let state = match armed {
+                        None => 3,
+                        Some(at) if at > 46 => 2,
+                        Some(_) => 0,
+                    };
+                    let mut rec = vec![state];
+                    rec.extend(0u32.to_le_bytes());
+                    if p[1] != NO_EMIT {
+                        emit(p[1], &rec, self.now);
+                    }
+                    armed = None;
+                }
                 _ => {
                     reason = 2;
                     next = s.len();

@@ -20,6 +20,8 @@ pub const OP_DAPIDX: u8 = 0x0C;
 pub const OP_DAPR: u8 = 0x0D;
 pub const OP_UNTIL: u8 = 0x0E;
 pub const OP_BSPROG: u8 = 0x0F;
+pub const OP_TRIGARM: u8 = 0x10;
+pub const OP_TRIGWAIT: u8 = 0x11;
 
 /// The slot value that means "don't emit"
 pub const NO_EMIT: u8 = 0xFF;
@@ -129,6 +131,22 @@ impl Script {
     }
     pub fn emit(&mut self, slot: u8) -> &mut Self {
         self.0.extend([OP_EMIT, slot]);
+        self
+    }
+    /// Arm the FI trigger on the rising edges of SWCLK (or TCK): the pin asserted on edge `at` after the arm,
+    /// released on edge `until`, or after `until` clk_sys cycles with `width_mode`. The firmware drains the wire
+    /// first, so edge 1 is the first bit of the next DAP op's transaction (DORY-NEXT.md Q4-Q6).
+    pub fn trig_arm(&mut self, at: u32, until: u32, width_mode: bool, active_low: bool) -> &mut Self {
+        self.0.push(OP_TRIGARM);
+        self.0.extend(at.to_le_bytes());
+        self.0.extend(until.to_le_bytes());
+        self.0.push(active_low as u8 | ((width_mode as u8) << 1));
+        self
+    }
+    /// Wait for the armed shot, emit [state u8, waited_us u32] as `slot`, and disarm
+    pub fn trig_wait(&mut self, slot: u8, timeout_us: u32) -> &mut Self {
+        self.0.extend([OP_TRIGWAIT, slot]);
+        self.0.extend(timeout_us.to_le_bytes());
         self
     }
     /// Skip the next `n` ops at this level when the response word at `off` masked is `val`
@@ -246,6 +264,24 @@ pub fn decode(frame: &[u8]) -> Option<Event> {
             us: u32::from_le_bytes([frame[6], frame[7], frame[8], frame[9]]),
         }),
         _ => None,
+    }
+}
+
+/// A TRIGWAIT record: the shot's state, and how long the probe waited for it
+pub fn trig_record(d: &[u8]) -> Option<(u8, u32)> {
+    if d.len() < 5 {
+        return None;
+    }
+    Some((d[0], u32::from_le_bytes([d[1], d[2], d[3], d[4]])))
+}
+
+pub fn trig_state_words(s: u8) -> &'static str {
+    match s {
+        0 => "fired",
+        1 => "asserted and not released (the release edge never came)",
+        2 => "never asserted: the transaction had fewer edges than the count",
+        3 => "not armed",
+        _ => "an unknown state",
     }
 }
 

@@ -66,6 +66,10 @@ void probe_snapshot(uint32_t *w);
 void probe_sm_reset(void);
 bool probe_initted(void);
 
+/* Wait until the SWD state machine has run everything queued and stalled on the next command, so the wire is
+ * quiet: what the FI trigger arms against (src/dory_trig.c) */
+void probe_drain(void);
+
 void probe_init(void);
 void probe_deinit(void);
 void probe_assert_reset(bool state);

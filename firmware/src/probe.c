@@ -246,6 +246,13 @@ static void probe_wait_idle() {
     }
 }
 
+/* Dory: the FI trigger's arm counts SWCLK edges, so it needs the wire quiet first (TXSTALL means the machine
+ * has run everything queued and is waiting on the next command). Nothing is pushed, so no clocks come of it. */
+void probe_drain(void) {
+    if (!probe.initted) return;
+    probe_wait_idle();
+}
+
 void probe_read_mode(void) {
     ENGINE_ON_OR();
     put(fmt_probe_command(0, false, CMD_SKIP));
