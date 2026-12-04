@@ -554,20 +554,46 @@ claims a number for it. Last, and the cheapest of the three once T1's plumbing e
 3. Drift against the target's clock over a long delay: the probe's `clk_sys` and the target's oscillator are
    independent, so a 10 ms delay has their difference in it. This decides whether T1 is usable far from reset or
    only in the boot window.
-4. Whether a PIO state machine can be armed while SWD or JTAG is connected, given both already run on PIO. If
-   the state machines or the pins collide, T1 may have to wait for the debug side to be idle, which is fine for
-   a reset-based trigger and not for T2.
+4. Whether the two state machines can be armed while SWD or JTAG is connected. On a Pico 2 that should be free
+   by construction, see below, but that is reasoning and not a measurement. On a Pico it is a real question, and
+   if the state machines or the instruction room collide, T1 there may have to wait for the debug side to be
+   idle - fine for a reset-based trigger, not for T2.
 
-### Open questions for the owner
+### Where T1's exactness comes from, and what it costs
+
+Two PIO state machines in one block, started on the same clock with `pio_enable_sm_mask_in_sync`: one releases
+nRESET on GP1, the other counts N cycles and asserts the trigger pin. Both tick on `clk_sys` from the same
+instant, so the delay between the two edges is exact in probe clocks by construction and the only jitter left is
+the nRESET edge's own rise and whatever the target's reset circuit adds. Not a CPU write chasing another CPU
+write, which is what the engine's `DELAY` would be. Cost is two state machines and a handful of instructions.
+
+On a Pico 2 that fits with nothing displaced. RP2350 has three PIO blocks; Dory uses pio0 (the SWD probe on
+SM0, and autobaud claims an unused SM there) and pio1 (SWO receive, JTAG shifts), so pio2 is empty - four state
+machines and 32 instructions, no contention with anything. The RP2040 build has two blocks only, so there T1 has
+to find room beside SWD and JTAG and may not get it while both are up. The Pico 2 is the board Dory is built for
+anyway (WIRING.md says so about the LED pin), so T1 targets pio2 and the Pico gets it if it fits.
+
+### Q1-Q3, decided 2026-12-03
 
 - Q1: which pin, and does Dory get a labelled trigger output in WIRING.md (and on any future carrier, an SMA)?
   Proposed: GP14 for the trigger out and GP15 for a trigger in, both documented, neither used by anything today.
+  Decided as proposed, and the pin choice has a reason beyond being free: GP14 is physical pin 19 with a GND on
+  pin 18 right beside it, which is the return a coax pigtail or an SMA wants. Nothing in the firmware touches
+  GP8-GP11 or GP14-GP15 today (`include/board_pico_config.h` plus a grep of src: the only other pin in use is
+  GP25, the LED). GP14 is also channel A of PWM slice 7 and GP15 channel B, and no PWM slice is used by
+  anything, so there is a second route to a hardware one-shot if the PIO pair turns out awkward.
 - Q2: does `dory` get a verb of its own for this (`dory trigger --after-reset N`), or is it a script the host
-  builds like the other engine users? Proposed: a verb, because the arming order matters and a wrong order is a
-  silently missed shot.
+  builds like the other engine users? Proposed: a verb. Decided a verb:
+  `dory trigger --after-reset <us> [--width <us>] [--active high|low] [--shots N]`, over a new probe op
+  0x13 TRIG. Host-to-probe ops 0x00-0x0F are all taken and 0x10-0x12 are the probe's own direction (dory_engine.c
+  heads the list), so 0x13 is the next free number. Default active high, which is what the ChipWhisperer's
+  trigger-in wants. A verb because the arming order matters: a wrong order is a silently missed shot, and a
+  missed shot in a sweep reads as a parameter that did not work, which is the worst way to be wrong here.
 - Q3: is the glitcher's side of the rig in scope at all - reading back whether the shot landed, counting
-  attempts, stopping on a win? Proposed: not in Dory. Dory resets, triggers, re-flashes and reads; the campaign
-  loop belongs in the bench tooling with the ChipWhisperer.
+  attempts, stopping on a win? Proposed: not in Dory. Decided not in Dory. Dory resets, triggers, re-flashes and
+  reads; the campaign loop belongs in the bench tooling with the ChipWhisperer. `RSTCAP` (op 0x0E) is the shape
+  the loop will lean on - nRESET low for N ms, released, the target's first UART bytes captured with a `ts_us` -
+  so the verb should sit next to it and report the same timestamp.
 
 ### The case it is for, with no device named
 
