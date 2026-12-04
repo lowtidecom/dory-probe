@@ -65,6 +65,10 @@ level it needs (the lock of dulse-design docs/148, `dory lock status`) and the f
   simulated probe and target instead (`host/src/fake_bench.rs`).
 - `--part NAME` names the part file when the target doesn't pick one, and `--parts DIR` adds part files to the
   built-in set or replaces one of it (below).
+- `--tap-enable GPn[=high|low]` names a free Dory pin wired to the target's TAP enable, such as an MPC5777C's JCOMP,
+  which holds every TAP in reset while it is low. Dory drives it (high unless `=low`) before it connects and lets it
+  go, as an input, when the command or the `serve` session ends. A halted e200 core stays halted across that
+  (MPC5777C, 2026-12-04). `dory scan` names the parts that need one when nothing answers.
 - `--json` prints one JSON object on stdout and nothing else there:
   `{"ok", "command", "probe", "part", "level", "tck_khz", "result", "findings", "warnings", "elapsed_ms"}`, and
   `"error": {"kind", "message", "hint"}` when `ok` is false. `kind` is one of `usage`, `no_probe`, `probe_busy`,
@@ -74,16 +78,17 @@ level it needs (the lock of dulse-design docs/148, `dory lock status`) and the f
   command.
 - Exit codes: 0 done, 1 failed, 2 usage, 3 timed out (a core still running when the command waited for a halt).
 
-Part files (dulse-design docs/147): what `dory` knows about a part is data, in `parts/*.toml`, one file per die,
-built into the binary. `dory parts list` shows them, where each one is from and how far each section has been checked
-on a bench; `dory parts show NAME` prints one. A command picks the part from what the target reads as: the JTAG
-chain's IDCODEs, or over SWD the DPIDR and the ROM table, then the reads the file lists (the F42x's DEV_ID), and says
-which in one line on stderr and the result's `part`. A part with no file still gets everything the architecture
-gives; a command that needs one says so. `--parts DIR` adds files or replaces one (`part_source` is then
-`external`); a file with a key this format doesn't know, an address that can't be right, or an IDCODE another file
-claims is refused before the command runs. Shipped: `stm32f42x` (the STM32F42x/43x 2 MB die) and `mpc5606b`. The
-board's half of the pin checks is a board file, CSV with `pin,test,net,expect,why` (`test` is `yes`, `pull` or
-`skip`); `bench/f429/nucleo-f429zi-pins.csv` and `bench/mpc5606bk/trk-pins.csv` are two.
+Part files (dulse-design docs/147): what `dory` knows about a part is data, in `parts/*.toml`, one file per die, built
+into the binary. `dory parts list` shows them, where each one is from and how far each section has been checked on a
+bench; `dory parts show NAME` prints one. A command picks the part from what the target reads as: the JTAG chain's
+IDCODEs, or over SWD the DPIDR and the ROM table, then the reads the file lists (the F42x's DEV_ID), and says which in
+one line on stderr and the result's `part`. A part with no file still gets everything the architecture gives; a
+command that needs one says so. `--parts DIR` adds files or replaces one (`part_source` is then `external`); a file
+with a key this format doesn't know, an address that can't be right, or an IDCODE another file claims is refused
+before the command runs. Shipped: `stm32f42x` (the STM32F42x/43x 2 MB die), `stm32f40x`, `mpc5606b`, and `stm32l562`
+(the STM32L552/562: identify, survey and pins only, the UFBGA132's 106 pins; not yet run on a board). The board's half
+of the pin checks is a board file, CSV with `pin,test,net,expect,why` (`test` is `yes`, `pull` or `skip`);
+`bench/f429/nucleo-f429zi-pins.csv` and `bench/mpc5606bk/trk-pins.csv` are two.
 
 How the clock is chosen: `--khz auto` is the default for JTAG, the e200 and SWD (`--khz N` is a fixed clock;
 `dory read` and doctor's step 7 keep a fixed 4 MHz; `dory bs` on an e200 chain, where the search needs the
@@ -181,7 +186,7 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | Command | Arguments | Level | What it does |
 |---|---|---|---|
 | `dory commands` | `[--markdown]` | - | every command: its arguments, level and summary |
-| `dory serve` | `[--max-level LEVEL] [--core CORE]` | - | a session on JSON lines (stdin, stdout) that holds the probe open: one request a line, one answer a line |
+| `dory serve` | `[--max-level LEVEL] [--core CORE] [--ws PORT] [--origin URL]..` | - | a session on JSON lines (stdin, stdout, or a WebSocket with --ws) that holds the probe open: one request a line, one answer a line |
 | `dory mcp` | `[--max-level LEVEL] [--core CORE]` | - | an MCP server on stdio over the same session: about a dozen tools by intent, those the level allows |
 | `dory list` |  | - | the CMSIS-DAP probes attached, and any Pico in BOOTSEL |
 | `dory scan` | `[--jtag-only] [--swd-only] [--khz N]` | inspect | the JTAG chain (IDCODEs, IR lengths) and the SWD DP and APs, with no model |
@@ -200,6 +205,10 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory lock set` | `LEVEL [--list LIST]` | - | lower the probe's level (no button) |
 | `dory lock raise` | `LEVEL [--list LIST]` | full | ask to raise it: somebody presses the probe's BOOTSEL button within 10 s |
 | `dory uart read` | `[--port N] [--baud B] [--seconds S] [--until TEXT] [--since WHEN]` | inspect | what the target sends on a UART, from the probe's tap, with the probe's microsecond times |
+| `dory la capture` | `[--pins GPn,..] [--rate HZ] [--depth T\|N] [--trigger WHEN] [--pre N%] [--wait S] [--out FILE] [--uart GPn[:BAUD]] [--i2c SCL,SDA] [--spi CS,SCK,MOSI[,MISO][,MODE]]` | inspect | a logic-analyser capture of the probe's own pins: armed, taken, brought back, decoded (docs/153; RP2350 only) |
+| `dory la arm` | `[--pins GPn,..] [--rate HZ] [--depth T\|N] [--trigger WHEN] [--pre N%]` | inspect | a capture armed, to read after a transaction (in a `dory serve` session) |
+| `dory la read` | `[--wait S] [--pins GPn,..] [--out FILE] [--uart GPn[:BAUD]] [--i2c SCL,SDA] [--spi CS,SCK,MOSI[,MISO][,MODE]]` | inspect | the capture `la arm` started, back from the probe |
+| `dory la decode` | `FILE [--pins GPn,..] [--rate HZ] [--out FILE] [--uart GPn[:BAUD]] [--i2c SCL,SDA] [--spi CS,SCK,MOSI[,MISO][,MODE]]` | - | a capture file decoded (or written as another format) |
 | `dory uart send` | `TEXT [--port N] [--baud B]` | inspect | send bytes on a UART |
 | `dory uart reset-capture` | `[--port N] [--baud B] [--seconds S] [--low-ms MS] [--until TEXT]` | inspect | the boot log: the tap armed on the probe, then nRESET pulsed by it, times from the release |
 | `dory trigger` | `[--after-reset US] [--cycles N] [--at POINT] [--until POINT] [--dp REG] [--peek ADDR] [--poke ADDR=VALUE] [--on-pin EDGE] [--delay US] [--delay-cycles N] [--measure] [--seconds S] [--width US] [--active LEVEL] [--low-ms MS] [--shots N] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect (with --poke: debug) | a trigger for a glitcher on GP14: N probe clocks after nRESET's release, on a chosen bit of an SWD transaction, or after an edge the target raises on GP15, all counted in PIO |
@@ -219,20 +228,30 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory watch` | `ADDR.. [--every-us N] [--seconds S] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | words read on the probe while the core runs; only changes come back, timestamped |
 | `dory capture` | `ADDR [--count N] [--host] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | a write watchpoint; at each hit the engine reads PC, LR, r0-r3 and the word and resumes |
 | `dory profile` | `[--seconds S] [--syms FILE] [--base ADDR] [--shift N] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | DWT_PCSR sampled on the probe into a histogram |
-| `dory faults` | `[--seconds S] [--syms FILE] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | a vector catch on HardFault: CFSR, HFSR, the fault addresses and the stacked frame |
+| `dory faults` | `[--seconds S] [--syms FILE] [--now] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | a vector catch on HardFault: CFSR, HFSR, the fault addresses and the stacked frame |
 | `dory run-ram` | `FILE [--at ADDR] [--no-reset] [--khz N\|auto\|auto-thorough] [--rescan]` | debug | load an image into RAM and run it from its vector table |
 | `dory stub` | `--image FILE CALL.. [--no-reset] [--khz N\|auto\|auto-thorough] [--rescan]` | debug | load a stub into RAM and call its exports in order; r0 of each |
 | `dory pins` | `[--list LIST.json] [--board BOARD.csv] [--skip PIN,..] [--no-walk] [--settle-us N] [--out FILE] [--against GOOD.json] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | the pull pass and the walking test through the core (docs/144) |
 | `dory pins find` | `--pins GP,.. [--khz N] [--swd-only] [--reset-search]` | full | which listed pins SWD (then JTAG) is on, JTAGulator style; drives every listed pin, so wire through ~100 R |
 | `dory rom` | `[--khz N\|auto\|auto-thorough] [--rescan]` | inspect | each MEM-AP's ROM table, walked |
-| `dory flash` | `FILE ADDR [--commit HASH] [--routine FILE.flm] [--read-verify] [--reset-after] [--no-reset] [--shadow] [--i-understand-censorship] [--i-accept-debug-lockout] [--i-understand-otp] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | debug (an e200's shadow sector and OTP: full) | the flash, by the part file's sectors and routine: reads first, skips what is there, erases only what changes, verifies |
-| `dory flash plan` | `FILE ADDR [--routine FILE.flm] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | what `dory flash` would erase and program, and the plan's hash; nothing written, the core left running (a Cortex-M's) |
-| `dory flash verify` | `FILE ADDR [--routine FILE.flm] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | the flash against a file |
-| `dory flash erase` | `ADDR.. [--routine FILE.flm] [--reset-after] [--no-reset] [--shadow] [--i-understand-censorship] [--i-accept-debug-lockout] [--i-understand-otp] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | debug (an e200's shadow sector: full) | whole sectors, by the part file's routine |
+| `dory flash` | `FILE ADDR [--commit HASH] [--routine FILE.flm] [--vdd MV] [--read-verify] [--reset-after] [--no-reset] [--shadow] [--i-understand-censorship] [--i-accept-debug-lockout] [--i-understand-otp] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | debug (an e200's shadow sector and OTP: full) | the flash, by the part file's sectors and routine: reads first, skips what is there, erases only what changes, verifies |
+| `dory flash plan` | `FILE ADDR [--routine FILE.flm] [--vdd MV] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | what `dory flash` would erase and program, and the plan's hash; nothing written, the core left running (a Cortex-M's) |
+| `dory flash verify` | `FILE ADDR [--routine FILE.flm] [--vdd MV] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | the flash against a file |
+| `dory flash erase` | `ADDR.. [--routine FILE.flm] [--vdd MV] [--reset-after] [--no-reset] [--shadow] [--i-understand-censorship] [--i-accept-debug-lockout] [--i-understand-otp] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | debug (an e200's shadow sector: full) | whole sectors, by the part file's routine |
 | `dory flash crc` | `BYTES --at ADDR [--file FILE] [--reset-after] [--no-reset] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | the target's CRC-32 of a range, by the routine (an e200's), after a reset into debug |
 | `dory swo` | `[--baud B] [--cpu-hz H] [--khz N\|auto\|auto-thorough] [--rescan]` | debug | SWO in UART mode, ITM port 0, to the Dory data port (the pin routed by the part file's [trace]) |
 | `dory swo off` | `[--khz N\|auto\|auto-thorough] [--rescan]` | inspect | the Dory data port back to RTT |
 | `dory check` | `[--pins] [--board BOARD.csv] [--list LIST.json] [--walk] [--against GOOD.json] [--bsdl FILE] [--map MAP.json] [--samples N] [--syms FILE] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect (with the pin pass: pintest) | a board's quick status with no test: the wire, the core, the pins, the boundary TAP |
+| `dory pkg show` | `[PART] [--package NAME\|FILE.toml] [--bsdl FILE]` | - | the part's package: each pad's number, name, kind and place (no probe) |
+| `dory pkg get` | `[PIN..] [--via WORD] [--setup] [--package NAME\|FILE.toml] [--list LIST.json] [--board BOARD.csv] [--bsdl FILE] [--map MAP.json] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect (with --setup: pintest) | each pad's level and mode, by the core's registers or by SAMPLE; nothing written (but --setup's clocks, put back) |
+| `dory pkg take` | `[--package NAME\|FILE.toml] [--board BOARD.csv] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | a session's hold (the page's Take control): the core halted and the ports' clocks on until pkg release or the session ends |
+| `dory pkg release` | `[--left HOLD.json] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | the session's hold put back (every register, the clocks, the core resumed if it ran); or one a dead process left |
+| `dory pkg set` | `PIN=STATE.. [--via WORD] [--hold S] [--allow P,Q] [--package NAME\|FILE.toml] [--list LIST.json] [--board BOARD.csv] [--bsdl FILE] [--map MAP.json] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | set pins (input with the pull up, down or off; output high or low), read back, then put everything back |
+| `dory pkg cross` | `PIN.. [--allow P,Q] [--package NAME\|FILE.toml] [--list LIST.json] [--board BOARD.csv] [--bsdl FILE] [--map MAP.json] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | each pin set by the core and read by SAMPLE, then driven by EXTEST and read back: the two back ends against each other |
+| `dory bus i2c` | `ADDR --scl PIN --sda PIN [--write HEX] [--read N] [--hz HZ] [--half-us US] [--via WORD] [--hse-hz HZ] [--bang] [--pull up\|none] [--capture GPn,..] [--rate HZ] [--capture-out FILE] [--allow P,Q] [--package NAME\|FILE.toml] [--list LIST.json] [--board BOARD.csv] [--bsdl FILE] [--map MAP.json] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | I2C master: write, then read after a repeated start (the target's own I2C, or bit-banged) |
+| `dory bus i2c-scan` | `--scl PIN --sda PIN [--hz HZ] [--half-us US] [--via WORD] [--hse-hz HZ] [--bang] [--pull up\|none] [--allow P,Q] [--package NAME\|FILE.toml] [--list LIST.json] [--board BOARD.csv] [--bsdl FILE] [--map MAP.json] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | which I2C addresses 0x08-0x77 ACK |
+| `dory bus spi` | `--cs PIN --sck PIN --mosi PIN --miso PIN [--write HEX] [--read N] [--jedec] [--hz HZ] [--half-us US] [--via WORD] [--hse-hz HZ] [--bang] [--pull up\|none] [--capture GPn,..] [--rate HZ] [--capture-out FILE] [--allow P,Q] [--package NAME\|FILE.toml] [--list LIST.json] [--board BOARD.csv] [--bsdl FILE] [--map MAP.json] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | SPI master (mode 0) on four pins: the target's own SPI, or bit-banged |
+| `dory bus uart` | `PIN --text TEXT [--baud B] [--via WORD] [--hse-hz HZ] [--bang] [--capture GPn,..] [--rate HZ] [--capture-out FILE] [--allow P,Q] [--package NAME\|FILE.toml] [--list LIST.json] [--board BOARD.csv] [--khz N\|auto\|auto-thorough] [--rescan]` | pintest | a UART transmitter (8N1) on one pin: the target's own USART, or bit-banged (not boundary scan) |
 | `dory bs length` | `[--bsdl FILE] [--map MAP.json] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | the boundary register's length, by shifting |
 | `dory bs sample` | `[PIN..] [--bsdl FILE] [--map MAP.json] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | SAMPLE: each pin's level |
 | `dory bs ir` | `[--max N] [--out F.json] [--bsdl FILE] [--map MAP.json] [--dp-bsdl FILE] [--khz N\|auto\|auto-thorough] [--rescan]` | inspect | every instruction's register length, on each TAP |

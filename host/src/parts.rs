@@ -23,7 +23,7 @@ use std::sync::OnceLock;
 pub const FORMAT: u32 = 1;
 
 /// The shipped part files: (file name, text)
-pub const BUILTIN: &[(&str, &str)] = &[("stm32f42x.toml", include_str!("../../parts/stm32f42x.toml")), ("mpc5606b.toml", include_str!("../../parts/mpc5606b.toml")), ("stm32f40x.toml", include_str!("../../parts/stm32f40x.toml"))];
+pub const BUILTIN: &[(&str, &str)] = &[("stm32f42x.toml", include_str!("../../parts/stm32f42x.toml")), ("mpc5606b.toml", include_str!("../../parts/mpc5606b.toml")), ("stm32f40x.toml", include_str!("../../parts/stm32f40x.toml")), ("stm32l562.toml", include_str!("../../parts/stm32l562.toml")), ("mpc5777c.toml", include_str!("../../parts/mpc5777c.toml"))];
 
 /// An IDCODE with its version nibble cleared
 pub fn idcode_key(id: u32) -> u32 {
@@ -97,6 +97,8 @@ pub struct PartFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flash: Option<Flash>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bus: Option<BusSection>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clocks: Option<Clocks>,
 }
 
@@ -104,6 +106,7 @@ pub struct PartFile {
 /// level, each with its numbers from the file. Each says why it isn't data. The count shows in `dory parts list`.
 pub const BEHAVIOURS: &[(&str, &str)] = &[
     ("mpc560xb-me-cgm", "an MPC560xB's system clock: ME_GS's clock select, and on the FMPLL the crystal x NDIV / IDF / ODF (a formula; no expression language for one)"),
+    ("stm32f4-rcc", "an STM32F4's bus clocks for `dory bus` (docs/152 W10): RCC_CFGR's SWS and prescalers, and on the PLL PLLCFGR's M, N and P (a formula; no expression language for one)"),
     ("mpc56-censorship", "an MPC56xx shadow-sector write checked against RM Table 5-4: whether the new censorship words leave JTAG open (safety logic)"),
 ];
 
@@ -198,9 +201,23 @@ pub struct DebugSection {
     pub once: Option<TapDesc>,
     #[serde(default)]
     pub aps: Vec<ApDesc>,
+    /// a pin that holds the TAP in reset until it is at its level (the MPC5777C's JCOMP): nothing answers on the
+    /// chain without it, so it has to be wired to a free Dory pin and named with `--tap-enable GPn`
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tap_enable: Option<TapEnable>,
     pub cite: String,
     #[serde(default = "not_run")]
     pub checked: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TapEnable {
+    /// the part's name for the pin
+    pub pin: String,
+    /// "high" or "low": the level that lets the TAP out of reset
+    pub level: String,
+    pub what: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -336,6 +353,21 @@ pub struct Reads {
 pub struct Flash {
     /// a file in parts/flash/ (built in), or beside the part file for one from `--parts DIR`
     pub routine: String,
+    /// the supply `routine` is for, in mV, [lowest, highest] (an STM32F4's PSIZE: RM0090 §3.6.2 Table 13). With
+    /// none, the routine is taken for any supply.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vdd_mv: Option<[u32; 2]>,
+    /// routines for other supplies, tried in order when the supply is outside `vdd_mv` (G7208)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub alt: Vec<AltRoutine>,
+    /// the supply this file takes the board to have when `dory flash --vdd` doesn't say; a board at another supply
+    /// passes --vdd, or has its own part file in --parts
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supply_mv: Option<u32>,
+    /// field writes made while dory flash runs, put back after, as `[reads] setup` (the F4's DBG_IWDG_STOP: the IWDG
+    /// stopped while the core is halted between routine calls, G7207)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub setup: Vec<NamedOp>,
     /// where the routine, its stack and two buffers go
     pub ram: RamUse,
     /// `Init`'s clk argument: the core clock after a reset, in Hz
@@ -410,6 +442,14 @@ pub struct FlashModule {
     pub shadow: Option<Span>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub test: Option<Span>,
+}
+
+/// A routine for another supply range
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AltRoutine {
+    pub routine: String,
+    pub vdd_mv: [u32; 2],
 }
 
 /// What a write to an area needs
@@ -524,8 +564,92 @@ impl SizeRead {
     }
 }
 
+/// docs/152 W10: what `dory bus` needs to run a bus on the chip's own peripherals, from a routine in its RAM
+/// (`routine`, the entry points uart_tx, i2c_xfer, i2c_scan, spi_xfer: host/flash/stm32f4_bus.c)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BusSection {
+    pub routine: String,
+    /// where the routine, its stack, the job and the bytes go; saved first and put back after
+    pub ram: RamUse,
+    pub clock: BusClock,
+    pub gpio: GpioLayout,
+    /// written for the run and put back after (the IWDG frozen while halted)
+    #[serde(default)]
+    pub setup: Vec<NamedOp>,
+    pub ports: Vec<BusPort>,
+    #[serde(default)]
+    pub periph: Vec<Periph>,
+    pub cite: String,
+    #[serde(default = "not_run")]
+    pub checked: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BusClock {
+    /// a named behaviour ([`BEHAVIOURS`]): stm32f4-rcc
+    pub kind: String,
+    pub rcc: u32,
+    pub hsi_hz: u32,
+}
+
+/// A GPIO port's register offsets
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GpioLayout {
+    pub moder: u32,
+    pub otyper: u32,
+    pub ospeedr: u32,
+    pub pupdr: u32,
+    pub odr: u32,
+    /// AFRL; AFRH follows it
+    pub afr: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BusPort {
+    /// the letter: pins are P<name><n>
+    pub name: String,
+    pub base: u32,
+    /// its clock
+    pub enable: Op,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BusKind {
+    Uart,
+    I2c,
+    Spi,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Periph {
+    pub name: String,
+    pub kind: BusKind,
+    pub base: u32,
+    /// apb1 or apb2: which prescaler its clock comes through
+    pub clock: String,
+    pub enable: Op,
+    /// its registers (offsets) in put-back order; the last turns it on, so it's written 0 first
+    pub save: Vec<u32>,
+    pub pins: Vec<PeriphPin>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PeriphPin {
+    pub pin: String,
+    /// TX; SCL, SDA; SCK, MISO, MOSI
+    pub signal: String,
+    pub af: u8,
+}
+
 /// The shipped flash routines: (file name, bytes)
-pub const BUILTIN_ROUTINES: &[(&str, &[u8])] = &[("stm32f4.flm", include_bytes!("../../parts/flash/stm32f4.flm")), ("mpc56.json", include_bytes!("../../parts/flash/mpc56.json"))];
+pub const BUILTIN_ROUTINES: &[(&str, &[u8])] = &[("stm32f4.flm", include_bytes!("../../parts/flash/stm32f4.flm")), ("mpc56.json", include_bytes!("../../parts/flash/mpc56.json")), ("stm32f4-x8.flm", include_bytes!("../../parts/flash/stm32f4-x8.flm")), ("stm32f4-bus.elf", include_bytes!("../../parts/flash/stm32f4-bus.elf"))];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -570,6 +694,9 @@ pub struct PinDef {
     pub pull_down: Vec<Op>,
     pub drive_high: Vec<Op>,
     pub drive_low: Vec<Op>,
+    /// an input with no pull (docs/152 W8): written by `scripts/part_pins_from_list.py --float RULE`
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub float: Vec<Op>,
     /// what the debug wire or the clock uses the pin for ([`ROLES`])
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub roles: Vec<String>,
@@ -703,6 +830,18 @@ fn op_ok(where_: &str, addr: u32, mask: u32, value: u32) -> Result<(), String> {
     Ok(())
 }
 
+/// A routine by file name: beside an external part file first, then the built-in ones
+pub fn routine_named(name: &str, part_path: Option<&str>) -> Result<Vec<u8>, String> {
+    if let Some(p) = part_path {
+        let beside = std::path::Path::new(p).with_file_name(name);
+        let beside = beside.to_string_lossy();
+        if crate::vfs::exists(&beside) {
+            return crate::vfs::read(&beside).map_err(|e| format!("{beside}: {e}"));
+        }
+    }
+    BUILTIN_ROUTINES.iter().find(|(n, _)| *n == name).map(|(_, b)| b.to_vec()).ok_or_else(|| format!("[flash] routine {name}: not built in, and not beside the part file"))
+}
+
 impl PartFile {
     /// Parse and check one file
     pub fn parse(text: &str) -> Result<PartFile, String> {
@@ -734,6 +873,11 @@ impl PartFile {
             for t in &d.jtag {
                 if !(2..=32).contains(&t.ir_len) {
                     return Err(format!("[debug] TAP {:#010x}: IR length {}", t.idcode, t.ir_len));
+                }
+            }
+            if let Some(t) = &d.tap_enable {
+                if t.level != "high" && t.level != "low" {
+                    return Err(format!("[debug] tap_enable {}: level {:?}, not \"high\" or \"low\"", t.pin, t.level));
                 }
             }
         }
@@ -845,6 +989,45 @@ impl PartFile {
             }
             if c.fxosc_hz == 0 {
                 return Err("[clocks] fxosc_hz 0".into());
+            }
+        }
+        if let Some(b) = &self.bus {
+            let r = &b.routine;
+            if r.is_empty() || r.contains(['/', '\\']) || r.starts_with('.') {
+                return Err(format!("[bus] routine {r:?}: a file name, no path"));
+            }
+            if b.clock.kind != "stm32f4-rcc" {
+                return Err(format!("[bus] clock kind {:?}: stm32f4-rcc is the only one", b.clock.kind));
+            }
+            let m = self.memory.as_ref().ok_or("[bus] with no [memory]: its ram is [memory] ram's")?;
+            let end = b.ram.base as u64 + b.ram.size as u64;
+            if !b.ram.base.is_multiple_of(8) || b.ram.size < 0x1000 || !m.ram.iter().any(|r| r.base <= b.ram.base && end <= r.base as u64 + r.len()) {
+                return Err(format!("[bus] ram {:#010x}+{:#x}: 8-byte aligned, 4 KB at least, inside one [memory] ram region", b.ram.base, b.ram.size));
+            }
+            let names: std::collections::BTreeSet<&str> = self.pins.as_ref().map(|p| p.pin.iter().map(|d| d.name.as_str()).collect()).unwrap_or_default();
+            for p in &b.periph {
+                if p.clock != "apb1" && p.clock != "apb2" {
+                    return Err(format!("[bus] {}: clock {:?}, apb1 or apb2", p.name, p.clock));
+                }
+                if p.save.is_empty() {
+                    return Err(format!("[bus] {}: no registers to save", p.name));
+                }
+                let want: &[&str] = match p.kind {
+                    BusKind::Uart => &["TX"],
+                    BusKind::I2c => &["SCL", "SDA"],
+                    BusKind::Spi => &["SCK", "MISO", "MOSI"],
+                };
+                for q in &p.pins {
+                    if !want.contains(&q.signal.as_str()) || q.af > 15 {
+                        return Err(format!("[bus] {} {}: {} AF{} (a {:?} has {}, AF0-15)", p.name, q.pin, q.signal, q.af, p.kind, want.join(", ")));
+                    }
+                    if !names.is_empty() && !names.contains(q.pin.as_str()) {
+                        return Err(format!("[bus] {} {}: not one of [pins]'s", p.name, q.pin));
+                    }
+                    if !b.ports.iter().any(|o| q.pin.len() > 2 && q.pin[1..2] == o.name) {
+                        return Err(format!("[bus] {} {}: its port isn't in [bus] ports", p.name, q.pin));
+                    }
+                }
             }
         }
         if let Some(f) = &self.flash {
@@ -970,13 +1153,21 @@ impl PartFile {
     /// The routine `[flash]` names, as bytes: beside an external part file first, then the built-in ones
     pub fn routine_bytes(&self, part_path: Option<&str>) -> Result<Vec<u8>, String> {
         let f = self.flash.as_ref().ok_or_else(|| format!("{}: the part file has no [flash] section", self.part.name))?;
-        if let Some(p) = part_path {
-            let beside = std::path::Path::new(p).with_file_name(&f.routine);
-            if beside.exists() {
-                return std::fs::read(&beside).map_err(|e| format!("{}: {e}", beside.display()));
-            }
-        }
-        BUILTIN_ROUTINES.iter().find(|(n, _)| *n == f.routine).map(|(_, b)| b.to_vec()).ok_or_else(|| format!("[flash] routine {}: not built in, and not beside the part file", f.routine))
+        routine_named(&f.routine, part_path)
+    }
+
+    /// The routine for a supply of `vdd` mV (else the file's `supply_mv`): `routine` when its `vdd_mv` holds it,
+    /// else the first `alt` that does. Refused when none does, or when the routine has a range and nothing says the
+    /// supply (G7208: an F4 erased x32 below 2.7 V may read back right and not keep it).
+    pub fn pick_routine(&self, vdd: Option<u32>) -> Result<String, String> {
+        let f = self.flash.as_ref().ok_or_else(|| format!("{}: the part file has no [flash] section", self.part.name))?;
+        let Some(r) = f.vdd_mv else {
+            return Ok(f.routine.clone());
+        };
+        let ranges = std::iter::once((&f.routine, r)).chain(f.alt.iter().map(|a| (&a.routine, a.vdd_mv)));
+        let all = ranges.clone().map(|(n, r)| format!("{n} {}-{} mV", r[0], r[1])).collect::<Vec<_>>().join(", ");
+        let v = vdd.or(f.supply_mv).ok_or_else(|| format!("[flash] routines by supply ({all}) and nothing says this board's: pass --vdd MV"))?;
+        ranges.clone().find(|(_, r)| (r[0]..=r[1]).contains(&v)).map(|(n, _)| n.clone()).ok_or_else(|| format!("no [flash] routine for a {v} mV supply ({all})"))
     }
 
     /// The flash sectors, as (address, size), lowest first, cut to `size_kb` when given (a part with less flash
@@ -1077,7 +1268,7 @@ impl PartFile {
                     name: d.name.clone(),
                     read: d.read,
                     bit: d.bit,
-                    ops: PinOps { pull_up: ops(&d.pull_up), pull_down: ops(&d.pull_down), drive_high: ops(&d.drive_high), drive_low: ops(&d.drive_low) },
+                    ops: PinOps { pull_up: ops(&d.pull_up), pull_down: ops(&d.pull_down), drive_high: ops(&d.drive_high), drive_low: ops(&d.drive_low), float: ops(&d.float) },
                     never_drive: row.filter(|r| r.test == Test::Pull && skip.is_none()).map(|_| why.clone()),
                     skip,
                     expect: row.filter(|r| !r.expect.is_empty()).map(|r| r.expect.clone()),
@@ -1260,6 +1451,19 @@ impl Set {
                     Arch::CortexM => {
                         let flm = crate::flm::Flm::parse(&bytes).map_err(|e| format!("{}: routine {}: {e}", l.path, f.routine))?;
                         l.file.check_routine(&flm).map_err(|e| format!("{}: {e}", l.path))?;
+                        for a in &f.alt {
+                            let b = routine_named(&a.routine, path).map_err(|e| format!("{}: {e}", l.path))?;
+                            let flm = crate::flm::Flm::parse(&b).map_err(|e| format!("{}: routine {}: {e}", l.path, a.routine))?;
+                            l.file.check_routine(&flm).map_err(|e| format!("{}: routine {}: {e}", l.path, a.routine))?;
+                        }
+                        for r in f.vdd_mv.iter().chain(f.alt.iter().map(|a| &a.vdd_mv)) {
+                            if r[0] > r[1] || r[0] < 1000 {
+                                return Err(format!("{}: [flash] vdd_mv {:?}: [lowest, highest] in mV", l.path, r));
+                            }
+                        }
+                        if !f.alt.is_empty() && f.vdd_mv.is_none() {
+                            return Err(format!("{}: [flash] alt routines need the main routine's vdd_mv", l.path));
+                        }
                     }
                     Arch::E200 => {
                         let r = crate::flash_mpc56::Routine::parse(&bytes).map_err(|e| format!("{}: routine {}: {e}", l.path, f.routine))?;
@@ -1458,7 +1662,7 @@ mod tests {
     #[test]
     fn the_builtin_set_loads_and_has_no_double_claims() {
         let s = Set::builtin().unwrap();
-        assert_eq!(s.names(), ["stm32f42x", "mpc5606b", "stm32f40x"]);
+        assert_eq!(s.names(), ["stm32f42x", "mpc5606b", "stm32f40x", "stm32l562", "mpc5777c"]);
         assert!(s.is_e200(0x06A4_401D));
         assert!(s.is_e200(0x16A4_401D), "another mask revision");
         assert!(!s.is_e200(0x0641_9041));
@@ -1582,6 +1786,49 @@ mod tests {
         assert!(reads.is_empty());
         // the right ROM table but a DEV_ID no part file has (0x433, the STM32F401; 0x413 is stm32f40x's)
         assert!(s.pick_swd(0x2BA0_1477, rom, None, &mut |_| Ok(0x433)).unwrap().is_none());
+        // the STM32L562 (a Cortex-M33): its own ROM table part (0x472), then DBGMCU_IDCODE at the L5's address, as read
+        // on the owner's STM32L562E-DK (0x20006472)
+        let mut reads = vec![];
+        let p = s.pick_swd(0x0BE1_2477, Some(Rom { designer: 0x020, part: 0x472 }), None, &mut |a| {
+            reads.push(a);
+            Ok(0x2000_6472)
+        });
+        assert_eq!(p.unwrap().unwrap().0.file.part.name, "stm32l562");
+        assert_eq!(reads, [0xE004_4000]);
+        assert!(s.pick_swd(0x0BE1_2477, Some(Rom { designer: 0x020, part: 0x472 }), None, &mut |_| Ok(0x2000_6482)).unwrap().is_none(), "another DEV_ID");
+    }
+
+    #[test]
+    fn a_tap_enable_level_is_high_or_low() {
+        let t = BUILTIN.iter().find(|b| b.0 == "mpc5777c.toml").unwrap().1;
+        let f = PartFile::parse(t).unwrap();
+        let te = f.debug.as_ref().unwrap().tap_enable.as_ref().unwrap();
+        assert_eq!((te.pin.as_str(), te.level.as_str()), ("JCOMP", "high"));
+        assert!(PartFile::parse(&t.replace("level = \"high\"", "level = \"up\"")).unwrap_err().contains("not \"high\" or \"low\""));
+        // the 3N45H and the 2N45H both pick it, and its OnCE ID is Core0's as read on the DEVB
+        let s = Set::builtin().unwrap();
+        assert_eq!(s.by_idcode(0x1837_701D).unwrap().file.part.name, "mpc5777c");
+        assert_eq!(s.by_idcode(0x0837_701D).unwrap().file.part.name, "mpc5777c");
+        assert_eq!(s.by_once_id(0x07C4_601D).unwrap().file.part.name, "mpc5777c");
+    }
+
+    #[test]
+    fn the_stm32l562_pins_and_a_board_file() {
+        // the UFBGA132's 106 I/O balls, port G behind PWR_CR2.IOSV (RM0438 §8.6.2), the debug pins by role
+        let s = Set::builtin().unwrap();
+        let f = &s.get("stm32l562").unwrap().file;
+        let b = Board::parse("pin,test,net,expect,why\nPD3,yes,LED_RED,F|H,\"R70 360R, LD9, 3V3\"\nPH0,pull,LCD_PWR_ON,,\"R29\"\nPA13,skip,T.SWDIO,,debug\n", "t.csv").unwrap();
+        let l = f.pin_list(Some(&b), Some(Wire::Swd)).unwrap();
+        assert_eq!(l.pins.len(), 106);
+        let pin = |n: &str| l.pins.iter().find(|p| p.name == n).unwrap();
+        assert!(pin("PA14").skip.as_deref().unwrap().contains("swd"));
+        assert!(pin("PH0").never_drive.is_some());
+        assert_eq!(pin("PD3").expect.as_deref(), Some("F|H"));
+        assert_eq!((pin("PG12").read, pin("PG12").bit), (0x4202_1810, 12), "GPIOG's IDR, the non-secure alias");
+        let setup: Vec<(u32, u32)> = l.setup.iter().map(|o| (o.addr, o.mask)).collect();
+        assert!(setup.ends_with(&[(0x4002_1058, 1 << 28), (0x4000_7004, 1 << 9)]), "PWREN, then IOSV: {setup:x?}");
+        assert!(!l.pins.iter().any(|p| ["PF6", "PG11", "PH2"].contains(&p.name.as_str())), "not balls of the UFBGA132");
+        assert!(f.pin_list(Some(&Board::parse("pin,test\nPF6,yes\n", "t").unwrap()), None).unwrap_err().contains("PF6 is not a pin"));
     }
 
     #[test]

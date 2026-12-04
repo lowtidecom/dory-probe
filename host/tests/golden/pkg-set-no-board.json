@@ -1,0 +1,27 @@
+{
+  "exit": 1,
+  "json": {
+    "command": "pkg set",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "refused_by_policy",
+      "message": "PA9=high: PA9: no board file, so what the board ties it to isn't known; check the schematic and pass --allow PA9, or a board file (--board) that says `yes`"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": {
+      "by": "DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000",
+      "name": "stm32f42x",
+      "part_source": "builtin",
+      "title": "STM32F42x/43x (2 MB die)"
+    },
+    "probe": "FAKE0001",
+    "result": {
+      "via": "core"
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

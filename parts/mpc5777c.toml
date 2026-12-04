@@ -1,0 +1,41 @@
+# The MPC5777C (two e200z759n3 cores, Core1 with an e200z758 lockstep checker), as dory needs it: dulse-design
+# docs/147 §147.4.
+#
+# Written by hand on 2026-12-04 from the MPC5777C RM Rev. 8.1 (MPC5777CRM) and its embedded pin table
+# (MPC5777C_System_IO_Definition.xlsx), with what the MPC5777C-DEVB on bench-d9 read. There is no Dulse model of
+# the part's GPIO or flash yet (dulse branches mpc5777c-ingest and mpc5777c-model), so no [pins], [flash] or
+# [clocks]: dory has no C55 flash routine, and the doctor's register checks are the MPC5606BK's only.
+#
+# Core0 is what dory reaches today: its OnCE answers ACCESS_AUX_TAP_ONCE (10001) as the MPC5606BK's does. Core1's
+# OnCE is ACCESS_AUX_ONCE_1 (11001, RM Table 58-2 p.2924), which dory doesn't load yet.
+
+format = 1
+
+[part]
+name = "mpc5777c"
+title = "MPC5777C (2x e200z759n3)"
+arch = "e200"
+source = "hand: MPC5777C RM Rev. 8.1 and its IO definition sheet; no Dulse model of the pins or flash yet"
+
+[identify]
+jtag = [0x1837701D, 0x0837701D]
+cite = "MPC5777C_3N45H and _2N45H Mask Set Errata Rev. 13 Table 1 (3N45H 0x1837_701D, 2N45H 0x0837_701D); RM Rev. 8.1 Table 55-3 p.2843 (PRN 0x1 for 3N45H, 0x0 for 1N45H and 2N45H: 0x0837701D can't tell those two apart)"
+checked = "bench 2026-12-04, MPC5777C-DEVB on bench-d9: IDCODE 0x1837701D (3N45H) at 10 kHz-1 MHz, with JCOMP high; 0x0837701D not seen"
+
+[debug]
+jtag = [{ idcode = 0x1837701D, ir_len = 5, what = "JTAGC; Core0's OnCE behind ACCESS_AUX_TAP_ONCE (10001), Core1's behind ACCESS_AUX_ONCE_1 (11001)" }]
+once = { idcode = 0x07C4601D, ir_len = 10, what = "Core0's e200z759n3 OnCE: the chain while ACCESS_AUX_TAP_ONCE is in effect" }
+tap_enable = { pin = "JCOMP", level = "high", what = "JCOMP has a weak internal pull-down (and 10 kohm R21 on the MPC5777C-DEVB): low holds the JTAGC and every TAP behind it in reset, TDO high-Z, so nothing answers. Wire it to a free Dory pin and pass --tap-enable GPn" }
+cite = "RM Rev. 8.1 ch. 55 (JTAGC: §55.1.3 the reset sources, §55.4.1 'enabled by setting JCOMP to a logic 1 value', a 5-bit IR p.2841), Table 58-2 p.2924 (the ACCESS_AUX opcodes), p.2938 (JCOMP asserted resets all TAP controllers); the IO definition sheet's Misc Pins (JCOMP on VDDE2 with a pull-down)"
+checked = "bench 2026-12-04, MPC5777C-DEVB (J115, JCOMP on Dory GP8): one TAP, IR 5, Capture-IR 0b00001; Core0's OnCE JTAG ID 0x07C4601D; a halt kept across a JCOMP release between two dory commands"
+
+[memory]
+flash = [
+    { name = "LowMid", base = 0x00000000, size = 0x40000, what = "flash low and mid blocks, 256 KB" },
+    { name = "High", base = 0x00600000, size = 0x8000, what = "flash high blocks, 32 KB" },
+    { name = "Large", base = 0x00800000, size = 0x800000, what = "flash large blocks: the RM's 8 MB address range" },
+]
+ram = [{ name = "SRAM", base = 0x40000000, size = 0x80000, what = "512 KB: 64 KB standby, then 192 KB and 256 KB on XBAR ports 2 and 4" }]
+boot_rom = { name = "BAM", base = 0xFFFFC000, size = 0x4000, what = "the boot assist module" }
+cite = "RM Rev. 8.1 Table 4-1 (system memory map, pp.129-133) and Table 4-2 (flash memory map)"
+checked = "bench 2026-12-04: Core0 halted at 0x0081AB42 (Large blocks), the DEVB's previous image running; SRAM at 0x40000000 read and written by the e200 doctor's clock check"

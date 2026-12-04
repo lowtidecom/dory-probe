@@ -10,28 +10,28 @@
     "probe": "FAKE0001",
     "result": {
       "report": {
-        "driven": 0,
+        "driven": 2,
         "findings": [],
         "one_way": [],
         "part": "fake",
         "pins": [
           {
-            "class": "L",
+            "class": "F",
             "down_ones": 0,
             "name": "PA9",
             "settle_us": 0,
             "slow": false,
-            "up_ones": 0,
-            "walk": "not floating"
+            "up_ones": 9,
+            "walk": "driven"
           },
           {
-            "class": "L",
+            "class": "F",
             "down_ones": 0,
             "name": "PA10",
             "settle_us": 0,
             "slow": false,
-            "up_ones": 0,
-            "walk": "not floating"
+            "up_ones": 9,
+            "walk": "driven"
           }
         ],
         "shorts": []

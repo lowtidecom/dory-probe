@@ -17,6 +17,8 @@ pub const SERIAL: &str = "FAKE0001";
 pub const BENCHES: &[(&str, &str)] = &[
     ("f4", "an STM32F4-like chain, SWD DP and Cortex-M core"),
     ("f4-rst", "the f4 with its NRST on GP9 (for dory pins find --reset-search)"),
+    ("f4-live", "the f4 with the engine's records sent at their own times, as a probe sends them (a live watch, and a stop)"),
+    ("f4-bus", "the f4 with an I2C device (0x76, ID 0x58 at 0xD0) on PB8/PB9 and a SPI NOR (EF 40 18) on PA4-PA7"),
     ("f407", "the f4 as an STM32F407: DEV_ID 0x413, 1 MB of flash"),
     ("e200", "an MPC5606BK: the JTAGC and the e200z0h's OnCE"),
     ("bs-t8", "a JTAG-DP and the DORY_T8 test part of tests/data/dory_t8.bsd"),
@@ -27,7 +29,15 @@ pub fn bench(name: &str) -> Option<Box<dyn Transport>> {
     Some(match name {
         "f4" => Box::new(Wired::new(Box::new(FakeF4::new()), Some([2, 3, 6, 7]))),
         "f4-rst" => Box::new(Wired::new(Box::new(FakeF4::new()), Some([2, 3, 6, 7])).with_nrst(9)),
+        // the pacing is the Dory interface's (fake_link::FakeDory::paced): the target is the f4's
+        "f4-live" => return bench("f4"),
         "f407" => Box::new(Wired::new(Box::new(FakeF4::f40x()), Some([2, 3, 6, 7]))),
+        "f4-bus" => {
+            crate::fake_gpio::install_bus();
+            let mut f = FakeF4::new();
+            f.gpio_link = Some(|m, _| crate::fake_gpio::bus_step(m));
+            Box::new(Wired::new(Box::new(f), Some([2, 3, 6, 7])))
+        }
         "e200" => {
             let mut f = crate::fake_e200::FakeE200::new();
             // the engine model sends a whole script's commands at once
@@ -53,8 +63,15 @@ pub fn bench(name: &str) -> Option<Box<dyn Transport>> {
             let t8 = crate::bscan::bsdl::Bsdl::parse(T8).expect("tests/data/dory_t8.bsd");
             let dp = PlainTap::new(FakeTap { ir_len: 4, ir_capture: 0b0001, idcode: Some(0x4BA0_0477), idcode_opcode: 0b1110 });
             let chain = Named(FakeBsProbe::new(vec![ChainDevice::Plain(dp), ChainDevice::Bs(Box::new(FakeBsDevice::new(t8)))], "RSTN"));
-            // DAP_Transfer through the JTAG-DP to a core: the stm32f4 adapter powers the DP and halts the core
-            Box::new(FakeF4::with(chain, Some(0x4BA0_0477)))
+            // DAP_Transfer through the JTAG-DP to a core: the stm32f4 adapter powers the DP and halts the core; its
+            // GPIOA 9 and 10 are the T8's P0 and P1 (fake_gpio.rs)
+            let mut f = FakeF4::with(chain, Some(0x4BA0_0477));
+            f.gpio_link = Some(|m, p| {
+                if m.range(crate::fake_gpio::BASE..crate::fake_gpio::BASE + 0x400).next().is_some() {
+                    crate::fake_gpio::link_t8(m, p.0.bs(0))
+                }
+            });
+            Box::new(f)
         }
         _ => return None,
     })
@@ -249,6 +266,9 @@ pub struct FakeF4<P: Wires = FakeProbe> {
     select: u32,
     own_dp: Option<u32>,
     ctrl_stat: u32,
+    /// After each access the core makes, what its GPIO registers drive is handed to the probe's side (the `bs-t8`
+    /// bench's boundary-scan device: fake_gpio.rs)
+    pub gpio_link: Option<fn(&std::collections::BTreeMap<u32, u32>, &mut P)>,
 }
 
 impl Default for FakeF4 {
@@ -272,6 +292,13 @@ impl FakeF4 {
         f.core.mem.mem.insert(0x1FFF_7A20, 0x0400_0000);
         *f.flash.borrow_mut() = crate::fake_f4flash::F4Flash::new(1024);
         f
+    }
+
+    /// The IWDG on from reset: FLASH_OPTCR WDG_SW cleared, and the watchdog counting
+    pub fn hardware_watchdog(&mut self) {
+        let o = self.core.mem.mem.get(&0x4002_3C14).copied().unwrap_or(0);
+        self.core.mem.mem.insert(0x4002_3C14, o & !(1 << 5));
+        self.flash.borrow_mut().hardware_watchdog();
     }
 }
 
@@ -306,13 +333,16 @@ impl<P: Wires> FakeF4<P> {
         // entry points runs it there (fake_f4flash.rs)
         let flash = std::rc::Rc::new(std::cell::RefCell::new(crate::fake_f4flash::F4Flash::new(2048)));
         let f = flash.clone();
-        core.mem.read_as = Some(Box::new(move |a, _| f.borrow().read(a)));
+        // and the GPIO ports' input registers follow their mode, pull and output (fake_gpio.rs)
+        core.mem.read_as = Some(Box::new(move |a, m| match crate::fake_gpio::idr_port(a) {
+            Some(port) => Some(crate::fake_gpio::idr(m, port)),
+            None => f.borrow().read(a),
+        }));
         let f = flash.clone();
         core.mem.write_ok = Some(Box::new(move |a, v, _| !f.borrow_mut().write(a, v)));
         let f = flash.clone();
-        let flm = crate::flm::Flm::parse(crate::parts::BUILTIN_ROUTINES[0].1).expect("the built-in routine");
-        core.routine = Some(Box::new(move |pc, regs, mem| crate::fake_f4flash::run_entry(&flm, pc, regs, mem, &mut f.borrow_mut())));
-        FakeF4 { probe, core, flash, select: 0, own_dp, ctrl_stat: 0 }
+        core.routine = Some(Box::new(move |pc, regs, mem| crate::fake_f4flash::run_routine(pc, regs, mem, &mut f.borrow_mut())));
+        FakeF4 { probe, core, flash, select: 0, own_dp, ctrl_stat: 0, gpio_link: None }
     }
 
     /// The DP's registers when this bench answers them: DPIDR, CTRL/STAT with the power-up acknowledged, SELECT,
@@ -363,6 +393,9 @@ impl<P: Wires> FakeF4<P> {
             req.extend(v.to_le_bytes());
         }
         let resp = if to_core { self.core.command(&req)? } else { self.probe.command(&req)? };
+        if let (true, Some(f)) = (to_core && value.is_some(), self.gpio_link) {
+            f(&self.core.mem.mem, &mut self.probe);
+        }
         let ack = resp.get(2).copied().unwrap_or(0x07);
         let data = (resp.len() >= 7).then(|| u32::from_le_bytes([resp[3], resp[4], resp[5], resp[6]]));
         Ok((ack, data))

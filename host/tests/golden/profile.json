@@ -10,8 +10,8 @@
     "probe": "FAKE0001",
     "result": {
       "by_function": [],
-      "outside": 200000,
-      "samples": 200000
+      "outside": 800,
+      "samples": 800
     },
     "tck_khz": 4000,
     "warnings": []

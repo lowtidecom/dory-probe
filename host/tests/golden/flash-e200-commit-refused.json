@@ -6,7 +6,7 @@
     "error": {
       "hint": null,
       "kind": "usage",
-      "message": "--commit is a Cortex-M's (an FLM routine, a plan's hash); on an e200 dory flash plans and checks as it writes"
+      "message": "--commit is a Cortex-M's (an FLM routine, a plan's hash, the supply that picks the routine); on an e200 dory flash plans and checks as it writes"
     },
     "findings": [],
     "level": null,

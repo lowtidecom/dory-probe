@@ -20,6 +20,7 @@ fn fixtures() -> PathBuf {
     std::fs::create_dir_all(&d).unwrap();
     let w = |n: &str, b: &[u8]| std::fs::write(d.join(n), b).unwrap();
     w("t8.bsd", include_bytes!("data/dory_t8.bsd"));
+    w("t8-qfn24.toml", include_bytes!("data/dory_t8-qfn24.toml"));
     // a Cortex-M image: SP, then the reset vector (Thumb), then a word
     let img: Vec<u8> = [0x2000_1000u32, 0x2000_0009, 0xE7FE_E7FE].iter().flat_map(|v| v.to_le_bytes()).collect();
     w("m4.bin", &img);
@@ -32,6 +33,8 @@ fn fixtures() -> PathBuf {
     w("e200-stub.json", br#"{"part":"mpc5606bk","load":"0x40001000","bytes":"04430004000000000000","zero_from":"0x40001010","zero_len":16,"stop":"0x40001004","stack_top":"0x40002000","functions":{"add":{"addr":"0x40001000"}}}"#);
     w("m4-stub.json", br#"{"part":"fake","load":"0x20000100","bytes":"7047000000be0000","zero_from":"0x20000108","zero_len":0,"stop":"0x20000104","stack_top":"0x20001000","functions":{"ret":{"addr":"0x20000101"}}}"#);
     w("syms.txt", b"main 0x08000100\nloop 0x08000104\n");
+    // docs/153's spike: run 3's capture of PD5 on the F407 board (GP0-GP7 at 1 MHz), hello 9600 and CR LF
+    w("uart-9600.bin", &std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../bench/la-2026-12-03/f407-uart/run3-fixed-delay/gp0-7-9600.bin")).unwrap());
     // two pins of the fake F4's GPIOA, STM32-style (tests/pins.rs)
     let pin = |n: u32| {
         let f2 = |v: u32| (format!("{:#x}", 3u32 << (2 * n)), format!("{:#x}", v << (2 * n)));
@@ -163,6 +166,13 @@ const CASES: &[(&str, &[&str])] = &[
     ("uart-read", &["uart", "read", "--seconds", "0.05", "--fake", "f4"]),
     ("uart-read-until-timeout", &["uart", "read", "--seconds", "0.05", "--until", "ready", "--fake", "f4"]),
     ("uart-send", &["uart", "send", r"hello\r\n", "--port", "1", "--fake", "f4"]),
+    ("la-arm", &["la", "arm", "--pins", "GP0-GP7", "--rate", "1M", "--depth", "4096", "--trigger", "low:GP5", "--pre", "10%", "--fake", "f4"]),
+    ("la-read", &["la", "read", "--wait", "0", "--fake", "f4"]),
+    ("la-capture", &["la", "capture", "--pins", "GP5,GP13", "--rate", "2M", "--depth", "2ms", "--uart", "GP5:9600", "--fake", "f4"]),
+    ("la-too-fast", &["la", "capture", "--pins", "GP0-GP15", "--rate", "50M", "--fake", "f4"]),
+    ("la-pre-needs-pin", &["la", "arm", "--pre", "10%", "--fake", "f4"]),
+    ("la-decode-bin", &["la", "decode", "uart-9600.bin", "--pins", "GP0-GP7", "--rate", "1M", "--uart", "GP5"]),
+    ("bus-uart-capture", &["bus", "uart", "PA9", "--text", "hi", "--via", "core-direct", "--baud", "9600", "--allow", "PA9", "--capture", "GP5", "--fake", "f4", "--khz", "4000"]),
     ("uart-reset-capture", &["uart", "reset-capture", "--seconds", "0.05", "--until", "boot", "--fake", "f4"]),
     ("trigger", &["trigger", "--cycles", "150", "--width", "0.1", "--shots", "2", "--fake", "f4"]),
     ("trigger-at", &["trigger", "--at", "ack", "--until", "parity", "--poke", "0x20000000=0xdeadbeef", "--fake", "f4"]),
@@ -235,6 +245,48 @@ const CASES: &[(&str, &[&str])] = &[
     ("check-f4-pins", &["check", "--fake", "f4", "--samples", "8", "--list", "f4-pins.json", "--walk"]),
     ("check-e200", &["check", "--fake", "e200", "--samples", "2"]),
     ("check-bs-t8", &["check", "--fake", "bs-t8", "--bsdl", "t8.bsd"]),
+    ("pkg-show", &["pkg", "show", "stm32f40x"]),
+    ("pkg-show-t8", &["pkg", "show", "--package", "t8-qfn24.toml", "--bsdl", "t8.bsd"]),
+    ("pkg-get", &["pkg", "get", "PA9", "PA10", "PA13", "--fake", "f4", "--khz", "4000"]),
+    ("pkg-get-setup", &["pkg", "get", "PA9", "PE2", "PG13", "--setup", "--fake", "f4", "--khz", "4000"]),
+    ("pkg-get-setup-bs", &["pkg", "get", "--setup", "--via", "bs", "--package", "t8-qfn24.toml", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("pkg-take-not-a-session", &["pkg", "take", "--fake", "f4", "--khz", "4000"]),
+    ("pkg-release-nothing", &["pkg", "release", "--fake", "f4", "--khz", "4000"]),
+    ("pkg-get-bs", &["pkg", "get", "--via", "bs", "--package", "t8-qfn24.toml", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("pkg-set", &["pkg", "set", "PA9=high", "PA10=up", "41=down", "--allow", "PA9", "--fake", "f4", "--khz", "4000"]),
+    ("pkg-set-no-board", &["pkg", "set", "PA9=high", "--fake", "f4", "--khz", "4000"]),
+    ("pkg-set-debug-pin", &["pkg", "set", "PA13=up", "--fake", "f4", "--khz", "4000"]),
+    ("pkg-set-supply", &["pkg", "set", "VDD=low", "--fake", "f4", "--khz", "4000"]),
+    ("pkg-set-board-floats", &["pkg", "set", "PE9=high", "--board", "board.csv", "--fake", "f4", "--khz", "4000"]),
+    ("pkg-set-board-pull", &["pkg", "set", "PE10=low", "--board", "board.csv", "--fake", "f4", "--khz", "4000"]),
+    ("pkg-set-bs", &["pkg", "set", "P0=high", "P1=in", "--via", "bs", "--allow", "P0", "--package", "t8-qfn24.toml", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("pkg-set-bs-pull", &["pkg", "set", "P0=up", "--via", "bs", "--package", "t8-qfn24.toml", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("pkg-cross", &["pkg", "cross", "P0", "P1", "--allow", "P0,P1", "--list", "t8-pins.json", "--package", "t8-qfn24.toml", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("bus-i2c", &["bus", "i2c", "0x76", "--write", "d0", "--read", "1", "--scl", "PB8", "--sda", "PB9", "--allow", "PB8,PB9", "--fake", "f4-bus", "--khz", "4000"]),
+    ("bus-i2c-pull-none", &["bus", "i2c", "0x76", "--write", "d0", "--read", "1", "--pull", "none", "--scl", "PB8", "--sda", "PB9", "--allow", "PB8,PB9", "--fake", "f4-bus", "--khz", "4000"]),
+    ("bus-i2c-pull-bad", &["bus", "i2c", "0x76", "--pull", "down", "--scl", "PB8", "--sda", "PB9", "--allow", "PB8,PB9", "--fake", "f4-bus", "--khz", "4000"]),
+    ("bus-i2c-refused", &["bus", "i2c", "0x76", "--read", "1", "--scl", "PB8", "--sda", "PB9", "--fake", "f4-bus", "--khz", "4000"]),
+    ("bus-i2c-scan", &["bus", "i2c-scan", "--scl", "PB8", "--sda", "PB9", "--allow", "PB8,PB9", "--fake", "f4-bus", "--khz", "4000"]),
+    ("bus-i2c-bang", &["bus", "i2c", "0x76", "--write", "d0", "--read", "2", "--bang", "--scl", "PB8", "--sda", "PB9", "--allow", "PB8,PB9", "--fake", "f4-bus", "--khz", "4000"]),
+    ("bus-i2c-direct", &["bus", "i2c", "0x76", "--write", "d0", "--read", "1", "--via", "core-direct", "--scl", "PB8", "--sda", "PB9", "--allow", "PB8,PB9", "--fake", "f4-bus", "--khz", "4000"]),
+    ("bus-i2c-mixed", &["bus", "i2c", "0x76", "--read", "1", "--scl", "PB8", "--sda", "PC9", "--allow", "PB8,PC9", "--fake", "f4-bus", "--khz", "4000"]),
+    ("bus-i2c-read-5", &["bus", "i2c", "0x76", "--write", "d0", "--read", "5", "--scl", "PB8", "--sda", "PB9", "--allow", "PB8,PB9", "--fake", "f4-bus", "--khz", "4000"]),
+    ("bus-i2c-fast", &["bus", "i2c", "0x76", "--read", "1", "--hz", "400000", "--scl", "PB8", "--sda", "PB9", "--allow", "PB8,PB9", "--fake", "f4-bus", "--khz", "4000"]),
+    ("bus-i2c-scan-bang", &["bus", "i2c-scan", "--bang", "--scl", "PB8", "--sda", "PB9", "--allow", "PB8,PB9", "--fake", "f4-bus", "--khz", "4000"]),
+    ("bus-spi", &["bus", "spi", "--jedec", "--cs", "PA4", "--sck", "PA5", "--mosi", "PA7", "--miso", "PA6", "--allow", "PA4,PA5,PA6,PA7", "--fake", "f4-bus", "--khz", "4000"]),
+    ("bus-spi-bang", &["bus", "spi", "--jedec", "--bang", "--cs", "PA4", "--sck", "PA5", "--mosi", "PA7", "--miso", "PA6", "--allow", "PA4,PA5,PA6,PA7", "--fake", "f4-bus", "--khz", "4000"]),
+    // MISO is only read: no --allow for it (the F407 board's PB14, held high, was refused 2026-12-03)
+    ("bus-spi-miso-not-allowed", &["bus", "spi", "--jedec", "--cs", "PA4", "--sck", "PA5", "--mosi", "PA7", "--miso", "PA6", "--allow", "PA4,PA5,PA7", "--fake", "f4-bus", "--khz", "4000"]),
+    ("bus-spi-direct", &["bus", "spi", "--jedec", "--via", "core-direct", "--cs", "PA4", "--sck", "PA5", "--mosi", "PA7", "--miso", "PA6", "--allow", "PA4,PA5,PA6,PA7", "--fake", "f4-bus", "--khz", "4000"]),
+    ("bus-spi-bs", &["bus", "spi", "--jedec", "--via", "bs", "--cs", "P0", "--sck", "P1", "--mosi", "P2", "--miso", "P3", "--allow", "P0,P1,P2,P3", "--package", "t8-qfn24.toml", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("bus-spi-bs-pull-up", &["bus", "spi", "--jedec", "--via", "bs", "--pull", "up", "--cs", "P0", "--sck", "P1", "--mosi", "P2", "--miso", "P3", "--allow", "P0,P1,P2,P3", "--package", "t8-qfn24.toml", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
+    ("bus-uart", &["bus", "uart", "PD5", "--text", "hi", "--baud", "115200", "--allow", "PD5", "--fake", "f4", "--khz", "4000"]),
+    ("bus-uart-bang", &["bus", "uart", "PD5", "--text", "hi", "--baud", "115200", "--bang", "--allow", "PD5", "--fake", "f4", "--khz", "4000"]),
+    ("bus-uart-no-af", &["bus", "uart", "PE2", "--text", "hi", "--baud", "9600", "--allow", "PE2", "--fake", "f407", "--khz", "4000"]),
+    ("bus-uart-usart1", &["bus", "uart", "PA9", "--text", "hi", "--baud", "9600", "--allow", "PA9", "--fake", "f407", "--khz", "4000"]),
+    ("bus-uart-too-fast", &["bus", "uart", "PD5", "--text", "hi", "--baud", "2000000", "--allow", "PD5", "--fake", "f4", "--khz", "4000"]),
+    ("bus-uart-direct", &["bus", "uart", "PA9", "--text", "hi", "--via", "core-direct", "--baud", "9600", "--allow", "PA9", "--fake", "f4", "--khz", "4000"]),
+    ("bus-uart-bs", &["bus", "uart", "P0", "--text", "hi", "--via", "bs", "--fake", "bs-t8", "--khz", "1000"]),
     ("bs-length", &["bs", "length", "--fake", "bs-t8", "--bsdl", "t8.bsd", "--khz", "1000"]),
     ("bs-length-e200", &["bs", "length", "--fake", "e200", "--khz", "1000"]),
     ("bs-ir-e200", &["bs", "ir", "--max", "64", "--fake", "e200", "--khz", "1000"]),

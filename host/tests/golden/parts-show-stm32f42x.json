@@ -21,6 +21,748 @@
           "quirks": [],
           "shape": "adi-jtagdp-plus-boundary-tap"
         },
+        "bus": {
+          "checked": "not run on the board",
+          "cite": "dulse-design docs/152 W10. RM0090 rev 22: Table 1 (the peripherals' bases), §6.3/§7.3 (RCC_CFGR, PLLCFGR, AHB1ENR, APB1ENR/APB2ENR and their RSTRs), §8.4 (GPIO MODER, OTYPER, OSPEEDR, PUPDR, ODR, AFRL/AFRH), §30.6 (USART), §27.6 (I2C), §28.5 (SPI), §38.16.4 (DBG_IWDG_STOP). The AFs: DS9405 rev 14, the alternate function table (dulse hw/docs/DS_STM32F429/af.json), the part's own pins only, by scripts/part_bus_from_af.py",
+          "clock": {
+            "hsi_hz": 16000000,
+            "kind": "stm32f4-rcc",
+            "rcc": 1073887232
+          },
+          "gpio": {
+            "afr": 32,
+            "moder": 0,
+            "odr": 20,
+            "ospeedr": 8,
+            "otyper": 4,
+            "pupdr": 12
+          },
+          "periph": [
+            {
+              "base": 1073756160,
+              "clock": "apb1",
+              "enable": {
+                "addr": 1073887296,
+                "mask": 16384,
+                "value": 16384
+              },
+              "kind": "spi",
+              "name": "SPI2",
+              "pins": [
+                {
+                  "af": 5,
+                  "pin": "PB14",
+                  "signal": "MISO"
+                },
+                {
+                  "af": 5,
+                  "pin": "PC2",
+                  "signal": "MISO"
+                },
+                {
+                  "af": 5,
+                  "pin": "PB15",
+                  "signal": "MOSI"
+                },
+                {
+                  "af": 5,
+                  "pin": "PC3",
+                  "signal": "MOSI"
+                },
+                {
+                  "af": 5,
+                  "pin": "PB10",
+                  "signal": "SCK"
+                },
+                {
+                  "af": 5,
+                  "pin": "PB13",
+                  "signal": "SCK"
+                },
+                {
+                  "af": 5,
+                  "pin": "PD3",
+                  "signal": "SCK"
+                }
+              ],
+              "save": [
+                4,
+                16,
+                28,
+                32,
+                0
+              ]
+            },
+            {
+              "base": 1073757184,
+              "clock": "apb1",
+              "enable": {
+                "addr": 1073887296,
+                "mask": 32768,
+                "value": 32768
+              },
+              "kind": "spi",
+              "name": "SPI3",
+              "pins": [
+                {
+                  "af": 6,
+                  "pin": "PB4",
+                  "signal": "MISO"
+                },
+                {
+                  "af": 6,
+                  "pin": "PC11",
+                  "signal": "MISO"
+                },
+                {
+                  "af": 6,
+                  "pin": "PB5",
+                  "signal": "MOSI"
+                },
+                {
+                  "af": 6,
+                  "pin": "PC12",
+                  "signal": "MOSI"
+                },
+                {
+                  "af": 5,
+                  "pin": "PD6",
+                  "signal": "MOSI"
+                },
+                {
+                  "af": 6,
+                  "pin": "PB3",
+                  "signal": "SCK"
+                },
+                {
+                  "af": 6,
+                  "pin": "PC10",
+                  "signal": "SCK"
+                }
+              ],
+              "save": [
+                4,
+                16,
+                28,
+                32,
+                0
+              ]
+            },
+            {
+              "base": 1073759232,
+              "clock": "apb1",
+              "enable": {
+                "addr": 1073887296,
+                "mask": 131072,
+                "value": 131072
+              },
+              "kind": "uart",
+              "name": "USART2",
+              "pins": [
+                {
+                  "af": 7,
+                  "pin": "PA2",
+                  "signal": "TX"
+                },
+                {
+                  "af": 7,
+                  "pin": "PD5",
+                  "signal": "TX"
+                }
+              ],
+              "save": [
+                8,
+                16,
+                20,
+                24,
+                12
+              ]
+            },
+            {
+              "base": 1073760256,
+              "clock": "apb1",
+              "enable": {
+                "addr": 1073887296,
+                "mask": 262144,
+                "value": 262144
+              },
+              "kind": "uart",
+              "name": "USART3",
+              "pins": [
+                {
+                  "af": 7,
+                  "pin": "PB10",
+                  "signal": "TX"
+                },
+                {
+                  "af": 7,
+                  "pin": "PC10",
+                  "signal": "TX"
+                },
+                {
+                  "af": 7,
+                  "pin": "PD8",
+                  "signal": "TX"
+                }
+              ],
+              "save": [
+                8,
+                16,
+                20,
+                24,
+                12
+              ]
+            },
+            {
+              "base": 1073761280,
+              "clock": "apb1",
+              "enable": {
+                "addr": 1073887296,
+                "mask": 524288,
+                "value": 524288
+              },
+              "kind": "uart",
+              "name": "UART4",
+              "pins": [
+                {
+                  "af": 8,
+                  "pin": "PA0",
+                  "signal": "TX"
+                },
+                {
+                  "af": 8,
+                  "pin": "PC10",
+                  "signal": "TX"
+                }
+              ],
+              "save": [
+                8,
+                16,
+                20,
+                24,
+                12
+              ]
+            },
+            {
+              "base": 1073762304,
+              "clock": "apb1",
+              "enable": {
+                "addr": 1073887296,
+                "mask": 1048576,
+                "value": 1048576
+              },
+              "kind": "uart",
+              "name": "UART5",
+              "pins": [
+                {
+                  "af": 8,
+                  "pin": "PC12",
+                  "signal": "TX"
+                }
+              ],
+              "save": [
+                8,
+                16,
+                20,
+                24,
+                12
+              ]
+            },
+            {
+              "base": 1073763328,
+              "clock": "apb1",
+              "enable": {
+                "addr": 1073887296,
+                "mask": 2097152,
+                "value": 2097152
+              },
+              "kind": "i2c",
+              "name": "I2C1",
+              "pins": [
+                {
+                  "af": 4,
+                  "pin": "PB6",
+                  "signal": "SCL"
+                },
+                {
+                  "af": 4,
+                  "pin": "PB8",
+                  "signal": "SCL"
+                },
+                {
+                  "af": 4,
+                  "pin": "PB7",
+                  "signal": "SDA"
+                },
+                {
+                  "af": 4,
+                  "pin": "PB9",
+                  "signal": "SDA"
+                }
+              ],
+              "save": [
+                4,
+                8,
+                12,
+                28,
+                32,
+                36,
+                0
+              ]
+            },
+            {
+              "base": 1073764352,
+              "clock": "apb1",
+              "enable": {
+                "addr": 1073887296,
+                "mask": 4194304,
+                "value": 4194304
+              },
+              "kind": "i2c",
+              "name": "I2C2",
+              "pins": [
+                {
+                  "af": 4,
+                  "pin": "PB10",
+                  "signal": "SCL"
+                },
+                {
+                  "af": 4,
+                  "pin": "PF1",
+                  "signal": "SCL"
+                },
+                {
+                  "af": 4,
+                  "pin": "PB11",
+                  "signal": "SDA"
+                },
+                {
+                  "af": 4,
+                  "pin": "PF0",
+                  "signal": "SDA"
+                }
+              ],
+              "save": [
+                4,
+                8,
+                12,
+                28,
+                32,
+                36,
+                0
+              ]
+            },
+            {
+              "base": 1073765376,
+              "clock": "apb1",
+              "enable": {
+                "addr": 1073887296,
+                "mask": 8388608,
+                "value": 8388608
+              },
+              "kind": "i2c",
+              "name": "I2C3",
+              "pins": [
+                {
+                  "af": 4,
+                  "pin": "PA8",
+                  "signal": "SCL"
+                },
+                {
+                  "af": 4,
+                  "pin": "PC9",
+                  "signal": "SDA"
+                }
+              ],
+              "save": [
+                4,
+                8,
+                12,
+                28,
+                32,
+                36,
+                0
+              ]
+            },
+            {
+              "base": 1073772544,
+              "clock": "apb1",
+              "enable": {
+                "addr": 1073887296,
+                "mask": 1073741824,
+                "value": 1073741824
+              },
+              "kind": "uart",
+              "name": "UART7",
+              "pins": [
+                {
+                  "af": 8,
+                  "pin": "PE8",
+                  "signal": "TX"
+                },
+                {
+                  "af": 8,
+                  "pin": "PF7",
+                  "signal": "TX"
+                }
+              ],
+              "save": [
+                8,
+                16,
+                20,
+                24,
+                12
+              ]
+            },
+            {
+              "base": 1073773568,
+              "clock": "apb1",
+              "enable": {
+                "addr": 1073887296,
+                "mask": 2147483648,
+                "value": 2147483648
+              },
+              "kind": "uart",
+              "name": "UART8",
+              "pins": [
+                {
+                  "af": 8,
+                  "pin": "PE1",
+                  "signal": "TX"
+                }
+              ],
+              "save": [
+                8,
+                16,
+                20,
+                24,
+                12
+              ]
+            },
+            {
+              "base": 1073811456,
+              "clock": "apb2",
+              "enable": {
+                "addr": 1073887300,
+                "mask": 16,
+                "value": 16
+              },
+              "kind": "uart",
+              "name": "USART1",
+              "pins": [
+                {
+                  "af": 7,
+                  "pin": "PA9",
+                  "signal": "TX"
+                },
+                {
+                  "af": 7,
+                  "pin": "PB6",
+                  "signal": "TX"
+                }
+              ],
+              "save": [
+                8,
+                16,
+                20,
+                24,
+                12
+              ]
+            },
+            {
+              "base": 1073812480,
+              "clock": "apb2",
+              "enable": {
+                "addr": 1073887300,
+                "mask": 32,
+                "value": 32
+              },
+              "kind": "uart",
+              "name": "USART6",
+              "pins": [
+                {
+                  "af": 8,
+                  "pin": "PC6",
+                  "signal": "TX"
+                },
+                {
+                  "af": 8,
+                  "pin": "PG14",
+                  "signal": "TX"
+                }
+              ],
+              "save": [
+                8,
+                16,
+                20,
+                24,
+                12
+              ]
+            },
+            {
+              "base": 1073819648,
+              "clock": "apb2",
+              "enable": {
+                "addr": 1073887300,
+                "mask": 4096,
+                "value": 4096
+              },
+              "kind": "spi",
+              "name": "SPI1",
+              "pins": [
+                {
+                  "af": 5,
+                  "pin": "PA6",
+                  "signal": "MISO"
+                },
+                {
+                  "af": 5,
+                  "pin": "PB4",
+                  "signal": "MISO"
+                },
+                {
+                  "af": 5,
+                  "pin": "PA7",
+                  "signal": "MOSI"
+                },
+                {
+                  "af": 5,
+                  "pin": "PB5",
+                  "signal": "MOSI"
+                },
+                {
+                  "af": 5,
+                  "pin": "PA5",
+                  "signal": "SCK"
+                },
+                {
+                  "af": 5,
+                  "pin": "PB3",
+                  "signal": "SCK"
+                }
+              ],
+              "save": [
+                4,
+                16,
+                28,
+                32,
+                0
+              ]
+            },
+            {
+              "base": 1073820672,
+              "clock": "apb2",
+              "enable": {
+                "addr": 1073887300,
+                "mask": 8192,
+                "value": 8192
+              },
+              "kind": "spi",
+              "name": "SPI4",
+              "pins": [
+                {
+                  "af": 5,
+                  "pin": "PE5",
+                  "signal": "MISO"
+                },
+                {
+                  "af": 5,
+                  "pin": "PE13",
+                  "signal": "MISO"
+                },
+                {
+                  "af": 5,
+                  "pin": "PE6",
+                  "signal": "MOSI"
+                },
+                {
+                  "af": 5,
+                  "pin": "PE14",
+                  "signal": "MOSI"
+                },
+                {
+                  "af": 5,
+                  "pin": "PE2",
+                  "signal": "SCK"
+                },
+                {
+                  "af": 5,
+                  "pin": "PE12",
+                  "signal": "SCK"
+                }
+              ],
+              "save": [
+                4,
+                16,
+                28,
+                32,
+                0
+              ]
+            },
+            {
+              "base": 1073827840,
+              "clock": "apb2",
+              "enable": {
+                "addr": 1073887300,
+                "mask": 1048576,
+                "value": 1048576
+              },
+              "kind": "spi",
+              "name": "SPI5",
+              "pins": [
+                {
+                  "af": 5,
+                  "pin": "PF8",
+                  "signal": "MISO"
+                },
+                {
+                  "af": 5,
+                  "pin": "PF9",
+                  "signal": "MOSI"
+                },
+                {
+                  "af": 5,
+                  "pin": "PF11",
+                  "signal": "MOSI"
+                },
+                {
+                  "af": 5,
+                  "pin": "PF7",
+                  "signal": "SCK"
+                }
+              ],
+              "save": [
+                4,
+                16,
+                28,
+                32,
+                0
+              ]
+            },
+            {
+              "base": 1073828864,
+              "clock": "apb2",
+              "enable": {
+                "addr": 1073887300,
+                "mask": 2097152,
+                "value": 2097152
+              },
+              "kind": "spi",
+              "name": "SPI6",
+              "pins": [
+                {
+                  "af": 5,
+                  "pin": "PG12",
+                  "signal": "MISO"
+                },
+                {
+                  "af": 5,
+                  "pin": "PG14",
+                  "signal": "MOSI"
+                },
+                {
+                  "af": 5,
+                  "pin": "PG13",
+                  "signal": "SCK"
+                }
+              ],
+              "save": [
+                4,
+                16,
+                28,
+                32,
+                0
+              ]
+            }
+          ],
+          "ports": [
+            {
+              "base": 1073872896,
+              "enable": {
+                "addr": 1073887280,
+                "mask": 1,
+                "value": 1
+              },
+              "name": "A"
+            },
+            {
+              "base": 1073873920,
+              "enable": {
+                "addr": 1073887280,
+                "mask": 2,
+                "value": 2
+              },
+              "name": "B"
+            },
+            {
+              "base": 1073874944,
+              "enable": {
+                "addr": 1073887280,
+                "mask": 4,
+                "value": 4
+              },
+              "name": "C"
+            },
+            {
+              "base": 1073875968,
+              "enable": {
+                "addr": 1073887280,
+                "mask": 8,
+                "value": 8
+              },
+              "name": "D"
+            },
+            {
+              "base": 1073876992,
+              "enable": {
+                "addr": 1073887280,
+                "mask": 16,
+                "value": 16
+              },
+              "name": "E"
+            },
+            {
+              "base": 1073878016,
+              "enable": {
+                "addr": 1073887280,
+                "mask": 32,
+                "value": 32
+              },
+              "name": "F"
+            },
+            {
+              "base": 1073879040,
+              "enable": {
+                "addr": 1073887280,
+                "mask": 64,
+                "value": 64
+              },
+              "name": "G"
+            },
+            {
+              "base": 1073880064,
+              "enable": {
+                "addr": 1073887280,
+                "mask": 128,
+                "value": 128
+              },
+              "name": "H"
+            }
+          ],
+          "ram": {
+            "base": 536870912,
+            "size": 4096
+          },
+          "routine": "stm32f4-bus.elf",
+          "setup": [
+            {
+              "addr": 3758366728,
+              "mask": 4096,
+              "value": 4096,
+              "what": "DBGMCU_APB1_FZ DBG_IWDG_STOP: the IWDG stopped while the core is halted around the routine (the routine feeds it while it runs)"
+            }
+          ]
+        },
         "debug": {
           "aps": [
             {
@@ -45,8 +787,17 @@
           ]
         },
         "flash": {
+          "alt": [
+            {
+              "routine": "stm32f4-x8.flm",
+              "vdd_mv": [
+                1800,
+                3600
+              ]
+            }
+          ],
           "checked": "bench 2026-12-02, NUCLEO-F429ZI (Dory D63AAE3CF3F431C4): 32 KB new at 0x08008000 in N s, the same again N s (all skipped), bank 2 sector 12 by plan then --commit, a stale --commit refused, the board's 2 MB put back and read back equal (dory-probe bench/flash-parts-2026-12-02/f429)",
-          "cite": "RM0090 rev 22 §3.5-3.9 (FLASH_KEYR, FLASH_SR, FLASH_CR: the unlock, sector erase and x32 program sequences; SNB 16-27 for bank 2), §39.2 (FLASH_SIZE, the half-word at 0x1FFF7A22); §6.2 (HSI 16 MHz after reset). The routine is host/flash/stm32f4_flm.c, shared by the F40x/F41x and F42x/F43x files",
+          "cite": "RM0090 rev 22 §3.5-3.9 (FLASH_KEYR, FLASH_SR, FLASH_CR: the unlock, sector erase and x32/x8 program sequences; SNB 16-27 for bank 2), §3.6.2 Table 13 (PSIZE by supply), §21.3 and §38.16.4 (IWDG, DBG_IWDG_STOP at 0xE0042008 bit 12), §39.2 (FLASH_SIZE, the half-word at 0x1FFF7A22); §6.2 (HSI 16 MHz after reset). The routine is host/flash/stm32f4_flm.c, shared by the F40x/F41x and F42x/F43x files",
           "clock_hz": 16000000,
           "page": 256,
           "ram": {
@@ -54,10 +805,23 @@
             "size": 65536
           },
           "routine": "stm32f4.flm",
+          "setup": [
+            {
+              "addr": 3758366728,
+              "mask": 4096,
+              "value": 4096,
+              "what": "DBGMCU_APB1_FZ DBG_IWDG_STOP: the IWDG stopped while the core is halted between routine calls (G7207)"
+            }
+          ],
           "size_kb": {
             "addr": 536836640,
             "bits": "31:16"
-          }
+          },
+          "supply_mv": 3300,
+          "vdd_mv": [
+            2700,
+            3600
+          ]
         },
         "format": 1,
         "identify": {
@@ -157,7 +921,7 @@
         },
         "pins": {
           "checked": "bench 2026-12-01, NUCLEO-F429ZI: dory pins with this file and bench/f429/nucleo-f429zi-pins.csv, the same classes as master's binary with dulsec's list",
-          "cite": "DS_STM32F429 rev 14 §2 Table 2 (114 GPIOs in the LQFP144 column; port H has PH0 and PH1 only); RM0090 §8.4 (GPIOx_MODER, OTYPER, PUPDR, IDR, ODR at +0x00, +0x04, +0x0C, +0x10, +0x14), §6.3.10 (RCC_AHB1ENR); dulse model STM32F429 via dulsec debug pins",
+          "cite": "DS_STM32F429 rev 14 §2 Table 2 (114 GPIOs in the LQFP144 column; port H has PH0 and PH1 only); RM0090 §8.4 (GPIOx_MODER, OTYPER, PUPDR, IDR, ODR at +0x00, +0x04, +0x0C, +0x10, +0x14), §6.3.10 (RCC_AHB1ENR); dulse model STM32F429 via dulsec debug pins; `float` (an input, no pull) by scripts/part_pins_from_list.py --float stm32: MODER input and GPIOx_PUPDR 00, RM0090 §8.4.4 (2026-12-02, docs/152 W8)",
           "pin_count": 114,
           "registers": [
             1073872916,

@@ -1,0 +1,3 @@
+TCK 10000 kHz (searched in 0.1 s: the target's ID differs from the cached one's; highest clean 20000 kHz; kept in probe RAM)
+part stm32f42x (DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000)
+dory pkg set: PA13=low: PA13 is swdio/tms (the part file's roles): never set, it would cut the debug wire, stop the clock or change how the part boots

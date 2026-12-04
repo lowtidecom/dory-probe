@@ -97,8 +97,18 @@ fn cstr(b: &[u8], o: usize) -> String {
     String::from_utf8_lossy(&s[..n]).into_owned()
 }
 
-impl Flm {
-    pub fn parse(b: &[u8]) -> Result<Flm, String> {
+/// An ELF routine linked at 0 (an FLM, or the docs/152 W10 bus routines): PrgCode then PrgData as one image, and
+/// its symbols. Refused: a big-endian or 64-bit file, one with relocations, PrgCode not at 0.
+struct Elf {
+    sh: Vec<Shdr>,
+    image: Vec<u8>,
+    data_off: u32,
+    /// (name, value, st_info, st_shndx)
+    syms: Vec<(String, u32, u8, usize)>,
+}
+
+impl Elf {
+    fn parse(b: &[u8]) -> Result<Elf, String> {
         if b.len() < 52 || &b[..4] != b"\x7fELF" {
             return Err("not an ELF file".into());
         }
@@ -120,12 +130,6 @@ impl Flm {
         }
         let strtab = raw.get(shstrndx).ok_or("no section name table")?.3 as usize;
         let sh: Vec<Shdr> = raw.iter().map(|&(n, typ, addr, off, size, link)| Shdr { name: cstr(b, strtab + n as usize), typ, addr, off, size, link }).collect();
-        let bytes = |s: &Shdr| -> Result<Vec<u8>, String> {
-            if s.typ == SHT_NOBITS {
-                return Ok(vec![0; s.size as usize]);
-            }
-            b.get(s.off as usize..(s.off + s.size) as usize).map(|x| x.to_vec()).ok_or_else(|| format!("section {} runs past the end of the file", s.name))
-        };
         if let Some(r) = sh.iter().find(|s| (s.typ == SHT_REL || s.typ == SHT_RELA) && s.size > 0) {
             return Err(format!("relocations ({}): an FLM is linked to run where it is loaded, this one isn't", r.name));
         }
@@ -133,7 +137,7 @@ impl Flm {
         if code.addr != 0 {
             return Err(format!("PrgCode linked at {:#x}, not 0", code.addr));
         }
-        let mut image = bytes(code)?;
+        let mut image = section_bytes(b, code)?;
         let mut data_off = image.len() as u32;
         if let Some(d) = sh.iter().find(|s| s.name == "PrgData") {
             if d.addr < image.len() as u32 {
@@ -141,30 +145,74 @@ impl Flm {
             }
             image.resize(d.addr as usize, 0);
             data_off = d.addr;
-            image.extend(bytes(d)?);
+            image.extend(section_bytes(b, d)?);
         }
-        // symbols
         let symtab = sh.iter().find(|s| s.typ == SHT_SYMTAB).ok_or("no symbol table: the entry points are found by name")?;
         let strs = sh.get(symtab.link as usize).ok_or("the symbol table has no string table")?;
-        let syms = bytes(symtab)?;
-        let mut e = Entries::default();
-        let (mut erase, mut prog, mut table) = (None, None, None);
-        for k in 0..syms.len() / 16 {
+        let raw_syms = section_bytes(b, symtab)?;
+        let mut syms = vec![];
+        for k in 0..raw_syms.len() / 16 {
             let o = k * 16;
-            let name = cstr(b, strs.off as usize + u32le(&syms, o)? as usize);
-            let value = u32le(&syms, o + 4)? & !1;
-            let info = syms[o + 12];
-            if name == "FlashDevice" && info >> 4 == 1 && info & 0xF == 1 {
-                table = Some((u32le(&syms, o + 4)?, u16le(&syms, o + 14)? as usize));
-                continue;
-            }
+            let name = cstr(b, strs.off as usize + u32le(&raw_syms, o)? as usize);
+            syms.push((name, u32le(&raw_syms, o + 4)?, raw_syms[o + 12], u16le(&raw_syms, o + 14)? as usize));
+        }
+        Ok(Elf { sh, image, data_off, syms })
+    }
+
+    /// The global functions, as offsets in PrgCode (Thumb bit clear)
+    fn functions(&self) -> Result<Vec<(&str, u32)>, String> {
+        let mut v = vec![];
+        for (name, value, info, _) in &self.syms {
             if info >> 4 != 1 || info & 0xF != 2 {
                 continue; // global functions only
             }
-            if value as usize >= data_off as usize {
+            let value = value & !1;
+            if value >= self.data_off {
                 return Err(format!("{name} at {value:#x} is outside PrgCode"));
             }
-            match name.as_str() {
+            v.push((name.as_str(), value));
+        }
+        Ok(v)
+    }
+}
+
+fn section_bytes(b: &[u8], s: &Shdr) -> Result<Vec<u8>, String> {
+    if s.typ == SHT_NOBITS {
+        return Ok(vec![0; s.size as usize]);
+    }
+    b.get(s.off as usize..(s.off + s.size) as usize).map(|x| x.to_vec()).ok_or_else(|| format!("section {} runs past the end of the file", s.name))
+}
+
+/// A routine that isn't an FLM (the docs/152 W10 bus routines): the image and its global functions by name
+#[derive(Debug, Clone)]
+pub struct Routine {
+    /// PrgCode then PrgData, as linked from 0
+    pub image: Vec<u8>,
+    pub data_off: u32,
+    pub entries: std::collections::BTreeMap<String, u32>,
+}
+
+impl Routine {
+    /// Parsed, with each of `need` an entry point
+    pub fn parse(b: &[u8], need: &[&str]) -> Result<Routine, String> {
+        let elf = Elf::parse(b)?;
+        let entries: std::collections::BTreeMap<String, u32> = elf.functions()?.into_iter().map(|(n, v)| (n.to_string(), v)).collect();
+        for n in need {
+            if !entries.contains_key(*n) {
+                return Err(format!("no {n} entry point"));
+            }
+        }
+        Ok(Routine { image: elf.image, data_off: elf.data_off, entries })
+    }
+}
+
+impl Flm {
+    pub fn parse(b: &[u8]) -> Result<Flm, String> {
+        let elf = Elf::parse(b)?;
+        let mut e = Entries::default();
+        let (mut erase, mut prog) = (None, None);
+        for (name, value) in elf.functions()? {
+            match name {
                 "Init" => e.init = Some(value),
                 "UnInit" => e.uninit = Some(value),
                 "EraseSector" => erase = Some(value),
@@ -177,11 +225,11 @@ impl Flm {
         }
         e.erase_sector = erase.ok_or("no EraseSector")?;
         e.program_page = prog.ok_or("no ProgramPage")?;
-        // the FlashDevice table: by its symbol, in whatever section holds it (Keil's FLMs call it DevDscr)
-        let (at, ndx) = table.ok_or("no FlashDevice symbol (the sector table)")?;
-        let dev = sh.get(ndx).filter(|d| d.typ != 0 && (d.addr..d.addr + d.size).contains(&at)).ok_or_else(|| format!("FlashDevice at {at:#x} isn't inside its section"))?;
-        let device = decode_device(&bytes(dev)?[(at - dev.addr) as usize..])?;
-        Ok(Flm { image, data_off, entries: e, device })
+        // the FlashDevice table: by its symbol (a global object), in whatever section holds it (Keil's FLMs call it DevDscr)
+        let (at, ndx) = elf.syms.iter().find(|(n, _, info, _)| n == "FlashDevice" && info >> 4 == 1 && info & 0xF == 1).map(|(_, v, _, x)| (*v, *x)).ok_or("no FlashDevice symbol (the sector table)")?;
+        let dev = elf.sh.get(ndx).filter(|d| d.typ != 0 && (d.addr..d.addr + d.size).contains(&at)).ok_or_else(|| format!("FlashDevice at {at:#x} isn't inside its section"))?;
+        let device = decode_device(&section_bytes(b, dev)?[(at - dev.addr) as usize..])?;
+        Ok(Flm { image: elf.image, data_off: elf.data_off, entries: e, device })
     }
 }
 

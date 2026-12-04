@@ -1,0 +1,20 @@
+{
+  "exit": 1,
+  "json": {
+    "command": "bus uart",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "unsupported",
+      "message": "a UART by boundary scan: a scan can't be timed to a baud rate (each is as long as the chain); --via core"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": null,
+    "result": {},
+    "tck_khz": null,
+    "warnings": []
+  }
+}

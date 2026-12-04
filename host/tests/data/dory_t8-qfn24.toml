@@ -1,0 +1,40 @@
+# The DORY_T8 test part's QFN24 (tests/data/dory_t8.bsd's PIN_MAP): a made-up part for dory's own tests, not a real
+# device. Pad 19-23 aren't in the BSDL's map, so they are written here as no-connects.
+
+format = 1
+
+[package]
+name = "qfn24"
+part = "dory_t8"
+outline = "qfn"
+pads = 24
+body_mm = 4.0
+pitch_mm = 0.5
+cite = "tests/data/dory_t8.bsd, its QFN24 PIN_MAP (pads 19-23 NC)"
+checked = "dory pkg show --bsdl tests/data/dory_t8.bsd"
+pad = [
+    { n = "1", name = "TCK", label = "TCK", kind = "other" },
+    { n = "2", name = "TMS", label = "TMS", kind = "other" },
+    { n = "3", name = "TDI", label = "TDI", kind = "other" },
+    { n = "4", name = "TDO", label = "TDO", kind = "other" },
+    { n = "5", name = "RSTN", label = "RSTN", kind = "reset" },
+    { n = "6", name = "IN0", label = "IN0", kind = "io" },
+    { n = "7", name = "P0", label = "P0", kind = "io" },
+    { n = "8", name = "P1", label = "P1", kind = "io" },
+    { n = "9", name = "P2", label = "P2", kind = "io" },
+    { n = "10", name = "P3", label = "P3", kind = "io" },
+    { n = "11", name = "P4", label = "P4", kind = "io" },
+    { n = "12", name = "P5", label = "P5", kind = "io" },
+    { n = "13", name = "P6", label = "P6", kind = "io" },
+    { n = "14", name = "P7", label = "P7", kind = "io" },
+    { n = "15", name = "D(0)", label = "D(0)", kind = "io" },
+    { n = "16", name = "D(1)", label = "D(1)", kind = "io" },
+    { n = "17", name = "VDD", label = "VDD", kind = "supply" },
+    { n = "18", name = "GND", label = "GND", kind = "ground" },
+    { n = "19", name = "NC", label = "NC", kind = "nc" },
+    { n = "20", name = "NC", label = "NC", kind = "nc" },
+    { n = "21", name = "NC", label = "NC", kind = "nc" },
+    { n = "22", name = "NC", label = "NC", kind = "nc" },
+    { n = "23", name = "NC", label = "NC", kind = "nc" },
+    { n = "24", name = "VDD", label = "VDD", kind = "supply" },
+]

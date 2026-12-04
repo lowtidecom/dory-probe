@@ -1,0 +1,613 @@
+[
+ {
+  "baud": 9600,
+  "sent": "hello 9600\r\n",
+  "bus_uart": {
+   "bit_cost_us": 53,
+   "bytes": 12,
+   "seconds": 0.044964,
+   "speed": {
+    "bit_cost_us": 53,
+    "edges": 121,
+    "edges_per_s": 2691.0417222667024,
+    "probe_s": 0.044964,
+    "pull": {
+     "asked": "up",
+     "used": "the GPIO's weak pull-up (~40 kOhm) on each released line"
+    },
+    "rise": null,
+    "seconds": 0.0492253,
+    "via": "core"
+   },
+   "tck": {
+    "capped": null,
+    "check": null,
+    "check_ms": null,
+    "halted_core": false,
+    "highest_clean_khz": 20000,
+    "id": "swd 2ba01477 0:24770011",
+    "khz": 10000,
+    "lowered_from": null,
+    "plan": "search",
+    "scan_ms": 100.9543,
+    "source": "scanned",
+    "store": "probe RAM",
+    "why": "nothing cached"
+   }
+  },
+  "dory_uart_heard": "\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd",
+  "wire_decoded": "\u00da\u00d1\u00ea\u00fa\u00eb\u00f4\u00ed\u00eb\u00f4\u00f4\u00e5\u00e5\u00ff",
+  "wire_hex": "da d1 ea fa eb f4 ed eb f4 f4 e5 e5 ff",
+  "stop_bits_bad": 0,
+  "first_runs_bit_times": [
+   [
+    0,
+    2.39
+   ],
+   [
+    1,
+    0.88
+   ],
+   [
+    0,
+    0.94
+   ],
+   [
+    1,
+    1.45
+   ],
+   [
+    0,
+    0.96
+   ],
+   [
+    1,
+    29.61
+   ],
+   [
+    0,
+    0.85
+   ],
+   [
+    1,
+    0.78
+   ],
+   [
+    0,
+    0.91
+   ],
+   [
+    1,
+    0.95
+   ],
+   [
+    0,
+    1.46
+   ],
+   [
+    1,
+    1.44
+   ],
+   [
+    0,
+    0.95
+   ],
+   [
+    1,
+    29.62
+   ],
+   [
+    0,
+    1.85
+   ],
+   [
+    1,
+    1.26
+   ],
+   [
+    0,
+    0.87
+   ],
+   [
+    1,
+    1.45
+   ],
+   [
+    0,
+    0.95
+   ],
+   [
+    1,
+    29.62
+   ],
+   [
+    0,
+    1.85
+   ],
+   [
+    1,
+    1.26
+   ],
+   [
+    0,
+    0.87
+   ],
+   [
+    1,
+    1.57
+   ],
+   [
+    0,
+    0.85
+   ],
+   [
+    1,
+    29.59
+   ],
+   [
+    0,
+    0.86
+   ],
+   [
+    1,
+    2.24
+   ],
+   [
+    0,
+    0.88
+   ],
+   [
+    1,
+    1.45
+   ],
+   [
+    0,
+    0.95
+   ],
+   [
+    1,
+    29.62
+   ],
+   [
+    0,
+    3.3
+   ],
+   [
+    1,
+    0.77
+   ],
+   [
+    0,
+    1.36
+   ],
+   [
+    1,
+    29.61
+   ],
+   [
+    0,
+    0.86
+   ],
+   [
+    1,
+    0.77
+   ],
+   [
+    0,
+    1.4
+   ],
+   [
+    1,
+    1.93
+   ]
+  ],
+  "capture": {
+   "clk_sys_hz": 150000000,
+   "complete": true,
+   "out": "bench/la-2026-12-03/f407-uart/run1\\gp0-7-9600.bin",
+   "t_start_us": 95875224,
+   "words": 49152
+  },
+  "runs_total": 71
+ },
+ {
+  "baud": 4800,
+  "sent": "hello 4800\r\n",
+  "bus_uart": {
+   "bit_cost_us": 53,
+   "bytes": 12,
+   "seconds": 0.057514,
+   "speed": {
+    "bit_cost_us": 53,
+    "edges": 121,
+    "edges_per_s": 2103.8355878568696,
+    "probe_s": 0.057514,
+    "pull": {
+     "asked": "up",
+     "used": "the GPIO's weak pull-up (~40 kOhm) on each released line"
+    },
+    "rise": null,
+    "seconds": 0.0620358,
+    "via": "core"
+   },
+   "tck": {
+    "khz": 10000,
+    "source": "session"
+   }
+  },
+  "dory_uart_heard": "\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd\ufffd",
+  "wire_decoded": "\u00b4\u00b5\u00b6\u00b6\u00b7\u00d0\u009a\u00dc\u00d8\u00d8\u0085\u0086\u00ff",
+  "wire_hex": "b4 b5 b6 b6 b7 d0 9a dc d8 d8 85 86 ff",
+  "stop_bits_bad": 0,
+  "first_runs_bit_times": [
+   [
+    0,
+    3.21
+   ],
+   [
+    1,
+    0.96
+   ],
+   [
+    0,
+    0.96
+   ],
+   [
+    1,
+    1.68
+   ],
+   [
+    0,
+    0.96
+   ],
+   [
+    1,
+    15.31
+   ],
+   [
+    0,
+    0.93
+   ],
+   [
+    1,
+    0.88
+   ],
+   [
+    0,
+    0.93
+   ],
+   [
+    1,
+    0.95
+   ],
+   [
+    0,
+    1.7
+   ],
+   [
+    1,
+    1.68
+   ],
+   [
+    0,
+    0.94
+   ],
+   [
+    1,
+    15.27
+   ],
+   [
+    0,
+    2.45
+   ],
+   [
+    1,
+    1.68
+   ],
+   [
+    0,
+    0.96
+   ],
+   [
+    1,
+    1.68
+   ],
+   [
+    0,
+    0.96
+   ],
+   [
+    1,
+    15.31
+   ],
+   [
+    0,
+    2.45
+   ],
+   [
+    1,
+    1.68
+   ],
+   [
+    0,
+    0.96
+   ],
+   [
+    1,
+    1.68
+   ],
+   [
+    0,
+    0.96
+   ],
+   [
+    1,
+    15.31
+   ],
+   [
+    0,
+    0.93
+   ],
+   [
+    1,
+    3.21
+   ],
+   [
+    0,
+    0.96
+   ],
+   [
+    1,
+    1.68
+   ],
+   [
+    0,
+    0.96
+   ],
+   [
+    1,
+    15.31
+   ],
+   [
+    0,
+    4.66
+   ],
+   [
+    1,
+    0.95
+   ],
+   [
+    0,
+    1.71
+   ],
+   [
+    1,
+    15.24
+   ],
+   [
+    0,
+    2.45
+   ],
+   [
+    1,
+    0.96
+   ],
+   [
+    0,
+    0.96
+   ],
+   [
+    1,
+    1.68
+   ]
+  ],
+  "capture": {
+   "clk_sys_hz": 150000000,
+   "complete": true,
+   "out": "bench/la-2026-12-03/f407-uart/run1\\gp0-7-4800.bin",
+   "t_start_us": 99700563,
+   "words": 49152
+  },
+  "runs_total": 69
+ },
+ {
+  "baud": 1200,
+  "sent": "hello 1200\r\n",
+  "bus_uart": {
+   "bit_cost_us": 53,
+   "bytes": 12,
+   "seconds": 0.133913,
+   "speed": {
+    "bit_cost_us": 53,
+    "edges": 121,
+    "edges_per_s": 903.5717219388707,
+    "probe_s": 0.133913,
+    "pull": {
+     "asked": "up",
+     "used": "the GPIO's weak pull-up (~40 kOhm) on each released line"
+    },
+    "rise": null,
+    "seconds": 0.1389419,
+    "via": "core"
+   },
+   "tck": {
+    "khz": 10000,
+    "source": "session"
+   }
+  },
+  "dory_uart_heard": "",
+  "wire_decoded": "hello 1200\r\n\u00ff",
+  "wire_hex": "68 65 6c 6c 6f 20 31 32 30 30 0d 0a ff",
+  "stop_bits_bad": 0,
+  "first_runs_bit_times": [
+   [
+    0,
+    3.8
+   ],
+   [
+    1,
+    0.97
+   ],
+   [
+    0,
+    1.01
+   ],
+   [
+    1,
+    1.92
+   ],
+   [
+    0,
+    0.97
+   ],
+   [
+    1,
+    4.6
+   ],
+   [
+    0,
+    0.97
+   ],
+   [
+    1,
+    0.97
+   ],
+   [
+    0,
+    1.01
+   ],
+   [
+    1,
+    0.97
+   ],
+   [
+    0,
+    1.95
+   ],
+   [
+    1,
+    1.92
+   ],
+   [
+    0,
+    0.98
+   ],
+   [
+    1,
+    4.55
+   ],
+   [
+    0,
+    2.84
+   ],
+   [
+    1,
+    1.95
+   ],
+   [
+    0,
+    0.98
+   ],
+   [
+    1,
+    1.92
+   ],
+   [
+    0,
+    0.97
+   ],
+   [
+    1,
+    4.6
+   ],
+   [
+    0,
+    2.84
+   ],
+   [
+    1,
+    1.95
+   ],
+   [
+    0,
+    0.98
+   ],
+   [
+    1,
+    1.92
+   ],
+   [
+    0,
+    0.97
+   ],
+   [
+    1,
+    4.6
+   ],
+   [
+    0,
+    0.97
+   ],
+   [
+    1,
+    3.79
+   ],
+   [
+    0,
+    1.01
+   ],
+   [
+    1,
+    1.92
+   ],
+   [
+    0,
+    0.97
+   ],
+   [
+    1,
+    4.6
+   ],
+   [
+    0,
+    5.66
+   ],
+   [
+    1,
+    1.01
+   ],
+   [
+    0,
+    1.92
+   ],
+   [
+    1,
+    4.55
+   ],
+   [
+    0,
+    0.97
+   ],
+   [
+    1,
+    0.97
+   ],
+   [
+    0,
+    2.87
+   ],
+   [
+    1,
+    1.93
+   ]
+  ],
+  "capture": {
+   "clk_sys_hz": 150000000,
+   "complete": true,
+   "out": "bench/la-2026-12-03/f407-uart/run1\\gp0-7-1200.bin",
+   "t_start_us": 104231296,
+   "words": 49152
+  },
+  "runs_total": 71
+ }
+]

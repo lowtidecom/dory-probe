@@ -287,6 +287,9 @@ pub fn faults(ctx: &mut Ctx) -> Result<(), Fail> {
         None => None,
     };
     let (mut dap, mut d) = connect(ctx)?;
+    if ctx.flag("--now") {
+        return crate::part_cli::with_reads(ctx, &mut dap, None, faults_now);
+    }
     crate::part_cli::with_reads(ctx, &mut dap, None, |ctx, dap| {
         let demcr = read32(dap, cortexm::DEMCR)?;
         cortexm::write32(dap, cortexm::DEMCR, demcr | cortexm::VC_HARDERR | cortexm::DEMCR_TRCENA)?;
@@ -345,6 +348,27 @@ pub fn faults(ctx: &mut Ctx) -> Result<(), Fail> {
         let _ = cortexm::write32(dap, cortexm::DEMCR, demcr);
         Ok(())
     })
+}
+
+/// `faults --now`: CFSR, HFSR and the fault addresses as they are, decoded; nothing set, nothing waited for (the
+/// page's core view, docs/152 §152.3 item 5)
+fn faults_now<T: dory_probe::dap::Transport>(ctx: &mut Ctx, dap: &mut dory_probe::dap::Dap<T>) -> Result<(), Fail> {
+    let cfsr = read32(dap, cortexm::CFSR)?;
+    let hfsr = read32(dap, cortexm::HFSR)?;
+    let mmfar = read32(dap, cortexm::MMFAR)?;
+    let bfar = read32(dap, cortexm::BFAR)?;
+    let hf: Vec<&str> = [(30, "FORCED"), (1, "VECTTBL"), (31, "DEBUGEVT")].iter().filter(|(b, _)| hfsr & (1 << b) != 0).map(|(_, n)| *n).collect();
+    ctx.say(format!("  CFSR  {cfsr:#010x} {}", cortexm::cfsr_names(cfsr).join(" ")).trim_end());
+    ctx.say(format!("  HFSR  {hfsr:#010x} {}", hf.join(" ")).trim_end());
+    let valid = |bit: u32, v: u32| if cfsr & (1 << bit) != 0 { format!("{v:#010x}") } else { "(not valid: MMARVALID/BFARVALID clear)".into() };
+    ctx.say(format!("  MMFAR {}  BFAR {}", valid(7, mmfar), valid(15, bfar)));
+    ctx.put("cfsr", hex(cfsr));
+    ctx.put("cfsr_bits", cortexm::cfsr_names(cfsr));
+    ctx.put("hfsr", hex(hfsr));
+    ctx.put("hfsr_bits", hf);
+    ctx.put("mmfar", (cfsr & (1 << 7) != 0).then(|| hex(mmfar)));
+    ctx.put("bfar", (cfsr & (1 << 15) != 0).then(|| hex(bfar)));
+    Ok(())
 }
 
 /// SWO in UART mode on the target's trace pin (TDO's, PB3 on an STM32F4), to the Dory data port: TRCENA, the trace

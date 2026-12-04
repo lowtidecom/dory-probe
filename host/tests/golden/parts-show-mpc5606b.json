@@ -326,7 +326,7 @@
         },
         "pins": {
           "checked": "bench 2026-11-29, TRK-MPC560xB: bs pins (walk1, walk2), bs measure",
-          "cite": "MPC5606BK RM Rev. 2 §20.5.3.8 (PCR[n], 16 bits at SIUL + 0x40 + 2n, big-endian: two to a word), §20.5.3.12-13 (PGPDO/PGPDI at SIUL + 0xC00/0xC40, the first pad the MSB). A pull is IBE with WPE (and WPS for up), a drive OBE and IBE with the level in PGPDO first; APC, PA and ODE cleared while tested. PB11 and PD12 are not GPIOs on the LQFP144 (ADC1 supply). PB4-PB7 and PD2-PD11 have no weak pulls (G6798: type I pads, ADC-dedicated, implement APC and IBE only)",
+          "cite": "MPC5606BK RM Rev. 2 §20.5.3.8 (PCR[n], 16 bits at SIUL + 0x40 + 2n, big-endian: two to a word), §20.5.3.12-13 (PGPDO/PGPDI at SIUL + 0xC00/0xC40, the first pad the MSB). A pull is IBE with WPE (and WPS for up), a drive OBE and IBE with the level in PGPDO first; APC, PA and ODE cleared while tested. PB11 and PD12 are not GPIOs on the LQFP144 (ADC1 supply). PB4-PB7 and PD2-PD11 have no weak pulls (G6798: type I pads, ADC-dedicated, implement APC and IBE only); `float` (an input, no pull) by scripts/part_pins_from_list.py --float siul: IBE with WPE and WPS cleared, RM Rev. 2 §20.5.3.8 (2026-12-02, docs/152 W8)",
           "pin_count": 121,
           "registers": [
             3287878656,

@@ -1,0 +1,27 @@
+{
+  "exit": 1,
+  "json": {
+    "command": "pkg set",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "refused_by_policy",
+      "message": "PE10=low: PE10: the board file allows only pulls (a pull-up only): another driver, a supply or a part that mustn't see a level is on it"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": {
+      "by": "DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000",
+      "name": "stm32f42x",
+      "part_source": "builtin",
+      "title": "STM32F42x/43x (2 MB die)"
+    },
+    "probe": "FAKE0001",
+    "result": {
+      "via": "core"
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

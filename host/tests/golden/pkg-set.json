@@ -1,0 +1,859 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "pkg set",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": {
+      "by": "DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000",
+      "name": "stm32f42x",
+      "part_source": "builtin",
+      "title": "STM32F42x/43x (2 MB die)"
+    },
+    "probe": "FAKE0001",
+    "result": {
+      "held": {
+        "reads": 0,
+        "seconds": 0
+      },
+      "pads": [
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "1",
+          "pin": "PE2",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "2",
+          "pin": "PE3",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "3",
+          "pin": "PE4",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "4",
+          "pin": "PE5",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "5",
+          "pin": "PE6",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "7",
+          "pin": "PC13",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "8",
+          "pin": "PC14",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "9",
+          "pin": "PC15",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "10",
+          "pin": "PF0",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "11",
+          "pin": "PF1",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "12",
+          "pin": "PF2",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "13",
+          "pin": "PF3",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "14",
+          "pin": "PF4",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "15",
+          "pin": "PF5",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "18",
+          "pin": "PF6",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "19",
+          "pin": "PF7",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "20",
+          "pin": "PF8",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "21",
+          "pin": "PF9",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "22",
+          "pin": "PF10",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "23",
+          "pin": "PH0",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "24",
+          "pin": "PH1",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "26",
+          "pin": "PC0",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "27",
+          "pin": "PC1",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "28",
+          "pin": "PC2",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "29",
+          "pin": "PC3",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "34",
+          "pin": "PA0",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "35",
+          "pin": "PA1",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "36",
+          "pin": "PA2",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "37",
+          "pin": "PA3",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "40",
+          "pin": "PA4",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "41",
+          "pin": "PA5",
+          "pull": "down"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "42",
+          "pin": "PA6",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "43",
+          "pin": "PA7",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "44",
+          "pin": "PC4",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "45",
+          "pin": "PC5",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "46",
+          "pin": "PB0",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "47",
+          "pin": "PB1",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "48",
+          "pin": "PB2",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "49",
+          "pin": "PF11",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "50",
+          "pin": "PF12",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "53",
+          "pin": "PF13",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "54",
+          "pin": "PF14",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "55",
+          "pin": "PF15",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "56",
+          "pin": "PG0",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "57",
+          "pin": "PG1",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "58",
+          "pin": "PE7",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "59",
+          "pin": "PE8",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "60",
+          "pin": "PE9",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "63",
+          "pin": "PE10",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "64",
+          "pin": "PE11",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "65",
+          "pin": "PE12",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "66",
+          "pin": "PE13",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "67",
+          "pin": "PE14",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "68",
+          "pin": "PE15",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "69",
+          "pin": "PB10",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "70",
+          "pin": "PB11",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "73",
+          "pin": "PB12",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "74",
+          "pin": "PB13",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "75",
+          "pin": "PB14",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "76",
+          "pin": "PB15",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "77",
+          "pin": "PD8",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "78",
+          "pin": "PD9",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "79",
+          "pin": "PD10",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "80",
+          "pin": "PD11",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "81",
+          "pin": "PD12",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "82",
+          "pin": "PD13",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "85",
+          "pin": "PD14",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "86",
+          "pin": "PD15",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "87",
+          "pin": "PG2",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "88",
+          "pin": "PG3",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "89",
+          "pin": "PG4",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "90",
+          "pin": "PG5",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "91",
+          "pin": "PG6",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "92",
+          "pin": "PG7",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "93",
+          "pin": "PG8",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "96",
+          "pin": "PC6",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "97",
+          "pin": "PC7",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "98",
+          "pin": "PC8",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "99",
+          "pin": "PC9",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "100",
+          "pin": "PA8",
+          "pull": "none"
+        },
+        {
+          "driven": 1,
+          "level": 1,
+          "mode": "output",
+          "pad": "101",
+          "pin": "PA9"
+        },
+        {
+          "level": 1,
+          "mode": "input",
+          "pad": "102",
+          "pin": "PA10",
+          "pull": "up"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "103",
+          "pin": "PA11",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "104",
+          "pin": "PA12",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "105",
+          "pin": "PA13",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "109",
+          "pin": "PA14",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "110",
+          "pin": "PA15",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "111",
+          "pin": "PC10",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "112",
+          "pin": "PC11",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "113",
+          "pin": "PC12",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "114",
+          "pin": "PD0",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "115",
+          "pin": "PD1",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "116",
+          "pin": "PD2",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "117",
+          "pin": "PD3",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "118",
+          "pin": "PD4",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "119",
+          "pin": "PD5",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "122",
+          "pin": "PD6",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "123",
+          "pin": "PD7",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "124",
+          "pin": "PG9",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "125",
+          "pin": "PG10",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "126",
+          "pin": "PG11",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "127",
+          "pin": "PG12",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "128",
+          "pin": "PG13",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "129",
+          "pin": "PG14",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "132",
+          "pin": "PG15",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "133",
+          "pin": "PB3",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "134",
+          "pin": "PB4",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "135",
+          "pin": "PB5",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "136",
+          "pin": "PB6",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "137",
+          "pin": "PB7",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "139",
+          "pin": "PB8",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "140",
+          "pin": "PB9",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "141",
+          "pin": "PE0",
+          "pull": "none"
+        },
+        {
+          "level": 0,
+          "mode": "input",
+          "pad": "142",
+          "pin": "PE1",
+          "pull": "none"
+        }
+      ],
+      "put_back": true,
+      "set": [
+        {
+          "note": null,
+          "pin": "PA9",
+          "read": {
+            "driven": 1,
+            "level": 1,
+            "mode": "output"
+          },
+          "want": "high"
+        },
+        {
+          "note": null,
+          "pin": "PA10",
+          "read": {
+            "level": 1,
+            "mode": "input",
+            "pull": "up"
+          },
+          "want": "up"
+        },
+        {
+          "note": null,
+          "pin": "PA5",
+          "read": {
+            "level": 0,
+            "mode": "input",
+            "pull": "down"
+          },
+          "want": "down"
+        }
+      ],
+      "via": "core"
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

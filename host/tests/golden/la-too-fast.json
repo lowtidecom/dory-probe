@@ -1,0 +1,20 @@
+{
+  "exit": 2,
+  "json": {
+    "command": "la capture",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "usage",
+      "message": "16 pins at 50 MHz is past what's been checked (25 MHz): a lower --rate, or fewer pins (50 MHz at 8 at most, 25 MHz at 16)"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": null,
+    "result": {},
+    "tck_khz": null,
+    "warnings": []
+  }
+}

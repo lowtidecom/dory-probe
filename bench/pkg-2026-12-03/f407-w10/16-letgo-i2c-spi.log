@@ -1,0 +1,36 @@
+> dory pkg get PB6 PB7 PB12 PB13 PB15
+stm32f40x lqfp100, by the core's registers (5 pins; the core left as it was, nothing written):
+  pad   51 PB12   0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   52 PB13   0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   54 PB15   0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   92 PB6    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   93 PB7    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+> dory bus i2c-scan --scl PB6 --sda PB7 --allow PB6,PB7
+(the pins' registers put back; the core resumed)
+i2c scan 0x08-0x77 on SCL PB6 SDA PB7: nothing answered
+I2C1 (PB6 SCL AF4, PB7 SDA AF4), PCLK1 16 MHz (HSI 16 MHz): standard mode, CR2 FREQ 16, CCR 0x50, TRISE 17 (a ceiling: the board's rise time slows it), 100000 Hz (+0.00% of 100000)
+1008 bits in 13.583 ms by the core's cycle counter: about 74210 bits/s overall, the gaps between bytes included
+routine stm32f4-bus.elf i2c_scan at 0x200006ec: 217329 cycles (13.58 ms at HCLK 16 MHz); 3392 bytes of RAM at 0x20000000 saved and put back, the core's registers too
+I2C1's clock was off: on for the run, its registers put back and the clock off again
+pull: the GPIO's weak pull-up (~40 kOhm) on the open-drain or input lines
+> dory bus spi --jedec --cs PB12 --sck PB13 --mosi PB15 --miso PB14 --allow PB12,PB13,PB15
+(the pins' registers put back; the core resumed)
+spi (mode 0, CS PB12 SCK PB13 MOSI PB15 MISO PB14): wrote 9f, read ff ff ff
+  JEDEC ID: all ones: nothing drove MISO (no flash, or MISO pulled up)
+SPI2 (PB13 SCK AF5, PB15 MOSI AF5, PB14 MISO AF5), PCLK1 16 MHz (HSI 16 MHz): /16 (BR 3), 1000000 Hz (+0.00% of 1000000)
+32 bits in 0.068 ms by the core's cycle counter: about 470588 bits/s overall, the gaps between bytes included
+routine stm32f4-bus.elf spi_xfer at 0x2000075c: 1088 cycles (0.07 ms at HCLK 16 MHz); 3380 bytes of RAM at 0x20000000 saved and put back, the core's registers too
+SPI2's clock was off: on for the run, its registers put back and the clock off again
+pull: the GPIO's weak pull-up (~40 kOhm) on the open-drain or input lines
+> dory pkg get PB6 PB7 PB12 PB13 PB15
+stm32f40x lqfp100, by the core's registers (5 pins; the core left as it was, nothing written):
+  pad   51 PB12   0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   52 PB13   0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   54 PB15   0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   92 PB6    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   93 PB7    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+> dory why
+core running; DFSR 0x00 []
+> dory read 0xE000ED28 4
+read 4 bytes at 0xe000ed28 in 0.226 s (0 KB/s, SWD 3.750 MHz asked 4000 kHz)
+e000ed28: 00 00 00 00

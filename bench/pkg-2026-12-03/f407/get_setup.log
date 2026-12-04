@@ -1,0 +1,20 @@
+> dory pkg get PE2 PC13 PD5 PD7 --setup
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 52 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+(the pins' registers put back; the core resumed)
+stm32f40x lqfp100, by the core's registers (4 pins; with the setup on (core halted, the ports' clocks on, then all put back as found)):
+  pad    1 PE2    0  input, no pull
+  pad    7 PC13   0  input, no pull
+  pad   86 PD5    1  input, no pull
+  pad   88 PD7    0  output low
+> dory pkg get PE2 PC13 PD5 PD7
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 50 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+stm32f40x lqfp100, by the core's registers (4 pins; the core left as it was, nothing written):
+  pad    1 PE2    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad    7 PC13   0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   86 PD5    1  input, no pull
+  pad   88 PD7    1  output high
+> dory why
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 50 ms)
+core running; DFSR 0x01 ["HALTED (halt request or step)"]

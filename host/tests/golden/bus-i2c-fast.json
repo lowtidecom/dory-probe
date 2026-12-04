@@ -1,0 +1,101 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "bus i2c",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": {
+      "by": "DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000",
+      "name": "stm32f42x",
+      "part_source": "builtin",
+      "title": "STM32F42x/43x (2 MB die)"
+    },
+    "probe": "FAKE0001",
+    "result": {
+      "acks": [
+        true
+      ],
+      "addr": "0x76",
+      "pull": {
+        "asked": "up",
+        "used": "the GPIO's weak pull-up (~40 kOhm) on the open-drain or input lines"
+      },
+      "read": "00",
+      "speed": {
+        "clock": {
+          "hclk_hz": 16000000,
+          "pclk1_hz": 16000000,
+          "pclk2_hz": 16000000,
+          "rcc_cfgr": "0x00000000",
+          "rcc_pllcfgr": "0x00000000",
+          "source": "HSI 16 MHz",
+          "sysclk_hz": 16000000
+        },
+        "engine": {
+          "af": [
+            4,
+            4
+          ],
+          "clock": "apb1",
+          "kind": "peripheral",
+          "periph": "I2C1",
+          "regs": [
+            [
+              "0x04",
+              "0x10"
+            ],
+            [
+              "0x08",
+              "0x4000"
+            ],
+            [
+              "0x0c",
+              "0x0"
+            ],
+            [
+              "0x1c",
+              "0x800e"
+            ],
+            [
+              "0x20",
+              "0x5"
+            ],
+            [
+              "0x00",
+              "0x1"
+            ]
+          ]
+        },
+        "periph_was_on": false,
+        "pull": {
+          "asked": "up",
+          "used": "the GPIO's weak pull-up (~40 kOhm) on the open-drain or input lines"
+        },
+        "ram": {
+          "base": "0x20000000",
+          "bytes": 3380
+        },
+        "rate": {
+          "asked_hz": 400000,
+          "dividers": "fast mode, CR2 FREQ 16, CCR 0x800e, TRISE 5 (a ceiling: the board's rise time slows it)",
+          "error_pct": -4.761904761904767,
+          "got_hz": 380952.38095238095,
+          "measured_bits_per_s": 0
+        },
+        "routine": {
+          "at": "0x200006c0",
+          "cycles": 176,
+          "entry": "i2c_xfer",
+          "file": "stm32f4-bus.elf",
+          "seconds": 0
+        },
+        "status": 0,
+        "via": "core"
+      }
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

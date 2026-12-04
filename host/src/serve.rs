@@ -21,6 +21,15 @@
 //! {"id": 4, "event": {"kind": "sample", "t_s": 0.001, "values": ["0x00000001"]}}
 //! ```
 //!
+//! `"lines": true` in a request runs the command as a person would see it: the lines the command line prints come as
+//! events as they are printed (`{"id": 4, "event": {"kind": "line", "stderr": false, "text": ".."}}`), and the
+//! answer adds them all as `lines` with the command line's exit code as `exit`. The page's console (dulse-design
+//! docs/152) runs this way, and its check compares these lines with the native `dory`'s.
+//!
+//! `{"cancel": true}` (or `{"cancel": ID}`) stops the request that is running, as Ctrl-C does at a terminal: a
+//! watch, capture, profile or uart read ends early and answers with what it had. Nothing running: nothing to do,
+//! and no answer.
+//!
 //! The UART tap is on from the session's start to its end (on firmware with it), and every byte it hears, during a
 //! request or between them, is kept on the host: `uart read --since "session start"` gives all of it.
 
@@ -144,6 +153,12 @@ impl Session {
         said.push(self.tap_note.clone());
         said.push("long commands (watch, capture, sample, uart read) send events as they run, before their answer".into());
         said.push("no part file picked (part is null): parts come with docs/147".into());
+        let left = if b.is_fake() { None } else { b.opened.as_deref().and_then(crate::pkg_cli::hold_file::read) };
+        if let Some(l) = &left {
+            if b.held.is_none() {
+                said.push(format!("a pin hold (pkg take) that {} left is on file: the core may be halted with the ports' clocks on; pkg release puts it back", l["pid"].as_u64().map(|p| format!("process {p}")).unwrap_or("an earlier session".into())));
+            }
+        }
         json!({
             "probe": b.opened,
             "fake": b.fake_name(),
@@ -156,6 +171,8 @@ impl Session {
             "clock_checks": b.clock_checks,
             "requests": self.requests,
             "uart_tap": b.tap.as_ref().map(|t| json!({"mask": t.mask, "baud": t.baud})),
+            "pins_held": b.held.as_ref().map(|h| json!({"part": h.part_name()})),
+            "left_hold": if b.held.is_none() { left } else { None },
             "said": said,
         })
     }
@@ -229,15 +246,54 @@ impl Session {
 
     /// Run one command of the table in the session; the answer is the result shape of docs/148 §148.2
     pub fn run(&mut self, command: &str, args: &Value) -> Value {
+        self.run_with(command, args, false)
+    }
+
+    /// [`Session::run`], and with `lines` the command line's lines too: each as an event when printed, all of them
+    /// in the answer's `lines`, and the command line's exit code as `exit`
+    pub fn run_with(&mut self, command: &str, args: &Value, lines: bool) -> Value {
+        if !lines {
+            return self.run_inner(command, args, false);
+        }
+        let kept = std::rc::Rc::new(std::cell::RefCell::new(vec![]));
+        let events = self.events.clone();
+        let k = kept.clone();
+        let sink = std::rc::Rc::new(move |err: bool, line: &str| {
+            k.borrow_mut().push(json!([err, line]));
+            if let Some(f) = &events {
+                f(json!({"kind": "line", "stderr": err, "text": line}));
+            }
+        });
+        let mut v = cli::with_sink(sink, || self.run_inner(command, args, true));
+        v["lines"] = Value::Array(kept.take());
+        v
+    }
+
+    fn run_inner(&mut self, command: &str, args: &Value, lines: bool) -> Value {
         self.requests += 1;
         let t0 = Instant::now();
         let words: Vec<String> = command.split_whitespace().map(str::to_string).collect();
         let Some(cmd) = cli::find(self.table, &words).filter(|c| c.path.len() == words.len()) else {
-            return json!({"ok": false, "command": command, "error": {"kind": "usage", "message": format!("{command} is not a command"), "hint": "dory commands"}});
+            if lines {
+                cli::emit(true, &format!("dory: {command} is not a command
+
+{}", cli::usage_text(self.table)));
+            }
+            return json!({"ok": false, "command": command, "error": {"kind": "usage", "message": format!("{command} is not a command"), "hint": "dory commands"}, "exit": 2});
         };
         let parsed = self.check(cmd, args);
+        // a line the parser refused: said as the command line says it, `usage:` and all
+        let bad_line = matches!(&parsed, Err(e) if e.kind == "usage");
+        if lines && bad_line {
+            if let Err(e) = &parsed {
+                cli::emit(true, &format!("{}
+usage: {}", e.message, cmd.usage_line()));
+            }
+        }
+        // a Ctrl-C, or the client's cancel, stops this request (interrupt.rs)
+        let _armed = crate::interrupt::arm();
         let bench = self.bench.take().expect("one request at a time");
-        let mut ctx = Ctx::new(cmd, true, parsed.as_ref().cloned().unwrap_or_default(), bench);
+        let mut ctx = Ctx::new(cmd, !lines, parsed.as_ref().cloned().unwrap_or_default(), bench);
         ctx.level = self.probe_level.map(Level::name);
         ctx.events = self.events.clone();
         let r = match parsed {
@@ -274,7 +330,18 @@ impl Session {
                 }
             }
         }
-        let v = cli::envelope(&ctx, ms, r.as_ref().err());
+        let mut v = cli::envelope(&ctx, ms, r.as_ref().err());
+        if lines {
+            if let Err(e) = &r {
+                if !bad_line {
+                    cli::emit(true, &format!("dory {}: {}", cmd.name(), e.message));
+                    if let Some(h) = &e.hint {
+                        cli::emit(true, &format!("  ({h})"));
+                    }
+                }
+            }
+            v["exit"] = json!(r.as_ref().err().map_or(0, Fail::exit_code));
+        }
         self.bench = Some(ctx.bench);
         v
     }
@@ -292,6 +359,11 @@ impl Session {
             return Err(Fail::usage("--parts: the session's part files are set when it starts (dory serve --parts DIR)"));
         }
         let argv: Vec<String> = argv.into_iter().filter(|w| w != "--json").collect();
+        if self.bench.as_ref().is_some_and(|b| b.held.is_some()) {
+            if let Some(why) = crate::pkg_cli::breaks_hold(&cmd.name(), &argv) {
+                return Err(Fail::new("refused_by_policy", format!("dory {}: the session holds the pins (pkg take), and {why}", cmd.name())).hint("pkg release first (the page's Release)"));
+            }
+        }
         let vals = cli::parse(cmd, &argv)?;
         let need = cmd.level_for(&vals);
         if need > self.level() {
@@ -365,7 +437,7 @@ impl Session {
                 self.requests += 1;
                 json!({"ok": true, "command": "session", "result": self.facts()})
             }
-            Some(c) => self.run(c, req.get("args").unwrap_or(&Value::Null)),
+            Some(c) => self.run_with(c, req.get("args").unwrap_or(&Value::Null), req.get("lines").and_then(Value::as_bool).unwrap_or(false)),
             None => json!({"ok": false, "command": Value::Null, "error": {"kind": "usage", "message": "a request needs \"command\"", "hint": "dory commands"}}),
         };
         self.events = None;
@@ -379,8 +451,28 @@ impl Session {
     }
 }
 
+impl Session {
+    /// The session ending (stdin closed, the socket gone, the page's disconnect): a hold it has (`pkg take`) is put
+    /// back first. The answer, or None with no hold.
+    pub fn end(&mut self) -> Option<Value> {
+        if self.bench.as_ref().is_none_or(|b| b.held.is_none()) {
+            return None;
+        }
+        self.events = None;
+        let v = self.run("pkg release", &Value::Null);
+        if v["ok"] != true {
+            eprintln!("dory: the session's pin hold couldn't be put back as it ended: {}", v["error"]["message"]);
+        }
+        Some(v)
+    }
+}
+
 impl Drop for Session {
     fn drop(&mut self) {
+        // not on the page: its dory_close isn't an export that can wait on WebUSB, so the page sends pkg release
+        // itself before it closes (web/page/session.js)
+        #[cfg(not(target_family = "wasm"))]
+        self.end();
         if let Some(s) = self.probe() {
             holder::release(&s);
         }
@@ -388,11 +480,12 @@ impl Drop for Session {
 }
 
 /// Which process holds a probe: a file per serial in the temp folder, so a second client's `probe_busy` can name it
+#[cfg(not(target_family = "wasm"))]
 pub mod holder {
     use std::path::PathBuf;
 
     fn path(serial: &str) -> PathBuf {
-        std::env::temp_dir().join(format!("dory-session-{}.pid", serial.chars().filter(char::is_ascii_alphanumeric).collect::<String>()))
+        crate::vfs::temp_dir().join(format!("dory-session-{}.pid", serial.chars().filter(char::is_ascii_alphanumeric).collect::<String>()))
     }
 
     pub fn claim(serial: &str) {
@@ -412,7 +505,7 @@ pub mod holder {
 
     /// Any session's holder, when the serial isn't known
     pub fn any() -> Vec<(String, u32)> {
-        let Ok(rd) = std::fs::read_dir(std::env::temp_dir()) else { return vec![] };
+        let Ok(rd) = std::fs::read_dir(crate::vfs::temp_dir()) else { return vec![] };
         rd.flatten()
             .filter_map(|e| {
                 let n = e.file_name().to_string_lossy().into_owned();
@@ -424,9 +517,28 @@ pub mod holder {
     }
 }
 
+/// The page has no temp folder and no process ids (std's panic on wasm32), and one page holds one probe anyway
+#[cfg(target_family = "wasm")]
+pub mod holder {
+    pub fn claim(_serial: &str) {}
+    pub fn release(_serial: &str) {}
+    pub fn who(_serial: &str) -> Option<u32> {
+        None
+    }
+    pub fn any() -> Vec<(String, u32)> {
+        vec![]
+    }
+}
+
 /// `dory serve`
 pub fn cmd_serve(ctx: &mut Ctx) -> Result<(), Fail> {
     let (probe, fake, max, core) = session_args(ctx)?;
+    if let Some(port) = ctx.num("--ws") {
+        #[cfg(not(target_family = "wasm"))]
+        return crate::ws::run(port as u16, crate::ws::Defaults { probe, fake, max, core, origins: ctx.all("--origin").iter().map(|s| s.to_string()).collect() });
+        #[cfg(target_family = "wasm")]
+        return Err(Fail::new("unsupported", format!("--ws {port}: the page is the other end of it")));
+    }
     let mut s = Session::open(crate::commands::TABLE, probe.as_deref(), fake.as_deref(), max, core)?;
     s.out = Some(std::rc::Rc::new(|v: Value| write_line(&v)));
     write_line(&json!({"session": s.facts()}));
@@ -434,7 +546,8 @@ pub fn cmd_serve(ctx: &mut Ctx) -> Result<(), Fail> {
         let v = s.handle(line);
         write_line(&v);
     })?;
-    // stdin closed: the session ends, and the probe is let go. Nothing more on stdout.
+    // stdin closed: the session ends (a pin hold put back), and the probe is let go. Nothing more on stdout.
+    s.end();
     std::process::exit(0)
 }
 
@@ -455,6 +568,11 @@ pub fn each_line(s: &mut Session, mut f: impl FnMut(&mut Session, &str)) -> Resu
     let (tx, rx) = channel::<std::io::Result<String>>();
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines() {
+            // a cancel can't wait its turn: the request it stops is the one holding the main thread
+            if line.as_deref().is_ok_and(is_cancel) {
+                crate::interrupt::cancel();
+                continue;
+            }
             let end = line.is_err();
             if tx.send(line).is_err() || end {
                 break;
@@ -473,6 +591,14 @@ pub fn each_line(s: &mut Session, mut f: impl FnMut(&mut Session, &str)) -> Resu
             Err(RecvTimeoutError::Disconnected) => return Ok(()),
         }
     }
+}
+
+/// A client stopping the running request: serve's `{"cancel": ..}` with no command, or MCP's
+/// `notifications/cancelled`
+pub fn is_cancel(line: &str) -> bool {
+    serde_json::from_str::<Value>(line).is_ok_and(|v| {
+        (v.get("cancel").is_some_and(|c| c != &Value::Bool(false)) && v.get("command").is_none()) || v.get("method").and_then(Value::as_str) == Some("notifications/cancelled")
+    })
 }
 
 /// No stdin on the page
@@ -550,6 +676,72 @@ mod tests {
         let v = s.run("uart read", &json!({"since": "session start"}));
         assert_eq!(v["result"]["text"], "between
 ", "{v}");
+    }
+
+    #[test]
+    fn take_control_holds_across_requests_and_puts_back() {
+        let mut s = Session::open(crate::commands::TABLE, None, Some("f4"), Level::Full, None).unwrap();
+        let running = |s: &mut Session| s.run("why", &Value::Null)["result"]["state"] != json!(["halted"]);
+        assert!(running(&mut s), "the fake f4 starts running");
+        let t = s.run("pkg take", &Value::Null);
+        assert_eq!(t["ok"], true, "{t}");
+        assert_eq!(t["result"]["was_running"], true);
+        assert!(!running(&mut s), "halted while held");
+        assert_eq!(s.facts()["pins_held"]["part"], "stm32f42x", "{}", s.facts());
+        // every pad read with the clocks on: none unknown
+        let g = s.run("pkg get", &Value::Null);
+        assert_eq!(g["result"]["in_hold"], true, "{g}");
+        assert!(g["result"]["pads"].as_array().unwrap().iter().all(|p| p["mode"] != "unknown"), "{g}");
+        // two sets, one hold: the first pin stays set through the second
+        let a = s.run("pkg set", &json!(["PA9=high", "--allow", "PA9"]));
+        assert_eq!(a["ok"], true, "{a}");
+        assert_eq!(a["result"]["put_back"], false, "{a}");
+        let b = s.run("pkg set", &json!(["PA10=low", "--allow", "PA10"]));
+        assert_eq!(b["ok"], true, "{b}");
+        let g = s.run("pkg get", &json!(["PA9", "PA10"]));
+        let pad = |g: &Value, n: &str| g["result"]["pads"].as_array().unwrap().iter().find(|p| p["pin"] == n).cloned().unwrap();
+        assert_eq!(pad(&g, "PA9")["mode"], "output", "{g}");
+        assert_eq!(pad(&g, "PA9")["level"], 1, "{g}");
+        assert_eq!(pad(&g, "PA10")["level"], 0, "{g}");
+        // what would break the hold is refused, before the probe
+        for (c, a) in [("go", Value::Null), ("pkg cross", json!(["PA9"])), ("pkg get", json!(["--via", "bs"])), ("bus spi", json!(["--jedec"]))] {
+            let r = s.run(c, &a);
+            assert_eq!(r["error"]["kind"], "refused_by_policy", "{c}: {r}");
+        }
+        assert!(!running(&mut s));
+        let r = s.run("pkg release", &Value::Null);
+        assert_eq!(r["result"]["released"], "session", "{r}");
+        assert!(running(&mut s), "resumed");
+        let g = s.run("pkg get", &json!(["PA9"]));
+        assert_ne!(pad(&g, "PA9")["mode"], "output", "put back: {g}");
+        assert_eq!(s.run("pkg release", &Value::Null)["result"]["released"], Value::Null, "nothing held");
+        // a hold the session still has when it ends is put back
+        assert_eq!(s.run("pkg take", &Value::Null)["ok"], true);
+        let e = s.end().expect("a hold to put back");
+        assert_eq!(e["result"]["released"], "session", "{e}");
+        assert!(running(&mut s));
+        assert!(s.end().is_none());
+    }
+
+    #[test]
+    fn a_hold_left_by_a_dead_process_is_put_back_from_its_record() {
+        let mut s = Session::open(crate::commands::TABLE, None, Some("f4"), Level::Full, None).unwrap();
+        let t = s.run("pkg take", &Value::Null);
+        assert_eq!(t["ok"], true, "{t}");
+        assert_eq!(s.run("pkg set", &json!(["PA9=high", "--allow", "PA9"]))["ok"], true);
+        // the process dies: its hold is gone, the part still halted with PA9 driven
+        s.bench.as_mut().unwrap().held = None;
+        let dir = crate::vfs::temp_dir().join(format!("dory-hold-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("left.json");
+        std::fs::write(&f, t["result"]["record"].to_string()).unwrap();
+        let r = s.run("pkg release", &json!(["--left", f.to_str().unwrap()]));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(r["result"]["released"], "left", "{r}");
+        assert_eq!(r["result"]["resumed"], true, "{r}");
+        let g = s.run("pkg get", &json!(["PA9"]));
+        assert_ne!(g["result"]["pads"][0]["mode"], "output", "{g}");
+        assert_ne!(s.run("why", &Value::Null)["result"]["state"], json!(["halted"]));
     }
 
     #[test]

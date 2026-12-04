@@ -31,11 +31,12 @@
  *        byte the target sends after its reset is in the tap                         -> 0x0E ts_us u32 (released)
  *   0x0F TAPLOOP port u8, on u8: the UART's own loopback (TX to RX inside the RP2350), a self-test of the tap
  *        with nothing wired                                                           -> 0x0F
- *   0x13 TRIG mode u8 (0: after nRESET's release), low_ms u16, delay_cyc u32, width_cyc u32, flags u8 (bit 0:
+ *   0x13-0x17 LAARM, LASTAT, LAREAD, LASTOP, LAMARKS: the logic analyser, src/dory_la.c's header
+ *   0x18 TRIG mode u8 (0: after nRESET's release), low_ms u16, delay_cyc u32, width_cyc u32, flags u8 (bit 0:
  *        active low): one shot of the FI trigger on GP14 (src/dory_trig.c, src/trig.pio) - nRESET held low,
  *        released, and the pin asserted delay_cyc clk_sys cycles later for width_cyc of them, both edges from
  *        PIO machines started on the same clock. The campaign loop is the host's.
- *                      -> 0x13 status u8 (0 fired, 1 no PIO room, 2 refused by the lock, 3 the pulse never
+ *                      -> 0x18 status u8 (0 fired, 1 no PIO room, 2 refused by the lock, 3 the pulse never
  *                         finished, 4 unknown mode), ts_us u32 (the release), elapsed_us u32, clk_sys_hz u32
  * Probe to host, while the tap is on (any time, not only while a script runs; request() skips them):
  *   0x12 TAP port u8, ts_us u32, drops u32, data: bytes the target sent. ts_us: when the probe took the first of
@@ -75,18 +76,22 @@
  *   0x0D DAPR    slot u8, len u16, at u16, roff u16, add u32, bytes: as DAP, with the u32 at byte `at` of the
  *                command replaced by (R word at roff) + add, R being the last response: follow a pointer just
  *                read (the stacked frame at a halted core's SP, say)
- *   0x10 TRIGARM at u32, until u32, flags u8 (bit 0: active low, bit 1: `until` is clk_sys cycles and not an
+ *   0x10 LASTART  a logic-analyser capture armed for it (LAARM trig 4) starts sampling (src/dory_la.c)
+ *   0x11 LAMARK   tag u8: the time and the capture's word count go in its side log (LAMARKS)
+ *   0x12 TRIGARM at u32, until u32, flags u8 (bit 0: active low, bit 1: `until` is clk_sys cycles and not an
  *                edge): the FI trigger armed on SWCLK's (or TCK's) rising edges, with the wire drained first,
  *                so edge 1 is the first bit of the next DAP op's transaction (src/dory_trig.c, src/trig.pio).
  *                A live arm is dropped first, and the script's end disarms. Refused by the lock: DONE 4
- *   0x11 TRIGWAIT slot u8, timeout_us u32: wait for the shot, emit [state u8, waited_us u32, measured_cyc u32]
+ *   0x13 TRIGWAIT slot u8, timeout_us u32: wait for the shot, emit [state u8, waited_us u32, measured_cyc u32]
  *                as `slot` (state 0 finished, 1 asserted and not released, 2 never asserted - the count was
  *                past the transaction, or the watched edge never came - 3 not armed), and disarm.
  *                measured_cyc is TRIGPIN --measure's count and 0 otherwise
- *   0x12 TRIGPIN delay u32, width u32, flags u8 (bit 0: active low, bit 1: arm on the line going low, bit 2:
+ *   0x14 TRIGPIN delay u32, width u32, flags u8 (bit 0: active low, bit 1: arm on the line going low, bit 2:
  *                count the wait for the edge): T2, the trigger pin asserted `delay` clk_sys cycles after an
  *                edge on GP15, for `width` of them. Nothing on this path is Dory's own doing, so the shot can
  *                sit anywhere in the target's run. Waited for by TRIGWAIT. Refused by the lock: DONE 4
+ *                TRIGARM/TRIGPIN and a logic-analyser capture both want pio2, so one refuses while the other
+ *                holds it (status 1, or DONE 2 from a script)
  *
  * Every DAP command, here or from CMSIS-DAP on interface 0, runs under dap_wire (one at a time).
  *
@@ -121,6 +126,7 @@
 #include "probe_config.h"
 #include "dory_engine.h"
 #include "dory_lock.h"
+#include "dory_la.h"
 #include "cdc_uart.h"
 #include "jtag_gpio.h"
 #include "dory_trig.h"
@@ -303,9 +309,11 @@ static uint32_t op_len(const uint8_t *p, uint32_t left)
     case 0x0D: if (left < 12) return 0; n = 12 + rd16(p + 2); break;
     case 0x0E: n = 5; break;
     case 0x0F: if (left < 4) return 0; n = 4 + rd16(p + 2); break;
-    case 0x10: n = 1 + 4 + 4 + 1; break;
-    case 0x11: n = 1 + 1 + 4; break;
+    case 0x10: n = 1; break;
+    case 0x11: n = 2; break;
     case 0x12: n = 1 + 4 + 4 + 1; break;
+    case 0x13: n = 1 + 1 + 4; break;
+    case 0x14: n = 1 + 4 + 4 + 1; break;
     default: return 0;
     }
     return n <= left ? n : 0;
@@ -326,8 +334,8 @@ static bool script_ok(void)
         }
         if (script[pc] == 0x06 && rd16(script + pc + 1) > RBUF) return false;
         if (script[pc] == 0x0F && script[pc + 1] != 0xFF && script[pc + 1] >= SLOTS) return false;
-        if (script[pc] == 0x11 && script[pc + 1] != 0xFF && script[pc + 1] >= SLOTS) return false;
-        if (script[pc] == 0x10 && rd32(script + pc + 1) == 0) return false; /* edge 0 is not a shot */
+        if (script[pc] == 0x13 && script[pc + 1] != 0xFF && script[pc + 1] >= SLOTS) return false;
+        if (script[pc] == 0x12 && rd32(script + pc + 1) == 0) return false; /* edge 0 is not a shot */
         if (script[pc] == 0x0D) {
             if (script[pc + 1] != 0xFF && script[pc + 1] >= SLOTS) return false;
             if (rd16(script + pc + 2) > RBUF || (uint32_t)rd16(script + pc + 4) + 4 > rd16(script + pc + 2)) return false;
@@ -446,6 +454,7 @@ static void job(void *arg)
     (void)arg;
     for (;;) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        dory_la_script_started(); /* docs/153: a capture armed on the next script starts here */
         uint32_t t0 = time_us_32(), iterations = 0, pc = 0;
         uint32_t loop_pc[DEPTH], loop_left[DEPTH], loop_i[DEPTH];
         int sp = 0;
@@ -484,9 +493,11 @@ static void job(void *arg)
                 if ((iterations & 0xFF) == 0) taskYIELD();
                 break;
             case 0x05: {
-                uint32_t us = rd32(p + 1);
-                if (us >= 2000) vTaskDelay(pdMS_TO_TICKS(us / 1000));
-                else busy_wait_us_32(us);
+                /* Sleep all but the last ms or so in ticks (50 us each), then busy-wait to the deadline. It slept
+                 * us / 1000 whole ms before, so a 2.5 ms wait was 2 ms (docs/153's capture of a 1200 baud UART). */
+                uint32_t us = rd32(p + 1), end = time_us_32() + us;
+                if (us >= 2000) vTaskDelay((us - 1000) / (1000000 / configTICK_RATE_HZ));
+                while ((int32_t)(time_us_32() - end) < 0) tight_loop_contents();
                 break;
             }
             case 0x06: {
@@ -566,7 +577,13 @@ static void job(void *arg)
             case 0x0B:
                 if ((R_word(rd16(p + 1)) & rd32(p + 3)) == rd32(p + 7)) next = skip_ops(next, rd16(p + 11));
                 break;
-            case 0x10: {
+            case 0x10: /* LASTART: a capture armed for it starts sampling (docs/153, dory_la.c) */
+                dory_la_start_op();
+                break;
+            case 0x11: /* LAMARK tag: the time and the capture's word count, in its side log */
+                dory_la_mark(p[1]);
+                break;
+            case 0x12: {
                 struct dory_trig_arm a = {
                     .at = rd32(p + 1), .until = rd32(p + 5),
                     .active_low = (p[9] & 1) != 0, .width_mode = (p[9] & 2) != 0,
@@ -575,7 +592,7 @@ static void job(void *arg)
                 if (st) { reason = st == 2 ? 4 : 2; next = script_len; }
                 break;
             }
-            case 0x11: {
+            case 0x13: {
                 uint32_t waited = 0;
                 uint8_t rec[9];
                 rec[0] = dory_trig_wait(rd32(p + 2), &waited);
@@ -585,7 +602,7 @@ static void job(void *arg)
                 if (p[1] != 0xFF) emit(p[1], rec, sizeof rec);
                 break;
             }
-            case 0x12: {
+            case 0x14: {
                 struct dory_trig_pin tp = {
                     .delay_cyc = rd32(p + 1), .width_cyc = rd32(p + 5),
                     .active_low = (p[9] & 1) != 0, .falling = (p[9] & 2) != 0, .measure = (p[9] & 4) != 0,
@@ -759,9 +776,9 @@ static void handle(const uint8_t *f, uint32_t n)
         out[0] = 0x0F;
         send_frame(out, 1, NULL, 0);
         break;
-    case 0x13: {
+    case 0x18: {
         if (n < 13) return;
-        out[0] = 0x13;
+        out[0] = 0x18;
         wr32(out + 2, 0);
         wr32(out + 6, 0);
         wr32(out + 10, clock_get_hz(clk_sys));
@@ -820,6 +837,12 @@ static void handle(const uint8_t *f, uint32_t n)
         out[0] = 0x08;
         send_frame(out, 1, NULL, 0);
         break;
+    case 0x13: case 0x14: case 0x15: case 0x16: case 0x17: { /* the logic analyser, dory_la.c (inspect: reads pins) */
+        const uint8_t *body;
+        uint32_t bn, k = dory_la_op(f, n, out, &body, &bn);
+        if (k) send_frame(out, k, bn ? body : NULL, bn);
+        break;
+    }
     case 0x05:
         if (n < 3 || f[1] >= 30) return;
         if (!dory_lock_pins_ok(1u << f[1])) { out[0] = 0x85; send_frame(out, 1, NULL, 0); break; }

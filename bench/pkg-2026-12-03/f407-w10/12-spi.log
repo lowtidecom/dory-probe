@@ -1,0 +1,42 @@
+> dory bus spi --jedec --cs PB12 --sck PB13 --mosi PB15 --miso PB14 --allow PB12,PB13,PB15
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 50 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+(the pins' registers put back; the core resumed)
+spi (mode 0, CS PB12 SCK PB13 MOSI PB15 MISO PB14): wrote 9f, read ff ff ff
+  JEDEC ID: all ones: nothing drove MISO (no flash, or MISO pulled up)
+a bit-bang on the core (PB13 has no SCK AF, PB15 has no MOSI AF, PB14 MISO is on SPI2), 40 cycles a half clock at HCLK 16 MHz (HSI 16 MHz): 200000 Hz at most (each bit's own code adds to it)
+32 bits in 0.546 ms by the core's cycle counter: about 58561 bits/s overall, the gaps between bytes included
+routine stm32f4-bus.elf spi_xfer at 0x2000075c: 8743 cycles (0.55 ms at HCLK 16 MHz); 3380 bytes of RAM at 0x20000000 saved and put back, the core's registers too
+pull: the GPIO's weak pull-up (~40 kOhm) on the open-drain or input lines
+
+> dory bus spi --jedec --cs PB12 --sck PB13 --mosi PB15 --miso PB14 --bang --allow PB12,PB13,PB15
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 48 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+(the pins' registers put back; the core resumed)
+spi (mode 0, CS PB12 SCK PB13 MOSI PB15 MISO PB14): wrote 9f, read ff ff ff
+  JEDEC ID: all ones: nothing drove MISO (no flash, or MISO pulled up)
+a bit-bang on the core (--bang), 40 cycles a half clock at HCLK 16 MHz (HSI 16 MHz): 200000 Hz at most (each bit's own code adds to it)
+32 bits in 0.546 ms by the core's cycle counter: about 58561 bits/s overall, the gaps between bytes included
+routine stm32f4-bus.elf spi_xfer at 0x2000075c: 8743 cycles (0.55 ms at HCLK 16 MHz); 3380 bytes of RAM at 0x20000000 saved and put back, the core's registers too
+pull: the GPIO's weak pull-up (~40 kOhm) on the open-drain or input lines
+
+> dory bus spi --write 9f --read 3 --hz 400000 --cs PB12 --sck PB13 --mosi PB15 --miso PB14 --allow PB12,PB13,PB15
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 49 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+(the pins' registers put back; the core resumed)
+dory bus spi: 400000 Hz is 20 cycles a half clock at 16 MHz: too few for a bit-bang (at least 40)
+
+> dory why
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 51 ms)
+core running; DFSR 0x01 ["HALTED (halt request or step)"]
+
+> dory read 0x2001ffc0 16
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 16 bytes at 0x2001ffc0 in 0.247 s (0 KB/s, SWD 3.750 MHz asked 4000 kHz)
+2001ffc0: 17 fa 7e c0 07 00 00 00 01 00 00 00 03 f0 02 00
+
+> dory read 0xE000ED28 8
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 8 bytes at 0xe000ed28 in 0.231 s (0 KB/s, SWD 3.750 MHz asked 4000 kHz)
+e000ed28: 00 00 00 00 00 00 00 00
+

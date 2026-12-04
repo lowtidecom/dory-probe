@@ -60,8 +60,8 @@ fn cortexm_only(ctx: &Ctx) -> Result<(), Fail> {
 
 /// An e200's run: the Cortex-M's options are refused
 fn e200_only(ctx: &Ctx) -> Result<(), Fail> {
-    match ["--commit", "--routine"].iter().find(|f| ctx.has(f)) {
-        Some(f) => Err(Fail::usage(format!("{f} is a Cortex-M's (an FLM routine, a plan's hash); on an e200 dory flash plans and checks as it writes"))),
+    match ["--commit", "--routine", "--vdd"].iter().find(|f| ctx.has(f)) {
+        Some(f) => Err(Fail::usage(format!("{f} is a Cortex-M's (an FLM routine, a plan's hash, the supply that picks the routine); on an e200 dory flash plans and checks as it writes"))),
         None => Ok(()),
     }
 }
@@ -79,7 +79,7 @@ fn target<T: Transport>(ctx: &mut Ctx, dap: &mut Dap<T>) -> Result<(&'static Loa
         None => None,
     };
     let path = (l.origin == Origin::External).then_some(l.path.as_str());
-    let t = Target::new(&l.file, path, routine.as_ref().map(|(n, b)| (n.as_str(), b.clone()))).map_err(|e| Fail::new("unsupported", e))?;
+    let t = Target::new(&l.file, path, routine.as_ref().map(|(n, b)| (n.as_str(), b.clone())), ctx.num("--vdd")).map_err(|e| Fail::new("unsupported", e))?;
     Ok((l, t))
 }
 
@@ -93,6 +93,7 @@ fn say_plan(ctx: &mut Ctx, p: &Plan) {
         p.size_kb.map(|k| format!(" ({k} KB of flash)")).unwrap_or_default(),
         p.hash
     ));
+    ctx.say(format!("  routine {}", p.routine_why));
     for s in &p.sectors {
         ctx.say(format!(
             "  {:#010x} {:>6} KB  {}{}",
@@ -118,8 +119,9 @@ pub fn write(ctx: &mut Ctx) -> Result<(), Fail> {
     let image = ctx.read_file(&f)?;
     let want = ctx.get("--commit").map(str::to_string);
     let (mut dap, mut d) = connect(ctx)?;
-    let (l, t) = target(ctx, &mut dap)?;
-    crate::part_cli::with_reads(ctx, &mut dap, Some(Some(l)), |ctx, dap| {
+    let (l, mut t) = target(ctx, &mut dap)?;
+    t.progress = ctx.events.clone();
+    crate::part_cli::with_flash(ctx, &mut dap, l, |ctx, dap| {
         let t0 = dory_probe::clock::Instant::now();
         let (p, r) = flash::flash_cortexm(dap, &mut *d, &t, at, &image, want.as_deref())?;
         say_plan(ctx, &p);
@@ -140,7 +142,7 @@ pub fn plan(ctx: &mut Ctx) -> Result<(), Fail> {
     let image = ctx.read_file(&f)?;
     let (mut dap, mut d) = connect(ctx)?;
     let (l, t) = target(ctx, &mut dap)?;
-    crate::part_cli::with_reads(ctx, &mut dap, Some(Some(l)), |ctx, dap| {
+    crate::part_cli::with_flash(ctx, &mut dap, l, |ctx, dap| {
         let kb = flash::size_kb(dap, t.part)?;
         let tt = flash::touched(&t.part.flash_sectors(kb), at, image.len() as u32).map_err(|e| Fail::new("refused_by_policy", e))?;
         let span: u32 = tt.iter().map(|s| s.1).sum();
@@ -164,7 +166,7 @@ pub fn verify(ctx: &mut Ctx) -> Result<(), Fail> {
     let image = ctx.read_file(&f)?;
     let (mut dap, mut d) = connect(ctx)?;
     let (l, t) = target(ctx, &mut dap)?;
-    crate::part_cli::with_reads(ctx, &mut dap, Some(Some(l)), |ctx, dap| {
+    crate::part_cli::with_flash(ctx, &mut dap, l, |ctx, dap| {
         let kb = flash::size_kb(dap, t.part)?;
         flash::touched(&t.part.flash_sectors(kb), at, image.len() as u32).map_err(|e| Fail::new("refused_by_policy", e))?;
         let start = at & !3;
@@ -194,7 +196,7 @@ pub fn erase(ctx: &mut Ctx) -> Result<(), Fail> {
     let addrs = ctx.nums("ADDR");
     let (mut dap, _d) = connect(ctx)?;
     let (l, t) = target(ctx, &mut dap)?;
-    crate::part_cli::with_reads(ctx, &mut dap, Some(Some(l)), |ctx, dap| {
+    crate::part_cli::with_flash(ctx, &mut dap, l, |ctx, dap| {
         let r = flash::erase_cortexm(dap, &t, &addrs)?;
         for (a, s) in &r {
             ctx.say(format!("{a:#010x} erased in {s:.2} s"));

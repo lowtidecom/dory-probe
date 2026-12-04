@@ -95,8 +95,25 @@ pub fn read_setup<T: Transport>(ctx: &mut Ctx, dap: &mut Dap<T>) -> Result<ReadS
 /// The part's `[reads] setup` made (read-modify-write), for reads of target memory while the core may run (G7100:
 /// the F4's DBGMCU_CR). No part file for the target: nothing set, and the reads go ahead as they would have.
 pub fn read_setup_for<T: Transport>(ctx: &mut Ctx, dap: &mut Dap<T>, l: Option<&Loaded>) -> Result<ReadSetup, Fail> {
-    use dory_probe::cortexm::{read32, write32};
     let ops = l.and_then(|l| l.file.reads.as_ref()).map(|r| r.setup.clone()).unwrap_or_default();
+    setup_ops(ctx, dap, ops)
+}
+
+/// `f` with the part's `[reads] setup` and its `[flash] setup` made (dory flash: the F4's DBG_IWDG_STOP, G7207), and
+/// both put back after whatever `f` returned
+pub fn with_flash<T: Transport, R>(ctx: &mut Ctx, dap: &mut Dap<T>, l: &Loaded, f: impl FnOnce(&mut Ctx, &mut Dap<T>) -> Result<R, Fail>) -> Result<R, Fail> {
+    let mut ops = l.file.reads.as_ref().map(|r| r.setup.clone()).unwrap_or_default();
+    ops.extend(l.file.flash.as_ref().map(|f| f.setup.clone()).unwrap_or_default());
+    let s = setup_ops(ctx, dap, ops)?;
+    let r = f(ctx, dap);
+    let back = put_back(dap, s);
+    let v = r?;
+    back?;
+    Ok(v)
+}
+
+fn setup_ops<T: Transport>(ctx: &mut Ctx, dap: &mut Dap<T>, ops: Vec<crate::parts::NamedOp>) -> Result<ReadSetup, Fail> {
+    use dory_probe::cortexm::{read32, write32};
     let mut back = vec![];
     let mut set = vec![];
     for o in &ops {
@@ -177,6 +194,9 @@ pub fn show(ctx: &mut Ctx) -> Result<(), Fail> {
         ctx.say(format!("  debug: jtag {}; {}", if taps.is_empty() { "none".into() } else { taps.join(", ") }, if aps.is_empty() { "no APs".into() } else { aps.join(", ") }));
         if let Some(t) = &d.once {
             ctx.say(format!("  debug: OnCE TAP {:#010x} IR {} ({})", t.idcode, t.ir_len, t.what));
+        }
+        if let Some(t) = &d.tap_enable {
+            ctx.say(format!("  debug: TAP enable {} {} ({})", t.pin, t.level, t.what));
         }
     }
     if let Some(m) = &f.memory {

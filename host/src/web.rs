@@ -210,7 +210,9 @@ impl DoryIface {
                 }
             }
             let data = inp(Iface::Dory, IN_SIZE, ms).map_err(|e| match e {
-                Error::Transport(s) if s.contains("no answer") => Error::Transport("timed out waiting for the Dory interface".into()),
+                // a timeout, as the native module says it (usb.rs): live::run and the UART listen wait in short
+                // slices and go on after one (G7262: a Transport error here ended a live watch at its first quiet 20 ms)
+                Error::Transport(s) if s.contains("no answer") => Error::Timeout("timed out waiting for the Dory interface".into()),
                 e => e,
             })?;
             self.rx.extend_from_slice(&data);

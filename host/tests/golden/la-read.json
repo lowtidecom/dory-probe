@@ -1,0 +1,75 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "la read",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "base": 0,
+      "complete": true,
+      "count": 8,
+      "marks": [],
+      "rate_hz": 1000000.0,
+      "rows": [
+        {
+          "edges": 0,
+          "first_edge_us": null,
+          "pin": "GP0",
+          "start": 1
+        },
+        {
+          "edges": 0,
+          "first_edge_us": null,
+          "pin": "GP1",
+          "start": 1
+        },
+        {
+          "edges": 0,
+          "first_edge_us": null,
+          "pin": "GP2",
+          "start": 1
+        },
+        {
+          "edges": 0,
+          "first_edge_us": null,
+          "pin": "GP3",
+          "start": 1
+        },
+        {
+          "edges": 0,
+          "first_edge_us": null,
+          "pin": "GP4",
+          "start": 1
+        },
+        {
+          "edges": 0,
+          "first_edge_us": null,
+          "pin": "GP5",
+          "start": 1
+        },
+        {
+          "edges": 0,
+          "first_edge_us": null,
+          "pin": "GP6",
+          "start": 1
+        },
+        {
+          "edges": 0,
+          "first_edge_us": null,
+          "pin": "GP7",
+          "start": 1
+        }
+      ],
+      "samples": 4096,
+      "seconds": 0,
+      "t_start_us": 0,
+      "trigger_sample": null
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

@@ -189,6 +189,11 @@ pub fn sweep_point(dap: &mut Dap<impl Transport>, d: &mut dyn Link, hz: u32, add
 
 /// Run a script and collect every record's data until it ends
 pub fn run_collect(d: &mut dyn Link, script: &[u8]) -> Result<Vec<Vec<u8>>, Error> {
+    Ok(run_collect_timed(d, script)?.0)
+}
+
+/// [`run_collect`], and how long the script ran on the probe (its Done frame's microseconds: no USB in it)
+pub fn run_collect_timed(d: &mut dyn Link, script: &[u8]) -> Result<(Vec<Vec<u8>>, u32), Error> {
     let f = d.request(&[&[0x01u8][..], script].concat())?;
     if f.get(1) != Some(&0) {
         return Err(Error::Transport(format!("script refused: {f:02x?}")));
@@ -197,7 +202,7 @@ pub fn run_collect(d: &mut dyn Link, script: &[u8]) -> Result<Vec<Vec<u8>>, Erro
     loop {
         match engine::decode(&d.recv(Duration::from_secs(30))?) {
             Some(Event::Record { data, .. }) => out.push(data),
-            Some(Event::Done { .. }) => return Ok(out),
+            Some(Event::Done { us, .. }) => return Ok((out, us)),
             None => {}
         }
     }

@@ -15,28 +15,28 @@
       ],
       "left_as": "the core resumed if it was running",
       "report": {
-        "driven": 0,
+        "driven": 2,
         "findings": [],
         "one_way": [],
         "part": "fake",
         "pins": [
           {
-            "class": "L",
+            "class": "F",
             "down_ones": 0,
             "name": "P0",
             "settle_us": 0,
             "slow": false,
-            "up_ones": 0,
-            "walk": "not floating"
+            "up_ones": 9,
+            "walk": "driven"
           },
           {
-            "class": "L",
+            "class": "F",
             "down_ones": 0,
             "name": "P1",
             "settle_us": 0,
             "slow": false,
-            "up_ones": 0,
-            "walk": "not floating"
+            "up_ones": 9,
+            "walk": "driven"
           }
         ],
         "shorts": []

@@ -9,6 +9,8 @@ extern crate self as dory_probe;
 
 pub mod adi;
 pub mod bscan;
+pub mod bus;
+pub mod busrun;
 pub mod check;
 pub mod clock;
 pub mod cortexm;
@@ -27,8 +29,11 @@ pub mod fake_c90;
 pub mod fake_core;
 pub mod fake_e200;
 pub mod fake_f4flash;
+pub mod fake_f4periph;
+pub mod fake_gpio;
 pub mod fake_link;
 pub mod fake_mem;
+pub mod fake_thumb;
 pub mod flash;
 pub mod flm;
 pub mod flash_mpc56;
@@ -37,10 +42,13 @@ pub mod interrupt;
 
 pub mod jtag;
 pub mod jtag_ir;
+pub mod la;
 pub mod link;
 pub mod live;
 pub mod lock;
+pub mod package;
 pub mod parts;
+pub mod pinstate;
 pub mod pins;
 pub mod pins_find;
 pub mod probe_state;
@@ -50,6 +58,7 @@ pub mod stub;
 pub mod tck;
 pub mod tck_cache;
 pub mod uart_tap;
+pub mod vfs;
 pub mod topology;
 #[cfg(not(target_family = "wasm"))]
 pub mod usb;
@@ -65,12 +74,16 @@ pub mod commands;
 pub mod e200_cli;
 pub mod flash_cli;
 pub mod find_cli;
+pub mod la_cli;
 pub mod lock_cli;
 pub mod mcp;
 pub mod part_cli;
+pub mod pkg_cli;
 pub mod serve;
 pub mod tck_cli;
 pub mod trig_cli;
+#[cfg(not(target_family = "wasm"))]
+pub mod ws;
 /// On wasm the page does the USB, through WebUSB (step W0 of dulse-design docs/148)
 #[cfg(target_family = "wasm")]
 #[path = "web.rs"]

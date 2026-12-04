@@ -18,11 +18,12 @@
         "addr": "0x08008000",
         "bytes": 20480,
         "erase": 2,
-        "hash": "2ac02bbd29eea31e",
+        "hash": "0905d75f2ad4595e",
         "image_sha256": "1ee4d06c3597633f19a9a2153c3c79aee426349164d3b90324e3afb1e7649c63",
         "part": "stm32f42x",
         "program_bytes": 32768,
         "routine": "stm32f4.flm",
+        "routine_why": "stm32f4.flm: a 3300 mV supply (the part file's supply_mv) is in its range, the first that fits of stm32f4.flm 2700-3600 mV, stm32f4-x8.flm 1800-3600 mV",
         "sectors": [
           {
             "action": "erase+program",
@@ -42,7 +43,8 @@
         "size_kb": 2048
       },
       "read_setup": [
-        "DBGMCU_CR DBG_SLEEP: debug reads of flash right while the core runs (G7100)"
+        "DBGMCU_CR DBG_SLEEP: debug reads of flash right while the core runs (G7100)",
+        "DBGMCU_APB1_FZ DBG_IWDG_STOP: the IWDG stopped while the core is halted between routine calls (G7207)"
       ]
     },
     "tck_khz": 4000,

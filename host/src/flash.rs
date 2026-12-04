@@ -93,20 +93,47 @@ pub struct Target<'a> {
     pub routine_sha256: String,
     pub flm: Flm,
     pub ram: RamLayout,
+    /// Why this routine, in words: the supply against each routine's VDD range (docs/147 `[flash]`), or the file given
+    pub routine_why: String,
+    /// Each sector's erase, each buffer's program and each sector's verify as they happen (a session's events: the
+    /// page's progress bar, docs/152 §152.3 item 1); none outside a session
+    pub progress: Option<std::rc::Rc<dyn Fn(serde_json::Value)>>,
 }
 
 impl<'a> Target<'a> {
-    /// The part's `[flash]`, its routine (or `routine`, a file the user gave: a vendor's FLM)
-    pub fn new(part: &'a PartFile, part_path: Option<&str>, routine: Option<(&str, Vec<u8>)>) -> Result<Target<'a>, String> {
+    /// The part's `[flash]`, its routine for a supply of `vdd` mV (else the part file's; [`PartFile::pick_routine`]),
+    /// or `routine`, a file the user gave (a vendor's FLM)
+    pub fn new(part: &'a PartFile, part_path: Option<&str>, routine: Option<(&str, Vec<u8>)>, vdd: Option<u32>) -> Result<Target<'a>, String> {
         let f = part.flash.as_ref().ok_or_else(|| format!("{}: the part file has no [flash] section: dory can't flash it yet", part.part.name))?;
-        let (name, bytes) = match routine {
-            Some((n, b)) => (n.to_string(), b),
-            None => (f.routine.clone(), part.routine_bytes(part_path)?),
+        let (name, bytes, why) = match routine {
+            Some((n, b)) => (n.to_string(), b, format!("{n}: the routine given (--routine), not the part file's")),
+            None => {
+                let n = part.pick_routine(vdd)?;
+                let b = crate::parts::routine_named(&n, part_path)?;
+                let why = match f.vdd_mv {
+                    None => format!("{n}: the part file's only routine"),
+                    Some(r) => {
+                        let (v, said) = match vdd {
+                            Some(v) => (v, "--vdd"),
+                            None => (f.supply_mv.unwrap_or(0), "the part file's supply_mv"),
+                        };
+                        let all: Vec<String> = std::iter::once((&f.routine, r)).chain(f.alt.iter().map(|a| (&a.routine, a.vdd_mv))).map(|(a, r)| format!("{a} {}-{} mV", r[0], r[1])).collect();
+                        format!("{n}: a {v} mV supply ({said}) is in its range, the first that fits of {}", all.join(", "))
+                    }
+                };
+                (n, b, why)
+            }
         };
         let flm = Flm::parse(&bytes).map_err(|e| format!("routine {name}: {e}"))?;
         part.check_routine(&flm).map_err(|e| format!("{}: {e}", part.part.name))?;
         let ram = RamLayout::new(f.ram, &flm)?;
-        Ok(Target { part, routine: name, routine_sha256: crate::e200_trace::sha256(&bytes), flm, ram })
+        Ok(Target { part, routine: name, routine_sha256: crate::e200_trace::sha256(&bytes), flm, ram, routine_why: why, progress: None })
+    }
+
+    fn progress(&self, v: serde_json::Value) {
+        if let Some(f) = &self.progress {
+            f(v)
+        }
     }
 }
 
@@ -127,6 +154,8 @@ pub struct SectorOut {
 pub struct Plan {
     pub part: String,
     pub routine: String,
+    /// why that routine (not in the hash: the routine's own bytes are)
+    pub routine_why: String,
     #[serde(serialize_with = "crate::hex::u32")]
     pub addr: u32,
     pub bytes: u32,
@@ -203,7 +232,7 @@ pub fn plan(t: &Target, size_kb: Option<u32>, addr: u32, image: &[u8], old: &[u8
     let erase = out.iter().filter(|s| s.action.starts_with("erase")).count() as u32;
     let program_bytes = writes.iter().map(|w| w.1 as u64).sum();
     let hash = crate::e200_trace::sha256(key.as_bytes())[..16].to_string();
-    Ok(Plan { part: t.part.part.name.clone(), routine: t.routine.clone(), addr, bytes: image.len() as u32, image_sha256: crate::e200_trace::sha256(image), size_kb, sectors: out, erase, program_bytes, hash, writes, first, new })
+    Ok(Plan { part: t.part.part.name.clone(), routine: t.routine.clone(), routine_why: t.routine_why.clone(), addr, bytes: image.len() as u32, image_sha256: crate::e200_trace::sha256(image), size_kb, sectors: out, erase, program_bytes, hash, writes, first, new })
 }
 
 #[derive(Debug, Default, Clone, Serialize)]
@@ -392,7 +421,9 @@ pub fn commit_cortexm<T: Transport>(dap: &mut Dap<T>, d: &mut dyn Link, t: &Targ
     let t0 = Instant::now();
     if p.erase > 0 {
         init(dap, t, 1)?;
-        for s in p.sectors.iter().filter(|s| s.action.starts_with("erase")) {
+        let n = p.sectors.iter().filter(|s| s.action.starts_with("erase")).count();
+        for (k, s) in p.sectors.iter().filter(|s| s.action.starts_with("erase")).enumerate() {
+            t.progress(serde_json::json!({"kind": "flash", "phase": "erase", "addr": format!("{:#010x}", s.addr), "size": s.size, "done": k, "of": n}));
             let rc = call(dap, t, &format!("EraseSector({:#010x})", s.addr), t.flm.entries.erase_sector, &[s.addr], to_erase)?;
             check_rc(&format!("EraseSector({:#010x})", s.addr), rc)?;
         }
@@ -417,6 +448,7 @@ pub fn commit_cortexm<T: Transport>(dap: &mut Dap<T>, d: &mut dyn Link, t: &Targ
         fill(d, t.ram.bufs[0], &chunks[0].1)?;
         for i in 0..chunks.len() {
             let (dst, c) = &chunks[i];
+            t.progress(serde_json::json!({"kind": "flash", "phase": "program", "addr": format!("{dst:#010x}"), "size": c.len() * 4, "done": i, "of": chunks.len()}));
             let buf = t.ram.bufs[i % 2];
             let len = c.len() as u32 * 4;
             let mut done = 0;
@@ -440,6 +472,7 @@ pub fn commit_cortexm<T: Transport>(dap: &mut Dap<T>, d: &mut dyn Link, t: &Targ
     // verify the sectors erased or programmed (a skipped one was just read and matched)
     let t0 = Instant::now();
     for s in p.sectors.iter().filter(|s| s.action != "skip") {
+        t.progress(serde_json::json!({"kind": "flash", "phase": "verify", "addr": format!("{:#010x}", s.addr), "size": s.size}));
         let off = (s.addr - p.first) as usize;
         let want = &p.new[off..off + s.size as usize];
         let got = read_bytes(d, s.addr, s.size)?;
@@ -499,7 +532,7 @@ mod tests {
     #[test]
     fn ram_layout_fits_the_f4s() {
         let p = f42x();
-        let t = Target::new(p, None, None).unwrap();
+        let t = Target::new(p, None, None, None).unwrap();
         assert_eq!(t.ram.bkpt, 0x2000_0000);
         assert_eq!(t.ram.load, 0x2000_0020);
         assert_eq!(t.ram.buf_size, 0x4000);
@@ -530,7 +563,7 @@ mod tests {
     #[test]
     fn a_plan_hash_follows_what_it_was_made_from() {
         let p = f42x();
-        let t = Target::new(p, None, None).unwrap();
+        let t = Target::new(p, None, None, None).unwrap();
         let old = vec![0xFFu8; 0x4000];
         let img = vec![0x55u8; 0x100];
         let a = plan(&t, Some(2048), 0x0800_8000, &img, &old).unwrap();
@@ -560,7 +593,13 @@ mod tests {
     }
 
     fn bench(f407: bool) -> Bench {
-        let f = if f407 { FakeF4::f40x() } else { FakeF4::new() };
+        bench_with(f407, |_| {})
+    }
+
+    /// The bench with something changed on the fake first (a watchdog, the supply)
+    fn bench_with(f407: bool, set: impl FnOnce(&mut FakeF4)) -> Bench {
+        let mut f = if f407 { FakeF4::f40x() } else { FakeF4::new() };
+        set(&mut f);
         let flash = f.flash.clone();
         let t = Shared(Rc::new(RefCell::new(f)));
         let mut dap = Dap::new(t.clone());
@@ -585,10 +624,98 @@ mod tests {
         f.data[(a - 0x0800_0000) as usize..(a - 0x0800_0000) as usize + n].to_vec()
     }
 
+    /// stm32f42x.toml with its supply changed, and its x8 routine left in or taken out
+    fn planted(supply_mv: u32, alt: bool) -> &'static PartFile {
+        let text = crate::parts::BUILTIN.iter().find(|(n, _)| *n == "stm32f42x.toml").unwrap().1;
+        let mut t = text.replace("supply_mv = 3300", &format!("supply_mv = {supply_mv}"));
+        assert_ne!(t, text);
+        if !alt {
+            let a = t.find("alt = [").unwrap();
+            let b = a + t[a..].find('\n').unwrap() + 1;
+            t.replace_range(a..b, "");
+        }
+        Box::leak(Box::new(PartFile::parse(&t).unwrap()))
+    }
+
+    fn resets(f: &F4Flash) -> usize {
+        f.log.iter().filter(|e| **e == Event::WatchdogReset).count()
+    }
+
+    /// G7207: an IWDG the application started (KR 0xCCCC; WDG_SW 1, so Init leaves its timeout alone) keeps
+    /// counting while the routine runs. A 128 KB erase outlasts its reset timeout, so the routine has to feed it.
+    #[test]
+    fn a_software_watchdog_is_fed_through_a_long_erase() {
+        let mut b = bench(false);
+        b.flash.borrow_mut().write(crate::fake_f4flash::IWDG_KR, 0xCCCC);
+        let t = Target::new(part("stm32f42x"), None, None, None).unwrap();
+        let img = pattern(0x20000, 8);
+        flash_cortexm(&mut b.dap, &mut b.d, &t, 0x080E_0000, &img, None).unwrap();
+        let f = b.flash.borrow();
+        assert_eq!(resets(&f), 0);
+        assert_eq!(erases(&f), vec![11]);
+        assert_eq!(f.iwdg.pr, 0, "a software watchdog's timeout is the application's");
+        assert_eq!(flash_bytes(&f, 0x080E_0000, img.len()), img);
+    }
+
+    /// G7207: an IWDG on from reset (WDG_SW 0) gets its longest timeout from Init, as ST's routine gives it
+    #[test]
+    fn a_hardware_watchdog_gets_the_longest_timeout() {
+        let mut b = bench_with(true, |f| f.hardware_watchdog());
+        let t = Target::new(part("stm32f40x"), None, None, None).unwrap();
+        let img = pattern(0x20000, 9);
+        flash_cortexm(&mut b.dap, &mut b.d, &t, 0x080E_0000, &img, None).unwrap();
+        let f = b.flash.borrow();
+        assert_eq!(resets(&f), 0);
+        assert_eq!((f.iwdg.pr, f.iwdg.rlr), (6, 0xFFF));
+    }
+
+    /// G7208: a board at 1.8 V gets the x8 routine; the x32 one there is what the fake counts as out of spec
+    #[test]
+    fn a_low_supply_gets_the_x8_routine() {
+        let p = planted(1800, true);
+        let t = Target::new(p, None, None, None).unwrap();
+        assert_eq!(t.routine, "stm32f4-x8.flm");
+        let mut b = bench_with(false, |f| f.flash.borrow_mut().vdd_mv = 1800);
+        let img = pattern(0x8000, 4);
+        flash_cortexm(&mut b.dap, &mut b.d, &t, 0x0800_8000, &img, None).unwrap();
+        assert_eq!(b.flash.borrow().out_of_spec, 0);
+        assert_eq!(flash_bytes(&b.flash.borrow(), 0x0800_8000, img.len()), img);
+        // --vdd says otherwise: the x32 routine, which at 1.8 V is out of spec
+        let t32 = Target::new(p, None, None, Some(3300)).unwrap();
+        assert_eq!(t32.routine, "stm32f4.flm");
+        flash_cortexm(&mut b.dap, &mut b.d, &t32, 0x0800_8000, &pattern(0x8000, 5), None).unwrap();
+        assert!(b.flash.borrow().out_of_spec > 0);
+    }
+
+    /// G7208: a supply no routine is for is refused before anything is read or written
+    #[test]
+    fn a_supply_with_no_routine_is_refused() {
+        let p = planted(1800, false);
+        let e = Target::new(p, None, None, None).err().unwrap();
+        assert!(e.contains("no [flash] routine for a 1800 mV supply"), "{e}");
+        assert_eq!(Target::new(p, None, None, Some(3300)).unwrap().routine, "stm32f4.flm");
+        let e = Target::new(part("stm32f42x"), None, None, Some(1500)).err().unwrap();
+        assert!(e.contains("1500 mV"), "{e}");
+    }
+
+    /// The fake runs any routine's code, so the x8 one is checked the same way: byte writes at PSIZE 0
+    #[test]
+    fn the_x8_routine_writes_bytes() {
+        let mut b = bench(true);
+        let t = Target::new(part("stm32f40x"), None, None, Some(2000)).unwrap();
+        assert_eq!(t.routine, "stm32f4-x8.flm");
+        let mut img = pattern(0x4000, 11);
+        img[5] = 0xFF;
+        flash_cortexm(&mut b.dap, &mut b.d, &t, 0x0801_0000, &img, None).unwrap();
+        let f = b.flash.borrow();
+        assert_eq!(flash_bytes(&f, 0x0801_0000, img.len()), img);
+        assert_eq!(erases(&f), vec![4]);
+    }
+
     #[test]
     fn a_new_image_then_the_same_again() {
         let mut b = bench(false);
-        let t = Target::new(part("stm32f42x"), None, None).unwrap();
+        let t = Target::new(part("stm32f42x"), None, None, None).unwrap();
         let img = pattern(0x8000, 3);
         let (p, r) = flash_cortexm(&mut b.dap, &mut b.d, &t, 0x0800_8000, &img, None).unwrap();
         assert_eq!(p.size_kb, Some(2048));
@@ -606,7 +733,7 @@ mod tests {
     #[test]
     fn a_partly_covered_sector_keeps_the_rest() {
         let mut b = bench(false);
-        let t = Target::new(part("stm32f42x"), None, None).unwrap();
+        let t = Target::new(part("stm32f42x"), None, None, None).unwrap();
         let old = pattern(0x4000, 9);
         b.flash.borrow_mut().data[0x8000..0xC000].copy_from_slice(&old);
         let img = pattern(0x100, 50);
@@ -621,7 +748,7 @@ mod tests {
     #[test]
     fn bank_2_is_snb_16_on() {
         let mut b = bench(false);
-        let t = Target::new(part("stm32f42x"), None, None).unwrap();
+        let t = Target::new(part("stm32f42x"), None, None, None).unwrap();
         let img = pattern(0x1000, 1);
         flash_cortexm(&mut b.dap, &mut b.d, &t, 0x0810_0000, &img, None).unwrap();
         flash_cortexm(&mut b.dap, &mut b.d, &t, 0x081E_0000, &img, None).unwrap();
@@ -638,7 +765,7 @@ mod tests {
         let dap = &mut b.dap;
         let picked = set.pick_swd(0x2BA0_1477, Some(rom), None, &mut |a| crate::cortexm::read32(dap, a).map_err(|e| e.to_string())).unwrap().unwrap();
         assert_eq!(picked.0.file.part.name, "stm32f40x");
-        let t = Target::new(part("stm32f40x"), None, None).unwrap();
+        let t = Target::new(part("stm32f40x"), None, None, None).unwrap();
         let img = pattern(0x2000, 4);
         let (p, _) = flash_cortexm(&mut b.dap, &mut b.d, &t, 0x080E_0000, &img, None).unwrap();
         assert_eq!(p.size_kb, Some(1024));
@@ -654,7 +781,7 @@ mod tests {
     fn a_routine_error_stops_the_write() {
         let mut b = bench(false);
         b.flash.borrow_mut().protected = vec![2];
-        let t = Target::new(part("stm32f42x"), None, None).unwrap();
+        let t = Target::new(part("stm32f42x"), None, None, None).unwrap();
         let e = flash_cortexm(&mut b.dap, &mut b.d, &t, 0x0800_8000, &pattern(0x100, 2), None).unwrap_err();
         assert!(e.to_string().contains("EraseSector(0x08008000) returned 0x10"), "{e}");
         assert!(!b.flash.borrow().log.iter().any(|e| matches!(e, Event::Program(..))));
@@ -664,7 +791,7 @@ mod tests {
     fn a_routine_that_never_comes_back_is_halted() {
         let mut b = bench(false);
         b.flash.borrow_mut().hang = Some("EraseSector");
-        let t = Target::new(part("stm32f42x"), None, None).unwrap();
+        let t = Target::new(part("stm32f42x"), None, None, None).unwrap();
         reset_halt(&mut b.dap).unwrap();
         load(&mut b.dap, &t).unwrap();
         start(&mut b.dap, &t, t.flm.entries.erase_sector, &[0x0800_8000]).unwrap();
@@ -674,21 +801,22 @@ mod tests {
     }
 
     #[test]
-    fn a_wrong_static_base_never_returns() {
-        // the fake checks the call as the silicon needs it: r9 at PrgData
+    fn a_return_that_misses_the_bkpt_never_comes_back() {
+        // the fake runs the routine's own code to wherever LR points: here an undefined instruction, not the BKPT
         let mut b = bench(false);
-        let mut t = Target::new(part("stm32f42x"), None, None).unwrap();
-        t.ram.sb += 4;
+        let t = Target::new(part("stm32f42x"), None, None, None).unwrap();
         reset_halt(&mut b.dap).unwrap();
         load(&mut b.dap, &t).unwrap();
+        write32(&mut b.dap, t.ram.bkpt, 0xDE00_DE00).unwrap();
         start(&mut b.dap, &t, t.flm.entries.init.unwrap(), &[0, 0, 1]).unwrap();
         assert!(wait(&mut b.dap, &t, "Init", Duration::from_millis(50)).is_err());
+        assert!(b.flash.borrow().log.iter().any(|e| matches!(e, Event::Undefined(a, 0xDE00) if *a == t.ram.bkpt)), "{:?}", b.flash.borrow().log);
     }
 
     #[test]
     fn a_commit_refuses_a_changed_flash() {
         let mut b = bench(false);
-        let t = Target::new(part("stm32f42x"), None, None).unwrap();
+        let t = Target::new(part("stm32f42x"), None, None, None).unwrap();
         let img = pattern(0x400, 5);
         let (p, _) = plan_cortexm(&mut b.dap, &mut b.d, &t, 0x0800_0000, &img).unwrap();
         let (q, _) = plan_cortexm(&mut b.dap, &mut b.d, &t, 0x0800_0000, &img).unwrap();
@@ -706,7 +834,7 @@ mod tests {
     fn the_read_back_finds_a_word_the_flash_dropped() {
         let mut b = bench(false);
         b.flash.borrow_mut().weak = Some(0x0800_C010);
-        let t = Target::new(part("stm32f42x"), None, None).unwrap();
+        let t = Target::new(part("stm32f42x"), None, None, None).unwrap();
         let e = flash_cortexm(&mut b.dap, &mut b.d, &t, 0x0800_8000, &pattern(0x8000, 6), None).unwrap_err();
         assert!(e.to_string().contains("verify: 0x0800c010"), "{e}");
     }
@@ -714,7 +842,7 @@ mod tests {
     #[test]
     fn erase_takes_sector_starts_only() {
         let mut b = bench(false);
-        let t = Target::new(part("stm32f42x"), None, None).unwrap();
+        let t = Target::new(part("stm32f42x"), None, None, None).unwrap();
         assert!(erase_cortexm(&mut b.dap, &t, &[0x0800_4004]).is_err());
         erase_cortexm(&mut b.dap, &t, &[0x0800_4000, 0x0810_0000]).unwrap();
         assert_eq!(erases(&b.flash.borrow()), vec![1, 16]);

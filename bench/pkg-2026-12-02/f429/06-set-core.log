@@ -1,0 +1,9 @@
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 51 ms)
+part stm32f42x (DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000)
+PB0: follows the pull up and the pull down, so nothing on the board holds it: driving it
+PB7: follows the pull up and the pull down, so nothing on the board holds it: driving it
+PB0 (pad 46) high: reads 1, output high
+PB7 (pad 137) high: reads 1, output high
+PE9 (pad 60) down: reads 0, input, pulled down
+holding for 2 s (Ctrl-C ends it early), then putting the pins back
+(the pins' registers put back; the core resumed)

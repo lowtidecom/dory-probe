@@ -18,7 +18,8 @@
     "result": {
       "bytes_differ": 20480,
       "read_setup": [
-        "DBGMCU_CR DBG_SLEEP: debug reads of flash right while the core runs (G7100)"
+        "DBGMCU_CR DBG_SLEEP: debug reads of flash right while the core runs (G7100)",
+        "DBGMCU_APB1_FZ DBG_IWDG_STOP: the IWDG stopped while the core is halted between routine calls (G7207)"
       ],
       "same": false
     },

@@ -65,6 +65,9 @@ pub struct PinOps {
     pub pull_down: Vec<FieldOp>,
     pub drive_high: Vec<FieldOp>,
     pub drive_low: Vec<FieldOp>,
+    /// an input with no pull (docs/152 W8); empty where the part file doesn't say how
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub float: Vec<FieldOp>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -129,8 +132,8 @@ impl PinList {
             if p.bit > 31 {
                 return Err(format!("{}: bit {} is not in a 32-bit register", p.name, p.bit));
             }
-            for (what, ops) in [("pull_up", &p.ops.pull_up), ("pull_down", &p.ops.pull_down), ("drive_high", &p.ops.drive_high), ("drive_low", &p.ops.drive_low)] {
-                if ops.is_empty() && p.skip.is_none() {
+            for (what, ops) in [("pull_up", &p.ops.pull_up), ("pull_down", &p.ops.pull_down), ("drive_high", &p.ops.drive_high), ("drive_low", &p.ops.drive_low), ("float", &p.ops.float)] {
+                if ops.is_empty() && p.skip.is_none() && what != "float" {
                     return Err(format!("{}: no {what} ops", p.name));
                 }
                 for o in ops {
@@ -151,7 +154,8 @@ impl PinList {
         Ok(())
     }
 
-    fn reads(&self) -> Vec<u32> {
+    /// The input registers, each once
+    pub fn reads(&self) -> Vec<u32> {
         let mut r = vec![];
         for p in self.pins.iter().filter(|p| p.skip.is_none()) {
             if !r.contains(&p.read) {
@@ -275,6 +279,25 @@ impl Runner for EngineRunner<'_> {
     }
 }
 
+/// [`EngineRunner`] that adds up how long its scripts ran on the probe (their Done frames: no USB time in it)
+pub struct TimedEngine<'a> {
+    pub d: &'a mut dyn crate::link::Link,
+    pub probe_us: u64,
+}
+
+impl Runner for TimedEngine<'_> {
+    fn run(&mut self, steps: &[Step]) -> Result<Vec<Vec<u32>>, Error> {
+        let mut res = vec![];
+        for (s, owners) in scripts(steps) {
+            let (recs, us) = crate::doctor::run_collect_timed(self.d, &s)?;
+            self.probe_us += us as u64;
+            collect(&mut res, &owners, recs)?;
+        }
+        res.resize(sample_count(steps), vec![]);
+        Ok(res)
+    }
+}
+
 /// The same scripts on the engine model (engine_model.rs), over any transport
 pub struct ModelRunner<T: Transport> {
     pub model: crate::engine_model::Model<T>,
@@ -352,6 +375,13 @@ impl<T: Transport> Runner for DapRunner<'_, T> {
 /// The registers as found, to put back with [`restore`]
 pub struct Saved(BTreeMap<u32, u32>, Vec<u32>);
 
+impl Saved {
+    /// A register as it was found
+    pub fn value(&self, addr: u32) -> Option<u32> {
+        self.0.get(&addr).copied()
+    }
+}
+
 /// Read the setup registers, write the setup (the ports' clocks on), then read every pin register. In that order
 /// because an unclocked port reads 0: on the F429 a save before the clock enable read GPIOA's MODER as 0, and
 /// writing that back turned the JTAG pins (PA15, PB3) into inputs.
@@ -418,9 +448,55 @@ pub fn inputs(list: &PinList, runner: &mut dyn Runner) -> Result<Vec<(String, bo
     Ok(list.pins.iter().filter(|p| p.skip.is_none()).map(|p| (p.name.clone(), bit(&w, &reads, p, 0))).collect())
 }
 
-/// Everything back as [`save`] found it, the setup registers last
-pub fn restore(list: &PinList, runner: &mut dyn Runner, saved: &Saved) -> Result<(), Error> {
-    let steps: Vec<Step> = list.registers.iter().chain(&saved.1).map(|&a| Step::Write(a, saved.0[&a])).collect();
+/// Everything back as [`save`] found it, the setup registers last. `now` is the pin registers as they are (None:
+/// take every tested pin as changed), see [`put_back_writes`].
+pub fn restore(list: &PinList, runner: &mut dyn Runner, saved: &Saved, now: Option<&BTreeMap<u32, u32>>) -> Result<(), Error> {
+    restore_writes(runner, &put_back_writes(list, saved, now))
+}
+
+/// The pin's input state as found (its float, pull_up or pull_down ops, whichever the saved registers hold)
+fn found_input<'a>(p: &'a Pin, saved: &BTreeMap<u32, u32>) -> Option<&'a [FieldOp]> {
+    let holds = |ops: &[FieldOp]| !ops.is_empty() && ops.iter().all(|o| saved.get(&o.addr).is_some_and(|v| v & o.mask == o.value & o.mask));
+    [&p.ops.float, &p.ops.pull_up, &p.ops.pull_down].into_iter().find(|ops| holds(ops)).map(|v| v.as_slice())
+}
+
+/// [`restore`]'s writes, in its order: what a session keeps on file while it holds the pins, so a later process can
+/// put them back if this one dies.
+///
+/// First each pin that changed is let go: back to its input state as found (mode and pull), or to `float` if it
+/// was found as something else (an output, an AF). Then every pin register as found, in the part file's order
+/// (the output level before the mode), then the setup. Writing ODR first while a pin was still our output put a
+/// ~47 us low on PD5 at every put-back (docs/153's capture of the core-direct UART, W10's trailing 0x00).
+pub fn put_back_writes(list: &PinList, saved: &Saved, now: Option<&BTreeMap<u32, u32>>) -> Vec<(u32, u32)> {
+    let mut cur: BTreeMap<u32, u32> = list.registers.iter().map(|&a| (a, now.and_then(|n| n.get(&a)).copied().unwrap_or(saved.0[&a]))).collect();
+    let before = cur.clone();
+    let mut let_go: Vec<u32> = vec![];
+    for p in list.pins.iter().filter(|p| p.skip.is_none()) {
+        let ops = [&p.ops.pull_up, &p.ops.pull_down, &p.ops.drive_high, &p.ops.drive_low, &p.ops.float];
+        let changed = match now {
+            None => true,
+            Some(_) => ops.iter().flat_map(|v| v.iter()).any(|o| cur.get(&o.addr).map(|v| v & o.mask) != saved.0.get(&o.addr).map(|v| v & o.mask)),
+        };
+        if !changed {
+            continue;
+        }
+        let go = found_input(p, &saved.0).unwrap_or(&p.ops.float);
+        for o in go {
+            if let Some(v) = cur.get_mut(&o.addr) {
+                *v = (*v & !o.mask) | (o.value & o.mask);
+                if !let_go.contains(&o.addr) {
+                    let_go.push(o.addr);
+                }
+            }
+        }
+    }
+    let mut out: Vec<(u32, u32)> = list.registers.iter().filter(|a| let_go.contains(a) && (now.is_none() || cur[a] != before[a])).map(|&a| (a, cur[&a])).collect();
+    out.extend(list.registers.iter().chain(&saved.1).map(|&a| (a, saved.0[&a])));
+    out
+}
+
+pub fn restore_writes(runner: &mut dyn Runner, writes: &[(u32, u32)]) -> Result<(), Error> {
+    let steps: Vec<Step> = writes.iter().map(|&(a, v)| Step::Write(a, v)).collect();
     runner.run(&steps)?;
     Ok(())
 }
@@ -547,7 +623,7 @@ pub fn check(list: &PinList, runner: &mut dyn Runner, set: Settings) -> Result<R
     let reads = list.reads();
     let saved = save(list, runner)?;
     let result = run_passes(list, &tested, &reads, &saved.0, runner, set);
-    let restored = restore(list, runner, &saved);
+    let restored = restore(list, runner, &saved, None);
     let r = result?;
     restored?;
     Ok(r)

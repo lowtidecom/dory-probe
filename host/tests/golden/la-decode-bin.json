@@ -1,0 +1,99 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "la decode",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": null,
+    "result": {
+      "base": 0,
+      "complete": true,
+      "count": 8,
+      "decoded": {
+        "uart": {
+          "at": [
+            37980,
+            41976,
+            45975,
+            49976,
+            53979,
+            57975,
+            61976,
+            65976,
+            69976,
+            73975,
+            77974,
+            81978
+          ],
+          "bad_stop": 0,
+          "baud": 9600.0,
+          "hex": "68 65 6c 6c 6f 20 39 36 30 30 0d 0a",
+          "measured": true,
+          "pin": "GP5",
+          "text": "hello 9600\r\n"
+        }
+      },
+      "marks": [],
+      "rate_hz": 1000000.0,
+      "rows": [
+        {
+          "edges": 0,
+          "first_edge_us": null,
+          "pin": "GP0",
+          "start": 1
+        },
+        {
+          "edges": 0,
+          "first_edge_us": null,
+          "pin": "GP1",
+          "start": 1
+        },
+        {
+          "edges": 5242,
+          "first_edge_us": 0,
+          "pin": "GP2",
+          "start": 0
+        },
+        {
+          "edges": 3714,
+          "first_edge_us": 0,
+          "pin": "GP3",
+          "start": 1
+        },
+        {
+          "edges": 0,
+          "first_edge_us": null,
+          "pin": "GP4",
+          "start": 1
+        },
+        {
+          "edges": 70,
+          "first_edge_us": 0,
+          "pin": "GP5",
+          "start": 1
+        },
+        {
+          "edges": 0,
+          "first_edge_us": null,
+          "pin": "GP6",
+          "start": 0
+        },
+        {
+          "edges": 0,
+          "first_edge_us": null,
+          "pin": "GP7",
+          "start": 0
+        }
+      ],
+      "samples": 196608,
+      "seconds": 0,
+      "t_start_us": 0,
+      "trigger_sample": null
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

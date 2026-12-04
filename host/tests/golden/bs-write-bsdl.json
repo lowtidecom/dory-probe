@@ -13,10 +13,10 @@
       "entity": "DORY_T8_MEASURED",
       "instructions": 5,
       "ir_bits": 4,
-      "measured_cells": 0,
+      "measured_cells": 6,
       "opcodes_from": "opcodes from the reference BSDL",
       "out": "t8-measured.bsd",
-      "pins_written": 0
+      "pins_written": 2
     },
     "tck_khz": null,
     "warnings": []

@@ -1,0 +1,11 @@
+TCK 10000 kHz (searched in 0.1 s: the target's ID differs from the cached one's; highest clean 20000 kHz; kept in probe RAM)
+part stm32f42x (IDCODE 0x06419041)
+adi-jtagdp-plus-boundary-tap (an Arm JTAG-DP and the part's boundary-scan TAP on one chain): chain IDCODEs 0x4ba00477 0x06419041
+(left with IDCODE loaded and EXTEST off; the core resumed if it was running)
+stm32f42x lqfp144, by SAMPLE (6 pins; 'driven' is the core's output enable as the control cells capture it, pulls aren't seen):
+  pad   46 PB0    0  not driven (input; pull not seen)
+  pad   53 PF13   1  not driven (input; pull not seen)
+  pad   60 PE9    1  not driven (input; pull not seen)
+  pad   75 PB14   0  not driven (input; pull not seen)
+  pad   85 PD14   1  not driven (input; pull not seen)
+  pad  137 PB7    0  not driven (input; pull not seen)

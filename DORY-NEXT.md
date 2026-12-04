@@ -64,6 +64,9 @@ Read in this order:
 - Session E (`dory pins find`), 2026-12-01: SWD then JTAG found on any listed Pico pins, JTAGulator style (pairs for SWD with a dormant wake as well; TCK/TMS/TDO triples for an IDCODE, then TDI by BYPASS); Dory's own pins refused by name; pins let go with no pulls and the 2,3,6,7 map back. F429: SWD GP2/3 and the chain on GP2/3/6/7 in 1.2 s, nothing on GP8-11 or with the target's pins left out. `outbox/2026-12-01-dory-pins-find.md`, Q1 (wiring your target) and Q2 (reset search). G7100 (`dory read` wrong words on the owner's running F407) turned out to be Dory after all: the ST-LINK read the same running board clean (dulse-bench 3e7a22aaf), and the difference is DBGMCU_CR, which probe-rs sets when it attaches and Dory left at 0. With it 0 the factory image (which sleeps in WFI) gave 15-37 wrong words per 64 KB, each word 0 of its 16-byte line; any one of DBG_SLEEP/STOP/STANDBY set, none. Fix (branch dory-g7100): a part file's new `[reads] setup` is set before `dory read` and `dory peek` and put back after; stm32f42x has it, and the F407 read 0 wrong in 5 reads with it (21-23 without). `parts/stm32f40x.toml` has it too (5cd2fa6). Q2, the same setup for `watch`, `capture`, `faults`, `check`'s survey and `flash-f4`, with Ctrl-C now stopping the probe's script and putting DBGMCU_CR back: dory-g7100-q2 (watch on the running F407: 6-11 wrong values without, 0 with). `peek` of a word the setup changes shows the target's own value. Still to do: `dulsec gen dory-part` (doesn't exist yet) must write `[reads]` for parts whose DBGMCU needs it; docs/147 has the section (dulse-design cdbcd2e). `outbox/2026-12-01-dory-g7100.md`.
 - Flash from part files (docs/147 steps 4 and 7), 2026-12-02, branch dory-flash-parts: `dory flash` (and `flash plan`, `verify`, `erase`) runs an FLM routine named by the part file's `[flash]` over its `[memory] flash` sectors; `parts/flash/stm32f4.flm` (from `host/flash/stm32f4_flm.c`) serves both F4 files. `flash plan` gives a hash and `--commit HASH` writes only that plan; the MCP `flash` tool is plan then commit. `flash-f4` and `ob` are gone (the UID is a survey read now). F429: 32 KB new 0.89 s, unchanged 0.13 s, bank 2 by plan and commit, 2 MB backup put back equal. F407 picked with no `--part`, flashed with no Rust change, left on the blink. Not done: the comparison with ST's FLM (waits on the pack), and steps 5-6 (MPC56, clocks) are on a second branch, fakes only until a TRK run. `outbox/2026-12-02-dory-flash-parts.md`.
 
+- Package view (docs/152 W8), 2026-12-02, branch d152-pkg: `parts/packages/` (F42x LQFP144, F40x LQFP100, MPC5606BK LQFP144 from the data sheets' tables, checked against ST's PIN_MAPs and the part files), `package.rs` (geometry only), `pinstate.rs` (one Backend, core and boundary scan; bs refuses pulls), a `float` op in the part files, `dory pkg show|get|set|cross`, `web/page/views/package.js`. F429: `pkg cross` 38 of 38 agree; F407 core only (TDI not wired), Dory's UART as a second instrument both ways. A drive needs the pin to float first when a board file is given, `--allow` with none. `outbox/2026-12-02-dory-d152-pkg-w8.md`, Q1-Q4.
+- Buses on pins (docs/152 W9), 2026-12-02: `bus.rs` (I2C, SPI mode 0, UART TX over a PinBus: the core's register writes as one engine script, or EXTEST scans as a probe scan program), `dory bus i2c|i2c-scan|spi|uart`, a Bus panel in the package view, fake bench `f4-bus` (I2C device 0x76, SPI NOR EF4018). F429 speeds both about 10k edges or scans a second. Real-device check waits on wiring (no I2C part, SPI flash or analyser on any board). UART TX bit-bang not yet right on the F407 (Dory's tap: right byte count at 4800/9600, wrong values); the tap loses bytes while an engine script busy-waits. `outbox/2026-12-02-dory-d152-pkg-w9.md`.
+- Bus routines on the target (docs/152 W10), 2026-12-03: `dory bus uart|i2c|i2c-scan|spi` now default to `--via core`, a routine in the target's RAM (`host/flash/stm32f4_bus.c`, `host/src/busrun.rs`) on the chip's own USART/I2C/SPI where the pins have the AF, else a bit-bang on DWT CYCCNT; W9's probe-side bit-bang is `--via core-direct`. `[bus]` in the F40x/F42x part files. On the F407: PD5 into Dory GP5 right at 2400-460800 (USART2) and 9600/115200 (bit-bang); 1200 loses the last 1-4 bytes in Dory's tap (the routine's CYCCNT says it sent them all; the same receiver bug as docs/153 Q10), open. `pins.rs`'s put-back (W9's path, `pkg set`) wrote ODR before MODER, a ~50 us glitch on a pin that was an input: fixed 2026-12-03 (d9fc0e6, the tap heard 1 byte on each of 10 put-backs before, 0 of 10 after). With the engine DELAY fix (a1b0759) on the F407's Dory, core-direct gets the byte values right at 1200-4800 now but the tap still loses the tail. Both bench Dorys now run master 4ec331b's firmware (the LA ops 0x13-0x17), pico2 image sha256 a73466a5...: the F429's reflashed 2026-12-03 (`doctor` clean at 18.75 MHz, `bus uart PD8` on USART3 at 115200/9600, `la capture` answers), the F407's has the d153-build image, the same bytes. The routine turns the MPU off for the run (the board's firmware has SRAM XN: the first run faulted it, a reset put it back). `outbox/2026-12-03-dory-d152-pkg-w10.md`.
 Known open, in short: G6920 (MPC Dory deaf on the ASMedia/VIA port; host no longer cancels reads, not proven), G6796
 (later, F429 Dory first), engine scripts (`read`, watch, profile) don't step down on wire errors, JTAG-DP wire errors
 tested on fakes only, the e200z7 parts (MPC5777C, MPC5676R) and the MPC5748G not reached by Dory yet.
@@ -85,7 +88,7 @@ OpenOCD over SWD through Dory.
    ~/.cargo/git. A WSL fetch of a new pin needs Windows git's credentials (variables in the journal: "dulse side and the first target").
 4. Firmware: cJTAG; how the classic Pico's restriction is built (docs/141 Q3); DAP_Transfer over JTAG still takes
    ARM's slow macro path.
-5. Q10, the USB VID/PID (docs/141 ง141.9): proposed 1209:0001 on the bench, NewAE 0x2B3E later. The owner's.
+5. Q10, the USB VID/PID (docs/141 ยง141.9): proposed 1209:0001 on the bench, NewAE 0x2B3E later. The owner's.
 6. **G6796, later, F429 Dory first (owner, 2026-11-30, Q10): a DAP_SWJ_Sequence that hangs the probe after a failed
    fast read.** On the F429's Dory (fold2), right after a block read at 37.5 MHz fails with ACK
    0x00 in `dory doctor`'s step 7, the next DAP_SWJ_Sequence (the line reset: 51 ones) gets no answer, and the
@@ -104,7 +107,17 @@ OpenOCD over SWD through Dory.
 8. Not done or not checked, from the journal: SPI flash over boundary scan has never seen a real flash; RTT down
    direction; RTT or SWO while another debugger uses the CMSIS-DAP interface; `dory doctor`'s searches on a board
    that is really miswired; flash-f4 bank 2; engine scripts (`read`, watch, profile) don't step down on wire
-   errors; JTAG-DP wire errors tested on fakes only; the e200z7 parts (MPC5777C, MPC5676R) and the MPC5748G.
+   errors; JTAG-DP wire errors tested on fakes only; the e200z7 parts (MPC5777C started 2026-12-04, its own
+   section below; MPC5676R) and the MPC5748G.
+9. docs/153 Q10, its own task (owner, 2026-12-03): Dory's UART0 receiver (GP5, CDC "Dory UART0") loses bytes,
+   and `drops` says 0. In the spike's run 3 the wire was right (the logic analyser saw all 12 bytes at 1200, 2400,
+   4800 and 9600) but the receiver heard 5-10 of them. Suspects, none checked yet: the receiver isn't read while
+   the engine busy-waits (anything under 2 ms), the autobaud re-locking on a line's own bits, and the ~47 us glitch
+   from uart_tx's put-back order, which a receiver may take as a byte.
+   - Test: `bench/la-2026-12-03/f407-uart/la_uart_check.py` run 3 again, with "Dory's UART heard" matching the
+     wire at 1200-9600, 12 of 12 each time, and `drops` counting anything it does lose. `dory bus uart ... --capture`
+     now does the wire side in one command.
+   - Needs the F407 board (stm32f407-custom.lock) and a reflash of its Dory, D862B9E03D302176.
 
 ## Pins (Pico and Pico 2, `firmware/include/board_pico_config.h`)
 
@@ -262,7 +275,7 @@ The F429 model has no `[core] cpuid`: 0x410FC241 is the reading its core errata 
 JTAG, same board (PA15 TDI, PB3 TDO added): `dory scan --jtag-only` finds 0x4BA00477 then
 0x06419041 (nearest TDO first), IR capture 9 bits with the one split [4, 5], 10/10 at 1 MHz
 and 5/5 at 4 MHz; `dulsec debug scan` with the board's wire set to jtag matches the model
-(RM0090 Figure 487's order and ง38.5's IR lengths, now seen on silicon). Through the JTAG-DP
+(RM0090 Figure 487's order and ยง38.5's IR lengths, now seen on silicon). Through the JTAG-DP
 (`cargo run --example jtagdp -- SERIAL 4,5 E0042000 E000ED00`): debug power-up acked, AP0
 AHB3-AP, DBGMCU_IDCODE and CPUID read as over SWD; DPIDR reads 0 (the Cortex-M4's JTAG-DP
 identifies itself through the TAP IDCODE). pyOCD over JTAG fails ("Unexpected ACK 0"); it
@@ -754,3 +767,44 @@ level, then replay the winning parameters on the locked board - which needs T1 t
 carrier rig's trigger, or the replay proves nothing. One number to have before any of it: the BOR level a
 production configuration programs will reset the part on a deep enough droop, so the BOR is itself a parameter
 of the sweep and not a constant.
+
+## Logic analyser (docs/153, 2026-12-03, branch d153-logic)
+
+`dory la capture/arm/read/decode`, `--capture` on `bus i2c/spi/uart`, pre-trigger, LASTART/LAMARK in scripts, VCD
+and sigrok .sr out, and a Logic view in the page. pio2 + DMA on the RP2350 only (a Pico Dory says "not on this chip").
+Measured on D862 with 256 KB SWD reads streaming at the same time: no lost samples at 8 pins up to 150 MHz and at 16
+pins up to 150 MHz too, so the promised 50 MHz / 25 MHz has headroom; 32 pins at 150 MHz does stall, and RXSTALL
+catches it. Numbers and captures in `bench/la-2026-12-03/` and `outbox/2026-12-03-d153-logic-build.md`.
+Found on the way: uart_tx's stop bit lands 40-90 us early at 1200-9600 (bus.rs, each byte runs short), and the
+pkg_cli warning that core-direct's UART "isn't seen to work" is stale now that the capture sees it working.
+
+## MPC5777C on the MPC5777C-DEVB (2026-12-04, branch mpc5777c)
+
+Bench: NXP MPC5777C-DEVB on bench-d9 (bench@192.168.1.34), Dory 1C3EB85637B5D9F5 (the MPC5606BK's) on J115:
+TDI 1, TDO 3, TCK 5, RESET_B 9, TMS 10, JCOMP 14 -> GP8, GND 2. The JTAG pads are on VDDE2, which this board calls
+VDDEX1 and sets with J17 (3V3 here); J33 sets only the header's VDD_JTAG. RESET_B is pulled to 5 V by R19 (4.7k).
+The owner OKs flashing and erasing this board, and reflashing this Dory (2026-12-04).
+
+- `--tap-enable GPn[=high|low]` on every probe command: PINDRIVE (op 0x05, no firmware change) raises it before
+  CMSIS-DAP or Dory's interface is used and lets it go (input) when the command or session ends. JCOMP has a
+  pull-down (10k R21 on the DEVB): without it nothing answers at all. `[debug] tap_enable` in the part file, and
+  `dory scan` names the parts that need one when nothing answers. pads and doctor show the pin as Dory's.
+- Measured: a Core0 halt survives JCOMP going low between two commands (halt, then status in a new command: still
+  DEBUG at the same PC, `go` resumes it), though RM p.2938 says JCOMP resets every TAP controller.
+- parts/mpc5777c.toml: 0x1837701D (3N45H, read) and 0x0837701D (2N45H, from the errata sheet), IR 5, Core0's OnCE
+  0x07C4601D (read), the RM's memory map. No [pins], [flash], [clocks]: there is no Dulse model or C55 routine yet.
+- `dory e200 doctor` takes the expected IDCODE, OnCE ID and memory map from the part its IDCODE picks, and runs the
+  SWT/RGM/C90/PFCR checks only on a part with a C90 [flash] (the MPC560xB). On the DEVB: all ok, PC 0x0081AB42 in
+  the Large blocks (the board's old image), engine reads 11.9 KB/s at 1 MHz, clean to 12.5 MHz TCK.
+- REACH.md (dulse-bench mpc5777c-ingest): P0 0x1837701D = 3N45H, P1 IR 5 one TAP, P2 for Core0 only.
+
+Open, in order:
+1. **Breakpoints don't stick on the z7**: `e200 break` writes IAC2 and reads back 0. The z0h path sets IACs with
+   stuffed mtspr; on the e200z759n3 with DBCR0[EDM] set they are probably the OnCE's to write (core manual ch. 12,
+   the OnCE register select), not the core's. Not looked at beyond the one failure.
+2. Core1: ACCESS_AUX_ONCE_1 (11001). Nothing loads it; needs a core choice on the e200 commands and the part file.
+3. REACH P3-P5: reset-halt (the BAM at 0xFFFF_C000, RCHW search order of AN5191 Table 1), the SIU_RSR/PFCR reads
+   by stuffing then Nexus RWA (MPC5777C-OUTBOX Q2, proposed: stuffing with D_DMDIS first), one VLE and one Book E
+   stuffed instruction.
+4. Flash: a C55 routine (the RM's flash chapter); `dory flash` refuses the part until then. Never censorship,
+   passwords or the shadow/UTEST areas (coordinator, 2026-12-04).

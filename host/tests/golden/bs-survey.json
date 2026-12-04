@@ -3,12 +3,7 @@
   "json": {
     "command": "bs survey",
     "elapsed_ms": 0,
-    "findings": [
-      "P0 pulled up: input register 0 SAMPLE 1",
-      "P1 pulled up: input register 0 SAMPLE 1",
-      "P0 pulled down: input register 0 SAMPLE 1",
-      "P1 pulled down: input register 0 SAMPLE 1"
-    ],
+    "findings": [],
     "level": null,
     "ok": true,
     "part": null,
@@ -21,13 +16,8 @@
       "left_as": "the core resumed if it was running",
       "shape": "adi-jtagdp-plus-boundary-tap",
       "survey": {
-        "agree": 0,
-        "differ": [
-          "P0 pulled up: input register 0 SAMPLE 1",
-          "P1 pulled up: input register 0 SAMPLE 1",
-          "P0 pulled down: input register 0 SAMPLE 1",
-          "P1 pulled down: input register 0 SAMPLE 1"
-        ],
+        "agree": 4,
+        "differ": [],
         "no_cell": []
       }
     },

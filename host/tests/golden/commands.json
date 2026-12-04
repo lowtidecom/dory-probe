@@ -45,6 +45,18 @@
               "type": "one of cortex-m|e200"
             },
             {
+              "help": "a WebSocket on 127.0.0.1:PORT instead of stdin: a session a connection, for the bench page (web/page, ?ws=PORT)",
+              "how": "opt",
+              "name": "--ws",
+              "type": "number"
+            },
+            {
+              "help": "with --ws: a page origin let in besides this computer's own",
+              "how": "many",
+              "name": "--origin",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -54,7 +66,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -69,6 +81,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -78,7 +96,7 @@
           "command": "serve",
           "level": "-",
           "level_note": "",
-          "summary": "a session on JSON lines (stdin, stdout) that holds the probe open: one request a line, one answer a line"
+          "summary": "a session on JSON lines (stdin, stdout, or a WebSocket with --ws) that holds the probe open: one request a line, one answer a line"
         },
         {
           "args": [
@@ -104,7 +122,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -117,6 +135,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -142,7 +166,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -155,6 +179,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -198,7 +228,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -211,6 +241,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -288,7 +324,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -301,6 +337,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -326,7 +368,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -339,6 +381,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -388,7 +436,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -401,6 +449,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -426,7 +480,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -439,6 +493,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -464,7 +524,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -477,6 +537,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -532,7 +598,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -545,6 +611,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -570,7 +642,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -583,6 +655,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -608,7 +686,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -621,6 +699,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -646,7 +730,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -659,6 +743,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -684,7 +774,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -697,6 +787,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -734,7 +830,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -747,6 +843,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -784,7 +886,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -797,6 +899,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -852,7 +960,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -867,6 +975,12 @@
               "type": "file"
             },
             {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -877,6 +991,320 @@
           "level": "inspect",
           "level_note": "",
           "summary": "what the target sends on a UART, from the probe's tap, with the probe's microsecond times"
+        },
+        {
+          "args": [
+            {
+              "help": "Dory's pins to show, GP5,GP13 or GP0-GP15; captured as one block of up to 16 (GP0-GP15)",
+              "how": "opt",
+              "name": "--pins",
+              "type": "text"
+            },
+            {
+              "help": "samples a second, 1M, 500k (1M; 50M at most with 8 pins, 25M with 16)",
+              "how": "opt",
+              "name": "--rate",
+              "type": "text"
+            },
+            {
+              "help": "200ms, 2s or a number of samples (as much as the probe's 256 KB holds)",
+              "how": "opt",
+              "name": "--depth",
+              "type": "text"
+            },
+            {
+              "help": "now, low:GPn, high:GPn, script (the engine's next script) or start (its LASTART op) (now)",
+              "how": "opt",
+              "name": "--trigger",
+              "type": "text"
+            },
+            {
+              "help": "with a pin trigger, this much of the capture from before it",
+              "how": "opt",
+              "name": "--pre",
+              "type": "text"
+            },
+            {
+              "help": "for the trigger and the capture, then stop it (its length + 5)",
+              "how": "opt",
+              "name": "--wait",
+              "type": "decimal"
+            },
+            {
+              "help": ".vcd, .sr (sigrok, PulseView) or .bin (the raw words)",
+              "how": "opt",
+              "name": "--out",
+              "type": "file"
+            },
+            {
+              "help": "decode 8N1 on that pin (the baud measured if not given)",
+              "how": "opt",
+              "name": "--uart",
+              "type": "text"
+            },
+            {
+              "help": "decode I2C on those pins",
+              "how": "opt",
+              "name": "--i2c",
+              "type": "text"
+            },
+            {
+              "help": "decode SPI on those pins (mode 0)",
+              "how": "opt",
+              "name": "--spi",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "la capture",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "a logic-analyser capture of the probe's own pins: armed, taken, brought back, decoded (docs/153; RP2350 only)"
+        },
+        {
+          "args": [
+            {
+              "help": "Dory's pins to show, GP5,GP13 or GP0-GP15; captured as one block of up to 16 (GP0-GP15)",
+              "how": "opt",
+              "name": "--pins",
+              "type": "text"
+            },
+            {
+              "help": "samples a second, 1M, 500k (1M; 50M at most with 8 pins, 25M with 16)",
+              "how": "opt",
+              "name": "--rate",
+              "type": "text"
+            },
+            {
+              "help": "200ms, 2s or a number of samples (as much as the probe's 256 KB holds)",
+              "how": "opt",
+              "name": "--depth",
+              "type": "text"
+            },
+            {
+              "help": "now, low:GPn, high:GPn, script (the engine's next script) or start (its LASTART op) (now)",
+              "how": "opt",
+              "name": "--trigger",
+              "type": "text"
+            },
+            {
+              "help": "with a pin trigger, this much of the capture from before it",
+              "how": "opt",
+              "name": "--pre",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "la arm",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "a capture armed, to read after a transaction (in a `dory serve` session)"
+        },
+        {
+          "args": [
+            {
+              "help": "for the capture to finish, then stop it (5)",
+              "how": "opt",
+              "name": "--wait",
+              "type": "decimal"
+            },
+            {
+              "help": "the rows to show (every pin in the capture)",
+              "how": "opt",
+              "name": "--pins",
+              "type": "text"
+            },
+            {
+              "help": ".vcd, .sr (sigrok, PulseView) or .bin (the raw words)",
+              "how": "opt",
+              "name": "--out",
+              "type": "file"
+            },
+            {
+              "help": "decode 8N1 on that pin (the baud measured if not given)",
+              "how": "opt",
+              "name": "--uart",
+              "type": "text"
+            },
+            {
+              "help": "decode I2C on those pins",
+              "how": "opt",
+              "name": "--i2c",
+              "type": "text"
+            },
+            {
+              "help": "decode SPI on those pins (mode 0)",
+              "how": "opt",
+              "name": "--spi",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "la read",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "the capture `la arm` started, back from the probe"
+        },
+        {
+          "args": [
+            {
+              "help": "a .vcd, .sr or .bin",
+              "how": "pos",
+              "name": "FILE",
+              "type": "file"
+            },
+            {
+              "help": "the rows to show (every pin in the file); a .bin's block",
+              "how": "opt",
+              "name": "--pins",
+              "type": "text"
+            },
+            {
+              "help": "a .bin's rate",
+              "how": "opt",
+              "name": "--rate",
+              "type": "text"
+            },
+            {
+              "help": ".vcd, .sr (sigrok, PulseView) or .bin (the raw words)",
+              "how": "opt",
+              "name": "--out",
+              "type": "file"
+            },
+            {
+              "help": "decode 8N1 on that pin (the baud measured if not given)",
+              "how": "opt",
+              "name": "--uart",
+              "type": "text"
+            },
+            {
+              "help": "decode I2C on those pins",
+              "how": "opt",
+              "name": "--i2c",
+              "type": "text"
+            },
+            {
+              "help": "decode SPI on those pins (mode 0)",
+              "how": "opt",
+              "name": "--spi",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "la decode",
+          "level": "-",
+          "level_note": "",
+          "summary": "a capture file decoded (or written as another format)"
         },
         {
           "args": [
@@ -908,7 +1336,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -921,6 +1349,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -976,7 +1410,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -989,6 +1423,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -1178,7 +1618,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1191,6 +1631,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -1240,7 +1686,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1253,6 +1699,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -1284,7 +1736,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1297,6 +1749,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1346,7 +1804,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1359,6 +1817,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1396,7 +1860,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1409,6 +1873,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1446,7 +1916,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1459,6 +1929,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1508,7 +1984,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1521,6 +1997,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1558,7 +2040,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1571,6 +2053,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1608,7 +2096,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1621,6 +2109,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1664,7 +2158,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1677,6 +2171,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1726,7 +2226,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1739,6 +2239,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1794,7 +2300,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1807,6 +2313,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1886,7 +2398,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1899,6 +2411,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -1954,7 +2472,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1967,6 +2485,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -2022,7 +2546,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2035,6 +2559,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -2096,7 +2626,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2109,6 +2639,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -2149,6 +2685,12 @@
               "type": "file"
             },
             {
+              "help": "no wait: the fault registers as they are now, decoded",
+              "how": "flag",
+              "name": "--now",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -2158,7 +2700,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2171,6 +2713,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -2226,7 +2774,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2239,6 +2787,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -2294,7 +2848,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2307,6 +2861,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -2386,7 +2946,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2399,6 +2959,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -2460,7 +3026,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2473,6 +3039,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -2498,7 +3070,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2511,6 +3083,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -2561,6 +3139,12 @@
               "how": "opt",
               "name": "--routine",
               "type": "file"
+            },
+            {
+              "help": "Cortex-M: the board's supply in mV, which picks the routine by the part file's [flash] vdd_mv (default: its supply_mv)",
+              "how": "opt",
+              "name": "--vdd",
+              "type": "number"
             },
             {
               "help": "e200: every byte read back as well as the CRCs",
@@ -2614,7 +3198,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2627,6 +3211,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -2685,6 +3275,12 @@
               "type": "file"
             },
             {
+              "help": "Cortex-M: the board's supply in mV, which picks the routine by the part file's [flash] vdd_mv (default: its supply_mv)",
+              "how": "opt",
+              "name": "--vdd",
+              "type": "number"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -2694,7 +3290,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2707,6 +3303,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -2765,6 +3367,12 @@
               "type": "file"
             },
             {
+              "help": "Cortex-M: the board's supply in mV, which picks the routine by the part file's [flash] vdd_mv (default: its supply_mv)",
+              "how": "opt",
+              "name": "--vdd",
+              "type": "number"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -2774,7 +3382,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2787,6 +3395,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -2839,6 +3453,12 @@
               "type": "file"
             },
             {
+              "help": "Cortex-M: the board's supply in mV, which picks the routine by the part file's [flash] vdd_mv (default: its supply_mv)",
+              "how": "opt",
+              "name": "--vdd",
+              "type": "number"
+            },
+            {
               "help": "e200: a reset, running, at the end",
               "how": "flag",
               "name": "--reset-after",
@@ -2884,7 +3504,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2897,6 +3517,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -2976,7 +3602,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2989,6 +3615,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -3050,7 +3682,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3063,6 +3695,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -3100,7 +3738,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3113,6 +3751,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -3204,7 +3848,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3217,6 +3861,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -3245,6 +3895,74 @@
         {
           "args": [
             {
+              "help": "the part (dory parts list); else the package file's",
+              "how": "posopt",
+              "name": "PART",
+              "type": "text"
+            },
+            {
+              "help": "the package: the part's by name (lqfp144), or a package file (the part's only one if none)",
+              "how": "opt",
+              "name": "--package",
+              "type": "text"
+            },
+            {
+              "help": "check the pads against this BSDL's PIN_MAP",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "pkg show",
+          "level": "-",
+          "level_note": "",
+          "summary": "the part's package: each pad's number, name, kind and place (no probe)"
+        },
+        {
+          "args": [
+            {
+              "help": "pads by name or number (every io pad if none)",
+              "how": "posany",
+              "name": "PIN",
+              "type": "text"
+            },
+            {
+              "help": "core: the part file's GPIO writes over SWD (default); bs: boundary scan over JTAG",
+              "how": "opt",
+              "name": "--via",
+              "type": "one of core|bs"
+            },
+            {
+              "help": "core: halt, turn the ports' clocks on, read, then put it all back and resume (pintest)",
+              "how": "flag",
+              "name": "--setup",
+              "type": "text"
+            },
+            {
+              "help": "the package: the part's by name (lqfp144), or a package file (the part's only one if none)",
+              "how": "opt",
+              "name": "--package",
+              "type": "text"
+            },
+            {
+              "help": "a pin list (dulsec debug pins) instead of the part file's pins",
+              "how": "opt",
+              "name": "--list",
+              "type": "file"
+            },
+            {
+              "help": "the board file: pins to skip, never drive, expect (docs/147 §147.7)",
+              "how": "opt",
+              "name": "--board",
+              "type": "file"
+            },
+            {
               "help": "the part's BSDL: the cell map (and on an Arm part, the opcodes)",
               "how": "opt",
               "name": "--bsdl",
@@ -3266,7 +3984,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3279,6 +3997,1056 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "pkg get",
+          "level": "inspect",
+          "level_note": "with --setup: pintest",
+          "summary": "each pad's level and mode, by the core's registers or by SAMPLE; nothing written (but --setup's clocks, put back)"
+        },
+        {
+          "args": [
+            {
+              "help": "the package: the part's by name (lqfp144), or a package file (the part's only one if none)",
+              "how": "opt",
+              "name": "--package",
+              "type": "text"
+            },
+            {
+              "help": "the board file: pins to skip, never drive, expect (docs/147 §147.7)",
+              "how": "opt",
+              "name": "--board",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "pkg take",
+          "level": "pintest",
+          "level_note": "",
+          "summary": "a session's hold (the page's Take control): the core halted and the ports' clocks on until pkg release or the session ends"
+        },
+        {
+          "args": [
+            {
+              "help": "a hold's record a closed page or a killed dory left (default: the temp folder's for this probe)",
+              "how": "opt",
+              "name": "--left",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "pkg release",
+          "level": "pintest",
+          "level_note": "",
+          "summary": "the session's hold put back (every register, the clocks, the core resumed if it ran); or one a dead process left"
+        },
+        {
+          "args": [
+            {
+              "help": "in, up, down, high or low; the pin by name or pad number",
+              "how": "posmany",
+              "name": "PIN=STATE",
+              "type": "text"
+            },
+            {
+              "help": "core: the part file's GPIO writes over SWD (default); bs: boundary scan over JTAG",
+              "how": "opt",
+              "name": "--via",
+              "type": "one of core|bs"
+            },
+            {
+              "help": "keep them set this long, read every N s (0)",
+              "how": "opt",
+              "name": "--hold",
+              "type": "decimal"
+            },
+            {
+              "help": "pins to allow driving with no board file saying so (after checking the schematic)",
+              "how": "opt",
+              "name": "--allow",
+              "type": "text"
+            },
+            {
+              "help": "the package: the part's by name (lqfp144), or a package file (the part's only one if none)",
+              "how": "opt",
+              "name": "--package",
+              "type": "text"
+            },
+            {
+              "help": "a pin list (dulsec debug pins) instead of the part file's pins",
+              "how": "opt",
+              "name": "--list",
+              "type": "file"
+            },
+            {
+              "help": "the board file: pins to skip, never drive, expect (docs/147 §147.7)",
+              "how": "opt",
+              "name": "--board",
+              "type": "file"
+            },
+            {
+              "help": "the part's BSDL: the cell map (and on an Arm part, the opcodes)",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "a cell map `dory bs measure --out` wrote",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "pkg set",
+          "level": "pintest",
+          "level_note": "",
+          "summary": "set pins (input with the pull up, down or off; output high or low), read back, then put everything back"
+        },
+        {
+          "args": [
+            {
+              "help": "pads by name or number",
+              "how": "posmany",
+              "name": "PIN",
+              "type": "text"
+            },
+            {
+              "help": "pins to allow driving with no board file saying so (after checking the schematic)",
+              "how": "opt",
+              "name": "--allow",
+              "type": "text"
+            },
+            {
+              "help": "the package: the part's by name (lqfp144), or a package file (the part's only one if none)",
+              "how": "opt",
+              "name": "--package",
+              "type": "text"
+            },
+            {
+              "help": "a pin list (dulsec debug pins) instead of the part file's pins",
+              "how": "opt",
+              "name": "--list",
+              "type": "file"
+            },
+            {
+              "help": "the board file: pins to skip, never drive, expect (docs/147 §147.7)",
+              "how": "opt",
+              "name": "--board",
+              "type": "file"
+            },
+            {
+              "help": "the part's BSDL: the cell map (and on an Arm part, the opcodes)",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "a cell map `dory bs measure --out` wrote",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "pkg cross",
+          "level": "pintest",
+          "level_note": "",
+          "summary": "each pin set by the core and read by SAMPLE, then driven by EXTEST and read back: the two back ends against each other"
+        },
+        {
+          "args": [
+            {
+              "help": "the 7-bit address",
+              "how": "pos",
+              "name": "ADDR",
+              "type": "number"
+            },
+            {
+              "help": "",
+              "how": "need",
+              "name": "--scl",
+              "type": "text"
+            },
+            {
+              "help": "",
+              "how": "need",
+              "name": "--sda",
+              "type": "text"
+            },
+            {
+              "help": "bytes to write first (a register: d0)",
+              "how": "opt",
+              "name": "--write",
+              "type": "text"
+            },
+            {
+              "help": "bytes to read after a repeated start",
+              "how": "opt",
+              "name": "--read",
+              "type": "number"
+            },
+            {
+              "help": "the clock, core only (100000; 400000 at most)",
+              "how": "opt",
+              "name": "--hz",
+              "type": "number"
+            },
+            {
+              "help": "at least this half a clock, core-direct only (0: as fast as the probe goes)",
+              "how": "opt",
+              "name": "--half-us",
+              "type": "number"
+            },
+            {
+              "help": "core: a routine in the target's RAM, on its own peripheral where the pins have one, else a bit-bang timed by the core (default); core-direct: the probe bit-bangs the GPIO registers over SWD; bs: boundary scan over JTAG",
+              "how": "opt",
+              "name": "--via",
+              "type": "one of core|core-direct|bs"
+            },
+            {
+              "help": "the board's HSE crystal, needed when the core runs from it (core only)",
+              "how": "opt",
+              "name": "--hse-hz",
+              "type": "number"
+            },
+            {
+              "help": "the core's bit-bang even where the pins have the peripheral (core only)",
+              "how": "flag",
+              "name": "--bang",
+              "type": "text"
+            },
+            {
+              "help": "a released line: the GPIO's weak pull-up (up, the default) or none, the board's own pull-ups only (boundary scan has no pull cells either way)",
+              "how": "opt",
+              "name": "--pull",
+              "type": "text"
+            },
+            {
+              "help": "Dory's pins wired to the bus's, in its order (TX; SCL,SDA; CS,SCK,MOSI[,MISO]): the transaction captured and set against what was meant (docs/153)",
+              "how": "opt",
+              "name": "--capture",
+              "type": "text"
+            },
+            {
+              "help": "--capture's samples a second (1M)",
+              "how": "opt",
+              "name": "--rate",
+              "type": "text"
+            },
+            {
+              "help": "--capture's samples as .vcd, .sr or .bin",
+              "how": "opt",
+              "name": "--capture-out",
+              "type": "file"
+            },
+            {
+              "help": "pins to allow driving with no board file saying so (after checking the schematic)",
+              "how": "opt",
+              "name": "--allow",
+              "type": "text"
+            },
+            {
+              "help": "the package: the part's by name (lqfp144), or a package file (the part's only one if none)",
+              "how": "opt",
+              "name": "--package",
+              "type": "text"
+            },
+            {
+              "help": "a pin list (dulsec debug pins) instead of the part file's pins",
+              "how": "opt",
+              "name": "--list",
+              "type": "file"
+            },
+            {
+              "help": "the board file: pins to skip, never drive, expect (docs/147 §147.7)",
+              "how": "opt",
+              "name": "--board",
+              "type": "file"
+            },
+            {
+              "help": "the part's BSDL: the cell map (and on an Arm part, the opcodes)",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "a cell map `dory bs measure --out` wrote",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "bus i2c",
+          "level": "pintest",
+          "level_note": "",
+          "summary": "I2C master: write, then read after a repeated start (the target's own I2C, or bit-banged)"
+        },
+        {
+          "args": [
+            {
+              "help": "",
+              "how": "need",
+              "name": "--scl",
+              "type": "text"
+            },
+            {
+              "help": "",
+              "how": "need",
+              "name": "--sda",
+              "type": "text"
+            },
+            {
+              "help": "the clock, core only (100000; 400000 at most)",
+              "how": "opt",
+              "name": "--hz",
+              "type": "number"
+            },
+            {
+              "help": "at least this half a clock, core-direct only (0: as fast as the probe goes)",
+              "how": "opt",
+              "name": "--half-us",
+              "type": "number"
+            },
+            {
+              "help": "core: a routine in the target's RAM, on its own peripheral where the pins have one, else a bit-bang timed by the core (default); core-direct: the probe bit-bangs the GPIO registers over SWD; bs: boundary scan over JTAG",
+              "how": "opt",
+              "name": "--via",
+              "type": "one of core|core-direct|bs"
+            },
+            {
+              "help": "the board's HSE crystal, needed when the core runs from it (core only)",
+              "how": "opt",
+              "name": "--hse-hz",
+              "type": "number"
+            },
+            {
+              "help": "the core's bit-bang even where the pins have the peripheral (core only)",
+              "how": "flag",
+              "name": "--bang",
+              "type": "text"
+            },
+            {
+              "help": "a released line: the GPIO's weak pull-up (up, the default) or none, the board's own pull-ups only (boundary scan has no pull cells either way)",
+              "how": "opt",
+              "name": "--pull",
+              "type": "text"
+            },
+            {
+              "help": "pins to allow driving with no board file saying so (after checking the schematic)",
+              "how": "opt",
+              "name": "--allow",
+              "type": "text"
+            },
+            {
+              "help": "the package: the part's by name (lqfp144), or a package file (the part's only one if none)",
+              "how": "opt",
+              "name": "--package",
+              "type": "text"
+            },
+            {
+              "help": "a pin list (dulsec debug pins) instead of the part file's pins",
+              "how": "opt",
+              "name": "--list",
+              "type": "file"
+            },
+            {
+              "help": "the board file: pins to skip, never drive, expect (docs/147 §147.7)",
+              "how": "opt",
+              "name": "--board",
+              "type": "file"
+            },
+            {
+              "help": "the part's BSDL: the cell map (and on an Arm part, the opcodes)",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "a cell map `dory bs measure --out` wrote",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "bus i2c-scan",
+          "level": "pintest",
+          "level_note": "",
+          "summary": "which I2C addresses 0x08-0x77 ACK"
+        },
+        {
+          "args": [
+            {
+              "help": "",
+              "how": "need",
+              "name": "--cs",
+              "type": "text"
+            },
+            {
+              "help": "",
+              "how": "need",
+              "name": "--sck",
+              "type": "text"
+            },
+            {
+              "help": "",
+              "how": "need",
+              "name": "--mosi",
+              "type": "text"
+            },
+            {
+              "help": "",
+              "how": "need",
+              "name": "--miso",
+              "type": "text"
+            },
+            {
+              "help": "bytes out",
+              "how": "opt",
+              "name": "--write",
+              "type": "text"
+            },
+            {
+              "help": "bytes in after them",
+              "how": "opt",
+              "name": "--read",
+              "type": "number"
+            },
+            {
+              "help": "write 9f, read 3: a SPI flash's JEDEC ID",
+              "how": "flag",
+              "name": "--jedec",
+              "type": "text"
+            },
+            {
+              "help": "the clock at most, core only (1000000)",
+              "how": "opt",
+              "name": "--hz",
+              "type": "number"
+            },
+            {
+              "help": "at least this half a clock, core-direct only (0: as fast as the probe goes)",
+              "how": "opt",
+              "name": "--half-us",
+              "type": "number"
+            },
+            {
+              "help": "core: a routine in the target's RAM, on its own peripheral where the pins have one, else a bit-bang timed by the core (default); core-direct: the probe bit-bangs the GPIO registers over SWD; bs: boundary scan over JTAG",
+              "how": "opt",
+              "name": "--via",
+              "type": "one of core|core-direct|bs"
+            },
+            {
+              "help": "the board's HSE crystal, needed when the core runs from it (core only)",
+              "how": "opt",
+              "name": "--hse-hz",
+              "type": "number"
+            },
+            {
+              "help": "the core's bit-bang even where the pins have the peripheral (core only)",
+              "how": "flag",
+              "name": "--bang",
+              "type": "text"
+            },
+            {
+              "help": "a released line: the GPIO's weak pull-up (up, the default) or none, the board's own pull-ups only (boundary scan has no pull cells either way)",
+              "how": "opt",
+              "name": "--pull",
+              "type": "text"
+            },
+            {
+              "help": "Dory's pins wired to the bus's, in its order (TX; SCL,SDA; CS,SCK,MOSI[,MISO]): the transaction captured and set against what was meant (docs/153)",
+              "how": "opt",
+              "name": "--capture",
+              "type": "text"
+            },
+            {
+              "help": "--capture's samples a second (1M)",
+              "how": "opt",
+              "name": "--rate",
+              "type": "text"
+            },
+            {
+              "help": "--capture's samples as .vcd, .sr or .bin",
+              "how": "opt",
+              "name": "--capture-out",
+              "type": "file"
+            },
+            {
+              "help": "pins to allow driving with no board file saying so (after checking the schematic)",
+              "how": "opt",
+              "name": "--allow",
+              "type": "text"
+            },
+            {
+              "help": "the package: the part's by name (lqfp144), or a package file (the part's only one if none)",
+              "how": "opt",
+              "name": "--package",
+              "type": "text"
+            },
+            {
+              "help": "a pin list (dulsec debug pins) instead of the part file's pins",
+              "how": "opt",
+              "name": "--list",
+              "type": "file"
+            },
+            {
+              "help": "the board file: pins to skip, never drive, expect (docs/147 §147.7)",
+              "how": "opt",
+              "name": "--board",
+              "type": "file"
+            },
+            {
+              "help": "the part's BSDL: the cell map (and on an Arm part, the opcodes)",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "a cell map `dory bs measure --out` wrote",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "bus spi",
+          "level": "pintest",
+          "level_note": "",
+          "summary": "SPI master (mode 0) on four pins: the target's own SPI, or bit-banged"
+        },
+        {
+          "args": [
+            {
+              "help": "the TX pin",
+              "how": "pos",
+              "name": "PIN",
+              "type": "text"
+            },
+            {
+              "help": "the bytes (\\r \\n \\t as escapes)",
+              "how": "need",
+              "name": "--text",
+              "type": "text"
+            },
+            {
+              "help": "(9600; 19200 at most with core-direct)",
+              "how": "opt",
+              "name": "--baud",
+              "type": "number"
+            },
+            {
+              "help": "core: a routine in the target's RAM, on its own peripheral where the pins have one, else a bit-bang timed by the core (default); core-direct: the probe bit-bangs the GPIO registers over SWD; bs: boundary scan over JTAG",
+              "how": "opt",
+              "name": "--via",
+              "type": "one of core|core-direct|bs"
+            },
+            {
+              "help": "the board's HSE crystal, needed when the core runs from it (core only)",
+              "how": "opt",
+              "name": "--hse-hz",
+              "type": "number"
+            },
+            {
+              "help": "the core's bit-bang even where the pins have the peripheral (core only)",
+              "how": "flag",
+              "name": "--bang",
+              "type": "text"
+            },
+            {
+              "help": "Dory's pins wired to the bus's, in its order (TX; SCL,SDA; CS,SCK,MOSI[,MISO]): the transaction captured and set against what was meant (docs/153)",
+              "how": "opt",
+              "name": "--capture",
+              "type": "text"
+            },
+            {
+              "help": "--capture's samples a second (1M)",
+              "how": "opt",
+              "name": "--rate",
+              "type": "text"
+            },
+            {
+              "help": "--capture's samples as .vcd, .sr or .bin",
+              "how": "opt",
+              "name": "--capture-out",
+              "type": "file"
+            },
+            {
+              "help": "pins to allow driving with no board file saying so (after checking the schematic)",
+              "how": "opt",
+              "name": "--allow",
+              "type": "text"
+            },
+            {
+              "help": "the package: the part's by name (lqfp144), or a package file (the part's only one if none)",
+              "how": "opt",
+              "name": "--package",
+              "type": "text"
+            },
+            {
+              "help": "a pin list (dulsec debug pins) instead of the part file's pins",
+              "how": "opt",
+              "name": "--list",
+              "type": "file"
+            },
+            {
+              "help": "the board file: pins to skip, never drive, expect (docs/147 §147.7)",
+              "how": "opt",
+              "name": "--board",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "the debug clock; auto (the default) reuses or finds one",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again instead of using the cached clock",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "bus uart",
+          "level": "pintest",
+          "level_note": "",
+          "summary": "a UART transmitter (8N1) on one pin: the target's own USART, or bit-banged (not boundary scan)"
+        },
+        {
+          "args": [
+            {
+              "help": "the part's BSDL: the cell map (and on an Arm part, the opcodes)",
+              "how": "opt",
+              "name": "--bsdl",
+              "type": "file"
+            },
+            {
+              "help": "a cell map `dory bs measure --out` wrote",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -3334,7 +5102,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3347,6 +5115,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -3414,7 +5188,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3427,6 +5201,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -3494,7 +5274,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3507,6 +5287,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -3574,7 +5360,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3587,6 +5373,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -3672,7 +5464,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3685,6 +5477,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -3764,7 +5562,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3777,6 +5575,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -3844,7 +5648,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3857,6 +5661,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -3930,7 +5740,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3943,6 +5753,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "the debug clock; auto (the default) reuses or finds one",
@@ -4056,7 +5872,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4069,6 +5885,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -4094,7 +5916,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4107,6 +5929,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -4156,7 +5984,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4169,6 +5997,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -4218,7 +6052,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4231,6 +6065,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -4280,7 +6120,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4293,6 +6133,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -4348,7 +6194,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4361,6 +6207,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -4410,7 +6262,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4423,6 +6275,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -4478,7 +6336,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4491,6 +6349,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -4546,7 +6410,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4559,6 +6423,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -4614,7 +6484,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4627,6 +6497,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -4694,7 +6570,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4707,6 +6583,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -4762,7 +6644,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4775,6 +6657,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -4824,7 +6712,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4837,6 +6725,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -4892,7 +6786,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4905,6 +6799,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -4960,7 +6860,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4973,6 +6873,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -5022,7 +6928,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5035,6 +6941,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -5090,7 +7002,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5103,6 +7015,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -5170,7 +7088,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5183,6 +7101,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -5250,7 +7174,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5263,6 +7187,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -5324,7 +7254,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5337,6 +7267,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -5398,7 +7334,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5411,6 +7347,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -5478,7 +7420,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5491,6 +7433,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -5552,7 +7500,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5565,6 +7513,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -5650,7 +7604,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5663,6 +7617,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -5724,7 +7684,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5737,6 +7697,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
@@ -5840,7 +7806,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f407|e200|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5853,6 +7819,12 @@
               "how": "opt",
               "name": "--parts",
               "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
             },
             {
               "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",

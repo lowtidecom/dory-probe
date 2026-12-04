@@ -1,0 +1,62 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "bus uart",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": {
+      "by": "DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000",
+      "name": "stm32f42x",
+      "part_source": "builtin",
+      "title": "STM32F42x/43x (2 MB die)"
+    },
+    "probe": "FAKE0001",
+    "result": {
+      "baud": 115107.91366906474,
+      "bytes": 2,
+      "speed": {
+        "clock": {
+          "hclk_hz": 16000000,
+          "pclk1_hz": 16000000,
+          "pclk2_hz": 16000000,
+          "rcc_cfgr": "0x00000000",
+          "rcc_pllcfgr": "0x00000000",
+          "source": "HSI 16 MHz",
+          "sysclk_hz": 16000000
+        },
+        "engine": {
+          "cycles": 139,
+          "kind": "bit-bang",
+          "why": "--bang"
+        },
+        "periph_was_on": null,
+        "pull": {
+          "asked": "up",
+          "used": "none: the TX pin is driven"
+        },
+        "ram": {
+          "base": "0x20000000",
+          "bytes": 3380
+        },
+        "rate": {
+          "asked_hz": 115200,
+          "measured_bits_per_s": 0,
+          "nominal_hz": 115107.91366906474
+        },
+        "routine": {
+          "at": "0x200005d2",
+          "cycles": 3098,
+          "entry": "uart_tx",
+          "file": "stm32f4-bus.elf",
+          "seconds": 0
+        },
+        "status": 0,
+        "via": "core"
+      }
+    },
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

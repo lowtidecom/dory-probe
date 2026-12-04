@@ -148,6 +148,54 @@
           ],
           "source": "hand: RM0090 rev 22 (§2.3.1, §3.3 Table 5, §3.9.9, §38.6.1), DS8626 rev 12, ES0182 rev 19 Table 2",
           "title": "STM32F405/407, F415/417 (1 MB die)"
+        },
+        {
+          "arch": "cortex-m",
+          "behaviours": [],
+          "file": "stm32l562.toml",
+          "identify": "ROM table designer 0x020 part 0x472, then DBGMCU_IDCODE DEV_ID 0x472 at 0xe0044000",
+          "name": "stm32l562",
+          "part_source": "builtin",
+          "sections": [
+            {
+              "checked": "not run with dory. DBGMCU_IDCODE 0x20006472 (DEV_ID 0x472, REV_ID 0x2000 rev B) read by pyocd on the owner's STM32L562E-DK, 2026-10 (dulse-bench results/l562-a-2026-10/capture-reset-vector.txt); the ROM table not read",
+              "section": "identify"
+            },
+            {
+              "checked": "not run with dory. FLASH_OPTR 0x7FEFF8AA (RDP level 0, TZEN 0) read by pyocd on the owner's board, 2026-10 (dulse-bench results/l562-a-2026-10)",
+              "section": "survey"
+            },
+            {
+              "checked": "not run on the board: generated 2026-12-04 from the dulse L562 model and ST's open pin data; no dory pins run",
+              "section": "pins"
+            }
+          ],
+          "source": "hand: RM0438 rev 8 (§6.9.12, §8.6.2, §9.8.17, §9.8.19, §11.6, §52.4.1, §52.11.1); ST's STM32_open_pin_data STM32L562QEIxQ.xml; dulse model STM32L562",
+          "title": "STM32L552/562 (DEV_ID 0x472)"
+        },
+        {
+          "arch": "e200",
+          "behaviours": [],
+          "file": "mpc5777c.toml",
+          "identify": "JTAG IDCODE 0x1837701d 0x0837701d",
+          "name": "mpc5777c",
+          "part_source": "builtin",
+          "sections": [
+            {
+              "checked": "bench 2026-12-04, MPC5777C-DEVB on bench-d9: IDCODE 0x1837701D (3N45H) at 10 kHz-1 MHz, with JCOMP high; 0x0837701D not seen",
+              "section": "identify"
+            },
+            {
+              "checked": "bench 2026-12-04, MPC5777C-DEVB (J115, JCOMP on Dory GP8): one TAP, IR 5, Capture-IR 0b00001; Core0's OnCE JTAG ID 0x07C4601D; a halt kept across a JCOMP release between two dory commands",
+              "section": "debug"
+            },
+            {
+              "checked": "bench 2026-12-04: Core0 halted at 0x0081AB42 (Large blocks), the DEVB's previous image running; SRAM at 0x40000000 read and written by the e200 doctor's clock check",
+              "section": "memory"
+            }
+          ],
+          "source": "hand: MPC5777C RM Rev. 8.1 and its IO definition sheet; no Dulse model of the pins or flash yet",
+          "title": "MPC5777C (2x e200z759n3)"
         }
       ]
     },

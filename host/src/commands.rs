@@ -22,7 +22,27 @@ const BS_DP_BSDL: Arg = opt("--dp-bsdl", File, "", "a BSDL for the JTAG-DP's TAP
 const LIST: Arg = opt("--list", File, "LIST.json", "a pin list (dulsec debug pins) instead of the part file's pins");
 const BOARD: Arg = opt("--board", File, "BOARD.csv", "the board file: pins to skip, never drive, expect (docs/147 §147.7)");
 const ROUTINE: Arg = opt("--routine", File, "FILE.flm", "an FLM to use instead of the part file's routine (a vendor's, from its CMSIS pack)");
+const VDD: Arg = opt("--vdd", Num, "MV", "Cortex-M: the board's supply in mV, which picks the routine by the part file's [flash] vdd_mv (default: its supply_mv)");
 const PARTS_DIR: Arg = opt("--parts", File, "DIR", "part files that add to the built-in set or replace one of it");
+const PKG: Arg = opt("--package", Text, "NAME|FILE.toml", "the package: the part's by name (lqfp144), or a package file (the part's only one if none)");
+const VIA: Arg = opt("--via", Choice(&["core", "bs"]), "", "core: the part file's GPIO writes over SWD (default); bs: boundary scan over JTAG");
+const BUS_VIA: Arg = opt("--via", Choice(&["core", "core-direct", "bs"]), "", "core: a routine in the target's RAM, on its own peripheral where the pins have one, else a bit-bang timed by the core (default); core-direct: the probe bit-bangs the GPIO registers over SWD; bs: boundary scan over JTAG");
+const BUS_HSE: Arg = opt("--hse-hz", Num, "HZ", "the board's HSE crystal, needed when the core runs from it (core only)");
+const BUS_BANG: Arg = flag("--bang", "the core's bit-bang even where the pins have the peripheral (core only)");
+const BUS_PULL: Arg = opt("--pull", Text, "up|none", "a released line: the GPIO's weak pull-up (up, the default) or none, the board's own pull-ups only (boundary scan has no pull cells either way)");
+const LA_PINS: Arg = opt("--pins", Text, "GPn,..", "Dory's pins to show, GP5,GP13 or GP0-GP15; captured as one block of up to 16 (GP0-GP15)");
+const LA_RATE: Arg = opt("--rate", Text, "HZ", "samples a second, 1M, 500k (1M; 50M at most with 8 pins, 25M with 16)");
+const LA_DEPTH: Arg = opt("--depth", Text, "T|N", "200ms, 2s or a number of samples (as much as the probe's 256 KB holds)");
+const LA_TRIGGER: Arg = opt("--trigger", Text, "WHEN", "now, low:GPn, high:GPn, script (the engine's next script) or start (its LASTART op) (now)");
+const LA_PRE: Arg = opt("--pre", Text, "N%", "with a pin trigger, this much of the capture from before it");
+const LA_OUT: Arg = opt("--out", File, "FILE", ".vcd, .sr (sigrok, PulseView) or .bin (the raw words)");
+const LA_UART: Arg = opt("--uart", Text, "GPn[:BAUD]", "decode 8N1 on that pin (the baud measured if not given)");
+const LA_I2C: Arg = opt("--i2c", Text, "SCL,SDA", "decode I2C on those pins");
+const LA_SPI: Arg = opt("--spi", Text, "CS,SCK,MOSI[,MISO][,MODE]", "decode SPI on those pins (mode 0)");
+const BUS_CAPTURE: Arg = opt("--capture", Text, "GPn,..", "Dory's pins wired to the bus's, in its order (TX; SCL,SDA; CS,SCK,MOSI[,MISO]): the transaction captured and set against what was meant (docs/153)");
+const BUS_RATE: Arg = opt("--rate", Text, "HZ", "--capture's samples a second (1M)");
+const BUS_CAPTURE_OUT: Arg = opt("--capture-out", File, "FILE", "--capture's samples as .vcd, .sr or .bin");
+const ALLOW_PINS: Arg = opt("--allow", Text, "P,Q", "pins to allow driving with no board file saying so (after checking the schematic)");
 const SAFE: Arg = opt("--safe", Text, "P,Q", "the pins the board allows driving (all others refused)");
 const ALLOW: Arg = opt("--allow", Text, "P", "a pin the drive policy refuses, allowed for this run");
 /// The e200's flash flags (a Cortex-M refuses them)
@@ -54,7 +74,19 @@ const UART_BAUD: Arg = opt("--baud", Num, "B", "(115200)");
 pub static TABLE: &[Cmd] = &[
     c(&["commands"], &[flag("--markdown", "the README's table")], NOPROBE, None, "every command: its arguments, level and summary", crate::base_cli::cmd_commands),
     // ---- a session
-    c(&["serve"], &SESSION, &[PROBE], None, "a session on JSON lines (stdin, stdout) that holds the probe open: one request a line, one answer a line", crate::serve::cmd_serve),
+    c(
+        &["serve"],
+        &[
+            SESSION[0],
+            SESSION[1],
+            opt("--ws", Num, "PORT", "a WebSocket on 127.0.0.1:PORT instead of stdin: a session a connection, for the bench page (web/page, ?ws=PORT)"),
+            many("--origin", Text, "URL", "with --ws: a page origin let in besides this computer's own"),
+        ],
+        &[PROBE],
+        None,
+        "a session on JSON lines (stdin, stdout, or a WebSocket with --ws) that holds the probe open: one request a line, one answer a line",
+        crate::serve::cmd_serve,
+    ),
     c(&["mcp"], &SESSION, &[PROBE], None, "an MCP server on stdio over the same session: about a dozen tools by intent, those the level allows", crate::mcp::cmd_mcp),
     // ---- the probe
     c(&["list"], &[], &[PROBE], None, "the CMSIS-DAP probes attached, and any Pico in BOOTSEL", crate::base_cli::cmd_list),
@@ -100,6 +132,10 @@ pub static TABLE: &[Cmd] = &[
     c(&["lock", "set"], &[LEVEL, LOCK_LIST], &[PROBE], None, "lower the probe's level (no button)", crate::lock_cli::set),
     c(&["lock", "raise"], &[LEVEL, LOCK_LIST], &[PROBE], Full, "ask to raise it: somebody presses the probe's BOOTSEL button within 10 s", crate::lock_cli::raise),
     c(&["uart", "read"], &[UART_PORT, UART_BAUD, opt("--seconds", Float, "", "how long (1)"), opt("--until", Text, "TEXT", "stop when this comes (timeout if it doesn't)"), opt("--since", Text, "WHEN", "in a session: from its tap buffer, \"session start\" or \"last read\" (then --seconds defaults to 0)")], &[PROBE], Inspect, "what the target sends on a UART, from the probe's tap, with the probe's microsecond times", crate::lock_cli::read),
+    c(&["la", "capture"], &[LA_PINS, LA_RATE, LA_DEPTH, LA_TRIGGER, LA_PRE, opt("--wait", Float, "S", "for the trigger and the capture, then stop it (its length + 5)"), LA_OUT, LA_UART, LA_I2C, LA_SPI], &[PROBE], Inspect, "a logic-analyser capture of the probe's own pins: armed, taken, brought back, decoded (docs/153; RP2350 only)", crate::la_cli::capture),
+    c(&["la", "arm"], &[LA_PINS, LA_RATE, LA_DEPTH, LA_TRIGGER, LA_PRE], &[PROBE], Inspect, "a capture armed, to read after a transaction (in a `dory serve` session)", crate::la_cli::arm),
+    c(&["la", "read"], &[opt("--wait", Float, "S", "for the capture to finish, then stop it (5)"), opt("--pins", Text, "GPn,..", "the rows to show (every pin in the capture)"), LA_OUT, LA_UART, LA_I2C, LA_SPI], &[PROBE], Inspect, "the capture `la arm` started, back from the probe", crate::la_cli::read),
+    c(&["la", "decode"], &[pos("FILE", File, "a .vcd, .sr or .bin"), opt("--pins", Text, "GPn,..", "the rows to show (every pin in the file); a .bin's block"), opt("--rate", Text, "HZ", "a .bin's rate"), LA_OUT, LA_UART, LA_I2C, LA_SPI], NOPROBE, None, "a capture file decoded (or written as another format)", crate::la_cli::decode_file),
     c(&["uart", "send"], &[pos("TEXT", Text, r"the bytes (\r \n \t as escapes)"), UART_PORT, UART_BAUD], &[PROBE], Inspect, "send bytes on a UART", crate::lock_cli::send),
     c(
         &["uart", "reset-capture"],
@@ -167,7 +203,7 @@ pub static TABLE: &[Cmd] = &[
         "DWT_PCSR sampled on the probe into a histogram",
         arm::profile,
     ),
-    c(&["faults"], &[opt("--seconds", Float, "", "how long to wait (10)"), opt("--syms", File, "", "for the faulting pc's function")], SWD, Inspect, "a vector catch on HardFault: CFSR, HFSR, the fault addresses and the stacked frame", arm::faults),
+    c(&["faults"], &[opt("--seconds", Float, "", "how long to wait (10)"), opt("--syms", File, "", "for the faulting pc's function"), flag("--now", "no wait: the fault registers as they are now, decoded")], SWD, Inspect, "a vector catch on HardFault: CFSR, HFSR, the fault addresses and the stacked frame", arm::faults),
     c(&["run-ram"], &[pos("FILE", File, "an image with a vector table"), opt("--at", Addr, "ADDR", "where (0x20000000)"), flag("--no-reset", "skip the reset first")], SWD, Debug, "load an image into RAM and run it from its vector table", arm::run_ram),
     c(
         &["stub"],
@@ -215,6 +251,7 @@ pub static TABLE: &[Cmd] = &[
             pos("ADDR", Addr, "where in flash"),
             opt("--commit", Text, "HASH", "Cortex-M: only if the plan comes out as `dory flash plan` said (else nothing is written)"),
             ROUTINE,
+            VDD,
             FLASH_E200[0],
             FLASH_E200[1],
             FLASH_E200[2],
@@ -230,13 +267,14 @@ pub static TABLE: &[Cmd] = &[
         summary: "the flash, by the part file's sectors and routine: reads first, skips what is there, erases only what changes, verifies",
         run: fl::write,
     },
-    c(&["flash", "plan"], &[pos("FILE", File, "a binary"), pos("ADDR", Addr, "where in flash"), ROUTINE], FL, Inspect, "what `dory flash` would erase and program, and the plan's hash; nothing written, the core left running (a Cortex-M's)", fl::plan),
-    c(&["flash", "verify"], &[pos("FILE", File, "a binary"), pos("ADDR", Addr, "where in flash"), ROUTINE], FL, Inspect, "the flash against a file", fl::verify),
+    c(&["flash", "plan"], &[pos("FILE", File, "a binary"), pos("ADDR", Addr, "where in flash"), ROUTINE, VDD], FL, Inspect, "what `dory flash` would erase and program, and the plan's hash; nothing written, the core left running (a Cortex-M's)", fl::plan),
+    c(&["flash", "verify"], &[pos("FILE", File, "a binary"), pos("ADDR", Addr, "where in flash"), ROUTINE, VDD], FL, Inspect, "the flash against a file", fl::verify),
     Cmd {
         path: &["flash", "erase"],
         args: &[
             pos_many("ADDR", Addr, "a sector's first address (an e200's shadow sector: its base, alone)"),
             ROUTINE,
+            VDD,
             FLASH_E200[1],
             FLASH_E200[2],
             FLASH_ALLOW[0],
@@ -281,6 +319,50 @@ pub static TABLE: &[Cmd] = &[
         summary: "a board's quick status with no test: the wire, the core, the pins, the boundary TAP",
         run: check_cli::run,
     },
+    // ---- the package view (docs/152 W8)
+    c(&["pkg", "show"], &[pos_opt("PART", Text, "the part (dory parts list); else the package file's"), PKG, opt("--bsdl", File, "", "check the pads against this BSDL's PIN_MAP")], NOPROBE, None, "the part's package: each pad's number, name, kind and place (no probe)", crate::pkg_cli::show),
+    Cmd {
+        path: &["pkg", "get"],
+        args: &[
+            pos_any("PIN", Text, "pads by name or number (every io pad if none)"),
+            VIA,
+            flag("--setup", "core: halt, turn the ports' clocks on, read, then put it all back and resume (pintest)"),
+            PKG,
+            LIST,
+            BOARD,
+            BS_BSDL,
+            BS_MAP,
+        ],
+        groups: SWD,
+        level: Inspect,
+        level_note: "with --setup: pintest",
+        flag_levels: &[("--setup", Pintest)],
+        summary: "each pad's level and mode, by the core's registers or by SAMPLE; nothing written (but --setup's clocks, put back)",
+        run: crate::pkg_cli::get,
+    },
+    c(&["pkg", "take"], &[PKG, BOARD], SWD, Pintest, "a session's hold (the page's Take control): the core halted and the ports' clocks on until pkg release or the session ends", crate::pkg_cli::take),
+    c(
+        &["pkg", "release"],
+        &[opt("--left", File, "HOLD.json", "a hold's record a closed page or a killed dory left (default: the temp folder's for this probe)")],
+        SWD,
+        Pintest,
+        "the session's hold put back (every register, the clocks, the core resumed if it ran); or one a dead process left",
+        crate::pkg_cli::release,
+    ),
+    c(
+        &["pkg", "set"],
+        &[pos_many("PIN=STATE", Text, "in, up, down, high or low; the pin by name or pad number"), VIA, opt("--hold", Float, "S", "keep them set this long, read every 0.25 s (0)"), ALLOW_PINS, PKG, LIST, BOARD, BS_BSDL, BS_MAP],
+        SWD,
+        Pintest,
+        "set pins (input with the pull up, down or off; output high or low), read back, then put everything back",
+        crate::pkg_cli::set,
+    ),
+    c(&["pkg", "cross"], &[pos_many("PIN", Text, "pads by name or number"), ALLOW_PINS, PKG, LIST, BOARD, BS_BSDL, BS_MAP], SWD, Pintest, "each pin set by the core and read by SAMPLE, then driven by EXTEST and read back: the two back ends against each other", crate::pkg_cli::cross),
+    // ---- buses on pins (docs/152 W9)
+    c(&["bus", "i2c"], &[pos("ADDR", Num, "the 7-bit address"), need("--scl", Text, "PIN", ""), need("--sda", Text, "PIN", ""), opt("--write", Text, "HEX", "bytes to write first (a register: d0)"), opt("--read", Num, "N", "bytes to read after a repeated start"), opt("--hz", Num, "HZ", "the clock, core only (100000; 400000 at most)"), opt("--half-us", Num, "US", "at least this half a clock, core-direct only (0: as fast as the probe goes)"), BUS_VIA, BUS_HSE, BUS_BANG, BUS_PULL, BUS_CAPTURE, BUS_RATE, BUS_CAPTURE_OUT, ALLOW_PINS, PKG, LIST, BOARD, BS_BSDL, BS_MAP], SWD, Pintest, "I2C master: write, then read after a repeated start (the target's own I2C, or bit-banged)", crate::pkg_cli::i2c),
+    c(&["bus", "i2c-scan"], &[need("--scl", Text, "PIN", ""), need("--sda", Text, "PIN", ""), opt("--hz", Num, "HZ", "the clock, core only (100000; 400000 at most)"), opt("--half-us", Num, "US", "at least this half a clock, core-direct only (0: as fast as the probe goes)"), BUS_VIA, BUS_HSE, BUS_BANG, BUS_PULL, ALLOW_PINS, PKG, LIST, BOARD, BS_BSDL, BS_MAP], SWD, Pintest, "which I2C addresses 0x08-0x77 ACK", crate::pkg_cli::i2c_scan),
+    c(&["bus", "spi"], &[need("--cs", Text, "PIN", ""), need("--sck", Text, "PIN", ""), need("--mosi", Text, "PIN", ""), need("--miso", Text, "PIN", ""), opt("--write", Text, "HEX", "bytes out"), opt("--read", Num, "N", "bytes in after them"), flag("--jedec", "write 9f, read 3: a SPI flash's JEDEC ID"), opt("--hz", Num, "HZ", "the clock at most, core only (1000000)"), opt("--half-us", Num, "US", "at least this half a clock, core-direct only (0: as fast as the probe goes)"), BUS_VIA, BUS_HSE, BUS_BANG, BUS_PULL, BUS_CAPTURE, BUS_RATE, BUS_CAPTURE_OUT, ALLOW_PINS, PKG, LIST, BOARD, BS_BSDL, BS_MAP], SWD, Pintest, "SPI master (mode 0) on four pins: the target's own SPI, or bit-banged", crate::pkg_cli::spi),
+    c(&["bus", "uart"], &[pos("PIN", Text, "the TX pin"), need("--text", Text, "TEXT", r"the bytes (\r \n \t as escapes)"), opt("--baud", Num, "B", "(9600; 19200 at most with core-direct)"), BUS_VIA, BUS_HSE, BUS_BANG, BUS_CAPTURE, BUS_RATE, BUS_CAPTURE_OUT, ALLOW_PINS, PKG, LIST, BOARD], SWD, Pintest, "a UART transmitter (8N1) on one pin: the target's own USART, or bit-banged (not boundary scan)", crate::pkg_cli::uart),
     // ---- boundary scan
     c(&["bs", "length"], &[BS_BSDL, BS_MAP], SWD, Inspect, "the boundary register's length, by shifting", bs::bs_length),
     c(&["bs", "sample"], &[pos_any("PIN", Text, "pins to show (all if none)"), BS_BSDL, BS_MAP], SWD, Inspect, "SAMPLE: each pin's level", bs::bs_sample),

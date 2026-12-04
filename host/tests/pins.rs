@@ -44,6 +44,7 @@ fn pin(n: u8) -> Pin {
             pull_down: vec![op(MODER, field2(n, 0)), op(PUPDR, field2(n, 2))],
             drive_high: vec![op(ODR, b(1)), op(PUPDR, field2(n, 0)), op(MODER, field2(n, 1))],
             drive_low: vec![op(ODR, b(0)), op(PUPDR, field2(n, 0)), op(MODER, field2(n, 1))],
+            float: vec![op(MODER, field2(n, 0)), op(PUPDR, field2(n, 0))],
         },
         skip: None,
         never_drive: None,
@@ -182,4 +183,83 @@ fn the_list_is_checked() {
     let j = r#"{"part":"x","registers":["0x10", 20],"pins":[]}"#;
     let p: PinList = serde_json::from_str(j).unwrap();
     assert_eq!(p.registers, vec![0x10, 20]);
+}
+
+/// Registers in a map, every write kept in order
+struct Rec {
+    regs: BTreeMap<u32, u32>,
+    writes: Vec<(u32, u32)>,
+}
+
+impl dory_probe::pins::Runner for Rec {
+    fn run(&mut self, steps: &[Step]) -> Result<Vec<Vec<u32>>, dory_probe::dap::Error> {
+        let mut out = vec![];
+        for s in steps {
+            match s {
+                Step::Write(a, v) => {
+                    self.regs.insert(*a, *v);
+                    self.writes.push((*a, *v));
+                }
+                Step::Delay(_) => {}
+                Step::Sample(addrs, n) => out.push((0..*n).flat_map(|_| addrs.iter().map(|a| self.regs.get(a).copied().unwrap_or(0))).collect()),
+            }
+        }
+        Ok(out)
+    }
+}
+
+/// Pin n as the pad sees it after each write: Some(level) while an output, None while an input
+fn pad(regs: &BTreeMap<u32, u32>, n: u8) -> Option<bool> {
+    (regs[&MODER] >> (2 * n) & 3 == 1).then(|| regs[&ODR] >> n & 1 == 1)
+}
+
+#[test]
+fn the_put_back_lets_a_driven_pin_go_before_its_output_level_goes_back() {
+    // P0 an input with a pull-up as found (PD5 on the F407), P1 an output driving high (the firmware's), P2 an input
+    let l = list(vec![pin(0), pin(1), pin(2)]);
+    let found = BTreeMap::from([(RCC_EN, 1), (ODR, 0b010), (PUPDR, 1), (MODER, 1 << 2)]);
+    let mut r = Rec { regs: found.clone(), writes: vec![] };
+    let saved = dory_probe::pins::save(&l, &mut r).unwrap();
+    // P0 driven high (core-direct's UART idle), the others left alone
+    let mut now: BTreeMap<u32, u32> = [ODR, PUPDR, MODER].iter().map(|&a| (a, found[&a])).collect();
+    for o in &l.pins[0].ops.drive_high {
+        let v = now.get_mut(&o.addr).unwrap();
+        *v = (*v & !o.mask) | o.value;
+    }
+    for (&a, &v) in &now {
+        r.regs.insert(a, v);
+    }
+    r.writes.clear();
+    assert_eq!(pad(&r.regs, 0), Some(true));
+    dory_probe::pins::restore(&l, &mut r, &saved, Some(&now)).unwrap();
+    // replay the writes: P0 never drives low, P1 drives high all through
+    let mut regs: BTreeMap<u32, u32> = now.clone();
+    regs.insert(RCC_EN, 1);
+    for &(a, v) in &r.writes {
+        regs.insert(a, v);
+        assert_ne!(pad(&regs, 0), Some(false), "P0 driven low after {a:#x} <- {v:#x}: {:x?}", r.writes);
+        assert_eq!(pad(&regs, 1), Some(true), "P1 let go after {a:#x} <- {v:#x}: {:x?}", r.writes);
+    }
+    // first the let-go (P0 back to its pull-up input), then everything as found, the output level first
+    assert_eq!(r.writes, vec![(PUPDR, 1), (MODER, 1 << 2), (ODR, 0b010), (PUPDR, 1), (MODER, 1 << 2), (RCC_EN, 1)]);
+    assert_eq!(r.regs, found);
+
+    // the same put-back as a hold's record has it before anything changed: nothing to let go
+    let rec = dory_probe::pins::put_back_writes(&l, &saved, Some(&[ODR, PUPDR, MODER].iter().map(|&a| (a, found[&a])).collect()));
+    assert_eq!(rec, vec![(ODR, 0b010), (PUPDR, 1), (MODER, 1 << 2), (RCC_EN, 1)]);
+}
+
+#[test]
+fn a_pin_found_as_something_else_goes_to_float_first() {
+    // P0 found in an AF mode (MODER 10) with ODR 0, now driven high: let go to a floating input, then the AF back
+    let l = list(vec![pin(0)]);
+    let found = BTreeMap::from([(RCC_EN, 1), (ODR, 0), (PUPDR, 0), (MODER, 2)]);
+    let mut r = Rec { regs: found.clone(), writes: vec![] };
+    let saved = dory_probe::pins::save(&l, &mut r).unwrap();
+    let now = BTreeMap::from([(ODR, 1), (PUPDR, 0), (MODER, 1)]);
+    let w = dory_probe::pins::put_back_writes(&l, &saved, Some(&now));
+    assert_eq!(w, vec![(MODER, 0), (ODR, 0), (PUPDR, 0), (MODER, 2), (RCC_EN, 1)]);
+    // with no `now` (the check, which touched every pin) every tested pin is let go first
+    let w = dory_probe::pins::put_back_writes(&l, &saved, None);
+    assert_eq!(w, vec![(PUPDR, 0), (MODER, 0), (ODR, 0), (PUPDR, 0), (MODER, 2), (RCC_EN, 1)]);
 }

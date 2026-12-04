@@ -429,3 +429,150 @@ fn flash_crc_on_an_e200_resets_first_and_agrees_halted_or_running() {
     assert_eq!(a[6]["result"]["halted"], false, "--reset-after leaves it running: {}", a[6]);
     let _ = std::fs::remove_file(&file);
 }
+
+#[test]
+fn lines_in_a_session_are_the_command_lines_own() {
+    // a fresh session per command, as `dory CMD --fake f4` is a fresh process (docs/152 §152.6's check, natively)
+    for (cmd, args) in [("peek", json!(["0x20000000"])), ("bp", json!(["0x08000100"])), ("peek", json!(["20000000"])), ("nope", json!([]))] {
+        let (_, lines) = serve_lines(&["--fake", "f4"], &[json!({"id": 1, "command": cmd, "args": args, "lines": true})], None);
+        let answer = lines.iter().find(|l| l.get("event").is_none()).unwrap();
+        let events: Vec<Value> = lines.iter().filter(|l| l["event"]["kind"] == "line").map(|l| json!([l["event"]["stderr"], l["event"]["text"]])).collect();
+        assert_eq!(&Value::Array(events), &answer["lines"], "each line as an event, and all of them in the answer");
+        let mut argv = vec![cmd.to_string()];
+        argv.extend(args.as_array().unwrap().iter().map(|a| a.as_str().unwrap().to_string()));
+        argv.extend(["--fake".into(), "f4".into()]);
+        let o = Command::new(dory()).args(&argv).output().unwrap();
+        let mut want = vec![];
+        for (err, text) in [(false, &o.stdout), (true, &o.stderr)] {
+            for l in String::from_utf8_lossy(text).lines() {
+                want.push((err, l.to_string()));
+            }
+        }
+        let mut got: Vec<(bool, String)> = vec![];
+        for l in answer["lines"].as_array().unwrap() {
+            for t in l[1].as_str().unwrap().split('\n') {
+                got.push((l[0].as_bool().unwrap(), t.to_string()));
+            }
+        }
+        // stdout and stderr each in order (the terminal interleaves them its own way)
+        for err in [false, true] {
+            let a: Vec<&String> = want.iter().filter(|w| w.0 == err).map(|w| &w.1).collect();
+            let b: Vec<&String> = got.iter().filter(|w| w.0 == err).map(|w| &w.1).collect();
+            assert_eq!(a, b, "dory {argv:?}: {} lines", if err { "stderr" } else { "stdout" });
+        }
+        assert_eq!(answer["exit"], o.status.code().unwrap(), "dory {argv:?}: {answer}");
+    }
+}
+
+#[test]
+fn a_cancel_line_stops_the_running_watch() {
+    // f4-live sends the watch's records at their own times, so the 10 s watch really runs 10 s unless stopped
+    let mut c = Command::new(dory()).args(["serve", "--fake", "f4-live"]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+    let mut tx = c.stdin.take().unwrap();
+    let mut rx = BufReader::new(c.stdout.take().unwrap()).lines();
+    rx.next().unwrap().unwrap();
+    writeln!(tx, "{}", json!({"id": 1, "command": "watch", "args": {"addr": "0x20000000", "seconds": 10}})).unwrap();
+    tx.flush().unwrap();
+    let first: Value = serde_json::from_str(&rx.next().unwrap().unwrap()).unwrap();
+    assert_eq!(first["event"]["kind"], "sample", "{first}");
+    std::thread::sleep(Duration::from_millis(200));
+    let t = std::time::Instant::now();
+    writeln!(tx, "{}", json!({"cancel": 1})).unwrap();
+    tx.flush().unwrap();
+    let answer: Value = serde_json::from_str(&rx.next().unwrap().unwrap()).unwrap();
+    let took = t.elapsed();
+    assert_eq!(answer["id"], 1, "{answer}");
+    assert_eq!(answer["ok"], true, "a stopped watch answers with what it had: {answer}");
+    assert!(took < Duration::from_millis(100), "stopped {took:?} after the cancel");
+    // the session goes on: the next request runs whole
+    writeln!(tx, "{}", json!({"id": 2, "command": "peek", "args": {"addr": "0x20000000"}})).unwrap();
+    tx.flush().unwrap();
+    let next: Value = serde_json::from_str(&rx.next().unwrap().unwrap()).unwrap();
+    assert_eq!(next["ok"], true, "{next}");
+    drop(tx);
+    assert!(c.wait().unwrap().success());
+}
+
+#[test]
+fn flash_in_a_session_sends_each_sector_as_it_goes() {
+    let dir = std::env::temp_dir().join(format!("dory-flash-events-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let img = dir.join("img.bin");
+    std::fs::write(&img, (0..20_000u32).map(|i| (i * 7) as u8).collect::<Vec<u8>>()).unwrap();
+    let f = img.to_string_lossy().to_string();
+    let (_, lines) = serve_lines(&["--fake", "f4"], &[json!({"id": 1, "command": "flash plan", "args": {"file": f, "addr": "0x08008000"}})], None);
+    let plan = &lines.last().unwrap()["result"]["plan"];
+    assert!(plan["routine_why"].as_str().unwrap().contains("3300 mV"), "{plan}");
+    let hash = plan["hash"].as_str().unwrap().to_string();
+    let (_, lines) = serve_lines(
+        &["--fake", "f4"],
+        &[json!({"id": 2, "command": "flash", "args": {"file": f, "addr": "0x08008000", "commit": hash}})],
+        None,
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+    let phases: Vec<&str> = lines.iter().filter(|l| l["event"]["kind"] == "flash").map(|l| l["event"]["phase"].as_str().unwrap()).collect();
+    let answer = lines.last().unwrap();
+    assert_eq!(answer["ok"], true, "{answer}");
+    // two 16 KB sectors: each erased, the image in two 16 KB buffers, each sector verified
+    assert_eq!(phases, ["erase", "erase", "program", "program", "verify", "verify"], "{lines:?}");
+}
+
+#[test]
+fn serve_ws_lets_in_this_computers_pages_only() {
+    use std::io::Read;
+    use std::net::TcpStream;
+    // port 0: the system picks one, and the first line says which
+    let mut c = Command::new(dory()).args(["serve", "--ws", "0", "--fake", "f4"]).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().unwrap();
+    let mut out = BufReader::new(c.stdout.take().unwrap());
+    let mut first = String::new();
+    out.read_line(&mut first).unwrap();
+    let url = serde_json::from_str::<Value>(&first).unwrap()["ws"].as_str().unwrap().to_string();
+    let port: u16 = url.rsplit(':').next().unwrap().parse().unwrap();
+    let hello = |origin: &str| {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        write!(s, "GET / HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nOrigin: {origin}\r\n\r\n").unwrap();
+        let mut b = vec![0u8; 512];
+        let mut got = vec![];
+        while !got.windows(4).any(|w| w == b"\r\n\r\n") {
+            let n = s.read(&mut b).unwrap();
+            if n == 0 {
+                break;
+            }
+            got.extend_from_slice(&b[..n]);
+        }
+        (s, String::from_utf8_lossy(&got).into_owned())
+    };
+    let (_, r) = hello("https://evil.example");
+    assert!(r.starts_with("HTTP/1.1 403"), "{r}");
+    let (mut s, r) = hello("http://localhost:8796");
+    assert!(r.starts_with("HTTP/1.1 101"), "{r}");
+    // RFC 6455 §1.3's key and answer
+    assert!(r.contains("Sec-WebSocket-Accept: s3pPLMBiTxaQ9kYGzzhZRbK+xOo="), "{r}");
+    let frame = |text: &str| {
+        let p = text.as_bytes();
+        let mut f = vec![0x81, 0x80 | p.len() as u8, 1, 2, 3, 4];
+        f.extend(p.iter().enumerate().map(|(i, b)| b ^ [1, 2, 3, 4][i % 4]));
+        f
+    };
+    let read = |s: &mut TcpStream| -> Value {
+        let mut h = [0u8; 2];
+        s.read_exact(&mut h).unwrap();
+        let mut n = (h[1] & 0x7F) as usize;
+        if n == 126 {
+            let mut l = [0u8; 2];
+            s.read_exact(&mut l).unwrap();
+            n = u16::from_be_bytes(l) as usize;
+        }
+        let mut p = vec![0u8; n];
+        s.read_exact(&mut p).unwrap();
+        serde_json::from_slice(&p).unwrap()
+    };
+    s.write_all(&frame(r#"{"open": {"fake": "f4"}}"#)).unwrap();
+    assert!(read(&mut s)["session"]["said"][0].as_str().unwrap().contains("FAKE0001"));
+    s.write_all(&frame(r#"{"id": 7, "command": "peek", "args": ["0x20000010"]}"#)).unwrap();
+    let a = read(&mut s);
+    assert_eq!(a["id"], 7, "{a}");
+    assert_eq!(a["result"]["value"], "0x0000002a", "{a}");
+    let _ = c.kill();
+    let _ = c.wait();
+}

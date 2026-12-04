@@ -1,0 +1,39 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "bus spi",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "chain": [
+        "0x4ba00477",
+        "0x3d0c50fd"
+      ],
+      "left_as": "the core resumed if it was running",
+      "pull": {
+        "asked": "up",
+        "used": "none: boundary scan has no pull cells, a released line is the output turned off (the board's pull-ups only)"
+      },
+      "read": "ff ff ff",
+      "shape": "adi-jtagdp-plus-boundary-tap",
+      "speed": {
+        "on_probe": true,
+        "pull": {
+          "asked": "up",
+          "used": "none: boundary scan has no pull cells, a released line is the output turned off (the board's pull-ups only)"
+        },
+        "scans": 125,
+        "scans_per_s": 0,
+        "seconds": 0,
+        "via": "bs"
+      },
+      "wrote": "9f"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

@@ -1,0 +1,20 @@
+> dory bus i2c 0x76 --write d0 --read 1 --scl PE12 --sda PE13 --allow PE12,PE13
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 55 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+(the pins' registers put back; the core resumed)
+i2c 0x76 on SCL PE12 SDA PE13 (bit-banged, no clock stretching): no ACK: nothing at that address, or no pull-ups
+  wrote d0: NACK
+  read ff
+core: 113 edges in 4.4 ms on the probe (25433 edges/s; 9.5 ms with USB)
+pull: the GPIO's weak pull-up (~40 kOhm) on each released line
+  PE12: let go from low, read 1 on the first read after: it rose in under 34 us, a read's time on the probe, which is as fine as the probe can time it (~40 kOhm into a few pF is a fraction of a us; a scope gives the real rise)
+  PE13: let go from low, read 1 on the first read after: it rose in under 34 us, a read's time on the probe, which is as fine as the probe can time it (~40 kOhm into a few pF is a fraction of a us; a scope gives the real rise)
+if the board has no pull-ups of its own, the GPIO's ~40 kOhm pull-up (30-50k) alone sets the rise: I2C's 1 us standard-mode rise then allows about 30 pF of bus, and 400 kHz's 300 ns about 9 pF, so fit 4.7 kOhm for a real device or a longer bus. At this bit-bang's 39 us an edge (about 6.4 kHz SCL) the pull-up isn't what limits it.
+> rise fields, 5 runs (--json): read us, (pin, first read that saw 1, under us)
+read_us 34.140 [('PE12', 1, 34.14), ('PE13', 1, 34.14)]
+read_us 34.215 [('PE12', 1, 34.215), ('PE13', 1, 34.215)]
+read_us 34.190 [('PE12', 1, 34.19), ('PE13', 1, 34.19)]
+read_us 34.270 [('PE12', 1, 34.27), ('PE13', 1, 34.27)]
+read_us 34.165 [('PE12', 1, 34.165), ('PE13', 1, 34.165)]
+> dory why
+core running; DFSR 0x01 ["HALTED (halt request or step)"]

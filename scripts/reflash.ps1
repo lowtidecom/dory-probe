@@ -48,8 +48,9 @@ $before = $null
 if ($Probe) {
     if (@(Get-BootDrives).Count -gt 0) { throw "a Pico is already in BOOTSEL mode: unplug it or flash it first (run without -Probe)" }
     $r = & $dory bootsel --probe $Probe --json | ConvertFrom-Json
-    if ($r.error) { throw "dory bootsel: $($r.error)" }
-    Write-Host "$Probe in BOOTSEL mode (boot ROM serial $($r.boot_rom.serial))"
+    # dory's --json is {ok, error, result}: the boot ROM is under result
+    if (-not $r.ok) { throw "dory bootsel: $($r.error.message)" }
+    Write-Host "$Probe in BOOTSEL mode (boot ROM serial $($r.result.boot_rom.serial))"
     $before = $Probe
 }
 $drive = Wait-For { $d = @(Get-BootDrives); if ($d.Count -gt 1) { throw "$($d.Count) Picos in BOOTSEL mode: flash one at a time" }; $d } 'the UF2 drive'
@@ -68,6 +69,6 @@ Wait-For { -not (@(Get-BootDrives) | Where-Object DeviceID -eq $drive) } 'the dr
 # The probe that comes back: the same serial when reflashing, else a Dory that was not there before
 $found = Wait-For {
     $l = & $dory list --json | ConvertFrom-Json
-    @($l | Where-Object { $_.product -like 'Dory*' -and (-not $before -or $_.serial -eq $before) })
+    @($l.result.probes | Where-Object { $_.product -like 'Dory*' -and (-not $before -or $_.serial -eq $before) })
 } 'a Dory on USB'
 foreach ($f in $found) { Write-Host ("back: {0} {1}" -f $f.serial, $f.product) }

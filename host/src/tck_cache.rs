@@ -137,7 +137,7 @@ pub struct FileStore {
 impl FileStore {
     pub fn for_probe(serial: &str) -> Self {
         let safe: String = serial.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
-        FileStore { path: std::env::temp_dir().join("dory-tck").join(format!("{safe}.bin")) }
+        FileStore { path: crate::vfs::temp_dir().join("dory-tck").join(format!("{safe}.bin")) }
     }
     pub fn get(&mut self) -> Result<Option<Vec<u8>>, Error> {
         let Ok(b) = std::fs::read(&self.path) else { return Ok(None) };
@@ -170,7 +170,7 @@ pub fn engine_version(d: &mut dyn Link) -> Result<u8, Error> {
 /// lowers the cached record to it and removes the note. The record itself may be in the probe, which the
 /// session that stepped down can't reach while it holds the CMSIS-DAP side; so the note waits on the host.
 fn step_path(kind: u8, id: u64) -> PathBuf {
-    std::env::temp_dir().join("dory-tck").join(format!("step-{kind}-{id:016x}.txt"))
+    crate::vfs::temp_dir().join("dory-tck").join(format!("step-{kind}-{id:016x}.txt"))
 }
 
 pub fn note_step(n: &crate::dap::StepNote, khz: u32) {

@@ -1,0 +1,4 @@
+> pkg set PB6=up PB7=up PB8=up PB9=up PA8=up PC9=up PB14=up PB15=up --hold 0.2 --json
+up True PB6:1 PB7:1 PB8:0 PB9:0 PA8:0 PC9:1 PB14:1 PB15:1
+> pkg set PB6=down PB7=down PB8=down PB9=down PA8=down PC9=down PB14=down PB15=down --hold 0.2 --json
+down True PB6:0 PB7:0 PB8:0 PB9:0 PA8:0 PC9:0 PB14:1 PB15:0

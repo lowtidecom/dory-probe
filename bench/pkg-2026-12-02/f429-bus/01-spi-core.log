@@ -1,0 +1,6 @@
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 52 ms)
+part stm32f42x (DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000)
+(the pins' registers put back; the core resumed)
+spi (mode 0, CS PE9 SCK PD14 MOSI PF13 MISO PF15): wrote 9f, read ff ff ff
+  JEDEC ID: all ones: nothing drove MISO (no flash, or MISO pulled up)
+core: 101 edges in 12.8 ms (7873 edges/s) as one engine script set

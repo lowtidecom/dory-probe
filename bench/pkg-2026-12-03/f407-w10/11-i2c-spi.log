@@ -1,0 +1,80 @@
+> dory bus i2c-scan --scl PB6 --sda PB7 --allow PB6,PB7
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 49 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+(the pins' registers put back; the core resumed)
+i2c scan 0x08-0x77 on SCL PB6 SDA PB7: nothing answered
+I2C1 (PB6 SCL AF4, PB7 SDA AF4), PCLK1 16 MHz (HSI 16 MHz): standard mode, CR2 FREQ 16, CCR 0x50, TRISE 17 (a ceiling: the board's rise time slows it), 100000 Hz (+0.00% of 100000)
+1008 bits in 13.583 ms by the core's cycle counter: about 74210 bits/s overall, the gaps between bytes included
+routine stm32f4-bus.elf i2c_scan at 0x200006ec: 217329 cycles (13.58 ms at HCLK 16 MHz); 3392 bytes of RAM at 0x20000000 saved and put back, the core's registers too
+I2C1's clock was off: on for the run, its registers put back and the clock off again
+pull: the GPIO's weak pull-up (~40 kOhm) on the open-drain or input lines
+
+> dory bus i2c-scan --scl PB6 --sda PB7 --hz 400000 --allow PB6,PB7
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 51 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+(the pins' registers put back; the core resumed)
+i2c scan 0x08-0x77 on SCL PB6 SDA PB7: nothing answered
+I2C1 (PB6 SCL AF4, PB7 SDA AF4), PCLK1 16 MHz (HSI 16 MHz): fast mode, CR2 FREQ 16, CCR 0x800e, TRISE 5 (a ceiling: the board's rise time slows it), 380952 Hz (-4.76% of 400000)
+1008 bits in 5.393 ms by the core's cycle counter: about 186907 bits/s overall, the gaps between bytes included
+routine stm32f4-bus.elf i2c_scan at 0x200006ec: 86289 cycles (5.39 ms at HCLK 16 MHz); 3392 bytes of RAM at 0x20000000 saved and put back, the core's registers too
+I2C1's clock was off: on for the run, its registers put back and the clock off again
+pull: the GPIO's weak pull-up (~40 kOhm) on the open-drain or input lines
+
+> dory bus i2c 0x76 --write d0 --read 1 --scl PB6 --sda PB7 --allow PB6,PB7
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 51 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+(the pins' registers put back; the core resumed)
+i2c 0x76 on SCL PB6 SDA PB7: no ACK: nothing at that address, or no pull-ups
+I2C1 (PB6 SCL AF4, PB7 SDA AF4), PCLK1 16 MHz (HSI 16 MHz): standard mode, CR2 FREQ 16, CCR 0x50, TRISE 17 (a ceiling: the board's rise time slows it), 100000 Hz (+0.00% of 100000)
+routine stm32f4-bus.elf i2c_xfer at 0x200006c0: 1920 cycles (0.12 ms at HCLK 16 MHz); 3380 bytes of RAM at 0x20000000 saved and put back, the core's registers too
+I2C1's clock was off: on for the run, its registers put back and the clock off again
+pull: the GPIO's weak pull-up (~40 kOhm) on the open-drain or input lines
+
+> dory bus i2c-scan --scl PE12 --sda PE13 --allow PE12,PE13
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 50 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+(the pins' registers put back; the core resumed)
+i2c scan 0x08-0x77 on SCL PE12 SDA PE13: nothing answered
+a bit-bang on the core (PE12 has no SCL AF, PE13 has no SDA AF), 80 cycles a half clock at HCLK 16 MHz (HSI 16 MHz): 100000 Hz at most (each bit's own code adds to it)
+1008 bits in 36.690 ms by the core's cycle counter: about 27473 bits/s overall, the gaps between bytes included
+routine stm32f4-bus.elf i2c_scan at 0x200006ec: 587041 cycles (36.69 ms at HCLK 16 MHz); 3392 bytes of RAM at 0x20000000 saved and put back, the core's registers too
+pull: the GPIO's weak pull-up (~40 kOhm) on the open-drain or input lines
+
+> dory bus i2c-scan --scl PB6 --sda PB7 --bang --allow PB6,PB7
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 48 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+(the pins' registers put back; the core resumed)
+i2c scan 0x08-0x77 on SCL PB6 SDA PB7: nothing answered
+a bit-bang on the core (--bang), 80 cycles a half clock at HCLK 16 MHz (HSI 16 MHz): 100000 Hz at most (each bit's own code adds to it)
+1008 bits in 34.730 ms by the core's cycle counter: about 29024 bits/s overall, the gaps between bytes included
+routine stm32f4-bus.elf i2c_scan at 0x200006ec: 555681 cycles (34.73 ms at HCLK 16 MHz); 3392 bytes of RAM at 0x20000000 saved and put back, the core's registers too
+pull: the GPIO's weak pull-up (~40 kOhm) on the open-drain or input lines
+
+> dory bus spi --jedec --cs PB12 --sck PB13 --mosi PB15 --miso PB14 --allow PB12,PB13,PB15
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 49 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+dory bus spi: PB14: a bus drives its pins, and no board file row says PB14 may be driven; pass --allow PB14 after checking the schematic
+
+> dory bus spi --jedec --cs PB12 --sck PB13 --mosi PB15 --miso PB14 --bang --allow PB12,PB13,PB15
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 48 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+dory bus spi: PB14: a bus drives its pins, and no board file row says PB14 may be driven; pass --allow PB14 after checking the schematic
+
+> dory bus i2c-scan --scl PB6 --sda PB8 --allow PB6,PB8 --list
+dory bus i2c-scan: D862B9E03D302176 is more than this command takes
+usage: dory bus i2c-scan --scl PIN --sda PIN [--hz HZ] [--half-us US] [--via WORD] [--hse-hz HZ] [--bang] [--pull up|none] [--allow P,Q] [--package NAME|FILE.toml] [--list LIST.json] [--board BOARD.csv] [--bsdl FILE] [--map MAP.json] [--probe SERIAL] [--fake BENCH] [--part NAME] [--parts DIR] [--khz N|auto|auto-thorough] [--rescan] [--json]
+
+> dory why
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 48 ms)
+core running; DFSR 0x00 []
+
+> dory read 0x2001ffc0 16
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 16 bytes at 0x2001ffc0 in 0.242 s (0 KB/s, SWD 3.750 MHz asked 4000 kHz)
+2001ffc0: 17 fa 7e c0 07 00 00 00 01 00 00 00 03 f0 02 00
+
+> dory read 0xE000ED28 4
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+read 4 bytes at 0xe000ed28 in 0.240 s (0 KB/s, SWD 3.750 MHz asked 4000 kHz)
+e000ed28: 00 00 00 00
+

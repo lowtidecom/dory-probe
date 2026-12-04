@@ -1,0 +1,2 @@
+  against the part file stm32f40x: every io pad a pin of it, every pin on a pad
+  against STM32F405_415_407_417_LQFP100's PIN_MAP: 99 ports, all on the pads the data sheet has

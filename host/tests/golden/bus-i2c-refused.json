@@ -1,0 +1,25 @@
+{
+  "exit": 1,
+  "json": {
+    "command": "bus i2c",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "refused_by_policy",
+      "message": "PB8: a bus drives its pins, and no board file row says PB8 may be driven; pass --allow PB8 after checking the schematic"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": {
+      "by": "DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000",
+      "name": "stm32f42x",
+      "part_source": "builtin",
+      "title": "STM32F42x/43x (2 MB die)"
+    },
+    "probe": "FAKE0001",
+    "result": {},
+    "tck_khz": 4000,
+    "warnings": []
+  }
+}

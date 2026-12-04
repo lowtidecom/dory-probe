@@ -1,0 +1,7 @@
+  1200 --via core-direct: None None; Dory heard 'hello 12' WRONG
+  2400 --via core-direct: None None; Dory heard 'hello ' WRONG
+  4800 --via core-direct: None None; Dory heard 'hello 4800\r' WRONG
+  9600 --via core-direct: None None; Dory heard '�ell� 9600\r' WRONG
+0 of 4 heard right
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 49 ms)
+core running; DFSR 0x01 ["HALTED (halt request or step)"]

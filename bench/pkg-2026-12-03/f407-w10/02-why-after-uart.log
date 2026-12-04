@@ -1,0 +1,2 @@
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 52 ms)
+core running; DFSR 0x01 ["HALTED (halt request or step)"]

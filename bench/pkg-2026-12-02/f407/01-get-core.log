@@ -1,0 +1,57 @@
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 51 ms)
+part stm32f40x (DBGMCU_IDCODE DEV_ID 0x413 at 0xe0042000)
+stm32f40x lqfp100, by the core's registers (82 pins; the core left as it was, nothing written):
+  pad    1 PE2    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad    2 PE3    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad    3 PE4    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad    4 PE5    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad    5 PE6    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad    7 PC13   0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad    8 PC14   0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad    9 PC15   0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   12 PH0    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   13 PH1    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   15 PC0    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   16 PC1    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   17 PC2    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   18 PC3    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   23 PA0    0  input, no pull
+  pad   24 PA1    0  input, no pull
+  pad   25 PA2    0  input, no pull
+  pad   26 PA3    0  input, no pull
+  pad   29 PA4    0  input, no pull
+  pad   30 PA5    0  input, no pull
+  pad   31 PA6    0  input, no pull
+  pad   32 PA7    0  input, no pull
+  pad   33 PC4    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   34 PC5    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   35 PB0    0  input, no pull
+  pad   36 PB1    0  input, no pull
+  pad   37 PB2    0  input, no pull
+  pad   38 PE7    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   39 PE8    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   40 PE9    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   41 PE10   0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   42 PE11   0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   43 PE12   0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   44 PE13   0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   45 PE14   0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   46 PE15   0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   47 PB10   0  input, no pull
+  pad   48 PB11   0  input, no pull
+  pad   51 PB12   0  input, no pull
+  pad   52 PB13   0  input, no pull
+  pad   53 PB14   0  input, no pull
+  pad   54 PB15   0  input, no pull
+  pad   55 PD8    1  input, no pull
+  pad   56 PD9    1  input, no pull
+  pad   57 PD10   0  input, no pull
+  pad   58 PD11   0  input, no pull
+  pad   59 PD12   0  input, no pull
+  pad   60 PD13   0  input, no pull
+  pad   61 PD14   0  input, no pull
+  pad   62 PD15   0  input, no pull
+  pad   63 PC6    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   64 PC7    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   65 PC8    0  ? its port's clock may be off (the part file's setup isn't on), so its registers read 0
+  pad   66 PC9    0  ? its port's clock may be o

@@ -1,0 +1,8 @@
+   FLASH_OPTCR (0x40023c14 = 0x0fffaaed): RDP 0xaa (level 0), nWRP 0xfff (no bank 1 sector protected), SPRMOD 0x0 (nWRP is write protection), BOR_LEV 0x3 (BOR off)
+   FLASH_OPTCR1 (0x40023c18 = 0x0fff0000): nWRP 0xfff (no bank 2 sector protected)
+   FLASH_SIZE (0x1fff7a20 = 0x0800c000): F_SIZE 2048 KB
+   DBGMCU_IDCODE (0xe0042000 = 0x20036419): DEV_ID 0x419 (STM32F42x/43x), REV_ID 0x2003
+   UID0 (0x1fff7a10 = 0x0019002b): U_ID 0x19002b
+   UID1 (0x1fff7a14 = 0x31335105): U_ID 0x31335105
+   UID2 (0x1fff7a18 = 0x32323330): U_ID 0x32323330
+findings: none (0.42 s)

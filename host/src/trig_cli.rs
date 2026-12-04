@@ -19,9 +19,9 @@
 
 use crate::cli::{Ctx, Fail};
 
-/// TRIG, firmware op 0x13
+/// TRIG, firmware op 0x18 (0x13-0x17 are the logic analyser's)
 pub fn trig_request(mode: u8, low_ms: u16, delay_cyc: u32, width_cyc: u32, active_low: bool) -> Vec<u8> {
-    let mut r = vec![0x13, mode];
+    let mut r = vec![0x18, mode];
     r.extend_from_slice(&low_ms.to_le_bytes());
     r.extend_from_slice(&delay_cyc.to_le_bytes());
     r.extend_from_slice(&width_cyc.to_le_bytes());
@@ -31,7 +31,7 @@ pub fn trig_request(mode: u8, low_ms: u16, delay_cyc: u32, width_cyc: u32, activ
 
 /// status, the release's timestamp, how long the shot took by the probe's clock, and the probe's clock
 pub fn trig_reply(f: &[u8]) -> Option<(u8, u32, u32, u32)> {
-    if f.len() < 14 || f[0] != 0x13 {
+    if f.len() < 14 || f[0] != 0x18 {
         return None;
     }
     let w = |at: usize| u32::from_le_bytes([f[at], f[at + 1], f[at + 2], f[at + 3]]);
@@ -354,7 +354,7 @@ fn pin_mode(ctx: &mut Ctx) -> Result<(), Fail> {
             return Err(Fail::new("refused_by_level", "the probe's lock refuses the trigger pins (GP14 and GP15)"));
         }
         if reason == 2 {
-            return Err(Fail::new("unsupported", "the probe refused the arm: no PIO machine free for the trigger, or firmware without op 0x12"));
+            return Err(Fail::new("unsupported", "the probe refused the arm: no PIO machine free for the trigger, or firmware without op 0x14"));
         }
         if reason != 0 {
             return Err(Fail::new("timeout", format!("the script ended: {}", engine::done_reason(reason))));
@@ -458,7 +458,7 @@ mod tests {
 
     #[test]
     fn the_request_is_the_op_the_firmware_reads() {
-        assert_eq!(trig_request(0, 20, 1500, 150, false), vec![0x13, 0, 20, 0, 0xDC, 0x05, 0, 0, 150, 0, 0, 0, 0]);
+        assert_eq!(trig_request(0, 20, 1500, 150, false), vec![0x18, 0, 20, 0, 0xDC, 0x05, 0, 0, 150, 0, 0, 0, 0]);
         assert_eq!(trig_request(0, 1, 1, 1, true)[12], 1);
         // 13 bytes is what the firmware's length check wants
         assert_eq!(trig_request(0, 0, 1, 1, false).len(), 13);
@@ -489,8 +489,8 @@ mod tests {
 
     #[test]
     fn a_short_or_foreign_answer_is_not_a_reply() {
-        assert_eq!(trig_reply(&[0x13, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0]), Some((0, 1, 2, 3)));
-        assert_eq!(trig_reply(&[0x13, 0, 1, 0, 0, 0]), None);
+        assert_eq!(trig_reply(&[0x18, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0]), Some((0, 1, 2, 3)));
+        assert_eq!(trig_reply(&[0x18, 0, 1, 0, 0, 0]), None);
         assert_eq!(trig_reply(&[0x0E, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]), None);
     }
 }

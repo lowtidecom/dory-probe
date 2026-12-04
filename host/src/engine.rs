@@ -20,9 +20,13 @@ pub const OP_DAPIDX: u8 = 0x0C;
 pub const OP_DAPR: u8 = 0x0D;
 pub const OP_UNTIL: u8 = 0x0E;
 pub const OP_BSPROG: u8 = 0x0F;
-pub const OP_TRIGARM: u8 = 0x10;
-pub const OP_TRIGWAIT: u8 = 0x11;
-pub const OP_TRIGPIN: u8 = 0x12;
+/// docs/153's logic analyser: a capture armed for it starts sampling; a mark (tag u8) in its side log
+pub const OP_LASTART: u8 = 0x10;
+pub const OP_LAMARK: u8 = 0x11;
+/// The FI trigger's script ops. 0x10-0x11 went to the logic analyser first, so these sit above it.
+pub const OP_TRIGARM: u8 = 0x12;
+pub const OP_TRIGWAIT: u8 = 0x13;
+pub const OP_TRIGPIN: u8 = 0x14;
 
 /// The slot value that means "don't emit"
 pub const NO_EMIT: u8 = 0xFF;

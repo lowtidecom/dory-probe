@@ -6,7 +6,7 @@
     "error": {
       "hint": null,
       "kind": "refused_by_policy",
-      "message": "the plan is 2ac02bbd29eea31e now, not 0123456789abcdef: the flash, the file or the routine changed since that plan. Nothing written"
+      "message": "the plan is 0905d75f2ad4595e now, not 0123456789abcdef: the flash, the file or the routine changed since that plan. Nothing written"
     },
     "findings": [],
     "level": null,
@@ -20,7 +20,8 @@
     "probe": "FAKE0001",
     "result": {
       "read_setup": [
-        "DBGMCU_CR DBG_SLEEP: debug reads of flash right while the core runs (G7100)"
+        "DBGMCU_CR DBG_SLEEP: debug reads of flash right while the core runs (G7100)",
+        "DBGMCU_APB1_FZ DBG_IWDG_STOP: the IWDG stopped while the core is halted between routine calls (G7207)"
       ]
     },
     "tck_khz": 4000,

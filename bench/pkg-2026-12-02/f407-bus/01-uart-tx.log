@@ -1,0 +1,5 @@
+  1200: sent 'hello 1200': bit cost 55 us; Dory heard 'h' WRONG
+  4800: sent 'hello 4800': bit cost 55 us; Dory heard '��ֶ�����' WRONG
+  9600: sent 'hello 9600': bit cost 56 us; Dory heard '������������' WRONG
+ 19200: sent 'hello 19200': {'hint': None, 'kind': 'unsupported', 'message': 'a bit at 19200 baud is 52 us, and a register write alone takes 55 us on the probe; a lower --baud'}; Dory heard '' WRONG
+0 of 4 baud rates heard right
