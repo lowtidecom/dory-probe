@@ -6,6 +6,11 @@
 //! The campaign loop is not Dory's (Q3): `--shots` repeats the shot so a sweep can be scripted around it, but
 //! reading back whether the glitch landed belongs to the bench tooling with the ChipWhisperer.
 //!
+//! `--on-pin` is T2: the shot counted from an edge the target itself raises on GP15 (trigger in), so the glitch
+//! can be placed against something the target's firmware signals rather than against reset or against a
+//! transaction Dory sends. `--measure` has the probe count its own wait for that edge, which is the target's
+//! variability; the trigger's own jitter is not measurable from here and still wants a scope.
+//!
 //! `--at` instead of `--after-reset` is the command trigger (Q4-Q6, decided 2026-12-04): the pin asserted on a
 //! chosen bit of a chosen SWD transaction, counted in rising edges of SWCLK by a state machine of its own, so
 //! the shot lands on the ACK, the data phase or the parity bit of an unlock write rather than somewhere in the
@@ -203,7 +208,7 @@ fn command_mode(ctx: &mut Ctx) -> Result<(), Fail> {
         if let engine::Event::Record { slot, data, .. } = ev {
             if *slot == 0 {
                 answer = Some(data.clone());
-            } else if let Some((state, waited)) = engine::trig_record(data) {
+            } else if let Some((state, waited, _)) = engine::trig_record(data) {
                 if state == 0 {
                     fired += 1;
                 }
@@ -249,8 +254,139 @@ fn command_mode(ctx: &mut Ctx) -> Result<(), Fail> {
     Ok(())
 }
 
+/// T2: the shot counted from an edge the target raises on GP15, not from anything Dory does. Runs as an engine
+/// script of arm-and-wait, so the wait for the edge happens on the probe and `--shots` loops there too.
+fn pin_mode(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::engine::{self, Script};
+
+    let edge = ctx.get("--on-pin").unwrap_or("rising").to_string();
+    let falling = match edge.as_str() {
+        "rising" => false,
+        "falling" => true,
+        e => return Err(Fail::usage(format!("--on-pin {e}: rising or falling"))),
+    };
+    for f in ["--at", "--until", "--dp", "--peek", "--poke", "--after-reset", "--cycles"] {
+        if ctx.has(f) {
+            return Err(Fail::usage(format!("{f} is for the other two triggers: --on-pin counts from an edge on GP15, so --delay is its delay")));
+        }
+    }
+    let active_low = ctx.get("--active") == Some("low");
+    let measure = ctx.flag("--measure");
+    let shots = ctx.num_or("--shots", 1).clamp(1, 10_000);
+    let hz = clk_sys_hz(ctx)?;
+    let per_cycle_ns = 1e9 / hz as f64;
+    let cyc = |us: f64| ((us * 1e-6 * hz as f64).round()).clamp(1.0, u32::MAX as f64) as u32;
+    let delay_cyc = match ctx.get("--delay-cycles") {
+        Some(_) => ctx.num_or("--delay-cycles", 1).max(1),
+        None => cyc(ctx.float_or("--delay", 0.0)),
+    };
+    let width_cyc = cyc(ctx.float_or("--width", 1.0));
+    // the wait is the probe's, so the host's own timeout has to be the longer of the two
+    let wait_us = (ctx.float_or("--seconds", 2.0) * 1e6).clamp(1000.0, 3.6e9) as u32;
+
+    ctx.put(
+        "trigger",
+        serde_json::json!({
+            "pin": 14, "watched_pin": 15, "edge": edge, "active_low": active_low, "clk_sys_hz": hz,
+            "delay_cycles": delay_cyc, "delay_ns": delay_cyc as f64 * per_cycle_ns,
+            "width_cycles": width_cyc, "width_ns": width_cyc as f64 * per_cycle_ns,
+            "measure": measure, "wait_seconds": wait_us as f64 / 1e6, "shots": shots,
+        }),
+    );
+    ctx.say(format!(
+        "trigger on GP14, {} for {:.0} ns, {delay_cyc} cycles of {hz} Hz ({:.1} ns) after the {edge} edge on GP15",
+        if active_low { "low" } else { "high" },
+        width_cyc as f64 * per_cycle_ns,
+        delay_cyc as f64 * per_cycle_ns,
+    ));
+
+    let mut s = Script::new();
+    if shots > 1 {
+        s.repeat(shots);
+    }
+    s.trig_pin(delay_cyc, width_cyc, falling, active_low, measure);
+    s.trig_wait(1, wait_us);
+    if shots > 1 {
+        s.end();
+    }
+
+    let mut d = ctx.bench.link()?;
+    let mut rows: Vec<serde_json::Value> = vec![];
+    let mut lines = vec![];
+    let mut fired = 0u32;
+    let budget = std::time::Duration::from_millis((wait_us as u64 / 1000) * shots as u64 + 2000);
+    let done = dory_probe::live::run(&mut *d, &s, budget, |ev| {
+        if let engine::Event::Record { slot, data, .. } = ev {
+            if *slot == 1 {
+                if let Some((state, waited, measured)) = engine::trig_record(data) {
+                    if state == 0 {
+                        fired += 1;
+                    }
+                    let ns = measured as f64 * per_cycle_ns;
+                    rows.push(serde_json::json!({
+                        "shot": rows.len() + 1, "state": state, "state_words": engine::trig_pin_state_words(state),
+                        "waited_us": waited,
+                        "measured_cycles": if measure { Some(measured) } else { None },
+                        "measured_ns": if measure { Some(ns) } else { None },
+                    }));
+                    if rows.len() <= 8 {
+                        lines.push(format!(
+                            "shot {}: {}{}",
+                            rows.len(),
+                            engine::trig_pin_state_words(state),
+                            // 0 means nothing counted it (the fake, or firmware without the measuring program)
+                            if measure && state == 0 && measured > 0 { format!(", the edge came {measured} cycles ({ns:.0} ns) after the arm") } else { String::new() }
+                        ));
+                    }
+                }
+            }
+        }
+        true
+    })
+    .map_err(|e| Fail::new("wire_error", format!("the trigger script: {e}")))?;
+    drop(d);
+    for l in lines {
+        ctx.say(l);
+    }
+    ctx.put("shots_fired", rows.clone());
+    if let engine::Event::Done { reason, .. } = done {
+        if reason == 4 {
+            return Err(Fail::new("refused_by_level", "the probe's lock refuses the trigger pins (GP14 and GP15)"));
+        }
+        if reason == 2 {
+            return Err(Fail::new("unsupported", "the probe refused the arm: no PIO machine free for the trigger, or firmware without op 0x12"));
+        }
+        if reason != 0 {
+            return Err(Fail::new("timeout", format!("the script ended: {}", engine::done_reason(reason))));
+        }
+    }
+    if measure {
+        // what a jitter histogram is built from, so it is worth having in one line rather than per shot
+        let m: Vec<u32> = rows.iter().filter_map(|r| r["measured_cycles"].as_u64().map(|v| v as u32)).filter(|v| *v > 0).collect();
+        if let (Some(lo), Some(hi)) = (m.iter().min(), m.iter().max()) {
+            ctx.note(format!(
+                "the arm to the edge: {lo} to {hi} cycles ({:.0} to {:.0} ns), spread {} cycles over {} shot(s)",
+                *lo as f64 * per_cycle_ns,
+                *hi as f64 * per_cycle_ns,
+                hi - lo,
+                m.len()
+            ));
+        }
+    }
+    ctx.note(format!("{fired} of {} shot(s) fired", rows.len()));
+    if fired as usize != rows.len() || rows.is_empty() {
+        let state = rows.first().and_then(|r| r["state"].as_u64()).unwrap_or(3) as u8;
+        return Err(Fail::new("timeout", format!("{fired} of {shots} shot(s) fired: {}", engine::trig_pin_state_words(state))));
+    }
+    Ok(())
+}
+
 pub fn trigger(ctx: &mut Ctx) -> Result<(), Fail> {
-    // --at names a bit of a transaction, --after-reset (or --cycles) a delay from nRESET's release
+    // --on-pin names an edge the target raises, --at a bit of a transaction, --after-reset (or --cycles) a
+    // delay from nRESET's release. Three reference edges, one flag each, and the mode is whichever is there.
+    if ctx.has("--on-pin") || ctx.flag("--measure") {
+        return pin_mode(ctx);
+    }
     if ctx.get("--at").is_some() || ctx.get("--poke").is_some() || ctx.get("--peek").is_some() || ctx.get("--dp").is_some() {
         return command_mode(ctx);
     }

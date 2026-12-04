@@ -198,7 +198,7 @@ fn the_trigger_arms_waits_and_says_which_shots_landed() {
 
     let mut m = Model::new(FakeMem::default());
     let ev = m.run(&s.0, None);
-    let (state, _) = engine::trig_record(&records(&ev).iter().find(|(slot, _)| *slot == 1).unwrap().1).unwrap();
+    let (state, _, _) = engine::trig_record(&records(&ev).iter().find(|(slot, _)| *slot == 1).unwrap().1).unwrap();
     assert_eq!(state, 0, "edge 10 is the ACK of a transfer that has 46 of them");
     assert_eq!(done(&ev).0, 0);
 
@@ -209,11 +209,49 @@ fn the_trigger_arms_waits_and_says_which_shots_landed() {
     s.trig_wait(1, 1_000);
     let mut m = Model::new(FakeMem::default());
     let ev = m.run(&s.0, None);
-    let (state, _) = engine::trig_record(&records(&ev)[0].1).unwrap();
+    let (state, _, _) = engine::trig_record(&records(&ev)[0].1).unwrap();
     assert_eq!(state, 2, "never asserted");
 
     // edge 0 is not a shot, and the firmware refuses the script rather than arming a machine that cannot fire
     let mut s = Script::new();
     s.trig_arm(0, 1, false, false);
     assert!(!script_ok(&s.0));
+}
+
+/// T2's op (DORY-NEXT.md, the trigger on a watched line): the arm carries the two cycle counts and the three
+/// polarity bits, and a wrong bit here is a shot on the wrong edge of the wrong line, which nothing downstream
+/// would notice. The wait is the same op the command trigger uses, now with the measured interval on the end.
+#[test]
+fn the_pin_trigger_arms_on_an_edge_the_target_raises() {
+    let mut s = Script::new();
+    s.trig_pin(225, 150, false, false, false);
+    s.trig_wait(1, 2_000_000);
+    assert!(script_ok(&s.0));
+    // op 0x12, delay u32, width u32, flags: the layout the firmware's op_len and its case read
+    assert_eq!(&s.0[..10], &[0x12, 225, 0, 0, 0, 150, 0, 0, 0, 0]);
+
+    // bit 0 active low, bit 1 the falling edge, bit 2 measure
+    let f = |falling, low, measure| {
+        let mut s = Script::new();
+        s.trig_pin(1, 1, falling, low, measure);
+        s.0[9]
+    };
+    assert_eq!(f(false, true, false), 1);
+    assert_eq!(f(true, false, false), 2);
+    assert_eq!(f(false, false, true), 4);
+    assert_eq!(f(true, true, true), 7);
+
+    let mut m = Model::new(FakeMem::default());
+    let ev = m.run(&s.0, None);
+    let (state, _, measured) = engine::trig_record(&records(&ev)[0].1).unwrap();
+    assert_eq!(state, 0, "the model has no pins, so it answers as a probe whose edge came");
+    assert_eq!(measured, 0, "and it counts no cycles: only hardware fills this in");
+    assert_eq!(done(&ev).0, 0);
+
+    // a wait with no arm in front of it: not armed, which the host must not read as a shot
+    let mut s = Script::new();
+    s.trig_wait(1, 1_000);
+    let mut m = Model::new(FakeMem::default());
+    let ev = m.run(&s.0, None);
+    assert_eq!(engine::trig_record(&records(&ev)[0].1).unwrap().0, 3);
 }

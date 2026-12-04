@@ -1,0 +1,48 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "trigger",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "shots_fired": [
+        {
+          "measured_cycles": 0,
+          "measured_ns": 0.0,
+          "shot": 1,
+          "state": 0,
+          "state_words": "fired",
+          "waited_us": 0
+        },
+        {
+          "measured_cycles": 0,
+          "measured_ns": 0.0,
+          "shot": 2,
+          "state": 0,
+          "state_words": "fired",
+          "waited_us": 0
+        }
+      ],
+      "trigger": {
+        "active_low": false,
+        "clk_sys_hz": 150000000,
+        "delay_cycles": 225,
+        "delay_ns": 1500.0,
+        "edge": "falling",
+        "measure": true,
+        "pin": 14,
+        "shots": 2,
+        "wait_seconds": 2.0,
+        "watched_pin": 15,
+        "width_cycles": 30,
+        "width_ns": 200.0
+      }
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}
