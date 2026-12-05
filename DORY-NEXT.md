@@ -960,11 +960,11 @@ Done the night of 2026-12-04 (session D, all on master, pushed):
   `e200 reset` the board ran its own image from the RCHW to its idle loop (pc 0x0081AB2E).
 
 Open, in order:
-1. C55 speed (2026-12-05, Nexus batches): a quad page is two USB round trips (MCR+data, then EHV with MCR read
-   back), 9 ms a page: 71752 bytes in 5.1 s (was 6.5). A write reads only the image's doublewords unless a block is
-   erased (1 KB into blank flash: 4.4 s -> 0.1 s); an erased block is read whole twice (kept bytes, read back),
-   2.2 s each. Left: fold page N's EHV and page N+1's data into one transfer, which needs DONE polled on the probe
-   (an engine command), not a fixed wait.
+1. C55 speed (2026-12-05): with an engine each quad page is one step of a script, MCR <- PGM, the data, MCR <-
+   PGM|EHV, then WAITDAP polls MCR.DONE on the probe and one more read brings MCR (PEG) back; about 20 pages a
+   script (`Once::nexus_steps`, no firmware change). The stock image: program 1.98 s (was 5.13, 9 ms a page in two
+   batches), the whole erase-path write 7.1 s (was 10.3). Left: the erased block is read whole twice, 2.2 s each
+   (118 KB/s, word reads); 64-bit reads would halve the RWCS scans.
 2. `e200 stub` on the z7 when dulse can place one for the MPC5777C (waits on dulse's MPC5777C VLE startup, G7412).
 3. Pins (2026-12-05): `[pins]` (247 GPIO pads from the RM's IO sheet, scripts/part_pins_mpc5777c.py) and `[bscan]`
    (RM Table 55-5) in the part file; `dory check --pins` ran the pull pass on the DEVB (227 floating, 15 low, 4 high,

@@ -28,7 +28,7 @@
 use crate::clock::Instant;
 use crate::dap::Error;
 use crate::e200::{Jtag, Once};
-use crate::e200_nexus::Size;
+use crate::e200_nexus::{Size, Step};
 use crate::parts::{FlashArea, Need, PartFile};
 use std::time::Duration;
 
@@ -294,6 +294,9 @@ fn program_dws<J: Jtag>(o: &mut Once<J>, c: &C55, bl: &[Block], addr: u32, words
     let mcr_reg = c.regs + off::MCR;
     let mut pages = 0;
     unlocked(o, c, bl, |o| {
+        if let Some(n) = program_engine(o, mcr_reg, addr, words, todo, timeout) {
+            return n.map(|n| pages = n);
+        }
         let mut i = 0;
         while i < todo.len() {
             let qp = (addr + 8 * todo[i] as u32) & !0x7F;
@@ -331,6 +334,51 @@ fn program_dws<J: Jtag>(o: &mut Once<J>, c: &C55, bl: &[Block], addr: u32, words
         Ok(())
     })?;
     Ok(pages)
+}
+
+/// The quad pages of `todo` (doubleword indices from `addr`, ascending) and each one's runs of doublewords:
+/// (page address, [(first doubleword, one past the last)])
+fn quad_pages(addr: u32, todo: &[usize]) -> Vec<(u32, Vec<(usize, usize)>)> {
+    let mut out: Vec<(u32, Vec<(usize, usize)>)> = vec![];
+    for &d in todo {
+        let qp = (addr + 8 * d as u32) & !0x7F;
+        match out.last_mut() {
+            Some((p, runs)) if *p == qp => match runs.last_mut() {
+                Some(r) if r.1 == d => r.1 = d + 1,
+                _ => runs.push((d, d + 1)),
+            },
+            _ => out.push((qp, vec![(d, d + 1)])),
+        }
+    }
+    out
+}
+
+/// [`program_dws`] on a probe with an engine: each quad page is MCR <- PGM, its doublewords, MCR <- PGM|EHV, then
+/// the probe polls MCR for DONE and reads it once more, so a script of about 20 pages is one USB round trip (the
+/// two-batch way costs two a page). None: no engine. The pages after a failing one have been programmed when it
+/// shows; the error names the first.
+fn program_engine<J: Jtag>(o: &mut Once<J>, mcr_reg: u32, addr: u32, words: &[u32], todo: &[usize], timeout: Duration) -> Option<Result<usize, Error>> {
+    let pages = quad_pages(addr, todo);
+    let (pgm, ehv) = ([mcr::PGM], [mcr::PGM | mcr::EHV]);
+    let steps: Vec<Step> = pages
+        .iter()
+        .map(|(_, runs)| {
+            let mut writes: Vec<(u32, Size, &[u32])> = vec![(mcr_reg, Size::Word, &pgm)];
+            writes.extend(runs.iter().map(|&(d0, d1)| (addr + 8 * d0 as u32, Size::Double, &words[2 * d0..2 * d1])));
+            writes.push((mcr_reg, Size::Word, &ehv));
+            Step { writes, poll: mcr_reg, mask: mcr::DONE }
+        })
+        .collect();
+    let mcrs = match o.nexus_steps(&steps, timeout)? {
+        Ok(m) => m,
+        Err(e) => return Some(Err(e)),
+    };
+    for ((qp, _), m) in pages.iter().zip(&mcrs) {
+        if m & mcr::PEG == 0 {
+            return Some(Err(Error::Fault(format!("program of the quad page at {qp:#010x}: MCR {m:#010x}, PEG clear"))));
+        }
+    }
+    Some(o.nexus_batch(&[(mcr_reg, Size::Word, &pgm), (mcr_reg, Size::Word, &[0])], None).map(|_| pages.len()))
 }
 
 /// What `dory flash` does to each block a write touches
@@ -519,6 +567,48 @@ mod tests {
         want[1] = 0x0102_0304;
         assert_eq!(o.nexus_read_words(0x0080_1000, 40, Size::Word).unwrap(), want);
         assert_eq!(o.j.transport.c55.lock2, 0xFFFF_FFFF);
+    }
+
+    #[test]
+    fn the_engine_programs_quad_pages_polling_done_on_the_probe() {
+        use crate::e200_fast::{EngineJtag, ModelRunner, Runner};
+        /// ModelRunner, counting the scripts
+        struct Counting(usize);
+        impl<T: crate::dap::Transport> Runner<T> for Counting {
+            fn run(&mut self, t: &mut T, s: &[u8]) -> Result<Vec<Vec<u8>>, Error> {
+                self.0 += 1;
+                ModelRunner.run(t, s)
+            }
+        }
+        let mut f = FakeE200::new_z7();
+        f.max_request = 1040;
+        f.c55.busy = 3;
+        let mut d = Dap::new(f);
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(EngineJtag { dap: d, runner: Counting(0), off: false }, true).unwrap();
+        o.halt().unwrap();
+        let c = c();
+        let mut img: Vec<u8> = (0..70 * 128 - 40).map(|k| (k * 7 + 3) as u8).collect();
+        img[200..216].fill(0xFF);
+        let todo: Vec<usize> = (0..img.len() / 8).filter(|&d| img[8 * d..8 * d + 8] != [0xFF; 8]).collect();
+        let bl = c.blocks_in(0x0080_1010, img.len() as u32).unwrap();
+        let n = program_dws(&mut o, &c, &bl, 0x0080_1010, &be(&img), &todo, T).unwrap();
+        assert_eq!((n, o.j.runner.0), (70, 4), "70 quad pages in four scripts");
+        erase(&mut o, &c, &[0x0080_0000], T).unwrap();
+        o.j.dap.transport.c55.programs = 0;
+        // the same through dory flash: more than one script's worth, a gap in one page and a partial page at each end
+        let r = flash(&mut o, &c, 0x0080_1010, &img, T).unwrap();
+        assert_eq!((r.blocks[0].action, r.quad_pages), (Action::Program, 70));
+        assert_eq!(o.nexus_read_words(0x0080_1010, img.len() / 4, Size::Word).unwrap(), be(&img));
+        let k = &o.j.dap.transport.c55;
+        assert_eq!((k.programs, k.polls_max, k.mcr), (70, 3, 0x600), "DONE polled through the busy reads, the controller left idle");
+        // a page that doesn't program (a 0 bit made 1) stops it with the page named
+        let mut img2 = img.clone();
+        img2[300] = 0xFF;
+        let mut o2 = o;
+        o2.j.dap.transport.c55.busy = 0;
+        let e = format!("{:?}", program_dws(&mut o2, &c, &c.blocks_in(0x0080_1010, img2.len() as u32).unwrap(), 0x0080_1010, &be(&img2), &[37], T));
+        assert!(e.contains("PEG clear") && e.contains("0x00801100"), "{e}");
     }
 
     #[test]

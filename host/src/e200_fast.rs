@@ -45,7 +45,7 @@ pub fn e_stmw_r2(rs: u32) -> u32 {
 }
 
 /// The engine's script buffer (firmware SCRIPT_MAX 20480) less room for one more op
-const SCRIPT_ROOM: usize = 20_000;
+pub const SCRIPT_ROOM: usize = 20_000;
 
 /// One DAP_JTAG_Sequence entry; `want` marks the TCKs whose TDO the caller asked for
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -421,6 +421,12 @@ impl<T: Transport, R: Runner<T>> Jtag for EngineJtag<T, R> {
             return None;
         }
         Some(run_bulk(&mut self.dap.transport, &mut self.runner, cmds))
+    }
+    fn script(&mut self, s: &[u8]) -> Option<Result<Vec<Vec<u8>>, Error>> {
+        if self.off {
+            return None;
+        }
+        Some(self.runner.run(&mut self.dap.transport, s))
     }
 }
 

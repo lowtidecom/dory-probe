@@ -296,6 +296,11 @@ pub trait Jtag {
     fn bulk(&mut self, _cmds: &[(Vec<u8>, u32)]) -> Option<Result<Vec<Vec<u8>>, Error>> {
         None
     }
+    /// A whole engine script (engine.rs), run on the probe: every record's data in order. None: this probe has
+    /// no engine.
+    fn script(&mut self, _s: &[u8]) -> Option<Result<Vec<Vec<u8>>, Error>> {
+        None
+    }
     /// The TCK asked of the probe, in Hz; 0 when not known
     fn tck_hz(&self) -> u32 {
         0

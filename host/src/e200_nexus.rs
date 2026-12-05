@@ -324,6 +324,174 @@ impl<J: Jtag> Once<J> {
     }
 }
 
+/// Nexus writes as an engine stream from Run-Test/Idle back to it, as [`Once::nexus_batch`] scans them: per access
+/// RWA, RWCS (start), the RWD passes, then RWCS captured (32 wanted bits each, in order)
+fn write_stream(st: &mut crate::e200_fast::Stream, writes: &[(u32, Size, &[u32])]) {
+    use crate::e200::bits;
+    st.ir(rs::NEXUS3, false);
+    for &(addr, size, words) in writes {
+        let w = size.words();
+        st.dr(&bits(reg::RWA as u128 * 2 + 1, 8), 0);
+        st.dr(&bits(addr as u128, 32), 0);
+        st.dr(&bits(reg::RWCS as u128 * 2 + 1, 8), 0);
+        st.dr(&bits((rwcs::AC | rwcs::RW | size.bits() | ((words.len() / w) as u32) << rwcs::CNT_SHIFT) as u128, 32), 0);
+        for d in words.chunks(w) {
+            for p in d {
+                st.dr(&bits(reg::RWD as u128 * 2 + 1, 8), 0);
+                st.dr(&bits(p.swap_bytes() as u128, 32), 0);
+            }
+            st.dr(&bits(reg::RWCS as u128 * 2, 8), 0);
+            st.dr(&[false; 32], 32);
+        }
+    }
+    st.idle();
+}
+
+/// A one-word Nexus read as an engine stream: RWA, RWCS (start), then RWCS and RWD captured (64 wanted bits)
+fn read_stream(addr: u32, rwcs_too: bool) -> crate::e200_fast::Stream {
+    use crate::e200::bits;
+    let mut st = crate::e200_fast::Stream::default();
+    st.ir(rs::NEXUS3, false);
+    st.dr(&bits(reg::RWA as u128 * 2 + 1, 8), 0);
+    st.dr(&bits(addr as u128, 32), 0);
+    st.dr(&bits(reg::RWCS as u128 * 2 + 1, 8), 0);
+    st.dr(&bits((rwcs::AC | rwcs::SZ_WORD | 1 << rwcs::CNT_SHIFT) as u128, 32), 0);
+    if rwcs_too {
+        st.dr(&bits(reg::RWCS as u128 * 2, 8), 0);
+        st.dr(&[false; 32], 32);
+    }
+    st.dr(&bits(reg::RWD as u128 * 2, 8), 0);
+    st.dr(&[false; 32], 32);
+    st.idle();
+    st
+}
+
+/// Where the `n`th wanted bit lands in a DAP_JTAG_Sequence response: its bit index counted from the response's
+/// first byte (the command ID and status take bytes 0-1)
+fn wanted_bit_at(seqs: &[crate::e200_fast::Seq], n: usize) -> Option<usize> {
+    let mut byte = 2;
+    let mut seen = 0;
+    for s in seqs.iter().filter(|s| s.want != 0) {
+        for k in 0..s.tck as usize {
+            if s.want >> k & 1 != 0 {
+                if seen == n {
+                    return Some(8 * byte + k);
+                }
+                seen += 1;
+            }
+        }
+        byte += (s.tck as usize).div_ceil(8);
+    }
+    None
+}
+
+/// One step of [`Once::nexus_steps`]: writes, then a wait until the word at `poll` has the bits `mask` all set
+/// (polled on the probe), then that word read and returned
+pub struct Step<'a> {
+    pub writes: Vec<(u32, Size, &'a [u32])>,
+    pub poll: u32,
+    pub mask: u32,
+}
+
+impl<J: Jtag> Once<J> {
+    /// [`Step`]s run as engine scripts, many to a USB round trip: each step's writes go out, the probe reads
+    /// `poll` until `mask` is set (an engine WAITDAP on the word's RWD bits, `timeout` each), then reads it once
+    /// more with its RWCS. The polled read can only see a stale RWD while the bits are clear (the last RWD shifted
+    /// was this step's own write, or a read that failed the test), so it can't end the wait early. None: the
+    /// probe has no engine. Each write's RWCS is checked as [`Once::nexus_batch`] checks it, each final read's DV;
+    /// the steps after a failing one have run by then. A wait that times out ends the script: an error.
+    pub fn nexus_steps(&mut self, steps: &[Step], timeout: std::time::Duration) -> Option<Result<Vec<u32>, Error>> {
+        // bulk(&[]) runs nothing: it only says whether there's an engine
+        self.j.bulk(&[])?.ok()?;
+        Some(steps_engine(self, steps, timeout))
+    }
+}
+
+fn steps_engine<J: Jtag>(o: &mut Once<J>, steps: &[Step], timeout: std::time::Duration) -> Result<Vec<u32>, Error> {
+    use crate::e200_fast::{cmd_bytes, commands, wanted, SCRIPT_ROOM};
+    use crate::engine::Script;
+    let tmo = timeout.as_micros().min(u32::MAX as u128) as u32;
+    let mut out = vec![];
+    let mut i = 0;
+    while i < steps.len() {
+        // as many steps as fit a script, with each one's commands kept to decode its records
+        let mut s = Script::new();
+        let mut plan: Vec<(Vec<Vec<crate::e200_fast::Seq>>, Vec<crate::e200_fast::Seq>)> = vec![];
+        while i < steps.len() {
+            let st = &steps[i];
+            let mut ws = crate::e200_fast::Stream::default();
+            write_stream(&mut ws, &st.writes);
+            let wcmds = commands(&ws.seqs());
+            let poll = read_stream(st.poll, false).seqs();
+            let fin = read_stream(st.poll, true).seqs();
+            if commands(&poll).len() != 1 || commands(&fin).len() != 1 {
+                return Err(err("a Nexus read that doesn't fit one engine command"));
+            }
+            // the polled word's mask bits, in the response: RWD holds the bus bytes swapped
+            let raw = mask_swapped(st.mask);
+            let (lo, hi) = (raw.trailing_zeros() as usize, 31 - raw.leading_zeros() as usize);
+            let (a, b) = (wanted_bit_at(&poll, lo).ok_or_else(|| err("no RWD bits in the poll"))?, wanted_bit_at(&poll, hi).ok_or_else(|| err("no RWD bits in the poll"))?);
+            let off = a / 8;
+            if b - 8 * off >= 32 || (0..32).filter(|k| raw >> k & 1 != 0).any(|k| wanted_bit_at(&poll, k).is_none_or(|p| p < 8 * off || p >= 8 * off + 32)) {
+                return Err(err(format!("the mask {:#010x} doesn't fit one word of the poll's response", st.mask)));
+            }
+            let m = (0..32).filter(|k| raw >> k & 1 != 0).fold(0u32, |m, k| m | 1 << (wanted_bit_at(&poll, k).unwrap() - 8 * off));
+            let need: usize = wcmds.iter().map(|c| cmd_bytes(c).len() + 4).sum::<usize>() + cmd_bytes(&poll).len() + 17 + cmd_bytes(&fin).len() + 4;
+            if !plan.is_empty() && s.0.len() + need > SCRIPT_ROOM {
+                break;
+            }
+            for c in &wcmds {
+                s.dap(0, &cmd_bytes(c));
+            }
+            s.wait(&cmd_bytes(&poll), off as u16, m, m, tmo);
+            s.dap(0, &cmd_bytes(&fin));
+            plan.push((wcmds, fin));
+            i += 1;
+        }
+        let recs = o.j.script(&s.0).ok_or_else(|| err("the probe lost its engine"))??;
+        let first = i - plan.len();
+        let mut r = recs.iter();
+        for (k, (wcmds, fin)) in plan.iter().enumerate() {
+            let st = &steps[first + k];
+            // the writes' RWCS captures, in order, one per access chunk
+            let mut caps: Vec<bool> = vec![];
+            for c in wcmds {
+                caps.extend(wanted(c, r.next().ok_or_else(|| err("the engine sent too few records"))?)?);
+            }
+            let mut addrs = vec![];
+            for &(addr, size, words) in &st.writes {
+                for j in 0..words.len() / size.words() {
+                    addrs.push(addr.wrapping_add((4 * size.words() * j) as u32));
+                }
+            }
+            for (cap, a) in caps.chunks(32).zip(addrs) {
+                let v = value(cap) as u32;
+                if v & rwcs::ERR != 0 {
+                    return Err(Error::Fault(format!("Nexus write at {a:#010x}: bus error (RWCS {v:#010x})")));
+                }
+                if v & rwcs::DV != 0 {
+                    return Err(Error::Fault(format!("Nexus write at {a:#010x}: not finished when the next access began (RWCS {v:#010x}), in a batch that went on")));
+                }
+            }
+            let b = wanted(fin, r.next().ok_or_else(|| err("the engine sent too few records"))?)?;
+            let (s1, d) = (value(&b[..32]) as u32, (value(&b[32..64]) as u32).swap_bytes());
+            if s1 & rwcs::ERR != 0 || s1 & rwcs::DV == 0 {
+                return Err(Error::Fault(format!("Nexus read at {:#010x} after the wait: RWCS {s1:#010x}", st.poll)));
+            }
+            out.push(d);
+        }
+        if r.next().is_some() {
+            return Err(err("the engine sent too many records"));
+        }
+    }
+    Ok(out)
+}
+
+/// A mask on a bus word as it sits in RWD (the bytes swapped)
+fn mask_swapped(m: u32) -> u32 {
+    m.swap_bytes()
+}
+
 /// One access of a block read as the engine runs it: RWCS (whose DV vouches for RWD), then RWD once or twice
 fn read_access_stream(w: usize, k: usize) -> crate::e200_fast::Stream {
     use crate::e200::bits;

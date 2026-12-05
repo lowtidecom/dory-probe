@@ -132,11 +132,16 @@ pub struct C55 {
     pub buf: Vec<(u32, u32)>,
     pub programs: usize,
     pub erases: usize,
+    /// MCR reads that still show DONE clear after EHV rises (the operation's time); `busy_left` counts them down
+    pub busy: u32,
+    pub busy_left: u32,
+    /// The most MCR reads one operation took to show DONE
+    pub polls_max: u32,
 }
 
 impl Default for C55 {
     fn default() -> Self {
-        C55 { mcr: 0x600, lock0: 0xBFFF_FFFF, lock2: 0xFFFF_FFFF, sel0: 0, sel2: 0, opp2: 0, lcstat: 0x8000_0003, lfpar: 0, buf: vec![], programs: 0, erases: 0 }
+        C55 { mcr: 0x600, lock0: 0xBFFF_FFFF, lock2: 0xFFFF_FFFF, sel0: 0, sel2: 0, opp2: 0, lcstat: 0x8000_0003, lfpar: 0, buf: vec![], programs: 0, erases: 0, busy: 0, busy_left: 0, polls_max: 0 }
     }
 }
 
@@ -336,6 +341,11 @@ impl FakeE200 {
     fn c55_load(&mut self, a: u32, n: u32) -> Option<Option<u32>> {
         let c = &mut self.c55;
         let v = match a {
+            0xFFFE_8000 if c.busy_left > 0 => {
+                c.busy_left -= 1;
+                c.polls_max = c.polls_max.max(c.busy - c.busy_left);
+                c.mcr & !0x600
+            }
             0xFFFE_8000 => c.mcr,
             0xFFFE_8010 => c.lock0,
             0xFFFE_8018 => c.lock2,
@@ -452,6 +462,7 @@ impl FakeE200 {
             self.c55.erases += 1;
         }
         self.c55.buf.clear();
+        self.c55.busy_left = self.c55.busy;
         self.c55.mcr = (self.c55.mcr & !0x600) | 0x400 | if peg { 0x200 } else { 0 };
     }
 
