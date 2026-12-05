@@ -277,9 +277,17 @@ pub fn program<J: Jtag>(o: &mut Once<J>, addr: u32, words: &[u32], timeout: Dura
                 j += 1;
             }
             w32(o, MCR, mcr::PGM)?;
-            for &d in &todo[i..j] {
-                // the first of these is the interlock write; nothing reads the array until DONE
-                o.nexus_write_words(addr + 8 * d as u32, &words[2 * d..2 * d + 2], Size::Double)?;
+            // runs of consecutive doublewords, each one block write (RWA counts up): the first write is the
+            // interlock write; nothing reads the array until DONE
+            let mut k = i;
+            while k < j {
+                let mut e = k + 1;
+                while e < j && todo[e] == todo[e - 1] + 1 {
+                    e += 1;
+                }
+                let (d0, d1) = (todo[k], todo[e - 1] + 1);
+                o.nexus_write_words(addr + 8 * d0 as u32, &words[2 * d0..2 * d1], Size::Double)?;
+                k = e;
             }
             w32(o, MCR, mcr::PGM | mcr::EHV)?;
             let m = wait_done(o, timeout, "program")?;

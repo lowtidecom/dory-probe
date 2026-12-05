@@ -952,7 +952,8 @@ Done the night of 2026-12-04 (session D, all on master, pushed):
   `e200 reset` the board ran its own image from the RCHW to its idle loop (pc 0x0081AB2E).
 
 Open, in order:
-1. `dory flash` on the part (flashplan.rs, a part file `[flash]` for the C55), and program speed: pack each quad
-   page's writes and the MCR poll into one engine command (5.3 KB/s now).
+1. `dory flash` on the part (flashplan.rs, a part file `[flash]` for the C55). Program speed: 8.1 KB/s since each
+   quad page's consecutive doublewords go as one Nexus block write (the 71752-byte image in 8.9 s, was 13.6 s);
+   the rest is ~5 USB round trips a quad page (MCR writes and the DONE poll), which an engine command could fold.
 2. `e200 stub` on the z7 when dulse can place one for the MPC5777C.
 3. Never censorship, passwords, the TDM diary/override, or the shadow/UTEST areas (coordinator, 2026-12-04).
