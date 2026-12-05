@@ -1080,6 +1080,13 @@ impl<J: Jtag> Once<J> {
         let user = self.read32(rs::DBCR0)? & dbcr0::USER;
         let iac1 = self.read32(rs::IAC1)?;
         self.write32(rs::IAC1, stop)?;
+        // once on the MPC5777C (2026-12-04) the stop never came and IAC1 was found 0 after: a write the core
+        // didn't take is said here, not after the timeout
+        let back = self.read32(rs::IAC1)?;
+        if back != stop & !1 {
+            self.write32(rs::IAC1, iac1)?;
+            return Err(err(format!("IAC1 reads back {back:#010x} after writing {stop:#010x}: the stop can't be set")));
+        }
         self.set_dbcr0(dbcr0::IAC1)?;
         let r = self.run_until_inner(e, pc, stop, timeout);
         self.write32(rs::IAC1, iac1)?;
@@ -1455,6 +1462,31 @@ mod tests {
         let r = o.run_until(0x3000, 0x4000_0000, Duration::from_millis(20));
         assert!(format!("{r:?}").contains("no stop"), "{r:?}");
         assert!(o.halted());
+    }
+
+    /// SRAM code on the z7 (64-bit writes) runs to an IAC1 stop: e_li r3,0x2A; e_addi r3,r3,1 twice; e_b . (the
+    /// MPC5777C-DEVB ran the same with se_ forms 2026-12-04, r3 0x2C). Control: an IAC1 the core doesn't take is
+    /// said at once, not after the timeout.
+    #[test]
+    fn z7_runs_sram_code_to_a_stop() {
+        for refused in [false, true] {
+            let mut f = FakeE200::new_z7();
+            f.iac_refused = refused;
+            let mut d = Dap::new(f);
+            d.connect(crate::dap::Port::Jtag).unwrap();
+            let mut o = Once::attach(d, true).unwrap();
+            o.halt().unwrap();
+            o.write_words(0x4000_0100, &[0x7060_002A, 0x1863_8001, 0x1863_8001, 0x7800_0000]).unwrap();
+            let t = Instant::now();
+            let r = o.run_until(0x4000_0100, 0x4000_010C, Duration::from_millis(500));
+            if refused {
+                assert!(format!("{r:?}").contains("IAC1 reads back"), "{r:?}");
+                assert!(t.elapsed() < Duration::from_millis(400));
+            } else {
+                assert_eq!(r.unwrap().pc, 0x4000_010C);
+                assert_eq!(o.read_gpr(3).unwrap(), 0x2C);
+            }
+        }
     }
 
     #[test]

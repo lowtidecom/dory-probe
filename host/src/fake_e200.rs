@@ -97,6 +97,8 @@ pub struct FakeE200 {
     pub nexus_accesses: usize,
     /// Halts asked of the running core through OCR[DR]
     pub halts: usize,
+    /// IAC writes dropped even while halted (a test's stand-in for the MPC5777C's one unexplained refusal)
+    pub iac_refused: bool,
 }
 
 impl Default for FakeE200 {
@@ -157,6 +159,7 @@ impl FakeE200 {
             rw_err: false,
             nexus_accesses: 0,
             halts: 0,
+            iac_refused: false,
         };
         f.gpr[31] = 0x5A5A_5A5A;
         f.sprs.insert(e200::spr::PVR, PVR);
@@ -795,6 +798,7 @@ impl FakeE200 {
                     }
                     rs::EDBSR0 if self.z7 => self.edbsr0 &= !v,
                     // the z7 drops these while it runs, and its DBCR0 EDM is EDBCR0's (written there, not here)
+                    rs::IAC1..=rs::IAC4 if self.iac_refused => {}
                     rs::DBCR0 | rs::IAC1..=rs::IAC4 | rs::DAC1 | rs::DAC2 if self.z7 && !self.debug => {}
                     rs::DBCR0 if self.z7 => self.dbcr0 = v & !dbcr0::EDM,
                     rs::DBCR0 => {
