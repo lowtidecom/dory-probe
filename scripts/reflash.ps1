@@ -44,6 +44,9 @@ function Get-Uf2Families([string]$path) {
     $f.Keys
 }
 
+# a relative -Uf2 is taken from where the command was typed (.NET would read it from somewhere else), and checked
+# before the bootsel, so a wrong path can't leave the Dory sitting in BOOTSEL mode (it did, 2026-12-04)
+if ($Uf2) { $Uf2 = (Resolve-Path -LiteralPath $Uf2 -ErrorAction Stop).Path }
 $before = $null
 if ($Probe) {
     if (@(Get-BootDrives).Count -gt 0) { throw "a Pico is already in BOOTSEL mode: unplug it or flash it first (run without -Probe)" }
