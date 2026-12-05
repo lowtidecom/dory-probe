@@ -59,6 +59,9 @@ pub struct FakeE200 {
     /// level; else WPE: the pull, WPS; else 0, a floating pad read low). `siu_held` pins a pad's level, a board net.
     pub siu: BTreeMap<u32, u8>,
     pub siu_held: BTreeMap<u32, bool>,
+    /// The z7's STM: STM_CR as written, and the count as (the count at `stm_t0`, when it last started or was written)
+    pub stm_cr: u32,
+    pub stm_cnt: (u32, crate::clock::Instant),
     pub msr: u32,
     pub cr: u32,
     /// Where a running core is (it only ever spins)
@@ -214,6 +217,8 @@ impl FakeE200 {
             tlb1: BTreeMap::new(),
             siu: BTreeMap::new(),
             siu_held: BTreeMap::new(),
+            stm_cr: 0,
+            stm_cnt: (0, crate::clock::Instant::now()),
             c55: C55::default(),
         };
         f.gpr[31] = 0x5A5A_5A5A;
@@ -231,8 +236,41 @@ impl FakeE200 {
     /// A z7 fake (see [`FakeE200::z7`])
     /// The MPC5777C-DEVB as the fake has it: two board nets on SIU pads, ETPUA0 (PCR 114) held high and TCRCLKA
     /// (PCR 113) held low, the rest floating
+    /// and its clocks as the bench read them 2026-12-05: SIU_SYSDIV 0x04003110 (the system clock on PLL0, PLL1 from
+    /// PLL0's PHI1), PCSIFR 0x7, PLL0 40 MHz x 10 / 2 / 4, PLL1 x 10 / 2 / 5 with the dithered fraction on; the STM
+    /// counts 25 MHz (plat_clk) once started
     pub fn new_z7() -> Self {
-        FakeE200 { z7: true, siu_held: BTreeMap::from([(114, true), (113, false)]), ..Self::new() }
+        let mut f = FakeE200 { z7: true, siu_held: BTreeMap::from([(114, true), (113, false)]), ..Self::new() };
+        for (a, w) in [(0xC3F9_09A0u32, 0x0400_3110u32), (0xC3F9_09DC, 0x7)] {
+            for i in 0..4 {
+                f.siu.insert(a + i, (w >> (24 - 8 * i)) as u8);
+            }
+        }
+        f
+    }
+
+    /// The z7's STM count now (25 MHz while TEN)
+    fn stm_now(&self) -> u32 {
+        let (c, t) = self.stm_cnt;
+        if self.stm_cr & 1 == 0 { c } else { c.wrapping_add((t.elapsed().as_secs_f64() * 25e6) as u32) }
+    }
+
+    /// PLLDIG and the STM, z7 only: words; None: not theirs; Some(None): PLLDIG's reserved words (a bus error)
+    fn z7_clock_load(&self, a: u32, n: u32) -> Option<Option<u32>> {
+        let w = match a & !3 {
+            0xFFE7_4000 | 0xFFE7_4020 => 0x0000_0300,
+            0xFFE7_4004 | 0xFFE7_4024 => 0x0000_0004,
+            0xFFE7_4008 => 0x2004_200A,
+            0xFFE7_4028 => 0x0005_000A,
+            0xFFE7_402C => 0,
+            0xFFE7_4030 => 0x4000_0000,
+            0xFFE7_400C..=0xFFE7_401C => return Some(None),
+            0xFFF3_C000 => self.stm_cr,
+            0xFFF3_C004 => self.stm_now(),
+            _ => return None,
+        };
+        let sh = 8 * (4 - n - (a & 3));
+        Some(Some((w >> sh) & if n == 4 { u32::MAX } else { (1 << (8 * n)) - 1 }))
     }
 
     fn edm(&self) -> bool {
@@ -425,6 +463,9 @@ impl FakeE200 {
             if let Some(v) = self.siu_load(a, n) {
                 return Some(v);
             }
+            if let Some(v) = self.z7_clock_load(a, n) {
+                return v;
+            }
         }
         if n == 4 && self.cflash.is_regs(a) {
             return Some(self.cflash.read_reg(a));
@@ -486,6 +527,15 @@ impl FakeE200 {
                 for i in 0..n {
                     self.siu.insert(a + i, (v >> (8 * (n - 1 - i))) as u8);
                 }
+                return true;
+            }
+            if n == 4 && a == 0xFFF3_C000 {
+                self.stm_cnt = (self.stm_now(), crate::clock::Instant::now());
+                self.stm_cr = v;
+                return true;
+            }
+            if n == 4 && a == 0xFFF3_C004 {
+                self.stm_cnt = (v, crate::clock::Instant::now());
                 return true;
             }
         }

@@ -55,10 +55,12 @@
         "clocks": {
           "checked": "bench 2026-11-30, TRK-MPC560xB: dory e200 clocks read 7.9994 MHz on the crystal (the STM count), from the addresses that were in e200_debug.rs then; not run since they moved here",
           "cite": "RM Rev. 2 ch. 27 (MC_ME: ME_GS at 0xC3FD_C000, S_SYSCLK bits 3:0), ch. 26 (FMPLL_CR at 0xC3FE_00A0: IDF, ODF, NDIV), ch. 36 (STM_CR at 0xFFF3_C000, STM_CNT next). The crystal is the TRK-MPC560xB's 8 MHz: nothing on the part says what is fitted, so DORY_FXOSC_HZ overrides it for another board",
-          "fmpll_cr": 3288203424,
           "fxosc_hz": 8000000,
-          "me_gs": 3288186880,
           "reader": "mpc560xb-me-cgm",
+          "regs": {
+            "fmpll_cr": 3288203424,
+            "me_gs": 3288186880
+          },
           "stm": 4294164480
         },
         "debug": {

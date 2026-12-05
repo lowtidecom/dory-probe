@@ -108,9 +108,13 @@ pub struct PartFile {
 /// level, each with its numbers from the file. Each says why it isn't data. The count shows in `dory parts list`.
 pub const BEHAVIOURS: &[(&str, &str)] = &[
     ("mpc560xb-me-cgm", "an MPC560xB's system clock: ME_GS's clock select, and on the FMPLL the crystal x NDIV / IDF / ODF (a formula; no expression language for one)"),
+    ("mpc5777c-siu-plldig", "an MPC5777C's core clock: SIU_SYSDIV's source (or SIU_PCSIFR's, under the PCS) and divider, PLL0 and PLL1 from PLLDIG's dividers and PLL1's fraction (formulas; no expression language for one)"),
     ("stm32f4-rcc", "an STM32F4's bus clocks for `dory bus` (docs/152 W10): RCC_CFGR's SWS and prescalers, and on the PLL PLLCFGR's M, N and P (a formula; no expression language for one)"),
     ("mpc56-censorship", "an MPC56xx shadow-sector write checked against RM Table 5-4: whether the new censorship words leave JTAG open (safety logic)"),
 ];
+
+/// The clock readers and the registers each needs in `[clocks] regs`, by name
+pub const CLOCK_READERS: &[(&str, &[&str])] = &[("mpc560xb-me-cgm", &["me_gs", "fmpll_cr"]), ("mpc5777c-siu-plldig", &["sysdiv", "pcsifr", "plldig"])];
 
 /// How `dory` works out the core clock (`--khz auto` on an e200, `dory e200 clocks`): a named behaviour and its
 /// registers
@@ -121,10 +125,9 @@ pub struct Clocks {
     pub reader: String,
     /// the crystal, as fitted on the usual board (`DORY_FXOSC_HZ` for another)
     pub fxosc_hz: u32,
-    /// ME_GS (its S_SYSCLK field, bits 3:0)
-    pub me_gs: u32,
-    /// FMPLL_CR (IDF, ODF, NDIV)
-    pub fmpll_cr: u32,
+    /// The reader's registers by the names [`CLOCK_READERS`] gives: on an MPC560xB ME_GS (S_SYSCLK, bits 3:0) and
+    /// FMPLL_CR (IDF, ODF, NDIV); on an MPC5777C SIU_SYSDIV, SIU_PCSIFR and PLLDIG's base
+    pub regs: BTreeMap<String, u32>,
     /// STM_CR; STM_CNT is the next word (for the measured clock)
     pub stm: u32,
     pub cite: String,
@@ -1021,10 +1024,14 @@ impl PartFile {
             }
         }
         if let Some(c) = &self.clocks {
-            if c.reader != "mpc560xb-me-cgm" {
-                return Err(format!("[clocks] reader {:?}: not a clock reader dory has ({})", c.reader, BEHAVIOURS.iter().map(|b| b.0).filter(|n| n.contains("cgm")).collect::<Vec<_>>().join(", ")));
+            let Some((_, need)) = CLOCK_READERS.iter().find(|r| r.0 == c.reader) else {
+                return Err(format!("[clocks] reader {:?}: not a clock reader dory has ({})", c.reader, CLOCK_READERS.iter().map(|r| r.0).collect::<Vec<_>>().join(", ")));
+            };
+            let have: Vec<&str> = c.regs.keys().map(|k| k.as_str()).collect();
+            if have != need.iter().copied().collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>() {
+                return Err(format!("[clocks] regs {}: the reader {} reads {}", have.join(", "), c.reader, need.join(", ")));
             }
-            for (n, a) in [("me_gs", c.me_gs), ("fmpll_cr", c.fmpll_cr), ("stm", c.stm)] {
+            for (n, a) in c.regs.iter().map(|(n, a)| (n.as_str(), *a)).chain([("stm", c.stm)]) {
                 if !a.is_multiple_of(4) {
                     return Err(format!("[clocks] {n} {a:#010x}: not word aligned"));
                 }

@@ -179,8 +179,10 @@ pub fn clocks(ctx: &mut Ctx) -> Result<(), Fail> {
     attached(ctx, |ctx, o, idcode| {
         let c = dbg::measure_clocks(o, idcode, secs)?;
         let mhz = |h: u32| format!("{:.2} MHz", h as f64 / 1e6);
-        ctx.say(format!("ME_GS {:#010x}, FMPLL_CR {:#010x}: the core runs on {}", c.me_gs, c.fmpll_cr, c.source));
-        ctx.say(format!("measured (STM over {:.2} s): {}", c.seconds, mhz(c.measured_hz)));
+        let regs: Vec<String> = c.registers.iter().map(|(n, v)| format!("{n} {v}")).collect();
+        ctx.say(format!("{}: the core runs on {}", regs.join(", "), c.source));
+        let per = if c.stm_div == 1 { String::new() } else { format!(", {} core clocks a count", c.stm_div) };
+        ctx.say(format!("measured (STM over {:.2} s{per}): {}", c.seconds, mhz(c.measured_hz)));
         if let Some(r) = c.from_registers_hz {
             ctx.say(format!("from the registers, the crystal taken as {}: {}", mhz(c.fxosc_assumed_hz), mhz(r)));
         }
@@ -192,7 +194,7 @@ pub fn clocks(ctx: &mut Ctx) -> Result<(), Fail> {
                 ctx.findings.push(f);
             }
             Some(x) => ctx.say(format!("crystal: measured {}, agrees with the {} taken", mhz(x), mhz(c.fxosc_assumed_hz))),
-            None => ctx.say("crystal: not in the clock path now (the core is on the FIRC), so not measured"),
+            None => ctx.say("crystal: not in the clock path now (the core is on the internal RC oscillator), so not measured"),
         }
         ctx.put("clocks", &c);
         Ok(())

@@ -3,7 +3,7 @@
 #
 # Written by hand on 2026-12-04 from the MPC5777C RM Rev. 8.1 (MPC5777CRM) and its embedded pin table
 # (MPC5777C_System_IO_Definition.xlsx), with what the MPC5777C-DEVB on bench-d9 read. [pins] is generated from that
-# sheet by scripts/part_pins_mpc5777c.py. [bscan] from RM ch. 55 (no cell map: no BSDL in hand). No [clocks] yet. The flash is [flash_c55]: dory programs the
+# sheet by scripts/part_pins_mpc5777c.py. [bscan] from RM ch. 55 (no cell map: no BSDL in hand). [clocks] reads SIU_SYSDIV and PLLDIG. The flash is [flash_c55]: dory programs the
 # C55FMC from the host over Nexus, with no routine (flash_c55.rs).
 #
 # Core0's OnCE answers ACCESS_AUX_TAP_ONCE (10001) as the MPC5606BK's does; Core1's is ACCESS_AUX_ONCE_1 (11001, RM
@@ -80,6 +80,14 @@ cite = "MPC5777C RM Rev. 8.1 Table 55-5 (IDCODE, SAMPLE/PRELOAD, SAMPLE, EXTEST,
 
 # The SIU's GPIO pads, from the RM's IO definition sheet by scripts/part_pins_mpc5777c.py (see its header for the
 # rules): 247 pads with a GPIO[n] function on the 516-ball package. The 22 input-only GPI pads are left out.
+[clocks]
+reader = "mpc5777c-siu-plldig"
+fxosc_hz = 40000000
+regs = { sysdiv = 0xC3F909A0, pcsifr = 0xC3F909DC, plldig = 0xFFE74000 }
+stm = 0xFFF3C000
+cite = "RM Rev. 8: SIU_SYSDIV at 0xC3F9_09A0 (§8.2.37) and SIU_PCSIFR at 0xC3F9_09DC (§8.2.52); PLLDIG at 0xFFE7_4000 with PLL0CR/DV at +0/+8 and PLL1CR/DV/FD at +0x20/+0x28/+0x30, the equations in §21.8.2; the clock tree in Figure 19-1 and Table 19-1 (core_clk after SYSCLKDIV), §19.8 (plat_clk half the core clock); STM_CR at 0xFFF3_C000 (§33.4.1), counting the system clock (§33.5), which is plat_clk. The crystal is the MPC5777C-DEVB's 40 MHz Y1 (SCH-29962 sheet 4): DORY_FXOSC_HZ for another board"
+checked = "bench 2026-12-05, MPC5777C-DEVB running its stock image: dory e200 clocks (over Nexus, the core running) read SIU_SYSDIV 0x04003110 (PLL0, /1) and PLL0DV 0x2004200A, 40 MHz x 10 / 2 / 4 = 50.00 MHz; the STM over 5 s gave 49.99 MHz (25.0 MHz a count x 2) and a 39.99 MHz crystal. --khz auto then worked from it"
+
 [pins]
 cite = "MPC5777C RM Rev. 8.1 embedded MPC5777C_System_IO_Definition.xlsx V1.13 (IO Signal Table: pad, SIU_A PCR#, the GPIO function's PA value and width, 516 PBGA ball); the SIU's PCR fields from the SVD (WPS 0, WPE 1, ODE 5, IBE 8, OBE 9, PA from 10: dulse hw/svd/nxp/MPC5777C.svd PCR75), PCR n at SIU 0xC3F9_0040 + 2n, GPDO n at 0xC3F9_0600 + n and GPDI n at 0xC3F9_0E00 + n (SIU_GPDIn, RM §8.2.73; not SIU_GPDInL at 0x800 + n, which stops at pad 253), one byte each, the bit in bit 0 (RM ch. 8 SIU)"
 checked = "bench 2026-12-05, MPC5777C-DEVB on bench-d9: dory check --pins (the pull pass, no walk): 247 tested, 227 floating, held low CNRXA TXDA RXDA PCSB2 PCSB5 ETPUA3 ETPUA10 ETPUA11 ETPUA26 PLLCFG2 BOOTCFG0 BOOTCFG1 FEC_RX_DV FEC_RXD0 FEC_RXD1, held high PCSA3 CNRXD ETPUC5 ETPUC6, PCSA4 active. Against the DEVB board file (dulse ff09f3cb, SCH-29962): 17 of the 20 fit: the BOOTCFG straps (10 kohm down), the TJA1100 PHY driving RX_DV/RXD0-3 low and RX_CLK (PCSA4) running, MDIO (PCSA3) up, the eSCI_A pair to the FT232 (not on USB), the CAN RXDs, ETPUA3/11 to the SBC IO_2/3, ETPUA10 = FCCU_EIN low with the SBC holding FS0B; ETPUA26, ETPUC5 (header net eTPUC9) and ETPUC6 (M_IRQ2) the board file does not cover. The GPDI addresses are 0xE00 + n since that run found every pad above 255 reading 0 at 0x800 + n"

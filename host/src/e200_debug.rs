@@ -638,76 +638,128 @@ pub struct E200Target<T: Transport, R: crate::e200_fast::Runner<T>> {
     pub halted_running: bool,
 }
 
-/// The part file's `[clocks]` for the part with this JTAGC IDCODE, if it names the MPC560xB reader (docs/147 §147.5's
-/// named behaviour `mpc560xb-me-cgm`)
+/// The part file's `[clocks]` for the part with this JTAGC IDCODE, if it names a clock reader dory has (docs/147
+/// §147.5's named behaviours: `mpc560xb-me-cgm`, `mpc5777c-siu-plldig`)
 pub fn clocks_for(idcode: u32) -> Option<crate::parts::Clocks> {
-    crate::parts::active().by_idcode(idcode).and_then(|l| l.file.clocks.clone()).filter(|c| c.reader == "mpc560xb-me-cgm")
+    crate::parts::active().by_idcode(idcode).and_then(|l| l.file.clocks.clone()).filter(|c| crate::parts::CLOCK_READERS.iter().any(|r| r.0 == c.reader))
 }
 
-/// The crystal: `DORY_FXOSC_HZ`, else the part file's (the usual board's: the TRK-MPC5606B's 8 MHz)
+/// The crystal: `DORY_FXOSC_HZ`, else the part file's (the usual board's: the TRK-MPC5606B's 8 MHz, the
+/// MPC5777C-DEVB's 40 MHz)
 fn fxosc(c: &crate::parts::Clocks) -> u32 {
     std::env::var("DORY_FXOSC_HZ").ok().and_then(|v| v.parse().ok()).unwrap_or(c.fxosc_hz)
 }
 
-/// An MPC560xB's system clock from its Mode Entry and CGM registers (RM rev 2: ME_GS.S_SYSCLK; FIRC 16 MHz;
-/// FMPLL_CR IDF, ODF, NDIV), at the addresses the part file's `[clocks]` gives: None for a part with no such section
+/// What a clock reader made of its registers
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reading {
+    /// The core clock, when the reader works this source out
+    pub hz: Option<u32>,
+    pub source: String,
+    /// The crystal is in the core clock's path, so a measured core clock gives a measured crystal
+    pub crystal: bool,
+    /// Core clocks per STM count at prescaler 1
+    pub stm_div: u32,
+}
+
+/// The words a reader reads: its names for them and their addresses
+fn clock_words(c: &crate::parts::Clocks) -> Vec<(&'static str, u32)> {
+    let r = |n: &str| c.regs.get(n).copied().unwrap_or(0);
+    match c.reader.as_str() {
+        "mpc5777c-siu-plldig" => {
+            let p = r("plldig");
+            // PLLDIG's 0x0C-0x1C are reserved: a read there is a bus error (bench 2026-12-05)
+            vec![("SIU_SYSDIV", r("sysdiv")), ("SIU_PCSIFR", r("pcsifr")), ("PLL0CR", p), ("PLL0DV", p + 0x08), ("PLL1CR", p + 0x20), ("PLL1DV", p + 0x28), ("PLL1FD", p + 0x30)]
+        }
+        _ => vec![("ME_GS", r("me_gs")), ("FMPLL_CR", r("fmpll_cr"))],
+    }
+}
+
+/// The reader's arithmetic on the words [`clock_words`] names, read in that order
+pub fn work_out(reader: &str, w: &[u32], fxosc: u32) -> Reading {
+    match reader {
+        "mpc5777c-siu-plldig" => mpc5777c_core_hz(w[0], w[1], [w[2], w[3]], [w[4], w[5], w[6]], fxosc),
+        _ => {
+            let s = sysclk_hz(w[0], w[1], fxosc);
+            Reading { crystal: matches!(w[0] & 0xF, 0x2 | 0x4), hz: s.as_ref().map(|s| s.0), source: s.map(|s| s.1).unwrap_or_else(|| format!("S_SYSCLK {:#x} (not worked out here)", w[0] & 0xF)), stm_div: 1 }
+        }
+    }
+}
+
+/// A word for a clock reader: over Nexus when `nexus`, else through the halted core
+fn clk_rd<J: crate::e200::Jtag>(o: &mut Once<J>, nexus: bool, a: u32) -> Result<u32, Error> {
+    Ok(if nexus { o.nexus_read_words(a, 1, crate::e200_nexus::Size::Word)?[0] } else { o.read_words(a, 1)?[0] })
+}
+
+fn clk_wr<J: crate::e200::Jtag>(o: &mut Once<J>, nexus: bool, a: u32, v: u32) -> Result<(), Error> {
+    if nexus { o.nexus_write_words(a, &[v], crate::e200_nexus::Size::Word) } else { o.write_words(a, &[v]) }
+}
+
+/// Run `f` with the clock registers in reach: over Nexus on a running z7 (the core isn't stopped), else with the core
+/// halted and resumed as it was
+fn clk_access<J: crate::e200::Jtag, T>(o: &mut Once<J>, f: impl FnOnce(&mut Once<J>, bool) -> Result<T, Error>) -> Result<T, Error> {
+    let running = !o.halted();
+    let nexus = running && o.has_edbsr();
+    if running && !nexus {
+        o.halt()?;
+    }
+    let r = f(o, nexus);
+    if running && !nexus {
+        o.resume()?;
+    }
+    r
+}
+
+fn read_clock_words<J: crate::e200::Jtag>(o: &mut Once<J>, nexus: bool, c: &crate::parts::Clocks) -> Result<Vec<(&'static str, u32)>, Error> {
+    clock_words(c).into_iter().map(|(n, a)| Ok((n, clk_rd(o, nexus, a)?))).collect()
+}
+
+/// The core clock from the registers the part file's `[clocks]` names: None for a part with no such section
 pub fn core_hz<J: crate::e200::Jtag>(o: &mut Once<J>, idcode: u32) -> Result<Option<(u32, String)>, Error> {
     let Some(c) = clocks_for(idcode) else {
         return Ok(None);
     };
-    let fxosc = fxosc(&c);
-    let was_running = !o.halted();
-    if was_running {
-        o.halt()?;
-    }
-    let r = o.read_words(c.me_gs, 1).and_then(|gs| Ok((gs[0], o.read_words(c.fmpll_cr, 1)?[0])));
-    if was_running {
-        o.resume()?;
-    }
-    let (gs, cr) = r?;
-    Ok(sysclk_hz(gs, cr, fxosc))
+    let w = clk_access(o, |o, nx| read_clock_words(o, nx, &c))?;
+    let r = work_out(&c.reader, &w.iter().map(|x| x.1).collect::<Vec<_>>(), fxosc(&c));
+    Ok(r.hz.map(|h| (h, r.source)))
 }
 
 /// What `dory e200 clocks` measured (Q9)
 #[derive(Debug, Clone, Serialize)]
 pub struct Clocks {
-    pub me_gs: u32,
-    pub fmpll_cr: u32,
-    /// The clock source ME_GS names
+    /// The reader's registers as read, in its order
+    pub registers: Vec<(String, String)>,
+    /// The clock source the registers name
     pub source: String,
     /// The core clock the registers give, with the crystal taken as `fxosc_assumed_hz`
     pub from_registers_hz: Option<u32>,
     pub fxosc_assumed_hz: u32,
-    /// The STM's count over `seconds`, at prescaler 1: the system clock
+    /// The core clock from the STM's count over `seconds` at prescaler 1 (times `stm_div`)
     pub measured_hz: u32,
+    /// Core clocks per STM count: 1 on an MPC560xB, 2 on an MPC5777C (its STM runs on the platform clock)
+    pub stm_div: u32,
     pub seconds: f64,
-    /// The crystal the measurement implies (None on the FIRC: the crystal isn't in the path)
+    /// The crystal the measurement implies (None when the crystal isn't in the path)
     pub fxosc_measured_hz: Option<u32>,
     /// The measured crystal is more than 3% off the one taken
     pub disagrees: bool,
 }
 
-/// Measure the MPC5606BK's system clock with its STM, and from it the crystal (Q9). The core is halted for about
-/// `secs` (the STM counts on: STM_CR.FRZ is cleared for the count) and left as found; STM_CR is put back, and the
-/// count too when the STM was off.
+/// Measure the core clock with the STM, and from it the crystal (Q9). On a running z7 everything goes over Nexus and
+/// the core runs on; otherwise the core is halted for about `secs` (the STM counts on: STM_CR.FRZ is cleared for the
+/// count) and left as found. STM_CR is put back, and the count too when the STM was off.
 pub fn measure_clocks<J: crate::e200::Jtag>(o: &mut Once<J>, idcode: u32, secs: f64) -> Result<Clocks, Error> {
     let c = clocks_for(idcode).ok_or_else(|| err(format!("no part file with a [clocks] section for IDCODE {idcode:#010x}")))?;
     let (stm_cr_at, stm_cnt_at) = (c.stm, c.stm + 4);
     let fxosc = fxosc(&c);
-    let (me_gs, fmpll) = (c.me_gs, c.fmpll_cr);
-    let was_running = !o.halted();
-    if was_running {
-        o.halt()?;
-    }
-    let r = (|| -> Result<Clocks, Error> {
-        let gs = o.read_words(me_gs, 1)?[0];
-        let cr = o.read_words(fmpll, 1)?[0];
-        let stm = o.read_words(stm_cr_at, 2)?;
-        let (stm_cr, stm_cnt) = (stm[0], stm[1]);
-        o.write_words(stm_cr_at, &[0x0000_0001])?; // TEN, prescaler 1, FRZ clear
+    clk_access(o, |o, nx| {
+        let words = read_clock_words(o, nx, &c)?;
+        let reading = work_out(&c.reader, &words.iter().map(|x| x.1).collect::<Vec<_>>(), fxosc);
+        let (stm_cr, stm_cnt) = (clk_rd(o, nx, stm_cr_at)?, clk_rd(o, nx, stm_cnt_at)?);
+        clk_wr(o, nx, stm_cr_at, 0x0000_0001)?; // TEN, prescaler 1, FRZ clear
         let read = |o: &mut Once<J>| -> Result<(u32, crate::clock::Instant), Error> {
             let t = crate::clock::Instant::now();
-            let c = o.read_words(stm_cnt_at, 1)?[0];
+            let c = clk_rd(o, nx, stm_cnt_at)?;
             let half = t.elapsed() / 2;
             Ok((c, t + half))
         };
@@ -719,39 +771,33 @@ pub fn measure_clocks<J: crate::e200::Jtag>(o: &mut Once<J>, idcode: u32, secs: 
             Ok(((b.wrapping_sub(a) as f64 / dt) as u32, dt))
         })();
         // STM_CR first: a timer that was off stops before its count goes back (the other order left it 0.7 ms on)
-        o.write_words(stm_cr_at, &[stm_cr])?;
+        clk_wr(o, nx, stm_cr_at, stm_cr)?;
         if stm_cr & 1 == 0 {
-            o.write_words(stm_cnt_at, &[stm_cnt])?;
+            clk_wr(o, nx, stm_cnt_at, stm_cnt)?;
         }
-        let (hz, dt) = measured?;
-        let regs = sysclk_hz(gs, cr, fxosc);
-        let (idf, odf, ndiv) = ((cr >> 26 & 0xF) + 1, 2u32 << (cr >> 24 & 0x3), cr >> 16 & 0x7F);
-        let xtal = match gs & 0xF {
-            0x2 => Some(hz),
-            0x4 if ndiv > 0 => Some((hz as u64 * idf as u64 * odf as u64 / ndiv as u64) as u32),
+        let (stm_hz, dt) = measured?;
+        let hz = (stm_hz as u64 * reading.stm_div as u64) as u32;
+        let xtal = match reading.hz {
+            Some(r) if reading.crystal && r > 0 => Some((fxosc as u64 * hz as u64 / r as u64) as u32),
             _ => None,
         };
         let disagrees = xtal.is_some_and(|x| (x as f64 - fxosc as f64).abs() > 0.03 * fxosc as f64);
         Ok(Clocks {
-            me_gs: gs,
-            fmpll_cr: cr,
-            source: regs.as_ref().map(|r| r.1.clone()).unwrap_or_else(|| format!("S_SYSCLK {:#x} (not worked out here)", gs & 0xF)),
-            from_registers_hz: regs.map(|r| r.0),
+            registers: words.iter().map(|(n, v)| (n.to_string(), format!("{v:#010x}"))).collect(),
+            source: reading.source,
+            from_registers_hz: reading.hz,
             fxosc_assumed_hz: fxosc,
             measured_hz: hz,
+            stm_div: reading.stm_div,
             seconds: dt,
             fxosc_measured_hz: xtal,
             disagrees,
         })
-    })();
-    if was_running {
-        o.resume()?;
-    }
-    r
+    })
 }
 
-/// [`core_hz`]'s arithmetic: ME_GS's S_SYSCLK picks the source; the FMPLL runs at crystal x NDIV / (IDF + 1) /
-/// 2^(ODF + 1)
+/// [`core_hz`]'s arithmetic on an MPC560xB: ME_GS's S_SYSCLK picks the source; the FMPLL runs at crystal x NDIV /
+/// (IDF + 1) / 2^(ODF + 1)
 pub fn sysclk_hz(gs: u32, fmpll_cr: u32, fxosc: u32) -> Option<(u32, String)> {
     match gs & 0xF {
         0x0 => Some((16_000_000, "the 16 MHz FIRC".to_string())),
@@ -762,6 +808,77 @@ pub fn sysclk_hz(gs: u32, fmpll_cr: u32, fxosc: u32) -> Option<(u32, String)> {
             Some((hz, format!("the FMPLL ({} MHz crystal x {ndiv} / {idf} / {odf})", fxosc / 1_000_000)))
         }
         _ => None, // a divided FIRC or crystal, or off: not worked out here
+    }
+}
+
+/// An MPC5777C's core clock (RM Rev. 8 ch. 19, §8.2.37, §8.2.52, ch. 21). Fields LSB-numbered:
+/// - SIU_SYSDIV: PLL0SEL 28 (0 XOSC, 1 IRC), PLL1SEL 26 (0 XOSC, 1 PLL0 PHI1), SYSCLKSEL 13:12 (IRC, XOSC, PLL1,
+///   PLL0), SYSCLKDIV 4:2 (/2, /4, /8, /16, then /1), PCSEN 0. Under the PCS (PCSEN) SIU_PCSIFR's PCSMS (2:1) is
+///   the source that drives the clock, in SYSCLKSEL's code.
+/// - PLLxCR CLKCFG 9:8, 11 on. PLL0DV: RFDPHI1 30:27, RFDPHI 21:16, PREDIV 14:12 (0 inhibits), MFD 6:0;
+///   PLL0 PHI = ref x MFD / (PREDIV x RFDPHI), PHI1 the same with RFDPHI1 (Figures 21-9, 21-10).
+/// - PLL1DV: RFDPHI 21:16, MFD 6:0; PLL1FD: FDEN 30, DTHDIS1 17, FRCDIV 11:0; PLL1 PHI = ref x (MFD + FRCDIV/2^12
+///   + 1/2^13 while FDEN with dither) / (2 x RFDPHI) (Figures 21-11, 21-12).
+/// - The STM runs on plat_clk, half the core clock (§19.8, a fixed 2:1); the bench 2026-12-05 counted 25.0 MHz with
+///   the registers giving 50 MHz.
+pub fn mpc5777c_core_hz(sysdiv: u32, pcsifr: u32, pll0: [u32; 2], pll1: [u32; 3], fxosc: u32) -> Reading {
+    const IRC: f64 = 16e6;
+    let x = fxosc as f64;
+    let xm = fxosc / 1_000_000;
+    let on = |cr: u32| cr >> 8 & 3 == 3;
+    // PLL0's PHI and PHI1 and whether the crystal feeds it
+    let pll0_out = || -> Option<(f64, f64, bool, String)> {
+        let dv = pll0[1];
+        let (rfd1, rfd, pre, mfd) = (dv >> 27 & 0xF, dv >> 16 & 0x3F, dv >> 12 & 7, dv & 0x7F);
+        if !on(pll0[0]) || pre == 0 || rfd == 0 {
+            return None;
+        }
+        let (r, xt, rn) = if sysdiv >> 28 & 1 == 1 { (IRC, false, "the 16 MHz IRC".to_string()) } else { (x, true, format!("the {xm} MHz crystal")) };
+        let phi = r * mfd as f64 / (pre * rfd) as f64;
+        let phi1 = if rfd1 == 0 { 0.0 } else { r * mfd as f64 / (pre * rfd1) as f64 };
+        Some((phi, phi1, xt, format!("{rn} x {mfd} / {pre} / {rfd}")))
+    };
+    let pll1_out = || -> Option<(f64, bool, String)> {
+        let (cr, dv, fd) = (pll1[0], pll1[1], pll1[2]);
+        let (rfd, mfd) = (dv >> 16 & 0x3F, dv & 0x7F);
+        if !on(cr) || rfd == 0 {
+            return None;
+        }
+        let (r, xt, rn) = if sysdiv >> 26 & 1 == 1 {
+            let (_, phi1, xt, _) = pll0_out()?;
+            (phi1, xt, format!("PLL0 PHI1 ({:.2} MHz)", phi1 / 1e6))
+        } else {
+            (x, true, format!("the {xm} MHz crystal"))
+        };
+        let frac = if fd >> 30 & 1 == 1 { (fd & 0xFFF) as f64 / 4096.0 + if fd >> 17 & 1 == 0 { 1.0 / 8192.0 } else { 0.0 } } else { 0.0 };
+        let m = mfd as f64 + frac;
+        let ms = if frac == 0.0 { format!("{mfd}") } else { format!("{m:.5}") };
+        Some((r * m / (2 * rfd) as f64, xt, format!("{rn} x {ms} / 2 / {rfd}")))
+    };
+    let pcs = sysdiv & 1 == 1;
+    let sel = if pcs { pcsifr >> 1 & 3 } else { sysdiv >> 12 & 3 };
+    let div = match sysdiv >> 2 & 7 {
+        0 => 2,
+        1 => 4,
+        2 => 8,
+        3 => 16,
+        _ => 1,
+    };
+    let src: Option<(f64, bool, String)> = match sel {
+        0 => Some((IRC, false, "the 16 MHz IRC".into())),
+        1 => Some((x, true, format!("the crystal ({xm} MHz taken)"))),
+        2 => pll1_out().map(|(f, xt, s)| (f, xt, format!("PLL1 ({s})"))),
+        _ => pll0_out().map(|(f, _, xt, s)| (f, xt, format!("PLL0 ({s})"))),
+    };
+    let how = if pcs { " (SIU_PCSIFR: the PCS's switch)" } else { "" };
+    match src {
+        Some((f, xt, s)) => Reading {
+            hz: Some((f / div as f64).round() as u32),
+            source: if div == 1 { format!("{s}{how}") } else { format!("{s} / {div}{how}") },
+            crystal: xt,
+            stm_div: 2,
+        },
+        None => Reading { hz: None, source: format!("{} off or not set up (not worked out here){how}", ["", "", "PLL1", "PLL0"][sel as usize]), crystal: false, stm_div: 2 },
     }
 }
 
@@ -1227,6 +1344,23 @@ mod tests {
 
     /// G7413: the MPC5777C's LowMid and Large are given by their sectors (no size): the largest is still Large
     #[test]
+    fn the_z7s_clocks_measured_over_nexus_while_it_runs() {
+        let mut d = Dap::new(crate::fake_e200::FakeE200::new_z7());
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(d, false).unwrap();
+        assert!(!o.halted());
+        assert_eq!(core_hz(&mut o, 0x1837_701D).unwrap().map(|x| x.0), Some(50_000_000));
+        let c = measure_clocks(&mut o, 0x1837_701D, 0.2).unwrap();
+        assert_eq!((c.from_registers_hz, c.stm_div, c.disagrees), (Some(50_000_000), 2, false), "{c:?}");
+        assert!((c.measured_hz as f64 / 50e6 - 1.0).abs() < 0.1, "{c:?}");
+        assert!(c.fxosc_measured_hz.is_some_and(|x| (x as f64 / 40e6 - 1.0).abs() < 0.1), "{c:?}");
+        assert_eq!(c.registers[0], ("SIU_SYSDIV".to_string(), "0x04003110".to_string()));
+        assert!(!o.halted());
+        let f = &o.j.transport;
+        assert_eq!((f.halts, f.stm_cr), (0, 0), "the core ran on, and the STM is off again");
+    }
+
+    #[test]
     fn the_z7_clock_check_reads_the_large_blocks() {
         let mut d = Dap::new(crate::fake_e200::FakeE200::new_z7());
         d.connect(crate::dap::Port::Jtag).unwrap();
@@ -1348,5 +1482,24 @@ mod tests {
         assert_eq!(sysclk_hz(0x301F_0074, 0x0240_0119, 8_000_000).unwrap().0, 64_000_000);
         assert_eq!(sysclk_hz(0x301F_0010, 0, 8_000_000).unwrap().0, 16_000_000);
         assert_eq!(sysclk_hz(0x301F_0011, 0, 8_000_000), None, "a divided FIRC isn't worked out");
+    }
+
+    #[test]
+    fn the_mpc5777cs_clock_from_its_registers() {
+        // the DEVB's image, bench 2026-12-05: the system clock on PLL0 (40 MHz x 10 / 2 / 4), PLL1 from PLL0's PHI1
+        // with the dithered fraction on; the STM counted 25.0 MHz
+        let (sd, pll0, pll1) = (0x0400_3110, [0x0000_0300, 0x2004_200A], [0x0000_0300, 0x0005_000A, 0x4000_0000]);
+        let r = mpc5777c_core_hz(sd, 0x7, pll0, pll1, 40_000_000);
+        assert_eq!((r.hz, r.crystal, r.stm_div), (Some(50_000_000), true, 2), "{}", r.source);
+        // the same with SYSCLKSEL on PLL1: 50 MHz x (10 + 1/8192) / 10
+        let r = mpc5777c_core_hz(sd & !0x1000, 0, pll0, pll1, 40_000_000);
+        assert_eq!(r.hz, Some(50_000_610), "{}", r.source);
+        // reset: the IRC, SYSCLKDIV 100 (/1); then the crystal / 4 (SYSCLKDIV 001)
+        assert_eq!(mpc5777c_core_hz(0x10, 0, [0; 2], [0; 3], 40_000_000).hz, Some(16_000_000));
+        assert_eq!(mpc5777c_core_hz(0x1004, 0, [0; 2], [0; 3], 40_000_000).hz, Some(10_000_000));
+        // PCSEN: PCSMS, not SYSCLKSEL, names the source (here still the IRC)
+        assert_eq!(mpc5777c_core_hz(0x3011, 0x1, pll0, pll1, 40_000_000).hz, Some(16_000_000));
+        // PLL0 off
+        assert_eq!(mpc5777c_core_hz(sd, 0, [0, 0x2004_200A], pll1, 40_000_000).hz, None);
     }
 }
