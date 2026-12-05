@@ -81,7 +81,12 @@ fn finish(ctx: &mut Ctx, mut o: O) -> Result<(), Fail> {
         ctx.put("redone_slowly", o.redone);
     }
     o.park()?;
+    let halted = o.halted();
     o.release()?;
+    // a halt outlasts the command only while the TAP stays enabled: the pin isn't let go then
+    if halted && ctx.bench.keep_tap_enable() {
+        ctx.put("tap_enable_kept", true);
+    }
     Ok(())
 }
 

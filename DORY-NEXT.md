@@ -989,4 +989,8 @@ Open, in order:
    straight after the release: 15 of 15 at 0xFFFF_FFFC, the reset vector, SIU_SYSDIV at its reset 0x10 (the image
    sets 0x0400_3110). The BAM hasn't run there, so the command writes the BAM's TLB1 map after (`--keep-mmu` skips
    it); `flash`, `stub` and `peek` checked on the DEVB after it. A probe with no engine keeps the host loop.
+   The halt lasted only as long as the command, though: letting `--tap-enable`'s pin go at the end drops JCOMP, and
+   one second later the stock image was running, 3 of 3 (session H). Now a command that leaves the core halted
+   leaves the pin driven (`tap_enable_kept` in its JSON); one that leaves it running lets it go. On the DEVB:
+   pin let go, 3 of 3 running a second later; kept, 3 of 3 still at the vector after 2 s; `e200 go` runs it again.
 4. Never censorship, passwords, the TDM diary/override, or the shadow/UTEST areas (coordinator, 2026-12-04).

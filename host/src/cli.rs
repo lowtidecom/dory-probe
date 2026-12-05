@@ -334,6 +334,9 @@ pub struct Bench {
     pub tap_enable: Option<(u8, bool)>,
     /// the pin is being driven now, and is let go when the bench is dropped (the command's or the session's end)
     tap_enable_on: bool,
+    /// the command leaves a core halted: the pin stays driven past the end, since letting a z7's JCOMP go frees the
+    /// core (a reset-vector halt ran the stock image a second later, 3 of 3, session H 2026-12-05)
+    tap_enable_keep: bool,
     /// a `--tap-enable` that didn't parse: the first command that would touch the wire fails with it
     tap_enable_bad: Option<String>,
     /// The Dory's op table (INFO's ops byte) has been checked against this host's: once a bench
@@ -370,7 +373,7 @@ pub fn parse_tap_enable(spec: &str) -> Result<(u8, bool), String> {
 impl Drop for Bench {
     /// The TAP-enable pin let go at the end: an input again, so the board's own pull (JCOMP's pull-down) decides
     fn drop(&mut self) {
-        if !self.tap_enable_on {
+        if !self.tap_enable_on || self.tap_enable_keep {
             return;
         }
         if let Some((pin, _)) = self.tap_enable.take() {
@@ -386,7 +389,7 @@ impl Drop for Bench {
 impl Bench {
     pub fn new(serial: Option<&str>, fake: Option<&str>) -> Bench {
         let t = fake.and_then(dory_probe::fake_bench::bench).map(|t| dory_probe::fake_link::Shared(std::rc::Rc::new(std::cell::RefCell::new(t))));
-        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, settled: false, tap: None, held: None, tap_enable: None, tap_enable_on: false, tap_enable_bad: None, ops_checked: false }
+        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, settled: false, tap: None, held: None, tap_enable: None, tap_enable_on: false, tap_enable_keep: false, tap_enable_bad: None, ops_checked: false }
     }
 
     /// A bench that keeps what it opens, for a session
@@ -463,6 +466,12 @@ impl Bench {
         Self::drive_tap_enable(&mut *l, pin, high)?;
         self.tap_enable_on = true;
         Ok(())
+    }
+
+    /// Leave the `--tap-enable` pin driven when the command ends (a core left halted); true if there is one
+    pub fn keep_tap_enable(&mut self) -> bool {
+        self.tap_enable_keep = self.tap_enable_on;
+        self.tap_enable_keep
     }
 
     fn drive_tap_enable(l: &mut dyn Link, pin: u8, high: bool) -> Result<(), Error> {
