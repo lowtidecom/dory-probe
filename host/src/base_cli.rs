@@ -345,20 +345,25 @@ pub fn cmd_reboot(ctx: &mut Ctx) -> Result<(), Fail> {
 }
 
 pub fn cmd_info(ctx: &mut Ctx) -> Result<(), Fail> {
-    let f = ctx.bench.link()?.request(&[0x00])?;
-    if f.len() < 7 {
-        return Err(Fail::new("wire_error", format!("short INFO reply {f:02x?}")));
-    }
-    let (ver, script, slots, rbuf) = (f[1], u16::from_le_bytes([f[2], f[3]]), f[4], u16::from_le_bytes([f[5], f[6]]));
+    // the one command that talks to a Dory on another op table: INFO's layout is kept across them
+    let i = dory_probe::link::Info::read(&mut *ctx.bench.link_unchecked()?)?;
+    let (ver, script, slots, rbuf) = (i.engine, i.script_max, i.slots, i.response_buffer);
     ctx.say(format!("Dory engine v{ver}: script up to {script} bytes, {slots} slots, {rbuf} byte response buffer"));
     ctx.put("engine", serde_json::json!({"version": ver, "script_max": script, "slots": slots, "response_buffer": rbuf}));
-    if f.len() >= 11 {
-        let id = u32::from_le_bytes([f[7], f[8], f[9], f[10]]);
+    let ok = i.ops == dory_probe::link::OPS;
+    ctx.say(format!(
+        "firmware: {}, op table {}{}",
+        i.build_name(),
+        i.ops,
+        if ok { " (this dory's)".to_string() } else { format!(" (this dory speaks {}: reflash this Dory before anything else)", dory_probe::link::OPS) }
+    ));
+    ctx.put("firmware", serde_json::json!({"build": i.build, "ops": i.ops, "host_ops": dory_probe::link::OPS, "matches": ok}));
+    if let Some(id) = i.chip_id {
         ctx.say(format!("chip: SYSINFO CHIP_ID {id:#010x} (part {:#06x}, revision {})", (id >> 12) & 0xFFFF, id >> 28));
         ctx.put("chip_id", format!("{id:#010x}"));
     }
-    if f.len() >= 15 {
-        ctx.put("clk_sys_hz", u32::from_le_bytes([f[11], f[12], f[13], f[14]]));
+    if let Some(hz) = i.clk_sys_hz {
+        ctx.put("clk_sys_hz", hz);
     }
     Ok(())
 }

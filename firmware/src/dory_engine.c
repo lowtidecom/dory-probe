@@ -9,7 +9,10 @@
  * live watch, capture-and-continue, PC sampling and fault capture are all scripts the host builds.
  *
  * Framing, both ways: u16 length (little-endian) then that many payload bytes. Host to probe:
- *   0x00 INFO                                         -> 0x00 ver u8, max_script u16, slots u8, rbuf u16, chip_id u32, clk_sys_hz u32
+ *   0x00 INFO                                         -> 0x00 ver u8, max_script u16, slots u8, rbuf u16, chip_id u32, clk_sys_hz u32,
+ *                                                        ops u8, then the build's commit (PROBE_VERSION, no NUL)
+ *        ops is DORY_OPS (dory_engine.h): the host refuses a Dory whose ops isn't its own (firmware before it has
+ *        no byte 15, which the host reads as 0). Bump it with any change to an op's number or layout.
  *   0x01 RUN script...                                -> 0x01 status u8 (0 started, 1 busy, 2 bad script)
  *   0x02 STOP                                         -> 0x02
  *   0x03 PADS mask u32, pull u8 (0 none 1 up 2 down), settle_us u16
@@ -131,6 +134,7 @@
 #include "cdc_uart.h"
 #include "jtag_gpio.h"
 #include "dory_trig.h"
+#include "probe/version.h"
 #include "swo_rx.pio.h"
 
 #define FRAME_MAX   20484
@@ -669,7 +673,8 @@ static void handle(const uint8_t *f, uint32_t n)
         wr16(out + 5, RBUF);
         wr32(out + 7, sysinfo_hw->chip_id); /* revision in bits 31:28 */
         wr32(out + 11, clock_get_hz(clk_sys)); /* SWCLK is clk_sys / (4 n), probe.c */
-        send_frame(out, 15, NULL, 0);
+        out[15] = DORY_OPS;
+        send_frame(out, 16, (const uint8_t *)PROBE_VERSION, sizeof(PROBE_VERSION) - 1);
         break;
     case 0x01:
         out[0] = 0x01;

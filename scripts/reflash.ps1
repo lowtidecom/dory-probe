@@ -72,3 +72,11 @@ $found = Wait-For {
     @($l.result.probes | Where-Object { $_.product -like 'Dory*' -and (-not $before -or $_.serial -eq $before) })
 } 'a Dory on USB'
 foreach ($f in $found) { Write-Host ("back: {0} {1}" -f $f.serial, $f.product) }
+# What it runs now, and whether this dory speaks its op table (firmware from before the ops byte: op table 0)
+foreach ($f in $found) {
+    $i = & $dory info --probe $f.serial --json | ConvertFrom-Json
+    if (-not $i.ok) { Write-Host "dory info: $($i.error.message)"; continue }
+    $fw = $i.result.firmware
+    Write-Host ("firmware: {0}, op table {1} (this dory's: {2})" -f $fw.build, $fw.ops, $fw.host_ops)
+    if (-not $fw.matches) { Write-Host 'NOT the op table this dory speaks: every other command will refuse this Dory' }
+}

@@ -39,6 +39,8 @@ pub enum Error {
     Refused(String),
     /// The target took the access and refused it (an e200 load or store pre-empted by an exception)
     Fault(String),
+    /// The probe's firmware speaks another op table than this host (link.rs OPS): reflash it
+    Firmware(String),
 }
 
 impl Error {
@@ -51,6 +53,7 @@ impl Error {
             Error::Unsupported(_) => "unsupported",
             Error::Refused(_) => "refused_by_policy",
             Error::Fault(_) => "target_fault",
+            Error::Firmware(_) => "firmware_mismatch",
             // FAULT: the target answered and refused the access; no ACK at all: nothing there
             Error::Transfer { ack, .. } if ack.0 & 0x0F == 0x04 => "target_fault",
             Error::Transfer { ack, .. } if ack.0 & 0x0F == 0x07 => "no_target",
@@ -72,7 +75,7 @@ impl fmt::Display for Error {
             Error::Unsupported(s) => write!(f, "unsupported: {s}"),
             Error::Wire(s) => write!(f, "wire errors: {s}"),
             Error::NoProbe(s) | Error::ProbeBusy(s) | Error::Timeout(s) | Error::Fault(s) => write!(f, "transport: {s}"),
-            Error::Refused(s) => write!(f, "{s}"),
+            Error::Refused(s) | Error::Firmware(s) => write!(f, "{s}"),
         }
     }
 }

@@ -100,7 +100,7 @@ pub static TABLE: &[Cmd] = &[
     ),
     c(&["parts", "list"], &[PARTS_DIR], NOPROBE, None, "the part files this dory knows (built in, and --parts), and how far each section has been checked", part_cli::list),
     c(&["parts", "show"], &[pos("NAME", Text, "the part (dory parts list)"), flag("--pins", "the pin table too, in --json"), PARTS_DIR], NOPROBE, None, "one part file as dory read it", part_cli::show),
-    c(&["info"], &[], &[PROBE], None, "Dory's engine version, its limits, the probe's chip", crate::base_cli::cmd_info),
+    c(&["info"], &[], &[PROBE], None, "Dory's engine version, its limits, the firmware's commit and op table, the probe's chip", crate::base_cli::cmd_info),
     c(&["pads"], &[], &[PROBE], Inspect, "each debug pin pulled up then down by Dory: held by the target, or floating", crate::base_cli::cmd_pads),
     c(
         &["doctor"],

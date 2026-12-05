@@ -108,7 +108,7 @@ impl Session {
     pub fn open(table: &'static [Cmd], probe: Option<&str>, fake: Option<&str>, max_level: Level, core: Option<Core>) -> Result<Session, Fail> {
         let mut bench = Bench::session(probe, fake);
         let core = core.unwrap_or(if fake == Some("e200") { Core::E200 } else { Core::CortexM });
-        let mut link = bench.link()?;
+        let mut link = bench.link_unchecked()?;
         let (probe_level, lock_note) = match crate::lock::usb::status(&mut *link) {
             Ok(s) => (s.level.map(lock_to_cli), Some(s.words())),
             Err(e) => (None, Some(format!("no lock on this probe's firmware ({e}): nothing refused by the probe"))),

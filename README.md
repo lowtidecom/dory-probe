@@ -72,7 +72,10 @@ level it needs (the lock of dulse-design docs/148, `dory lock status`) and the f
 - `--json` prints one JSON object on stdout and nothing else there:
   `{"ok", "command", "probe", "part", "level", "tck_khz", "result", "findings", "warnings", "elapsed_ms"}`, and
   `"error": {"kind", "message", "hint"}` when `ok` is false. `kind` is one of `usage`, `no_probe`, `probe_busy`,
-  `no_target`, `wire_error`, `target_fault`, `timeout`, `refused_by_level`, `refused_by_policy`, `unsupported`.
+  `no_target`, `wire_error`, `target_fault`, `timeout`, `refused_by_level`, `refused_by_policy`, `unsupported`,
+  `firmware_mismatch`. That last one is a Dory whose firmware speaks another op table than this `dory` (INFO's ops
+  byte, `link::OPS` and the firmware's `DORY_OPS`): every command but `dory info` refuses it before sending
+  anything, as it would answer nonsense rather than errors. Reflash it from the same commit.
   `part` is the part file picked (`name`, `title`, `part_source`: `builtin` or `external`, and `by`: what the
   target read as), null when none was; `level` is the probe's lock level in a session (below), null from a single
   command.
@@ -192,7 +195,7 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory scan` | `[--jtag-only] [--swd-only] [--khz N]` | inspect | the JTAG chain (IDCODEs, IR lengths) and the SWD DP and APs, with no model |
 | `dory parts list` |  | - | the part files this dory knows (built in, and --parts), and how far each section has been checked |
 | `dory parts show` | `NAME [--pins]` | - | one part file as dory read it |
-| `dory info` |  | - | Dory's engine version, its limits, the probe's chip |
+| `dory info` |  | - | Dory's engine version, its limits, the firmware's commit and op table, the probe's chip |
 | `dory pads` |  | inspect | each debug pin pulled up then down by Dory: held by the target, or floating |
 | `dory doctor` | `[--addr ADDR] [--reads N] [--map SWCLK,SWDIO,TDI,TDO] [--khz N]` | inspect | the wiring: pins, SWD and JTAG (swapped and moved wires found), the speed sweep, pads, sample point |
 | `dory bootsel` |  | full | restart the probe into its boot ROM (UF2 drive), to reflash it with no button |

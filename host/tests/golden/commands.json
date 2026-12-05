@@ -354,7 +354,7 @@
           "command": "info",
           "level": "-",
           "level_note": "",
-          "summary": "Dory's engine version, its limits, the probe's chip"
+          "summary": "Dory's engine version, its limits, the firmware's commit and op table, the probe's chip"
         },
         {
           "args": [

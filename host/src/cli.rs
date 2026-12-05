@@ -242,7 +242,7 @@ pub struct Fail {
 }
 
 /// The kinds an agent branches on (docs/148 §148.2). refused_by_level waits for the lock (firmware).
-pub const KINDS: &[&str] = &["usage", "no_probe", "probe_busy", "no_target", "wire_error", "target_fault", "timeout", "refused_by_level", "refused_by_policy", "unsupported"];
+pub const KINDS: &[&str] = &["usage", "no_probe", "probe_busy", "no_target", "wire_error", "target_fault", "timeout", "refused_by_level", "refused_by_policy", "unsupported", "firmware_mismatch"];
 
 impl Fail {
     pub fn new(kind: &'static str, message: impl Into<String>) -> Fail {
@@ -335,6 +335,8 @@ pub struct Bench {
     tap_enable_on: bool,
     /// a `--tap-enable` that didn't parse: the first command that would touch the wire fails with it
     tap_enable_bad: Option<String>,
+    /// The Dory's op table (INFO's ops byte) has been checked against this host's: once a bench
+    ops_checked: bool,
 }
 
 /// The tap a session keeps on: its ports and bauds, and the host buffer every TAP record lands in
@@ -383,7 +385,7 @@ impl Drop for Bench {
 impl Bench {
     pub fn new(serial: Option<&str>, fake: Option<&str>) -> Bench {
         let t = fake.and_then(dory_probe::fake_bench::bench).map(|t| dory_probe::fake_link::Shared(std::rc::Rc::new(std::cell::RefCell::new(t))));
-        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, settled: false, tap: None, held: None, tap_enable: None, tap_enable_on: false, tap_enable_bad: None }
+        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, settled: false, tap: None, held: None, tap_enable: None, tap_enable_on: false, tap_enable_bad: None, ops_checked: false }
     }
 
     /// A bench that keeps what it opens, for a session
@@ -482,7 +484,20 @@ impl Bench {
     }
 
     /// Dory's own interface
+    /// Dory's interface, its op table checked against this host's first (link.rs OPS): a Dory on another one
+    /// answers nonsense rather than errors, so it is refused before anything else is sent to it
     pub fn link(&mut self) -> Result<Box<dyn Link>, Error> {
+        let mut l = self.link_unchecked()?;
+        if !self.ops_checked {
+            dory_probe::link::Info::read(&mut *l)?.check()?;
+            self.ops_checked = true;
+        }
+        Ok(l)
+    }
+
+    /// Dory's interface with no op-table check: for `dory info` and a session's open (the lock's status and the
+    /// tap, which tolerate a failure), so a stale Dory can still be looked at
+    pub fn link_unchecked(&mut self) -> Result<Box<dyn Link>, Error> {
         if let Some(l) = &self.link_kept {
             return Ok(Box::new(l.clone()));
         }

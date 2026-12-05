@@ -31,6 +31,9 @@ pub struct FakeDory<T: Transport + ?Sized> {
     pub t: Shared<T>,
     pub serial: String,
     pub engine_version: u8,
+    /// INFO's ops byte (link.rs OPS unless a test wants a stale Dory) and the build it names
+    pub ops: u8,
+    pub build: String,
     pub clk_sys: u32,
     pub chip_id: u32,
     /// The pins the target holds high and low (bit n is GPn); the others keep what Dory's pull left
@@ -70,6 +73,8 @@ impl<T: Transport + ?Sized> FakeDory<T> {
             t,
             serial: serial.into(),
             engine_version: 2,
+            ops: crate::link::OPS,
+            build: "fake".into(),
             clk_sys: 150_000_000,
             chip_id: 0x0000_4927,
             held_high: (1 << 1) | (1 << 3) | (1 << 6),
@@ -205,6 +210,8 @@ impl<T: Transport + ?Sized> FakeDory<T> {
                 f.extend(1040u16.to_le_bytes());
                 f.extend(self.chip_id.to_le_bytes());
                 f.extend(self.clk_sys.to_le_bytes());
+                f.push(self.ops);
+                f.extend(self.build.as_bytes());
                 f
             }
             0x01 => {
