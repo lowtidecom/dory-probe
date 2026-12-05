@@ -1,0 +1,2 @@
+{"command":"read","elapsed_ms":1586,"findings":[],"level":null,"ok":true,"part":{"by":"DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000","name":"stm32f42x","part_source":"builtin","title":"STM32F42x/43x (2 MB die)"},"probe":"D63AAE3CF3F431C4","result":{"addr":"0x08000000","bytes":262144,"out":"bench/pkg-2026-12-04/xip/before/flash-4000.bin","swd_hz":3750000},"tck_khz":4000,"warnings":[]}
+rc=0 wall=1.650s

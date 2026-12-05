@@ -1,0 +1,7 @@
+trigger on GP14, high on edge 93 of a word read from 0x20010000, released after 150 cycles of 150000000 Hz (1000 ns)
+shot 1: never asserted: the transaction had fewer edges than the count, the transaction answered 0x7d3b0846
+shot 2: never asserted: the transaction had fewer edges than the count, the transaction answered 0x7d3b0846
+shot 3: never asserted: the transaction had fewer edges than the count, the transaction answered 0x7d3b0846
+0 of 3 shot(s) fired
+dory trigger: 0 of 3 shot(s) fired: never asserted: the transaction had fewer edges than the count
+rc=3 wall=3.290s

@@ -1,0 +1,40 @@
+1. pins, each pulled up then down by Dory and released:
+   GP1  nRESET                       the target holds it high
+   GP2  SWCLK/TCK                    the target holds it low
+   GP3  SWDIO/TMS                    the target holds it high
+   GP6  TDI                          the target holds it high
+   GP7  TDO                          the target holds it high
+   GP8  (control, nothing of Dory's) nothing holds it (unconnected, or the target unpowered)
+   GP9  (control, nothing of Dory's) nothing holds it (unconnected, or the target unpowered)
+2. SWD at 100 kHz:
+   DPIDR 0x2ba01477 on SWCLK GP2, SWDIO GP3
+3. JTAG at 100 kHz:
+   2 TAP(s): 0x4ba00477, 0x06419041
+4. reads of 1 KB at 0x08000000, 50 times at each clock (errors: failed transfers / wrong words):
+   (the probe's SWCLK is 150.0 MHz / 4n for a whole n: those are the steps)
+      0.987 MHz:   0 failed,     0 wrong words
+      2.344 MHz:   0 failed,     0 wrong words
+      4.688 MHz:   0 failed,     0 wrong words
+      6.250 MHz:   0 failed,     0 wrong words
+      7.500 MHz:   0 failed,     0 wrong words
+      9.375 MHz:   0 failed,     0 wrong words
+     12.500 MHz:   0 failed,     0 wrong words
+     18.750 MHz:   0 failed,     0 wrong words
+     37.500 MHz:  50 failed,     0 wrong words  (connect: transfer stopped after 0 request(s): unknown ACK (0x03))
+   fastest clean clock: 18.750 MHz
+5. pad settings on SWCLK and SWDIO at 37.500 MHz:
+    2 mA, slow slew:  20 failed,     0 wrong words
+    2 mA, fast slew:  20 failed,     0 wrong words
+    4 mA, slow slew:  20 failed,     0 wrong words
+    4 mA, fast slew:  20 failed,     0 wrong words
+    8 mA, slow slew:  20 failed,     0 wrong words
+    8 mA, fast slew:  20 failed,     0 wrong words
+   12 mA, slow slew:  20 failed,     0 wrong words
+   12 mA, fast slew:  20 failed,     0 wrong words
+6. sample point at 37.500 MHz: SWDIO sampled 2 clk_sys cycles later (input synchroniser bypassed):
+     0 failed,     0 wrong words
+   clean: the limit was the sample point, not the wire; `dory read` bypasses the synchroniser above 20 MHz
+7. wire errors at 4000 kHz asked (3.750 MHz run), the step-down on as a command has it:
+dory: wire error at 4.000 MHz (unknown ACK (0x00)): clock halved to 2.000 MHz, transfer retried
+   1 wire error(s) (last: unknown ACK (0x00)); 1 step(s) down, now 2.000 MHz asked; 0 wrong words
+rc=0 wall=3.357s

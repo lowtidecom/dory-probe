@@ -20,10 +20,12 @@ On GitHub: lowtidecom/dory-probe (private; lowtidecom/dulse-dory until 2026-11-2
 - Which Dory runs what (2026-12-04). Firmware from d245dbb on says its commit and op table (`dory info`), and
   `dory` refuses a Dory on another op table (`firmware_mismatch`, "reflash this Dory"). Older builds show as op
   table 0, so every command but `dory info` refuses them until they're reflashed.
-  - D63AAE3CF3F431C4, NUCLEO-F429ZI, this PC: master d245dbb, op table 1 (pico2 sha256 723d4e92...7333), 2026-12-04.
+  - D63AAE3CF3F431C4, NUCLEO-F429ZI, this PC: master 017b603 (code in flash, LA 288 KB), op table 1 (pico2
+    sha256 5656847a...ad83), 2026-12-04. Op table unchanged, but a Dory left on d245dbb's image refuses a default
+    `la capture` (the host now asks for 72 K words), so anything reflashed from here on wants 017b603's or later.
   - D862B9E03D302176, the uaEFI f2's F407 module (J101), now on bench-33 (lock `/run/bench-locks/uaefi-f2.lock`):
     last known on the d153-build image (4ec331b's firmware, from before the trigger ops moved; sha256 a73466a5...).
-    NOT reflashed: it isn't on this PC and the uaEFI session has it. Needs d245dbb's image before this `dory` talks
+    NOT reflashed: it isn't on this PC and the uaEFI session has it. Needs 017b603's image before this `dory` talks
     to it.
   - 1C3EB85637B5D9F5, MPC5777C-DEVB on bench-d9: f9acc12 (the MPC session's to reflash).
   - 34FB66857DDFD38C, the FI session's: 5f98696 (theirs to reflash; op table 0 to this `dory` until then).
@@ -164,6 +166,32 @@ cd host && cargo test && cargo run -- scan --fake
 
 On this PC the WSL pico-sdk in `~/pico-sdk` is 1.5.1, too old (no RP2350, and the firmware wants
 2.3.0 or newer); 2.3 is in `~/dory/pico-sdk`.
+
+## Code in flash, hot paths in RAM (owner's decision, 2026-12-04)
+
+The image used to be copied whole to RAM (`copy_to_ram`), so every feature took its code size off the logic
+analyser's buffer. Now it runs from flash through the XIP cache (16 KB), and only the hot paths are in RAM.
+So when you add code, decide which it is:
+
+- Hot: waits on the wire, or sits between two wire actions, or runs per transfer, per script op or in an IRQ
+  the capture or trigger depends on. Today that's probe.c, sw_dp_pio.c, jtag_pio.c, CMSIS-DAP's DAP.c and
+  JTAG_DP.c, dory_trig.c, dory_la.c and the FreeRTOS kernel (whole files, in `firmware/ld/default_text_excludes.incl`
+  and `default_rodata_excludes.incl`), plus the engine's script loop (`job` and what it calls per op) and the
+  lock's per-transfer hooks (`dory_lock_before/after/jtag_index`), marked `__not_in_flash_func`. The flash
+  write and BOOTSEL read code in dory_lock.c/dory_button.c was already in RAM and has to stay there.
+- Cold: everything else. USB descriptors and setup, TinyUSB, INFO, part handling, doctor, the lock's commands,
+  boot, RTT and SWO setup. New cold code costs the LA nothing.
+
+A whole new file that's hot goes in both `.incl` lists; a hot function in a cold file gets `__not_in_flash_func`.
+Check with the disassembly (`arm-none-eabi-objdump -D -j .data`) that a hot function doesn't call into flash
+per transfer: those calls go through `__*_veneer`. Hot code calling flash for setup (pio_add_program, gpio_init)
+is fine.
+
+What it bought: RAM code and data 82.7 KB --> 41.3 KB, LA_WORDS 63 K --> 72 K (252 --> 288 KB), 7.5 KB spare
+(it moves in 4 KB steps, as autobaud.c's 4 KB-aligned buffer leads .bss). What it cost: nothing measurable,
+once the FreeRTOS kernel went back in. With `tasks.c` in flash a 256 KB read at 37.5 MHz went from 775 to
+950 ms. Numbers, and the bisect that found it, in `bench/pkg-2026-12-04/xip/`. The Pico (RP2040) build gets
+the same layout and builds, but no RP2040 Dory has run it.
 
 ## Journal (dated, oldest first; each section keeps its date and branch)
 
@@ -806,7 +834,8 @@ T1 fires 3 of 3; T2 says "no edge came on GP15", nothing being wired to trigger-
 
 The depth it cost: LA_WORDS 64 K -> 63 K words (256 -> 252 KB), because the trigger's code put .heap 632 bytes
 past the end of RAM on a Pico 2. 1,888 bytes spare now, so the next addition to this image needs a decision
-about what comes off.
+about what comes off. (Decided the same day: code went to flash, and LA_WORDS is 72 K, see "Code in flash, hot
+paths in RAM".)
 
 ### T2 is built, 2026-12-04
 
