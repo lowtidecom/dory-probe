@@ -17,32 +17,28 @@
 //! whose interlock write was read back straight after it (dory's `e200 poke` and `e200 nexus write` both did)
 //! latched the address (TDM_LFPAR showed it), ended with PEG set, and left the doublewords all ones.
 //!
-//! What this refuses, whatever is asked: the High blocks (the CSE's, LOCK1, RM §26.1.2), the UTest block
-//! (0x0040_0000), anything outside LowMid (0x0000_0000-0x0003_FFFF) and Large (0x0080_0000-0x00FF_FFFF), and
-//! a block whose OPPn bit marks it one time programmable. LOCK0's TSLOCK (UTest) is never cleared. PASS's
+//! The blocks, their lock bits and what is refused come from the part file's `[flash_c55]` (the MPC5777C's: the
+//! High blocks, the CSE's, and the UTest block refused; LowMid and Large written). A block whose OPPn bit marks it
+//! one time programmable is refused whatever the file says, and only the named blocks' LOCK bits are cleared. PASS's
 //! locks only act from the OEM Production life cycle on (RM §67.3.7); this module reads PASS_LCSTAT and refuses
 //! to start unless it says Customer Delivery, where a failed erase or program can't lock anything for good.
 //! The TDM may refuse an erase of a block in a tamper region whose diary hasn't been written (RM ch. 68); that
 //! shows as PEG clear and is reported, never worked around (no diary or override writes).
 
+use crate::clock::Instant;
 use crate::dap::Error;
 use crate::e200::{Jtag, Once};
 use crate::e200_nexus::Size;
-use crate::clock::Instant;
+use crate::parts::{FlashArea, Need, PartFile};
 use std::time::Duration;
 
-pub const BASE: u32 = 0xFFFE_8000;
-pub const MCR: u32 = BASE;
-pub const LOCK0: u32 = BASE + 0x10;
-pub const LOCK2: u32 = BASE + 0x18;
-pub const SEL0: u32 = BASE + 0x38;
-pub const SEL2: u32 = BASE + 0x40;
-pub const OPP0: u32 = BASE + 0x80;
-pub const OPP2: u32 = BASE + 0x88;
-/// PASS_LCSTAT: LIFE in bits 2:0 (RM Table 67, 011 Customer Delivery)
-pub const PASS_LCSTAT: u32 = 0xFFFF_4000;
-/// TDM_LFPAR: the last address the flash programmed (or tried to)
-pub const TDM_LFPAR: u32 = 0xFFF1_8004;
+/// Register offsets from the controller's base (RM §26.3)
+pub mod off {
+    pub const MCR: u32 = 0x00;
+    pub const LOCK: u32 = 0x10;
+    pub const SEL: u32 = 0x38;
+    pub const OPP: u32 = 0x80;
+}
 
 pub mod mcr {
     pub const DONE: u32 = 0x0400;
@@ -54,40 +50,82 @@ pub mod mcr {
     pub const EHV: u32 = 0x0001;
 }
 
-/// One erase block: which LOCK/SEL/OPP register pair (0 or 2) and the bit in it
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// One erase block: its LOCK/SEL/OPP register (0-3) and the bit in it
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Block {
     pub base: u32,
     pub size: u32,
-    /// 0: LOCK0/SEL0/OPP0 (Low and Mid), 2: LOCK2/SEL2/OPP2 (the first 32 of the 256 KB blocks)
     pub reg: u8,
     pub bit: u32,
-    pub name: &'static str,
+    /// "Large 3": the `[memory] flash` region and the block's number in it
+    pub name: String,
 }
 
-/// The blocks this module will touch (RM Table 4-2 and §26.1.3.1/3; Low blocks in LOCK0 bits 16-17 as integers,
-/// Mid blocks in bits 0-1, Large block k in LOCK2 bit k)
-pub fn blocks() -> Vec<Block> {
-    let mut v = vec![
-        Block { base: 0x0000_0000, size: 0x1_0000, reg: 0, bit: 1 << 16, name: "Low 0" },
-        Block { base: 0x0001_0000, size: 0x1_0000, reg: 0, bit: 1 << 17, name: "Low 1" },
-        Block { base: 0x0002_0000, size: 0x1_0000, reg: 0, bit: 1 << 0, name: "Mid 0" },
-        Block { base: 0x0003_0000, size: 0x1_0000, reg: 0, bit: 1 << 1, name: "Mid 1" },
-    ];
-    for k in 0..32u32 {
-        v.push(Block { base: 0x0080_0000 + k * 0x4_0000, size: 0x4_0000, reg: 2, bit: 1 << k, name: "Large" });
-    }
-    v
+/// A part's C55 flash, from its part file's `[flash_c55]`
+#[derive(Debug, Clone)]
+pub struct C55 {
+    pub part: String,
+    pub regs: u32,
+    pub lcstat: u32,
+    pub blocks: Vec<Block>,
+    pub areas: Vec<FlashArea>,
 }
 
-pub fn block_at(addr: u32) -> Result<Block, Error> {
-    if (0x0040_0000..0x0040_4000).contains(&addr) {
-        return Err(refuse(format!("{addr:#010x} is the UTest block: never written here")));
+impl C55 {
+    pub fn from_part(f: &PartFile) -> Result<C55, String> {
+        let fl = f.flash_c55.as_ref().ok_or_else(|| format!("{}: the part file has no [flash_c55]", f.part.name))?;
+        let mem = f.memory.as_ref().ok_or("no [memory]")?;
+        let mut blocks = vec![];
+        for b in &fl.blocks {
+            let r = mem.flash.iter().find(|r| r.name == b.region).ok_or_else(|| format!("[flash_c55] {}: no such region", b.region))?;
+            let mut a = r.base;
+            let mut k = 0;
+            for run in &r.sectors {
+                for _ in 0..run[0] {
+                    let (reg, bit) = crate::parts::c55_lock(&b.locks[k])?;
+                    blocks.push(Block { base: a, size: run[1], reg, bit: 1 << bit, name: format!("{} {k}", b.region) });
+                    a += run[1];
+                    k += 1;
+                }
+            }
+        }
+        Ok(C55 { part: f.part.name.clone(), regs: fl.regs, lcstat: fl.lcstat, blocks, areas: fl.area.clone() })
     }
-    if (0x0060_0000..0x0060_8000).contains(&addr) {
-        return Err(refuse(format!("{addr:#010x} is a High block, the CSE's: not written here")));
+
+    /// The part in this run's set (tests)
+    pub fn named(name: &str) -> Result<C55, String> {
+        C55::from_part(&crate::parts::active().get(name).ok_or_else(|| format!("no part {name}"))?.file)
     }
-    blocks().into_iter().find(|b| (b.base..b.base + b.size).contains(&addr)).ok_or_else(|| refuse(format!("{addr:#010x} isn't in the LowMid or Large blocks")))
+
+    fn reg(&self, off: u32, n: u8) -> u32 {
+        self.regs + off + 4 * n as u32
+    }
+
+    /// The block holding `addr`, refused unless the part file's areas say `nothing` there
+    pub fn block_at(&self, addr: u32) -> Result<&Block, Error> {
+        match self.areas.iter().find(|a| a.base <= addr && addr < a.end) {
+            Some(a) if a.need == Need::Nothing => {}
+            Some(a) => return Err(refuse(format!("{addr:#010x} is {}", a.what))),
+            None => return Err(refuse(format!("{addr:#010x} isn't in an area of {}'s [flash_c55]", self.part))),
+        }
+        self.blocks.iter().find(|b| b.base <= addr && addr - b.base < b.size).ok_or_else(|| refuse(format!("{addr:#010x}: no block in {}'s [flash_c55]", self.part)))
+    }
+
+    /// The blocks a range touches, lowest first
+    pub fn blocks_in(&self, addr: u32, len: u32) -> Result<Vec<Block>, Error> {
+        if len == 0 {
+            return Err(err("nothing to write".into()));
+        }
+        let end = addr as u64 + len as u64;
+        let mut v: Vec<Block> = vec![];
+        let mut a = addr as u64;
+        while a < end {
+            let b = self.block_at(a as u32)?.clone();
+            a = b.base as u64 + b.size as u64;
+            v.push(b);
+        }
+        Ok(v)
+    }
 }
 
 fn refuse(m: String) -> Error {
@@ -96,14 +134,6 @@ fn refuse(m: String) -> Error {
 
 fn err(m: String) -> Error {
     Error::Transport(m)
-}
-
-fn opp_reg(b: &Block) -> u32 {
-    if b.reg == 0 {
-        OPP0
-    } else {
-        OPP2
-    }
 }
 
 /// What an operation did, for the CLI
@@ -125,21 +155,21 @@ fn w32<J: Jtag>(o: &mut Once<J>, a: u32, v: u32) -> Result<(), Error> {
 }
 
 /// The checks every operation makes first: the core halted, the life cycle Customer Delivery, the controller
-/// idle, and none of `blocks` one time programmable
-fn preflight<J: Jtag>(o: &mut Once<J>, bl: &[Block]) -> Result<(), Error> {
+/// idle, and none of `bl` one time programmable
+fn preflight<J: Jtag>(o: &mut Once<J>, c: &C55, bl: &[Block]) -> Result<(), Error> {
     if !o.halted() {
         return Err(err("the core must be halted (it would fetch from a busy partition)".into()));
     }
-    let lc = r32(o, PASS_LCSTAT)?;
+    let lc = r32(o, c.lcstat)?;
     if lc & 7 != 0b011 {
         return Err(refuse(format!("PASS_LCSTAT {lc:#010x}: life cycle {:03b}, not Customer Delivery (011); PASS locks would act", lc & 7)));
     }
-    let m = r32(o, MCR)?;
+    let m = r32(o, c.regs + off::MCR)?;
     if m & (mcr::PGM | mcr::ERS | mcr::EHV | mcr::PSUS | mcr::ESUS) != 0 {
         return Err(err(format!("C55FMC_MCR {m:#010x}: an operation is already under way")));
     }
     for b in bl {
-        let opp = r32(o, opp_reg(b))?;
+        let opp = r32(o, c.reg(off::OPP, b.reg))?;
         if opp & b.bit != 0 {
             return Err(refuse(format!("{} at {:#010x} is one time programmable (OPP{} {opp:#010x})", b.name, b.base, b.reg)));
         }
@@ -147,10 +177,10 @@ fn preflight<J: Jtag>(o: &mut Once<J>, bl: &[Block]) -> Result<(), Error> {
     Ok(())
 }
 
-fn wait_done<J: Jtag>(o: &mut Once<J>, timeout: Duration, what: &str) -> Result<u32, Error> {
+fn wait_done<J: Jtag>(o: &mut Once<J>, c: &C55, timeout: Duration, what: &str) -> Result<u32, Error> {
     let t = Instant::now();
     loop {
-        let m = r32(o, MCR)?;
+        let m = r32(o, c.regs + off::MCR)?;
         if m & mcr::DONE != 0 {
             return Ok(m);
         }
@@ -160,115 +190,108 @@ fn wait_done<J: Jtag>(o: &mut Once<J>, timeout: Duration, what: &str) -> Result<
     }
 }
 
-/// Unlock `bl` in their LOCK registers, run `f`, then put the LOCK registers back whatever happened
-fn unlocked<J: Jtag, T>(o: &mut Once<J>, bl: &[Block], f: impl FnOnce(&mut Once<J>) -> Result<T, Error>) -> Result<T, Error> {
-    let before0 = r32(o, LOCK0)?;
-    let before2 = r32(o, LOCK2)?;
-    let (mut c0, mut c2) = (0u32, 0u32);
+/// Per register (0-3), the bits of `bl` in it
+fn masks(bl: &[Block]) -> [u32; 4] {
+    let mut m = [0u32; 4];
     for b in bl {
-        if b.reg == 0 {
-            c0 |= b.bit;
-        } else {
-            c2 |= b.bit;
+        m[b.reg as usize] |= b.bit;
+    }
+    m
+}
+
+/// Unlock `bl` in their LOCK registers, run `f`, then put the LOCK registers back whatever happened
+fn unlocked<J: Jtag, T>(o: &mut Once<J>, c: &C55, bl: &[Block], f: impl FnOnce(&mut Once<J>) -> Result<T, Error>) -> Result<T, Error> {
+    let m = masks(bl);
+    let mut before = [0u32; 4];
+    for n in 0..4u8 {
+        if m[n as usize] != 0 {
+            before[n as usize] = r32(o, c.reg(off::LOCK, n))?;
+            w32(o, c.reg(off::LOCK, n), before[n as usize] & !m[n as usize])?;
         }
     }
-    if c0 != 0 {
-        w32(o, LOCK0, before0 & !c0)?;
-    }
-    if c2 != 0 {
-        w32(o, LOCK2, before2 & !c2)?;
-    }
     let r = f(o);
-    // the controller back to user mode read before the locks go back (a LOCK write isn't taken mid-operation)
-    let m = r32(o, MCR).unwrap_or(0);
-    if m & mcr::EHV != 0 {
-        let _ = w32(o, MCR, m & (mcr::PGM | mcr::ERS));
+    // the controller back to user mode before the locks go back (a LOCK write isn't taken mid-operation)
+    let mcr_now = r32(o, c.regs + off::MCR).unwrap_or(0);
+    if mcr_now & mcr::EHV != 0 {
+        let _ = w32(o, c.regs + off::MCR, mcr_now & (mcr::PGM | mcr::ERS));
     }
-    let _ = w32(o, MCR, 0);
-    if c0 != 0 {
-        w32(o, LOCK0, before0)?;
-    }
-    if c2 != 0 {
-        w32(o, LOCK2, before2)?;
+    let _ = w32(o, c.regs + off::MCR, 0);
+    for n in 0..4u8 {
+        if m[n as usize] != 0 {
+            w32(o, c.reg(off::LOCK, n), before[n as usize])?;
+        }
     }
     r
 }
 
-/// Erase the blocks holding each of `addrs` (one block per address, each named once)
-pub fn erase<J: Jtag>(o: &mut Once<J>, addrs: &[u32], timeout: Duration) -> Result<Report, Error> {
+/// Erase `bl` (one operation for all of them)
+fn erase_blocks<J: Jtag>(o: &mut Once<J>, c: &C55, bl: &[Block], timeout: Duration) -> Result<(), Error> {
+    let sel = masks(bl);
+    let first = bl[0].base;
+    let mcr_reg = c.regs + off::MCR;
+    let m = unlocked(o, c, bl, |o| {
+        w32(o, mcr_reg, mcr::ERS)?;
+        for n in 0..4u8 {
+            if sel[n as usize] != 0 {
+                w32(o, c.reg(off::SEL, n), sel[n as usize])?;
+            }
+        }
+        // the erase interlock write: any data, an address in a selected block
+        o.nexus_write_words(first, &[0xFFFF_FFFF, 0xFFFF_FFFF], Size::Double)?;
+        w32(o, mcr_reg, mcr::ERS | mcr::EHV)?;
+        let m = wait_done(o, c, timeout, "erase")?;
+        w32(o, mcr_reg, mcr::ERS)?;
+        w32(o, mcr_reg, 0)?;
+        for n in 0..4u8 {
+            if sel[n as usize] != 0 {
+                w32(o, c.reg(off::SEL, n), 0)?;
+            }
+        }
+        Ok(m)
+    })?;
+    if m & mcr::PEG == 0 {
+        return Err(Error::Fault(format!("erase of {}: MCR {m:#010x}, PEG clear (a lock, a tamper region, or the TDM refused it)", names(bl))));
+    }
+    Ok(())
+}
+
+/// Erase the blocks starting at each of `addrs` (each a block's first address)
+pub fn erase<J: Jtag>(o: &mut Once<J>, c: &C55, addrs: &[u32], timeout: Duration) -> Result<Report, Error> {
     let t = Instant::now();
     let mut bl: Vec<Block> = vec![];
     for &a in addrs {
-        let b = block_at(a)?;
+        let b = c.block_at(a)?.clone();
+        if b.base != a {
+            return Err(refuse(format!("{a:#010x} isn't the start of a block ({} starts at {:#010x})", b.name, b.base)));
+        }
         if !bl.contains(&b) {
             bl.push(b);
         }
     }
-    preflight(o, &bl)?;
-    let (mut s0, mut s2) = (0u32, 0u32);
+    if bl.is_empty() {
+        return Err(err("no block named".into()));
+    }
+    preflight(o, c, &bl)?;
+    erase_blocks(o, c, &bl, timeout)?;
     for b in &bl {
-        if b.reg == 0 {
-            s0 |= b.bit;
-        } else {
-            s2 |= b.bit;
+        let w = o.nexus_read_words(b.base, (b.size / 4) as usize, Size::Double)?;
+        if let Some(k) = w.iter().position(|&x| x != 0xFFFF_FFFF) {
+            return Err(Error::Fault(format!("{} reads {:#010x} at {:#010x} after the erase", b.name, w[k], b.base + 4 * k as u32)));
         }
     }
-    let first = bl[0].base;
-    let m = unlocked(o, &bl, |o| {
-        w32(o, MCR, mcr::ERS)?;
-        w32(o, SEL0, s0)?;
-        w32(o, SEL2, s2)?;
-        // the erase interlock write: any data, an address in a selected block
-        o.nexus_write_words(first, &[0xFFFF_FFFF, 0xFFFF_FFFF], Size::Double)?;
-        w32(o, MCR, mcr::ERS | mcr::EHV)?;
-        let m = wait_done(o, timeout, "erase")?;
-        w32(o, MCR, mcr::ERS)?;
-        w32(o, MCR, 0)?;
-        w32(o, SEL0, 0)?;
-        w32(o, SEL2, 0)?;
-        Ok(m)
-    })?;
-    if m & mcr::PEG == 0 {
-        return Err(Error::Fault(format!("erase of {}: MCR {m:#010x}, PEG clear (a lock, a tamper region, or the TDM refused it)", names(&bl))));
-    }
-    Ok(Report { erased: bl.iter().map(|b| format!("{} {:#010x}", b.name, b.base)).collect(), seconds: t.elapsed().as_secs_f64(), mcr_after: format!("{:#010x}", r32(o, MCR)?), ..Default::default() })
+    Ok(Report { erased: bl.iter().map(|b| format!("{} {:#010x}", b.name, b.base)).collect(), seconds: t.elapsed().as_secs_f64(), mcr_after: format!("{:#010x}", r32(o, c.regs + off::MCR)?), ..Default::default() })
 }
 
 fn names(bl: &[Block]) -> String {
     bl.iter().map(|b| format!("{} {:#010x}", b.name, b.base)).collect::<Vec<_>>().join(", ")
 }
 
-/// Program `words` (big-endian words in address order) at `addr` (8-byte aligned, a whole number of doublewords).
-/// Every doubleword that changes must read all ones first.
-pub fn program<J: Jtag>(o: &mut Once<J>, addr: u32, words: &[u32], timeout: Duration) -> Result<Report, Error> {
-    let t = Instant::now();
-    if addr & 7 != 0 || words.len() % 2 != 0 {
-        return Err(err(format!("{addr:#010x}, {} words: program whole doublewords, 8-byte aligned", words.len())));
-    }
-    let end = addr.wrapping_add(4 * words.len() as u32);
-    let mut bl: Vec<Block> = vec![];
-    let mut a = addr;
-    while a < end {
-        let b = block_at(a)?;
-        bl.push(b);
-        a = b.base + b.size;
-    }
-    preflight(o, &bl)?;
-    // what is there now: a doubleword to program must be erased (one program per ECC segment)
-    let now = o.nexus_read_words(addr, words.len(), Size::Double)?;
-    let mut todo: Vec<usize> = vec![];
-    for d in 0..words.len() / 2 {
-        let (want, have) = (&words[2 * d..2 * d + 2], &now[2 * d..2 * d + 2]);
-        if want == [0xFFFF_FFFF, 0xFFFF_FFFF] || want == have {
-            continue;
-        }
-        if have != [0xFFFF_FFFF, 0xFFFF_FFFF] {
-            return Err(refuse(format!("{:#010x} holds {:#010x} {:#010x}, not erased: erase its block first", addr + 8 * d as u32, have[0], have[1])));
-        }
-        todo.push(d);
-    }
+/// Program doublewords `todo` (indices into `words`, ascending) at `addr`: each quad page's run as one operation,
+/// consecutive doublewords as one Nexus block write. The caller has checked each is erased.
+fn program_dws<J: Jtag>(o: &mut Once<J>, c: &C55, bl: &[Block], addr: u32, words: &[u32], todo: &[usize], timeout: Duration) -> Result<usize, Error> {
+    let mcr_reg = c.regs + off::MCR;
     let mut pages = 0;
-    unlocked(o, &bl, |o| {
+    unlocked(o, c, bl, |o| {
         let mut i = 0;
         while i < todo.len() {
             let qp = (addr + 8 * todo[i] as u32) & !0x7F;
@@ -276,7 +299,7 @@ pub fn program<J: Jtag>(o: &mut Once<J>, addr: u32, words: &[u32], timeout: Dura
             while j < todo.len() && (addr + 8 * todo[j] as u32) & !0x7F == qp {
                 j += 1;
             }
-            w32(o, MCR, mcr::PGM)?;
+            w32(o, mcr_reg, mcr::PGM)?;
             // runs of consecutive doublewords, each one block write (RWA counts up): the first write is the
             // interlock write; nothing reads the array until DONE
             let mut k = i;
@@ -289,24 +312,127 @@ pub fn program<J: Jtag>(o: &mut Once<J>, addr: u32, words: &[u32], timeout: Dura
                 o.nexus_write_words(addr + 8 * d0 as u32, &words[2 * d0..2 * d1], Size::Double)?;
                 k = e;
             }
-            w32(o, MCR, mcr::PGM | mcr::EHV)?;
-            let m = wait_done(o, timeout, "program")?;
-            w32(o, MCR, mcr::PGM)?;
+            w32(o, mcr_reg, mcr::PGM | mcr::EHV)?;
+            let m = wait_done(o, c, timeout, "program")?;
+            w32(o, mcr_reg, mcr::PGM)?;
             if m & mcr::PEG == 0 {
-                w32(o, MCR, 0)?;
+                w32(o, mcr_reg, 0)?;
                 return Err(Error::Fault(format!("program of the quad page at {qp:#010x}: MCR {m:#010x}, PEG clear")));
             }
             pages += 1;
             i = j;
         }
-        w32(o, MCR, 0)?;
+        w32(o, mcr_reg, 0)?;
         Ok(())
     })?;
-    let back = o.nexus_read_words(addr, words.len(), Size::Double)?;
-    if let Some(k) = (0..words.len()).find(|&k| back[k] != words[k] && !(words[k] == 0xFFFF_FFFF && back[k] == now[k])) {
-        return Err(Error::Fault(format!("{:#010x} reads {:#010x} after programming {:#010x}", addr + 4 * k as u32, back[k], words[k])));
+    Ok(pages)
+}
+
+/// What `dory flash` does to each block a write touches
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Action {
+    /// already holds the new bytes
+    Same,
+    /// only erased doublewords change: programmed in place
+    Program,
+    /// a doubleword that holds data changes: the block erased, then its new contents (the old bytes outside the
+    /// image kept) programmed
+    Erase,
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct BlockPlan {
+    pub name: String,
+    pub base: u32,
+    pub size: u32,
+    pub action: Action,
+    /// doublewords to program
+    pub doublewords: usize,
+}
+
+/// What `dory flash` did
+#[derive(Debug, Clone, Default, serde::Serialize)]
+pub struct FlashReport {
+    pub blocks: Vec<BlockPlan>,
+    pub bytes_programmed: usize,
+    pub quad_pages: usize,
+    pub read_s: f64,
+    pub erase_s: f64,
+    pub program_s: f64,
+    pub verify_s: f64,
+}
+
+/// Big-endian words of `b` (a whole number of words)
+fn be(b: &[u8]) -> Vec<u32> {
+    b.chunks(4).map(|c| u32::from_be_bytes([c[0], c[1], c[2], c[3]])).collect()
+}
+
+/// The blocks `image` at `addr` touches, each with what it would need, and their contents now and after (bytes,
+/// the blocks end to end). Reads only; the core may run (Nexus).
+pub fn plan<J: Jtag>(o: &mut Once<J>, c: &C55, addr: u32, image: &[u8]) -> Result<(Vec<BlockPlan>, Vec<u8>, Vec<u8>), Error> {
+    let bl = c.blocks_in(addr, image.len() as u32)?;
+    let start = bl[0].base;
+    let span: u32 = bl.iter().map(|b| b.size).sum();
+    let old_w = o.nexus_read_words(start, (span / 4) as usize, Size::Double)?;
+    let old: Vec<u8> = old_w.iter().flat_map(|w| w.to_be_bytes()).collect();
+    let mut new = old.clone();
+    let k = (addr - start) as usize;
+    new[k..k + image.len()].copy_from_slice(image);
+    let mut out = vec![];
+    for b in &bl {
+        let (s, e) = ((b.base - start) as usize, (b.base - start + b.size) as usize);
+        let (ob, nb) = (&old[s..e], &new[s..e]);
+        // one program per ECC segment between erases: a doubleword that changes and holds data needs the erase
+        let erase = ob.chunks(8).zip(nb.chunks(8)).any(|(od, nd)| od != nd && od.iter().any(|&x| x != 0xFF));
+        let dws = if erase { nb.chunks(8).filter(|d| d.iter().any(|&x| x != 0xFF)).count() } else { ob.chunks(8).zip(nb.chunks(8)).filter(|(a, b)| a != b).count() };
+        let action = if ob == nb { Action::Same } else if erase { Action::Erase } else { Action::Program };
+        out.push(BlockPlan { name: b.name.clone(), base: b.base, size: b.size, action, doublewords: dws });
     }
-    Ok(Report { programmed_bytes: 8 * todo.len(), quad_pages: pages, seconds: t.elapsed().as_secs_f64(), mcr_after: format!("{:#010x}", r32(o, MCR)?), ..Default::default() })
+    Ok((out, old, new))
+}
+
+/// `dory flash FILE ADDR` on a C55: plan, erase the blocks that need it, program what changes, read every touched
+/// block back. The core must be halted.
+pub fn flash<J: Jtag>(o: &mut Once<J>, c: &C55, addr: u32, image: &[u8], timeout: Duration) -> Result<FlashReport, Error> {
+    let t = Instant::now();
+    let bl = c.blocks_in(addr, image.len() as u32)?;
+    preflight(o, c, &bl)?;
+    let (plans, old, new) = plan(o, c, addr, image)?;
+    let mut r = FlashReport { read_s: t.elapsed().as_secs_f64(), ..Default::default() };
+    let start = bl[0].base;
+    let to_erase: Vec<Block> = bl.iter().zip(&plans).filter(|(_, p)| p.action == Action::Erase).map(|(b, _)| b.clone()).collect();
+    if !to_erase.is_empty() {
+        let t = Instant::now();
+        erase_blocks(o, c, &to_erase, timeout.max(Duration::from_secs(10)))?;
+        r.erase_s = t.elapsed().as_secs_f64();
+    }
+    let t = Instant::now();
+    for (b, p) in bl.iter().zip(&plans) {
+        let s = (b.base - start) as usize;
+        let (ob, nb) = (&old[s..s + b.size as usize], &new[s..s + b.size as usize]);
+        let todo: Vec<usize> = match p.action {
+            Action::Same => continue,
+            Action::Erase => (0..nb.len() / 8).filter(|&d| nb[8 * d..8 * d + 8].iter().any(|&x| x != 0xFF)).collect(),
+            Action::Program => (0..nb.len() / 8).filter(|&d| nb[8 * d..8 * d + 8] != ob[8 * d..8 * d + 8]).collect(),
+        };
+        if todo.is_empty() {
+            continue;
+        }
+        r.quad_pages += program_dws(o, c, std::slice::from_ref(b), b.base, &be(nb), &todo, timeout)?;
+        r.bytes_programmed += 8 * todo.len();
+    }
+    r.program_s = t.elapsed().as_secs_f64();
+    let t = Instant::now();
+    let span: u32 = bl.iter().map(|b| b.size).sum();
+    let back = o.nexus_read_words(start, (span / 4) as usize, Size::Double)?;
+    r.verify_s = t.elapsed().as_secs_f64();
+    let want = be(&new);
+    if let Some(k) = (0..want.len()).find(|&k| back[k] != want[k]) {
+        return Err(Error::Fault(format!("{:#010x} reads {:#010x} after the write, not {:#010x}", start + 4 * k as u32, back[k], want[k])));
+    }
+    r.blocks = plans;
+    Ok(r)
 }
 
 #[cfg(test)]
@@ -323,77 +449,104 @@ mod tests {
         o
     }
 
+    fn c() -> C55 {
+        C55::named("mpc5777c").unwrap()
+    }
+
     const T: Duration = Duration::from_millis(200);
 
+    fn bytes(w: &[u32]) -> Vec<u8> {
+        w.iter().flat_map(|x| x.to_be_bytes()).collect()
+    }
+
     #[test]
-    fn program_erase_and_the_locks_put_back() {
-        let mut o = z7();
+    fn flash_programs_then_erases_only_when_it_must() {
+        let (mut o, c) = (z7(), c());
         let w: Vec<u32> = (0..40u32).map(|k| 0xA500_0000 | k * 0x10203).collect();
-        let r = program(&mut o, 0x0080_1000, &w, T).unwrap();
-        assert_eq!((r.programmed_bytes, r.quad_pages), (160, 2));
+        let r = flash(&mut o, &c, 0x0080_1000, &bytes(&w), T).unwrap();
+        assert_eq!(r.blocks[0].action, Action::Program);
+        assert_eq!((r.bytes_programmed, r.quad_pages, o.j.transport.c55.erases), (160, 2, 0));
         assert_eq!(o.nexus_read_words(0x0080_1000, 40, Size::Word).unwrap(), w);
-        let c = o.j.transport.c55.clone();
-        assert_eq!((c.lock0, c.lock2, c.mcr), (0xBFFF_FFFF, 0xFFFF_FFFF, 0x600), "locks back, controller idle");
-        // a doubleword already programmed is refused before anything is written
-        let before = o.j.transport.c55.programs;
-        assert!(format!("{:?}", program(&mut o, 0x0080_1000, &[0, 0], T)).contains("not erased"));
-        assert_eq!(o.j.transport.c55.programs, before);
-        // the same data again is nothing to do
-        assert_eq!(program(&mut o, 0x0080_1000, &w, T).unwrap().quad_pages, 0);
-        let r = erase(&mut o, &[0x0080_1234], T).unwrap();
-        assert_eq!(r.erased, ["Large 0x00800000"]);
-        assert_eq!(o.nexus_read_words(0x0080_1000, 4, Size::Word).unwrap(), [0xFFFF_FFFF; 4]);
+        let k = o.j.transport.c55.clone();
+        assert_eq!((k.lock0, k.lock2, k.mcr), (0xBFFF_FFFF, 0xFFFF_FFFF, 0x600), "locks back, controller idle");
+        // the same again: nothing written
+        let r = flash(&mut o, &c, 0x0080_1000, &bytes(&w), T).unwrap();
+        assert_eq!((r.blocks[0].action, r.bytes_programmed), (Action::Same, 0));
+        // a changed word over data: the block erased, the bytes outside the image kept
+        let r = flash(&mut o, &c, 0x0080_1004, &[1, 2, 3, 4], T).unwrap();
+        assert_eq!(r.blocks[0].action, Action::Erase);
+        assert_eq!(o.j.transport.c55.erases, 1);
+        let mut want = w.clone();
+        want[1] = 0x0102_0304;
+        assert_eq!(o.nexus_read_words(0x0080_1000, 40, Size::Word).unwrap(), want);
         assert_eq!(o.j.transport.c55.lock2, 0xFFFF_FFFF);
-        // LowMid: Mid 1 in LOCK0 bit 1
-        program(&mut o, 0x0003_0000, &[1, 2], T).unwrap();
+    }
+
+    #[test]
+    fn a_write_across_two_blocks_and_lowmid() {
+        let (mut o, c) = (z7(), c());
+        let img: Vec<u8> = (0..64u8).collect();
+        let r = flash(&mut o, &c, 0x0083_FFE0, &img, T).unwrap();
+        assert_eq!(r.blocks.iter().map(|b| b.name.as_str()).collect::<Vec<_>>(), ["Large 0", "Large 1"]);
+        assert_eq!(o.nexus_read_words(0x0083_FFE0, 16, Size::Word).unwrap(), be(&img));
+        // Mid 1: LOCK0 bit 1
+        flash(&mut o, &c, 0x0003_0000, &[0, 0, 0, 1, 0, 0, 0, 2], T).unwrap();
         assert_eq!(o.nexus_read_words(0x0003_0000, 2, Size::Word).unwrap(), [1, 2]);
         assert_eq!(o.j.transport.c55.lock0, 0xBFFF_FFFF);
+        let r = erase(&mut o, &c, &[0x0080_0000, 0x0084_0000], T).unwrap();
+        assert_eq!(r.erased, ["Large 0 0x00800000", "Large 1 0x00840000"]);
+        assert_eq!(o.nexus_read_words(0x0083_FFE0, 16, Size::Word).unwrap(), [0xFFFF_FFFF; 16]);
     }
 
     /// The DEVB's lesson as the fake has it: an array read between the interlock write and EHV leaves the program
-    /// writing ones, PEG set all the same. program() never reads there; this is the control.
+    /// writing ones, PEG set all the same. program_dws never reads there; this is the control.
     #[test]
     fn a_read_before_ehv_loses_the_data() {
-        let mut o = z7();
-        w32(&mut o, LOCK2, 0xFFFF_FFFE).unwrap();
-        w32(&mut o, MCR, mcr::PGM).unwrap();
+        let (mut o, c) = (z7(), c());
+        w32(&mut o, c.reg(off::LOCK, 2), 0xFFFF_FFFE).unwrap();
+        w32(&mut o, c.regs, mcr::PGM).unwrap();
         o.nexus_write_words(0x0080_2000, &[0x1234_5678, 0x9ABC_DEF0], Size::Double).unwrap();
         o.nexus_read_words(0x0080_2000, 2, Size::Double).unwrap();
-        w32(&mut o, MCR, mcr::PGM | mcr::EHV).unwrap();
-        assert_ne!(r32(&mut o, MCR).unwrap() & mcr::PEG, 0);
-        w32(&mut o, MCR, mcr::PGM).unwrap();
-        w32(&mut o, MCR, 0).unwrap();
+        w32(&mut o, c.regs, mcr::PGM | mcr::EHV).unwrap();
+        assert_ne!(r32(&mut o, c.regs).unwrap() & mcr::PEG, 0);
+        w32(&mut o, c.regs, mcr::PGM).unwrap();
+        w32(&mut o, c.regs, 0).unwrap();
         assert_eq!(o.nexus_read_words(0x0080_2000, 2, Size::Word).unwrap(), [0xFFFF_FFFF; 2]);
         assert_eq!(o.j.transport.c55.lfpar, 0x0080_2000);
     }
 
     #[test]
     fn what_is_refused_before_any_write() {
-        let mut o = z7();
+        let (mut o, c) = (z7(), c());
         o.j.transport.c55.opp2 = 1;
-        assert!(format!("{:?}", erase(&mut o, &[0x0080_0000], T)).contains("one time programmable"));
+        assert!(format!("{:?}", erase(&mut o, &c, &[0x0080_0000], T)).contains("one time programmable"));
         o.j.transport.c55.opp2 = 0;
         o.j.transport.c55.lcstat = 0x8000_0002;
-        assert!(format!("{:?}", program(&mut o, 0x0080_0000, &[1, 2], T)).contains("Customer Delivery"));
+        assert!(format!("{:?}", flash(&mut o, &c, 0x0080_0000, &[1; 8], T)).contains("Customer Delivery"));
         o.j.transport.c55.lcstat = 0x8000_0003;
-        assert!(format!("{:?}", erase(&mut o, &[0x0060_0000], T)).contains("CSE"));
-        assert!(format!("{:?}", program(&mut o, 0x0040_0000, &[1, 2], T)).contains("UTest"));
+        assert!(format!("{:?}", erase(&mut o, &c, &[0x0060_0000], T)).contains("CSE"));
+        assert!(format!("{:?}", flash(&mut o, &c, 0x0040_0000, &[1; 8], T)).contains("UTest"));
+        assert!(format!("{:?}", erase(&mut o, &c, &[0x0080_0100], T)).contains("isn't the start of a block"));
+        // a write running off the end of Large
+        assert!(format!("{:?}", flash(&mut o, &c, 0x00FF_FFF8, &[1; 16], T)).contains("refused"));
         assert_eq!((o.j.transport.c55.programs, o.j.transport.c55.erases), (0, 0));
         // a running core
         o.resume().unwrap();
-        assert!(format!("{:?}", erase(&mut o, &[0x0080_0000], T)).contains("halted"));
+        assert!(format!("{:?}", erase(&mut o, &c, &[0x0080_0000], T)).contains("halted"));
         assert_eq!(o.j.transport.c55.erases, 0);
     }
 
     #[test]
-    fn the_block_map_and_what_is_refused() {
-        assert_eq!(block_at(0x0080_0000).unwrap().bit, 1);
-        assert_eq!(block_at(0x0084_0010).unwrap().bit, 2);
-        assert_eq!(block_at(0x00FF_FFFC).unwrap().bit, 1 << 31);
-        assert_eq!(block_at(0x0000_0000).unwrap().bit, 1 << 16);
-        assert_eq!(block_at(0x0003_FFFC).unwrap().bit, 1 << 1);
+    fn the_block_map_from_the_part_file() {
+        let c = c();
+        assert_eq!(c.blocks.len(), 36);
+        assert_eq!(c.block_at(0x0080_0000).unwrap().bit, 1);
+        assert_eq!(c.block_at(0x0084_0010).unwrap().bit, 2);
+        assert_eq!(c.block_at(0x00FF_FFFC).unwrap().bit, 1 << 31);
+        assert_eq!(c.block_at(0x0000_0000).unwrap().bit, 1 << 16);
+        assert_eq!(c.block_at(0x0003_FFFC).unwrap().bit, 1 << 1);
         for a in [0x0040_0000u32, 0x0060_0000, 0x0060_4000, 0x0004_0000, 0x0100_0000, 0x4000_0000] {
-            assert!(format!("{:?}", block_at(a)).contains("refused"), "{a:#x}");
+            assert!(format!("{:?}", c.block_at(a)).contains("refused"), "{a:#x}");
         }
     }
 }

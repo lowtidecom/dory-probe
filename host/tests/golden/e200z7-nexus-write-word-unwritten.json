@@ -14,7 +14,7 @@
     "part": null,
     "probe": "FAKE0001",
     "result": {
-      "idcode": "0x06a4401d"
+      "idcode": "0x1837701d"
     },
     "tck_khz": 1000,
     "warnings": []

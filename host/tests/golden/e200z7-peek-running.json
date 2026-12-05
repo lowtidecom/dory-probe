@@ -10,7 +10,7 @@
     "probe": "FAKE0001",
     "result": {
       "addr": "0xc3f90004",
-      "idcode": "0x06a4401d",
+      "idcode": "0x1837701d",
       "nexus": true,
       "was_running": true,
       "words": [

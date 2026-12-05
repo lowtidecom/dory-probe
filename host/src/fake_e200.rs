@@ -16,6 +16,8 @@ use crate::fake_c90::C90;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const IDCODE: u32 = 0x06A4_401D;
+/// The MPC5777C's JTAGC (mask 3N45H), for [`FakeE200::new_z7`]
+pub const Z7_IDCODE: u32 = 0x1837_701D;
 /// The OnCE JTAG ID read on the board 2026-11-29
 pub const CORE_JTAG_ID: u32 = 0x07C1_C01D;
 /// The MPC5777C's Core0 (e200z759n3), as read on the DEVB 2026-12-04
@@ -250,7 +252,11 @@ impl FakeE200 {
         }
     }
 
-    fn is_flash(a: u32) -> bool {
+    fn is_flash(&self, a: u32) -> bool {
+        if self.z7 {
+            // the MPC5777C's LowMid, UTest, High and Large (RM Table 4-2)
+            return a < 0x0004_0000 || (0x0040_0000..0x0040_4000).contains(&a) || (0x0060_0000..0x0060_8000).contains(&a) || (0x0080_0000..0x0100_0000).contains(&a);
+        }
         a < 0x0010_0000 || (0x0020_0000..0x0020_4000).contains(&a) || (0x0040_0000..0x0040_4000).contains(&a) || (0x0080_0000..0x0081_0000).contains(&a) || (0x00C0_0000..0x00C0_4000).contains(&a)
     }
 
@@ -410,7 +416,7 @@ impl FakeE200 {
         let mut v = 0u32;
         for i in 0..n {
             let x = a + i;
-            let byte = if Self::is_flash(x) {
+            let byte = if self.is_flash(x) {
                 *self.flash.get(&x).unwrap_or(&0xFF)
             } else if (SRAM..SRAM + SRAM_LEN).contains(&x) {
                 if !self.sram_ok.contains(&(x & !3)) || self.z7 && !self.dw_ok(x) {
@@ -941,7 +947,7 @@ impl FakeE200 {
         self.paused = false;
         self.shift = if !self.once_owns {
             if self.jtagc_ir == e200::IR_IDCODE {
-                bits(IDCODE as u128, 32)
+                bits(if self.z7 { Z7_IDCODE } else { IDCODE } as u128, 32)
             } else {
                 vec![false]
             }

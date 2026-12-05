@@ -1264,15 +1264,22 @@ pub const SWT_CR_SLK: u32 = 0x0000_0010;
 /// so the SWT is still on: it is frozen while the core is halted (CR.FRZ), and resets the part (RGM_DES.F_SWT)
 /// a few ms after the core runs (bench, 2026-11-29). The soft lock is opened with 0xC520, 0xD928 into SR.
 /// Returns CR after.
+///
+/// On the MPC5777C (a z7, Core0's SWT_A at the same base, RM ch. 61) the accesses go over Nexus: physical
+/// addresses, so they don't depend on what the MMU holds after the reset.
 pub fn swt_off<J: Jtag>(o: &mut Once<J>) -> Result<u32, Error> {
-    let cr = o.read32_mem(SWT_CR)?;
+    use crate::e200_nexus::Size;
+    let nexus = o.has_edbsr();
+    let rd = |o: &mut Once<J>, a: u32| if nexus { Ok(o.nexus_read_words(a, 1, Size::Word)?[0]) } else { o.read32_mem(a) };
+    let wr = |o: &mut Once<J>, a: u32, v: u32| if nexus { o.nexus_write_words(a, &[v], Size::Word) } else { o.write_words(a, &[v]) };
+    let cr = rd(o, SWT_CR)?;
     if cr & SWT_CR_WEN == 0 {
         return Ok(cr);
     }
-    o.write_words(SWT_SR, &[0xC520])?;
-    o.write_words(SWT_SR, &[0xD928])?;
-    o.write_words(SWT_CR, &[cr & !(SWT_CR_WEN | SWT_CR_SLK)])?;
-    let after = o.read32_mem(SWT_CR)?;
+    wr(o, SWT_SR, 0xC520)?;
+    wr(o, SWT_SR, 0xD928)?;
+    wr(o, SWT_CR, cr & !(SWT_CR_WEN | SWT_CR_SLK))?;
+    let after = rd(o, SWT_CR)?;
     if after & SWT_CR_WEN != 0 {
         return Err(err(format!("the SWT stayed on (CR {cr:#010x} -> {after:#010x}): hard locked?")));
     }

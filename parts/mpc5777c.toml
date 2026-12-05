@@ -2,9 +2,9 @@
 # docs/147 §147.4.
 #
 # Written by hand on 2026-12-04 from the MPC5777C RM Rev. 8.1 (MPC5777CRM) and its embedded pin table
-# (MPC5777C_System_IO_Definition.xlsx), with what the MPC5777C-DEVB on bench-d9 read. There is no Dulse model of
-# the part's GPIO or flash yet (dulse branches mpc5777c-ingest and mpc5777c-model), so no [pins], [flash] or
-# [clocks]: dory has no C55 flash routine, and the doctor's register checks are the MPC5606BK's only.
+# (MPC5777C_System_IO_Definition.xlsx), with what the MPC5777C-DEVB on bench-d9 read. No [pins] or [clocks] yet
+# (the Dulse model landed on dulse dev 47d41e8f, 2026-12-05; nothing here is taken from it yet). The flash is
+# [flash_c55]: dory programs the C55FMC from the host over Nexus, with no routine (flash_c55.rs).
 #
 # Core0's OnCE answers ACCESS_AUX_TAP_ONCE (10001) as the MPC5606BK's does; Core1's is ACCESS_AUX_ONCE_1 (11001, RM
 # Table 58-2 p.2924), which the e200 commands load with --cpu 1. Core1 is held in reset until Core0 writes
@@ -32,11 +32,27 @@ checked = "bench 2026-12-04, MPC5777C-DEVB (J115, JCOMP on Dory GP8): one TAP, I
 
 [memory]
 flash = [
-    { name = "LowMid", base = 0x00000000, size = 0x40000, what = "flash low and mid blocks, 256 KB" },
-    { name = "High", base = 0x00600000, size = 0x8000, what = "flash high blocks, 32 KB" },
-    { name = "Large", base = 0x00800000, size = 0x800000, what = "flash large blocks: the RM's 8 MB address range" },
+    { name = "LowMid", base = 0x00000000, sectors = [[4, 0x10000]], what = "flash low and mid blocks, 4 x 64 KB" },
+    { name = "High", base = 0x00600000, size = 0x8000, what = "flash high blocks, 32 KB (the CSE's)" },
+    { name = "Large", base = 0x00800000, sectors = [[32, 0x40000]], what = "flash large blocks: the RM's 8 MB address range, 32 x 256 KB" },
 ]
 ram = [{ name = "SRAM", base = 0x40000000, size = 0x80000, what = "512 KB: 64 KB standby, then 192 KB and 256 KB on XBAR ports 2 and 4" }]
 boot_rom = { name = "BAM", base = 0xFFFFC000, size = 0x4000, what = "the boot assist module" }
 cite = "RM Rev. 8.1 Table 4-1 (system memory map, pp.129-133) and Table 4-2 (flash memory map)"
 checked = "bench 2026-12-04: Core0 halted at 0x0081AB42 (Large blocks), the DEVB's previous image running; SRAM at 0x40000000 read and written by the e200 doctor's clock check"
+
+[flash_c55]
+regs = 0xFFFE8000
+lcstat = 0xFFFF4000
+blocks = [
+    { region = "LowMid", locks = ["0.16", "0.17", "0.0", "0.1"] },
+    { region = "Large", locks = ["2.0", "2.1", "2.2", "2.3", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31"] },
+]
+area = [
+    { base = 0x00000000, end = 0x00040000, need = "nothing", what = "Low blocks 0-1 and Mid blocks 0-1" },
+    { base = 0x00400000, end = 0x00404000, need = "refused", what = "the UTest block: OTP, never written here" },
+    { base = 0x00600000, end = 0x00608000, need = "refused", what = "the High blocks, the CSE's (their keys): never written here" },
+    { base = 0x00800000, end = 0x01000000, need = "nothing", what = "Large blocks 0-31" },
+]
+cite = "RM Rev. 8.1 Table 4-2 (flash memory map), ch. 26 (C55FMC at 0xFFFE_8000: MCR, LOCK0-3, SEL0-3, OPP0-3; Low blocks in LOCK0 bits 16-17, Mid in bits 0-1, Large block k in LOCK2 bit k, as integers), §67.3.7 (PASS_LCSTAT LIFE)"
+checked = "bench 2026-12-04/05, MPC5777C-DEVB on bench-d9: Large 0 erased (0.81 s) and the stock image programmed back with dory e200 c55, read back by sha256 and booted; 2026-12-05 dory flash: plan and verify running, a 1 KB write into blank Large 1 and its erase, the image with one word changed (the erase path) and the stock image back, booted with --reset-after"

@@ -613,38 +613,6 @@ pub fn nexus_write(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
-fn c55_report(ctx: &mut Ctx, r: &crate::flash_c55::Report) {
-    ctx.put("report", serde_json::to_value(r).unwrap_or_default());
-}
-
-pub fn c55_erase(ctx: &mut Ctx) -> Result<(), Fail> {
-    let addrs = ctx.nums("ADDR");
-    let secs = ctx.float_or("--seconds", 10.0);
-    halted(ctx, |ctx, o| {
-        let r = crate::flash_c55::erase(o, &addrs, Duration::from_secs_f64(secs))?;
-        ctx.say(format!("erased {} in {:.2} s (MCR {})", r.erased.join(", "), r.seconds, r.mcr_after));
-        c55_report(ctx, &r);
-        Ok(())
-    })
-}
-
-pub fn c55_program(ctx: &mut Ctx) -> Result<(), Fail> {
-    let path = ctx.req("FILE").to_string();
-    let at = ctx.num("--at").unwrap();
-    let secs = ctx.float_or("--seconds", 1.0);
-    let mut bytes = ctx.read_file(&path)?;
-    while bytes.len() % 8 != 0 {
-        bytes.push(0xFF);
-    }
-    let words = be_words(&bytes);
-    halted(ctx, |ctx, o| {
-        let r = crate::flash_c55::program(o, at, &words, Duration::from_secs_f64(secs))?;
-        ctx.say(format!("{path}: {} bytes programmed at {at:#010x} in {} quad pages, {:.2} s, read back (MCR {})", r.programmed_bytes, r.quad_pages, r.seconds, r.mcr_after));
-        c55_report(ctx, &r);
-        Ok(())
-    })
-}
-
 pub fn peek(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let n = ctx.num_or("WORDS", 1) as usize;
@@ -1103,5 +1071,91 @@ pub fn flash_erase(ctx: &mut Ctx, c90: &C90) -> Result<(), Fail> {
         ctx.put("module", &m.name);
         ctx.put("erased", done);
         reset_after(ctx, o)
+    })
+}
+
+/// `dory flash FILE ADDR` on a C55 (the MPC5777C): a reset into debug first unless --no-reset, then
+/// flash_c55::flash: read, erase only the blocks that need it, program, every touched block read back
+pub fn c55_flash_write(ctx: &mut Ctx, c: &crate::flash_c55::C55) -> Result<(), Fail> {
+    let path = ctx.req("FILE").to_string();
+    let at = ctx.num("ADDR").unwrap();
+    let img = ctx.read_file(&path)?;
+    c.blocks_in(at, img.len() as u32).map_err(refused)?;
+    attached(ctx, |ctx, o, _| {
+        fresh(ctx, o)?;
+        let t = Instant::now();
+        let r = crate::flash_c55::flash(o, c, at, &img, Duration::from_secs(1))?;
+        let secs = t.elapsed().as_secs_f64();
+        ctx.say(format!("{}: {} bytes at {at:#010x} in {secs:.1} s", c.part, img.len()));
+        for b in &r.blocks {
+            ctx.say(format!("  {:#010x} {:>4} KB  {:<9} {}", b.base, b.size / 1024, format!("{:?}", b.action).to_lowercase(), b.name));
+        }
+        ctx.say(format!("  read {:.2} s, erase {:.2} s, program {:.2} s ({} bytes, {} quad pages), read back {:.2} s", r.read_s, r.erase_s, r.program_s, r.bytes_programmed, r.quad_pages, r.verify_s));
+        ctx.say(format!("  verified (every byte of the touched blocks read back){}", if ctx.flag("--reset-after") { "" } else { "; the core is halted (dory e200 reset to boot it)" }));
+        ctx.put("report", serde_json::to_value(&r).unwrap_or_default());
+        ctx.put("seconds", secs);
+        reset_after(ctx, o)
+    })
+}
+
+/// `dory flash verify FILE ADDR` on a C55: read over Nexus, the core left as it is
+pub fn c55_flash_verify(ctx: &mut Ctx, c: &crate::flash_c55::C55) -> Result<(), Fail> {
+    let path = ctx.req("FILE").to_string();
+    let at = ctx.num("ADDR").unwrap();
+    let img = ctx.read_file(&path)?;
+    c.blocks_in(at, img.len() as u32).map_err(refused)?;
+    attached(ctx, |ctx, o, _| {
+        let t = Instant::now();
+        let start = at & !7;
+        let n = ((at as usize + img.len() + 7) & !7) - start as usize;
+        let w = o.nexus_read_words(start, n / 4, crate::e200_nexus::Size::Double)?;
+        let got: Vec<u8> = w.iter().flat_map(|x| x.to_be_bytes()).skip((at - start) as usize).take(img.len()).collect();
+        let secs = t.elapsed().as_secs_f64();
+        let diffs = got.iter().zip(&img).filter(|(a, b)| a != b).count();
+        ctx.put("same", diffs == 0);
+        ctx.put("bytes_differ", diffs);
+        match got.iter().zip(&img).position(|(a, b)| a != b) {
+            None => ctx.say(format!("{} bytes at {at:#010x} are the file's ({secs:.1} s, over Nexus)", img.len())),
+            Some(k) => {
+                ctx.say(format!("{diffs} of {} bytes differ, the first at {:#010x} ({:#04x}, the file {:#04x})", img.len(), at + k as u32, got[k], img[k]));
+                ctx.findings.push(format!("the flash at {at:#010x} isn't {path}"));
+            }
+        }
+        Ok(())
+    })
+}
+
+/// `dory flash erase ADDR..` on a C55: whole blocks by their first addresses, read back blank
+pub fn c55_flash_erase(ctx: &mut Ctx, c: &crate::flash_c55::C55) -> Result<(), Fail> {
+    let addrs = ctx.nums("ADDR");
+    for &a in &addrs {
+        c.block_at(a).map_err(refused)?;
+    }
+    attached(ctx, |ctx, o, _| {
+        fresh(ctx, o)?;
+        let r = crate::flash_c55::erase(o, c, &addrs, Duration::from_secs(10))?;
+        ctx.say(format!("erased {} in {:.2} s, reads blank (MCR {})", r.erased.join(", "), r.seconds, r.mcr_after));
+        ctx.put("erased", &r.erased);
+        ctx.put("seconds", r.seconds);
+        reset_after(ctx, o)
+    })
+}
+
+/// `dory flash plan FILE ADDR` on a C55: what a write would do to each block, read over Nexus with the core left
+/// as it is; nothing written
+pub fn c55_flash_plan(ctx: &mut Ctx, c: &crate::flash_c55::C55) -> Result<(), Fail> {
+    let path = ctx.req("FILE").to_string();
+    let at = ctx.num("ADDR").unwrap();
+    let img = ctx.read_file(&path)?;
+    c.blocks_in(at, img.len() as u32).map_err(refused)?;
+    attached(ctx, |ctx, o, _| {
+        let (p, _, _) = crate::flash_c55::plan(o, c, at, &img)?;
+        ctx.say(format!("{}: {} bytes at {at:#010x}", c.part, img.len()));
+        for b in &p {
+            ctx.say(format!("  {:#010x} {:>4} KB  {:<9} {} ({} doublewords to program)", b.base, b.size / 1024, format!("{:?}", b.action).to_lowercase(), b.name, b.doublewords));
+        }
+        ctx.say(format!("nothing written; to write it: dory flash {path} {at:#010x}"));
+        ctx.put("blocks", serde_json::to_value(&p).unwrap_or_default());
+        Ok(())
     })
 }

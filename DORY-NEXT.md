@@ -947,7 +947,11 @@ Done the night of 2026-12-04 (session D, all on master, pushed):
   On a z7 run-ram writes the BAM's TLB1 map (RM Table 51-2, entries 0-4) and reads it back with tlbre; `--keep-mmu`
   skips it. After `reset --halt` the core stops at 0x00800526, in the image after the BAM, so its map is there
   anyway: both ways ran `t1.bin` to its stop with r3 0x2C (2026-12-04).
-- **C55 flash**: `e200 c55 erase|program` (flash_c55.rs). Block 1 programmed and erased on the DEVB. A program whose
+- **C55 flash**: `dory flash`, `flash plan|verify|erase` from the part file's `[flash_c55]` (flash_c55.rs; the
+  `e200 c55` commands it replaced are gone). On the DEVB 2026-12-05: plan "same" and verify with the core running,
+  1 KB into blank Large 1 programmed in place (4.4 s, mostly the two 256 KB block reads) and erased, the image with
+  one word changed (erase path, 11.7 s), the stock image back (11.6 s) and `--reset-after` booted it to its idle
+  loop. Block 1 programmed and erased earlier with the low-level commands. A program whose
   interlock write was read back before EHV wrote all ones (PEG set, TDM_LFPAR latched): never read the array mid-
   sequence. PASS LIFE 011 (Customer Delivery), OPP 0, TDM diary unset, PFAPR all 11 on this board.
 - The flash as it came: dulse-bench results/mpc5777c-flash-2026-12 (High = CSE, not readable by the core).
@@ -956,8 +960,8 @@ Done the night of 2026-12-04 (session D, all on master, pushed):
   `e200 reset` the board ran its own image from the RCHW to its idle loop (pc 0x0081AB2E).
 
 Open, in order:
-1. `dory flash` on the part (flashplan.rs, a part file `[flash]` for the C55). Program speed: 8.1 KB/s since each
-   quad page's consecutive doublewords go as one Nexus block write (the 71752-byte image in 8.9 s, was 13.6 s);
-   the rest is ~5 USB round trips a quad page (MCR writes and the DONE poll), which an engine command could fold.
+1. C55 speed: programming 11 KB/s (71752 bytes in 6.5 s), ~5 USB round trips a quad page (MCR writes and the
+   DONE poll) that an engine command could fold; a write reads each touched 256 KB block twice (plan and read
+   back, 2.2 s each at ~118 KB/s), which a small write into a big block could cut to the image's own range.
 2. `e200 stub` on the z7 when dulse can place one for the MPC5777C.
 3. Never censorship, passwords, the TDM diary/override, or the shadow/UTEST areas (coordinator, 2026-12-04).
