@@ -972,7 +972,10 @@ Open, in order:
    SIUL clock start is now its part file's quirk `siul-frozen-after-debug-reset`. GPDI is 0xE00 + n: the GPDInL
    bytes at 0x800 + n stop at pad 253, and the first run read every higher pad as 0. The held pins against the DEVB board file (dulse ff09f3cb): 17 of 20 fit, ETPUA26/ETPUC5/ETPUC6
    not covered there. Left: a dory board file (never-drive on the SBC and PHY lines), then `--walk`; a BSDL for the cell
-   map. `[clocks]` needs a named reader for the MPC5777C's PLL0/PLL1 (not the MPC560xB's FMPLL).
+   map. `[clocks]` (2026-12-05): the named reader `mpc5777c-siu-plldig` (SIU_SYSDIV, or the PCS's PCSIFR; PLL0/PLL1 from
+   PLLDIG with PLL1's fraction); `[clocks] regs` is now a table of the reader's registers by name, the MPC560xB's too.
+   On the DEVB's image the core runs at 50 MHz on PLL0 and the STM counts half that (plat_clk). A running z7's clock
+   reads and the STM count go over Nexus; the core never stops.
    G7413 (fixed 2026-12-05): the running z7's `--khz` check chose the "largest" flash region by `size`, which a
    region given by sectors doesn't have, so it read High (the CSE's) and machine-checked: now by length.
 4. Never censorship, passwords, the TDM diary/override, or the shadow/UTEST areas (coordinator, 2026-12-04).

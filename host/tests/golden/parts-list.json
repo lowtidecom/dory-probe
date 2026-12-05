@@ -204,7 +204,7 @@
               "section": "bscan"
             },
             {
-              "checked": "bench 2026-12-05, MPC5777C-DEVB running its stock image: SIU_SYSDIV 0x04003110 (PLL0, /1), PLL0DV 0x2004200A (40 MHz x 10 / 2 / 4 = 50 MHz); the STM, started for N s over Nexus, counted 25.0 MHz, half of that",
+              "checked": "bench 2026-12-05, MPC5777C-DEVB running its stock image: dory e200 clocks (over Nexus, the core running) read SIU_SYSDIV 0x04003110 (PLL0, /1) and PLL0DV 0x2004200A, 40 MHz x 10 / 2 / 4 = 50.00 MHz; the STM over N s gave 49.99 MHz (25.0 MHz a count x 2) and a 39.99 MHz crystal. --khz auto then worked from it",
               "section": "clocks"
             }
           ],
