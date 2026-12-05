@@ -971,8 +971,9 @@ Open, in order:
    1 active; the list in the part file's checked line). The z7's pin steps go over Nexus, 32-bit; the MPC560xB's
    SIUL clock start is now its part file's quirk `siul-frozen-after-debug-reset`. GPDI is 0xE00 + n: the GPDInL
    bytes at 0x800 + n stop at pad 253, and the first run read every higher pad as 0. The held pins against the DEVB board file (dulse ff09f3cb): 17 of 20 fit, ETPUA26/ETPUC5/ETPUC6
-   not covered there. Left: a dory board file (never-drive on the SBC and PHY lines), then `--walk`; a BSDL for the cell
-   map. `[clocks]` (2026-12-05): the named reader `mpc5777c-siu-plldig` (SIU_SYSDIV, or the PCS's PCSIFR; PLL0/PLL1 from
+   not covered there. The walk (bench/mpc5777c/devb-pins.csv, 41 pins pull-only):
+   203 pads driven, each read its own drive back, no shorts (75 s). Left: a BSDL for the cell map (EXTEST),
+   and the three held pads the board file doesn't cover. `[clocks]` (2026-12-05): the named reader `mpc5777c-siu-plldig` (SIU_SYSDIV, or the PCS's PCSIFR; PLL0/PLL1 from
    PLLDIG with PLL1's fraction); `[clocks] regs` is now a table of the reader's registers by name, the MPC560xB's too.
    On the DEVB's image the core runs at 50 MHz on PLL0 and the STM counts half that (plat_clk). A running z7's clock
    reads and the STM count go over Nexus; the core never stops.
