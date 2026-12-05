@@ -783,6 +783,15 @@ pub fn stub(ctx: &mut Ctx) -> Result<(), Fail> {
     crate::arm_cli::known_calls(&img, &calls)?;
     attached(ctx, |ctx, o, _| {
         ensure_halted(o)?;
+        if ctx.flag("--swt-off") {
+            let cr = e200::swt_off(o)?;
+            ctx.say(format!("SWT off (SWT_CR {cr:#010x})"));
+        }
+        if o.has_edbsr() && !ctx.flag("--keep-mmu") {
+            o.bam_mmu()?;
+            ctx.say("MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)");
+            ctx.put("bam_mmu", true);
+        }
         let t = Instant::now();
         e200::load_stub(o, &img)?;
         ctx.say(format!("{}: {} bytes at {:#010x} ({} ms)", img.part, img.bytes.len() / 2, img.load, t.elapsed().as_millis()));

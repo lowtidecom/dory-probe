@@ -476,7 +476,19 @@ pub static TABLE: &[Cmd] = &[
         "load code into RAM and run it",
         e2::run_ram,
     ),
-    c(&["e200", "stub"], &[need("--image", File, "", "a placed stub"), pos_many("CALL", Text, "NAME[:ARG..]")], JT, Debug, "load a stub and call its exports in order", e2::stub),
+    c(
+        &["e200", "stub"],
+        &[
+            need("--image", File, "", "a placed stub"),
+            pos_many("CALL", Text, "NAME[:ARG..]"),
+            flag("--swt-off", "the software watchdog off first"),
+            flag("--keep-mmu", "an e200z7: leave the MMU as it is (by default the BAM's map is written first, RM Table 51-2)"),
+        ],
+        JT,
+        Debug,
+        "load a stub and call its exports in order",
+        e2::stub,
+    ),
     c(
         &["e200", "trace"],
         &[

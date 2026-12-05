@@ -1309,6 +1309,15 @@ pub fn load_stub<J: Jtag>(o: &mut Once<J>, img: &crate::stub::Image) -> Result<(
     }
     // the frame the callee's prologue writes into (EABI: back chain and LR save word above r1)
     o.write_words((img.stack_top & !7) - 16, &[0; 4])?;
+    // On the z7 SRAM keeps ECC per doubleword and a 32-bit store into one never written machine-checks (bench
+    // 2026-12-04): the stub's stack, from the image's end to the top, is written whole first (at most 64 KB)
+    if o.has_edbsr() {
+        let from = (img.load + b.len() as u32 + 7) & !7;
+        let top = img.stack_top & !7;
+        if top > from && top - from <= 0x1_0000 {
+            o.write_words(from, &vec![0; ((top - from) / 4) as usize])?;
+        }
+    }
     Ok(())
 }
 

@@ -965,7 +965,11 @@ Open, in order:
    script (`Once::nexus_steps`, no firmware change). The stock image: program 1.98 s (was 5.13, 9 ms a page in two
    batches), the whole erase-path write 7.1 s (was 10.3). Left: the erased block is read whole twice, 2.2 s each
    (118 KB/s, word reads); 64-bit reads would halve the RWCS scans.
-2. `e200 stub` on the z7 when dulse can place one for the MPC5777C (waits on dulse's MPC5777C VLE startup, G7412).
+2. `e200 stub` on the z7 (2026-12-05): G7412 closed on dulse dev, and `dulsec debug stub stubs/devb_mpc5777c` (dulse
+   branch m77-stub) places a DEVB stub (rsr, sysdiv, emios14, stm). `e200 stub` writes the BAM's TLB map first, as
+   run-ram does (`--keep-mmu` skips it), and on a z7 writes the stub's stack as whole doublewords (SRAM ECC). On the
+   DEVB after `e200 reset --halt`: loaded in 0.94 s, 7-9 ms a call, every result as expected (dulse
+   tests/vle_board/stub_devb.json).
 3. Pins (2026-12-05): `[pins]` (247 GPIO pads from the RM's IO sheet, scripts/part_pins_mpc5777c.py) and `[bscan]`
    (RM Table 55-5) in the part file; `dory check --pins` ran the pull pass on the DEVB (227 floating, 15 low, 4 high,
    1 active; the list in the part file's checked line). The z7's pin steps go over Nexus, 32-bit; the MPC560xB's
