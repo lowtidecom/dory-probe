@@ -11,8 +11,8 @@ use crate::link::Link;
 use crate::pins::{Runner, Step};
 use std::time::Duration;
 
-/// The probe's buffer: 252 KB (it was 256 KB until the FI trigger's code shared the image, dory_la.c)
-pub const MAX_WORDS: u32 = 63 * 1024;
+/// The probe's buffer: 300 KB, LA_WORDS in dory_la.c (code in flash, hot paths in RAM, since 2026-12-04)
+pub const MAX_WORDS: u32 = 75 * 1024;
 /// The rate promised, by pins in the block (docs/153 Q3, the owner's numbers); faster is refused. Measured
 /// 2026-12-03 on the D862 Dory with SWD block reads streaming over USB alongside (bench/la-2026-12-03/rates): no
 /// lost samples at 150 MHz (the PIO's top rate) with 1, 4, 8 or 16 pins; 32 pins at 150 MHz does lose them.

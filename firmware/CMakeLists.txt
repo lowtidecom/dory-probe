@@ -105,6 +105,10 @@ target_link_libraries(debugprobe PRIVATE
         FreeRTOS-Kernel-Heap1
 )
 
-pico_set_binary_type(debugprobe copy_to_ram)
+# Code runs from flash (XIP), except the hot paths: whole files listed in ld/default_text_excludes.incl, and
+# functions marked __not_in_flash_func. The RAM that frees goes to the logic analyser's buffer (dory_la.c).
+# Which code goes where: DORY-NEXT.md, "Code in flash, hot paths in RAM".
+pico_add_linker_script_override_path(debugprobe ${CMAKE_CURRENT_LIST_DIR}/ld
+        FILES default_text_excludes.incl default_rodata_excludes.incl)
 
 pico_add_extra_outputs(debugprobe)

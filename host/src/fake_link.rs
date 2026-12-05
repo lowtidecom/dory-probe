@@ -342,10 +342,10 @@ impl<T: Transport + ?Sized> FakeDory<T> {
             // LAARM, LASTAT, LAREAD, LASTOP, LAMARKS (firmware dory_la.c): done at once, every pin high. Never
             // armed (each command's link is a new fake), it answers as if GP0-GP7 had been taken at 1 MHz.
             0x13 => {
-                self.la = Some((p[1], p[2], u32::from_le_bytes([p[6], p[7], p[8], p[9]]).min(63 * 1024), p[10], p[11]));
+                self.la = Some((p[1], p[2], u32::from_le_bytes([p[6], p[7], p[8], p[9]]).min(crate::la::MAX_WORDS), p[10], p[11]));
                 self.la_div = (u16::from_le_bytes([p[3], p[4]]) as u32) << 8 | p[5] as u32;
                 let mut f = vec![0x13, 0];
-                f.extend((63 * 1024u32).to_le_bytes());
+                f.extend(crate::la::MAX_WORDS.to_le_bytes());
                 f
             }
             0x14 => {

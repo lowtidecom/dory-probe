@@ -75,7 +75,9 @@ void dory_lock_init(void)
     lock_track_wrap(&trk, &cfg);
 }
 
-uint8_t dory_lock_before(uint32_t request, uint32_t data)
+/* before, after and jtag_index run on every SWD/JTAG transfer, so they are in RAM with the transfer (DORY-NEXT.md,
+ * "Code in flash, hot paths in RAM") */
+uint8_t __not_in_flash_func(dory_lock_before)(uint32_t request, uint32_t data)
 {
     uint32_t addr = 0;
     enum lock_reason r = lock_access(&cfg, &trk, request, data, &addr);
@@ -83,9 +85,9 @@ uint8_t dory_lock_before(uint32_t request, uint32_t data)
     return (uint8_t)r;
 }
 
-void dory_lock_after(uint32_t request, uint32_t data, uint8_t ack) { lock_after(&trk, request, data, ack); }
+void __not_in_flash_func(dory_lock_after)(uint32_t request, uint32_t data, uint8_t ack) { lock_after(&trk, request, data, ack); }
 
-void dory_lock_jtag_index(uint32_t index)
+void __not_in_flash_func(dory_lock_jtag_index)(uint32_t index)
 {
     if (index != trk.jtag_index) {
         /* another TAP: what was followed was the other DP's */

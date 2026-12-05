@@ -38,11 +38,13 @@
 #include "dory_la.h"
 #include "dory_trig.h"
 
-/* 252 KB. 64 K words did fit until the FI trigger's code (src/dory_trig.c) landed in the same image, which
- * put .heap 632 bytes past the end of RAM on a Pico 2 - everything is copied to RAM here. One word in 64 of
- * the depth buys the trigger. Measured after: 522,400 of RAM's 524,288 bytes, so 1,888 spare - the next
- * thing added to this image will have to take a page off LA_WORDS again. */
-#define LA_WORDS (63 * 1024)
+/* 300 KB. The image used to be copied whole to RAM, and at 64 K words the FI trigger's code put .heap past the
+ * end of RAM, so this went to 63 K. Since 2026-12-04 code runs from flash and only the hot paths are in RAM
+ * (DORY-NEXT.md, "Code in flash, hot paths in RAM"), which freed 54 KB. 75 K words leaves about 7 KB spare
+ * on a Pico 2, so the next hot function fits without taking from here. New code that isn't hot belongs in
+ * flash and costs this nothing. The spare moves in 4 KB steps, as autobaud.c's 4 KB-aligned DMA buffer is the
+ * first thing in .bss. */
+#define LA_WORDS (75 * 1024)
 #define LA_MARKS 64
 
 #if PICO_RP2350

@@ -81,7 +81,7 @@ fn plan(ctx: &Ctx) -> Result<Plan, Fail> {
     let max_samples = la::MAX_WORDS as u64 * spw;
     let samples = depth(ctx.get("--depth"), rate)?.unwrap_or(max_samples);
     if samples > max_samples {
-        return Err(usage(format!("--depth: {samples} samples of {count} pins is more than the probe's 256 KB holds ({max_samples}, {:.3} s at {})", max_samples as f64 / rate, mhz(rate))));
+        return Err(usage(format!("--depth: {samples} samples of {count} pins is more than the probe's {} KB holds ({max_samples}, {:.3} s at {})", la::MAX_WORDS / 256, max_samples as f64 / rate, mhz(rate))));
     }
     let words = samples.div_ceil(spw).max(1) as u32;
     let trig = Trig::parse(ctx.get("--trigger").unwrap_or("now")).map_err(usage)?;

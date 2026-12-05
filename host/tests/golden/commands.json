@@ -1007,7 +1007,7 @@
               "type": "text"
             },
             {
-              "help": "200ms, 2s or a number of samples (as much as the probe's 256 KB holds)",
+              "help": "200ms, 2s or a number of samples (as much as the probe's 300 KB holds)",
               "how": "opt",
               "name": "--depth",
               "type": "text"
@@ -1111,7 +1111,7 @@
               "type": "text"
             },
             {
-              "help": "200ms, 2s or a number of samples (as much as the probe's 256 KB holds)",
+              "help": "200ms, 2s or a number of samples (as much as the probe's 300 KB holds)",
               "how": "opt",
               "name": "--depth",
               "type": "text"

@@ -266,7 +266,10 @@ static void tap_task(void *arg)
     }
 }
 
-static void emit(uint8_t slot, const uint8_t *data, uint16_t n)
+/* The script loop (job) and what it calls per op are in RAM, marked __not_in_flash_func: a script waits on the
+ * wire between ops. INFO, part handling and the rest of handle() run from flash (DORY-NEXT.md, "Code in flash,
+ * hot paths in RAM"). */
+static void __not_in_flash_func(emit)(uint8_t slot, const uint8_t *data, uint16_t n)
 {
     uint8_t h[8];
     h[0] = 0x10;
@@ -276,7 +279,7 @@ static void emit(uint8_t slot, const uint8_t *data, uint16_t n)
     send_frame(h, 8, data, n);
 }
 
-static uint16_t dap_run(const uint8_t *cmd, uint16_t n)
+static uint16_t __not_in_flash_func(dap_run)(const uint8_t *cmd, uint16_t n)
 {
     if (n > RBUF) n = RBUF;
     memset(req, 0, 4);
@@ -289,14 +292,14 @@ static uint16_t dap_run(const uint8_t *cmd, uint16_t n)
     return R_len;
 }
 
-static uint32_t R_word(uint16_t off)
+static uint32_t __not_in_flash_func(R_word)(uint16_t off)
 {
     if ((uint32_t)off + 4 > R_len) return 0;
     return rd32(R + off);
 }
 
 /* Length of the op at p (0 when malformed or past the end) */
-static uint32_t op_len(const uint8_t *p, uint32_t left)
+static uint32_t __not_in_flash_func(op_len)(const uint8_t *p, uint32_t left)
 {
     if (left < 1) return 0;
     uint32_t n;
@@ -359,7 +362,7 @@ static bool script_ok(void)
 }
 
 /* pc of the op after the END matching the LOOP body that starts at `from` */
-static uint32_t skip_to_end(uint32_t from)
+static uint32_t __not_in_flash_func(skip_to_end)(uint32_t from)
 {
     int depth = 0;
     uint32_t pc = from;
@@ -376,7 +379,7 @@ static uint32_t skip_to_end(uint32_t from)
 }
 
 /* The op after the next n ops at this level (a LOOP counts as one, with its body) */
-static uint32_t skip_ops(uint32_t pc, uint16_t n)
+static uint32_t __not_in_flash_func(skip_ops)(uint32_t pc, uint16_t n)
 {
     while (n-- && pc < script_len) {
         uint8_t op = script[pc];
@@ -400,7 +403,7 @@ static inline void bit_flip(uint8_t *b, uint32_t i) { b[i >> 3] ^= (uint8_t)(1u 
 
 /* One DR scan of `len` bits from bs_img, from Run-Test/Idle back to it; the TDO bits into tdo (packed, word aligned).
  * One PIO set-up for the whole scan (src/jtag_pio.c). false when JTAG isn't connected. */
-static bool bs_scan(uint32_t len, uint32_t *tdo)
+static bool __not_in_flash_func(bs_scan)(uint32_t len, uint32_t *tdo)
 {
 #if PROBE_JTAG
     if (!jtag_gpio_active) return false;
@@ -415,7 +418,7 @@ static bool bs_scan(uint32_t len, uint32_t *tdo)
 }
 
 /* Run a format-1 program; the kept bits into out (count u16, then the bits). false when malformed */
-static bool bs_program(const uint8_t *p, uint32_t n, uint8_t *out, uint16_t *out_len)
+static bool __not_in_flash_func(bs_program)(const uint8_t *p, uint32_t n, uint8_t *out, uint16_t *out_len)
 {
     static uint32_t tdo_w[BS_BITS / 32];
     const uint8_t *tdo = (const uint8_t *)tdo_w;
@@ -454,7 +457,7 @@ static bool bs_program(const uint8_t *p, uint32_t n, uint8_t *out, uint16_t *out
     return true;
 }
 
-static void job(void *arg)
+static void __not_in_flash_func(job)(void *arg)
 {
     (void)arg;
     for (;;) {
