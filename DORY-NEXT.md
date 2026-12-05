@@ -960,8 +960,10 @@ Done the night of 2026-12-04 (session D, all on master, pushed):
   `e200 reset` the board ran its own image from the RCHW to its idle loop (pc 0x0081AB2E).
 
 Open, in order:
-1. C55 speed: programming 11 KB/s (71752 bytes in 6.5 s), ~5 USB round trips a quad page (MCR writes and the
-   DONE poll) that an engine command could fold; a write reads each touched 256 KB block twice (plan and read
-   back, 2.2 s each at ~118 KB/s), which a small write into a big block could cut to the image's own range.
+1. C55 speed (2026-12-05, Nexus batches): a quad page is two USB round trips (MCR+data, then EHV with MCR read
+   back), 9 ms a page: 71752 bytes in 5.1 s (was 6.5). A write reads only the image's doublewords unless a block is
+   erased (1 KB into blank flash: 4.4 s -> 0.1 s); an erased block is read whole twice (kept bytes, read back),
+   2.2 s each. Left: fold page N's EHV and page N+1's data into one transfer, which needs DONE polled on the probe
+   (an engine command), not a fixed wait.
 2. `e200 stub` on the z7 when dulse can place one for the MPC5777C.
 3. Never censorship, passwords, the TDM diary/override, or the shadow/UTEST areas (coordinator, 2026-12-04).

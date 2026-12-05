@@ -26,6 +26,7 @@
           }
         ],
         "bytes_programmed": 8,
+        "bytes_read": 16,
         "erase_s": 0,
         "program_s": 0,
         "quad_pages": 1,

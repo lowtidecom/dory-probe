@@ -242,6 +242,69 @@ impl<J: Jtag> Once<J> {
         Ok(())
     }
 
+    /// Nexus writes, each `(addr, size, words)`, then a word read at `read` if given, all in one batch of scans
+    /// (one USB transfer). Each access's RWCS is captured after it. Unlike [`Once::nexus_write_words`] nothing can
+    /// be redone: the later writes in the batch have acted by the time a fault shows, so an ERR or an access still
+    /// running (DV) when the next began is an error. The read's word, if its RWCS shows the data valid in the same
+    /// batch, else read again on its own.
+    pub fn nexus_batch(&mut self, writes: &[(u32, Size, &[u32])], read: Option<u32>) -> Result<Option<u32>, Error> {
+        let mut scans = vec![ocmd()];
+        // the scan index of each access's RWCS capture, with its address
+        let mut checks: Vec<(usize, u32)> = vec![];
+        for &(addr, size, words) in writes {
+            let w = size.words();
+            if addr % (4 * w as u32) != 0 || words.len() % w != 0 || words.is_empty() || words.len() / w > rwcs::CNT_MAX {
+                return Err(err(format!("{addr:#010x}, {} words: not aligned to the access size, or none", words.len())));
+            }
+            scans.push(select(reg::RWA, true));
+            scans.push(Scan::dr(addr as u128, 32));
+            scans.push(select(reg::RWCS, true));
+            scans.push(Scan::dr((rwcs::AC | rwcs::RW | size.bits() | ((words.len() / w) as u32) << rwcs::CNT_SHIFT) as u128, 32));
+            for (j, d) in words.chunks(w).enumerate() {
+                for p in d {
+                    scans.push(select(reg::RWD, true));
+                    scans.push(Scan::dr(p.swap_bytes() as u128, 32));
+                }
+                scans.push(select(reg::RWCS, false));
+                scans.push(Scan::dr(0, 32));
+                checks.push((scans.len() - 1, addr.wrapping_add((4 * w * j) as u32)));
+            }
+        }
+        let rd = read.map(|a| {
+            scans.push(select(reg::RWA, true));
+            scans.push(Scan::dr(a as u128, 32));
+            scans.push(select(reg::RWCS, true));
+            scans.push(Scan::dr((rwcs::AC | rwcs::SZ_WORD | 1 << rwcs::CNT_SHIFT) as u128, 32));
+            scans.push(select(reg::RWCS, false));
+            scans.push(Scan::dr(0, 32));
+            scans.push(select(reg::RWD, false));
+            scans.push(Scan::dr(0, 32));
+            (scans.len() - 3, scans.len() - 1, a)
+        });
+        let r = self.j.scans(&scans)?;
+        self.last_osr = Osr(value(&r[0]) as u16);
+        for (k, a) in checks {
+            let st = value(&r[k]) as u32;
+            if st & rwcs::ERR != 0 {
+                return Err(Error::Fault(format!("Nexus write at {a:#010x}: bus error (RWCS {st:#010x})")));
+            }
+            if st & rwcs::DV != 0 {
+                return Err(Error::Fault(format!("Nexus write at {a:#010x}: not finished when the next access began (RWCS {st:#010x}), in a batch that went on")));
+            }
+        }
+        let Some((ks, kd, a)) = rd else {
+            return Ok(None);
+        };
+        let st = value(&r[ks]) as u32;
+        if st & rwcs::ERR != 0 {
+            return Err(Error::Fault(format!("Nexus read at {a:#010x}: bus error (RWCS {st:#010x})")));
+        }
+        if st & rwcs::DV != 0 {
+            return Ok(Some((value(&r[kd]) as u32).swap_bytes()));
+        }
+        Ok(Some(self.nexus_read_words(a, 1, Size::Word)?[0]))
+    }
+
     fn nexus_write_slow(&mut self, addr: u32, words: &[u32], size: Size) -> Result<(), Error> {
         let w = size.words();
         for (j, d) in words.chunks(w).enumerate() {

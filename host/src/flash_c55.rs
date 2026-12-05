@@ -286,8 +286,10 @@ fn names(bl: &[Block]) -> String {
     bl.iter().map(|b| format!("{} {:#010x}", b.name, b.base)).collect::<Vec<_>>().join(", ")
 }
 
-/// Program doublewords `todo` (indices into `words`, ascending) at `addr`: each quad page's run as one operation,
-/// consecutive doublewords as one Nexus block write. The caller has checked each is erased.
+/// Program doublewords `todo` (indices into `words`, ascending) at `addr`. A quad page is two batches of scans:
+/// MCR <- PGM (which also ends the previous page's EHV) and the page's data, consecutive doublewords as one
+/// block access, the first of them the interlock write; then MCR <- PGM|EHV with MCR read back. DONE is polled
+/// only if that read didn't show it. The caller has checked each doubleword is erased.
 fn program_dws<J: Jtag>(o: &mut Once<J>, c: &C55, bl: &[Block], addr: u32, words: &[u32], todo: &[usize], timeout: Duration) -> Result<usize, Error> {
     let mcr_reg = c.regs + off::MCR;
     let mut pages = 0;
@@ -299,9 +301,8 @@ fn program_dws<J: Jtag>(o: &mut Once<J>, c: &C55, bl: &[Block], addr: u32, words
             while j < todo.len() && (addr + 8 * todo[j] as u32) & !0x7F == qp {
                 j += 1;
             }
-            w32(o, mcr_reg, mcr::PGM)?;
-            // runs of consecutive doublewords, each one block write (RWA counts up): the first write is the
-            // interlock write; nothing reads the array until DONE
+            let pgm = [mcr::PGM];
+            let mut writes: Vec<(u32, Size, &[u32])> = vec![(mcr_reg, Size::Word, &pgm)];
             let mut k = i;
             while k < j {
                 let mut e = k + 1;
@@ -309,20 +310,24 @@ fn program_dws<J: Jtag>(o: &mut Once<J>, c: &C55, bl: &[Block], addr: u32, words
                     e += 1;
                 }
                 let (d0, d1) = (todo[k], todo[e - 1] + 1);
-                o.nexus_write_words(addr + 8 * d0 as u32, &words[2 * d0..2 * d1], Size::Double)?;
+                writes.push((addr + 8 * d0 as u32, Size::Double, &words[2 * d0..2 * d1]));
                 k = e;
             }
-            w32(o, mcr_reg, mcr::PGM | mcr::EHV)?;
-            let m = wait_done(o, c, timeout, "program")?;
-            w32(o, mcr_reg, mcr::PGM)?;
+            // nothing reads the array until DONE: the batch's only read is MCR
+            o.nexus_batch(&writes, None)?;
+            let mut m = o.nexus_batch(&[(mcr_reg, Size::Word, &[mcr::PGM | mcr::EHV])], Some(mcr_reg))?.unwrap_or(0);
+            if m & mcr::DONE == 0 {
+                m = wait_done(o, c, timeout, "program")?;
+            }
             if m & mcr::PEG == 0 {
+                w32(o, mcr_reg, mcr::PGM)?;
                 w32(o, mcr_reg, 0)?;
                 return Err(Error::Fault(format!("program of the quad page at {qp:#010x}: MCR {m:#010x}, PEG clear")));
             }
             pages += 1;
             i = j;
         }
-        w32(o, mcr_reg, 0)?;
+        o.nexus_batch(&[(mcr_reg, Size::Word, &[mcr::PGM]), (mcr_reg, Size::Word, &[0])], None)?;
         Ok(())
     })?;
     Ok(pages)
@@ -349,12 +354,21 @@ pub struct BlockPlan {
     pub action: Action,
     /// doublewords to program
     pub doublewords: usize,
+    /// what was read of the block: the image's doublewords in it, or the whole block when it is to be erased
+    #[serde(skip)]
+    seg: u32,
+    #[serde(skip)]
+    old: Vec<u8>,
+    #[serde(skip)]
+    new: Vec<u8>,
 }
 
 /// What `dory flash` did
 #[derive(Debug, Clone, Default, serde::Serialize)]
 pub struct FlashReport {
     pub blocks: Vec<BlockPlan>,
+    /// bytes read to plan and to check, and the seconds each took
+    pub bytes_read: usize,
     pub bytes_programmed: usize,
     pub quad_pages: usize,
     pub read_s: f64,
@@ -368,39 +382,61 @@ fn be(b: &[u8]) -> Vec<u32> {
     b.chunks(4).map(|c| u32::from_be_bytes([c[0], c[1], c[2], c[3]])).collect()
 }
 
-/// The blocks `image` at `addr` touches, each with what it would need, and their contents now and after (bytes,
-/// the blocks end to end). Reads only; the core may run (Nexus).
-pub fn plan<J: Jtag>(o: &mut Once<J>, c: &C55, addr: u32, image: &[u8]) -> Result<(Vec<BlockPlan>, Vec<u8>, Vec<u8>), Error> {
+fn read_bytes<J: Jtag>(o: &mut Once<J>, a: u32, n: u32) -> Result<Vec<u8>, Error> {
+    if n == 0 {
+        return Ok(vec![]);
+    }
+    Ok(o.nexus_read_words(a, (n / 4) as usize, Size::Double)?.iter().flat_map(|w| w.to_be_bytes()).collect())
+}
+
+/// The blocks `image` at `addr` touches, each with what it would need. Reads the image's doublewords, and the rest
+/// of a block only when it is to be erased (its bytes outside the image are kept). Reads only; the core may run.
+pub fn plan<J: Jtag>(o: &mut Once<J>, c: &C55, addr: u32, image: &[u8]) -> Result<Vec<BlockPlan>, Error> {
     let bl = c.blocks_in(addr, image.len() as u32)?;
-    let start = bl[0].base;
-    let span: u32 = bl.iter().map(|b| b.size).sum();
-    let old_w = o.nexus_read_words(start, (span / 4) as usize, Size::Double)?;
-    let old: Vec<u8> = old_w.iter().flat_map(|w| w.to_be_bytes()).collect();
+    let s0 = addr & !7;
+    let e0 = ((addr as u64 + image.len() as u64 + 7) & !7) as u32;
+    let old = read_bytes(o, s0, e0 - s0)?;
     let mut new = old.clone();
-    let k = (addr - start) as usize;
+    let k = (addr - s0) as usize;
     new[k..k + image.len()].copy_from_slice(image);
     let mut out = vec![];
     for b in &bl {
-        let (s, e) = ((b.base - start) as usize, (b.base - start + b.size) as usize);
-        let (ob, nb) = (&old[s..e], &new[s..e]);
+        let (lo, hi) = (s0.max(b.base), e0.min(b.base + b.size));
+        let (ob, nb) = (&old[(lo - s0) as usize..(hi - s0) as usize], &new[(lo - s0) as usize..(hi - s0) as usize]);
         // one program per ECC segment between erases: a doubleword that changes and holds data needs the erase
         let erase = ob.chunks(8).zip(nb.chunks(8)).any(|(od, nd)| od != nd && od.iter().any(|&x| x != 0xFF));
-        let dws = if erase { nb.chunks(8).filter(|d| d.iter().any(|&x| x != 0xFF)).count() } else { ob.chunks(8).zip(nb.chunks(8)).filter(|(a, b)| a != b).count() };
         let action = if ob == nb { Action::Same } else if erase { Action::Erase } else { Action::Program };
-        out.push(BlockPlan { name: b.name.clone(), base: b.base, size: b.size, action, doublewords: dws });
+        let (seg, ob, nb) = if erase {
+            let mut whole = read_bytes(o, b.base, lo - b.base)?;
+            let mut neww = whole.clone();
+            whole.extend_from_slice(ob);
+            neww.extend_from_slice(nb);
+            let tail = read_bytes(o, hi, b.base + b.size - hi)?;
+            whole.extend_from_slice(&tail);
+            neww.extend_from_slice(&tail);
+            (b.base, whole, neww)
+        } else {
+            (lo, ob.to_vec(), nb.to_vec())
+        };
+        let doublewords = match action {
+            Action::Same => 0,
+            Action::Program => ob.chunks(8).zip(nb.chunks(8)).filter(|(a, b)| a != b).count(),
+            Action::Erase => nb.chunks(8).filter(|d| d.iter().any(|&x| x != 0xFF)).count(),
+        };
+        out.push(BlockPlan { name: b.name.clone(), base: b.base, size: b.size, action, doublewords, seg, old: ob, new: nb });
     }
-    Ok((out, old, new))
+    Ok(out)
 }
 
-/// `dory flash FILE ADDR` on a C55: plan, erase the blocks that need it, program what changes, read every touched
-/// block back. The core must be halted.
+/// `dory flash FILE ADDR` on a C55: plan, erase the blocks that need it, program what changes, read back what was
+/// planned (the image's doublewords; an erased block whole). The core must be halted.
 pub fn flash<J: Jtag>(o: &mut Once<J>, c: &C55, addr: u32, image: &[u8], timeout: Duration) -> Result<FlashReport, Error> {
     let t = Instant::now();
     let bl = c.blocks_in(addr, image.len() as u32)?;
     preflight(o, c, &bl)?;
-    let (plans, old, new) = plan(o, c, addr, image)?;
+    let plans = plan(o, c, addr, image)?;
     let mut r = FlashReport { read_s: t.elapsed().as_secs_f64(), ..Default::default() };
-    let start = bl[0].base;
+    r.bytes_read = plans.iter().map(|p| p.old.len()).sum();
     let to_erase: Vec<Block> = bl.iter().zip(&plans).filter(|(_, p)| p.action == Action::Erase).map(|(b, _)| b.clone()).collect();
     if !to_erase.is_empty() {
         let t = Instant::now();
@@ -409,8 +445,7 @@ pub fn flash<J: Jtag>(o: &mut Once<J>, c: &C55, addr: u32, image: &[u8], timeout
     }
     let t = Instant::now();
     for (b, p) in bl.iter().zip(&plans) {
-        let s = (b.base - start) as usize;
-        let (ob, nb) = (&old[s..s + b.size as usize], &new[s..s + b.size as usize]);
+        let (ob, nb) = (&p.old, &p.new);
         let todo: Vec<usize> = match p.action {
             Action::Same => continue,
             Action::Erase => (0..nb.len() / 8).filter(|&d| nb[8 * d..8 * d + 8].iter().any(|&x| x != 0xFF)).collect(),
@@ -419,18 +454,19 @@ pub fn flash<J: Jtag>(o: &mut Once<J>, c: &C55, addr: u32, image: &[u8], timeout
         if todo.is_empty() {
             continue;
         }
-        r.quad_pages += program_dws(o, c, std::slice::from_ref(b), b.base, &be(nb), &todo, timeout)?;
+        r.quad_pages += program_dws(o, c, std::slice::from_ref(b), p.seg, &be(nb), &todo, timeout)?;
         r.bytes_programmed += 8 * todo.len();
     }
     r.program_s = t.elapsed().as_secs_f64();
     let t = Instant::now();
-    let span: u32 = bl.iter().map(|b| b.size).sum();
-    let back = o.nexus_read_words(start, (span / 4) as usize, Size::Double)?;
-    r.verify_s = t.elapsed().as_secs_f64();
-    let want = be(&new);
-    if let Some(k) = (0..want.len()).find(|&k| back[k] != want[k]) {
-        return Err(Error::Fault(format!("{:#010x} reads {:#010x} after the write, not {:#010x}", start + 4 * k as u32, back[k], want[k])));
+    for p in plans.iter().filter(|p| p.action != Action::Same) {
+        let back = read_bytes(o, p.seg, p.new.len() as u32)?;
+        r.bytes_read += back.len();
+        if let Some(k) = (0..back.len()).find(|&k| back[k] != p.new[k]) {
+            return Err(Error::Fault(format!("{:#010x} reads {:#04x} after the write, not {:#04x}", p.seg + k as u32, back[k], p.new[k])));
+        }
     }
+    r.verify_s = t.elapsed().as_secs_f64();
     r.blocks = plans;
     Ok(r)
 }
@@ -466,6 +502,8 @@ mod tests {
         let r = flash(&mut o, &c, 0x0080_1000, &bytes(&w), T).unwrap();
         assert_eq!(r.blocks[0].action, Action::Program);
         assert_eq!((r.bytes_programmed, r.quad_pages, o.j.transport.c55.erases), (160, 2, 0));
+        // a write into erased space reads the image's bytes twice (plan, read back), not the 256 KB block
+        assert_eq!(r.bytes_read, 2 * 160);
         assert_eq!(o.nexus_read_words(0x0080_1000, 40, Size::Word).unwrap(), w);
         let k = o.j.transport.c55.clone();
         assert_eq!((k.lock0, k.lock2, k.mcr), (0xBFFF_FFFF, 0xFFFF_FFFF, 0x600), "locks back, controller idle");
@@ -476,6 +514,7 @@ mod tests {
         let r = flash(&mut o, &c, 0x0080_1004, &[1, 2, 3, 4], T).unwrap();
         assert_eq!(r.blocks[0].action, Action::Erase);
         assert_eq!(o.j.transport.c55.erases, 1);
+        assert_eq!(r.bytes_read, 2 * 0x4_0000, "the image and the rest of its block (kept bytes), then the block read back");
         let mut want = w.clone();
         want[1] = 0x0102_0304;
         assert_eq!(o.nexus_read_words(0x0080_1000, 40, Size::Word).unwrap(), want);

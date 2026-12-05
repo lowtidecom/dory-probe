@@ -1090,8 +1090,8 @@ pub fn c55_flash_write(ctx: &mut Ctx, c: &crate::flash_c55::C55) -> Result<(), F
         for b in &r.blocks {
             ctx.say(format!("  {:#010x} {:>4} KB  {:<9} {}", b.base, b.size / 1024, format!("{:?}", b.action).to_lowercase(), b.name));
         }
-        ctx.say(format!("  read {:.2} s, erase {:.2} s, program {:.2} s ({} bytes, {} quad pages), read back {:.2} s", r.read_s, r.erase_s, r.program_s, r.bytes_programmed, r.quad_pages, r.verify_s));
-        ctx.say(format!("  verified (every byte of the touched blocks read back){}", if ctx.flag("--reset-after") { "" } else { "; the core is halted (dory e200 reset to boot it)" }));
+        ctx.say(format!("  read {:.2} s, erase {:.2} s, program {:.2} s ({} bytes, {} quad pages), read back {:.2} s ({} bytes read in all)", r.read_s, r.erase_s, r.program_s, r.bytes_programmed, r.quad_pages, r.verify_s, r.bytes_read));
+        ctx.say(format!("  verified (the image read back, and an erased block whole){}", if ctx.flag("--reset-after") { "" } else { "; the core is halted (dory e200 reset to boot it)" }));
         ctx.put("report", serde_json::to_value(&r).unwrap_or_default());
         ctx.put("seconds", secs);
         reset_after(ctx, o)
@@ -1149,7 +1149,7 @@ pub fn c55_flash_plan(ctx: &mut Ctx, c: &crate::flash_c55::C55) -> Result<(), Fa
     let img = ctx.read_file(&path)?;
     c.blocks_in(at, img.len() as u32).map_err(refused)?;
     attached(ctx, |ctx, o, _| {
-        let (p, _, _) = crate::flash_c55::plan(o, c, at, &img)?;
+        let p = crate::flash_c55::plan(o, c, at, &img)?;
         ctx.say(format!("{}: {} bytes at {at:#010x}", c.part, img.len()));
         for b in &p {
             ctx.say(format!("  {:#010x} {:>4} KB  {:<9} {} ({} doublewords to program)", b.base, b.size / 1024, format!("{:?}", b.action).to_lowercase(), b.name, b.doublewords));
