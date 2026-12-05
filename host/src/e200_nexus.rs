@@ -1,0 +1,410 @@
+//! Nexus 3 read/write access on an e200 core: memory read and written over the system bus by the core's
+//! Nexus module, through the OnCE, without stopping the core (e200z759n3 CRM Rev. 2 §13.4.13-13.4.15 and
+//! §13.5).
+//!
+//! The OCMD NEXUS3-ACCESS (register select 0x7C) hands the OnCE's DR to the Nexus module. Each Nexus register
+//! access is then two DR passes: an 8-bit select, the register index above a read/write bit (1 = write),
+//! then the register's 32 bits, LSB first, captured for a read and updated for a write.
+//!
+//! A memory access: the address into RWA, then RWCS with AC (start), RW, the size and a count. A read's data
+//! is in RWD once RWCS shows DV, and reading RWD starts the next access of a block; a write starts when RWD
+//! is written, and RWCS shows DV while it hasn't finished. ERR is a bus error (Table 13-25).
+//!
+//! RWD holds the bus's bytes in lane order, little end first: on the MPC5777C (bench 2026-12-04) SIU_RSR read
+//! 0x808000C0 through RWD and 0xC0008080 with an injected e_lwz. Words are byte-swapped going in and out.
+
+use crate::dap::Error;
+use crate::e200::{rs, value, Jtag, Once, Osr, Scan, OCMD_LEN};
+use crate::clock::Instant;
+
+/// Nexus register indices (CRM Table 13-8)
+pub mod reg {
+    pub const DID: u8 = 0x0;
+    pub const DC1: u8 = 0x2;
+    pub const DC2: u8 = 0x3;
+    pub const RWCS: u8 = 0x7;
+    pub const RWA: u8 = 0x9;
+    pub const RWD: u8 = 0xA;
+}
+
+/// RWCS fields (CRM Table 13-24), as integers on the 32 bits shifted LSB first
+pub mod rwcs {
+    pub const AC: u32 = 1 << 31;
+    pub const RW: u32 = 1 << 30;
+    pub const SZ_WORD: u32 = 2 << 27;
+    pub const SZ_DOUBLE: u32 = 3 << 27;
+    pub const CNT_SHIFT: u32 = 2;
+    /// CNT is 14 bits
+    pub const CNT_MAX: usize = 0x3FFF;
+    pub const ERR: u32 = 2;
+    pub const DV: u32 = 1;
+}
+
+/// How many words go to one batch of scans
+const PER: usize = 128;
+
+fn err(s: impl Into<String>) -> Error {
+    Error::Transport(s.into())
+}
+
+fn select(idx: u8, write: bool) -> Scan {
+    Scan::dr(((idx as u128) << 1) | write as u128, 8)
+}
+
+fn ocmd() -> Scan {
+    Scan::ir(rs::NEXUS3 as u64, OCMD_LEN)
+}
+
+/// Bytes or words a 64-bit access moves: the size asked for
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Size {
+    Word,
+    /// Two words per access, RWD shifted twice, the lower address first. The MPC5777C's SRAM keeps ECC per
+    /// doubleword: a 32-bit write to a doubleword never written is a read-modify-write of bad ECC, which the
+    /// Nexus access reports as RWCS ERR (bench 2026-12-04), so the first write to SRAM wants this.
+    Double,
+}
+
+impl Size {
+    fn bits(self) -> u32 {
+        match self {
+            Size::Word => rwcs::SZ_WORD,
+            Size::Double => rwcs::SZ_DOUBLE,
+        }
+    }
+    fn words(self) -> usize {
+        match self {
+            Size::Word => 1,
+            Size::Double => 2,
+        }
+    }
+}
+
+impl<J: Jtag> Once<J> {
+    /// One Nexus register by index
+    pub fn nexus_read(&mut self, idx: u8) -> Result<u32, Error> {
+        let r = self.j.scans(&[ocmd(), select(idx, false), Scan::dr(0, 32)])?;
+        self.last_osr = Osr(value(&r[0]) as u16);
+        Ok(value(&r[2]) as u32)
+    }
+
+    pub fn nexus_write(&mut self, idx: u8, v: u32) -> Result<(), Error> {
+        let r = self.j.scans(&[ocmd(), select(idx, true), Scan::dr(v as u128, 32)])?;
+        self.last_osr = Osr(value(&r[0]) as u16);
+        Ok(())
+    }
+
+    fn rwcs_wait(&mut self, what: &str, addr: u32, done: impl Fn(u32) -> bool) -> Result<u32, Error> {
+        let t = Instant::now();
+        loop {
+            let s = self.nexus_read(reg::RWCS)?;
+            if s & rwcs::ERR != 0 {
+                return Err(Error::Fault(format!("Nexus {what} at {addr:#010x}: bus error (RWCS {s:#010x})")));
+            }
+            if done(s) {
+                return Ok(s);
+            }
+            if t.elapsed() > self.timeout {
+                return Err(err(format!("Nexus {what} at {addr:#010x}: RWCS {s:#010x} didn't finish")));
+            }
+        }
+    }
+
+    /// `n` words from `addr` (aligned to the size) over the Nexus read/write access; the core may be running.
+    /// With [`Size::Double`] `n` is even, and words come in address order.
+    pub fn nexus_read_words(&mut self, addr: u32, n: usize, size: Size) -> Result<Vec<u32>, Error> {
+        let w = size.words();
+        if addr % (4 * w as u32) != 0 || n % w != 0 {
+            return Err(err(format!("{addr:#010x}, {n} words: not aligned to the access size")));
+        }
+        if n / w >= crate::e200_fast::MIN_WORDS && self.j.bulk(&[]).is_some_and(|r| r.is_ok()) {
+            return read_bulk(self, addr, n, size);
+        }
+        let mut out = Vec::with_capacity(n);
+        let accesses = n / w;
+        let mut done = 0;
+        while done < accesses {
+            let cnt = rwcs::CNT_MAX.min(accesses - done);
+            let a = addr.wrapping_add((4 * w * done) as u32);
+            self.nexus_write(reg::RWA, a)?;
+            self.nexus_write(reg::RWCS, rwcs::AC | size.bits() | (cnt as u32) << rwcs::CNT_SHIFT)?;
+            let mut i = 0;
+            while i < cnt {
+                let k = PER.min(cnt - i);
+                // each access: RWCS (DV says RWD holds it), then RWD once or twice (the last pass starts the next)
+                let mut scans = vec![ocmd()];
+                for _ in 0..k {
+                    scans.push(select(reg::RWCS, false));
+                    scans.push(Scan::dr(0, 32));
+                    for _ in 0..w {
+                        scans.push(select(reg::RWD, false));
+                        scans.push(Scan::dr(0, 32));
+                    }
+                }
+                let r = self.j.scans(&scans)?;
+                self.last_osr = Osr(value(&r[0]) as u16);
+                let per = 2 + 2 * w;
+                for j in 0..k {
+                    let at = 1 + per * j;
+                    let s = value(&r[at + 1]) as u32;
+                    let aa = a.wrapping_add((4 * w * (i + j)) as u32);
+                    if s & rwcs::ERR != 0 {
+                        return Err(Error::Fault(format!("Nexus read at {aa:#010x}: bus error (RWCS {s:#010x})")));
+                    }
+                    if s & rwcs::DV == 0 {
+                        // RWD was read before the data came: what was read is stale and the block's order is lost,
+                        // so start again from this access, waiting for each
+                        return self.nexus_read_from_slow(addr, out, n, size);
+                    }
+                    let d: Vec<u32> = (0..w).map(|m| (value(&r[at + 3 + 2 * m]) as u32).swap_bytes()).collect();
+                    match size {
+                        Size::Word => out.push(d[0]),
+                        // the first pass is the word at the lower address (bench 2026-12-04: written this way, an
+                        // injected e_lwz reads them back in order)
+                        Size::Double => out.extend([d[0], d[1]]),
+                    }
+                }
+                i += k;
+            }
+            done += cnt;
+        }
+        Ok(out)
+    }
+
+    /// The rest of a read from `out.len()` words on, one access at a time, waiting for DV before each RWD read
+    fn nexus_read_from_slow(&mut self, addr: u32, mut out: Vec<u32>, n: usize, size: Size) -> Result<Vec<u32>, Error> {
+        self.redone += 1;
+        let w = size.words();
+        while out.len() < n {
+            let a = addr.wrapping_add(4 * out.len() as u32);
+            self.nexus_write(reg::RWA, a)?;
+            self.nexus_write(reg::RWCS, rwcs::AC | size.bits() | 1 << rwcs::CNT_SHIFT)?;
+            self.rwcs_wait("read", a, |s| s & rwcs::DV != 0)?;
+            let d: Vec<u32> = (0..w).map(|_| self.nexus_read(reg::RWD).map(u32::swap_bytes)).collect::<Result<_, _>>()?;
+            match size {
+                Size::Word => out.push(d[0]),
+                Size::Double => out.extend([d[0], d[1]]),
+            }
+        }
+        Ok(out)
+    }
+
+    /// `words` to `addr` over the Nexus read/write access; the core may be running. Each access's RWCS is read
+    /// after its data: DV still set means the write hadn't finished, and the rest go one at a time.
+    pub fn nexus_write_words(&mut self, addr: u32, words: &[u32], size: Size) -> Result<(), Error> {
+        let w = size.words();
+        if addr % (4 * w as u32) != 0 || words.len() % w != 0 {
+            return Err(err(format!("{addr:#010x}, {} words: not aligned to the access size", words.len())));
+        }
+        let accesses = words.len() / w;
+        let mut done = 0;
+        while done < accesses {
+            let cnt = rwcs::CNT_MAX.min(accesses - done);
+            let a = addr.wrapping_add((4 * w * done) as u32);
+            self.nexus_write(reg::RWA, a)?;
+            self.nexus_write(reg::RWCS, rwcs::AC | rwcs::RW | size.bits() | (cnt as u32) << rwcs::CNT_SHIFT)?;
+            let mut i = 0;
+            while i < cnt {
+                let k = PER.min(cnt - i);
+                let mut scans = vec![ocmd()];
+                for j in 0..k {
+                    let d = &words[w * (done + i + j)..w * (done + i + j + 1)];
+                    let passes: Vec<u32> = match size {
+                        Size::Word => vec![d[0]],
+                        Size::Double => vec![d[0], d[1]],
+                    };
+                    for p in passes {
+                        scans.push(select(reg::RWD, true));
+                        scans.push(Scan::dr(p.swap_bytes() as u128, 32));
+                    }
+                    scans.push(select(reg::RWCS, false));
+                    scans.push(Scan::dr(0, 32));
+                }
+                let r = self.j.scans(&scans)?;
+                self.last_osr = Osr(value(&r[0]) as u16);
+                let per = 2 * w + 2;
+                for j in 0..k {
+                    let s = value(&r[per * (j + 1)]) as u32;
+                    let aa = a.wrapping_add((4 * w * (i + j)) as u32);
+                    if s & rwcs::ERR != 0 {
+                        return Err(Error::Fault(format!("Nexus write at {aa:#010x}: bus error (RWCS {s:#010x})")));
+                    }
+                    if s & rwcs::DV != 0 {
+                        // not finished when RWCS was captured: a later RWD write may have been dropped, so redo from here
+                        self.redone += 1;
+                        return self.nexus_write_slow(aa, &words[w * (done + i + j)..], size);
+                    }
+                }
+                i += k;
+            }
+            done += cnt;
+        }
+        Ok(())
+    }
+
+    fn nexus_write_slow(&mut self, addr: u32, words: &[u32], size: Size) -> Result<(), Error> {
+        let w = size.words();
+        for (j, d) in words.chunks(w).enumerate() {
+            let a = addr.wrapping_add((4 * w * j) as u32);
+            self.nexus_write(reg::RWA, a)?;
+            self.nexus_write(reg::RWCS, rwcs::AC | rwcs::RW | size.bits() | 1 << rwcs::CNT_SHIFT)?;
+            match size {
+                Size::Word => self.nexus_write(reg::RWD, d[0].swap_bytes())?,
+                Size::Double => {
+                    self.nexus_write(reg::RWD, d[0].swap_bytes())?;
+                    self.nexus_write(reg::RWD, d[1].swap_bytes())?;
+                }
+            }
+            self.rwcs_wait("write", a, |s| s & rwcs::DV == 0)?;
+        }
+        Ok(())
+    }
+}
+
+/// One access of a block read as the engine runs it: RWCS (whose DV vouches for RWD), then RWD once or twice
+fn read_access_stream(w: usize, k: usize) -> crate::e200_fast::Stream {
+    use crate::e200::bits;
+    let mut st = crate::e200_fast::Stream::default();
+    st.ir(rs::NEXUS3, false);
+    for _ in 0..k {
+        st.dr(&bits(reg::RWCS as u128 * 2, 8), 0);
+        st.dr(&[false; 32], 32);
+        for _ in 0..w {
+            st.dr(&bits(reg::RWD as u128 * 2, 8), 0);
+            st.dr(&[false; 32], 32);
+        }
+    }
+    st.idle();
+    st
+}
+
+/// [`Once::nexus_read_words`] with the scans packed into one engine command that the probe repeats (as
+/// e200_fast.rs does for injected loads): a block costs a few USB round trips. An access whose RWCS hadn't DV
+/// when captured, and the rest after it, go through the one-at-a-time path.
+fn read_bulk<J: Jtag>(o: &mut Once<J>, addr: u32, n: usize, size: Size) -> Result<Vec<u32>, Error> {
+    use crate::e200_fast::{cmd_bytes, commands, wanted};
+    let w = size.words();
+    let mut per = 1;
+    while commands(&read_access_stream(w, per + 1).seqs()).len() == 1 {
+        per += 1;
+    }
+    let mut out: Vec<u32> = Vec::with_capacity(n);
+    while out.len() < n {
+        let a = addr.wrapping_add(4 * out.len() as u32);
+        let cnt = rwcs::CNT_MAX.min((n - out.len()) / w);
+        o.nexus_write(reg::RWA, a)?;
+        o.nexus_write(reg::RWCS, rwcs::AC | size.bits() | (cnt as u32) << rwcs::CNT_SHIFT)?;
+        let (full, rem) = (cnt / per, cnt % per);
+        let full_seqs = read_access_stream(w, per).seqs();
+        let rem_seqs = read_access_stream(w, rem).seqs();
+        let mut cmds = vec![];
+        if full > 0 {
+            cmds.push((cmd_bytes(&full_seqs), full as u32));
+        }
+        if rem > 0 {
+            cmds.push((cmd_bytes(&rem_seqs), 1));
+        }
+        let resps = o.j.bulk(&cmds).ok_or_else(|| err("the probe lost its engine"))??;
+        let start = out.len();
+        for (i, r) in resps.iter().enumerate() {
+            let b = wanted(if i < full { &full_seqs } else { &rem_seqs }, r)?;
+            for acc in b.chunks(32 * (1 + w)) {
+                let word = |k: usize| acc[32 * k..32 * (k + 1)].iter().enumerate().fold(0u32, |v, (j, &x)| if x { v | 1 << j } else { v });
+                let s = word(0);
+                let aa = addr.wrapping_add(4 * out.len() as u32);
+                if s & rwcs::ERR != 0 {
+                    return Err(Error::Fault(format!("Nexus read at {aa:#010x}: bus error (RWCS {s:#010x})")));
+                }
+                if s & rwcs::DV == 0 {
+                    return o.nexus_read_from_slow(addr, out, n, size);
+                }
+                out.extend((1..=w).map(|k| word(k).swap_bytes()));
+            }
+        }
+        if out.len() - start != cnt * w {
+            return Err(err(format!("Nexus read at {a:#010x}: the engine gave {} words of {}", out.len() - start, cnt * w)));
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dap::Dap;
+    use crate::e200_fast::{EngineJtag, ModelRunner};
+    use crate::fake_e200::FakeE200;
+
+    fn z7() -> Once<Dap<FakeE200>> {
+        let mut d = Dap::new(FakeE200::new_z7());
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        Once::attach(d, true).unwrap()
+    }
+
+    fn z7_engine() -> Once<EngineJtag<FakeE200, ModelRunner>> {
+        let mut f = FakeE200::new_z7();
+        f.max_request = 1040;
+        let mut dap = Dap::new(f);
+        dap.connect(crate::dap::Port::Jtag).unwrap();
+        Once::attach(EngineJtag { dap, runner: ModelRunner, off: false }, true).unwrap()
+    }
+
+    #[test]
+    fn nexus_writes_and_reads_sram_with_the_core_running_in_address_order() {
+        let mut o = z7();
+        assert!(!o.status().unwrap().debug(), "the fake starts running");
+        let w = [0x1111_1111, 0x2222_2222, 0x3333_3333, 0x4444_4444];
+        o.nexus_write_words(0x4000_0100, &w, Size::Double).unwrap();
+        assert_eq!(o.nexus_read_words(0x4000_0100, 4, Size::Double).unwrap(), w);
+        assert_eq!(o.nexus_read_words(0x4000_0100, 4, Size::Word).unwrap(), w);
+        // a 32-bit write into a doubleword now written
+        o.nexus_write_words(0x4000_010C, &[0x5555_5555], Size::Word).unwrap();
+        assert!(!o.status().unwrap().debug(), "none of it stopped the core");
+        assert!(o.j.transport.nexus_accesses >= 9);
+        // the injected loads agree word for word (the doubleword's two RWD passes are the lower address first)
+        o.halt().unwrap();
+        assert_eq!(o.read_words(0x4000_0100, 4).unwrap(), [0x1111_1111, 0x2222_2222, 0x3333_3333, 0x5555_5555]);
+    }
+
+    #[test]
+    fn nexus_reads_a_peripheral_byte_swapped_back() {
+        let mut o = z7();
+        // SIUL_MIDR1 in the fake; RWD carries it little end first
+        let v = o.nexus_read_words(crate::e200::SIUL_MIDR1, 1, Size::Word).unwrap()[0];
+        o.halt().unwrap();
+        assert_eq!(v, o.read_words(crate::e200::SIUL_MIDR1, 1).unwrap()[0]);
+        o.nexus_write(reg::RWA, crate::e200::SIUL_MIDR1).unwrap();
+        o.nexus_write(reg::RWCS, rwcs::AC | rwcs::SZ_WORD | 1 << rwcs::CNT_SHIFT).unwrap();
+        assert_eq!(o.nexus_read(reg::RWD).unwrap(), v.swap_bytes(), "control: RWD itself is swapped");
+    }
+
+    #[test]
+    fn a_word_write_to_sram_never_written_is_a_bus_error() {
+        let mut o = z7();
+        match o.nexus_write_words(0x4000_0200, &[1], Size::Word) {
+            Err(Error::Fault(m)) => assert!(m.contains("bus error") && m.contains("0x40000200"), "{m}"),
+            r => panic!("{r:?}"),
+        }
+        // control: the 64-bit write takes, and then a word write does too
+        o.nexus_write_words(0x4000_0200, &[1, 2], Size::Double).unwrap();
+        o.nexus_write_words(0x4000_0204, &[3], Size::Word).unwrap();
+        assert_eq!(o.nexus_read_words(0x4000_0200, 2, Size::Word).unwrap(), [1, 3]);
+    }
+
+    #[test]
+    fn the_engine_block_read_matches_the_scan_by_scan_one() {
+        let mut o = z7_engine();
+        let w: Vec<u32> = (0..600u32).map(|k| k.wrapping_mul(0x9E37_79B9)).collect();
+        o.nexus_write_words(0x4000_1000, &w, Size::Double).unwrap();
+        let before = o.j.dap.transport.nexus_accesses;
+        assert_eq!(o.nexus_read_words(0x4000_1000, 600, Size::Double).unwrap(), w);
+        assert_eq!(o.nexus_read_words(0x4000_1000, 600, Size::Word).unwrap(), w);
+        assert_eq!(o.j.dap.transport.nexus_accesses - before, 300 + 600);
+        assert_eq!(o.redone, 0);
+        assert!(!o.status().unwrap().debug());
+        // control: the scan-by-scan path (a probe without the engine) gives the same
+        let mut p = z7();
+        p.nexus_write_words(0x4000_1000, &w, Size::Double).unwrap();
+        assert_eq!(p.nexus_read_words(0x4000_1000, 600, Size::Double).unwrap(), w);
+    }
+}

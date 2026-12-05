@@ -103,6 +103,28 @@ fn done_with(ctx: &mut Ctx, mut o: O, was_running: bool) -> Result<(), Fail> {
     finish(ctx, o)
 }
 
+/// Run `f` for a memory read: on a running e200z7 over Nexus with the core left running (`nexus` true), else
+/// with the core halted as [`halted`] does
+fn for_read<T>(ctx: &mut Ctx, nexus_ok: bool, f: impl FnOnce(&mut Ctx, &mut O, bool) -> Result<T, Fail>) -> Result<T, Fail> {
+    let (mut o, _) = connect(ctx)?;
+    if nexus_ok && o.has_edbsr() && !o.halted() {
+        let r = f(ctx, &mut o, true);
+        ctx.say("(the core running: read over Nexus)");
+        ctx.put("was_running", true);
+        ctx.put("nexus", true);
+        let d = finish(ctx, o);
+        let v = r?;
+        d?;
+        return Ok(v);
+    }
+    let was = ensure_halted(&mut o)?;
+    let r = f(ctx, &mut o, false);
+    let d = done_with(ctx, o, was);
+    let v = r?;
+    d?;
+    Ok(v)
+}
+
 /// Run `f` with the core halted (halted here if it was running, and resumed after), then let the OnCE go
 fn halted<T>(ctx: &mut Ctx, f: impl FnOnce(&mut Ctx, &mut O) -> Result<T, Fail>) -> Result<T, Fail> {
     let (mut o, _) = connect(ctx)?;
@@ -499,11 +521,97 @@ pub fn once_reg(ctx: &mut Ctx) -> Result<(), Fail> {
     }
 }
 
+fn nexus_size(ctx: &Ctx) -> crate::e200_nexus::Size {
+    if ctx.flag("--double") {
+        crate::e200_nexus::Size::Double
+    } else {
+        crate::e200_nexus::Size::Word
+    }
+}
+
+pub fn nexus_reg(ctx: &mut Ctx) -> Result<(), Fail> {
+    let idx = ctx.num("INDEX").unwrap();
+    if idx > 0x7F {
+        return Err(Fail::usage(format!("INDEX {idx:#x}: a Nexus register index is 7 bits")));
+    }
+    let v = match ctx.get("VALUE") {
+        Some(x) => Some(crate::cli::num(x).map_err(|e| Fail::usage(format!("VALUE: {e}")))?),
+        None => None,
+    };
+    attached(ctx, |ctx, o, _| {
+        if let Some(v) = v {
+            o.nexus_write(idx as u8, v)?;
+            ctx.put("wrote", hex(v));
+        }
+        let r = o.nexus_read(idx as u8)?;
+        ctx.say(format!("Nexus register {idx:#04x}: {r:#010x}{} (OSR {})", v.map(|v| if v != r { format!(" (wrote {v:#010x})") } else { String::new() }).unwrap_or_default(), o.last_osr));
+        ctx.put("index", format!("{idx:#04x}"));
+        ctx.put("value", hex(r));
+        ctx.put("osr", o.last_osr.to_string());
+        Ok(())
+    })
+}
+
+pub fn nexus_read(ctx: &mut Ctx) -> Result<(), Fail> {
+    let a = ctx.num("ADDR").unwrap();
+    let n = ctx.num("BYTES").unwrap() as usize;
+    let size = nexus_size(ctx);
+    if a & 3 != 0 || n % 4 != 0 {
+        return Err(Fail::usage("ADDR and BYTES: whole words"));
+    }
+    attached(ctx, |ctx, o, _| {
+        let running = !o.status()?.debug();
+        let t = Instant::now();
+        let w = o.nexus_read_words(a, n / 4, size)?;
+        let secs = t.elapsed().as_secs_f64();
+        let b: Vec<u8> = w.iter().flat_map(|x| x.to_be_bytes()).collect();
+        ctx.put("addr", hex(a));
+        ctx.put("bytes", n);
+        ctx.put("core_running", running);
+        ctx.put("redone", o.redone);
+        let how = if running { "the core running" } else { "the core halted" };
+        match ctx.get("--out").map(str::to_string) {
+            Some(f) => {
+                ctx.write_file(&f, &b)?;
+                ctx.say(format!("{n} bytes from {a:#010x} to {f} in {secs:.2} s ({:.0} B/s), {how}", n as f64 / secs));
+                ctx.put("out", f);
+            }
+            None => {
+                for (i, x) in w.iter().enumerate() {
+                    ctx.say(format!("{:#010x}: {x:#010x}", a + 4 * i as u32));
+                }
+                ctx.say(format!("({how})"));
+                ctx.put("words", w.iter().map(|x| hex(*x)).collect::<Vec<_>>());
+            }
+        }
+        Ok(())
+    })
+}
+
+pub fn nexus_write(ctx: &mut Ctx) -> Result<(), Fail> {
+    let a = ctx.num("ADDR").unwrap();
+    let vals = ctx.nums("VALUE");
+    let size = nexus_size(ctx);
+    attached(ctx, |ctx, o, _| {
+        o.nexus_write_words(a, &vals, size)?;
+        let back = o.nexus_read_words(a, vals.len(), size)?;
+        for (i, x) in back.iter().enumerate() {
+            ctx.say(format!("{:#010x}: {x:#010x}{}", a + 4 * i as u32, if *x != vals[i] { format!(" (wrote {:#010x})", vals[i]) } else { String::new() }));
+            if *x != vals[i] {
+                ctx.warnings.push(format!("{:#010x} reads {x:#010x} after writing {:#010x}", a + 4 * i as u32, vals[i]));
+            }
+        }
+        ctx.put("addr", hex(a));
+        ctx.put("words", back.iter().map(|x| hex(*x)).collect::<Vec<_>>());
+        Ok(())
+    })
+}
+
 pub fn peek(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let n = ctx.num_or("WORDS", 1) as usize;
-    halted(ctx, |ctx, o| {
-        let w = o.read_words(a & !3, n)?;
+    for_read(ctx, true, |ctx, o, nexus| {
+        let w = if nexus { o.nexus_read_words(a & !3, n, crate::e200_nexus::Size::Word)? } else { o.read_words(a & !3, n)? };
         for (i, x) in w.iter().enumerate() {
             ctx.say(format!("{:#010x}: {x:#010x}", (a & !3) + 4 * i as u32));
         }
@@ -534,9 +642,15 @@ pub fn poke(ctx: &mut Ctx) -> Result<(), Fail> {
 pub fn read(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let n = ctx.num("BYTES").unwrap() as usize;
-    halted(ctx, |ctx, o| {
+    let aligned = a & 3 == 0 && n % 4 == 0;
+    for_read(ctx, aligned, |ctx, o, nexus| {
         let t = Instant::now();
-        let b = o.read_bytes(a, n)?;
+        let b = if nexus {
+            let size = if a & 7 == 0 && n % 8 == 0 { crate::e200_nexus::Size::Double } else { crate::e200_nexus::Size::Word };
+            o.nexus_read_words(a, n / 4, size)?.iter().flat_map(|x| x.to_be_bytes()).collect()
+        } else {
+            o.read_bytes(a, n)?
+        };
         let secs = t.elapsed().as_secs_f64();
         ctx.put("addr", hex(a));
         ctx.put("bytes", n);

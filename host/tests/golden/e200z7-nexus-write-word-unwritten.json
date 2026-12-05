@@ -1,0 +1,22 @@
+{
+  "exit": 1,
+  "json": {
+    "command": "e200 nexus write",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "target_fault",
+      "message": "transport: Nexus write at 0x40000200: bus error (RWCS 0x50000006)"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "idcode": "0x06a4401d"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

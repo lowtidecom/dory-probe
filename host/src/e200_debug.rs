@@ -445,6 +445,9 @@ pub fn tck_plan<T: Transport, R: crate::e200_fast::Runner<T>>(
     let slow = slow_khz * 1000;
     let was_running = !o.halted();
     if was_running {
+        if let Some(at) = nexus_reference(&o) {
+            return tck_plan_nexus(o, clk_sys, slow_khz, steps, plan, bits, (at, ram.1));
+        }
         o.halt()?;
     }
     o.j.dap.swj_clock(slow)?;
@@ -529,6 +532,83 @@ pub fn tck_plan<T: Transport, R: crate::e200_fast::Runner<T>>(
     if was_running {
         o.resume()?;
     }
+    Ok((s, o))
+}
+
+/// Where a running z7's clock check reads its reference words, over Nexus: the start of the part file's largest
+/// flash region (on the MPC5777C the Large blocks, with the RCHW). None for a core with no Nexus path here (the
+/// z0h), or no part file with flash.
+fn nexus_reference<J: crate::e200::Jtag>(o: &Once<J>) -> Option<u32> {
+    if !o.has_edbsr() {
+        return None;
+    }
+    let l = crate::parts::active().by_once_id(o.once_id)?;
+    l.file.memory.as_ref()?.flash.iter().max_by_key(|r| r.size).map(|r| r.base)
+}
+
+/// [`tck_plan`] for a running z7: the core is never halted and nothing is written. The memory check is a Nexus
+/// block read of flash at each step, compared with the same words read at the slow clock (bench 2026-12-04:
+/// the old check halted the DEVB's program and wrote its SRAM at 0x40000000).
+fn tck_plan_nexus<T: Transport, R: crate::e200_fast::Runner<T>>(
+    o: Once<crate::e200_fast::EngineJtag<T, R>>,
+    clk_sys: u32,
+    slow_khz: u32,
+    steps: &[u32],
+    plan: crate::tck::Plan,
+    bits: usize,
+    reference_at: (u32, usize),
+) -> Result<(crate::tck::Sweep, Once<crate::e200_fast::EngineJtag<T, R>>), Error> {
+    use crate::e200_nexus::Size;
+    use crate::tck::{self, Outcome};
+    let slow = slow_khz * 1000;
+    let (at, n) = (reference_at.0, reference_at.1 & !1);
+    let mut o = o;
+    o.j.dap.swj_clock(slow)?;
+    let reference = o.nexus_read_words(at, n, Size::Double)?;
+    let aux = o.aux_ir;
+    let mut j = o.release()?;
+    let want = vec![Some(e200::idcode(&mut j)?)];
+    let expect = tck::bypass_loopback(&mut j.dap, bits, 1, None)?.delay;
+    let mut state = Some(Once::attach_core(j, false, aux)?);
+    let mut broken: Option<Error> = None;
+    let mut seed = 2u32;
+    let s = tck::run(steps, plan, |k| tck::jtag_actual_hz(clk_sys, k * 1000), |k, full| {
+        seed += 1;
+        let Some(o) = state.take() else {
+            return vec![Outcome::bad("attach", "the OnCE was lost at an earlier step")];
+        };
+        let mut v = vec![];
+        let r = (|| -> Result<Once<_>, Error> {
+            let mut j = o.release()?;
+            j.dap.swj_clock(k * 1000)?;
+            let bn = if full { bits } else { bits.min(1024) };
+            v.push(tck::bypass_outcome(tck::bypass_loopback(&mut j.dap, bn, seed, expect), expect));
+            v.push(tck::idcode_outcome(e200::idcode(&mut j).map(|i| vec![Some(i)]), &want));
+            j.dap.swj_clock(slow)?;
+            let mut o = Once::attach_core(j, false, aux)?;
+            if full && v.iter().all(|x| x.ok) {
+                o.j.dap.swj_clock(k * 1000)?;
+                let got = o.nexus_read_words(at, n, Size::Double);
+                o.j.dap.swj_clock(slow)?;
+                v.push(tck::pattern_outcome("nexus-read", &reference, got));
+            }
+            Ok(o)
+        })();
+        match r {
+            Ok(o) => state = Some(o),
+            Err(e) => {
+                v.push(Outcome::bad("attach", format!("at the slow clock between checks: {e}")));
+                broken.get_or_insert(e);
+            }
+        }
+        v
+    });
+    let mut o = match (state, broken) {
+        (Some(o), _) => o,
+        (None, Some(e)) => return Err(e),
+        (None, None) => return Err(err("the OnCE was lost during the speed sweep")),
+    };
+    o.j.dap.swj_clock(s.chosen_khz.unwrap_or(steps[0]) * 1000)?;
     Ok((s, o))
 }
 
@@ -691,8 +771,9 @@ impl<T: Transport, R: crate::e200_fast::Runner<T>> E200Target<T, R> {
     }
     fn run(&mut self, slow: u32, steps: &[u32], plan: crate::tck::Plan, bits: usize, ram: (u32, usize)) -> Result<crate::tck::Sweep, Error> {
         let o = self.o.take().ok_or_else(|| err("the OnCE was lost in an earlier sweep"))?;
-        // tck_plan halts a running core for the whole run (SRAM checks, the park before each release)
-        self.halted_running |= !o.halted();
+        // tck_plan halts a running core for the whole run (SRAM checks, the park before each release), except a
+        // z7's, whose check reads over Nexus
+        self.halted_running |= !o.halted() && nexus_reference(&o).is_none();
         let (s, o) = tck_plan(o, self.clk_sys, slow, steps, plan, bits, ram)?;
         self.o = Some(o);
         Ok(s)
@@ -1135,6 +1216,42 @@ mod tests {
         assert_eq!(c.source, "cached", "{c:?}");
         assert!(c.check.as_deref().unwrap().contains("sram"), "{c:?}");
         assert_eq!(t.o.as_ref().unwrap().j.dap.hz, c.khz * 1000, "left at the clock chosen");
+    }
+
+    #[test]
+    fn auto_tck_on_a_running_z7_reads_over_nexus_and_never_halts() {
+        use crate::e200_fast::{EngineJtag, ModelRunner};
+        use crate::tck_cache::{choose, Kind, MemStore, Where};
+        let mut f = FakeE200::new_z7();
+        f.jtag_id = Some(0x07C4_601D); // the MPC5777C's Core0 OnCE: the part file names its flash
+        f.max_request = 1040;
+        f.poke_be(0x0080_0000, &[0x01, 0x5A, 0, 0, 0x00, 0x80, 0x04, 0x00]);
+        let mut dap = Dap::new(f);
+        dap.connect(crate::dap::Port::Jtag).unwrap();
+        let o = Once::attach(EngineJtag { dap, runner: ModelRunner, off: false }, false).unwrap();
+        assert!(!o.halted());
+        let mut t = E200Target { o: Some(o), clk_sys: 150_000_000, idcode: 0, halted_running: false };
+        let id = t.id(0x1837_701D).unwrap();
+        let mut st = Where::Mem(MemStore::default());
+        let c = choose(&mut t, &mut st, Kind::E200, &id, false, false).unwrap();
+        assert!(!c.halted_core, "{c:?}");
+        let fk = &t.o.as_ref().unwrap().j.dap.transport;
+        assert_eq!(fk.halts, 0, "the core was never asked to halt");
+        assert!(fk.nexus_accesses > 0, "the memory check went over Nexus");
+        assert!(!t.o.as_ref().unwrap().halted());
+        // control: the same with a z0h's OnCE halts it for the SRAM checks
+        let mut f = FakeE200::new();
+        f.max_request = 1040;
+        f.poke_be(0x4000_0000, &[0u8; 1024]);
+        let mut dap = Dap::new(f);
+        dap.connect(crate::dap::Port::Jtag).unwrap();
+        let o = Once::attach(EngineJtag { dap, runner: ModelRunner, off: false }, false).unwrap();
+        let mut t = E200Target { o: Some(o), clk_sys: 150_000_000, idcode: 0, halted_running: false };
+        let id = t.id(0x06A4_401D).unwrap();
+        let mut st = Where::Mem(MemStore::default());
+        let c = choose(&mut t, &mut st, Kind::E200, &id, false, false).unwrap();
+        assert!(c.halted_core);
+        assert!(t.o.as_ref().unwrap().j.dap.transport.halts > 0);
     }
 
     #[test]

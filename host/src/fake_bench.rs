@@ -21,6 +21,7 @@ pub const BENCHES: &[(&str, &str)] = &[
     ("f4-bus", "the f4 with an I2C device (0x76, ID 0x58 at 0xD0) on PB8/PB9 and a SPI NOR (EF 40 18) on PA4-PA7"),
     ("f407", "the f4 as an STM32F407: DEV_ID 0x413, 1 MB of flash"),
     ("e200", "an MPC5606BK: the JTAGC and the e200z0h's OnCE"),
+    ("e200z7", "an MPC5777C's Core0 as the e200 fake sees it: the e200z759n3's OnCE (EDBCR0, 64-bit SRAM ECC) with Nexus 3 read/write access"),
     ("bs-t8", "a JTAG-DP and the DORY_T8 test part of tests/data/dory_t8.bsd"),
     ("not-arm", "a JTAG chain with no Arm TAP (JEP106 0x049 and 0x021) and no part file, an SW-DP behind it all the same"),
 ];
@@ -43,6 +44,13 @@ pub fn bench(name: &str) -> Option<Box<dyn Transport>> {
             // the engine model sends a whole script's commands at once
             f.max_request = 1040;
             // the flash routines run long (flash_mpc56.rs's tests)
+            f.run_limit = 10_000_000;
+            Box::new(Named(f))
+        }
+        "e200z7" => {
+            let mut f = crate::fake_e200::FakeE200::new_z7();
+            f.jtag_id = Some(0x07C4_601D);
+            f.max_request = 1040;
             f.run_limit = 10_000_000;
             Box::new(Named(f))
         }

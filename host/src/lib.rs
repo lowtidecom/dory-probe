@@ -19,6 +19,7 @@ pub mod doctor;
 pub mod e200;
 pub mod e200_debug;
 pub mod e200_fast;
+pub mod e200_nexus;
 pub mod e200_trace;
 pub mod engine;
 pub mod engine_model;

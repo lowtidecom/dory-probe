@@ -61,7 +61,7 @@ level it needs (the lock of dulse-design docs/148, `dory lock status`) and the f
 - An address says its base: `0x20000000` (hex) or `0d536870912` (decimal). A bare `20000000` is refused (exit 2),
   with both spellings in the message, since to most people it reads as hex and to a number rule as decimal (owner,
   2026-12-01). Other numbers (lengths, counts, clocks, pins) are hex with `0x` and decimal without: `16` or `0x10`.
-- `--probe SERIAL` (from `dory list`) when more than one probe is attached; `--fake f4|e200|bs-t8|not-arm` runs against a
+- `--probe SERIAL` (from `dory list`) when more than one probe is attached; `--fake f4|e200|e200z7|bs-t8|not-arm` runs against a
   simulated probe and target instead (`host/src/fake_bench.rs`).
 - `--part NAME` names the part file when the target doesn't pick one, and `--parts DIR` adds part files to the
   built-in set or replaces one of it (below).
@@ -69,6 +69,11 @@ level it needs (the lock of dulse-design docs/148, `dory lock status`) and the f
   which holds every TAP in reset while it is low. Dory drives it (high unless `=low`) before it connects and lets it
   go, as an input, when the command or the `serve` session ends. A halted e200 core stays halted across that
   (MPC5777C, 2026-12-04). `dory scan` names the parts that need one when nothing answers.
+- On an e200z759n3 (MPC5777C) that is running, `e200 peek`, `e200 read` and the `--khz` check read memory over
+  the core's Nexus 3 read/write access (`e200 nexus`, host/src/e200_nexus.rs), so the core isn't stopped. On the
+  MPC5777C-DEVB it read 172 KB/s in 64-bit accesses and 91 KB/s in 32-bit ones, the same bytes as halted reads
+  (8 MB of flash, 2026-12-04). A halted core is still read by injected loads. A 32-bit Nexus write to SRAM whose
+  doubleword was never written is a bus error: write SRAM first with `e200 nexus write --double`.
 - `--json` prints one JSON object on stdout and nothing else there:
   `{"ok", "command", "probe", "part", "level", "tck_khz", "result", "findings", "warnings", "elapsed_ms"}`, and
   `"error": {"kind", "message", "hint"}` when `ok` is false. `kind` is one of `usage`, `no_probe`, `probe_busy`,
@@ -287,9 +292,12 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory e200 capture` | `ADDR [--count N] [--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | a write watchpoint: pc, lr and the word at each hit |
 | `dory e200 once` | `RS [VALUE] [--bits N] [--halted] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | one OnCE register by its select, raw: read, or write and read back |
 | `dory e200 exec` | `WORD [--wbbr V] [--ffra] [--booke] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | run one instruction word on the halted core, as the program (its registers are changed); WBBRlow and the OSR after |
-| `dory e200 peek` | `ADDR [WORDS] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | read words |
+| `dory e200 nexus reg` | `INDEX [VALUE] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | one Nexus 3 register through the OnCE (NEXUS3-ACCESS), raw: read, or write and read back; the core isn't stopped |
+| `dory e200 nexus read` | `ADDR BYTES [--out FILE] [--double] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | read memory over the Nexus read/write access (RWA/RWCS/RWD), with the core running or halted as it is |
+| `dory e200 nexus write` | `ADDR VALUE.. [--double] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | write words over the Nexus read/write access, with the core running or halted as it is; read back the same way |
+| `dory e200 peek` | `ADDR [WORDS] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | read words: halting the core for it, except a running e200z7, read over Nexus |
 | `dory e200 poke` | `ADDR VALUE.. [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | write words, read back |
-| `dory e200 read` | `ADDR BYTES [--out FILE] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | read bytes |
+| `dory e200 read` | `ADDR BYTES [--out FILE] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | read bytes: halting the core for it, except a running e200z7, read over Nexus (whole words) |
 | `dory e200 load` | `FILE --at ADDR [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | write a file into RAM and read it back |
 | `dory e200 run-ram` | `FILE --at ADDR [--entry ADDR] [--stop ADDR] [--seconds S] [--swt-off] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | load code into RAM and run it |
 | `dory e200 stub` | `--image FILE CALL.. [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | load a stub and call its exports in order |

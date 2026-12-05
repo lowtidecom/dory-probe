@@ -29,6 +29,10 @@ pub const PFCR0: u32 = 0x18C7_80ED;
 pub const SRAM: u32 = 0x4000_0000;
 pub const SRAM_LEN: u32 = 0x1_4000;
 
+fn e200_nexus_ac() -> u32 {
+    crate::e200_nexus::rwcs::AC
+}
+
 pub struct FakeE200 {
     pub jtagc_capture: u32,
     state: TapState,
@@ -80,6 +84,19 @@ pub struct FakeE200 {
     pub edbsr0: u32,
     /// The OnCE JTAG ID to report instead of the core's own (a test's control: a z7 that says it's a z0h)
     pub jtag_id: Option<u32>,
+    /// Nexus 3 read/write access (e200_nexus.rs): the select a first DR pass made, RWCS's control bits, RWA, a
+    /// read's words not yet taken from RWD, a write's words given so far, and the status bits
+    nexus_sel: Option<(u8, bool)>,
+    rw_ctl: u32,
+    rw_addr: u32,
+    rw_out: Vec<u32>,
+    rw_in: Vec<u32>,
+    rw_dv: bool,
+    rw_err: bool,
+    /// Nexus accesses made (a test checks the core wasn't needed for them)
+    pub nexus_accesses: usize,
+    /// Halts asked of the running core through OCR[DR]
+    pub halts: usize,
 }
 
 impl Default for FakeE200 {
@@ -131,6 +148,15 @@ impl FakeE200 {
             edbcr0: 0,
             edbsr0: 0,
             jtag_id: None,
+            nexus_sel: None,
+            rw_ctl: 0,
+            rw_addr: 0,
+            rw_out: vec![],
+            rw_in: vec![],
+            rw_dv: false,
+            rw_err: false,
+            nexus_accesses: 0,
+            halts: 0,
         };
         f.gpr[31] = 0x5A5A_5A5A;
         f.sprs.insert(e200::spr::PVR, PVR);
@@ -607,6 +633,111 @@ impl FakeE200 {
         s
     }
 
+    fn rw_words(&self) -> usize {
+        if self.rw_ctl >> 27 & 7 == 3 {
+            2
+        } else {
+            1
+        }
+    }
+
+    fn rw_cnt(&self) -> u32 {
+        self.rw_ctl >> 2 & 0x3FFF
+    }
+
+    fn nexus_reg(&self, idx: u8) -> u32 {
+        match idx {
+            crate::e200_nexus::reg::RWCS => self.rw_ctl & !3 | (self.rw_err as u32) << 1 | self.rw_dv as u32,
+            crate::e200_nexus::reg::RWA => self.rw_addr,
+            // RWD carries the bus's bytes little end first (bench 2026-12-04)
+            crate::e200_nexus::reg::RWD => self.rw_out.first().copied().unwrap_or(0).swap_bytes(),
+            _ => 0,
+        }
+    }
+
+    /// One access of the block RWCS started, at RWA: a read fills RWD
+    fn nexus_read_access(&mut self) {
+        self.nexus_accesses += 1;
+        let n = self.rw_words();
+        let words: Option<Vec<u32>> = (0..n).map(|k| self.load(self.rw_addr + 4 * k as u32, 4)).collect();
+        match words {
+            Some(w) => {
+                self.rw_out = w;
+                self.rw_dv = true;
+            }
+            None => {
+                self.rw_err = true;
+                self.rw_dv = false;
+                self.rw_ctl &= !e200_nexus_ac();
+            }
+        }
+    }
+
+    fn nexus_next(&mut self) {
+        let n = self.rw_words() as u32;
+        self.rw_addr = self.rw_addr.wrapping_add(4 * n);
+        let cnt = self.rw_cnt().saturating_sub(1);
+        self.rw_ctl = self.rw_ctl & !(0x3FFF << 2) | cnt << 2;
+        if cnt == 0 {
+            self.rw_ctl &= !e200_nexus_ac();
+        }
+    }
+
+    fn nexus_write_reg(&mut self, idx: u8, v: u32) {
+        use crate::e200_nexus::{reg, rwcs};
+        match idx {
+            reg::RWA => self.rw_addr = v,
+            reg::RWCS => {
+                self.rw_ctl = v & !3;
+                self.rw_err = false;
+                self.rw_dv = false;
+                self.rw_out.clear();
+                self.rw_in.clear();
+                if v & rwcs::AC != 0 && v & rwcs::RW == 0 && self.rw_cnt() > 0 {
+                    self.nexus_read_access();
+                }
+            }
+            reg::RWD if self.rw_ctl & rwcs::AC != 0 && self.rw_ctl & rwcs::RW != 0 => {
+                self.rw_in.push(v.swap_bytes());
+                if self.rw_in.len() == self.rw_words() {
+                    self.nexus_accesses += 1;
+                    let w = std::mem::take(&mut self.rw_in);
+                    let a = self.rw_addr;
+                    let ok = if w.len() == 2 && a & 7 == 0 && self.sram_dw(a) {
+                        // a 64-bit write gives the doubleword its ECC
+                        self.sram_ok.insert(a);
+                        self.sram_ok.insert(a + 4);
+                        self.store(a, 4, w[0]) && self.store(a + 4, 4, w[1])
+                    } else {
+                        w.iter().enumerate().all(|(k, &x)| self.store(a + 4 * k as u32, 4, x))
+                    };
+                    if ok {
+                        self.nexus_next();
+                    } else {
+                        self.rw_err = true;
+                        self.rw_ctl &= !rwcs::AC;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// A read of RWD takes the word it showed; the last of an access starts the next one
+    fn nexus_after_read(&mut self, idx: u8) {
+        if idx != crate::e200_nexus::reg::RWD || self.rw_out.is_empty() {
+            return;
+        }
+        self.rw_out.remove(0);
+        if self.rw_out.is_empty() {
+            self.rw_dv = false;
+            self.nexus_next();
+            if self.rw_ctl & crate::e200_nexus::rwcs::AC != 0 {
+                self.nexus_read_access();
+            }
+        }
+    }
+
     fn capture_dr(&mut self) {
         self.paused = false;
         self.shift = if !self.once_owns {
@@ -617,6 +748,14 @@ impl FakeE200 {
             }
         } else {
             let rs = self.ocmd & 0x7F;
+            if self.ocmd == rs::NEXUS3 && self.z7 {
+                self.shift = match self.nexus_sel {
+                    Some((idx, false)) => bits(self.nexus_reg(idx) as u128, 32),
+                    Some((_, true)) => vec![false; 32],
+                    None => vec![false; 8],
+                };
+                return;
+            }
             if rs == rs::CPUSCR {
                 self.cpuscr.to_bits()
             } else {
@@ -626,7 +765,14 @@ impl FakeE200 {
     }
 
     fn update_dr(&mut self) {
-        if self.once_owns {
+        if self.once_owns && self.z7 && self.ocmd == rs::NEXUS3 {
+            let v = value(&self.shift) as u32;
+            match self.nexus_sel.take() {
+                None => self.nexus_sel = Some(((v >> 1 & 0x7F) as u8, v & 1 != 0)),
+                Some((idx, true)) => self.nexus_write_reg(idx, v),
+                Some((idx, false)) => self.nexus_after_read(idx),
+            }
+        } else if self.once_owns {
             let (read, go, ex, rs) = (self.ocmd & 0x200 != 0, self.ocmd & 0x100 != 0, self.ocmd & 0x80 != 0, self.ocmd & 0x7F);
             let v = value(&self.shift) as u32;
             if !read {
@@ -635,6 +781,7 @@ impl FakeE200 {
                     rs::OCR => {
                         self.ocr = v;
                         if v & ocr::DR != 0 && self.running() {
+                            self.halts += 1;
                             let pc = self.run_pc;
                             self.enter_debug(pc);
                         }
@@ -706,6 +853,7 @@ impl FakeE200 {
                 self.jtagc_ir = e200::IR_IDCODE;
                 self.ocmd = 0x202;
                 self.ocr = 0;
+                self.nexus_sel = None;
                 self.dbcr0 &= !dbcr0::EDM;
             }
             PauseDr => self.paused = true,

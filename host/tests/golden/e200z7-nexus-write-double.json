@@ -1,0 +1,22 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 nexus write",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "addr": "0x40000100",
+      "idcode": "0x06a4401d",
+      "words": [
+        "0x11111111",
+        "0x22222222"
+      ]
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}
