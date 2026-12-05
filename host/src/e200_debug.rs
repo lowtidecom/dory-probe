@@ -462,10 +462,11 @@ pub fn tck_plan<T: Transport, R: crate::e200_fast::Runner<T>>(
     // park before every release: the entry image (PC, MSR) and the clobbered GPRs go back, or the next attach
     // reads the state the debugger's own instructions left (a PC of 0x80000008 on the board, 2026-11-30)
     o.park()?;
+    let aux = o.aux_ir;
     let mut j = o.release()?;
     let want = vec![Some(e200::idcode(&mut j)?)];
     let expect = tck::bypass_loopback(&mut j.dap, bits, 1, None)?.delay;
-    let mut state = Some(Once::attach(j, false)?);
+    let mut state = Some(Once::attach_core(j, false, aux)?);
     let mut broken: Option<Error> = None;
     let mut seed = 2u32;
     let s = tck::run(steps, plan, |k| tck::jtag_actual_hz(clk_sys, k * 1000), |k, full| {
@@ -483,7 +484,7 @@ pub fn tck_plan<T: Transport, R: crate::e200_fast::Runner<T>>(
             v.push(tck::bypass_outcome(tck::bypass_loopback(&mut j.dap, n, seed, expect), expect));
             v.push(tck::idcode_outcome(e200::idcode(&mut j).map(|i| vec![Some(i)]), &want));
             j.dap.swj_clock(slow)?;
-            let mut o = Once::attach(j, false)?;
+            let mut o = Once::attach_core(j, false, aux)?;
             if full && v.iter().all(|x| x.ok) {
                 o.j.dap.swj_clock(k * 1000)?;
                 let got = o.read_words(ram.0, ram.1);

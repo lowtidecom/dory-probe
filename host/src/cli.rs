@@ -230,6 +230,7 @@ pub mod groups {
         flag("--rescan", "with auto: search again"),
         flag("--tlr", "a Test-Logic-Reset first (forgets the OnCE's breakpoints)"),
         flag("--slow", "no engine: every word by plain CMSIS-DAP, for timing the two"),
+        opt("--cpu", Ty::Num, "N", "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)"),
     ];
 }
 

@@ -5967,6 +5967,12 @@
               "type": "text"
             },
             {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -6033,6 +6039,12 @@
               "how": "flag",
               "name": "--slow",
               "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -6103,6 +6115,12 @@
               "type": "text"
             },
             {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -6169,6 +6187,12 @@
               "how": "flag",
               "name": "--slow",
               "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -6245,6 +6269,12 @@
               "type": "text"
             },
             {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -6311,6 +6341,12 @@
               "how": "flag",
               "name": "--slow",
               "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -6387,6 +6423,12 @@
               "type": "text"
             },
             {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -6461,6 +6503,12 @@
               "type": "text"
             },
             {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -6533,6 +6581,12 @@
               "how": "flag",
               "name": "--slow",
               "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -6621,6 +6675,12 @@
               "type": "text"
             },
             {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -6695,6 +6755,12 @@
               "type": "text"
             },
             {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -6761,6 +6827,12 @@
               "how": "flag",
               "name": "--slow",
               "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -6837,6 +6909,12 @@
               "type": "text"
             },
             {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -6911,6 +6989,12 @@
               "type": "text"
             },
             {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -6977,6 +7061,12 @@
               "how": "flag",
               "name": "--slow",
               "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -7051,6 +7141,12 @@
               "how": "flag",
               "name": "--slow",
               "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -7139,6 +7235,12 @@
               "type": "text"
             },
             {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -7223,6 +7325,12 @@
               "how": "flag",
               "name": "--slow",
               "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -7317,6 +7425,12 @@
               "type": "text"
             },
             {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -7397,6 +7511,12 @@
               "type": "text"
             },
             {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -7475,6 +7595,12 @@
               "how": "flag",
               "name": "--slow",
               "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -7563,6 +7689,12 @@
               "type": "text"
             },
             {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -7641,6 +7773,12 @@
               "how": "flag",
               "name": "--slow",
               "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -7747,6 +7885,12 @@
               "type": "text"
             },
             {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -7825,6 +7969,12 @@
               "how": "flag",
               "name": "--slow",
               "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
@@ -7947,6 +8097,12 @@
               "how": "flag",
               "name": "--slow",
               "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
             },
             {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",

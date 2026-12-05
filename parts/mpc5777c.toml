@@ -6,8 +6,9 @@
 # the part's GPIO or flash yet (dulse branches mpc5777c-ingest and mpc5777c-model), so no [pins], [flash] or
 # [clocks]: dory has no C55 flash routine, and the doctor's register checks are the MPC5606BK's only.
 #
-# Core0 is what dory reaches today: its OnCE answers ACCESS_AUX_TAP_ONCE (10001) as the MPC5606BK's does. Core1's
-# OnCE is ACCESS_AUX_ONCE_1 (11001, RM Table 58-2 p.2924), which dory doesn't load yet.
+# Core0's OnCE answers ACCESS_AUX_TAP_ONCE (10001) as the MPC5606BK's does; Core1's is ACCESS_AUX_ONCE_1 (11001, RM
+# Table 58-2 p.2924), which the e200 commands load with --cpu 1. Core1 is held in reset until Core0 writes
+# SIU_RSTVEC1 (RM §8.2.41, 0xC3F9_09B0).
 
 format = 1
 
@@ -27,7 +28,7 @@ jtag = [{ idcode = 0x1837701D, ir_len = 5, what = "JTAGC; Core0's OnCE behind AC
 once = { idcode = 0x07C4601D, ir_len = 10, what = "Core0's e200z759n3 OnCE: the chain while ACCESS_AUX_TAP_ONCE is in effect" }
 tap_enable = { pin = "JCOMP", level = "high", what = "JCOMP has a weak internal pull-down (and 10 kohm R21 on the MPC5777C-DEVB): low holds the JTAGC and every TAP behind it in reset, TDO high-Z, so nothing answers. Wire it to a free Dory pin and pass --tap-enable GPn" }
 cite = "RM Rev. 8.1 ch. 55 (JTAGC: §55.1.3 the reset sources, §55.4.1 'enabled by setting JCOMP to a logic 1 value', a 5-bit IR p.2841), Table 58-2 p.2924 (the ACCESS_AUX opcodes), p.2938 (JCOMP asserted resets all TAP controllers); the IO definition sheet's Misc Pins (JCOMP on VDDE2 with a pull-down)"
-checked = "bench 2026-12-04, MPC5777C-DEVB (J115, JCOMP on Dory GP8): one TAP, IR 5, Capture-IR 0b00001; Core0's OnCE JTAG ID 0x07C4601D; a halt kept across a JCOMP release between two dory commands"
+checked = "bench 2026-12-04, MPC5777C-DEVB (J115, JCOMP on Dory GP8): one TAP, IR 5, Capture-IR 0b00001; Core0's OnCE JTAG ID 0x07C4601D, and Core1's the same through 11001 (OSR RESET until SIU_RSTVEC1 released it; then halted, read and resumed); a halt kept across a JCOMP release between two dory commands"
 
 [memory]
 flash = [

@@ -102,7 +102,11 @@ pub mod osr {
 
 /// OCR bits
 pub mod ocr {
+    /// D_DMDIS (e200z759n3 CRM Rev. 2 Figure 12-23, Table 12-25 p.707): the debugger's data accesses skip the MMU,
+    /// 1:1, with WIMGE from the D_D* bits below and no TLB miss; D_DI cache-inhibited, D_DG guarded
     pub const DMDIS: u32 = 0x0000_8000;
+    pub const D_DI: u32 = 0x0000_1000;
+    pub const D_DG: u32 = 0x0000_0400;
     pub const WKUP: u32 = 0x0000_0004;
     pub const FDB: u32 = 0x0000_0002;
     pub const DR: u32 = 0x0000_0001;
@@ -188,6 +192,8 @@ pub mod vle {
     pub const NOP: u32 = 0x1800_D000;
     pub const E_LWZ_R31_R30: u32 = 0x53FE_0000;
     pub const E_STW_R31_R30: u32 = 0x57FE_0000;
+    /// e_stmw r30,0(r29) (powerpc-linux-gnu-as -mvle, read back): r30 then r31 as one aligned 64-bit store
+    pub const E_STMW_R30_R29: u32 = 0x1BDD_0900;
     pub const E_LHZ_R31_R30: u32 = 0x5BFE_0000;
     pub const E_STH_R31_R30: u32 = 0x5FFE_0000;
     pub const E_LBZ_R31_R30: u32 = 0x33FE_0000;
@@ -234,6 +240,11 @@ pub mod spr {
     pub const MCSR: u32 = 572;
     pub const HID0: u32 = 1008;
     pub const SVR: u32 = 1023;
+}
+
+/// The OCMD that writes the OCR
+const fn ocr_write() -> u16 {
+    rs::OCR
 }
 
 /// One IR or DR scan from Run-Test/Idle back to Run-Test/Idle, never through Pause.
@@ -457,6 +468,8 @@ pub struct Once<J: Jtag> {
     pub redone: u32,
     /// The OnCE JTAG ID read at attach: which core this is (z0h, z759n3)
     pub once_id: u32,
+    /// The JTAGC instruction that selects this core's OnCE (ACCESS_AUX_TAP_ONCE, or ACCESS_AUX_ONCE_1)
+    pub aux_ir: u32,
 }
 
 impl<J: Jtag> Once<J> {
@@ -464,20 +477,26 @@ impl<J: Jtag> Once<J> {
     /// OCR and DBCR0[EDM]), then load ACCESS_AUX_TAP_ONCE. The OSR the first OCMD scan captures must have
     /// its fixed bits, or nothing answers.
     /// Without `tlr`, a TAP left in a state the Pause-DR pass can't recover is reset and tried again.
-    pub fn attach(mut j: J, tlr: bool) -> Result<Once<J>, Error> {
+    pub fn attach(j: J, tlr: bool) -> Result<Once<J>, Error> {
+        Self::attach_core(j, tlr, IR_ACCESS_AUX_TAP_ONCE)
+    }
+
+    /// [`Once::attach`] to the OnCE `aux_ir` selects: ACCESS_AUX_TAP_ONCE for Core0, ACCESS_AUX_ONCE_1 for an
+    /// MPC5777C's Core1
+    pub fn attach_core(mut j: J, tlr: bool, aux_ir: u32) -> Result<Once<J>, Error> {
         if tlr {
             j.tlr()?;
         }
         j.pause_dr()?;
-        let r = j.scans(&[Scan::ir(IR_ACCESS_AUX_TAP_ONCE as u64, JTAGC_IR_LEN)])?;
+        let r = j.scans(&[Scan::ir(aux_ir as u64, JTAGC_IR_LEN)])?;
         let cap = value(&r[0]) as u32;
         if cap & 0b11 != 0b01 {
             if !tlr {
-                return Self::attach(j, true);
+                return Self::attach_core(j, true, aux_ir);
             }
             return Err(err(format!("the JTAGC's IR captured {cap:#07b}, not 0bxxx01: not a JTAGC, or no target")));
         }
-        let mut o = Once { j, entry: None, saved: vec![], safe_pc: 0, exec_pc: None, timeout: Duration::from_millis(500), last_osr: Osr(0), redone: 0, once_id: 0 };
+        let mut o = Once { j, entry: None, saved: vec![], safe_pc: 0, exec_pc: None, timeout: Duration::from_millis(500), last_osr: Osr(0), redone: 0, once_id: 0, aux_ir };
         let s = o.status()?;
         if !s.valid() {
             return Err(err(format!("OnCE status {s} hasn't its fixed 0b001: the OnCE TAP didn't answer")));
@@ -554,11 +573,21 @@ impl<J: Jtag> Once<J> {
         }
     }
 
-    /// Debug mode set up for a session: DR cleared, WKUP (clocks on) and FDB (se_illegal breaks) kept, and
-    /// external debug mode on (the first DBCR0 write changes only EDM). The breakpoint and watchpoint
-    /// enables in DBCR0 are kept, so `dory e200 break` outlasts the commands after it.
+    /// The OCR while the debugger works on a halted core: WKUP (clocks on), FDB (se_illegal breaks), and on the
+    /// e200z759n3 the debug MMU bypass: data accesses 1:1, cache-inhibited and guarded, whatever the program's
+    /// TLBs say (outbox Q2, decided 2026-12-04). Without it a stuffed store to SRAM the program's TLB doesn't map
+    /// took a machine check (0x4007F004 on the DEVB, 2026-12-04).
+    pub fn ocr_session(&self) -> u32 {
+        let base = ocr::WKUP | ocr::FDB;
+        if self.has_edbsr() { base | ocr::DMDIS | ocr::D_DI | ocr::D_DG } else { base }
+    }
+
+    /// Debug mode set up for a session: DR cleared, [`Once::ocr_session`], and external debug mode on (the first
+    /// DBCR0 write changes only EDM). The breakpoint and watchpoint enables in DBCR0 are kept, so `dory e200
+    /// break` outlasts the commands after it.
     fn enter_session(&mut self) -> Result<(), Error> {
-        self.write32(rs::OCR, ocr::WKUP | ocr::FDB)?;
+        let v = self.ocr_session();
+        self.write32(rs::OCR, v)?;
         let d = self.read32(rs::DBCR0)?;
         self.set_dbcr0(d & dbcr0::USER)?;
         self.saved.clear();
@@ -647,12 +676,32 @@ impl<J: Jtag> Once<J> {
         self.write32(rs::OCR, ocr::DR | ocr::WKUP)?;
         crate::clock::sleep(hold);
         self.j.set_reset(false)?;
+        if self.has_edbsr() {
+            self.rerequest_halt()?;
+        }
         self.wait_debug("reset into debug")?;
         let e = self.read_cpuscr()?;
         self.entry = Some(e);
         self.saved.clear();
         self.enter_session()?;
         Ok(e)
+    }
+
+    /// After nRESET on the MPC5777C the OCR's debug request doesn't survive the part's own reset sequence (the core
+    /// ran its image, 2026-12-04): select the OnCE again and write OCR[DR] until the core stops, as soon as it can
+    fn rerequest_halt(&mut self) -> Result<(), Error> {
+        let t = Instant::now();
+        loop {
+            self.j.pause_dr()?;
+            let r = self.j.scans(&[Scan::ir(self.aux_ir as u64, JTAGC_IR_LEN), Scan::ir((ocr_write()) as u64, OCMD_LEN), Scan::dr((ocr::DR | ocr::WKUP) as u128, 32), Scan::ir((OCMD_READ | rs::NONE) as u64, OCMD_LEN)])?;
+            let s = self.osr_of(&r[3]);
+            if s.valid() && s.debug() {
+                return Ok(());
+            }
+            if t.elapsed() > self.timeout {
+                return Err(err(format!("reset into debug: no debug mode after {:?} of asking again (OSR {s})", self.timeout)));
+            }
+        }
     }
 
     /// nRESET pulsed with no debug request: the part boots as it would
@@ -819,6 +868,9 @@ impl<J: Jtag> Once<J> {
     /// Words written with e_stw (r31 the data, the address through FFRA), each one's two instructions
     /// checked through the OSR the next scan captures
     pub fn write_words(&mut self, addr: u32, words: &[u32]) -> Result<(), Error> {
+        if self.has_edbsr() {
+            return self.write_words_64(addr, words);
+        }
         if words.len() >= crate::e200_fast::MIN_WORDS {
             if let Some(r) = crate::e200_fast::write_words(self, addr, words) {
                 return r;
@@ -854,6 +906,57 @@ impl<J: Jtag> Once<J> {
                         let a = addr.wrapping_add(4 * (ci * per + j) as u32);
                         return Err(err(format!("write at {a:#010x}: {what} didn't complete (OSR {s})")));
                     }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Words written as aligned doublewords with e_stmw r30,r31: the MPC5777C's SRAM keeps ECC per 64 bits, so a
+    /// narrower store is a read-modify-write that faults on a doubleword never written (RM Rev. 8.1 §24.4.2.2,
+    /// §24.5; a stuffed e_stw into the DEVB's unused SRAM took an exception, 2026-12-04). A word that shares a
+    /// doubleword with the range but isn't in it is read first, so that doubleword must hold valid ECC already:
+    /// start and end on 8-byte boundaries to write SRAM nothing has written.
+    pub fn write_words_64(&mut self, addr: u32, words: &[u32]) -> Result<(), Error> {
+        if addr & 3 != 0 {
+            return Err(err(format!("{addr:#010x} isn't word aligned")));
+        }
+        if words.is_empty() {
+            return Ok(());
+        }
+        let start = addr & !7;
+        let mut all = vec![];
+        if start != addr {
+            all.push(self.read_words(start, 1)?[0]);
+        }
+        all.extend_from_slice(words);
+        if all.len() % 2 == 1 {
+            let end = start + 4 * all.len() as u32;
+            all.push(self.read_words(end, 1)?[0]);
+        }
+        for r in [29, 30, 31] {
+            self.save_gpr(r)?;
+        }
+        let e = self.need_halt()?;
+        let per = 4;
+        for (ci, chunk) in all.chunks(2 * per).enumerate() {
+            let mut scans = vec![];
+            for (j, pair) in chunk.chunks(2).enumerate() {
+                let a = start.wrapping_add(8 * (ci * per + j) as u32);
+                for (insn, w) in [(vle::e_ori(30, 30), pair[0]), (vle::e_ori(31, 31), pair[1]), (vle::E_STMW_R30_R29, a)] {
+                    let [i, d, _, _] = self.exec_scans(&e, insn, w, true);
+                    scans.extend([i, d]);
+                }
+            }
+            scans.push(Scan::ir((OCMD_READ | rs::NONE) as u64, OCMD_LEN));
+            let r = self.j.scans(&scans)?;
+            // scan 2k+2 captures the OSR after instruction k
+            for k in 0..3 * chunk.len().div_ceil(2) {
+                let s = Osr(value(&r[2 * k + 2]) as u16);
+                self.last_osr = s;
+                if !s.debug() || s.err() {
+                    let a = start.wrapping_add(8 * (ci * per + k / 3) as u32);
+                    return Err(err(format!("write at {a:#010x}: {} didn't complete (OSR {s})", ["e_ori r30", "e_ori r31", "e_stmw"][k % 3])));
                 }
             }
         }
@@ -917,7 +1020,7 @@ impl<J: Jtag> Once<J> {
         let img = e.resume_image().map_err(err)?;
         self.restore()?;
         self.clear_events()?;
-        self.write32(rs::OCR, ocr::WKUP | ocr::FDB)?;
+        self.write32(rs::OCR, self.ocr_session())?;
         self.write_reg(OCMD_GO | OCMD_EX | rs::CPUSCR, img.to_bits())?;
         self.entry = None;
         self.write32(rs::OCR, ocr::FDB)?;
@@ -985,7 +1088,7 @@ impl<J: Jtag> Once<J> {
         self.entry = Some(h);
         let dbsr = self.events()?;
         self.clear_events()?;
-        self.write32(rs::OCR, ocr::WKUP | ocr::FDB)?;
+        self.write32(rs::OCR, self.ocr_session())?;
         if h.pc != stop {
             return Err(err(format!("stopped at pc {:#010x}, not at {stop:#010x} (DBSR {dbsr:#010x}, OSR {s})", h.pc)));
         }
@@ -1145,6 +1248,42 @@ pub fn call_stub<J: Jtag>(o: &mut Once<J>, img: &crate::stub::Image, name: &str,
 mod tests {
     use super::*;
     use crate::fake_e200::FakeE200;
+
+    /// A reset into debug on the z7 asks again after RESET_B is released, since the part's reset sequence drops the
+    /// request made during it. Control: a z7 that reports the z0h's OnCE ID (one request, the old way) runs on.
+    #[test]
+    fn z7_reset_halt_asks_again() {
+        for (z0h_id, halts) in [(false, true), (true, false)] {
+            let mut f = FakeE200::new_z7();
+            if z0h_id {
+                f.jtag_id = Some(crate::fake_e200::CORE_JTAG_ID);
+            }
+            let mut d = Dap::new(f);
+            d.connect(crate::dap::Port::Jtag).unwrap();
+            let mut o = Once::attach(d, true).unwrap();
+            o.timeout = Duration::from_millis(50);
+            assert_eq!(o.reset_halt(Duration::from_millis(1)).is_ok(), halts, "z0h id {z0h_id}");
+        }
+    }
+
+    /// The z7 writes memory as aligned 64-bit e_stmw pairs: SRAM nothing has written takes them, and the words read
+    /// back. Control: the z0h's one-word e_stw path on the same z7 SRAM fails.
+    #[test]
+    fn z7_writes_sram_as_doublewords() {
+        let mut d = Dap::new(FakeE200::new_z7());
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(d, true).unwrap();
+        o.halt().unwrap();
+        assert!(o.has_edbsr());
+        let w = [0x1111_1111, 0x2222_2222, 0x3333_3333, 0x4444_4444, 0x5555_5555, 0x6666_6666];
+        o.write_words(0x4000_0100, &w).unwrap();
+        assert_eq!(o.read_words(0x4000_0100, 6).unwrap(), w);
+        // one word inside a doubleword now written: its partner is read and kept
+        o.write_words(0x4000_0104, &[0xABCD_0000]).unwrap();
+        assert_eq!(o.read_words(0x4000_0100, 2).unwrap(), [0x1111_1111, 0xABCD_0000]);
+        // control: word stores into SRAM never written fail on this core
+        assert!(o.write_words_slow(0x4000_0200, &[1, 2]).is_err());
+    }
 
     fn once() -> Once<Dap<FakeE200>> {
         let mut d = Dap::new(FakeE200::new());

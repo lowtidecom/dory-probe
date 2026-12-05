@@ -267,32 +267,32 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory bs write-bsdl` | `--map MAP.json [--bsdl REF] [--entity NAME] --out F.bsd` | - | a BSDL from a measured map, with nothing in it that wasn't measured (no probe) |
 | `dory bs diff` | `--bsdl MEASURED.bsd --ref REF.bsd [--all]` | - | a measured BSDL against a reference, by cell and by port (no probe) |
 | `dory e200 doctor` | `[--khz N]` | inspect | the JTAGC, the OnCE hand-over, the core, SRAM, and the speed sweep |
-| `dory e200 id` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | the JTAGC IDCODE, OnCE JTAG ID, SIUL MIDR and PFCR0 |
-| `dory e200 status` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | the OSR, and the CPUSCR if halted |
-| `dory e200 halt` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | halt the core |
-| `dory e200 go` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | resume the core |
-| `dory e200 step` | `[N] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | single-step |
-| `dory e200 regs` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | the GPRs, CR, LR, CTR, XER and the exception SPRs |
-| `dory e200 set-pc` | `ADDR [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | debug | set the pc of the halted core |
-| `dory e200 reset` | `[--halt] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | reset the part |
-| `dory e200 break` | `ADDR [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | an IAC breakpoint (kept until clear, or a --tlr) |
-| `dory e200 watchpoint` | `ADDR [--read] [--write] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | a DAC watchpoint |
-| `dory e200 clear` | `[WHAT] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | clear breakpoints and watchpoints |
-| `dory e200 breaks` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | the breakpoints and watchpoints set |
-| `dory e200 wait` | `[--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | wait for a halt (exit 3 if still running) |
-| `dory e200 clocks` | `[--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | MPC5606BK: the core clock from ME/CGM, measured with the STM, and the crystal it implies |
-| `dory e200 faults` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | the exception registers and the reset flags |
-| `dory e200 profile` | `[--samples N] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | PC samples, each by halting the core |
-| `dory e200 sample` | `ADDR.. [--count N] [--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | words read at intervals, halting the core for each |
-| `dory e200 capture` | `ADDR [--count N] [--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | a write watchpoint: pc, lr and the word at each hit |
-| `dory e200 once` | `RS [VALUE] [--bits N] [--halted] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | debug | one OnCE register by its select, raw: read, or write and read back |
-| `dory e200 peek` | `ADDR [WORDS] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | read words |
-| `dory e200 poke` | `ADDR VALUE.. [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | debug | write words, read back |
-| `dory e200 read` | `ADDR BYTES [--out FILE] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | read bytes |
-| `dory e200 load` | `FILE --at ADDR [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | debug | write a file into RAM and read it back |
-| `dory e200 run-ram` | `FILE --at ADDR [--entry ADDR] [--stop ADDR] [--seconds S] [--swt-off] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | debug | load code into RAM and run it |
-| `dory e200 stub` | `--image FILE CALL.. [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | debug | load a stub and call its exports in order |
-| `dory e200 trace` | `FILE --at ADDR [--entry ADDR] --steps N [--fill ADDR:BYTES].. [--window ADDR:BYTES].. [--spr NAME,..] [--through-exceptions] --out FILE.json [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | debug | reset into debug, load, and step one instruction at a time, recording the state after each |
+| `dory e200 id` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | the JTAGC IDCODE, OnCE JTAG ID, SIUL MIDR and PFCR0 |
+| `dory e200 status` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | the OSR, and the CPUSCR if halted |
+| `dory e200 halt` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | halt the core |
+| `dory e200 go` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | resume the core |
+| `dory e200 step` | `[N] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | single-step |
+| `dory e200 regs` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | the GPRs, CR, LR, CTR, XER and the exception SPRs |
+| `dory e200 set-pc` | `ADDR [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | set the pc of the halted core |
+| `dory e200 reset` | `[--halt] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | reset the part |
+| `dory e200 break` | `ADDR [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | an IAC breakpoint (kept until clear, or a --tlr) |
+| `dory e200 watchpoint` | `ADDR [--read] [--write] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | a DAC watchpoint |
+| `dory e200 clear` | `[WHAT] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | clear breakpoints and watchpoints |
+| `dory e200 breaks` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | the breakpoints and watchpoints set |
+| `dory e200 wait` | `[--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | wait for a halt (exit 3 if still running) |
+| `dory e200 clocks` | `[--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | MPC5606BK: the core clock from ME/CGM, measured with the STM, and the crystal it implies |
+| `dory e200 faults` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | the exception registers and the reset flags |
+| `dory e200 profile` | `[--samples N] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | PC samples, each by halting the core |
+| `dory e200 sample` | `ADDR.. [--count N] [--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | words read at intervals, halting the core for each |
+| `dory e200 capture` | `ADDR [--count N] [--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | a write watchpoint: pc, lr and the word at each hit |
+| `dory e200 once` | `RS [VALUE] [--bits N] [--halted] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | one OnCE register by its select, raw: read, or write and read back |
+| `dory e200 peek` | `ADDR [WORDS] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | read words |
+| `dory e200 poke` | `ADDR VALUE.. [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | write words, read back |
+| `dory e200 read` | `ADDR BYTES [--out FILE] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | read bytes |
+| `dory e200 load` | `FILE --at ADDR [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | write a file into RAM and read it back |
+| `dory e200 run-ram` | `FILE --at ADDR [--entry ADDR] [--stop ADDR] [--seconds S] [--swt-off] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | load code into RAM and run it |
+| `dory e200 stub` | `--image FILE CALL.. [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | load a stub and call its exports in order |
+| `dory e200 trace` | `FILE --at ADDR [--entry ADDR] --steps N [--fill ADDR:BYTES].. [--window ADDR:BYTES].. [--spr NAME,..] [--through-exceptions] --out FILE.json [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | reset into debug, load, and step one instruction at a time, recording the state after each |
 <!-- dory commands --markdown: end -->
 
 ### More about the commands

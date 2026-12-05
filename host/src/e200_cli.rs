@@ -28,7 +28,12 @@ fn hex(v: u32) -> String {
 fn connect(ctx: &mut Ctx) -> Result<(O, u32), Fail> {
     let mut j = engine(ctx)?;
     let id = e200::idcode(&mut j)?;
-    let mut o = Once::attach(j, false)?;
+    let aux = match ctx.num_or("--cpu", 0) {
+        0 => e200::IR_ACCESS_AUX_TAP_ONCE,
+        1 => e200::IR_ACCESS_AUX_ONCE_1,
+        n => return Err(Fail::usage(format!("--cpu {n}: 0 or 1"))),
+    };
+    let mut o = Once::attach_core(j, false, aux)?;
     let mode = ctx.khz(dory_probe::tck::JTAG_DEFAULT);
     if let (true, false, Some(k)) = (mode.is_auto(), ctx.flag("--rescan"), ctx.bench.kept_clock("e200")) {
         // a session picked it already: no check, so no halt of a running core (dory serve)

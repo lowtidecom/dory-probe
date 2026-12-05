@@ -209,7 +209,7 @@ impl FakeE200 {
             let byte = if Self::is_flash(x) {
                 *self.flash.get(&x).unwrap_or(&0xFF)
             } else if (SRAM..SRAM + SRAM_LEN).contains(&x) {
-                if !self.sram_ok.contains(&(x & !3)) {
+                if !self.sram_ok.contains(&(x & !3)) || self.z7 && !self.dw_ok(x) {
                     return None;
                 }
                 *self.sram.get(&x).unwrap_or(&0)
@@ -219,6 +219,15 @@ impl FakeE200 {
             v = v << 8 | byte as u32;
         }
         Some(v)
+    }
+
+    fn sram_dw(&self, a: u32) -> bool {
+        (SRAM..SRAM + SRAM_LEN).contains(&a)
+    }
+
+    /// The z7's SRAM ECC is per doubleword: both of its words written by a 64-bit store
+    fn dw_ok(&self, a: u32) -> bool {
+        self.sram_ok.contains(&(a & !7)) && self.sram_ok.contains(&((a & !7) + 4))
     }
 
     fn store(&mut self, a: u32, n: u32, v: u32) -> bool {
@@ -254,8 +263,8 @@ impl FakeE200 {
         if !(SRAM..SRAM + SRAM_LEN).contains(&a) {
             return false;
         }
-        // a narrow store into a word never written is a read-modify-write of bad ECC
-        if n < 4 && !self.sram_ok.contains(&(a & !3)) {
+        // a narrow store into a word never written is a read-modify-write of bad ECC (a doubleword, on the z7)
+        if n < 4 && !self.sram_ok.contains(&(a & !3)) || self.z7 && !self.dw_ok(a) {
             return false;
         }
         for i in 0..n {
@@ -318,7 +327,7 @@ impl FakeE200 {
             6 if insn >> 12 & 0xF == 0 => {
                 // D8 form: e_lwzu, e_stwu
                 let d = insn as u8 as i8 as i32 as u32;
-                let ea = self.gpr[ra].wrapping_add(d);
+                let ea = if ffra { wbbr } else { self.gpr[ra] }.wrapping_add(d);
                 match insn >> 8 & 0xFF {
                     0x02 => {
                         let v = self.load(ea, 4)?;
@@ -337,12 +346,27 @@ impl FakeE200 {
                         Some((pc + 4, v, false))
                     }
                     0x09 => {
-                        // e_stmw rS,D8(rA): rS..r31 to consecutive words (rA not updated)
-                        for (k, r) in (rd..32).enumerate() {
-                            let v = self.gpr[r];
-                            if !self.store(ea.wrapping_add(4 * k as u32), 4, v) {
+                        // e_stmw rS,D8(rA): rS..r31 to consecutive words (rA not updated); on the z7 an aligned pair
+                        // goes as one 64-bit store, which needs no ECC there before it
+                        let regs: Vec<usize> = (rd..32).collect();
+                        let mut k = 0;
+                        while k < regs.len() {
+                            let a = ea.wrapping_add(4 * k as u32);
+                            if self.z7 && a & 7 == 0 && k + 1 < regs.len() && self.sram_dw(a) {
+                                for (j, r) in [regs[k], regs[k + 1]].iter().enumerate() {
+                                    let v = self.gpr[*r];
+                                    for i in 0..4 {
+                                        self.sram.insert(a + 4 * j as u32 + i, (v >> (8 * (3 - i))) as u8);
+                                    }
+                                    self.sram_ok.insert(a + 4 * j as u32);
+                                }
+                                k += 2;
+                                continue;
+                            }
+                            if !self.store(a, 4, self.gpr[regs[k]]) {
                                 return None;
                             }
+                            k += 1;
                         }
                         self.last_ea = Some((ea, true));
                         Some((pc + 4, 0, false))
@@ -713,6 +737,10 @@ impl FakeE200 {
             self.in_reset = false;
             self.reset_pulses += 1;
             self.msr = 0;
+            // the MPC5777C's reset sequence loses a debug request made while RESET_B was held (DEVB, 2026-12-04)
+            if self.z7 {
+                self.ocr = 0;
+            }
             if self.ocr & ocr::DR != 0 {
                 self.debug = true;
                 self.cpuscr = Cpuscr { pc: 0xFFFF_FFFC, ctl: ctl::PCINV, ..Default::default() };
