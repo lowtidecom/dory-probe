@@ -970,8 +970,8 @@ Open, in order:
    (RM Table 55-5) in the part file; `dory check --pins` ran the pull pass on the DEVB (227 floating, 15 low, 4 high,
    1 active; the list in the part file's checked line). The z7's pin steps go over Nexus, 32-bit; the MPC560xB's
    SIUL clock start is now its part file's quirk `siul-frozen-after-debug-reset`. GPDI is 0xE00 + n: the GPDInL
-   bytes at 0x800 + n stop at pad 253, and the first run read every higher pad as 0. Left: compare the held pins
-   with SCH-29962, a DEVB board file (never-drive on the SBC and PHY lines), then `--walk`; a BSDL for the cell
+   bytes at 0x800 + n stop at pad 253, and the first run read every higher pad as 0. The held pins against the DEVB board file (dulse ff09f3cb): 17 of 20 fit, ETPUA26/ETPUC5/ETPUC6
+   not covered there. Left: a dory board file (never-drive on the SBC and PHY lines), then `--walk`; a BSDL for the cell
    map. `[clocks]` needs a named reader for the MPC5777C's PLL0/PLL1 (not the MPC560xB's FMPLL).
    G7413 (fixed 2026-12-05): the running z7's `--khz` check chose the "largest" flash region by `size`, which a
    region given by sectors doesn't have, so it read High (the CSE's) and machine-checked: now by length.
