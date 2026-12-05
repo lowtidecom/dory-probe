@@ -186,7 +186,7 @@
               "section": "identify"
             },
             {
-              "checked": "bench 2026-12-04, MPC5777C-DEVB (J115, JCOMP on Dory GP8): one TAP, IR 5, Capture-IR 0b00001; Core0's OnCE JTAG ID 0x07C4601D; a halt kept across a JCOMP release between two dory commands",
+              "checked": "bench 2026-12-04, MPC5777C-DEVB (J115, JCOMP on Dory GP8): one TAP, IR 5, Capture-IR 0b00001; Core0's OnCE JTAG ID 0x07C4601D, and Core1's the same through 11001 (OSR RESET until SIU_RSTVEC1 released it; then halted, read and resumed); a halt kept across a JCOMP release between two dory commands",
               "section": "debug"
             },
             {
