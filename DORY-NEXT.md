@@ -947,9 +947,12 @@ Done the night of 2026-12-04 (session D, all on master, pushed):
   interlock write was read back before EHV wrote all ones (PEG set, TDM_LFPAR latched): never read the array mid-
   sequence. PASS LIFE 011 (Customer Delivery), OPP 0, TDM diary unset, PFAPR all 11 on this board.
 - The flash as it came: dulse-bench results/mpc5777c-flash-2026-12 (High = CSE, not readable by the core).
+- **End to end**: boot block 0 erased (0.81 s), the saved image programmed back (71752 bytes, 563 quad pages,
+  13.6 s: 5.3 KB/s, each quad page a few USB round trips), read back the same (sha256 e4079722...), and after
+  `e200 reset` the board ran its own image from the RCHW to its idle loop (pc 0x0081AB2E).
 
 Open, in order:
-1. Put a full image back through `e200 c55 program` and boot it from its RCHW (the backup in dulse-bench), the
-   end-to-end check; then `dory flash` on the part (flashplan.rs, a part file `[flash]` for the C55).
+1. `dory flash` on the part (flashplan.rs, a part file `[flash]` for the C55), and program speed: pack each quad
+   page's writes and the MCR poll into one engine command (5.3 KB/s now).
 2. `e200 stub` on the z7 when dulse can place one for the MPC5777C.
 3. Never censorship, passwords, the TDM diary/override, or the shadow/UTEST areas (coordinator, 2026-12-04).
