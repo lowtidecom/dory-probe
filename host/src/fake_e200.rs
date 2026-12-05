@@ -18,6 +18,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const IDCODE: u32 = 0x06A4_401D;
 /// The OnCE JTAG ID read on the board 2026-11-29
 pub const CORE_JTAG_ID: u32 = 0x07C1_C01D;
+/// The MPC5777C's Core0 (e200z759n3), as read on the DEVB 2026-12-04
+pub const Z7_JTAG_ID: u32 = 0x07C4_601D;
 /// PVR and SVR as read on the board 2026-11-30 (dory check)
 pub const PVR: u32 = 0x817F_0000;
 pub const SVR: u32 = 0x0000_0000;
@@ -70,6 +72,14 @@ pub struct FakeE200 {
     pub run_limit: usize,
     /// Every value an Update-IR loaded into the JTAGC
     pub jtagc_loads: Vec<u32>,
+    /// An e200z759n3's OnCE, as the MPC5777C-DEVB showed it 2026-12-04: EDM lives in EDBCR0 (a DBCR0 write doesn't
+    /// set it), events go to EDBSR0, IAC/DAC/DBCR0 writes take only while halted, and the JTAGC taking the TAP
+    /// back resets EDBCR0 and EDBSR0 (DBCR0's enables stay)
+    pub z7: bool,
+    pub edbcr0: u32,
+    pub edbsr0: u32,
+    /// The OnCE JTAG ID to report instead of the core's own (a test's control: a z7 that says it's a z0h)
+    pub jtag_id: Option<u32>,
 }
 
 impl Default for FakeE200 {
@@ -117,6 +127,10 @@ impl FakeE200 {
             last_ea: None,
             run_limit: 100_000,
             jtagc_loads: vec![],
+            z7: false,
+            edbcr0: 0,
+            edbsr0: 0,
+            jtag_id: None,
         };
         f.gpr[31] = 0x5A5A_5A5A;
         f.sprs.insert(e200::spr::PVR, PVR);
@@ -128,6 +142,23 @@ impl FakeE200 {
 
     pub fn running(&self) -> bool {
         !self.debug && !self.in_reset
+    }
+
+    /// A z7 fake (see [`FakeE200::z7`])
+    pub fn new_z7() -> Self {
+        FakeE200 { z7: true, ..Self::new() }
+    }
+
+    fn edm(&self) -> bool {
+        if self.z7 { self.edbcr0 & e200::edbcr0::EDM != 0 } else { self.dbcr0 & dbcr0::EDM != 0 }
+    }
+
+    fn event(&mut self, bit: u32) {
+        if self.z7 {
+            self.edbsr0 |= bit;
+        } else {
+            self.dbsr |= bit;
+        }
     }
 
     /// Bytes into flash or SRAM (SRAM words written this way count as initialised)
@@ -482,10 +513,10 @@ impl FakeE200 {
             if self.ocr & ocr::DR != 0 {
                 return self.enter_debug(pc);
             }
-            if self.dbcr0 & dbcr0::EDM != 0 {
+            if self.edm() {
                 for k in 0..4 {
                     if self.dbcr0 & (dbcr0::IAC1 >> k) != 0 && self.iac[k] & !1 == pc {
-                        self.dbsr |= 0x0080_0000 >> k;
+                        self.event(0x0080_0000 >> k);
                         return self.enter_debug(pc);
                     }
                 }
@@ -499,13 +530,13 @@ impl FakeE200 {
                 Some((_, _, true)) | None => break,
                 Some((n, _, false)) => pc = n,
             }
-            if self.dbcr0 & dbcr0::EDM != 0 {
+            if self.edm() {
                 if let Some((ea, store)) = self.last_ea {
                     for k in 0..2 {
                         let (r, w) = (dbcr0::DAC1R >> (2 * k), dbcr0::DAC1W >> (2 * k));
                         let hit = self.dac[k] & !3 == ea & !3 && self.dbcr0 & if store { w } else { r } != 0;
                         if hit {
-                            self.dbsr |= if store { w } else { r };
+                            self.event(if store { w } else { r });
                             return self.enter_debug(pc);
                         }
                     }
@@ -518,17 +549,20 @@ impl FakeE200 {
     fn reg_len(rs: u16) -> usize {
         match rs {
             rs::CPUSCR => 192,
-            rs::JTAG_ID | rs::OCR | rs::DBSR | rs::DBCR0 | rs::DBCR1 | rs::DBCR2 | rs::IAC1..=rs::DAC2 => 32,
+            rs::JTAG_ID | rs::OCR | rs::DBSR | rs::DBCR0 | rs::DBCR1 | rs::DBCR2 | rs::IAC1..=rs::DAC2 | rs::EDBCR0 | rs::EDBSR0 => 32,
             _ => 1,
         }
     }
 
     fn reg_value(&self, rs: u16) -> u128 {
         match rs {
-            rs::JTAG_ID => CORE_JTAG_ID as u128,
+            rs::JTAG_ID => self.jtag_id.unwrap_or(if self.z7 { Z7_JTAG_ID } else { CORE_JTAG_ID }) as u128,
             rs::OCR => self.ocr as u128,
             rs::DBSR => self.dbsr as u128,
+            rs::DBCR0 if self.z7 => ((self.dbcr0 & !dbcr0::EDM) | (self.edbcr0 & e200::edbcr0::EDM)) as u128,
             rs::DBCR0 => self.dbcr0 as u128,
+            rs::EDBCR0 if self.z7 => self.edbcr0 as u128,
+            rs::EDBSR0 if self.z7 => self.edbsr0 as u128,
             rs::IAC1..=rs::IAC4 => self.iac[(rs - rs::IAC1) as usize] as u128,
             rs::DAC1 | rs::DAC2 => self.dac[(rs - rs::DAC1) as usize] as u128,
             _ => 0,
@@ -582,6 +616,16 @@ impl FakeE200 {
                         }
                     }
                     rs::DBSR => self.dbsr &= !v,
+                    rs::EDBCR0 if self.z7 => {
+                        self.edbcr0 = v & 0xF000_0000;
+                        if self.edbcr0 & e200::edbcr0::EDM == 0 {
+                            self.edbsr0 = 0;
+                        }
+                    }
+                    rs::EDBSR0 if self.z7 => self.edbsr0 &= !v,
+                    // the z7 drops these while it runs, and its DBCR0 EDM is EDBCR0's (written there, not here)
+                    rs::DBCR0 | rs::IAC1..=rs::IAC4 | rs::DAC1 | rs::DAC2 if self.z7 && !self.debug => {}
+                    rs::DBCR0 if self.z7 => self.dbcr0 = v & !dbcr0::EDM,
                     rs::DBCR0 => {
                         self.dbcr0 = if self.dbcr0 & dbcr0::EDM == 0 { (self.dbcr0 & !dbcr0::EDM) | (v & dbcr0::EDM) } else { v };
                     }
@@ -607,6 +651,10 @@ impl FakeE200 {
             }
         }
         if self.paused {
+            if self.once_owns && self.z7 {
+                self.edbcr0 = 0;
+                self.edbsr0 = 0;
+            }
             self.once_owns = false;
         }
     }

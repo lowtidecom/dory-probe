@@ -437,6 +437,38 @@ pub fn regs(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
+pub fn once_reg(ctx: &mut Ctx) -> Result<(), Fail> {
+    let rs = ctx.num("RS").unwrap();
+    if rs > 0x7F {
+        return Err(Fail::usage(format!("RS {rs:#x}: a register select is 7 bits")));
+    }
+    let n = ctx.num_or("--bits", 32) as usize;
+    if n == 0 || n > 128 {
+        return Err(Fail::usage("--bits: 1 to 128"));
+    }
+    let v = match ctx.get("VALUE") {
+        Some(x) => Some(crate::cli::num(x).map_err(|e| Fail::usage(format!("VALUE: {e}")))?),
+        None => None,
+    };
+    let f = move |ctx: &mut Ctx, o: &mut O| -> Result<(), Fail> {
+        if let Some(v) = v {
+            o.write_reg(rs as u16, e200::bits(v as u128, n))?;
+            ctx.put("wrote", format!("{v:#x}"));
+        }
+        let r = e200::value(&o.read_reg(rs as u16, n)?);
+        ctx.say(format!("RS {rs:#04x}: {r:#0w$x}{} (OSR {})", v.map(|v| if v as u128 != r { format!(" (wrote {v:#x})") } else { String::new() }).unwrap_or_default(), o.last_osr, w = 2 + n.div_ceil(4)));
+        ctx.put("rs", format!("{rs:#04x}"));
+        ctx.put("value", format!("{r:#x}"));
+        ctx.put("osr", o.last_osr.to_string());
+        Ok(())
+    };
+    if ctx.flag("--halted") {
+        halted(ctx, f)
+    } else {
+        attached(ctx, |ctx, o, _| f(ctx, o))
+    }
+}
+
 pub fn peek(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let n = ctx.num_or("WORDS", 1) as usize;

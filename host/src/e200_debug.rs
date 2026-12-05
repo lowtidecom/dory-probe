@@ -20,6 +20,7 @@ fn err(s: impl Into<String>) -> Error {
 }
 
 const IAC: [(u16, u32); 4] = [(rs::IAC1, dbcr0::IAC1), (rs::IAC2, dbcr0::IAC2), (rs::IAC3, dbcr0::IAC3), (rs::IAC4, dbcr0::IAC4)];
+const IAC_AT: [&str; 4] = ["IAC1 (the pc is its address)", "IAC2 (the pc is its address)", "IAC3 (the pc is its address)", "IAC4 (the pc is its address)"];
 const DAC: [(u16, u32, u32); 2] = [(rs::DAC1, dbcr0::DAC1R, dbcr0::DAC1W), (rs::DAC2, dbcr0::DAC2R, dbcr0::DAC2W)];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -69,6 +70,10 @@ pub fn set_break<J: Jtag>(o: &mut Once<J>, addr: u32) -> Result<usize, Error> {
     if addr & 1 != 0 {
         return Err(err(format!("{addr:#010x}: instructions are halfword aligned")));
     }
+    o.while_halted(|o| set_break_halted(o, addr))
+}
+
+fn set_break_halted<J: Jtag>(o: &mut Once<J>, addr: u32) -> Result<usize, Error> {
     let en = enables(o)?;
     for (k, (r, bit)) in IAC.iter().enumerate() {
         if en & bit != 0 && o.read32(*r)? == addr {
@@ -91,6 +96,10 @@ pub fn set_break<J: Jtag>(o: &mut Once<J>, addr: u32) -> Result<usize, Error> {
 
 /// A data watchpoint on accesses to `addr` in the first free DAC. Returns the slot (1-2).
 pub fn set_watch<J: Jtag>(o: &mut Once<J>, addr: u32, a: Access) -> Result<usize, Error> {
+    o.while_halted(|o| set_watch_halted(o, addr, a))
+}
+
+fn set_watch_halted<J: Jtag>(o: &mut Once<J>, addr: u32, a: Access) -> Result<usize, Error> {
     let en = enables(o)?;
     for (k, (r, rd, wr)) in DAC.iter().enumerate() {
         if en & (rd | wr) == 0 {
@@ -112,6 +121,10 @@ pub fn set_watch<J: Jtag>(o: &mut Once<J>, addr: u32, a: Access) -> Result<usize
 
 /// Clear the breakpoints and watchpoints at `addr` (all of them with None); returns how many
 pub fn clear<J: Jtag>(o: &mut Once<J>, addr: Option<u32>) -> Result<usize, Error> {
+    o.while_halted(|o| clear_halted(o, addr))
+}
+
+fn clear_halted<J: Jtag>(o: &mut Once<J>, addr: Option<u32>) -> Result<usize, Error> {
     let mut en = enables(o)?;
     let mut n = 0;
     for (r, bit) in IAC {
@@ -147,8 +160,21 @@ pub fn wait<J: Jtag>(o: &mut Once<J>, timeout: Duration) -> Result<Option<Stop>,
         if s.debug() {
             let c = o.read_cpuscr()?;
             o.entry = Some(c);
-            let d = o.read32(rs::DBSR)?;
+            let d = o.events()?;
             let mut why = dbsr::names(d);
+            if why.is_empty() && o.has_edbsr() {
+                // EDBSR0 is cleared with EDBCR0 whenever the JTAGC takes the TAP back, so a hit that happened
+                // under an earlier command has no status left: say which breakpoint is at the pc
+                let en = enables(o)?;
+                for (k, (r, bit)) in IAC.iter().enumerate() {
+                    if en & bit != 0 && o.read32(*r)? == c.pc {
+                        why.push(IAC_AT[k]);
+                    }
+                }
+                if why.is_empty() && en & (dbcr0::DAC1R | dbcr0::DAC1W | dbcr0::DAC2R | dbcr0::DAC2W) != 0 {
+                    why.push("a watchpoint, likely (one is set; the z7 keeps no event status from an earlier command)");
+                }
+            }
             if why.is_empty() {
                 why.push("no DBSR event (OCR[DR], or se_illegal with FDB)");
             }
@@ -961,6 +987,50 @@ mod tests {
         assert!(format!("{:?}", set_break(&mut o, 0x200)).contains("in use"));
         assert_eq!(clear(&mut o, Some(0x102)).unwrap(), 1);
         assert_eq!(points(&mut o).unwrap().breaks.len(), 3);
+    }
+
+    /// The e200z759n3 (MPC5777C, bench 2026-12-04): a breakpoint set while the core runs still takes (halted for the
+    /// write), EDM is set through EDBCR0 and again at each attach, and resuming on the breakpoint steps past it.
+    /// Control: the same core driven the z0h way (EDM through DBCR0, no re-arm) never stops.
+    #[test]
+    fn z7_breakpoint_set_while_running_stops_the_program() {
+        fn run(z0h_way: bool) -> Option<Stop> {
+            let mut f = FakeE200::new_z7();
+            // e_ori r3,r3,0 x3 then e_b back to the start: the breakpoint is passed on every lap
+            f.poke_be(0x4000_0000, &[0x18, 0x63, 0xD0, 0x00, 0x18, 0x63, 0xD0, 0x00, 0x18, 0x63, 0xD0, 0x00, 0x79, 0xFF, 0xFF, 0xF4]);
+            f.run_pc = 0x4000_0000;
+            f.run_limit = 40;
+            if z0h_way {
+                f.jtag_id = Some(crate::fake_e200::CORE_JTAG_ID);
+            }
+            let mut d = Dap::new(f);
+            d.connect(crate::dap::Port::Jtag).unwrap();
+            let mut o = Once::attach(d, true).unwrap();
+            // running: the write needs a halt on this core, which set_break does
+            assert!(!o.halted());
+            set_break(&mut o, 0x4000_0008).unwrap();
+            assert!(!o.halted(), "set_break leaves a running core running");
+            // the command ends: the JTAGC takes the TAP back, which clears EDBCR0
+            o.park().unwrap();
+            let j = o.release().unwrap();
+            let mut o = Once::attach(j, false).unwrap();
+            // the fake runs a lap per Go+Exit: halt and resume once so it runs past the breakpoint's address
+            o.halt().unwrap();
+            o.set_pc(0x4000_0000).unwrap();
+            o.resume().unwrap();
+            let s = wait(&mut o, Duration::from_millis(50)).unwrap();
+            if let Some(s) = &s {
+                // and going on from the breakpoint steps past it, to stop there again on the next lap
+                o.resume().unwrap();
+                let again = wait(&mut o, Duration::from_millis(50)).unwrap().expect("the next lap stops again");
+                assert_eq!(again.pc, s.pc);
+            }
+            s
+        }
+        let s = run(false).expect("the z7 way stops at the breakpoint");
+        assert_eq!(s.pc, 0x4000_0008);
+        assert!(s.why.contains(&"IAC2"), "{:?}", s.why);
+        assert!(run(true).is_none(), "driven the z0h way, the z7 never stops");
     }
 
     #[test]

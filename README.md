@@ -285,6 +285,7 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory e200 profile` | `[--samples N] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | PC samples, each by halting the core |
 | `dory e200 sample` | `ADDR.. [--count N] [--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | words read at intervals, halting the core for each |
 | `dory e200 capture` | `ADDR [--count N] [--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | a write watchpoint: pc, lr and the word at each hit |
+| `dory e200 once` | `RS [VALUE] [--bits N] [--halted] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | debug | one OnCE register by its select, raw: read, or write and read back |
 | `dory e200 peek` | `ADDR [WORDS] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | read words |
 | `dory e200 poke` | `ADDR VALUE.. [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | debug | write words, read back |
 | `dory e200 read` | `ADDR BYTES [--out FILE] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow]` | inspect | read bytes |

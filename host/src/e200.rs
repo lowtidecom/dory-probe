@@ -27,6 +27,12 @@ pub const JTAGC_IR_LEN: usize = 5;
 pub const IR_IDCODE: u32 = 0b00001;
 pub const IR_BYPASS: u32 = 0b11111;
 pub const IR_ACCESS_AUX_TAP_ONCE: u32 = 0b10001;
+/// The MPC5777C's second computational core (RM Rev. 8.1 Table 58-2 p.2924: ACCESS_AUX_ONCE_1)
+pub const IR_ACCESS_AUX_ONCE_1: u32 = 0b11001;
+
+/// The OnCE JTAG IDs of the cores whose debug events go to EDBSR0 while DBCR0[EDM] is set (the e200z759n3:
+/// CRM Rev. 2 §12.4.1.2), not to DBSR as on the z0h
+pub const EDBSR_ONCE_IDS: [u32; 1] = [0x07C4_601D];
 /// The JTAGC's Capture-IR value as read on the MPC5606BK (0N13E) 2026-11-29. RM rev 2 §35.7.1 says
 /// 0b10101; the silicon gives the plain 1149.1 0b00001. Only the `..01` is checked.
 pub const JTAGC_IR_CAPTURE: u32 = 0b00001;
@@ -54,6 +60,28 @@ pub mod rs {
     pub const DBCR0: u16 = 0x31;
     pub const DBCR1: u16 = 0x32;
     pub const DBCR2: u16 = 0x33;
+    // e200z759n3 only (CRM Rev. 2 Table 12-24 pp.704-705)
+    pub const DVC1: u16 = 0x26;
+    pub const DVC2: u16 = 0x27;
+    pub const IAC5: u16 = 0x28;
+    pub const IAC6: u16 = 0x29;
+    pub const IAC7: u16 = 0x2A;
+    pub const IAC8: u16 = 0x2B;
+    pub const DBCNT: u16 = 0x2C;
+    pub const PCFIFO: u16 = 0x2D;
+    pub const EDBCR0: u16 = 0x2E;
+    pub const EDBSR0: u16 = 0x2F;
+    pub const DBCR3: u16 = 0x34;
+    pub const DBCR4: u16 = 0x35;
+    pub const DBCR5: u16 = 0x36;
+    pub const DBCR6: u16 = 0x37;
+    pub const EDBSRMSK0: u16 = 0x3C;
+    pub const DDAM: u16 = 0x3D;
+    pub const DEVENT: u16 = 0x3E;
+    pub const DBERC0: u16 = 0x3F;
+    pub const CDACNTL: u16 = 0x7A;
+    pub const CDADATA: u16 = 0x7B;
+    pub const NEXUS3: u16 = 0x7C;
     pub const ENABLE_ONCE: u16 = 0x7E;
     pub const BYPASS: u16 = 0x7F;
 }
@@ -78,6 +106,13 @@ pub mod ocr {
     pub const WKUP: u32 = 0x0000_0004;
     pub const FDB: u32 = 0x0000_0002;
     pub const DR: u32 = 0x0000_0001;
+}
+
+/// EDBCR0 bits (e200z759n3 CRM Rev. 2 Table 12-18 p.691)
+pub mod edbcr0 {
+    pub const EDM: u32 = 0x8000_0000;
+    /// dnh and se_dnh halt the core whatever EDM says
+    pub const DNH_EN: u32 = 0x4000_0000;
 }
 
 /// DBCR0 bits (as 32-bit integers; the core manual numbers them 32-63)
@@ -420,6 +455,8 @@ pub struct Once<J: Jtag> {
     pub last_osr: Osr,
     /// Words the fast path (e200_fast.rs) handed back to the one-at-a-time path: late or failed OSRs
     pub redone: u32,
+    /// The OnCE JTAG ID read at attach: which core this is (z0h, z759n3)
+    pub once_id: u32,
 }
 
 impl<J: Jtag> Once<J> {
@@ -440,10 +477,16 @@ impl<J: Jtag> Once<J> {
             }
             return Err(err(format!("the JTAGC's IR captured {cap:#07b}, not 0bxxx01: not a JTAGC, or no target")));
         }
-        let mut o = Once { j, entry: None, saved: vec![], safe_pc: 0, exec_pc: None, timeout: Duration::from_millis(500), last_osr: Osr(0), redone: 0 };
+        let mut o = Once { j, entry: None, saved: vec![], safe_pc: 0, exec_pc: None, timeout: Duration::from_millis(500), last_osr: Osr(0), redone: 0, once_id: 0 };
         let s = o.status()?;
         if !s.valid() {
             return Err(err(format!("OnCE status {s} hasn't its fixed 0b001: the OnCE TAP didn't answer")));
+        }
+        o.once_id = o.read32(rs::JTAG_ID)?;
+        // The e200z759n3's EDBCR0 is reset whenever the JTAGC takes the TAP back (each dory command's end): the
+        // breakpoint enables in DBCR0 survive, EDM doesn't, so set it again while there are any (bench 2026-12-04)
+        if o.has_edbsr() && o.read32(rs::DBCR0)? & dbcr0::USER != 0 {
+            o.write32(rs::EDBCR0, edbcr0::EDM | edbcr0::DNH_EN)?;
         }
         if s.debug() {
             o.entry = Some(o.read_cpuscr()?);
@@ -522,8 +565,18 @@ impl<J: Jtag> Once<J> {
         Ok(())
     }
 
-    /// DBCR0 = EDM | `bits`, minding the rule that a write with EDM clear sets only EDM
+    /// DBCR0 = EDM | `bits`, minding the rule that a write with EDM clear sets only EDM. On the e200z759n3, EDM is
+    /// set through EDBCR0 (CRM Rev. 2 §12.4.1.1, "EDBCR0 updates are preferred"), with DNH_EN (se_dnh halts) and
+    /// DFT 00 (timebase, watchdog and decrementer frozen while halted). It doesn't outlast the command: see
+    /// [`Once::attach`].
     pub fn set_dbcr0(&mut self, bits: u32) -> Result<(), Error> {
+        if self.has_edbsr() {
+            let want = edbcr0::EDM | edbcr0::DNH_EN;
+            if self.read32(rs::EDBCR0)? & want != want {
+                self.write32(rs::EDBCR0, want)?;
+            }
+            return self.write32(rs::DBCR0, dbcr0::EDM | bits);
+        }
         if self.read32(rs::DBCR0)? & dbcr0::EDM == 0 {
             self.write32(rs::DBCR0, dbcr0::EDM)?;
         }
@@ -532,6 +585,45 @@ impl<J: Jtag> Once<J> {
 
     pub fn halted(&self) -> bool {
         self.entry.is_some()
+    }
+
+    /// Debug events land in EDBSR0 (the e200z759n3 with EDM set), not DBSR
+    pub fn has_edbsr(&self) -> bool {
+        EDBSR_ONCE_IDS.contains(&self.once_id)
+    }
+
+    /// What stopped the core: DBSR, or EDBSR0 on a core that has it (same bit positions for the events dory
+    /// sets: ICMP, IAC1-4, DAC1-2)
+    pub fn events(&mut self) -> Result<u32, Error> {
+        if self.has_edbsr() {
+            return self.read32(rs::EDBSR0);
+        }
+        self.read32(rs::DBSR)
+    }
+
+    /// Clear the event status (DBSR, and EDBSR0 where there is one: both write 1 to clear). A set bit with
+    /// EDM would stop the core again as soon as it ran.
+    pub fn clear_events(&mut self) -> Result<(), Error> {
+        self.write32(rs::DBSR, 0xFFFF_FFFF)?;
+        if self.has_edbsr() {
+            self.write32(rs::EDBSR0, 0xFFFF_FFFF)?;
+        }
+        Ok(())
+    }
+
+    /// Run `f` with the core halted, and resume it after if this halted it. The e200z759n3 takes a write to
+    /// its debug registers (IAC, DAC, DBCR0) only while halted (bench 2026-12-04: written while running, IAC2
+    /// reads back 0; CRM §12.4 says to update them in debug mode); the z0h took them either way.
+    pub fn while_halted<T>(&mut self, f: impl FnOnce(&mut Self) -> Result<T, Error>) -> Result<T, Error> {
+        let was = self.halted();
+        if !was {
+            self.halt()?;
+        }
+        let r = f(self);
+        if !was {
+            self.resume()?;
+        }
+        r
     }
 
     /// Halt (OCR[DR]) and save the scan register. A core already halted stays as it is.
@@ -793,12 +885,38 @@ impl<J: Jtag> Once<J> {
     }
 
     /// Leave debug mode (Go+Exit) with the program's own state put back: clobbered GPRs, then DBSR cleared
-    /// (a set bit with EDM would stop it at once), OCR[DR] off, and the entry image with its PC fix-up
+    /// (a set bit with EDM would stop it at once), OCR[DR] off, and the entry image with its PC fix-up. A core
+    /// stopped on one of its own IAC breakpoints is stepped past it first, with that IAC off for the step: an
+    /// IAC fires before its instruction, so going straight on stops again at once (bench 2026-12-04, z7).
     pub fn resume(&mut self) -> Result<(), Error> {
+        let e = self.need_halt()?;
+        let pc = e.resume_image().map_err(err)?.pc;
+        let en = self.read32(rs::DBCR0)? & dbcr0::USER;
+        let mut at = 0;
+        for (r, bit) in [(rs::IAC1, dbcr0::IAC1), (rs::IAC2, dbcr0::IAC2), (rs::IAC3, dbcr0::IAC3), (rs::IAC4, dbcr0::IAC4)] {
+            if en & bit != 0 && self.read32(r)? == pc {
+                at |= bit;
+            }
+        }
+        if at != 0 {
+            self.set_dbcr0(en & !at)?;
+            let r = self.step();
+            self.set_dbcr0(en)?;
+            match r {
+                // an interrupt pending while halted (MSR[EE] is the program's) was taken instead: the core is in its
+                // handler, past the breakpoint either way, which is what running on would have done
+                Ok(_) | Err(Error::Fault(_)) => {}
+                Err(e) => return Err(e),
+            }
+        }
+        self.resume_past()
+    }
+
+    fn resume_past(&mut self) -> Result<(), Error> {
         let e = self.need_halt()?;
         let img = e.resume_image().map_err(err)?;
         self.restore()?;
-        self.write32(rs::DBSR, 0xFFFF_FFFF)?;
+        self.clear_events()?;
         self.write32(rs::OCR, ocr::WKUP | ocr::FDB)?;
         self.write_reg(OCMD_GO | OCMD_EX | rs::CPUSCR, img.to_bits())?;
         self.entry = None;
@@ -811,7 +929,7 @@ impl<J: Jtag> Once<J> {
         let e = self.need_halt()?;
         let img = e.resume_image().map_err(err)?;
         self.restore()?;
-        self.write32(rs::DBSR, 0xFFFF_FFFF)?;
+        self.clear_events()?;
         self.write_reg(OCMD_GO | rs::CPUSCR, img.to_bits())?;
         let s = self.wait_debug("step")?;
         let n = self.read_cpuscr()?;
@@ -848,7 +966,7 @@ impl<J: Jtag> Once<J> {
     }
 
     fn run_until_inner(&mut self, e: Cpuscr, pc: u32, stop: u32, timeout: Duration) -> Result<Cpuscr, Error> {
-        self.write32(rs::DBSR, 0xFFFF_FFFF)?;
+        self.clear_events()?;
         let img = e.jump_image(pc);
         self.write_reg(OCMD_GO | OCMD_EX | rs::CPUSCR, img.to_bits())?;
         self.entry = None;
@@ -865,8 +983,8 @@ impl<J: Jtag> Once<J> {
         };
         let h = self.read_cpuscr()?;
         self.entry = Some(h);
-        let dbsr = self.read32(rs::DBSR)?;
-        self.write32(rs::DBSR, 0xFFFF_FFFF)?;
+        let dbsr = self.events()?;
+        self.clear_events()?;
         self.write32(rs::OCR, ocr::WKUP | ocr::FDB)?;
         if h.pc != stop {
             return Err(err(format!("stopped at pc {:#010x}, not at {stop:#010x} (DBSR {dbsr:#010x}, OSR {s})", h.pc)));
