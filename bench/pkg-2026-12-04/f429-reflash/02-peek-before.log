@@ -1,0 +1,1 @@
+dory peek: this Dory's firmware speaks op table 0 (a build from before the ops byte) and this dory speaks 1: reflash this Dory with firmware from the same commit as this dory (scripts/reflash.ps1 -Probe SERIAL), or `dory info` to see what it runs

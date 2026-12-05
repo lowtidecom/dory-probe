@@ -1,0 +1,8 @@
+TCK 10000 kHz (cached in probe RAM, ID matched, check ok in 49 ms)
+part stm32f42x (DBGMCU_IDCODE DEV_ID 0x419 at 0xe0042000)
+(the pins' registers put back; the core left halted, as found)
+uart 8N1 on PD8: 7 bytes at 9598 baud (-0.02% of 9600)
+USART3 (PD8 TX AF7), PCLK1 16 MHz (HSI 16 MHz): BRR 0x683, 9598 Hz (-0.02% of 9600)
+70 bits in 7.395 ms by the core's cycle counter: about 9466 bits/s overall, the gaps between bytes included
+routine stm32f4-bus.elf uart_tx at 0x200005d2: 118320 cycles (7.39 ms at HCLK 16 MHz); 3384 bytes of RAM at 0x20000000 saved and put back, the core's registers too
+USART3's clock was off: on for the run, its registers put back and the clock off again
