@@ -38,13 +38,13 @@
 #include "dory_la.h"
 #include "dory_trig.h"
 
-/* 300 KB. The image used to be copied whole to RAM, and at 64 K words the FI trigger's code put .heap past the
+/* 288 KB. The image used to be copied whole to RAM, and at 64 K words the FI trigger's code put .heap past the
  * end of RAM, so this went to 63 K. Since 2026-12-04 code runs from flash and only the hot paths are in RAM
- * (DORY-NEXT.md, "Code in flash, hot paths in RAM"), which freed 54 KB. 75 K words leaves about 7 KB spare
- * on a Pico 2, so the next hot function fits without taking from here. New code that isn't hot belongs in
- * flash and costs this nothing. The spare moves in 4 KB steps, as autobaud.c's 4 KB-aligned DMA buffer is the
- * first thing in .bss. */
-#define LA_WORDS (75 * 1024)
+ * (DORY-NEXT.md, "Code in flash, hot paths in RAM"), which freed 41 KB once the FreeRTOS kernel went back in
+ * (reads were 20% slower without it). 72 K words leaves 7.5 KB spare on a Pico 2, so the next hot function
+ * fits without taking from here. New code that isn't hot belongs in flash and costs this nothing. The spare
+ * moves in 4 KB steps, as autobaud.c's 4 KB-aligned DMA buffer is the first thing in .bss. */
+#define LA_WORDS (72 * 1024)
 #define LA_MARKS 64
 
 #if PICO_RP2350

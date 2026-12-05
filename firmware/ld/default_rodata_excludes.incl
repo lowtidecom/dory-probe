@@ -1,3 +1,4 @@
 /* The same hot files as default_text_excludes.incl: their constants go to RAM with their code, so a hot loop
    reading a table doesn't miss in the XIP cache. */
-*(EXCLUDE_FILE(*libgcc.a: *libm.a: *src/probe.c.o *src/sw_dp_pio.c.o *src/jtag_pio.c.o *Source/DAP.c.o *Source/JTAG_DP.c.o *src/dory_trig.c.o *src/dory_la.c.o) .rodata*)
+*(EXCLUDE_FILE(*libgcc.a: *libm.a: *src/probe.c.o *src/sw_dp_pio.c.o *src/jtag_pio.c.o *Source/DAP.c.o *Source/JTAG_DP.c.o *src/dory_trig.c.o *src/dory_la.c.o
+    *freertos/tasks.c.o *freertos/queue.c.o *freertos/list.c.o *freertos/portable/*/port.c.o *freertos/portable/*/portasm.c.o) .rodata*)

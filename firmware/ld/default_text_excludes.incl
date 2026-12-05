@@ -2,5 +2,10 @@
    takes it and it runs from RAM. Everything else runs from flash through the XIP cache. The rule, and which
    code goes where, is in DORY-NEXT.md ("Code in flash, hot paths in RAM"). A hot function in a file not
    listed here gets __not_in_flash_func instead (dory_engine.c's script loop, for instance).
-   libgcc and libm are the SDK's own default: the soft divide and float helpers. */
-*(EXCLUDE_FILE(*libgcc.a: *libm.a: *src/probe.c.o *src/sw_dp_pio.c.o *src/jtag_pio.c.o *Source/DAP.c.o *Source/JTAG_DP.c.o *src/dory_trig.c.o *src/dory_la.c.o) .text*)
+   libgcc and libm are the SDK's own default: the soft divide and float helpers.
+   The FreeRTOS kernel is here too: every script op takes a semaphore and a task notify, and with tasks.c in
+   flash a 256 KB read at 37.5 MHz went from 775 to 950 ms (the XIP cache can't hold it alongside the USB
+   stack). Port, queue and list alone got it to 830; the whole kernel, 760. TinyUSB stays in flash (alone it
+   got 800, and with the kernel in RAM it adds nothing). bench/pkg-2026-12-04/xip/ has the runs. */
+*(EXCLUDE_FILE(*libgcc.a: *libm.a: *src/probe.c.o *src/sw_dp_pio.c.o *src/jtag_pio.c.o *Source/DAP.c.o *Source/JTAG_DP.c.o *src/dory_trig.c.o *src/dory_la.c.o
+    *freertos/tasks.c.o *freertos/queue.c.o *freertos/list.c.o *freertos/portable/*/port.c.o *freertos/portable/*/portasm.c.o) .text*)
