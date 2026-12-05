@@ -59,8 +59,11 @@ pico_generate_pio_header(debugprobe ${CMAKE_CURRENT_LIST_DIR}/src/trig.pio)
 target_include_directories(debugprobe PRIVATE src)
 
 # add version
+# BYPRODUCTS: without it Ninja decides what's stale before this runs, so a new commit's header didn't
+# recompile dory_engine.c and the image kept the last build's PROBE_VERSION (seen 2026-12-04)
 add_custom_target(version
         ${CMAKE_SOURCE_DIR}/get-version.sh
+        BYPRODUCTS ${CMAKE_BINARY_DIR}/generated/probe/version.h
         WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
 )
 
