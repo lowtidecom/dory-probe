@@ -196,6 +196,10 @@
             {
               "checked": "not run",
               "section": "pins"
+            },
+            {
+              "checked": "not run",
+              "section": "bscan"
             }
           ],
           "source": "hand: MPC5777C RM Rev. 8.1 and its IO definition sheet, [pins] generated from the sheet (scripts/part_pins_mpc5777c.py)",

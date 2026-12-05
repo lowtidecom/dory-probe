@@ -7,7 +7,9 @@ it from MPC5777CRM.pdf's attachments). Prints TOML to paste over the section.
 Each pad with a GPIO[n] function (the IO Signal Table sheet) is a pin named after the pad, n being its SIU PCR number:
 - PCR n: 16 bits at SIU 0xC3F9_0040 + 2n, big-endian, so two to a word, the even one in the upper half. Fields (the
   SVD's, LSB numbering): WPS 0, WPE 1, ODE 5, IBE 8, OBE 9, PA from 10 (one to three bits, the sheet's PA width).
-- GPDO n: one byte at 0xC3F9_0600 + n, PDO in bit 0; GPDI n: 0xC3F9_0800 + n, PDI in bit 0.
+- GPDO n: one byte at 0xC3F9_0600 + n, PDO in bit 0; GPDI n: 0xC3F9_0E00 + n, PDI in bit 0. Not the GPDInL bytes at
+  0xC3F9_0800 + n: those stop at pad 253 (the SVD's SIU_GPDInL, RM §8.2.15, against SIU_GPDIn §8.2.73), and on the
+  DEVB (2026-12-05) every pad above 255 read 0 there, the EBI and eTPU C pads under either pull.
 A pull is IBE with WPE (WPS for up), PA set to the GPIO function's value, OBE and ODE cleared; float is IBE alone; a
 drive writes the level into GPDO first, then OBE and IBE. Pads whose GPIO is input only (GPI[n], the analog inputs)
 are left out: there is nothing to drive. BOOTCFG0/1 have the role "boot" (sampled at reset).
@@ -67,7 +69,7 @@ def main():
         mode = (pmask | OBE | IBE | ODE | WPE | WPS) << sh
         pv = (pav << 10) << sh
         ow, osh = byte(SIU + 0x600, n)
-        iw, ish = byte(SIU + 0x800, n)
+        iw, ish = byte(SIU + 0xE00, n)
         gpdo.add(ow)
         pcrs.add(w)
         name = p["name"]

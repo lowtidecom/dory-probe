@@ -543,7 +543,8 @@ fn nexus_reference<J: crate::e200::Jtag>(o: &Once<J>) -> Option<u32> {
         return None;
     }
     let l = crate::parts::active().by_once_id(o.once_id)?;
-    l.file.memory.as_ref()?.flash.iter().max_by_key(|r| r.size).map(|r| r.base)
+    // len(), not size: a region given by its sectors has no size (G7413: High, the CSE's, was picked and machine-checks)
+    l.file.memory.as_ref()?.flash.iter().max_by_key(|r| r.len()).map(|r| r.base)
 }
 
 /// [`tck_plan`] for a running z7: the core is never halted and nothing is written. The memory check is a Nexus
@@ -1222,6 +1223,15 @@ mod tests {
         assert_eq!(c.source, "cached", "{c:?}");
         assert!(c.check.as_deref().unwrap().contains("sram"), "{c:?}");
         assert_eq!(t.o.as_ref().unwrap().j.dap.hz, c.khz * 1000, "left at the clock chosen");
+    }
+
+    /// G7413: the MPC5777C's LowMid and Large are given by their sectors (no size): the largest is still Large
+    #[test]
+    fn the_z7_clock_check_reads_the_large_blocks() {
+        let mut d = Dap::new(crate::fake_e200::FakeE200::new_z7());
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let o = Once::attach(d, true).unwrap();
+        assert_eq!(nexus_reference(&o), Some(0x0080_0000));
     }
 
     #[test]

@@ -55,6 +55,10 @@ pub struct FakeE200 {
     pub sprs: BTreeMap<u32, u32>,
     /// TLB1 as tlbwe left it: ESEL -> MAS0-3 (MAS0's TLBSEL/ESEL as written)
     pub tlb1: BTreeMap<u32, [u32; 4]>,
+    /// The MPC5777C's SIU pads (z7 only): PCR and GPDO bytes as written, GPDI (0xE00 + n) read from them (OBE: the GPDO
+    /// level; else WPE: the pull, WPS; else 0, a floating pad read low). `siu_held` pins a pad's level, a board net.
+    pub siu: BTreeMap<u32, u8>,
+    pub siu_held: BTreeMap<u32, bool>,
     pub msr: u32,
     pub cr: u32,
     /// Where a running core is (it only ever spins)
@@ -208,6 +212,8 @@ impl FakeE200 {
             halts: 0,
             iac_refused: false,
             tlb1: BTreeMap::new(),
+            siu: BTreeMap::new(),
+            siu_held: BTreeMap::new(),
             c55: C55::default(),
         };
         f.gpr[31] = 0x5A5A_5A5A;
@@ -223,8 +229,10 @@ impl FakeE200 {
     }
 
     /// A z7 fake (see [`FakeE200::z7`])
+    /// The MPC5777C-DEVB as the fake has it: two board nets on SIU pads, ETPUA0 (PCR 114) held high and TCRCLKA
+    /// (PCR 113) held low, the rest floating
     pub fn new_z7() -> Self {
-        FakeE200 { z7: true, ..Self::new() }
+        FakeE200 { z7: true, siu_held: BTreeMap::from([(114, true), (113, false)]), ..Self::new() }
     }
 
     fn edm(&self) -> bool {
@@ -261,6 +269,32 @@ impl FakeE200 {
     }
 
     /// The C55's registers, PASS_LCSTAT and TDM_LFPAR, and reads of the array during a program; None: not the C55's
+    /// The SIU's PCR (0x40 + 2n), GPDO (0x600 + n) and GPDI (0xE00 + n) for pad n, z7 only
+    fn siu_load(&mut self, a: u32, n: u32) -> Option<u32> {
+        if !(0xC3F9_0000..0xC3F9_1000).contains(&a) {
+            return None;
+        }
+        let mut v = 0u32;
+        for i in 0..n {
+            let x = a + i;
+            let b = if (0xC3F9_0E00..0xC3F9_1000).contains(&x) {
+                let pad = x - 0xC3F9_0E00;
+                let pcr = (self.siu.get(&(0xC3F9_0040 + 2 * pad)).copied().unwrap_or(0) as u16) << 8 | self.siu.get(&(0xC3F9_0041 + 2 * pad)).copied().unwrap_or(0) as u16;
+                let lvl = match self.siu_held.get(&pad) {
+                    Some(&h) => h,
+                    None if pcr & 0x200 != 0 => self.siu.get(&(0xC3F9_0600 + pad)).copied().unwrap_or(0) & 1 != 0,
+                    None if pcr & 0x2 != 0 => pcr & 0x1 != 0,
+                    None => false,
+                };
+                lvl as u8
+            } else {
+                self.siu.get(&x).copied().unwrap_or(0)
+            };
+            v = v << 8 | b as u32;
+        }
+        Some(v)
+    }
+
     fn c55_load(&mut self, a: u32, n: u32) -> Option<Option<u32>> {
         let c = &mut self.c55;
         let v = match a {
@@ -388,6 +422,9 @@ impl FakeE200 {
             if let Some(v) = self.c55_load(a, n) {
                 return v;
             }
+            if let Some(v) = self.siu_load(a, n) {
+                return Some(v);
+            }
         }
         if n == 4 && self.cflash.is_regs(a) {
             return Some(self.cflash.read_reg(a));
@@ -444,6 +481,12 @@ impl FakeE200 {
         if self.z7 {
             if let Some(ok) = self.c55_store(a, n, v) {
                 return ok;
+            }
+            if (0xC3F9_0000..0xC3F9_1000).contains(&a) {
+                for i in 0..n {
+                    self.siu.insert(a + i, (v >> (8 * (n - 1 - i))) as u8);
+                }
+                return true;
             }
         }
         if n == 4 && self.cflash.is_regs(a) {

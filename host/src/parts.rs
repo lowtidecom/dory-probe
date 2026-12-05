@@ -789,7 +789,8 @@ pub struct Bscan {
     /// instructions the manual lists that a boundary-scan command never loads, and why
     #[serde(default)]
     pub not_loaded: Vec<NotLoaded>,
-    /// behaviours the checks need to know: "sample-turns-pulls-off", "extest-resets-mcu"
+    /// behaviours the checks need to know: "sample-turns-pulls-off", "extest-resets-mcu", and
+    /// "siul-frozen-after-debug-reset" (an MPC560xB: the SIUL runs only once the mode entry module is told to)
     #[serde(default)]
     pub quirks: Vec<String>,
     /// where the cell map comes from: "bsdl" (the user's vendor file), "measured"
@@ -820,7 +821,7 @@ pub struct NotLoaded {
     pub why: String,
 }
 
-pub const QUIRKS: &[&str] = &["sample-turns-pulls-off", "extest-resets-mcu"];
+pub const QUIRKS: &[&str] = &["sample-turns-pulls-off", "extest-resets-mcu", "siul-frozen-after-debug-reset"];
 
 /// "15:8" or "3" to (high, low)
 pub fn bit_range(s: &str) -> Result<(u32, u32), String> {

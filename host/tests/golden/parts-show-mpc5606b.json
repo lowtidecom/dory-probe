@@ -47,7 +47,8 @@
           ],
           "quirks": [
             "sample-turns-pulls-off",
-            "extest-resets-mcu"
+            "extest-resets-mcu",
+            "siul-frozen-after-debug-reset"
           ],
           "shape": "e200-jtagc-once"
         },

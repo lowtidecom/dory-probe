@@ -3,7 +3,7 @@
 #
 # Written by hand on 2026-12-04 from the MPC5777C RM Rev. 8.1 (MPC5777CRM) and its embedded pin table
 # (MPC5777C_System_IO_Definition.xlsx), with what the MPC5777C-DEVB on bench-d9 read. [pins] is generated from that
-# sheet by scripts/part_pins_mpc5777c.py. No [clocks] or [bscan] yet. The flash is [flash_c55]: dory programs the
+# sheet by scripts/part_pins_mpc5777c.py. [bscan] from RM ch. 55 (no cell map: no BSDL in hand). No [clocks] yet. The flash is [flash_c55]: dory programs the
 # C55FMC from the host over Nexus, with no routine (flash_c55.rs).
 #
 # Core0's OnCE answers ACCESS_AUX_TAP_ONCE (10001) as the MPC5606BK's does; Core1's is ACCESS_AUX_ONCE_1 (11001, RM
@@ -57,10 +57,32 @@ area = [
 cite = "RM Rev. 8.1 Table 4-2 (flash memory map), ch. 26 (C55FMC at 0xFFFE_8000: MCR, LOCK0-3, SEL0-3, OPP0-3; Low blocks in LOCK0 bits 16-17, Mid in bits 0-1, Large block k in LOCK2 bit k, as integers), §67.3.7 (PASS_LCSTAT LIFE)"
 checked = "bench 2026-12-04/05, MPC5777C-DEVB on bench-d9: Large 0 erased (0.81 s) and the stock image programmed back with dory e200 c55, read back by sha256 and booted; 2026-12-05 dory flash: plan and verify running, a 1 KB write into blank Large 1 and its erase, the image with one word changed (the erase path) and the stock image back, booted with --reset-after"
 
+[bscan]
+shape = "e200-jtagc-once"
+ir_len = 5
+opcodes = [
+    { name = "IDCODE", opcode = 0b00001 },
+    { name = "SAMPLE/PRELOAD", opcode = 0b00010 },
+    { name = "SAMPLE", opcode = 0b00011 },
+    { name = "EXTEST", opcode = 0b00100 },
+    { name = "BYPASS", opcode = 0b11111 },
+]
+not_loaded = [
+    { name = "ACCESS_AUX_TAP_ONCE", opcode = 0b10001, why = "hands the TAP to Core0's OnCE: only the core access loads it" },
+    { name = "ACCESS_AUX_ONCE_1", opcode = 0b11001, why = "hands the TAP to Core1's OnCE: only the core access loads it" },
+    { name = "ENABLE_JTAG_PASSWORD", opcode = 0b00111, why = "the JTAG password register: never touched (coordinator G4, 2026-12-04)" },
+    { name = "HIGHZ", opcode = 0b01001, why = "three-states every output and resets the MCU: not a check's" },
+    { name = "CLAMP", opcode = 0b01100, why = "drives the preloaded values and resets the MCU: not a check's" },
+]
+quirks = ["extest-resets-mcu"]
+cells = "bsdl"
+cite = "MPC5777C RM Rev. 8.1 Table 55-5 (IDCODE, SAMPLE/PRELOAD, SAMPLE, EXTEST, ENABLE_JTAG_PASSWORD, HIGHZ, CLAMP, BYPASS: 5-bit codes), §55.5.4.4 (EXTEST asserts the internal system reset), §55.5.4.3 (SAMPLE is transparent to the system: unlike the MPC5606BK's, no word that it turns the pulls off), Table 58-2 (ACCESS_AUX_TAP_ONCE, ACCESS_AUX_ONCE_1). The cell map is the user's BSDL (none in hand)"
+
 # The SIU's GPIO pads, from the RM's IO definition sheet by scripts/part_pins_mpc5777c.py (see its header for the
 # rules): 247 pads with a GPIO[n] function on the 516-ball package. The 22 input-only GPI pads are left out.
 [pins]
-cite = "MPC5777C RM Rev. 8.1 embedded MPC5777C_System_IO_Definition.xlsx V1.13 (IO Signal Table: pad, SIU_A PCR#, the GPIO function's PA value and width, 516 PBGA ball); the SIU's PCR fields from the SVD (WPS 0, WPE 1, ODE 5, IBE 8, OBE 9, PA from 10: dulse hw/svd/nxp/MPC5777C.svd PCR75), PCR n at SIU 0xC3F9_0040 + 2n, GPDO n at 0xC3F9_0600 + n and GPDI n at 0xC3F9_0800 + n, one byte each, the bit in bit 0 (RM ch. 8 SIU)"
+cite = "MPC5777C RM Rev. 8.1 embedded MPC5777C_System_IO_Definition.xlsx V1.13 (IO Signal Table: pad, SIU_A PCR#, the GPIO function's PA value and width, 516 PBGA ball); the SIU's PCR fields from the SVD (WPS 0, WPE 1, ODE 5, IBE 8, OBE 9, PA from 10: dulse hw/svd/nxp/MPC5777C.svd PCR75), PCR n at SIU 0xC3F9_0040 + 2n, GPDO n at 0xC3F9_0600 + n and GPDI n at 0xC3F9_0E00 + n (SIU_GPDIn, RM §8.2.73; not SIU_GPDInL at 0x800 + n, which stops at pad 253), one byte each, the bit in bit 0 (RM ch. 8 SIU)"
+checked = "bench 2026-12-05, MPC5777C-DEVB on bench-d9: dory check --pins (the pull pass, no walk): 247 tested, 227 floating, held low CNRXA TXDA RXDA PCSB2 PCSB5 ETPUA3 ETPUA10 ETPUA11 ETPUA26 PLLCFG2 BOOTCFG0 BOOTCFG1 FEC_RX_DV FEC_RXD0 FEC_RXD1, held high PCSA3 CNRXD ETPUC5 ETPUC6, PCSA4 active; not compared with the schematic yet. The GPDI addresses are 0xE00 + n since that run found every pad above 255 reading 0 at 0x800 + n"
 setup = []
 registers = [
     0xC3F90648, 0xC3F9064C, 0xC3F90650, 0xC3F90654, 0xC3F90658, 0xC3F9065C,
@@ -100,7 +122,7 @@ registers = [
 
 [[pins.pin]]
 name = "MDO4"
-read = 0xC3F90848
+read = 0xC3F90E48
 bit = 0
 pull_up = [{ addr = 0xC3F900D4, mask = 0x00000323, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F900D4, mask = 0x00000323, value = 0x00000102 }]
@@ -110,7 +132,7 @@ drive_low = [{ addr = 0xC3F90648, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "MDO5"
-read = 0xC3F9084C
+read = 0xC3F90E4C
 bit = 24
 pull_up = [{ addr = 0xC3F900D8, mask = 0x03230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F900D8, mask = 0x03230000, value = 0x01020000 }]
@@ -120,7 +142,7 @@ drive_low = [{ addr = 0xC3F9064C, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "MDO6"
-read = 0xC3F9084C
+read = 0xC3F90E4C
 bit = 16
 pull_up = [{ addr = 0xC3F900D8, mask = 0x00000323, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F900D8, mask = 0x00000323, value = 0x00000102 }]
@@ -130,7 +152,7 @@ drive_low = [{ addr = 0xC3F9064C, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "MDO7"
-read = 0xC3F9084C
+read = 0xC3F90E4C
 bit = 8
 pull_up = [{ addr = 0xC3F900DC, mask = 0x03230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F900DC, mask = 0x03230000, value = 0x01020000 }]
@@ -140,7 +162,7 @@ drive_low = [{ addr = 0xC3F9064C, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "MDO8"
-read = 0xC3F9084C
+read = 0xC3F90E4C
 bit = 0
 pull_up = [{ addr = 0xC3F900DC, mask = 0x00000323, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F900DC, mask = 0x00000323, value = 0x00000102 }]
@@ -150,7 +172,7 @@ drive_low = [{ addr = 0xC3F9064C, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "MDO9"
-read = 0xC3F90850
+read = 0xC3F90E50
 bit = 24
 pull_up = [{ addr = 0xC3F900E0, mask = 0x03230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F900E0, mask = 0x03230000, value = 0x01020000 }]
@@ -160,7 +182,7 @@ drive_low = [{ addr = 0xC3F90650, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "MDO10"
-read = 0xC3F90850
+read = 0xC3F90E50
 bit = 16
 pull_up = [{ addr = 0xC3F900E0, mask = 0x00000323, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F900E0, mask = 0x00000323, value = 0x00000102 }]
@@ -170,7 +192,7 @@ drive_low = [{ addr = 0xC3F90650, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "MDO11"
-read = 0xC3F90850
+read = 0xC3F90E50
 bit = 8
 pull_up = [{ addr = 0xC3F900E4, mask = 0x03230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F900E4, mask = 0x03230000, value = 0x01020000 }]
@@ -180,7 +202,7 @@ drive_low = [{ addr = 0xC3F90650, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "CNTXA"
-read = 0xC3F90850
+read = 0xC3F90E50
 bit = 0
 pull_up = [{ addr = 0xC3F900E4, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F900E4, mask = 0x00000F23, value = 0x00000102 }]
@@ -190,7 +212,7 @@ drive_low = [{ addr = 0xC3F90650, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "CNRXA"
-read = 0xC3F90854
+read = 0xC3F90E54
 bit = 24
 pull_up = [{ addr = 0xC3F900E8, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F900E8, mask = 0x0F230000, value = 0x01020000 }]
@@ -200,7 +222,7 @@ drive_low = [{ addr = 0xC3F90654, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "CNTXB"
-read = 0xC3F90854
+read = 0xC3F90E54
 bit = 16
 pull_up = [{ addr = 0xC3F900E8, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F900E8, mask = 0x00000F23, value = 0x00000102 }]
@@ -210,7 +232,7 @@ drive_low = [{ addr = 0xC3F90654, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "CNRXB"
-read = 0xC3F90854
+read = 0xC3F90E54
 bit = 8
 pull_up = [{ addr = 0xC3F900EC, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F900EC, mask = 0x0F230000, value = 0x01020000 }]
@@ -220,7 +242,7 @@ drive_low = [{ addr = 0xC3F90654, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "CNTXC"
-read = 0xC3F90854
+read = 0xC3F90E54
 bit = 0
 pull_up = [{ addr = 0xC3F900EC, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F900EC, mask = 0x00000F23, value = 0x00000102 }]
@@ -230,7 +252,7 @@ drive_low = [{ addr = 0xC3F90654, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "CNRXC"
-read = 0xC3F90858
+read = 0xC3F90E58
 bit = 24
 pull_up = [{ addr = 0xC3F900F0, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F900F0, mask = 0x0F230000, value = 0x01020000 }]
@@ -240,7 +262,7 @@ drive_low = [{ addr = 0xC3F90658, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "TXDA"
-read = 0xC3F90858
+read = 0xC3F90E58
 bit = 16
 pull_up = [{ addr = 0xC3F900F0, mask = 0x00000723, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F900F0, mask = 0x00000723, value = 0x00000102 }]
@@ -250,7 +272,7 @@ drive_low = [{ addr = 0xC3F90658, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "RXDA"
-read = 0xC3F90858
+read = 0xC3F90E58
 bit = 8
 pull_up = [{ addr = 0xC3F900F4, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F900F4, mask = 0x07230000, value = 0x01020000 }]
@@ -260,7 +282,7 @@ drive_low = [{ addr = 0xC3F90658, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "TXDB"
-read = 0xC3F90858
+read = 0xC3F90E58
 bit = 0
 pull_up = [{ addr = 0xC3F900F4, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F900F4, mask = 0x00000F23, value = 0x00000102 }]
@@ -270,7 +292,7 @@ drive_low = [{ addr = 0xC3F90658, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "RXDB"
-read = 0xC3F9085C
+read = 0xC3F90E5C
 bit = 24
 pull_up = [{ addr = 0xC3F900F8, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F900F8, mask = 0x0F230000, value = 0x01020000 }]
@@ -280,7 +302,7 @@ drive_low = [{ addr = 0xC3F9065C, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "SCKA"
-read = 0xC3F9085C
+read = 0xC3F90E5C
 bit = 16
 pull_up = [{ addr = 0xC3F900F8, mask = 0x00001F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F900F8, mask = 0x00001F23, value = 0x00000102 }]
@@ -290,7 +312,7 @@ drive_low = [{ addr = 0xC3F9065C, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "SINA"
-read = 0xC3F9085C
+read = 0xC3F90E5C
 bit = 8
 pull_up = [{ addr = 0xC3F900FC, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F900FC, mask = 0x0F230000, value = 0x01020000 }]
@@ -300,7 +322,7 @@ drive_low = [{ addr = 0xC3F9065C, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "SOUTA"
-read = 0xC3F9085C
+read = 0xC3F90E5C
 bit = 0
 pull_up = [{ addr = 0xC3F900FC, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F900FC, mask = 0x00000F23, value = 0x00000102 }]
@@ -310,7 +332,7 @@ drive_low = [{ addr = 0xC3F9065C, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "PCSA0"
-read = 0xC3F90860
+read = 0xC3F90E60
 bit = 24
 pull_up = [{ addr = 0xC3F90100, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90100, mask = 0x0F230000, value = 0x01020000 }]
@@ -320,7 +342,7 @@ drive_low = [{ addr = 0xC3F90660, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "PCSA1"
-read = 0xC3F90860
+read = 0xC3F90E60
 bit = 16
 pull_up = [{ addr = 0xC3F90100, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90100, mask = 0x00000F23, value = 0x00000102 }]
@@ -330,7 +352,7 @@ drive_low = [{ addr = 0xC3F90660, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "PCSA2"
-read = 0xC3F90860
+read = 0xC3F90E60
 bit = 8
 pull_up = [{ addr = 0xC3F90104, mask = 0x1F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90104, mask = 0x1F230000, value = 0x01020000 }]
@@ -340,7 +362,7 @@ drive_low = [{ addr = 0xC3F90660, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "PCSA3"
-read = 0xC3F90860
+read = 0xC3F90E60
 bit = 0
 pull_up = [{ addr = 0xC3F90104, mask = 0x00001F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90104, mask = 0x00001F23, value = 0x00000102 }]
@@ -350,7 +372,7 @@ drive_low = [{ addr = 0xC3F90660, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "PCSA4"
-read = 0xC3F90864
+read = 0xC3F90E64
 bit = 24
 pull_up = [{ addr = 0xC3F90108, mask = 0x1F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90108, mask = 0x1F230000, value = 0x01020000 }]
@@ -360,7 +382,7 @@ drive_low = [{ addr = 0xC3F90664, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "PCSA5"
-read = 0xC3F90864
+read = 0xC3F90E64
 bit = 16
 pull_up = [{ addr = 0xC3F90108, mask = 0x00001F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90108, mask = 0x00001F23, value = 0x00000102 }]
@@ -370,7 +392,7 @@ drive_low = [{ addr = 0xC3F90664, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "SCKB"
-read = 0xC3F90864
+read = 0xC3F90E64
 bit = 8
 pull_up = [{ addr = 0xC3F9010C, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F9010C, mask = 0x07230000, value = 0x01020000 }]
@@ -380,7 +402,7 @@ drive_low = [{ addr = 0xC3F90664, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "SINB"
-read = 0xC3F90864
+read = 0xC3F90E64
 bit = 0
 pull_up = [{ addr = 0xC3F9010C, mask = 0x00000723, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F9010C, mask = 0x00000723, value = 0x00000102 }]
@@ -390,7 +412,7 @@ drive_low = [{ addr = 0xC3F90664, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "SOUTB"
-read = 0xC3F90868
+read = 0xC3F90E68
 bit = 24
 pull_up = [{ addr = 0xC3F90110, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90110, mask = 0x07230000, value = 0x01020000 }]
@@ -400,7 +422,7 @@ drive_low = [{ addr = 0xC3F90668, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "PCSB0"
-read = 0xC3F90868
+read = 0xC3F90E68
 bit = 16
 pull_up = [{ addr = 0xC3F90110, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90110, mask = 0x00000F23, value = 0x00000102 }]
@@ -410,7 +432,7 @@ drive_low = [{ addr = 0xC3F90668, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "PCSB1"
-read = 0xC3F90868
+read = 0xC3F90E68
 bit = 8
 pull_up = [{ addr = 0xC3F90114, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90114, mask = 0x0F230000, value = 0x01020000 }]
@@ -420,7 +442,7 @@ drive_low = [{ addr = 0xC3F90668, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "PCSB2"
-read = 0xC3F90868
+read = 0xC3F90E68
 bit = 0
 pull_up = [{ addr = 0xC3F90114, mask = 0x00001F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90114, mask = 0x00001F23, value = 0x00000102 }]
@@ -430,7 +452,7 @@ drive_low = [{ addr = 0xC3F90668, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "PCSB3"
-read = 0xC3F9086C
+read = 0xC3F90E6C
 bit = 24
 pull_up = [{ addr = 0xC3F90118, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90118, mask = 0x0F230000, value = 0x01020000 }]
@@ -440,7 +462,7 @@ drive_low = [{ addr = 0xC3F9066C, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "PCSB4"
-read = 0xC3F9086C
+read = 0xC3F90E6C
 bit = 16
 pull_up = [{ addr = 0xC3F90118, mask = 0x00001F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90118, mask = 0x00001F23, value = 0x00000102 }]
@@ -450,7 +472,7 @@ drive_low = [{ addr = 0xC3F9066C, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "PCSB5"
-read = 0xC3F9086C
+read = 0xC3F90E6C
 bit = 8
 pull_up = [{ addr = 0xC3F9011C, mask = 0x1F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F9011C, mask = 0x1F230000, value = 0x01020000 }]
@@ -460,7 +482,7 @@ drive_low = [{ addr = 0xC3F9066C, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "TCRCLKA"
-read = 0xC3F90870
+read = 0xC3F90E70
 bit = 16
 pull_up = [{ addr = 0xC3F90120, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90120, mask = 0x00000F23, value = 0x00000102 }]
@@ -470,7 +492,7 @@ drive_low = [{ addr = 0xC3F90670, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA0"
-read = 0xC3F90870
+read = 0xC3F90E70
 bit = 8
 pull_up = [{ addr = 0xC3F90124, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90124, mask = 0x0F230000, value = 0x01020000 }]
@@ -480,7 +502,7 @@ drive_low = [{ addr = 0xC3F90670, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA1"
-read = 0xC3F90870
+read = 0xC3F90E70
 bit = 0
 pull_up = [{ addr = 0xC3F90124, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90124, mask = 0x00000F23, value = 0x00000102 }]
@@ -490,7 +512,7 @@ drive_low = [{ addr = 0xC3F90670, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA2"
-read = 0xC3F90874
+read = 0xC3F90E74
 bit = 24
 pull_up = [{ addr = 0xC3F90128, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90128, mask = 0x0F230000, value = 0x01020000 }]
@@ -500,7 +522,7 @@ drive_low = [{ addr = 0xC3F90674, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA3"
-read = 0xC3F90874
+read = 0xC3F90E74
 bit = 16
 pull_up = [{ addr = 0xC3F90128, mask = 0x00001F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90128, mask = 0x00001F23, value = 0x00000102 }]
@@ -510,7 +532,7 @@ drive_low = [{ addr = 0xC3F90674, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA4"
-read = 0xC3F90874
+read = 0xC3F90E74
 bit = 8
 pull_up = [{ addr = 0xC3F9012C, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F9012C, mask = 0x0F230000, value = 0x01020000 }]
@@ -520,7 +542,7 @@ drive_low = [{ addr = 0xC3F90674, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA5"
-read = 0xC3F90874
+read = 0xC3F90E74
 bit = 0
 pull_up = [{ addr = 0xC3F9012C, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F9012C, mask = 0x00000F23, value = 0x00000102 }]
@@ -530,7 +552,7 @@ drive_low = [{ addr = 0xC3F90674, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA6"
-read = 0xC3F90878
+read = 0xC3F90E78
 bit = 24
 pull_up = [{ addr = 0xC3F90130, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90130, mask = 0x0F230000, value = 0x01020000 }]
@@ -540,7 +562,7 @@ drive_low = [{ addr = 0xC3F90678, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA7"
-read = 0xC3F90878
+read = 0xC3F90E78
 bit = 16
 pull_up = [{ addr = 0xC3F90130, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90130, mask = 0x00000F23, value = 0x00000102 }]
@@ -550,7 +572,7 @@ drive_low = [{ addr = 0xC3F90678, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA8"
-read = 0xC3F90878
+read = 0xC3F90E78
 bit = 8
 pull_up = [{ addr = 0xC3F90134, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90134, mask = 0x0F230000, value = 0x01020000 }]
@@ -560,7 +582,7 @@ drive_low = [{ addr = 0xC3F90678, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA9"
-read = 0xC3F90878
+read = 0xC3F90E78
 bit = 0
 pull_up = [{ addr = 0xC3F90134, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90134, mask = 0x00000F23, value = 0x00000102 }]
@@ -570,7 +592,7 @@ drive_low = [{ addr = 0xC3F90678, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA10"
-read = 0xC3F9087C
+read = 0xC3F90E7C
 bit = 24
 pull_up = [{ addr = 0xC3F90138, mask = 0x1F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90138, mask = 0x1F230000, value = 0x01020000 }]
@@ -580,7 +602,7 @@ drive_low = [{ addr = 0xC3F9067C, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA11"
-read = 0xC3F9087C
+read = 0xC3F90E7C
 bit = 16
 pull_up = [{ addr = 0xC3F90138, mask = 0x00001F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90138, mask = 0x00001F23, value = 0x00000102 }]
@@ -590,7 +612,7 @@ drive_low = [{ addr = 0xC3F9067C, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA12"
-read = 0xC3F9087C
+read = 0xC3F90E7C
 bit = 8
 pull_up = [{ addr = 0xC3F9013C, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F9013C, mask = 0x0F230000, value = 0x01020000 }]
@@ -600,7 +622,7 @@ drive_low = [{ addr = 0xC3F9067C, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA13"
-read = 0xC3F9087C
+read = 0xC3F90E7C
 bit = 0
 pull_up = [{ addr = 0xC3F9013C, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F9013C, mask = 0x00000F23, value = 0x00000102 }]
@@ -610,7 +632,7 @@ drive_low = [{ addr = 0xC3F9067C, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA14"
-read = 0xC3F90880
+read = 0xC3F90E80
 bit = 24
 pull_up = [{ addr = 0xC3F90140, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90140, mask = 0x0F230000, value = 0x01020000 }]
@@ -620,7 +642,7 @@ drive_low = [{ addr = 0xC3F90680, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA15"
-read = 0xC3F90880
+read = 0xC3F90E80
 bit = 16
 pull_up = [{ addr = 0xC3F90140, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90140, mask = 0x00000F23, value = 0x00000102 }]
@@ -630,7 +652,7 @@ drive_low = [{ addr = 0xC3F90680, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA16"
-read = 0xC3F90880
+read = 0xC3F90E80
 bit = 8
 pull_up = [{ addr = 0xC3F90144, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90144, mask = 0x0F230000, value = 0x01020000 }]
@@ -640,7 +662,7 @@ drive_low = [{ addr = 0xC3F90680, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA17"
-read = 0xC3F90880
+read = 0xC3F90E80
 bit = 0
 pull_up = [{ addr = 0xC3F90144, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90144, mask = 0x00000F23, value = 0x00000102 }]
@@ -650,7 +672,7 @@ drive_low = [{ addr = 0xC3F90680, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA18"
-read = 0xC3F90884
+read = 0xC3F90E84
 bit = 24
 pull_up = [{ addr = 0xC3F90148, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90148, mask = 0x0F230000, value = 0x01020000 }]
@@ -660,7 +682,7 @@ drive_low = [{ addr = 0xC3F90684, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA19"
-read = 0xC3F90884
+read = 0xC3F90E84
 bit = 16
 pull_up = [{ addr = 0xC3F90148, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90148, mask = 0x00000F23, value = 0x00000102 }]
@@ -670,7 +692,7 @@ drive_low = [{ addr = 0xC3F90684, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA20"
-read = 0xC3F90884
+read = 0xC3F90E84
 bit = 8
 pull_up = [{ addr = 0xC3F9014C, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F9014C, mask = 0x0F230000, value = 0x01020000 }]
@@ -680,7 +702,7 @@ drive_low = [{ addr = 0xC3F90684, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA21"
-read = 0xC3F90884
+read = 0xC3F90E84
 bit = 0
 pull_up = [{ addr = 0xC3F9014C, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F9014C, mask = 0x00000F23, value = 0x00000102 }]
@@ -690,7 +712,7 @@ drive_low = [{ addr = 0xC3F90684, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA22"
-read = 0xC3F90888
+read = 0xC3F90E88
 bit = 24
 pull_up = [{ addr = 0xC3F90150, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90150, mask = 0x0F230000, value = 0x01020000 }]
@@ -700,7 +722,7 @@ drive_low = [{ addr = 0xC3F90688, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA23"
-read = 0xC3F90888
+read = 0xC3F90E88
 bit = 16
 pull_up = [{ addr = 0xC3F90150, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90150, mask = 0x00000F23, value = 0x00000102 }]
@@ -710,7 +732,7 @@ drive_low = [{ addr = 0xC3F90688, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA24"
-read = 0xC3F90888
+read = 0xC3F90E88
 bit = 8
 pull_up = [{ addr = 0xC3F90154, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90154, mask = 0x0F230000, value = 0x01020000 }]
@@ -720,7 +742,7 @@ drive_low = [{ addr = 0xC3F90688, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA25"
-read = 0xC3F90888
+read = 0xC3F90E88
 bit = 0
 pull_up = [{ addr = 0xC3F90154, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90154, mask = 0x00000F23, value = 0x00000102 }]
@@ -730,7 +752,7 @@ drive_low = [{ addr = 0xC3F90688, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA26"
-read = 0xC3F9088C
+read = 0xC3F90E8C
 bit = 24
 pull_up = [{ addr = 0xC3F90158, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90158, mask = 0x0F230000, value = 0x01020000 }]
@@ -740,7 +762,7 @@ drive_low = [{ addr = 0xC3F9068C, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA27"
-read = 0xC3F9088C
+read = 0xC3F90E8C
 bit = 16
 pull_up = [{ addr = 0xC3F90158, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90158, mask = 0x00000F23, value = 0x00000102 }]
@@ -750,7 +772,7 @@ drive_low = [{ addr = 0xC3F9068C, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA28"
-read = 0xC3F9088C
+read = 0xC3F90E8C
 bit = 8
 pull_up = [{ addr = 0xC3F9015C, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F9015C, mask = 0x0F230000, value = 0x01020000 }]
@@ -760,7 +782,7 @@ drive_low = [{ addr = 0xC3F9068C, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA29"
-read = 0xC3F9088C
+read = 0xC3F90E8C
 bit = 0
 pull_up = [{ addr = 0xC3F9015C, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F9015C, mask = 0x00000F23, value = 0x00000102 }]
@@ -770,7 +792,7 @@ drive_low = [{ addr = 0xC3F9068C, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA30"
-read = 0xC3F90890
+read = 0xC3F90E90
 bit = 24
 pull_up = [{ addr = 0xC3F90160, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90160, mask = 0x0F230000, value = 0x01020000 }]
@@ -780,7 +802,7 @@ drive_low = [{ addr = 0xC3F90690, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUA31"
-read = 0xC3F90890
+read = 0xC3F90E90
 bit = 16
 pull_up = [{ addr = 0xC3F90160, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90160, mask = 0x00000F23, value = 0x00000102 }]
@@ -790,7 +812,7 @@ drive_low = [{ addr = 0xC3F90690, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "TCRCLKB"
-read = 0xC3F90890
+read = 0xC3F90E90
 bit = 8
 pull_up = [{ addr = 0xC3F90164, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90164, mask = 0x0F230000, value = 0x01020000 }]
@@ -800,7 +822,7 @@ drive_low = [{ addr = 0xC3F90690, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB0"
-read = 0xC3F90890
+read = 0xC3F90E90
 bit = 0
 pull_up = [{ addr = 0xC3F90164, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90164, mask = 0x00000F23, value = 0x00000102 }]
@@ -810,7 +832,7 @@ drive_low = [{ addr = 0xC3F90690, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB1"
-read = 0xC3F90894
+read = 0xC3F90E94
 bit = 24
 pull_up = [{ addr = 0xC3F90168, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90168, mask = 0x0F230000, value = 0x01020000 }]
@@ -820,7 +842,7 @@ drive_low = [{ addr = 0xC3F90694, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB2"
-read = 0xC3F90894
+read = 0xC3F90E94
 bit = 16
 pull_up = [{ addr = 0xC3F90168, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90168, mask = 0x00000F23, value = 0x00000102 }]
@@ -830,7 +852,7 @@ drive_low = [{ addr = 0xC3F90694, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB3"
-read = 0xC3F90894
+read = 0xC3F90E94
 bit = 8
 pull_up = [{ addr = 0xC3F9016C, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F9016C, mask = 0x0F230000, value = 0x01020000 }]
@@ -840,7 +862,7 @@ drive_low = [{ addr = 0xC3F90694, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB4"
-read = 0xC3F90894
+read = 0xC3F90E94
 bit = 0
 pull_up = [{ addr = 0xC3F9016C, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F9016C, mask = 0x00000F23, value = 0x00000102 }]
@@ -850,7 +872,7 @@ drive_low = [{ addr = 0xC3F90694, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB5"
-read = 0xC3F90898
+read = 0xC3F90E98
 bit = 24
 pull_up = [{ addr = 0xC3F90170, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90170, mask = 0x0F230000, value = 0x01020000 }]
@@ -860,7 +882,7 @@ drive_low = [{ addr = 0xC3F90698, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB6"
-read = 0xC3F90898
+read = 0xC3F90E98
 bit = 16
 pull_up = [{ addr = 0xC3F90170, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90170, mask = 0x00000F23, value = 0x00000102 }]
@@ -870,7 +892,7 @@ drive_low = [{ addr = 0xC3F90698, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB7"
-read = 0xC3F90898
+read = 0xC3F90E98
 bit = 8
 pull_up = [{ addr = 0xC3F90174, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90174, mask = 0x0F230000, value = 0x01020000 }]
@@ -880,7 +902,7 @@ drive_low = [{ addr = 0xC3F90698, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB8"
-read = 0xC3F90898
+read = 0xC3F90E98
 bit = 0
 pull_up = [{ addr = 0xC3F90174, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90174, mask = 0x00000F23, value = 0x00000102 }]
@@ -890,7 +912,7 @@ drive_low = [{ addr = 0xC3F90698, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB9"
-read = 0xC3F9089C
+read = 0xC3F90E9C
 bit = 24
 pull_up = [{ addr = 0xC3F90178, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90178, mask = 0x0F230000, value = 0x01020000 }]
@@ -900,7 +922,7 @@ drive_low = [{ addr = 0xC3F9069C, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB10"
-read = 0xC3F9089C
+read = 0xC3F90E9C
 bit = 16
 pull_up = [{ addr = 0xC3F90178, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90178, mask = 0x00000F23, value = 0x00000102 }]
@@ -910,7 +932,7 @@ drive_low = [{ addr = 0xC3F9069C, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB11"
-read = 0xC3F9089C
+read = 0xC3F90E9C
 bit = 8
 pull_up = [{ addr = 0xC3F9017C, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F9017C, mask = 0x0F230000, value = 0x01020000 }]
@@ -920,7 +942,7 @@ drive_low = [{ addr = 0xC3F9069C, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB12"
-read = 0xC3F9089C
+read = 0xC3F90E9C
 bit = 0
 pull_up = [{ addr = 0xC3F9017C, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F9017C, mask = 0x00000F23, value = 0x00000102 }]
@@ -930,7 +952,7 @@ drive_low = [{ addr = 0xC3F9069C, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB13"
-read = 0xC3F908A0
+read = 0xC3F90EA0
 bit = 24
 pull_up = [{ addr = 0xC3F90180, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90180, mask = 0x0F230000, value = 0x01020000 }]
@@ -940,7 +962,7 @@ drive_low = [{ addr = 0xC3F906A0, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB14"
-read = 0xC3F908A0
+read = 0xC3F90EA0
 bit = 16
 pull_up = [{ addr = 0xC3F90180, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90180, mask = 0x00000F23, value = 0x00000102 }]
@@ -950,7 +972,7 @@ drive_low = [{ addr = 0xC3F906A0, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB15"
-read = 0xC3F908A0
+read = 0xC3F90EA0
 bit = 8
 pull_up = [{ addr = 0xC3F90184, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90184, mask = 0x0F230000, value = 0x01020000 }]
@@ -960,7 +982,7 @@ drive_low = [{ addr = 0xC3F906A0, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB16"
-read = 0xC3F908A0
+read = 0xC3F90EA0
 bit = 0
 pull_up = [{ addr = 0xC3F90184, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90184, mask = 0x00000F23, value = 0x00000102 }]
@@ -970,7 +992,7 @@ drive_low = [{ addr = 0xC3F906A0, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB17"
-read = 0xC3F908A4
+read = 0xC3F90EA4
 bit = 24
 pull_up = [{ addr = 0xC3F90188, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90188, mask = 0x0F230000, value = 0x01020000 }]
@@ -980,7 +1002,7 @@ drive_low = [{ addr = 0xC3F906A4, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB18"
-read = 0xC3F908A4
+read = 0xC3F90EA4
 bit = 16
 pull_up = [{ addr = 0xC3F90188, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90188, mask = 0x00000F23, value = 0x00000102 }]
@@ -990,7 +1012,7 @@ drive_low = [{ addr = 0xC3F906A4, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB19"
-read = 0xC3F908A4
+read = 0xC3F90EA4
 bit = 8
 pull_up = [{ addr = 0xC3F9018C, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F9018C, mask = 0x0F230000, value = 0x01020000 }]
@@ -1000,7 +1022,7 @@ drive_low = [{ addr = 0xC3F906A4, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB20"
-read = 0xC3F908A4
+read = 0xC3F90EA4
 bit = 0
 pull_up = [{ addr = 0xC3F9018C, mask = 0x00000723, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F9018C, mask = 0x00000723, value = 0x00000102 }]
@@ -1010,7 +1032,7 @@ drive_low = [{ addr = 0xC3F906A4, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB21"
-read = 0xC3F908A8
+read = 0xC3F90EA8
 bit = 24
 pull_up = [{ addr = 0xC3F90190, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90190, mask = 0x07230000, value = 0x01020000 }]
@@ -1020,7 +1042,7 @@ drive_low = [{ addr = 0xC3F906A8, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB22"
-read = 0xC3F908A8
+read = 0xC3F90EA8
 bit = 16
 pull_up = [{ addr = 0xC3F90190, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90190, mask = 0x00000F23, value = 0x00000102 }]
@@ -1030,7 +1052,7 @@ drive_low = [{ addr = 0xC3F906A8, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB23"
-read = 0xC3F908A8
+read = 0xC3F90EA8
 bit = 8
 pull_up = [{ addr = 0xC3F90194, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90194, mask = 0x0F230000, value = 0x01020000 }]
@@ -1040,7 +1062,7 @@ drive_low = [{ addr = 0xC3F906A8, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB24"
-read = 0xC3F908A8
+read = 0xC3F90EA8
 bit = 0
 pull_up = [{ addr = 0xC3F90194, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90194, mask = 0x00000F23, value = 0x00000102 }]
@@ -1050,7 +1072,7 @@ drive_low = [{ addr = 0xC3F906A8, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB25"
-read = 0xC3F908AC
+read = 0xC3F90EAC
 bit = 24
 pull_up = [{ addr = 0xC3F90198, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90198, mask = 0x0F230000, value = 0x01020000 }]
@@ -1060,7 +1082,7 @@ drive_low = [{ addr = 0xC3F906AC, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB26"
-read = 0xC3F908AC
+read = 0xC3F90EAC
 bit = 16
 pull_up = [{ addr = 0xC3F90198, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90198, mask = 0x00000F23, value = 0x00000102 }]
@@ -1070,7 +1092,7 @@ drive_low = [{ addr = 0xC3F906AC, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB27"
-read = 0xC3F908AC
+read = 0xC3F90EAC
 bit = 8
 pull_up = [{ addr = 0xC3F9019C, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F9019C, mask = 0x0F230000, value = 0x01020000 }]
@@ -1080,7 +1102,7 @@ drive_low = [{ addr = 0xC3F906AC, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB28"
-read = 0xC3F908AC
+read = 0xC3F90EAC
 bit = 0
 pull_up = [{ addr = 0xC3F9019C, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F9019C, mask = 0x00000F23, value = 0x00000102 }]
@@ -1090,7 +1112,7 @@ drive_low = [{ addr = 0xC3F906AC, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB29"
-read = 0xC3F908B0
+read = 0xC3F90EB0
 bit = 24
 pull_up = [{ addr = 0xC3F901A0, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F901A0, mask = 0x0F230000, value = 0x01020000 }]
@@ -1100,7 +1122,7 @@ drive_low = [{ addr = 0xC3F906B0, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB30"
-read = 0xC3F908B0
+read = 0xC3F90EB0
 bit = 16
 pull_up = [{ addr = 0xC3F901A0, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F901A0, mask = 0x00000F23, value = 0x00000102 }]
@@ -1110,7 +1132,7 @@ drive_low = [{ addr = 0xC3F906B0, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUB31"
-read = 0xC3F908B0
+read = 0xC3F90EB0
 bit = 8
 pull_up = [{ addr = 0xC3F901A4, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F901A4, mask = 0x0F230000, value = 0x01020000 }]
@@ -1120,7 +1142,7 @@ drive_low = [{ addr = 0xC3F906B0, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS0"
-read = 0xC3F908B0
+read = 0xC3F90EB0
 bit = 0
 pull_up = [{ addr = 0xC3F901A4, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F901A4, mask = 0x00000F23, value = 0x00000102 }]
@@ -1130,7 +1152,7 @@ drive_low = [{ addr = 0xC3F906B0, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS1"
-read = 0xC3F908B4
+read = 0xC3F90EB4
 bit = 24
 pull_up = [{ addr = 0xC3F901A8, mask = 0x1F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F901A8, mask = 0x1F230000, value = 0x01020000 }]
@@ -1140,7 +1162,7 @@ drive_low = [{ addr = 0xC3F906B4, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS2"
-read = 0xC3F908B4
+read = 0xC3F90EB4
 bit = 16
 pull_up = [{ addr = 0xC3F901A8, mask = 0x00001F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F901A8, mask = 0x00001F23, value = 0x00000102 }]
@@ -1150,7 +1172,7 @@ drive_low = [{ addr = 0xC3F906B4, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS3"
-read = 0xC3F908B4
+read = 0xC3F90EB4
 bit = 8
 pull_up = [{ addr = 0xC3F901AC, mask = 0x1F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F901AC, mask = 0x1F230000, value = 0x01020000 }]
@@ -1160,7 +1182,7 @@ drive_low = [{ addr = 0xC3F906B4, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS4"
-read = 0xC3F908B4
+read = 0xC3F90EB4
 bit = 0
 pull_up = [{ addr = 0xC3F901AC, mask = 0x00001F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F901AC, mask = 0x00001F23, value = 0x00000102 }]
@@ -1170,7 +1192,7 @@ drive_low = [{ addr = 0xC3F906B4, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS5"
-read = 0xC3F908B8
+read = 0xC3F90EB8
 bit = 24
 pull_up = [{ addr = 0xC3F901B0, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F901B0, mask = 0x0F230000, value = 0x01020000 }]
@@ -1180,7 +1202,7 @@ drive_low = [{ addr = 0xC3F906B8, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS6"
-read = 0xC3F908B8
+read = 0xC3F90EB8
 bit = 16
 pull_up = [{ addr = 0xC3F901B0, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F901B0, mask = 0x00000F23, value = 0x00000102 }]
@@ -1190,7 +1212,7 @@ drive_low = [{ addr = 0xC3F906B8, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS7"
-read = 0xC3F908B8
+read = 0xC3F90EB8
 bit = 8
 pull_up = [{ addr = 0xC3F901B4, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F901B4, mask = 0x0F230000, value = 0x01020000 }]
@@ -1200,7 +1222,7 @@ drive_low = [{ addr = 0xC3F906B8, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS8"
-read = 0xC3F908B8
+read = 0xC3F90EB8
 bit = 0
 pull_up = [{ addr = 0xC3F901B4, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F901B4, mask = 0x00000F23, value = 0x00000102 }]
@@ -1210,7 +1232,7 @@ drive_low = [{ addr = 0xC3F906B8, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS9"
-read = 0xC3F908BC
+read = 0xC3F90EBC
 bit = 24
 pull_up = [{ addr = 0xC3F901B8, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F901B8, mask = 0x0F230000, value = 0x01020000 }]
@@ -1220,7 +1242,7 @@ drive_low = [{ addr = 0xC3F906BC, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS10"
-read = 0xC3F908BC
+read = 0xC3F90EBC
 bit = 16
 pull_up = [{ addr = 0xC3F901B8, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F901B8, mask = 0x00000F23, value = 0x00000102 }]
@@ -1230,7 +1252,7 @@ drive_low = [{ addr = 0xC3F906BC, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS11"
-read = 0xC3F908BC
+read = 0xC3F90EBC
 bit = 8
 pull_up = [{ addr = 0xC3F901BC, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F901BC, mask = 0x0F230000, value = 0x01020000 }]
@@ -1240,7 +1262,7 @@ drive_low = [{ addr = 0xC3F906BC, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS12"
-read = 0xC3F908BC
+read = 0xC3F90EBC
 bit = 0
 pull_up = [{ addr = 0xC3F901BC, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F901BC, mask = 0x00000F23, value = 0x00000102 }]
@@ -1250,7 +1272,7 @@ drive_low = [{ addr = 0xC3F906BC, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS13"
-read = 0xC3F908C0
+read = 0xC3F90EC0
 bit = 24
 pull_up = [{ addr = 0xC3F901C0, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F901C0, mask = 0x0F230000, value = 0x01020000 }]
@@ -1260,7 +1282,7 @@ drive_low = [{ addr = 0xC3F906C0, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS14"
-read = 0xC3F908C0
+read = 0xC3F90EC0
 bit = 16
 pull_up = [{ addr = 0xC3F901C0, mask = 0x00001F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F901C0, mask = 0x00001F23, value = 0x00000102 }]
@@ -1270,7 +1292,7 @@ drive_low = [{ addr = 0xC3F906C0, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS15"
-read = 0xC3F908C0
+read = 0xC3F90EC0
 bit = 8
 pull_up = [{ addr = 0xC3F901C4, mask = 0x1F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F901C4, mask = 0x1F230000, value = 0x01020000 }]
@@ -1280,7 +1302,7 @@ drive_low = [{ addr = 0xC3F906C0, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS16"
-read = 0xC3F908C0
+read = 0xC3F90EC0
 bit = 0
 pull_up = [{ addr = 0xC3F901C4, mask = 0x00001F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F901C4, mask = 0x00001F23, value = 0x00000102 }]
@@ -1290,7 +1312,7 @@ drive_low = [{ addr = 0xC3F906C0, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS17"
-read = 0xC3F908C4
+read = 0xC3F90EC4
 bit = 24
 pull_up = [{ addr = 0xC3F901C8, mask = 0x1F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F901C8, mask = 0x1F230000, value = 0x01020000 }]
@@ -1300,7 +1322,7 @@ drive_low = [{ addr = 0xC3F906C4, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS18"
-read = 0xC3F908C4
+read = 0xC3F90EC4
 bit = 16
 pull_up = [{ addr = 0xC3F901C8, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F901C8, mask = 0x00000F23, value = 0x00000102 }]
@@ -1310,7 +1332,7 @@ drive_low = [{ addr = 0xC3F906C4, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS19"
-read = 0xC3F908C4
+read = 0xC3F90EC4
 bit = 8
 pull_up = [{ addr = 0xC3F901CC, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F901CC, mask = 0x0F230000, value = 0x01020000 }]
@@ -1320,7 +1342,7 @@ drive_low = [{ addr = 0xC3F906C4, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS20"
-read = 0xC3F908C4
+read = 0xC3F90EC4
 bit = 0
 pull_up = [{ addr = 0xC3F901CC, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F901CC, mask = 0x00000F23, value = 0x00000102 }]
@@ -1330,7 +1352,7 @@ drive_low = [{ addr = 0xC3F906C4, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS21"
-read = 0xC3F908C8
+read = 0xC3F90EC8
 bit = 24
 pull_up = [{ addr = 0xC3F901D0, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F901D0, mask = 0x0F230000, value = 0x01020000 }]
@@ -1340,7 +1362,7 @@ drive_low = [{ addr = 0xC3F906C8, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS22"
-read = 0xC3F908C8
+read = 0xC3F90EC8
 bit = 16
 pull_up = [{ addr = 0xC3F901D0, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F901D0, mask = 0x00000F23, value = 0x00000102 }]
@@ -1350,7 +1372,7 @@ drive_low = [{ addr = 0xC3F906C8, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS23"
-read = 0xC3F908C8
+read = 0xC3F90EC8
 bit = 8
 pull_up = [{ addr = 0xC3F901D4, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F901D4, mask = 0x0F230000, value = 0x01020000 }]
@@ -1360,7 +1382,7 @@ drive_low = [{ addr = 0xC3F906C8, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS24"
-read = 0xC3F908C8
+read = 0xC3F90EC8
 bit = 0
 pull_up = [{ addr = 0xC3F901D4, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F901D4, mask = 0x00000F23, value = 0x00000102 }]
@@ -1370,7 +1392,7 @@ drive_low = [{ addr = 0xC3F906C8, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS25"
-read = 0xC3F908CC
+read = 0xC3F90ECC
 bit = 24
 pull_up = [{ addr = 0xC3F901D8, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F901D8, mask = 0x0F230000, value = 0x01020000 }]
@@ -1380,7 +1402,7 @@ drive_low = [{ addr = 0xC3F906CC, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "PLLCFG0"
-read = 0xC3F908D0
+read = 0xC3F90ED0
 bit = 24
 pull_up = [{ addr = 0xC3F901E0, mask = 0x1F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F901E0, mask = 0x1F230000, value = 0x01020000 }]
@@ -1390,7 +1412,7 @@ drive_low = [{ addr = 0xC3F906D0, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "PLLCFG1"
-read = 0xC3F908D0
+read = 0xC3F90ED0
 bit = 16
 pull_up = [{ addr = 0xC3F901E0, mask = 0x00001F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F901E0, mask = 0x00001F23, value = 0x00000102 }]
@@ -1400,7 +1422,7 @@ drive_low = [{ addr = 0xC3F906D0, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "PLLCFG2"
-read = 0xC3F908D0
+read = 0xC3F90ED0
 bit = 8
 pull_up = [{ addr = 0xC3F901E4, mask = 0x1F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F901E4, mask = 0x1F230000, value = 0x01020000 }]
@@ -1410,7 +1432,7 @@ drive_low = [{ addr = 0xC3F906D0, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "BOOTCFG0"
-read = 0xC3F908D0
+read = 0xC3F90ED0
 bit = 0
 pull_up = [{ addr = 0xC3F901E4, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F901E4, mask = 0x00000F23, value = 0x00000102 }]
@@ -1421,7 +1443,7 @@ roles = ["boot"]
 
 [[pins.pin]]
 name = "BOOTCFG1"
-read = 0xC3F908D4
+read = 0xC3F90ED4
 bit = 24
 pull_up = [{ addr = 0xC3F901E8, mask = 0x1F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F901E8, mask = 0x1F230000, value = 0x01020000 }]
@@ -1432,7 +1454,7 @@ roles = ["boot"]
 
 [[pins.pin]]
 name = "WKPCFG"
-read = 0xC3F908D4
+read = 0xC3F90ED4
 bit = 16
 pull_up = [{ addr = 0xC3F901E8, mask = 0x00001F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F901E8, mask = 0x00001F23, value = 0x00000102 }]
@@ -1442,7 +1464,7 @@ drive_low = [{ addr = 0xC3F906D4, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "MDO0"
-read = 0xC3F908DC
+read = 0xC3F90EDC
 bit = 24
 pull_up = [{ addr = 0xC3F901F8, mask = 0x03230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F901F8, mask = 0x03230000, value = 0x01020000 }]
@@ -1452,7 +1474,7 @@ drive_low = [{ addr = 0xC3F906DC, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "MDO1"
-read = 0xC3F908DC
+read = 0xC3F90EDC
 bit = 16
 pull_up = [{ addr = 0xC3F901F8, mask = 0x00000323, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F901F8, mask = 0x00000323, value = 0x00000102 }]
@@ -1462,7 +1484,7 @@ drive_low = [{ addr = 0xC3F906DC, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "MDO2"
-read = 0xC3F908DC
+read = 0xC3F90EDC
 bit = 8
 pull_up = [{ addr = 0xC3F901FC, mask = 0x03230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F901FC, mask = 0x03230000, value = 0x01020000 }]
@@ -1472,7 +1494,7 @@ drive_low = [{ addr = 0xC3F906DC, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "MDO3"
-read = 0xC3F908DC
+read = 0xC3F90EDC
 bit = 0
 pull_up = [{ addr = 0xC3F901FC, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F901FC, mask = 0x00000F23, value = 0x00000102 }]
@@ -1482,7 +1504,7 @@ drive_low = [{ addr = 0xC3F906DC, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "MDO12"
-read = 0xC3F908E4
+read = 0xC3F90EE4
 bit = 0
 pull_up = [{ addr = 0xC3F9020C, mask = 0x00000323, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F9020C, mask = 0x00000323, value = 0x00000102 }]
@@ -1492,7 +1514,7 @@ drive_low = [{ addr = 0xC3F906E4, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "MDO13"
-read = 0xC3F908E8
+read = 0xC3F90EE8
 bit = 24
 pull_up = [{ addr = 0xC3F90210, mask = 0x03230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90210, mask = 0x03230000, value = 0x01020000 }]
@@ -1502,7 +1524,7 @@ drive_low = [{ addr = 0xC3F906E8, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "MDO14"
-read = 0xC3F908E8
+read = 0xC3F90EE8
 bit = 16
 pull_up = [{ addr = 0xC3F90210, mask = 0x00000323, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90210, mask = 0x00000323, value = 0x00000102 }]
@@ -1512,7 +1534,7 @@ drive_low = [{ addr = 0xC3F906E8, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "MDO15"
-read = 0xC3F908E8
+read = 0xC3F90EE8
 bit = 8
 pull_up = [{ addr = 0xC3F90214, mask = 0x03230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90214, mask = 0x03230000, value = 0x01020000 }]
@@ -1522,7 +1544,7 @@ drive_low = [{ addr = 0xC3F906E8, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "SCKC"
-read = 0xC3F908E8
+read = 0xC3F90EE8
 bit = 0
 pull_up = [{ addr = 0xC3F90214, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90214, mask = 0x00000F23, value = 0x00000102 }]
@@ -1532,7 +1554,7 @@ drive_low = [{ addr = 0xC3F906E8, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "SINC"
-read = 0xC3F908EC
+read = 0xC3F90EEC
 bit = 24
 pull_up = [{ addr = 0xC3F90218, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90218, mask = 0x0F230000, value = 0x01020000 }]
@@ -1542,7 +1564,7 @@ drive_low = [{ addr = 0xC3F906EC, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "SOUTC"
-read = 0xC3F908EC
+read = 0xC3F90EEC
 bit = 16
 pull_up = [{ addr = 0xC3F90218, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90218, mask = 0x00000F23, value = 0x00000102 }]
@@ -1552,7 +1574,7 @@ drive_low = [{ addr = 0xC3F906EC, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "PCSC0"
-read = 0xC3F908EC
+read = 0xC3F90EEC
 bit = 8
 pull_up = [{ addr = 0xC3F9021C, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F9021C, mask = 0x0F230000, value = 0x01020000 }]
@@ -1562,7 +1584,7 @@ drive_low = [{ addr = 0xC3F906EC, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "PCSC1"
-read = 0xC3F908EC
+read = 0xC3F90EEC
 bit = 0
 pull_up = [{ addr = 0xC3F9021C, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F9021C, mask = 0x00000F23, value = 0x00000102 }]
@@ -1572,7 +1594,7 @@ drive_low = [{ addr = 0xC3F906EC, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "PCSC2"
-read = 0xC3F908F0
+read = 0xC3F90EF0
 bit = 24
 pull_up = [{ addr = 0xC3F90220, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90220, mask = 0x0F230000, value = 0x01020000 }]
@@ -1582,7 +1604,7 @@ drive_low = [{ addr = 0xC3F906F0, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "PCSC3"
-read = 0xC3F908F0
+read = 0xC3F90EF0
 bit = 16
 pull_up = [{ addr = 0xC3F90220, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90220, mask = 0x00000F23, value = 0x00000102 }]
@@ -1592,7 +1614,7 @@ drive_low = [{ addr = 0xC3F906F0, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "PCSC4"
-read = 0xC3F908F0
+read = 0xC3F90EF0
 bit = 8
 pull_up = [{ addr = 0xC3F90224, mask = 0x1F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90224, mask = 0x1F230000, value = 0x01020000 }]
@@ -1602,7 +1624,7 @@ drive_low = [{ addr = 0xC3F906F0, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "PCSC5"
-read = 0xC3F908F0
+read = 0xC3F90EF0
 bit = 0
 pull_up = [{ addr = 0xC3F90224, mask = 0x00001F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90224, mask = 0x00001F23, value = 0x00000102 }]
@@ -1612,7 +1634,7 @@ drive_low = [{ addr = 0xC3F906F0, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "TXDC"
-read = 0xC3F908F4
+read = 0xC3F90EF4
 bit = 24
 pull_up = [{ addr = 0xC3F90228, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90228, mask = 0x0F230000, value = 0x01020000 }]
@@ -1622,7 +1644,7 @@ drive_low = [{ addr = 0xC3F906F4, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "RXDC"
-read = 0xC3F908F4
+read = 0xC3F90EF4
 bit = 16
 pull_up = [{ addr = 0xC3F90228, mask = 0x00000723, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90228, mask = 0x00000723, value = 0x00000102 }]
@@ -1632,7 +1654,7 @@ drive_low = [{ addr = 0xC3F906F4, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "CNTXD"
-read = 0xC3F908F4
+read = 0xC3F90EF4
 bit = 8
 pull_up = [{ addr = 0xC3F9022C, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F9022C, mask = 0x0F230000, value = 0x01020000 }]
@@ -1642,7 +1664,7 @@ drive_low = [{ addr = 0xC3F906F4, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "CNRXD"
-read = 0xC3F908F4
+read = 0xC3F90EF4
 bit = 0
 pull_up = [{ addr = 0xC3F9022C, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F9022C, mask = 0x00000F23, value = 0x00000102 }]
@@ -1652,7 +1674,7 @@ drive_low = [{ addr = 0xC3F906F4, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "FEC_TXD0"
-read = 0xC3F908F8
+read = 0xC3F90EF8
 bit = 24
 pull_up = [{ addr = 0xC3F90230, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90230, mask = 0x0F230000, value = 0x01020000 }]
@@ -1662,7 +1684,7 @@ drive_low = [{ addr = 0xC3F906F8, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "FEC_RX_DV"
-read = 0xC3F908F8
+read = 0xC3F90EF8
 bit = 16
 pull_up = [{ addr = 0xC3F90230, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90230, mask = 0x00000F23, value = 0x00000102 }]
@@ -1672,7 +1694,7 @@ drive_low = [{ addr = 0xC3F906F8, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "FEC_RXD0"
-read = 0xC3F908F8
+read = 0xC3F90EF8
 bit = 8
 pull_up = [{ addr = 0xC3F90234, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90234, mask = 0x0F230000, value = 0x01020000 }]
@@ -1682,7 +1704,7 @@ drive_low = [{ addr = 0xC3F906F8, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "FEC_TXD1"
-read = 0xC3F908F8
+read = 0xC3F90EF8
 bit = 0
 pull_up = [{ addr = 0xC3F90234, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90234, mask = 0x00000F23, value = 0x00000102 }]
@@ -1692,7 +1714,7 @@ drive_low = [{ addr = 0xC3F906F8, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "FEC_TX_EN"
-read = 0xC3F908FC
+read = 0xC3F90EFC
 bit = 24
 pull_up = [{ addr = 0xC3F90238, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90238, mask = 0x0F230000, value = 0x01020000 }]
@@ -1702,7 +1724,7 @@ drive_low = [{ addr = 0xC3F906FC, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "FEC_RXD1"
-read = 0xC3F908FC
+read = 0xC3F90EFC
 bit = 16
 pull_up = [{ addr = 0xC3F90238, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90238, mask = 0x00000F23, value = 0x00000102 }]
@@ -1712,7 +1734,7 @@ drive_low = [{ addr = 0xC3F906FC, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_CS0"
-read = 0xC3F90900
+read = 0xC3F90F00
 bit = 24
 pull_up = [{ addr = 0xC3F90240, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90240, mask = 0x07230000, value = 0x01020000 }]
@@ -1722,7 +1744,7 @@ drive_low = [{ addr = 0xC3F90700, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_CS2"
-read = 0xC3F90900
+read = 0xC3F90F00
 bit = 16
 pull_up = [{ addr = 0xC3F90240, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90240, mask = 0x00000F23, value = 0x00000102 }]
@@ -1732,7 +1754,7 @@ drive_low = [{ addr = 0xC3F90700, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_CS3"
-read = 0xC3F90900
+read = 0xC3F90F00
 bit = 8
 pull_up = [{ addr = 0xC3F90244, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90244, mask = 0x0F230000, value = 0x01020000 }]
@@ -1742,7 +1764,7 @@ drive_low = [{ addr = 0xC3F90700, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD12"
-read = 0xC3F90900
+read = 0xC3F90F00
 bit = 0
 pull_up = [{ addr = 0xC3F90244, mask = 0x00000723, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90244, mask = 0x00000723, value = 0x00000102 }]
@@ -1752,7 +1774,7 @@ drive_low = [{ addr = 0xC3F90700, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD13"
-read = 0xC3F90904
+read = 0xC3F90F04
 bit = 24
 pull_up = [{ addr = 0xC3F90248, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90248, mask = 0x07230000, value = 0x01020000 }]
@@ -1762,7 +1784,7 @@ drive_low = [{ addr = 0xC3F90704, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD14"
-read = 0xC3F90904
+read = 0xC3F90F04
 bit = 16
 pull_up = [{ addr = 0xC3F90248, mask = 0x00000723, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90248, mask = 0x00000723, value = 0x00000102 }]
@@ -1772,7 +1794,7 @@ drive_low = [{ addr = 0xC3F90704, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD15"
-read = 0xC3F90904
+read = 0xC3F90F04
 bit = 8
 pull_up = [{ addr = 0xC3F9024C, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F9024C, mask = 0x07230000, value = 0x01020000 }]
@@ -1782,7 +1804,7 @@ drive_low = [{ addr = 0xC3F90704, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD16"
-read = 0xC3F90904
+read = 0xC3F90F04
 bit = 0
 pull_up = [{ addr = 0xC3F9024C, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F9024C, mask = 0x00000F23, value = 0x00000102 }]
@@ -1792,7 +1814,7 @@ drive_low = [{ addr = 0xC3F90704, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD17"
-read = 0xC3F90908
+read = 0xC3F90F08
 bit = 24
 pull_up = [{ addr = 0xC3F90250, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90250, mask = 0x0F230000, value = 0x01020000 }]
@@ -1802,7 +1824,7 @@ drive_low = [{ addr = 0xC3F90708, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD18"
-read = 0xC3F90908
+read = 0xC3F90F08
 bit = 16
 pull_up = [{ addr = 0xC3F90250, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90250, mask = 0x00000F23, value = 0x00000102 }]
@@ -1812,7 +1834,7 @@ drive_low = [{ addr = 0xC3F90708, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD19"
-read = 0xC3F90908
+read = 0xC3F90F08
 bit = 8
 pull_up = [{ addr = 0xC3F90254, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90254, mask = 0x0F230000, value = 0x01020000 }]
@@ -1822,7 +1844,7 @@ drive_low = [{ addr = 0xC3F90708, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD20"
-read = 0xC3F90908
+read = 0xC3F90F08
 bit = 0
 pull_up = [{ addr = 0xC3F90254, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90254, mask = 0x00000F23, value = 0x00000102 }]
@@ -1832,7 +1854,7 @@ drive_low = [{ addr = 0xC3F90708, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD21"
-read = 0xC3F9090C
+read = 0xC3F90F0C
 bit = 24
 pull_up = [{ addr = 0xC3F90258, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90258, mask = 0x0F230000, value = 0x01020000 }]
@@ -1842,7 +1864,7 @@ drive_low = [{ addr = 0xC3F9070C, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD22"
-read = 0xC3F9090C
+read = 0xC3F90F0C
 bit = 16
 pull_up = [{ addr = 0xC3F90258, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90258, mask = 0x00000F23, value = 0x00000102 }]
@@ -1852,7 +1874,7 @@ drive_low = [{ addr = 0xC3F9070C, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD23"
-read = 0xC3F9090C
+read = 0xC3F90F0C
 bit = 8
 pull_up = [{ addr = 0xC3F9025C, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F9025C, mask = 0x0F230000, value = 0x01020000 }]
@@ -1862,7 +1884,7 @@ drive_low = [{ addr = 0xC3F9070C, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD24"
-read = 0xC3F9090C
+read = 0xC3F90F0C
 bit = 0
 pull_up = [{ addr = 0xC3F9025C, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F9025C, mask = 0x00000F23, value = 0x00000102 }]
@@ -1872,7 +1894,7 @@ drive_low = [{ addr = 0xC3F9070C, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD25"
-read = 0xC3F90910
+read = 0xC3F90F10
 bit = 24
 pull_up = [{ addr = 0xC3F90260, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90260, mask = 0x0F230000, value = 0x01020000 }]
@@ -1882,7 +1904,7 @@ drive_low = [{ addr = 0xC3F90710, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD26"
-read = 0xC3F90910
+read = 0xC3F90F10
 bit = 16
 pull_up = [{ addr = 0xC3F90260, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90260, mask = 0x00000F23, value = 0x00000102 }]
@@ -1892,7 +1914,7 @@ drive_low = [{ addr = 0xC3F90710, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD27"
-read = 0xC3F90910
+read = 0xC3F90F10
 bit = 8
 pull_up = [{ addr = 0xC3F90264, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90264, mask = 0x0F230000, value = 0x01020000 }]
@@ -1902,7 +1924,7 @@ drive_low = [{ addr = 0xC3F90710, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD28"
-read = 0xC3F90910
+read = 0xC3F90F10
 bit = 0
 pull_up = [{ addr = 0xC3F90264, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90264, mask = 0x00000F23, value = 0x00000102 }]
@@ -1912,7 +1934,7 @@ drive_low = [{ addr = 0xC3F90710, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD29"
-read = 0xC3F90914
+read = 0xC3F90F14
 bit = 24
 pull_up = [{ addr = 0xC3F90268, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90268, mask = 0x0F230000, value = 0x01020000 }]
@@ -1922,7 +1944,7 @@ drive_low = [{ addr = 0xC3F90714, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD30"
-read = 0xC3F90914
+read = 0xC3F90F14
 bit = 16
 pull_up = [{ addr = 0xC3F90268, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90268, mask = 0x00000F23, value = 0x00000102 }]
@@ -1932,7 +1954,7 @@ drive_low = [{ addr = 0xC3F90714, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_DAT0"
-read = 0xC3F90914
+read = 0xC3F90F14
 bit = 8
 pull_up = [{ addr = 0xC3F9026C, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F9026C, mask = 0x07230000, value = 0x01020000 }]
@@ -1942,7 +1964,7 @@ drive_low = [{ addr = 0xC3F90714, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_DAT1"
-read = 0xC3F90914
+read = 0xC3F90F14
 bit = 0
 pull_up = [{ addr = 0xC3F9026C, mask = 0x00000723, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F9026C, mask = 0x00000723, value = 0x00000102 }]
@@ -1952,7 +1974,7 @@ drive_low = [{ addr = 0xC3F90714, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_DAT2"
-read = 0xC3F90918
+read = 0xC3F90F18
 bit = 24
 pull_up = [{ addr = 0xC3F90270, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90270, mask = 0x07230000, value = 0x01020000 }]
@@ -1962,7 +1984,7 @@ drive_low = [{ addr = 0xC3F90718, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_DAT3"
-read = 0xC3F90918
+read = 0xC3F90F18
 bit = 16
 pull_up = [{ addr = 0xC3F90270, mask = 0x00000723, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90270, mask = 0x00000723, value = 0x00000102 }]
@@ -1972,7 +1994,7 @@ drive_low = [{ addr = 0xC3F90718, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_DAT4"
-read = 0xC3F90918
+read = 0xC3F90F18
 bit = 8
 pull_up = [{ addr = 0xC3F90274, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90274, mask = 0x07230000, value = 0x01020000 }]
@@ -1982,7 +2004,7 @@ drive_low = [{ addr = 0xC3F90718, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_DAT5"
-read = 0xC3F90918
+read = 0xC3F90F18
 bit = 0
 pull_up = [{ addr = 0xC3F90274, mask = 0x00000723, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90274, mask = 0x00000723, value = 0x00000102 }]
@@ -1992,7 +2014,7 @@ drive_low = [{ addr = 0xC3F90718, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_DAT6"
-read = 0xC3F9091C
+read = 0xC3F90F1C
 bit = 24
 pull_up = [{ addr = 0xC3F90278, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90278, mask = 0x07230000, value = 0x01020000 }]
@@ -2002,7 +2024,7 @@ drive_low = [{ addr = 0xC3F9071C, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_DAT7"
-read = 0xC3F9091C
+read = 0xC3F90F1C
 bit = 16
 pull_up = [{ addr = 0xC3F90278, mask = 0x00000723, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90278, mask = 0x00000723, value = 0x00000102 }]
@@ -2012,7 +2034,7 @@ drive_low = [{ addr = 0xC3F9071C, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_DAT8"
-read = 0xC3F9091C
+read = 0xC3F90F1C
 bit = 8
 pull_up = [{ addr = 0xC3F9027C, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F9027C, mask = 0x07230000, value = 0x01020000 }]
@@ -2022,7 +2044,7 @@ drive_low = [{ addr = 0xC3F9071C, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_DAT9"
-read = 0xC3F9091C
+read = 0xC3F90F1C
 bit = 0
 pull_up = [{ addr = 0xC3F9027C, mask = 0x00000723, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F9027C, mask = 0x00000723, value = 0x00000102 }]
@@ -2032,7 +2054,7 @@ drive_low = [{ addr = 0xC3F9071C, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_DAT10"
-read = 0xC3F90920
+read = 0xC3F90F20
 bit = 24
 pull_up = [{ addr = 0xC3F90280, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90280, mask = 0x07230000, value = 0x01020000 }]
@@ -2042,7 +2064,7 @@ drive_low = [{ addr = 0xC3F90720, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_DAT11"
-read = 0xC3F90920
+read = 0xC3F90F20
 bit = 16
 pull_up = [{ addr = 0xC3F90280, mask = 0x00000723, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90280, mask = 0x00000723, value = 0x00000102 }]
@@ -2052,7 +2074,7 @@ drive_low = [{ addr = 0xC3F90720, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_DAT12"
-read = 0xC3F90920
+read = 0xC3F90F20
 bit = 8
 pull_up = [{ addr = 0xC3F90284, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90284, mask = 0x07230000, value = 0x01020000 }]
@@ -2062,7 +2084,7 @@ drive_low = [{ addr = 0xC3F90720, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_DAT13"
-read = 0xC3F90920
+read = 0xC3F90F20
 bit = 0
 pull_up = [{ addr = 0xC3F90284, mask = 0x00000723, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90284, mask = 0x00000723, value = 0x00000102 }]
@@ -2072,7 +2094,7 @@ drive_low = [{ addr = 0xC3F90720, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_DAT14"
-read = 0xC3F90924
+read = 0xC3F90F24
 bit = 24
 pull_up = [{ addr = 0xC3F90288, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90288, mask = 0x07230000, value = 0x01020000 }]
@@ -2082,7 +2104,7 @@ drive_low = [{ addr = 0xC3F90724, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_DAT15"
-read = 0xC3F90924
+read = 0xC3F90F24
 bit = 16
 pull_up = [{ addr = 0xC3F90288, mask = 0x00000723, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90288, mask = 0x00000723, value = 0x00000102 }]
@@ -2092,7 +2114,7 @@ drive_low = [{ addr = 0xC3F90724, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_RD_WR"
-read = 0xC3F90924
+read = 0xC3F90F24
 bit = 8
 pull_up = [{ addr = 0xC3F9028C, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F9028C, mask = 0x07230000, value = 0x01020000 }]
@@ -2102,7 +2124,7 @@ drive_low = [{ addr = 0xC3F90724, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_WE0"
-read = 0xC3F90924
+read = 0xC3F90F24
 bit = 0
 pull_up = [{ addr = 0xC3F9028C, mask = 0x00000723, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F9028C, mask = 0x00000723, value = 0x00000102 }]
@@ -2112,7 +2134,7 @@ drive_low = [{ addr = 0xC3F90724, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_WE1"
-read = 0xC3F90928
+read = 0xC3F90F28
 bit = 24
 pull_up = [{ addr = 0xC3F90290, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90290, mask = 0x07230000, value = 0x01020000 }]
@@ -2122,7 +2144,7 @@ drive_low = [{ addr = 0xC3F90728, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_OE"
-read = 0xC3F90928
+read = 0xC3F90F28
 bit = 16
 pull_up = [{ addr = 0xC3F90290, mask = 0x00000723, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90290, mask = 0x00000723, value = 0x00000102 }]
@@ -2132,7 +2154,7 @@ drive_low = [{ addr = 0xC3F90728, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_TS"
-read = 0xC3F90928
+read = 0xC3F90F28
 bit = 8
 pull_up = [{ addr = 0xC3F90294, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90294, mask = 0x07230000, value = 0x01020000 }]
@@ -2142,7 +2164,7 @@ drive_low = [{ addr = 0xC3F90728, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ALE"
-read = 0xC3F90928
+read = 0xC3F90F28
 bit = 0
 pull_up = [{ addr = 0xC3F90294, mask = 0x00000723, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90294, mask = 0x00000723, value = 0x00000102 }]
@@ -2152,7 +2174,7 @@ drive_low = [{ addr = 0xC3F90728, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_TA"
-read = 0xC3F9092C
+read = 0xC3F90F2C
 bit = 24
 pull_up = [{ addr = 0xC3F90298, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F90298, mask = 0x07230000, value = 0x01020000 }]
@@ -2162,7 +2184,7 @@ drive_low = [{ addr = 0xC3F9072C, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_CS1"
-read = 0xC3F9092C
+read = 0xC3F90F2C
 bit = 16
 pull_up = [{ addr = 0xC3F90298, mask = 0x00000723, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F90298, mask = 0x00000723, value = 0x00000102 }]
@@ -2172,7 +2194,7 @@ drive_low = [{ addr = 0xC3F9072C, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_BDIP"
-read = 0xC3F9092C
+read = 0xC3F90F2C
 bit = 8
 pull_up = [{ addr = 0xC3F9029C, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F9029C, mask = 0x07230000, value = 0x01020000 }]
@@ -2182,7 +2204,7 @@ drive_low = [{ addr = 0xC3F9072C, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_WE2"
-read = 0xC3F9092C
+read = 0xC3F90F2C
 bit = 0
 pull_up = [{ addr = 0xC3F9029C, mask = 0x00000723, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F9029C, mask = 0x00000723, value = 0x00000102 }]
@@ -2192,7 +2214,7 @@ drive_low = [{ addr = 0xC3F9072C, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_WE3"
-read = 0xC3F90930
+read = 0xC3F90F30
 bit = 24
 pull_up = [{ addr = 0xC3F902A0, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F902A0, mask = 0x07230000, value = 0x01020000 }]
@@ -2202,7 +2224,7 @@ drive_low = [{ addr = 0xC3F90730, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD9"
-read = 0xC3F90930
+read = 0xC3F90F30
 bit = 16
 pull_up = [{ addr = 0xC3F902A0, mask = 0x00000723, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F902A0, mask = 0x00000723, value = 0x00000102 }]
@@ -2212,7 +2234,7 @@ drive_low = [{ addr = 0xC3F90730, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD10"
-read = 0xC3F90930
+read = 0xC3F90F30
 bit = 8
 pull_up = [{ addr = 0xC3F902A4, mask = 0x07230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F902A4, mask = 0x07230000, value = 0x01020000 }]
@@ -2222,7 +2244,7 @@ drive_low = [{ addr = 0xC3F90730, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "D_ADD11"
-read = 0xC3F90930
+read = 0xC3F90F30
 bit = 0
 pull_up = [{ addr = 0xC3F902A4, mask = 0x00000723, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F902A4, mask = 0x00000723, value = 0x00000102 }]
@@ -2232,7 +2254,7 @@ drive_low = [{ addr = 0xC3F90730, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS26"
-read = 0xC3F909B0
+read = 0xC3F90FB0
 bit = 24
 pull_up = [{ addr = 0xC3F903A0, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F903A0, mask = 0x0F230000, value = 0x01020000 }]
@@ -2242,7 +2264,7 @@ drive_low = [{ addr = 0xC3F907B0, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS27"
-read = 0xC3F909B0
+read = 0xC3F90FB0
 bit = 16
 pull_up = [{ addr = 0xC3F903A0, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F903A0, mask = 0x00000F23, value = 0x00000102 }]
@@ -2252,7 +2274,7 @@ drive_low = [{ addr = 0xC3F907B0, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS28"
-read = 0xC3F909B0
+read = 0xC3F90FB0
 bit = 8
 pull_up = [{ addr = 0xC3F903A4, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F903A4, mask = 0x0F230000, value = 0x01020000 }]
@@ -2262,7 +2284,7 @@ drive_low = [{ addr = 0xC3F907B0, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS29"
-read = 0xC3F909B0
+read = 0xC3F90FB0
 bit = 0
 pull_up = [{ addr = 0xC3F903A4, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F903A4, mask = 0x00000F23, value = 0x00000102 }]
@@ -2272,7 +2294,7 @@ drive_low = [{ addr = 0xC3F907B0, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS30"
-read = 0xC3F909B4
+read = 0xC3F90FB4
 bit = 24
 pull_up = [{ addr = 0xC3F903A8, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F903A8, mask = 0x0F230000, value = 0x01020000 }]
@@ -2282,7 +2304,7 @@ drive_low = [{ addr = 0xC3F907B4, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "EMIOS31"
-read = 0xC3F909B4
+read = 0xC3F90FB4
 bit = 16
 pull_up = [{ addr = 0xC3F903A8, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F903A8, mask = 0x00000F23, value = 0x00000102 }]
@@ -2292,7 +2314,7 @@ drive_low = [{ addr = 0xC3F907B4, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC2"
-read = 0xC3F909B8
+read = 0xC3F90FB8
 bit = 0
 pull_up = [{ addr = 0xC3F903B4, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F903B4, mask = 0x00000F23, value = 0x00000102 }]
@@ -2302,7 +2324,7 @@ drive_low = [{ addr = 0xC3F907B8, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC4"
-read = 0xC3F909BC
+read = 0xC3F90FBC
 bit = 16
 pull_up = [{ addr = 0xC3F903B8, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F903B8, mask = 0x00000F23, value = 0x00000102 }]
@@ -2312,7 +2334,7 @@ drive_low = [{ addr = 0xC3F907BC, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC5"
-read = 0xC3F909BC
+read = 0xC3F90FBC
 bit = 8
 pull_up = [{ addr = 0xC3F903BC, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F903BC, mask = 0x0F230000, value = 0x01020000 }]
@@ -2322,7 +2344,7 @@ drive_low = [{ addr = 0xC3F907BC, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC6"
-read = 0xC3F909BC
+read = 0xC3F90FBC
 bit = 0
 pull_up = [{ addr = 0xC3F903BC, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F903BC, mask = 0x00000F23, value = 0x00000102 }]
@@ -2332,7 +2354,7 @@ drive_low = [{ addr = 0xC3F907BC, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC7"
-read = 0xC3F909C0
+read = 0xC3F90FC0
 bit = 24
 pull_up = [{ addr = 0xC3F903C0, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F903C0, mask = 0x0F230000, value = 0x01020000 }]
@@ -2342,7 +2364,7 @@ drive_low = [{ addr = 0xC3F907C0, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC8"
-read = 0xC3F909C0
+read = 0xC3F90FC0
 bit = 16
 pull_up = [{ addr = 0xC3F903C0, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F903C0, mask = 0x00000F23, value = 0x00000102 }]
@@ -2352,7 +2374,7 @@ drive_low = [{ addr = 0xC3F907C0, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC10"
-read = 0xC3F909C0
+read = 0xC3F90FC0
 bit = 0
 pull_up = [{ addr = 0xC3F903C4, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F903C4, mask = 0x00000F23, value = 0x00000102 }]
@@ -2362,7 +2384,7 @@ drive_low = [{ addr = 0xC3F907C0, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC11"
-read = 0xC3F909C4
+read = 0xC3F90FC4
 bit = 24
 pull_up = [{ addr = 0xC3F903C8, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F903C8, mask = 0x0F230000, value = 0x01020000 }]
@@ -2372,7 +2394,7 @@ drive_low = [{ addr = 0xC3F907C4, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC12"
-read = 0xC3F909C4
+read = 0xC3F90FC4
 bit = 16
 pull_up = [{ addr = 0xC3F903C8, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F903C8, mask = 0x00000F23, value = 0x00000102 }]
@@ -2382,7 +2404,7 @@ drive_low = [{ addr = 0xC3F907C4, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC13"
-read = 0xC3F909C4
+read = 0xC3F90FC4
 bit = 8
 pull_up = [{ addr = 0xC3F903CC, mask = 0x1F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F903CC, mask = 0x1F230000, value = 0x01020000 }]
@@ -2392,7 +2414,7 @@ drive_low = [{ addr = 0xC3F907C4, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC14"
-read = 0xC3F909C4
+read = 0xC3F90FC4
 bit = 0
 pull_up = [{ addr = 0xC3F903CC, mask = 0x00001F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F903CC, mask = 0x00001F23, value = 0x00000102 }]
@@ -2402,7 +2424,7 @@ drive_low = [{ addr = 0xC3F907C4, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC15"
-read = 0xC3F909C8
+read = 0xC3F90FC8
 bit = 24
 pull_up = [{ addr = 0xC3F903D0, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F903D0, mask = 0x0F230000, value = 0x01020000 }]
@@ -2412,7 +2434,7 @@ drive_low = [{ addr = 0xC3F907C8, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC16"
-read = 0xC3F909C8
+read = 0xC3F90FC8
 bit = 16
 pull_up = [{ addr = 0xC3F903D0, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F903D0, mask = 0x00000F23, value = 0x00000102 }]
@@ -2422,7 +2444,7 @@ drive_low = [{ addr = 0xC3F907C8, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC17"
-read = 0xC3F909C8
+read = 0xC3F90FC8
 bit = 8
 pull_up = [{ addr = 0xC3F903D4, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F903D4, mask = 0x0F230000, value = 0x01020000 }]
@@ -2432,7 +2454,7 @@ drive_low = [{ addr = 0xC3F907C8, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC18"
-read = 0xC3F909C8
+read = 0xC3F90FC8
 bit = 0
 pull_up = [{ addr = 0xC3F903D4, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F903D4, mask = 0x00000F23, value = 0x00000102 }]
@@ -2442,7 +2464,7 @@ drive_low = [{ addr = 0xC3F907C8, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC19"
-read = 0xC3F909CC
+read = 0xC3F90FCC
 bit = 24
 pull_up = [{ addr = 0xC3F903D8, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F903D8, mask = 0x0F230000, value = 0x01020000 }]
@@ -2452,7 +2474,7 @@ drive_low = [{ addr = 0xC3F907CC, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC20"
-read = 0xC3F909CC
+read = 0xC3F90FCC
 bit = 16
 pull_up = [{ addr = 0xC3F903D8, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F903D8, mask = 0x00000F23, value = 0x00000102 }]
@@ -2462,7 +2484,7 @@ drive_low = [{ addr = 0xC3F907CC, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC21"
-read = 0xC3F909CC
+read = 0xC3F90FCC
 bit = 8
 pull_up = [{ addr = 0xC3F903DC, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F903DC, mask = 0x0F230000, value = 0x01020000 }]
@@ -2472,7 +2494,7 @@ drive_low = [{ addr = 0xC3F907CC, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC22"
-read = 0xC3F909CC
+read = 0xC3F90FCC
 bit = 0
 pull_up = [{ addr = 0xC3F903DC, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F903DC, mask = 0x00000F23, value = 0x00000102 }]
@@ -2482,7 +2504,7 @@ drive_low = [{ addr = 0xC3F907CC, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC23"
-read = 0xC3F909D0
+read = 0xC3F90FD0
 bit = 24
 pull_up = [{ addr = 0xC3F903E0, mask = 0x1F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F903E0, mask = 0x1F230000, value = 0x01020000 }]
@@ -2492,7 +2514,7 @@ drive_low = [{ addr = 0xC3F907D0, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC24"
-read = 0xC3F909D0
+read = 0xC3F90FD0
 bit = 16
 pull_up = [{ addr = 0xC3F903E0, mask = 0x00001F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F903E0, mask = 0x00001F23, value = 0x00000102 }]
@@ -2502,7 +2524,7 @@ drive_low = [{ addr = 0xC3F907D0, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC25"
-read = 0xC3F909D0
+read = 0xC3F90FD0
 bit = 8
 pull_up = [{ addr = 0xC3F903E4, mask = 0x1F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F903E4, mask = 0x1F230000, value = 0x01020000 }]
@@ -2512,7 +2534,7 @@ drive_low = [{ addr = 0xC3F907D0, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC26"
-read = 0xC3F909D0
+read = 0xC3F90FD0
 bit = 0
 pull_up = [{ addr = 0xC3F903E4, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F903E4, mask = 0x00000F23, value = 0x00000102 }]
@@ -2522,7 +2544,7 @@ drive_low = [{ addr = 0xC3F907D0, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC27"
-read = 0xC3F909D4
+read = 0xC3F90FD4
 bit = 24
 pull_up = [{ addr = 0xC3F903E8, mask = 0x1F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F903E8, mask = 0x1F230000, value = 0x01020000 }]
@@ -2532,7 +2554,7 @@ drive_low = [{ addr = 0xC3F907D4, mask = 0x01000000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC28"
-read = 0xC3F909D4
+read = 0xC3F90FD4
 bit = 16
 pull_up = [{ addr = 0xC3F903E8, mask = 0x00001F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F903E8, mask = 0x00001F23, value = 0x00000102 }]
@@ -2542,7 +2564,7 @@ drive_low = [{ addr = 0xC3F907D4, mask = 0x00010000, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC29"
-read = 0xC3F909D4
+read = 0xC3F90FD4
 bit = 8
 pull_up = [{ addr = 0xC3F903EC, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F903EC, mask = 0x0F230000, value = 0x01020000 }]
@@ -2552,7 +2574,7 @@ drive_low = [{ addr = 0xC3F907D4, mask = 0x00000100, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC30"
-read = 0xC3F909D4
+read = 0xC3F90FD4
 bit = 0
 pull_up = [{ addr = 0xC3F903EC, mask = 0x00000F23, value = 0x00000103 }]
 pull_down = [{ addr = 0xC3F903EC, mask = 0x00000F23, value = 0x00000102 }]
@@ -2562,7 +2584,7 @@ drive_low = [{ addr = 0xC3F907D4, mask = 0x00000001, value = 0x00000000 }, { add
 
 [[pins.pin]]
 name = "ETPUC31"
-read = 0xC3F909D8
+read = 0xC3F90FD8
 bit = 24
 pull_up = [{ addr = 0xC3F903F0, mask = 0x0F230000, value = 0x01030000 }]
 pull_down = [{ addr = 0xC3F903F0, mask = 0x0F230000, value = 0x01020000 }]

@@ -329,6 +329,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-nexus-read-flash", &["e200", "nexus", "read", "0x0", "32", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-peek-running", &["e200", "peek", "0xC3F90004", "2", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-flash", &["flash", "e200.bin", "0x00801000", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-check-pins", &["check", "--pins", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-flash-plan", &["flash", "plan", "e200.bin", "0x00801000", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-flash-verify", &["flash", "verify", "e200.bin", "0x00801000", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-flash-erase", &["flash", "erase", "0x00800000", "--fake", "e200z7", "--khz", "1000"]),

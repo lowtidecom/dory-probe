@@ -1639,7 +1639,7 @@ opcodes = [
     { name = "BYPASS", opcode = 0b11111 },
 ]
 not_loaded = [{ name = "ACCESS_AUX_TAP_ONCE", opcode = 0b10001, why = "hands the TAP to the OnCE: only the core access loads it" }]
-quirks = ["sample-turns-pulls-off", "extest-resets-mcu"]
+quirks = ["sample-turns-pulls-off", "extest-resets-mcu", "siul-frozen-after-debug-reset"]
 cells = "bsdl"
 cite = "MPC5606BK RM Rev. 2 Table 35-3 (BYPASS, EXTEST, SAMPLE, SAMPLE/PRELOAD, IDCODE; their registers' lengths measured by `dory bs ir`: 1, 288, 288, 288, 32); §35.8.4.5-6 (SAMPLE turns the weak pulls off), §35.8.4.3 (EXTEST resets the MCU). No NXP BSDL fits this part: the cell map is the measured one (bench/mpc5606bk/results-2026-11-29/mpc5606bk_lqfp144_measured.bsd)"
 checked = "bench 2026-12-01, TRK-MPC560xB, through this file: length 288, ir as bs-unify's, survey 188/188 against the committed measured BSDL, measure --held twice 81 driven, every pin bs-unify mapped with the same cells"

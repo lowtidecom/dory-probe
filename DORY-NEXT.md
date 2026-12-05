@@ -966,9 +966,13 @@ Open, in order:
    2.2 s each. Left: fold page N's EHV and page N+1's data into one transfer, which needs DONE polled on the probe
    (an engine command), not a fixed wait.
 2. `e200 stub` on the z7 when dulse can place one for the MPC5777C (waits on dulse's MPC5777C VLE startup, G7412).
-3. `[pins]` is in the part file (2026-12-05, 247 GPIO pads from the RM's IO sheet by scripts/part_pins_mpc5777c.py),
-   not run: `dory check --pins` on an e200 goes through `[bscan]` (the JTAGC's opcodes and the OnCE path), which
-   the MPC5777C file doesn't have. Next: `[bscan]` from RM ch. 55, then the pull pass (no walk) on the DEVB with a
-   board file that skips the SBC's lines. `[clocks]` needs a named reader for the MPC5777C's PLL0/PLL1 (not the
-   MPC560xB's FMPLL).
+3. Pins (2026-12-05): `[pins]` (247 GPIO pads from the RM's IO sheet, scripts/part_pins_mpc5777c.py) and `[bscan]`
+   (RM Table 55-5) in the part file; `dory check --pins` ran the pull pass on the DEVB (227 floating, 15 low, 4 high,
+   1 active; the list in the part file's checked line). The z7's pin steps go over Nexus, 32-bit; the MPC560xB's
+   SIUL clock start is now its part file's quirk `siul-frozen-after-debug-reset`. GPDI is 0xE00 + n: the GPDInL
+   bytes at 0x800 + n stop at pad 253, and the first run read every higher pad as 0. Left: compare the held pins
+   with SCH-29962, a DEVB board file (never-drive on the SBC and PHY lines), then `--walk`; a BSDL for the cell
+   map. `[clocks]` needs a named reader for the MPC5777C's PLL0/PLL1 (not the MPC560xB's FMPLL).
+   G7413 (fixed 2026-12-05): the running z7's `--khz` check chose the "largest" flash region by `size`, which a
+   region given by sectors doesn't have, so it read High (the CSE's) and machine-checked: now by length.
 4. Never censorship, passwords, the TDM diary/override, or the shadow/UTEST areas (coordinator, 2026-12-04).
