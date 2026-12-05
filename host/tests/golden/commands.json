@@ -8389,6 +8389,12 @@
               "type": "text"
             },
             {
+              "help": "an e200z7: leave the MMU as it is (by default the BAM's map is written first, RM Table 51-2)",
+              "how": "flag",
+              "name": "--keep-mmu",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",

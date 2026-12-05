@@ -942,7 +942,11 @@ Done the night of 2026-12-04 (session D, all on master, pushed):
   172 KB/s running in engine commands; peek/read and the `--khz` check use it on a running z7, never halting it.
   A 32-bit write into never-written SRAM is RWCS ERR and harmless; a stuffed load of bad ECC once sent the
   program into its handler.
-- **run-ram** (3443283): SRAM code runs to an IAC1 stop. One unexplained IAC1 refusal; run_until reads it back now.
+- **run-ram** (3443283): SRAM code runs to an IAC1 stop. The IAC1 refusal: the z7 drops an IAC write while
+  EDBCR0[EDM] is clear, as it is after a reset (DBCR0 0, so attach doesn't set it); run_until sets EDM first now.
+  On a z7 run-ram writes the BAM's TLB1 map (RM Table 51-2, entries 0-4) and reads it back with tlbre; `--keep-mmu`
+  skips it. After `reset --halt` the core stops at 0x00800526, in the image after the BAM, so its map is there
+  anyway: both ways ran `t1.bin` to its stop with r3 0x2C (2026-12-04).
 - **C55 flash**: `e200 c55 erase|program` (flash_c55.rs). Block 1 programmed and erased on the DEVB. A program whose
   interlock write was read back before EHV wrote all ones (PEG set, TDM_LFPAR latched): never read the array mid-
   sequence. PASS LIFE 011 (Customer Delivery), OPP 0, TDM diary unset, PFAPR all 11 on this board.

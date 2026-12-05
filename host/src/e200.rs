@@ -192,6 +192,9 @@ pub mod vle {
     pub const NOP: u32 = 0x1800_D000;
     pub const E_LWZ_R31_R30: u32 = 0x53FE_0000;
     pub const E_STW_R31_R30: u32 = 0x57FE_0000;
+    /// tlbwe and tlbre: X-form, primary opcode 31, the same word in VLE and Book E
+    pub const TLBWE: u32 = 0x7C00_07A4;
+    pub const TLBRE: u32 = 0x7C00_0764;
     /// e_stmw r30,0(r29) (powerpc-linux-gnu-as -mvle, read back): r30 then r31 as one aligned 64-bit store
     pub const E_STMW_R30_R29: u32 = 0x1BDD_0900;
     pub const E_LHZ_R31_R30: u32 = 0x5BFE_0000;
@@ -238,6 +241,10 @@ pub mod spr {
     pub const DBSR: u32 = 304;
     pub const DBCR0: u32 = 308;
     pub const MCSR: u32 = 572;
+    pub const MAS0: u32 = 624;
+    pub const MAS1: u32 = 625;
+    pub const MAS2: u32 = 626;
+    pub const MAS3: u32 = 627;
     pub const HID0: u32 = 1008;
     pub const SVR: u32 = 1023;
 }
@@ -1072,6 +1079,42 @@ impl<J: Jtag> Once<J> {
         Ok(())
     }
 
+    /// The MPC5777C BAM's MMU map (RM Rev. 8 Table 51-2) written into TLB1 entries 0-4 with stuffed tlbwe, as a
+    /// flash boot leaves it: bridge B and the BAM (0xFFE0_0000, 2 MB, guarded, cache inhibited), the flash (0, 16 MB),
+    /// the EBI (0x2000_0000 -> 0, 16 MB), the SRAM (0x4000_0000, 512 KB, cache inhibited), bridge A (0xC3E0_0000,
+    /// 2 MB, guarded, cache inhibited); flash, EBI and SRAM VLE, as the BAM makes them when RCHW[VLE] is set (the
+    /// DEVB's 0x015A). After a reset into debug only the BAM's own 4 KB entry exists, so SRAM code can't be fetched
+    /// without this. Each entry is read back with tlbre; returns (MAS1, MAS2, MAS3) per entry.
+    pub fn bam_mmu(&mut self) -> Result<Vec<(u32, u32, u32)>, Error> {
+        // MAS1: V, IPROT, TSIZE in bits 20:24; MAS2: EPN, VLE 0x20, I 0x08, G 0x02; MAS3: RPN, UX SX UW SW UR SR
+        let map: [(u32, u32, u32, u32); 5] = [
+            (0xFFE0_0000, 0xFFE0_0000, 0b01011, 0x0A),
+            (0x0000_0000, 0x0000_0000, 0b01110, 0x20),
+            (0x2000_0000, 0x0000_0000, 0b01110, 0x20),
+            (0x4000_0000, 0x4000_0000, 0b01001, 0x28),
+            (0xC3E0_0000, 0xC3E0_0000, 0b01011, 0x0A),
+        ];
+        let mut back = vec![];
+        for (esel, &(ea, pa, tsize, attr)) in map.iter().enumerate() {
+            let mas0 = 0x1000_0000 | (esel as u32) << 16;
+            let want = (0xC000_0000 | tsize << 7, ea | attr, pa | 0x3F);
+            self.write_spr(spr::MAS0, mas0)?;
+            self.write_spr(spr::MAS1, want.0)?;
+            self.write_spr(spr::MAS2, want.1)?;
+            self.write_spr(spr::MAS3, want.2)?;
+            self.exec(vle::TLBWE, 0, false)?;
+            self.write_spr(spr::MAS1, 0)?;
+            self.write_spr(spr::MAS0, mas0)?;
+            self.exec(vle::TLBRE, 0, false)?;
+            let got = (self.read_spr(spr::MAS1)?, self.read_spr(spr::MAS2)?, self.read_spr(spr::MAS3)?);
+            if got != want {
+                return Err(err(format!("TLB1 entry {esel} reads back MAS1-3 {:#010x} {:#010x} {:#010x}, not {:#010x} {:#010x} {:#010x}", got.0, got.1, got.2, want.0, want.1, want.2)));
+            }
+            back.push(got);
+        }
+        Ok(back)
+    }
+
     /// Run from `pc` until the core halts at `stop` (IAC1 there), or `timeout`. Returns the entry image at the halt.
     pub fn run_until(&mut self, pc: u32, stop: u32, timeout: Duration) -> Result<Cpuscr, Error> {
         let e = self.need_halt()?;
@@ -1079,6 +1122,9 @@ impl<J: Jtag> Once<J> {
         // the user's breakpoints are off for the run and put back after (IAC1 is borrowed for the stop)
         let user = self.read32(rs::DBCR0)? & dbcr0::USER;
         let iac1 = self.read32(rs::IAC1)?;
+        // EDM first: on the e200z759n3 an IAC write with EDM clear (as after a reset, DBCR0 0) reads back 0
+        // (bench 2026-12-04, run-ram after `reset --halt`)
+        self.set_dbcr0(user)?;
         self.write32(rs::IAC1, stop)?;
         // once on the MPC5777C (2026-12-04) the stop never came and IAC1 was found 0 after: a write the core
         // didn't take is said here, not after the timeout
@@ -1487,6 +1533,18 @@ mod tests {
                 assert_eq!(o.read_gpr(3).unwrap(), 0x2C);
             }
         }
+    }
+
+    #[test]
+    fn bam_mmu_writes_and_reads_back_tlb1() {
+        let mut d = Dap::new(FakeE200::new_z7());
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(d, true).unwrap();
+        o.halt().unwrap();
+        let t = o.bam_mmu().unwrap();
+        assert_eq!(t.len(), 5);
+        // SRAM: entry 3, 512 KB, VLE + cache inhibited, full access (read back by tlbre after MAS1 was cleared)
+        assert_eq!(t[3], (0xC000_0000 | 0b01001 << 7, 0x4000_0028, 0x4000_003F));
     }
 
     #[test]

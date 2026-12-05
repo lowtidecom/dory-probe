@@ -51,6 +51,8 @@ pub struct FakeE200 {
     cpuscr: Cpuscr,
     pub gpr: [u32; 32],
     pub sprs: BTreeMap<u32, u32>,
+    /// TLB1 as tlbwe left it: ESEL -> MAS0-3 (MAS0's TLBSEL/ESEL as written)
+    pub tlb1: BTreeMap<u32, [u32; 4]>,
     pub msr: u32,
     pub cr: u32,
     /// Where a running core is (it only ever spins)
@@ -203,6 +205,7 @@ impl FakeE200 {
             nexus_accesses: 0,
             halts: 0,
             iac_refused: false,
+            tlb1: BTreeMap::new(),
             c55: C55::default(),
         };
         f.gpr[31] = 0x5A5A_5A5A;
@@ -684,6 +687,22 @@ impl FakeE200 {
                         self.sprs.insert(sprn, self.gpr[rd]);
                         Some((pc + 4, self.gpr[rd], false))
                     }
+                    // tlbwe and tlbre on TLB1, entry MAS0[ESEL]
+                    978 | 946 => {
+                        let mas = [e200::spr::MAS0, e200::spr::MAS1, e200::spr::MAS2, e200::spr::MAS3];
+                        let m0 = self.sprs.get(&mas[0]).copied().unwrap_or(0);
+                        let esel = m0 >> 16 & 0x1F;
+                        if insn >> 1 & 0x3FF == 978 {
+                            let v = mas.map(|r| self.sprs.get(&r).copied().unwrap_or(0));
+                            self.tlb1.insert(esel, v);
+                        } else {
+                            let v = self.tlb1.get(&esel).copied().unwrap_or([m0, 0, 0, 0]);
+                            for (r, x) in mas.iter().zip(v).skip(1) {
+                                self.sprs.insert(*r, x);
+                            }
+                        }
+                        Some((pc + 4, 0, false))
+                    }
                     83 => {
                         self.gpr[rd] = self.msr;
                         Some((pc + 4, self.msr, false))
@@ -975,7 +994,8 @@ impl FakeE200 {
                     }
                     rs::EDBSR0 if self.z7 => self.edbsr0 &= !v,
                     // the z7 drops these while it runs, and its DBCR0 EDM is EDBCR0's (written there, not here)
-                    rs::IAC1..=rs::IAC4 if self.iac_refused => {}
+                    // (and, on the board, while EDM is clear, as it is after a reset: IAC1 read back 0)
+                    rs::IAC1..=rs::IAC4 if self.iac_refused || (self.z7 && self.edbcr0 & e200::edbcr0::EDM == 0) => {}
                     rs::DBCR0 | rs::IAC1..=rs::IAC4 | rs::DAC1 | rs::DAC2 if self.z7 && !self.debug => {}
                     rs::DBCR0 if self.z7 => self.dbcr0 = v & !dbcr0::EDM,
                     rs::DBCR0 => {

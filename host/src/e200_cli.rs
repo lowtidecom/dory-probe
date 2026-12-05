@@ -773,6 +773,11 @@ pub fn run_ram(ctx: &mut Ctx) -> Result<(), Fail> {
             let cr = e200::swt_off(o)?;
             ctx.say(format!("SWT off (SWT_CR {cr:#010x})"));
         }
+        if o.has_edbsr() && !ctx.flag("--keep-mmu") {
+            o.bam_mmu()?;
+            ctx.say("MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)");
+            ctx.put("bam_mmu", true);
+        }
         let t = Instant::now();
         o.write_words(at, &words)?;
         let back = o.read_words(at, words.len())?;
