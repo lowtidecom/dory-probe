@@ -6443,9 +6443,15 @@
         {
           "args": [
             {
-              "help": "into debug mode",
+              "help": "into debug mode, at the reset vector",
               "how": "flag",
               "name": "--halt",
+              "type": "text"
+            },
+            {
+              "help": "an e200z7 with --halt: leave the MMU as the reset left it (by default the BAM's map is written, RM Table 51-2)",
+              "how": "flag",
+              "name": "--keep-mmu",
               "type": "text"
             },
             {

@@ -687,6 +687,13 @@ pub fn reset(ctx: &mut Ctx) -> Result<(), Fail> {
             ctx.say("reset into debug mode");
             print_cpuscr(ctx, &e);
             ctx.put("cpuscr", cpuscr_json(&e));
+            // the z7 now stops at the reset vector, before the BAM has mapped anything (G7376): its map, so a load
+            // through the core finds the flash, SRAM and the bridges as it did when the BAM had run
+            if o.has_edbsr() && !ctx.flag("--keep-mmu") {
+                o.bam_mmu()?;
+                ctx.say("MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)");
+                ctx.put("bam_mmu", true);
+            }
         } else {
             o.reset_run(Duration::from_millis(20))?;
             crate::clock::sleep(Duration::from_millis(20));

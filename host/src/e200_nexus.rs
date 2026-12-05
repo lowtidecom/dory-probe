@@ -580,6 +580,28 @@ mod tests {
         Once::attach(EngineJtag { dap, runner: ModelRunner, off: false }, true).unwrap()
     }
 
+    /// G7376: on a probe with an engine the z7's reset into debug asks again from the probe itself, the first
+    /// round straight after nRESET's release; the host path (`--slow`) is the control, with its Pause-DR first
+    #[test]
+    fn z7_reset_halt_asks_again_on_the_probe() {
+        let release = |log: &[Vec<u8>]| log.iter().rposition(|r| r[0] == crate::dap::ID_SWJ_PINS && r[1] & 0x80 != 0).expect("nRESET released");
+        let mut o = z7_engine();
+        let cmd = crate::e200::rerequest_cmd(o.aux_ir);
+        o.reset_halt(std::time::Duration::from_millis(1)).unwrap();
+        assert!(o.status().unwrap().debug());
+        let log = &o.j.dap.transport.log;
+        let i = release(log);
+        assert_eq!(log[i + 1], cmd, "the first round right after the release");
+        assert_eq!(o.j.dap.transport.reset_pulses, 1);
+        let mut c = z7_engine();
+        c.j.off = true;
+        c.reset_halt(std::time::Duration::from_millis(1)).unwrap();
+        let log = &c.j.dap.transport.log;
+        let i = release(log);
+        assert_ne!(log[i + 1], cmd, "the host path goes round by Pause-DR first");
+        assert!(!log.contains(&cmd));
+    }
+
     #[test]
     fn nexus_writes_and_reads_sram_with_the_core_running_in_address_order() {
         let mut o = z7();

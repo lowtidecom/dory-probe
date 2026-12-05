@@ -311,12 +311,17 @@ pub trait Jtag {
 pub const BULK_CMD_MAX: usize = 1024;
 
 fn scan_seqs(s: &Scan) -> Vec<JtagSeq> {
+    scan_seqs_cap(s, true)
+}
+
+/// As [`scan_seqs`], capturing TDO only when `capture`
+fn scan_seqs_cap(s: &Scan, capture: bool) -> Vec<JtagSeq> {
     let mut seqs = vec![JtagSeq::tms(1, true)];
     if s.ir {
         seqs.push(JtagSeq::tms(1, true));
     }
     seqs.push(JtagSeq::tms(2, false));
-    seqs.extend(jtag::shift_seqs(&s.tdi, true));
+    seqs.extend(jtag::shift_seqs(&s.tdi, capture));
     seqs.push(JtagSeq::tms(1, true));
     seqs.push(JtagSeq::tms(1, false));
     seqs
@@ -340,23 +345,49 @@ impl<T: Transport> Jtag for Dap<T> {
     }
 
     fn pause_dr(&mut self) -> Result<(), Error> {
-        // Idle, Select-DR, Capture-DR, Shift-DR; one bit out to Exit1; Pause; Exit2; Update; Idle
-        let seqs = [
-            JtagSeq::tms(1, false),
-            JtagSeq::tms(1, true),
-            JtagSeq::tms(2, false),
-            JtagSeq::tms(1, true),
-            JtagSeq::tms(1, false),
-            JtagSeq::tms(2, true),
-            JtagSeq::tms(1, false),
-        ];
-        jtag::run(self, &seqs).map(|_| ())
+        jtag::run(self, &PAUSE_DR_SEQS).map(|_| ())
     }
 
     fn set_reset(&mut self, asserted: bool) -> Result<(), Error> {
         Dap::set_reset(self, asserted).map(|_| ())
     }
 }
+
+/// [`Jtag::pause_dr`]: Idle, Select-DR, Capture-DR, Shift-DR; one bit out to Exit1; Pause; Exit2; Update; Idle
+const PAUSE_DR_SEQS: [JtagSeq; 7] = [
+    JtagSeq { tck: 1, tms: false, tdi: u64::MAX, capture: false },
+    JtagSeq { tck: 1, tms: true, tdi: u64::MAX, capture: false },
+    JtagSeq { tck: 2, tms: false, tdi: u64::MAX, capture: false },
+    JtagSeq { tck: 1, tms: true, tdi: u64::MAX, capture: false },
+    JtagSeq { tck: 1, tms: false, tdi: u64::MAX, capture: false },
+    JtagSeq { tck: 2, tms: true, tdi: u64::MAX, capture: false },
+    JtagSeq { tck: 1, tms: false, tdi: u64::MAX, capture: false },
+];
+
+/// [`Once::rerequest_halt`]'s round as one DAP_JTAG_Sequence command: the Pause-DR hand-back, the JTAGC's
+/// access-OnCE IR, OCR <- DR|WKUP, then an OCMD read whose IR capture is the OSR. That capture is the command's
+/// only one, so the response is [id, status, OSR bits 0-7, bit 8, bit 9] (a 9-TCK and a 1-TCK sequence).
+pub(crate) fn rerequest_cmd(aux_ir: u32) -> Vec<u8> {
+    let mut seqs = PAUSE_DR_SEQS.to_vec();
+    seqs.extend(scan_seqs_cap(&Scan::ir(aux_ir as u64, JTAGC_IR_LEN), false));
+    seqs.extend(scan_seqs_cap(&Scan::ir(ocr_write() as u64, OCMD_LEN), false));
+    seqs.extend(scan_seqs_cap(&Scan::dr((ocr::DR | ocr::WKUP) as u128, 32), false));
+    seqs.extend(scan_seqs_cap(&Scan::ir((OCMD_READ | rs::NONE) as u64, OCMD_LEN), true));
+    crate::dap::jtag_sequence_request(&seqs)
+}
+
+/// The OSR in a [`rerequest_cmd`] response
+pub(crate) fn rerequest_osr(r: &[u8]) -> Result<Osr, Error> {
+    if r.len() != 5 || r[0] != crate::dap::ID_JTAG_SEQUENCE || r[1] != 0 {
+        return Err(err(format!("reset into debug: the OSR read answered {:02x?}", r)));
+    }
+    Ok(Osr(r[2] as u16 | (r[3] as u16 & 1) << 8 | (r[4] as u16 & 1) << 9))
+}
+
+/// The engine's wait on a [`rerequest_cmd`] response: the u32 from byte 1 is status | OSR bits 0-7 << 8, and the
+/// round is done when the status is OK and the OSR's low four bits are the fixed 0b001 with DEBUG
+const REREQUEST_MASK: u32 = 0xFF | ((osr::FIXED_MASK | osr::DEBUG) as u32) << 8;
+const REREQUEST_VAL: u32 = ((osr::FIXED | osr::DEBUG) as u32) << 8;
 
 /// The JTAGC's IDCODE, with the TAP handed back to the JTAGC first (no Test-Logic-Reset); the JTAGC is
 /// left holding IDCODE
@@ -684,12 +715,17 @@ impl<J: Jtag> Once<J> {
     /// Reset into debug mode (AN4365 §2.4): nRESET low, OCR[DR|WKUP], nRESET released, wait for DEBUG.
     /// The core stops before its first instruction, so PC and IR in the entry image may be invalid.
     pub fn reset_halt(&mut self, hold: Duration) -> Result<Cpuscr, Error> {
-        self.j.set_reset(true)?;
-        self.write32(rs::OCR, ocr::DR | ocr::WKUP)?;
-        crate::clock::sleep(hold);
-        self.j.set_reset(false)?;
-        if self.has_edbsr() {
-            self.rerequest_halt()?;
+        match if self.has_edbsr() { self.reset_halt_engine(hold) } else { None } {
+            Some(r) => r?,
+            None => {
+                self.j.set_reset(true)?;
+                self.write32(rs::OCR, ocr::DR | ocr::WKUP)?;
+                crate::clock::sleep(hold);
+                self.j.set_reset(false)?;
+                if self.has_edbsr() {
+                    self.rerequest_halt()?;
+                }
+            }
         }
         self.wait_debug("reset into debug")?;
         let e = self.read_cpuscr()?;
@@ -714,6 +750,44 @@ impl<J: Jtag> Once<J> {
                 return Err(err(format!("reset into debug: no debug mode after {:?} of asking again (OSR {s})", self.timeout)));
             }
         }
+    }
+
+    /// The z7's reset into debug on the probe's engine (G7376): nRESET low, the debug request, the hold, nRESET
+    /// released, then [`rerequest_cmd`] again and again until the OSR shows DEBUG, all in one script. From the host
+    /// each round was a USB round trip or two, and one boot in three the stock image ran before a round landed
+    /// (its INTC state left behind, probe M4, 2026-12-05); on the probe a round is some 100 TCKs. None: no engine.
+    fn reset_halt_engine(&mut self, hold: Duration) -> Option<Result<(), Error>> {
+        use crate::engine::{Script, NO_EMIT};
+        let cmd = rerequest_cmd(self.aux_ir);
+        let pins = |out: u8| {
+            let mut v = vec![crate::dap::ID_SWJ_PINS, out, 0x80];
+            v.extend(0u32.to_le_bytes());
+            v
+        };
+        let us = |d: Duration| d.as_micros().min(u32::MAX as u128) as u32;
+        let mut s = Script::new();
+        s.dap(NO_EMIT, &pins(0));
+        s.dap(NO_EMIT, &cmd);
+        s.delay_us(us(hold));
+        s.dap(NO_EMIT, &pins(0x80));
+        s.wait(&cmd, 1, REREQUEST_MASK, REREQUEST_VAL, us(self.timeout));
+        s.dap(0, &cmd);
+        let recs = match self.j.script(&s.0)? {
+            Ok(r) => r,
+            Err(e) => return Some(Err(err(format!("reset into debug: no debug mode within {:?} of asking again on the probe ({e})", self.timeout)))),
+        };
+        Some(match recs.last().map(|r| rerequest_osr(r)) {
+            None => Err(err("reset into debug: the probe's script sent no OSR")),
+            Some(Err(e)) => Err(e),
+            Some(Ok(o)) => {
+                self.last_osr = o;
+                if o.debug() {
+                    Ok(())
+                } else {
+                    Err(err(format!("reset into debug: OSR {o} after the probe's wait")))
+                }
+            }
+        })
     }
 
     /// nRESET pulsed with no debug request: the part boots as it would

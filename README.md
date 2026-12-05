@@ -287,7 +287,7 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory e200 step` | `[N] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | single-step |
 | `dory e200 regs` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | the GPRs, CR, LR, CTR, XER and the exception SPRs |
 | `dory e200 set-pc` | `ADDR [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | set the pc of the halted core |
-| `dory e200 reset` | `[--halt] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | reset the part |
+| `dory e200 reset` | `[--halt] [--keep-mmu] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | reset the part |
 | `dory e200 break` | `ADDR [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | an IAC breakpoint (kept until clear, or a --tlr) |
 | `dory e200 watchpoint` | `ADDR [--read] [--write] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | a DAC watchpoint |
 | `dory e200 clear` | `[WHAT] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | clear breakpoints and watchpoints |

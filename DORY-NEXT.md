@@ -983,4 +983,10 @@ Open, in order:
    reads and the STM count go over Nexus; the core never stops.
    G7413 (fixed 2026-12-05): the running z7's `--khz` check chose the "largest" flash region by `size`, which a
    region given by sectors doesn't have, so it read High (the CSE's) and machine-checked: now by length.
+   G7376 (fixed 2026-12-05): `e200 reset --halt` on the z7 asked for debug again from the host after RESET_B's
+   release, one or two USB round trips a round, and the stock image always ran first: 15 of 15 halts landed at
+   0x0080_0526, inside its SRAM loop (session M saw its INTC state once). The rounds now run on the probe's engine,
+   straight after the release: 15 of 15 at 0xFFFF_FFFC, the reset vector, SIU_SYSDIV at its reset 0x10 (the image
+   sets 0x0400_3110). The BAM hasn't run there, so the command writes the BAM's TLB1 map after (`--keep-mmu` skips
+   it); `flash`, `stub` and `peek` checked on the DEVB after it. A probe with no engine keeps the host loop.
 4. Never censorship, passwords, the TDM diary/override, or the shadow/UTEST areas (coordinator, 2026-12-04).

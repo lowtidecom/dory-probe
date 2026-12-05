@@ -405,7 +405,7 @@ pub static TABLE: &[Cmd] = &[
     c(&["e200", "step"], &[pos_opt("N", Num, "instructions (1)")], JT, Inspect, "single-step", e2::step),
     c(&["e200", "regs"], &[], JT, Inspect, "the GPRs, CR, LR, CTR, XER and the exception SPRs", e2::regs),
     c(&["e200", "set-pc"], &[pos("ADDR", Addr, "the new pc")], JT, Debug, "set the pc of the halted core", e2::set_pc),
-    c(&["e200", "reset"], &[flag("--halt", "into debug mode")], JT, Inspect, "reset the part", e2::reset),
+    c(&["e200", "reset"], &[flag("--halt", "into debug mode, at the reset vector"), flag("--keep-mmu", "an e200z7 with --halt: leave the MMU as the reset left it (by default the BAM's map is written, RM Table 51-2)")], JT, Inspect, "reset the part", e2::reset),
     c(&["e200", "break"], &[pos("ADDR", Addr, "the instruction")], JT, Inspect, "an IAC breakpoint (kept until clear, or a --tlr)", e2::set_break),
     c(&["e200", "watchpoint"], &[pos("ADDR", Addr, "the address"), flag("--read", "reads only"), flag("--write", "writes only")], JT, Inspect, "a DAC watchpoint", e2::watchpoint),
     c(&["e200", "clear"], &[pos_opt("WHAT", Text, "an address, or all (the default)")], JT, Inspect, "clear breakpoints and watchpoints", e2::clear),

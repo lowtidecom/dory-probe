@@ -380,16 +380,7 @@ impl<T: Transport> Dap<T> {
     /// DAP_JTAG_Sequence. Each sequence is (TCK count 1..=64, TMS, TDI bits LSB first, capture
     /// TDO). Returns the captured TDO bits, concatenated per sequence, LSB first.
     pub fn jtag_sequence(&mut self, seqs: &[JtagSeq]) -> Result<Vec<u8>, Error> {
-        let mut req = vec![ID_JTAG_SEQUENCE, seqs.len() as u8];
-        for s in seqs {
-            assert!((1..=64).contains(&s.tck));
-            let info = (s.tck % 64) | if s.tms { 0x40 } else { 0 } | if s.capture { 0x80 } else { 0 };
-            req.push(info);
-            let n = (s.tck as usize).div_ceil(8);
-            let mut tdi = s.tdi.to_le_bytes().to_vec();
-            tdi.truncate(n);
-            req.extend_from_slice(&tdi);
-        }
+        let req = jtag_sequence_request(seqs);
         let r = self.run_status(&req)?;
         Ok(r[2..].to_vec())
     }
@@ -505,6 +496,19 @@ impl<T: Transport> Dap<T> {
 
 fn show_hz(hz: u32) -> String {
     if hz >= 1_000_000 { format!("{:.3} MHz", hz as f64 / 1e6) } else { format!("{} kHz", hz / 1000) }
+}
+
+/// The DAP_JTAG_Sequence request for `seqs` (each 1..=64 TCKs)
+pub fn jtag_sequence_request(seqs: &[JtagSeq]) -> Vec<u8> {
+    let mut req = vec![ID_JTAG_SEQUENCE, seqs.len() as u8];
+    for s in seqs {
+        assert!((1..=64).contains(&s.tck));
+        let info = (s.tck % 64) | if s.tms { 0x40 } else { 0 } | if s.capture { 0x80 } else { 0 };
+        req.push(info);
+        let n = (s.tck as usize).div_ceil(8);
+        req.extend_from_slice(&s.tdi.to_le_bytes()[..n]);
+    }
+    req
 }
 
 /// One DAP_JTAG_Sequence entry: up to 64 TCK cycles with TMS held, TDI from `tdi` LSB first.
