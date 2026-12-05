@@ -192,9 +192,13 @@
             {
               "checked": "bench 2026-12-04: Core0 halted at 0x0081AB42 (Large blocks), the DEVB's previous image running; SRAM at 0x40000000 read and written by the e200 doctor's clock check",
               "section": "memory"
+            },
+            {
+              "checked": "not run",
+              "section": "pins"
             }
           ],
-          "source": "hand: MPC5777C RM Rev. 8.1 and its IO definition sheet; no Dulse model of the pins or flash yet",
+          "source": "hand: MPC5777C RM Rev. 8.1 and its IO definition sheet, [pins] generated from the sheet (scripts/part_pins_mpc5777c.py)",
           "title": "MPC5777C (2x e200z759n3)"
         }
       ]

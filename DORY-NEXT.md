@@ -965,5 +965,10 @@ Open, in order:
    erased (1 KB into blank flash: 4.4 s -> 0.1 s); an erased block is read whole twice (kept bytes, read back),
    2.2 s each. Left: fold page N's EHV and page N+1's data into one transfer, which needs DONE polled on the probe
    (an engine command), not a fixed wait.
-2. `e200 stub` on the z7 when dulse can place one for the MPC5777C.
-3. Never censorship, passwords, the TDM diary/override, or the shadow/UTEST areas (coordinator, 2026-12-04).
+2. `e200 stub` on the z7 when dulse can place one for the MPC5777C (waits on dulse's MPC5777C VLE startup, G7412).
+3. `[pins]` is in the part file (2026-12-05, 247 GPIO pads from the RM's IO sheet by scripts/part_pins_mpc5777c.py),
+   not run: `dory check --pins` on an e200 goes through `[bscan]` (the JTAGC's opcodes and the OnCE path), which
+   the MPC5777C file doesn't have. Next: `[bscan]` from RM ch. 55, then the pull pass (no walk) on the DEVB with a
+   board file that skips the SBC's lines. `[clocks]` needs a named reader for the MPC5777C's PLL0/PLL1 (not the
+   MPC560xB's FMPLL).
+4. Never censorship, passwords, the TDM diary/override, or the shadow/UTEST areas (coordinator, 2026-12-04).
