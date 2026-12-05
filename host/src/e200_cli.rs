@@ -8,6 +8,7 @@ use crate::base_cli::DapB;
 use dory_probe::dap::{Error, Port};
 use dory_probe::e200::{self, Once};
 use dory_probe::e200_debug as dbg;
+use dory_probe::e200_watch as watch;
 use dory_probe::e200_fast::EngineJtag;
 use dory_probe::flash_mpc56::C90;
 use dory_probe::link::Link;
@@ -296,19 +297,163 @@ pub fn faults(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
+/// A PC's region by the part file the IDCODE picks
+fn region_by(id: u32, pc: u32) -> String {
+    dbg::region_of(dory_probe::parts::active().by_idcode(id).map(|l| &l.file), pc)
+}
+
 pub fn profile(ctx: &mut Ctx) -> Result<(), Fail> {
     let n = ctx.num_or("--samples", 200) as usize;
-    attached(ctx, |ctx, o, _| {
+    attached(ctx, |ctx, o, id| {
         let t = Instant::now();
+        if o.has_edbsr() && !ctx.flag("--halt") {
+            // the z7's PC FIFO, read with the core running (e200_watch.rs)
+            if o.halted() {
+                return Err(Fail::new("target_fault", "the core is halted: profile samples a running core (dory e200 go)"));
+            }
+            let p = watch::fifo_profile(o, n, Duration::from_millis(ctx.num_or("--gap-ms", 2) as u64))?;
+            let secs = t.elapsed().as_secs_f64();
+            let fresh = p.reads;
+            ctx.say(format!("{} PC FIFO reads in {secs:.2} s, the core never halted; {} the same as the read before", p.reads, p.unchanged));
+            ctx.say("the latest branch target at each read (where the core last branched to, not the PC):");
+            for (a, c) in p.newest.iter().take(20) {
+                ctx.say(format!("  {a:#010x} {c:>6}  {:5.1}%  {}", 100.0 * *c as f64 / fresh.max(1) as f64, region_by(id, *a)));
+            }
+            if p.halted_reads > 0 {
+                ctx.note(format!("{} reads found the core in debug mode: something else halted it", p.halted_reads));
+            }
+            ctx.put("method", "pcfifo");
+            ctx.put("samples", p.reads);
+            ctx.put("unchanged", p.unchanged);
+            ctx.put("halted_reads", p.halted_reads);
+            ctx.put("seconds", secs);
+            ctx.put("targets", p.newest.iter().map(|(a, c)| json!({"target": hex(*a), "count": c, "region": region_by(id, *a)})).collect::<Vec<_>>());
+            ctx.put("anywhere", p.anywhere.iter().take(64).map(|(a, c)| json!({"target": hex(*a), "reads": c})).collect::<Vec<_>>());
+            return Ok(());
+        }
         let (h, total) = dbg::profile(o, n, Duration::from_millis(2))?;
         let secs = t.elapsed().as_secs_f64();
         ctx.say(format!("{total} PC samples in {secs:.2} s (each one halts the core for a few ms):"));
         for (p, c) in h.iter().take(20) {
-            ctx.say(format!("  {p:#010x} {c:>6}  {:5.1}%  {}", 100.0 * *c as f64 / total as f64, dbg::region(*p)));
+            ctx.say(format!("  {p:#010x} {c:>6}  {:5.1}%  {}", 100.0 * *c as f64 / total as f64, region_by(id, *p)));
         }
+        ctx.put("method", "halt");
         ctx.put("samples", total);
         ctx.put("seconds", secs);
-        ctx.put("pcs", h.iter().map(|(p, c)| json!({"pc": hex(*p), "count": c, "region": dbg::region(*p)})).collect::<Vec<_>>());
+        ctx.put("pcs", h.iter().map(|(p, c)| json!({"pc": hex(*p), "count": c, "region": region_by(id, *p)})).collect::<Vec<_>>());
+        Ok(())
+    })
+}
+
+/// `dory e200 pcfifo`: the z7's last eight change-of-flow targets, oldest first; the core isn't stopped
+pub fn pcfifo(ctx: &mut Ctx) -> Result<(), Fail> {
+    attached(ctx, |ctx, o, id| {
+        if !o.has_edbsr() {
+            return Err(Fail::new("unsupported", "the PC FIFO is the e200z759n3's (MPC5777C); this core's OnCE ID isn't one"));
+        }
+        let f = watch::pcfifo(o)?;
+        let state = if o.last_osr.debug() { "halted" } else { "running" };
+        ctx.say(format!("the last eight branch targets, oldest first (the core {state}, not stopped for this):"));
+        for a in f {
+            ctx.say(format!("  {a:#010x}  {}", region_by(id, a)));
+        }
+        ctx.put("core", state);
+        ctx.put("targets", f.iter().map(|a| hex(*a)).collect::<Vec<_>>());
+        Ok(())
+    })
+}
+
+/// `dory e200 count`: one kind of event counted by the debug counter while the core runs
+pub fn count(ctx: &mut Ctx) -> Result<(), Fail> {
+    let kinds = [ctx.has("--dac"), ctx.has("--iac"), ctx.flag("--insns"), ctx.flag("--irqs")];
+    if kinds.iter().filter(|&&k| k).count() != 1 {
+        return Err(Fail::usage("one of --dac ADDR, --iac ADDR, --insns, --irqs"));
+    }
+    if (ctx.flag("--read") || ctx.flag("--write")) && !ctx.has("--dac") {
+        return Err(Fail::usage("--read and --write go with --dac"));
+    }
+    let ev = if let Some(a) = ctx.num("--dac") {
+        let (r, w) = match (ctx.flag("--read"), ctx.flag("--write")) {
+            (false, false) => (true, true),
+            x => x,
+        };
+        watch::Event::Data { addr: a, read: r, write: w }
+    } else if let Some(a) = ctx.num("--iac") {
+        if a & 1 != 0 {
+            return Err(Fail::usage(format!("--iac {a:#010x}: instructions are halfword aligned")));
+        }
+        watch::Event::Insn { addr: a }
+    } else if ctx.flag("--insns") {
+        watch::Event::Instructions
+    } else {
+        watch::Event::Interrupts
+    };
+    let secs = ctx.float_or("--seconds", 1.0);
+    let every = Duration::from_secs_f64(ctx.float_or("--every", 0.25));
+    let words: Vec<u32> = ctx.num("--word").into_iter().collect();
+    attached(ctx, |ctx, o, _| {
+        if o.halted() {
+            return Err(Fail::new("target_fault", "the core is halted: count needs it running (dory e200 go)"));
+        }
+        let events = ctx.events.clone();
+        let c = watch::count(o, ev, secs, every, &words, &mut |r| {
+            if let Some(f) = &events {
+                f(json!({"kind": "reading", "t_s": r.t_s, "count": r.count}));
+            }
+        })?;
+        for r in &c.readings {
+            ctx.say(format!("{:8.3} s  {:>12}  (read with the core running)", r.t_s, r.count));
+        }
+        ctx.say(format!("{} events in {:.3} s ({:.0} a second), the core halted only to set up and to read the end", c.count, c.seconds, c.count as f64 / c.seconds.max(1e-9)));
+        if c.saturated {
+            ctx.note("the counter reached 0 and stopped: 2^32 events or more");
+        }
+        if let (Some(b), Some(a)) = (c.before.first(), c.after.first()) {
+            ctx.say(format!("--word {:#010x}: {b:#010x} before, {a:#010x} after ({} more)", words[0], a.wrapping_sub(*b)));
+            ctx.put("word", json!({"addr": hex(words[0]), "before": hex(*b), "after": hex(*a), "delta": a.wrapping_sub(*b)}));
+        }
+        ctx.put("event", &ev);
+        ctx.put("count", c.count);
+        ctx.put("seconds", c.seconds);
+        ctx.put("saturated", c.saturated);
+        ctx.put("reread", c.reread);
+        ctx.put("readings", &c.readings);
+        Ok(())
+    })
+}
+
+/// `dory e200 nexus watch`: a data-trace range as a watchpoint, latched in DC1, the core never stopped
+pub fn nexus_watch(ctx: &mut Ctx) -> Result<(), Fail> {
+    let a = ctx.num("ADDR").unwrap();
+    let end = ctx.num_or("--end", a | 3);
+    if ctx.flag("--read") && ctx.flag("--write") {
+        return Err(Fail::usage("--read and --write together: give neither for any access"));
+    }
+    let (r, w) = match (ctx.flag("--read"), ctx.flag("--write")) {
+        (false, false) => (true, true),
+        x => x,
+    };
+    let secs = ctx.float_or("--seconds", 5.0);
+    attached(ctx, |ctx, o, _| {
+        let l = watch::dtc_latch(o, a, end, r, w, secs, Duration::from_millis(ctx.num_or("--every-ms", 10) as u64))?;
+        let what = match (r, w) {
+            (true, true) => "an access",
+            (true, false) => "a load",
+            _ => "a store",
+        };
+        match l.hit_s {
+            Some(t) => ctx.say(format!("{what} in {a:#010x}..={end:#010x} within {t:.3} s of arming (poll {} of DC1, {:#010x})", l.polls, l.dc1)),
+            None => ctx.say(format!("no {} in {a:#010x}..={end:#010x} in {secs} s ({} polls of DC1)", what.trim_start_matches("a ").trim_start_matches("an "), l.polls)),
+        }
+        if l.saw_halt {
+            ctx.note("the core was in debug mode at some poll: something else halted it");
+        }
+        ctx.put("hit", l.hit_s.is_some());
+        ctx.put("latch", &l);
+        ctx.put("range", json!({"start": hex(a), "end": hex(end), "read": r, "write": w}));
+        if l.hit_s.is_none() {
+            return Err(Fail::new("timeout", format!("no hit in {secs} s")));
+        }
         Ok(())
     })
 }

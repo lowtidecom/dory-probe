@@ -112,6 +112,20 @@ pub struct FakeE200 {
     pub iac_refused: bool,
     /// The MPC5777C's C55 flash controller (z7 only): see [`C55`]
     pub c55: C55,
+    /// The z7's PC FIFO (CRM §12.4.10): the last eight change-of-flow targets, the slot the next one goes to (the
+    /// oldest), and the copy of that pointer an OCMD selecting the FIFO takes
+    pub pcfifo: [u32; 8],
+    pcfifo_ptr: usize,
+    pcfifo_tmp: usize,
+    /// DBCR3 and DBCNT (z7, CONFIG mode only: one 32-bit counter on Counter 1's enables)
+    pub dbcr3: u32,
+    pub dbcnt: u32,
+    /// The Nexus 3 registers past the read/write access ones (DC1, WT, DTC, DTSA1, DTEA1, DTSTC), by index
+    pub nexus_regs: BTreeMap<u8, u32>,
+    /// A test's stand-ins for the board's counter moving while the core runs: DBCNT down this much at each read,
+    /// or (a control) up by one
+    pub dbcnt_tick_on_read: u32,
+    pub dbcnt_up_on_read: bool,
 }
 
 /// The MPC5777C C55FMC as flash_c55.rs drives it (RM Rev. 8 ch. 26), and what the DEVB showed 2026-12-04: an
@@ -225,6 +239,14 @@ impl FakeE200 {
             stm_cr: 0,
             stm_cnt: (0, crate::clock::Instant::now()),
             c55: C55::default(),
+            pcfifo: [0; 8],
+            pcfifo_ptr: 0,
+            pcfifo_tmp: 0,
+            dbcr3: 0,
+            dbcnt: 0,
+            nexus_regs: BTreeMap::new(),
+            dbcnt_tick_on_read: 0,
+            dbcnt_up_on_read: false,
         };
         f.gpr[31] = 0x5A5A_5A5A;
         f.sprs.insert(e200::spr::PVR, PVR);
@@ -753,6 +775,12 @@ impl FakeE200 {
                 };
                 Some((if take { pc.wrapping_add(off) } else { pc + 4 }, 0, false))
             }
+            30 if insn & 1 == 1 && insn >> 25 & 1 == 0 => {
+                // e_bl
+                let off = (((insn & 0x01FF_FFFE) << 7) as i32 >> 7) as u32;
+                self.sprs.insert(e200::spr::LR, pc + 4);
+                Some((pc.wrapping_add(off), 0, false))
+            }
             30 if insn & 1 == 0 && insn & 0x01FF_FFFE != 0 => {
                 // e_b
                 let off = (((insn & 0x01FF_FFFE) << 7) as i32 >> 7) as u32;
@@ -887,7 +915,10 @@ impl FakeE200 {
             self.last_ea = None;
             match self.execute(pc, insn, 0, false) {
                 Some((_, _, true)) | None => break,
-                Some((n, _, false)) => pc = n,
+                Some((n, _, false)) => {
+                    self.after_insn(pc, insn, n);
+                    pc = n
+                }
             }
             if self.edm() {
                 if let Some((ea, store)) = self.last_ea {
@@ -905,10 +936,44 @@ impl FakeE200 {
         self.run_pc = pc;
     }
 
+    /// What the z7 does as an instruction completes at `pc`, going to `next`: the PC FIFO takes a change of flow,
+    /// the debug counter counts (with EDM), and data-trace range 1's watchpoint sets DC1's data trace bit
+    /// through WT and DTSTC (CRM §12.4.10, §12.3.3.4, §13.4.7)
+    fn after_insn(&mut self, pc: u32, insn: u32, next: u32) {
+        if !self.z7 {
+            return;
+        }
+        let len = if matches!(insn >> 28, 1 | 3 | 5 | 7) { 4 } else { 2 };
+        if next != pc.wrapping_add(len) && self.ocmd & 0x7F != rs::PCFIFO {
+            self.pcfifo[self.pcfifo_ptr] = next;
+            self.pcfifo_ptr = (self.pcfifo_ptr + 1) % 8;
+        }
+        use crate::e200_watch::{dbcr3, nx};
+        if self.edm() && self.dbcr3 & dbcr3::CONFIG != 0 && self.dbcnt != 0 {
+            let mut hit = self.dbcr3 & dbcr3::ICMPC1 != 0;
+            if let Some((ea, store)) = self.last_ea {
+                let bit = if store { dbcr3::DAC1WC1 } else { dbcr3::DAC1RC1 };
+                hit |= self.dbcr3 & bit != 0 && self.dac[0] & !3 == ea & !3;
+            }
+            hit |= self.dbcr3 & dbcr3::IAC1C1 != 0 && self.iac[0] & !1 == pc;
+            if hit {
+                self.dbcnt -= 1;
+            }
+        }
+        let r = |k: u8| self.nexus_regs.get(&k).copied().unwrap_or(0);
+        if let Some((ea, store)) = self.last_ea {
+            let rwt = if store { nx::DTC_RWT1_WRITE } else { nx::DTC_RWT1_READ };
+            let (sa, ea1) = (r(nx::DTSA1), r(nx::DTEA1));
+            if r(nx::DTC) & rwt != 0 && sa < ea1 && (sa..=ea1).contains(&ea) && r(nx::WT) >> 20 & 0xF == 0xF && r(nx::DTSTC) >> nx::WP_DTC1 & 1 != 0 {
+                *self.nexus_regs.entry(crate::e200_nexus::reg::DC1).or_insert(0) |= nx::DC1_TM_DATA;
+            }
+        }
+    }
+
     fn reg_len(rs: u16) -> usize {
         match rs {
             rs::CPUSCR => 192,
-            rs::JTAG_ID | rs::OCR | rs::DBSR | rs::DBCR0 | rs::DBCR1 | rs::DBCR2 | rs::IAC1..=rs::DAC2 | rs::EDBCR0 | rs::EDBSR0 => 32,
+            rs::JTAG_ID | rs::OCR | rs::DBSR | rs::DBCR0 | rs::DBCR1 | rs::DBCR2 | rs::IAC1..=rs::DAC2 | rs::EDBCR0 | rs::EDBSR0 | rs::DBCR3 | rs::DBCNT | rs::PCFIFO => 32,
             _ => 1,
         }
     }
@@ -924,6 +989,9 @@ impl FakeE200 {
             rs::EDBSR0 if self.z7 => self.edbsr0 as u128,
             rs::IAC1..=rs::IAC4 => self.iac[(rs - rs::IAC1) as usize] as u128,
             rs::DAC1 | rs::DAC2 => self.dac[(rs - rs::DAC1) as usize] as u128,
+            rs::DBCR3 if self.z7 => self.dbcr3 as u128,
+            rs::DBCNT if self.z7 => self.dbcnt as u128,
+            rs::PCFIFO if self.z7 => self.pcfifo[self.pcfifo_tmp] as u128,
             _ => 0,
         }
     }
@@ -960,7 +1028,7 @@ impl FakeE200 {
             crate::e200_nexus::reg::RWA => self.rw_addr,
             // RWD carries the bus's bytes little end first (bench 2026-12-04)
             crate::e200_nexus::reg::RWD => self.rw_out.first().copied().unwrap_or(0).swap_bytes(),
-            _ => 0,
+            k => self.nexus_regs.get(&k).copied().unwrap_or(0),
         }
     }
 
@@ -1028,7 +1096,10 @@ impl FakeE200 {
                     }
                 }
             }
-            _ => {}
+            reg::RWD => {}
+            k => {
+                self.nexus_regs.insert(k, v);
+            }
         }
     }
 
@@ -1064,6 +1135,9 @@ impl FakeE200 {
                     None => vec![false; 8],
                 };
                 return;
+            }
+            if rs == rs::DBCNT && self.z7 && self.running() {
+                self.dbcnt = if self.dbcnt_up_on_read { self.dbcnt.wrapping_add(1) } else { self.dbcnt.saturating_sub(self.dbcnt_tick_on_read) };
             }
             if rs == rs::CPUSCR {
                 self.cpuscr.to_bits()
@@ -1106,7 +1180,9 @@ impl FakeE200 {
                     // the z7 drops these while it runs, and its DBCR0 EDM is EDBCR0's (written there, not here)
                     // (and, on the board, while EDM is clear, as it is after a reset: IAC1 read back 0)
                     rs::IAC1..=rs::IAC4 if self.iac_refused || (self.z7 && self.edbcr0 & e200::edbcr0::EDM == 0) => {}
-                    rs::DBCR0 | rs::IAC1..=rs::IAC4 | rs::DAC1 | rs::DAC2 if self.z7 && !self.debug => {}
+                    rs::DBCR0 | rs::IAC1..=rs::IAC4 | rs::DAC1 | rs::DAC2 | rs::DBCR3 | rs::DBCNT if self.z7 && !self.debug => {}
+                    rs::DBCR3 if self.z7 => self.dbcr3 = v,
+                    rs::DBCNT if self.z7 => self.dbcnt = v,
                     rs::DBCR0 if self.z7 => self.dbcr0 = v & !dbcr0::EDM,
                     rs::DBCR0 => {
                         self.dbcr0 = if self.dbcr0 & dbcr0::EDM == 0 { (self.dbcr0 & !dbcr0::EDM) | (v & dbcr0::EDM) } else { v };
@@ -1115,6 +1191,9 @@ impl FakeE200 {
                     rs::DAC1 | rs::DAC2 => self.dac[(rs - rs::DAC1) as usize] = v,
                     _ => {}
                 }
+            }
+            if rs == rs::PCFIFO && self.z7 {
+                self.pcfifo_tmp = (self.pcfifo_tmp + 1) % 8;
             }
             if go && self.debug && (rs == rs::CPUSCR || rs == rs::NONE) {
                 let img = self.cpuscr;
@@ -1172,6 +1251,10 @@ impl FakeE200 {
             UpdateIr => {
                 let v = value(&self.shift) as u32;
                 if self.once_owns {
+                    // selecting the PC FIFO takes its pointer (CRM §12.4.10.1)
+                    if v as u16 & 0x7F == rs::PCFIFO && self.ocmd & 0x7F != rs::PCFIFO {
+                        self.pcfifo_tmp = self.pcfifo_ptr;
+                    }
                     self.ocmd = v as u16 & 0x3FF;
                 } else {
                     self.jtagc_ir = v & 0x1F;

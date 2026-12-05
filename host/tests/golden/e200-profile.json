@@ -10,6 +10,7 @@
     "probe": "FAKE0001",
     "result": {
       "idcode": "0x06a4401d",
+      "method": "halt",
       "pcs": [
         {
           "count": 3,

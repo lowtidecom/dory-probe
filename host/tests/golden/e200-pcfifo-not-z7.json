@@ -1,0 +1,22 @@
+{
+  "exit": 1,
+  "json": {
+    "command": "e200 pcfifo",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "unsupported",
+      "message": "the PC FIFO is the e200z759n3's (MPC5777C); this core's OnCE ID isn't one"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "idcode": "0x06a4401d"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

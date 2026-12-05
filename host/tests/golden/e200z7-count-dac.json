@@ -1,0 +1,40 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 count",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "count": 0,
+      "event": {
+        "Data": {
+          "addr": 1073742080,
+          "read": false,
+          "write": true
+        }
+      },
+      "idcode": "0x1837701d",
+      "readings": [
+        {
+          "count": 0,
+          "t_s": 0
+        }
+      ],
+      "reread": 0,
+      "saturated": false,
+      "seconds": 0,
+      "word": {
+        "addr": "0x00003000",
+        "after": "0x78000000",
+        "before": "0x78000000",
+        "delta": 0
+      }
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

@@ -994,3 +994,68 @@ Open, in order:
    leaves the pin driven (`tap_enable_kept` in its JSON); one that leaves it running lets it go. On the DEVB:
    pin let go, 3 of 3 running a second later; kept, 3 of 3 still at the vector after 2 s; `e200 go` runs it again.
 4. Never censorship, passwords, the TDM diary/override, or the shadow/UTEST areas (coordinator, 2026-12-04).
+
+### Nexus over JTAG alone (2026-12-05, branch mpc5777c)
+
+The DEVB has J115's TDI/TDO/TCK/TMS/RESET_B and JCOMP on GP8, nothing else: no MDO, MSEO, MCKO, EVTI or EVTO, and
+the owner can't add pins. So this is what the MPC5777C's Nexus and OnCE give over JTAG only (RM Rev. 8 ch. 58-60,
+e200z759n3 CRM Rev. 2 ch. 12-13). New in `host/src/e200_watch.rs`:
+
+- `e200 pcfifo`: the OnCE PC FIFO (CRM §12.4.10), the last eight change-of-flow targets, oldest first. Table 12-26
+  says it reads with the core running, and it does. It's where the core last branched to, not the PC: the OnCE only
+  gives the PC through CPUSCR, which needs a halt, so there is no running 'PC snapshot' on this core.
+- `e200 profile` on a z7 now samples the FIFO's newest entry (the old halting way is `--halt`).
+- `e200 count --dac|--iac|--insns|--irqs`: the debug counter, DBCR3 CONFIG (one 32-bit counter) with the events
+  left off in DBCR0 so nothing halts. It halts twice, to set up and to read the end, and reads the counter with the
+  core running in between. CRM §12.4.7 says read until two reads agree, but a counter going at MHz never reads the
+  same twice (6 of 8 counts failed that way in run 1), so a reading is three reads that never go up.
+- `e200 nexus watch ADDR [--end] [--read|--write]`: data-trace range 1 (DTC/DTSA1/DTEA1) as a watchpoint. It asserts
+  watchpoint #27 whether trace is on or not, WT's DTS = 0xF with DTSTC bit 27 turns that into DC1's data trace
+  enable, and DC1 reads back over JTAG. A one-shot latch, all over Nexus, the core never stopped.
+
+All of these last only for one command: JCOMP dropping resets every Nexus block (RM §59.5.7) and the JTAGC taking
+the TAP back clears EDBCR0's EDM.
+
+Bench checks pre-registered in `bench/mpc5777c/nexus-jtag-only.md` (committed e099b1a before any ran), run by
+`nexus-jtag-only.sh`, scored by `nexus-jtag-only-score.py`; the JSON for all three runs is in
+`bench/mpc5777c/nexus-runs/`. The program is `nexus-loop.s` in SRAM: a counter at 0x4001_0100 bumped once a pass,
+six instructions and three branch targets a pass, 225,900 passes/s after `e200 reset --halt` (reset clocks, SRAM
+cache inhibited).
+
+| Check | Run 2 | Run 3 |
+|---|---|---|
+| C1 FIFO running: only the three targets, in loop order; halted, two reads the same; stock image, no SRAM targets | pass | pass |
+| C2 loop rate during the FIFO profile / during `--halt` (of free) | 1.0028 / 0.645 | 1.0006 / 0.633 |
+| C3 FIFO profile shares (pre-registered 20-47% each) | F 53.1, LOOP 33.3, RET 13.6: FAIL | 51.4 / 34.1 / 14.5: FAIL |
+| C4 stores counted at the counter vs its change | 226,067 = 226,067 | 226,076 = 226,076 |
+| C4 control, stores at 0x4001_0104 (only loaded) | 0 | 0 |
+| C4 control, loads at 0x4001_0104 (pre-registered: equal) | 226,131 vs 226,132: FAIL | 226,107 = 226,107 |
+| C5 instructions vs 6 x passes (within 6) | 1,356,676 vs 1,356,678 | 1,356,706 vs 1,356,702 |
+| C6 IAC on the loop top / on se_blr / on code never run | 226,051 (+226,052) / 226,032 (=) / 0 | 226,151 (+226,152) / 226,166 (=) / 0 |
+| C7 interrupts, loop (MSR[EE] 0) | 0 | 0 |
+| C8 nexus watch: store at the counter / load at +4 | hit in 0.44 ms / 0.21 ms | 0.23 / 0.23 ms |
+| C8 controls: store at +0x40, load at the counter | no hit in 2 s (187 polls each) | no hit (186) |
+| C9 running readings only go up, rereads | yes, 0 | yes, 0 |
+
+Run 1 had C1, C2, C8 the same and every non-zero count failed on the two-reads rule (fixed, with a test whose old
+rule is seen to fail). The two FAILs are my predictions, not the tool: C3's three targets are exactly the loop's but
+I guessed even-ish shares (by instruction count RET would be 17%, it gets 14%). The C4 load control is off by one
+when the halt lands between a pass's store and its load, so it should have been "within 1". The store count is exact
+in every run.
+
+Stock image readings (nothing predicted): the FIFO is eight copies of 0x0081_AB2E, its idle loop (1977-1986 of 2000
+profile reads); 1002 interrupts a second; 9.47M instructions a second at 50 MHz.
+
+What isn't reachable without trace pins:
+- Program trace (branch and history messages), data trace messages, ownership trace (OTM: the PID itself reads by
+  stuffing mfspr when halted), watchpoint messages, data acquisition messages, program correlation and error
+  messages: all are only ever sent out MDO/MSEO (CRM §13.1.3, §13.16). There is no trace-to-memory mode: the NPC
+  has disabled, reduced and full port modes only (RM §59.2.3), and the message queues aren't readable through JTAG.
+  Don't set OVCR STEN with no port: a full queue would stall the core.
+- NXDM/NXSI (eDMA and SIPI data trace, RM §58.4): messages and EVTO only. Their BWC/BWA watchpoints and WT might
+  latch the same way as the core's, through ACCESS_AUX_NXDM; not tried.
+- The eTPU's NDEDI trace and its message queue (§60.7.10): the queue only drains to MDO. Its microcode breakpoints
+  and debug status are JTAG registers (§60.7.4-60.7.5), the eTPU session's.
+- EVTO on a watchpoint (DC1 EOC, DC2/DC3 EWC) and EVTI: not wired.
+- Performance monitor counters (PMC0-3): mfpmr by stuffing while halted would work, not built. Their watchpoints
+  (#23-26) could feed WT like DTC1 does.

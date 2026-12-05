@@ -1,0 +1,35 @@
+{
+  "exit": 3,
+  "json": {
+    "command": "e200 nexus watch",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "timeout",
+      "message": "no hit in N s"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "hit": false,
+      "idcode": "0x1837701d",
+      "latch": {
+        "dc1": "0x00000000",
+        "hit_s": null,
+        "polls": 2,
+        "saw_halt": false
+      },
+      "range": {
+        "end": "0x40000103",
+        "read": false,
+        "start": "0x40000100",
+        "write": true
+      }
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

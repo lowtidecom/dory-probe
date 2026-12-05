@@ -1,0 +1,35 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 profile",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "anywhere": [
+        {
+          "reads": 3,
+          "target": "0x00000000"
+        }
+      ],
+      "halted_reads": 0,
+      "idcode": "0x1837701d",
+      "method": "pcfifo",
+      "samples": 3,
+      "seconds": 0,
+      "targets": [
+        {
+          "count": 3,
+          "region": "LowMid",
+          "target": "0x00000000"
+        }
+      ],
+      "unchanged": 2
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

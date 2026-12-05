@@ -1,0 +1,31 @@
+C1           PASS  read a: running, 0x4001000c 0x4001001c 0x40010018 0x4001000c 0x4001001c 0x40010018 0x4001000c 0x4001001c
+C1           PASS  read b: running, 0x4001000c 0x4001001c 0x40010018 0x4001000c 0x4001001c 0x40010018 0x4001000c 0x4001001c
+C1           PASS  read c: running, 0x4001001c 0x40010018 0x4001000c 0x4001001c 0x40010018 0x4001000c 0x4001001c 0x40010018
+C1 control   PASS  halted reads the same: True
+C1 control   PASS  stock read a: ['0x81ab2e']
+C1 control   PASS  stock read b: ['0x81ab2e']
+C2           PASS  free 225907 passes/s; PC FIFO profile 1.0000 of it
+C2 control   PASS  halting profile 0.6670 of it
+C3           PASS  1229 reads: {'0x4001001c': 42.6, '0x4001000c': 36.7, '0x40010018': 20.7}
+C3 control   PASS  stock: [('0x0081ab2e', 31), ('0x00811ad4', 6), ('0x00810040', 2), ('0x00811ab0', 2)]
+C4           FAIL  count None, VAR +None, error transport: DBCNT never read the same twice running, running reads []
+C4 control   PASS  count 0, VAR +226123, running reads [0, 0, 0]
+C4 control   FAIL  count None, VAR +None, error transport: DBCNT never read the same twice running, running reads []
+C5           FAIL  count None, VAR +None, error transport: DBCNT never read the same twice running, running reads []
+C6           FAIL  count None, VAR +None, error transport: DBCNT never read the same twice running, running reads []
+C6 control   FAIL  count None, VAR +None, error transport: DBCNT never read the same twice running, running reads []
+C6 control   PASS  count 0, VAR +226097, running reads [0, 0, 0]
+C7           PASS  count 0, VAR +226094, running reads [0, 0, 0]
+C7 reading   -     count 1002, VAR +None, running reads [253, 504, 756]
+reading      -     count None, VAR +None, error transport: DBCNT never read the same twice running, running reads []
+C9           FAIL  c4-dac-var-write: [], reread None
+C9           FAIL  c4-ctl-dac-104-read: [], reread None
+C9           FAIL  c5-insns: [], reread None
+C9           FAIL  c6-iac-loop: [], reread None
+C9           FAIL  c6-ctl-iac-blr: [], reread None
+C8           PASS  VAR store: {'dc1': '0x00000002', 'hit_s': 0.000317874, 'polls': 1, 'saw_halt': False}
+C8 control   PASS  c8-ctl-watch-140-write: hit False, {'dc1': '0x00000000', 'hit_s': None, 'polls': 187, 'saw_halt': False}
+C8 control   PASS  c8-ctl-watch-var-read: hit False, {'dc1': '0x00000000', 'hit_s': None, 'polls': 187, 'saw_halt': False}
+C8 control   PASS  c8-ctl-watch-104-read: hit True, {'dc1': '0x00000002', 'hit_s': 0.000311851, 'polls': 1, 'saw_halt': False}
+C8           PASS  VAR 0x51137f -> 0x639438, running after
+18 pass, 10 fail
