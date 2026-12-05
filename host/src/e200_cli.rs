@@ -594,6 +594,12 @@ pub fn nexus_write(ctx: &mut Ctx) -> Result<(), Fail> {
     let size = nexus_size(ctx);
     attached(ctx, |ctx, o, _| {
         o.nexus_write_words(a, &vals, size)?;
+        ctx.put("addr", hex(a));
+        if ctx.flag("--no-readback") {
+            ctx.say(format!("{} words written at {a:#010x} (not read back)", vals.len()));
+            ctx.put("written", vals.len());
+            return Ok(());
+        }
         let back = o.nexus_read_words(a, vals.len(), size)?;
         for (i, x) in back.iter().enumerate() {
             ctx.say(format!("{:#010x}: {x:#010x}{}", a + 4 * i as u32, if *x != vals[i] { format!(" (wrote {:#010x})", vals[i]) } else { String::new() }));
@@ -603,6 +609,38 @@ pub fn nexus_write(ctx: &mut Ctx) -> Result<(), Fail> {
         }
         ctx.put("addr", hex(a));
         ctx.put("words", back.iter().map(|x| hex(*x)).collect::<Vec<_>>());
+        Ok(())
+    })
+}
+
+fn c55_report(ctx: &mut Ctx, r: &crate::flash_c55::Report) {
+    ctx.put("report", serde_json::to_value(r).unwrap_or_default());
+}
+
+pub fn c55_erase(ctx: &mut Ctx) -> Result<(), Fail> {
+    let addrs = ctx.nums("ADDR");
+    let secs = ctx.float_or("--seconds", 10.0);
+    halted(ctx, |ctx, o| {
+        let r = crate::flash_c55::erase(o, &addrs, Duration::from_secs_f64(secs))?;
+        ctx.say(format!("erased {} in {:.2} s (MCR {})", r.erased.join(", "), r.seconds, r.mcr_after));
+        c55_report(ctx, &r);
+        Ok(())
+    })
+}
+
+pub fn c55_program(ctx: &mut Ctx) -> Result<(), Fail> {
+    let path = ctx.req("FILE").to_string();
+    let at = ctx.num("--at").unwrap();
+    let secs = ctx.float_or("--seconds", 1.0);
+    let mut bytes = ctx.read_file(&path)?;
+    while bytes.len() % 8 != 0 {
+        bytes.push(0xFF);
+    }
+    let words = be_words(&bytes);
+    halted(ctx, |ctx, o| {
+        let r = crate::flash_c55::program(o, at, &words, Duration::from_secs_f64(secs))?;
+        ctx.say(format!("{path}: {} bytes programmed at {at:#010x} in {} quad pages, {:.2} s, read back (MCR {})", r.programmed_bytes, r.quad_pages, r.seconds, r.mcr_after));
+        c55_report(ctx, &r);
         Ok(())
     })
 }

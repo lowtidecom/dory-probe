@@ -38,6 +38,7 @@ pub mod fake_thumb;
 pub mod flash;
 pub mod flm;
 pub mod flash_mpc56;
+pub mod flash_c55;
 pub mod flashplan;
 pub mod interrupt;
 

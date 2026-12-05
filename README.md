@@ -74,6 +74,10 @@ level it needs (the lock of dulse-design docs/148, `dory lock status`) and the f
   MPC5777C-DEVB it read 172 KB/s in 64-bit accesses and 91 KB/s in 32-bit ones, the same bytes as halted reads
   (8 MB of flash, 2026-12-04). A halted core is still read by injected loads. A 32-bit Nexus write to SRAM whose
   doubleword was never written is a bus error: write SRAM first with `e200 nexus write --double`.
+- `e200 c55 erase` and `e200 c55 program` write an MPC5777C's C55 flash (host/src/flash_c55.rs) from the host over
+  Nexus with the core halted: the LowMid and Large blocks only, never UTest, the CSE's High blocks or a block
+  marked one time programmable, and only while PASS says Customer Delivery. Erased doublewords only, read back
+  after. On the DEVB a 256 KB Large block erased in 0.88 s (2026-12-04).
 - `--json` prints one JSON object on stdout and nothing else there:
   `{"ok", "command", "probe", "part", "level", "tck_khz", "result", "findings", "warnings", "elapsed_ms"}`, and
   `"error": {"kind", "message", "hint"}` when `ok` is false. `kind` is one of `usage`, `no_probe`, `probe_busy`,
@@ -294,7 +298,9 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory e200 exec` | `WORD [--wbbr V] [--ffra] [--booke] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | run one instruction word on the halted core, as the program (its registers are changed); WBBRlow and the OSR after |
 | `dory e200 nexus reg` | `INDEX [VALUE] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | one Nexus 3 register through the OnCE (NEXUS3-ACCESS), raw: read, or write and read back; the core isn't stopped |
 | `dory e200 nexus read` | `ADDR BYTES [--out FILE] [--double] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | read memory over the Nexus read/write access (RWA/RWCS/RWD), with the core running or halted as it is |
-| `dory e200 nexus write` | `ADDR VALUE.. [--double] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | write words over the Nexus read/write access, with the core running or halted as it is; read back the same way |
+| `dory e200 nexus write` | `ADDR VALUE.. [--double] [--no-readback] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | write words over the Nexus read/write access, with the core running or halted as it is; read back the same way |
+| `dory e200 c55 erase` | `ADDR.. [--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | erase MPC5777C C55 flash blocks over Nexus, the core halted (never UTest, the CSE's High blocks or an OTP block) |
+| `dory e200 c55 program` | `FILE --at ADDR [--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | program MPC5777C C55 flash over Nexus, the core halted: erased doublewords only, read back after |
 | `dory e200 peek` | `ADDR [WORDS] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | read words: halting the core for it, except a running e200z7, read over Nexus |
 | `dory e200 poke` | `ADDR VALUE.. [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | write words, read back |
 | `dory e200 read` | `ADDR BYTES [--out FILE] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | read bytes: halting the core for it, except a running e200z7, read over Nexus (whole words) |

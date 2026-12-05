@@ -99,6 +99,49 @@ pub struct FakeE200 {
     pub halts: usize,
     /// IAC writes dropped even while halted (a test's stand-in for the MPC5777C's one unexplained refusal)
     pub iac_refused: bool,
+    /// The MPC5777C's C55 flash controller (z7 only): see [`C55`]
+    pub c55: C55,
+}
+
+/// The MPC5777C C55FMC as flash_c55.rs drives it (RM Rev. 8 ch. 26), and what the DEVB showed 2026-12-04: an
+/// interlock write latches the address; a read of the array before EHV drops the data written so far, so the
+/// program that follows writes all ones (TDM_LFPAR still names the address). Over-programming a doubleword fails
+/// (PEG clear). The array is the fake's own flash map.
+#[derive(Debug, Clone)]
+pub struct C55 {
+    pub mcr: u32,
+    pub lock0: u32,
+    pub lock2: u32,
+    pub sel0: u32,
+    pub sel2: u32,
+    pub opp2: u32,
+    pub lcstat: u32,
+    pub lfpar: u32,
+    /// The words written since PGM or ERS rose: (address, word)
+    pub buf: Vec<(u32, u32)>,
+    pub programs: usize,
+    pub erases: usize,
+}
+
+impl Default for C55 {
+    fn default() -> Self {
+        C55 { mcr: 0x600, lock0: 0xBFFF_FFFF, lock2: 0xFFFF_FFFF, sel0: 0, sel2: 0, opp2: 0, lcstat: 0x8000_0003, lfpar: 0, buf: vec![], programs: 0, erases: 0 }
+    }
+}
+
+fn c55_block(a: u32) -> Option<(u8, u32, u32, u32)> {
+    // (register, bit, base, size)
+    match a {
+        0x0000_0000..=0x0000_FFFF => Some((0, 1 << 16, 0, 0x1_0000)),
+        0x0001_0000..=0x0001_FFFF => Some((0, 1 << 17, 0x1_0000, 0x1_0000)),
+        0x0002_0000..=0x0002_FFFF => Some((0, 1, 0x2_0000, 0x1_0000)),
+        0x0003_0000..=0x0003_FFFF => Some((0, 2, 0x3_0000, 0x1_0000)),
+        0x0080_0000..=0x00FF_FFFF => {
+            let k = (a - 0x0080_0000) / 0x4_0000;
+            Some((2, 1 << k, 0x0080_0000 + k * 0x4_0000, 0x4_0000))
+        }
+        _ => None,
+    }
 }
 
 impl Default for FakeE200 {
@@ -160,6 +203,7 @@ impl FakeE200 {
             nexus_accesses: 0,
             halts: 0,
             iac_refused: false,
+            c55: C55::default(),
         };
         f.gpr[31] = 0x5A5A_5A5A;
         f.sprs.insert(e200::spr::PVR, PVR);
@@ -207,7 +251,135 @@ impl FakeE200 {
         a < 0x0010_0000 || (0x0020_0000..0x0020_4000).contains(&a) || (0x0040_0000..0x0040_4000).contains(&a) || (0x0080_0000..0x0081_0000).contains(&a) || (0x00C0_0000..0x00C0_4000).contains(&a)
     }
 
+    /// The C55's registers, PASS_LCSTAT and TDM_LFPAR, and reads of the array during a program; None: not the C55's
+    fn c55_load(&mut self, a: u32, n: u32) -> Option<Option<u32>> {
+        let c = &mut self.c55;
+        let v = match a {
+            0xFFFE_8000 => c.mcr,
+            0xFFFE_8010 => c.lock0,
+            0xFFFE_8018 => c.lock2,
+            0xFFFE_8038 => c.sel0,
+            0xFFFE_8040 => c.sel2,
+            0xFFFE_8080 | 0xFFFE_8084 | 0xFFFE_808C => 0,
+            0xFFFE_8088 => c.opp2,
+            0xFFFF_4000 => c.lcstat,
+            0xFFF1_8004 => c.lfpar,
+            _ if a >= 0xFFFE_8000 && a < 0xFFFE_8100 => 0,
+            _ => {
+                if c.mcr & 0x10 != 0 && c55_block(a).is_some() && c.mcr & 1 == 0 {
+                    // the DEVB: a read of the array between the interlock write and EHV loses the data
+                    for w in c.buf.iter_mut() {
+                        w.1 = 0xFFFF_FFFF;
+                    }
+                }
+                return None;
+            }
+        };
+        if n != 4 {
+            return Some(None);
+        }
+        Some(Some(v))
+    }
+
+    fn c55_store(&mut self, a: u32, n: u32, v: u32) -> Option<bool> {
+        if (0xFFFE_8000..0xFFFE_8100).contains(&a) {
+            if n != 4 {
+                return Some(false);
+            }
+            let c = &mut self.c55;
+            match a - 0xFFFE_8000 {
+                0x00 => {
+                    let (was, now) = (c.mcr, (c.mcr & !0x1F) | (v & 0x1F));
+                    if (now & 0x14) != (was & 0x14) && now & 1 == 0 {
+                        c.buf.clear();
+                    }
+                    c.mcr = now;
+                    if was & 1 == 0 && now & 1 != 0 {
+                        self.c55_run();
+                    }
+                }
+                0x10 if self.c55.mcr & 0x15 == 0 => self.c55.lock0 = (v & !0x8000_0000) | (self.c55.lock0 & 0x8000_0000),
+                0x18 if self.c55.mcr & 0x15 == 0 => self.c55.lock2 = v,
+                0x38 => self.c55.sel0 = v,
+                0x40 => self.c55.sel2 = v,
+                _ => {}
+            }
+            return Some(true);
+        }
+        if c55_block(a).is_some() && self.c55.mcr & 0x14 != 0 {
+            if n != 4 {
+                return Some(false);
+            }
+            if self.c55.buf.is_empty() {
+                self.c55.lfpar = a;
+            }
+            self.c55.buf.push((a, v));
+            return Some(true);
+        }
+        if c55_block(a).is_some() {
+            // the array isn't written by a store outside a program sequence
+            return Some(false);
+        }
+        None
+    }
+
+    /// EHV rose: run the program or erase now, and set DONE and PEG
+    fn c55_run(&mut self) {
+        let c = self.c55.clone();
+        let locked = |a: u32| match c55_block(a) {
+            Some((0, bit, ..)) => c.lock0 & bit != 0,
+            Some((_, bit, ..)) => c.lock2 & bit != 0,
+            None => true,
+        };
+        let mut peg = !c.buf.is_empty();
+        if c.mcr & 0x10 != 0 {
+            for &(a, w) in &c.buf {
+                if locked(a) {
+                    peg = false;
+                    continue;
+                }
+                for i in 0..4 {
+                    let x = a + i;
+                    let old = *self.flash.get(&x).unwrap_or(&0xFF);
+                    let new = (w >> (8 * (3 - i))) as u8;
+                    if old != 0xFF && new != 0xFF {
+                        peg = false;
+                    }
+                    self.flash.insert(x, old & new);
+                }
+            }
+            self.c55.programs += 1;
+        } else if c.mcr & 0x04 != 0 {
+            let mut any = false;
+            for b in [0x0u32, 0x1_0000, 0x2_0000, 0x3_0000].into_iter().chain((0..32).map(|k| 0x0080_0000 + k * 0x4_0000)) {
+                let (reg, bit, base, size) = c55_block(b).unwrap();
+                let sel = if reg == 0 { c.sel0 } else { c.sel2 };
+                if sel & bit == 0 {
+                    continue;
+                }
+                if locked(b) {
+                    peg = false;
+                    continue;
+                }
+                any = true;
+                let keys: Vec<u32> = self.flash.range(base..base + size).map(|(k, _)| *k).collect();
+                for k in keys {
+                    self.flash.remove(&k);
+                }
+            }
+            peg &= any;
+            self.c55.erases += 1;
+        }
+        self.c55.buf.clear();
+        self.c55.mcr = (self.c55.mcr & !0x600) | 0x400 | if peg { 0x200 } else { 0 };
+    }
+
     fn load(&mut self, a: u32, n: u32) -> Option<u32> {
+        if self.z7 {
+            if let Some(v) = self.c55_load(a, n) {
+                return v;
+            }
+        }
         if n == 4 && self.cflash.is_regs(a) {
             return Some(self.cflash.read_reg(a));
         }
@@ -260,6 +432,11 @@ impl FakeE200 {
     }
 
     fn store(&mut self, a: u32, n: u32, v: u32) -> bool {
+        if self.z7 {
+            if let Some(ok) = self.c55_store(a, n, v) {
+                return ok;
+            }
+        }
         if n == 4 && self.cflash.is_regs(a) {
             self.cflash.write_reg(a, v, &mut self.flash);
             return true;

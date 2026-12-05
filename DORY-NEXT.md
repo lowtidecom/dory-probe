@@ -27,7 +27,8 @@ On GitHub: lowtidecom/dory-probe (private; lowtidecom/dulse-dory until 2026-11-2
     last known on the d153-build image (4ec331b's firmware, from before the trigger ops moved; sha256 a73466a5...).
     NOT reflashed: it isn't on this PC and the uaEFI session has it. Needs 017b603's image before this `dory` talks
     to it.
-  - 1C3EB85637B5D9F5, MPC5777C-DEVB on bench-d9: f9acc12 (the MPC session's to reflash).
+  - 1C3EB85637B5D9F5, MPC5777C-DEVB on bench-d9: d1b633e (sha256 2e6681f2...), flashed 2026-12-04 by the MPC
+    session; op table 1, so this `dory` talks to it.
   - 34FB66857DDFD38C, the FI session's: 5f98696 (theirs to reflash; op table 0 to this `dory` until then).
 
 ## Where to start (2026-11-30 evening)
@@ -927,13 +928,28 @@ The owner OKs flashing and erasing this board, and reflashing this Dory (2026-12
   the Large blocks (the board's old image), engine reads 11.9 KB/s at 1 MHz, clean to 12.5 MHz TCK.
 - REACH.md (dulse-bench mpc5777c-ingest): P0 0x1837701D = 3N45H, P1 IR 5 one TAP, P2 for Core0 only.
 
+Done the night of 2026-12-04 (session D, all on master, pushed):
+- **z7 breakpoints** (d1b633e): IAC/DAC/DBCR0 take writes only while the core is halted; EDM goes in EDBCR0 (OnCE RS
+  0x2E), not DBCR0; events land in EDBSR0 (0x2F); the JTAGC taking the TAP back clears EDBCR0/EDBSR0 at each
+  command's end, so attach sets EDM again while DBCR0 has enables. An IAC fires before its instruction: resume
+  steps past it.
+- **Core1** (4a61e23): `--cpu 1` loads ACCESS_AUX_ONCE_1; Core1 sits in reset until SIU_RSTVEC1 (0xC3F909B0) has RST
+  clear. 64-bit SRAM writes (ECC per doubleword), the debug MMU bypass (OCR D_DMDIS|D_DI|D_DG), reset-halt asks
+  again after the release.
+- **REACH P3-P5**: reset-halt landed at 0x00800526 after the BAM ran; SIU_RSR 0xC0008080, PFCR1 0x601 by stuffing;
+  `e200 exec` (b7246cc): the stuffed IR decodes by CTL IRSTAT8 (Book E or VLE).
+- **Nexus 3 RWA** (eac5b74): `e200 nexus reg|read|write`; RWD byte-swapped, first doubleword pass = lower address;
+  172 KB/s running in engine commands; peek/read and the `--khz` check use it on a running z7, never halting it.
+  A 32-bit write into never-written SRAM is RWCS ERR and harmless; a stuffed load of bad ECC once sent the
+  program into its handler.
+- **run-ram** (3443283): SRAM code runs to an IAC1 stop. One unexplained IAC1 refusal; run_until reads it back now.
+- **C55 flash**: `e200 c55 erase|program` (flash_c55.rs). Block 1 programmed and erased on the DEVB. A program whose
+  interlock write was read back before EHV wrote all ones (PEG set, TDM_LFPAR latched): never read the array mid-
+  sequence. PASS LIFE 011 (Customer Delivery), OPP 0, TDM diary unset, PFAPR all 11 on this board.
+- The flash as it came: dulse-bench results/mpc5777c-flash-2026-12 (High = CSE, not readable by the core).
+
 Open, in order:
-1. **Breakpoints don't stick on the z7**: `e200 break` writes IAC2 and reads back 0. The z0h path sets IACs with
-   stuffed mtspr; on the e200z759n3 with DBCR0[EDM] set they are probably the OnCE's to write (core manual ch. 12,
-   the OnCE register select), not the core's. Not looked at beyond the one failure.
-2. Core1: ACCESS_AUX_ONCE_1 (11001). Nothing loads it; needs a core choice on the e200 commands and the part file.
-3. REACH P3-P5: reset-halt (the BAM at 0xFFFF_C000, RCHW search order of AN5191 Table 1), the SIU_RSR/PFCR reads
-   by stuffing then Nexus RWA (MPC5777C-OUTBOX Q2, proposed: stuffing with D_DMDIS first), one VLE and one Book E
-   stuffed instruction.
-4. Flash: a C55 routine (the RM's flash chapter); `dory flash` refuses the part until then. Never censorship,
-   passwords or the shadow/UTEST areas (coordinator, 2026-12-04).
+1. Put a full image back through `e200 c55 program` and boot it from its RCHW (the backup in dulse-bench), the
+   end-to-end check; then `dory flash` on the part (flashplan.rs, a part file `[flash]` for the C55).
+2. `e200 stub` on the z7 when dulse can place one for the MPC5777C.
+3. Never censorship, passwords, the TDM diary/override, or the shadow/UTEST areas (coordinator, 2026-12-04).
