@@ -770,6 +770,25 @@ impl<J: Jtag> Once<J> {
         Ok(Cpuscr::from_bits(&r[3]))
     }
 
+    /// One instruction word as the program would see it (no GPR saved or put back): VLE with CTL[IRSTAT8] set,
+    /// or with `booke` as a Book E word (IRSTAT8 clear). WBBRlow = `wbbr`, and with `ffra` it stands in for rA.
+    pub fn exec_word(&mut self, insn: u32, wbbr: u32, ffra: bool, booke: bool) -> Result<Cpuscr, Error> {
+        let e = self.need_halt()?;
+        let mut s = self.exec_scans(&e, insn, wbbr, ffra);
+        if booke {
+            let mut c = Cpuscr::from_bits(&s[1].tdi);
+            c.ctl &= !ctl::IRSTAT8;
+            s[1].tdi = c.to_bits();
+        }
+        let r = self.j.scans(&s)?;
+        let late = !Osr(value(&r[2]) as u16).debug();
+        self.check_ran(&r[2], insn)?;
+        if late {
+            return self.read_cpuscr();
+        }
+        Ok(Cpuscr::from_bits(&r[3]))
+    }
+
     pub(crate) fn save_gpr(&mut self, n: u32) -> Result<(), Error> {
         if !self.saved.iter().any(|s| s.0 == n) {
             let v = self.read_gpr(n)?;

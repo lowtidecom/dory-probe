@@ -286,6 +286,7 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory e200 sample` | `ADDR.. [--count N] [--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | words read at intervals, halting the core for each |
 | `dory e200 capture` | `ADDR [--count N] [--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | a write watchpoint: pc, lr and the word at each hit |
 | `dory e200 once` | `RS [VALUE] [--bits N] [--halted] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | one OnCE register by its select, raw: read, or write and read back |
+| `dory e200 exec` | `WORD [--wbbr V] [--ffra] [--booke] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | run one instruction word on the halted core, as the program (its registers are changed); WBBRlow and the OSR after |
 | `dory e200 peek` | `ADDR [WORDS] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | read words |
 | `dory e200 poke` | `ADDR VALUE.. [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | write words, read back |
 | `dory e200 read` | `ADDR BYTES [--out FILE] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | read bytes |

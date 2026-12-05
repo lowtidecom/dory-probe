@@ -442,6 +442,31 @@ pub fn regs(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
+pub fn exec(ctx: &mut Ctx) -> Result<(), Fail> {
+    let w = ctx.num("WORD").unwrap();
+    let wbbr = ctx.num_or("--wbbr", 0);
+    let (ffra, booke) = (ctx.flag("--ffra"), ctx.flag("--booke"));
+    halted(ctx, |ctx, o| {
+        let r = o.exec_word(w, wbbr, ffra, booke);
+        let osr = o.last_osr;
+        match r {
+            Ok(c) => {
+                ctx.say(format!("{w:#010x} ({}) ran: WBBRlow {:#010x}, pc {:#010x}, ctl {:#010x} (OSR {osr})", if booke { "Book E" } else { "VLE" }, c.wbbr_lo, c.pc, c.ctl));
+                ctx.put("ran", true);
+                ctx.put("wbbr_lo", hex(c.wbbr_lo));
+            }
+            Err(e) => {
+                ctx.say(format!("{w:#010x} ({}) didn't run: {e}", if booke { "Book E" } else { "VLE" }));
+                ctx.put("ran", false);
+                ctx.put("error", e.to_string());
+            }
+        }
+        ctx.put("osr", osr.to_string());
+        ctx.put("booke", booke);
+        Ok(())
+    })
+}
+
 pub fn once_reg(ctx: &mut Ctx) -> Result<(), Fail> {
     let rs = ctx.num("RS").unwrap();
     if rs > 0x7F {
