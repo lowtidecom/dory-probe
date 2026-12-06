@@ -72,3 +72,18 @@ Prediction: N9 leaves NCF 42 clear 3/3 and X1 counting. gdb shows the pc inside 
 `<unavailable>`, the two X1 reads differ, all four commands are refused with 'read-only', and `monitor status`
 shows an OSR without DEBUG. N10 sets NCF 42 3/3 (N7 did the same with a plain halt) and X1 counts again after the
 detach. If N10 doesn't set it, the check can't see it, and N9 says nothing.
+
+N9/N10 results (~/dory-n30 e5297a6, nexus-runs/gr1, 3 boots, the same each time, all rc 0, stock at the end, OSR 0x201):
+
+| # | Result |
+|---|---|
+| start | NCF_S1 0x800 (43 only), X1 counting |
+| N9 | NCF_S1 0x800, NCF 42 clear, X1 counting. gdb: thread 'Core1, read-only', pc 0x4001_01AA (Core1's loop), r6 `<unavailable>`, X1 0x000B_F7CF --> 0x000F_D123 across the 0.5 s. `monitor status` OSR 0x201 [MCLK], the PC FIFO all 0x4001_01AA |
+| N10 | NCF_S1 0xC00, NCF 42 set by the halting session, X1 counting again after the detach |
+
+So the read-only session never stopped Core1, and the control shows `safety` would have seen it if it had. One part
+of the prediction was wrong in how gdb shows it, not in what the server did. The server refused all four, but for
+continue and stepi gdb takes the E reply as a warning ("Remote failure reply: E.read-only: ...", then "Program
+stopped.") rather than an error, so my Python try printed 'NOT REFUSED'. For the memory write gdb drops the server's
+text and says only "Cannot access memory at address 0x40010300". The register write shows the read-only reply in
+full. Nothing ran or stopped either way: the OSR and NCF 42 say so.
