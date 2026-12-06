@@ -39,6 +39,14 @@ pub struct FakeE200 {
     pub jtagc_capture: u32,
     state: TapState,
     once_owns: bool,
+    /// A bus Nexus client (NXDM, NXDM_B, NXSI: its JTAGC instruction) holding the TAP, z7 only
+    client: Option<u32>,
+    client_nexus: bool,
+    client_sel: Option<(u8, bool)>,
+    client_regs: BTreeMap<(u32, u8), u32>,
+    /// (client, address, write): that client's master makes this access again and again, so an armed watchpoint #1
+    /// with WT DTS 0b101 on it starts data trace (DC1 TM's data bit) at the next register read
+    pub client_bus: Option<(u32, u32, bool)>,
     paused: bool,
     jtagc_ir: u32,
     ocmd: u16,
@@ -235,6 +243,11 @@ impl FakeE200 {
             jtagc_capture: e200::JTAGC_IR_CAPTURE,
             state: TapState::Reset,
             once_owns: false,
+            client: None,
+            client_nexus: false,
+            client_sel: None,
+            client_regs: BTreeMap::new(),
+            client_bus: None,
             paused: false,
             jtagc_ir: e200::IR_IDCODE,
             ocmd: 0x202,
@@ -1259,6 +1272,16 @@ impl FakeE200 {
 
     fn capture_dr(&mut self) {
         self.paused = false;
+        if let Some(c) = self.client {
+            self.client_hit();
+            self.shift = match (self.client_nexus, self.client_sel) {
+                (false, _) => vec![false],
+                (true, Some((idx, false))) => bits(self.client_regs.get(&(c, idx)).copied().unwrap_or(0) as u128, 32),
+                (true, Some((_, true))) => vec![false; 32],
+                (true, None) => vec![false; 8],
+            };
+            return;
+        }
         self.shift = if !self.once_owns {
             if self.jtagc_ir == e200::IR_IDCODE {
                 bits(if self.z7 { Z7_IDCODE } else { IDCODE } as u128, 32)
@@ -1286,7 +1309,37 @@ impl FakeE200 {
         };
     }
 
+    /// The client's master made its access: watchpoint #1 armed on it, with WT starting data trace, sets DC1's data
+    /// trace bit (the fake's guess at what the silicon might show; the bench decides)
+    fn client_hit(&mut self) {
+        use crate::e200_client::{bwc, reg, WT_DTS_WP1};
+        let Some((c, addr, w)) = self.client_bus else { return };
+        let r = |k: u8| self.client_regs.get(&(c, k)).copied().unwrap_or(0);
+        let brw = r(reg::BWC1) & (0b11 << 28);
+        let kind = if w { brw == bwc::BRW_WRITE || brw == bwc::BRW_ANY } else { brw == bwc::BRW_READ || brw == bwc::BRW_ANY };
+        if r(reg::BWC1) & bwc::BWE == bwc::BWE && r(reg::BWA1) == addr && kind && r(reg::WT) & (0b111 << 23) == WT_DTS_WP1 {
+            *self.client_regs.entry((c, reg::DC1)).or_insert(0) |= 0b010;
+        }
+    }
+
     fn update_dr(&mut self) {
+        if let Some(c) = self.client {
+            if self.client_nexus {
+                let v = value(&self.shift) as u32;
+                match self.client_sel.take() {
+                    None => self.client_sel = Some(((v >> 1 & 0x7F) as u8, v & 1 != 0)),
+                    Some((idx, true)) => {
+                        self.client_regs.insert((c, idx), v);
+                    }
+                    Some((_, false)) => {}
+                }
+            }
+            if self.paused {
+                self.client = None;
+                self.client_sel = None;
+            }
+            return;
+        }
         self.each_core(|f| f.update_dr_core());
         if self.paused {
             if self.once_owns && self.z7 {
@@ -1373,7 +1426,13 @@ impl FakeE200 {
         match self.state {
             CaptureDr => self.capture_dr(),
             CaptureIr => {
-                self.shift = if self.once_owns { bits(self.osr() as u128, e200::OCMD_LEN) } else { bits(self.jtagc_capture as u128, e200::JTAGC_IR_LEN) };
+                self.shift = if self.client.is_some() {
+                    bits(0b0001, crate::e200_client::CLIENT_IR_LEN)
+                } else if self.once_owns {
+                    bits(self.osr() as u128, e200::OCMD_LEN)
+                } else {
+                    bits(self.jtagc_capture as u128, e200::JTAGC_IR_LEN)
+                };
             }
             ShiftDr | ShiftIr => {
                 if !self.shift.is_empty() {
@@ -1388,6 +1447,8 @@ impl FakeE200 {
             Reset => {
                 // the OnCE keeps the TAP (bench, 2026-11-29); its OCMD goes back to reading the JTAG ID
                 self.jtagc_ir = e200::IR_IDCODE;
+                self.client = None;
+                self.client_sel = None;
                 self.ocmd = 0x202;
                 self.ocr = 0;
                 self.nexus_sel = None;
@@ -1397,7 +1458,10 @@ impl FakeE200 {
             UpdateDr => self.update_dr(),
             UpdateIr => {
                 let v = value(&self.shift) as u32;
-                if self.once_owns {
+                if self.client.is_some() {
+                    self.client_nexus = v & 0xF == crate::e200_client::NEXUS_ENABLE as u32;
+                    self.client_sel = None;
+                } else if self.once_owns {
                     self.each_core(|f| {
                         // selecting the PC FIFO takes its pointer (CRM §12.4.10.1)
                         if v as u16 & 0x7F == rs::PCFIFO && f.ocmd & 0x7F != rs::PCFIFO {
@@ -1422,6 +1486,11 @@ impl FakeE200 {
                             self.select(0);
                             self.par = true;
                             self.once_owns = true;
+                        }
+                        crate::e200_client::IR_NXDM | crate::e200_client::IR_NXDM_B | crate::e200_client::IR_SIPI if self.z7 => {
+                            self.client = Some(self.jtagc_ir);
+                            self.client_nexus = false;
+                            self.client_sel = None;
                         }
                         _ => {}
                     }

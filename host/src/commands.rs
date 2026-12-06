@@ -497,6 +497,21 @@ pub static TABLE: &[Cmd] = &[
         e2::nexus_watch,
     ),
     c(
+        &["e200", "nexus", "bus-watch"],
+        &[
+            pos("ADDR", Addr, "the address the master's access is compared with"),
+            opt("--client", Choice(&["nxdm", "nxdm-b", "sipi"]), "", "whose bus: eDMA_A (nxdm, the default), eDMA_B or SIPI"),
+            flag("--read", "reads only"),
+            flag("--write", "writes only"),
+            opt("--seconds", Float, "", "how long to poll (5)"),
+            opt("--every-ms", Num, "MS", "between polls (10)"),
+        ],
+        JT,
+        Inspect,
+        "an MPC5777C: a bus Nexus client's watchpoint #1 starting data trace (WT), its registers polled for anything that moves (exit 3 if nothing)",
+        e2::bus_watch,
+    ),
+    c(
         &["e200", "nexus", "read"],
         &[pos("ADDR", Addr, "the first word"), pos("BYTES", Num, "how many (a multiple of 4)"), opt("--out", File, "", "to a file"), flag("--double", "64-bit accesses, not 32")],
         JT,

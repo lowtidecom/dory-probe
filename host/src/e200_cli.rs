@@ -566,6 +566,63 @@ pub fn nexus_watch(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
+pub fn bus_watch(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_client as cl;
+    let a = ctx.num("ADDR").unwrap();
+    let name = ctx.get("--client").unwrap_or("nxdm").to_string();
+    let Some(ir) = cl::client_ir(&name) else {
+        return Err(Fail::usage(format!("--client {name}: nxdm, nxdm-b or sipi")));
+    };
+    let acc = match (ctx.flag("--read"), ctx.flag("--write")) {
+        (true, true) => return Err(Fail::usage("--read and --write together: give neither for any access")),
+        (true, false) => cl::Access::Read,
+        (false, true) => cl::Access::Write,
+        _ => cl::Access::Any,
+    };
+    let secs = ctx.float_or("--seconds", 5.0);
+    let every = Duration::from_millis(ctx.num_or("--every-ms", 10) as u64);
+    attached(ctx, |ctx, o, id| {
+        if id & 0x0FFF_FFFF != 0x0837_701D {
+            return Err(Fail::usage("bus-watch: the MPC5777C's NXDM/NXSI clients; this isn't one"));
+        }
+        let w = cl::bus_watch(&mut o.j, ir, a, acc, secs, every);
+        // the OnCE back, whatever happened
+        {
+            use dory_probe::e200::Jtag;
+            o.j.pause_dr()?;
+            o.j.scans(&[e200::Scan::ir(o.aux_ir as u64, e200::JTAGC_IR_LEN)])?;
+        }
+        let w = w?;
+        ctx.say(format!("{}: IR captured {:#06b}; watchpoint #1 on {acc:?} accesses at {a:#010x}, WT DTS 0b101", w.client, w.ir_capture));
+        let show = |v: &Vec<(String, u32)>| v.iter().map(|(n, x)| format!("{n} {x:#010x}")).collect::<Vec<_>>().join(" ");
+        ctx.say(format!("before: {}", show(&w.before)));
+        ctx.say(format!("armed:  {}", show(&w.armed)));
+        match w.changed_s {
+            Some(t) => {
+                let moved: Vec<String> = w.at_end.iter().zip(&w.expected).filter(|(x, e)| x.1 != e.1).map(|(x, e)| format!("{} {:#010x} -> {:#010x}", x.0, e.1, x.1)).collect();
+                ctx.say(format!("moved within {t:.3} s (poll {}): {}", w.polls, moved.join(", ")));
+            }
+            None => ctx.say(format!("nothing moved in {secs} s ({} polls)", w.polls)),
+        }
+        ctx.say("(disarmed: WT, BWC1, DC1 0)");
+        ctx.put("hit", w.changed_s.is_some());
+        ctx.put("watch", json!({"addr": hex(a), "access": format!("{acc:?}"), "client": name}));
+        let hexes = |v: &Vec<(String, u32)>| v.iter().map(|(n, x)| (n.clone(), json!(hex(*x)))).collect::<serde_json::Map<_, _>>();
+        ctx.put("client", w.client);
+        ctx.put("ir_capture", format!("{:#06b}", w.ir_capture));
+        ctx.put("before", hexes(&w.before));
+        ctx.put("expected", hexes(&w.expected));
+        ctx.put("armed", hexes(&w.armed));
+        ctx.put("at_end", hexes(&w.at_end));
+        ctx.put("changed_s", w.changed_s);
+        ctx.put("polls", w.polls);
+        if w.changed_s.is_none() {
+            return Err(Fail::new("timeout", format!("nothing moved in {secs} s")));
+        }
+        Ok(())
+    })
+}
+
 pub fn capture(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let count = ctx.num_or("--count", 10) as usize;

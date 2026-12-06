@@ -1,0 +1,45 @@
+00000000 <_start>:
+   0:	70 9f e7 f4 	e_lis   r4,65524
+   4:	70 8a c0 00 	e_or2i  r4,20480
+   8:	70 a8 e0 01 	e_lis   r5,16385
+   c:	70 a0 c2 00 	e_or2i  r5,512
+  10:	70 e8 e0 01 	e_lis   r7,16385
+  14:	70 e0 c3 00 	e_or2i  r7,768
+  18:	71 08 e0 01 	e_lis   r8,16385
+  1c:	71 00 c4 00 	e_or2i  r8,1024
+  20:	54 a4 00 00 	e_stw   r5,0(r4)
+  24:	70 c0 e2 02 	e_lis   r6,514
+  28:	70 c0 c0 04 	e_or2i  r6,4
+  2c:	54 c4 00 04 	e_stw   r6,4(r4)
+  30:	70 c0 00 10 	e_li    r6,16
+  34:	54 c4 00 08 	e_stw   r6,8(r4)
+  38:	70 df 7f f0 	e_li    r6,-16
+  3c:	54 c4 00 0c 	e_stw   r6,12(r4)
+  40:	54 e4 00 10 	e_stw   r7,16(r4)
+  44:	70 c0 e0 01 	e_lis   r6,1
+  48:	70 c0 c0 04 	e_or2i  r6,4
+  4c:	54 c4 00 14 	e_stw   r6,20(r4)
+  50:	70 df 7f f0 	e_li    r6,-16
+  54:	54 c4 00 18 	e_stw   r6,24(r4)
+  58:	70 c0 e0 01 	e_lis   r6,1
+  5c:	54 c4 00 1c 	e_stw   r6,28(r4)
+  60:	7c 00 04 ac 	msync
+  64:	70 60 00 00 	e_li    r3,0
+
+00000068 <loop>:
+  68:	70 c0 00 01 	e_li    r6,1
+  6c:	5c c4 00 1e 	e_sth   r6,30(r4)
+  70:	7c 00 04 ac 	msync
+
+00000074 <wait>:
+  74:	58 c4 00 1e 	e_lhz   r6,30(r4)
+  78:	18 c6 c8 80 	e_andi. r6,r6,128
+  7c:	7a 12 ff f8 	e_beq   74 <wait>
+  80:	18 63 80 01 	e_addi  r3,r3,1
+  84:	54 68 00 00 	e_stw   r3,0(r8)
+  88:	54 65 00 00 	e_stw   r3,0(r5)
+  8c:	7c 00 04 ac 	msync
+  90:	79 ff ff d8 	e_b     68 <loop>
+	...
+
+00000200 <src>:
