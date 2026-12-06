@@ -1295,7 +1295,7 @@ Things these turned up:
   says NORMAL. Anything that reads STAT should do OP3 first.
 - After an SGE (unaligned DLASTSGA with ESG), eDMA ch3's DADDR was written back as DADDR + DLAST_SGA
   (0x4007_F210 + 0x4007_F408 = 0x800F_E618), as if the scatter/gather pointer were an adjustment. Not in the RM
-  that I can see; for H.
+  that I can see. H confirmed it on silicon: G7627 (P183).
 - The extracted memory map table in RM chapter 2 reads a row late around 0xFFF4_xxxx-0xFFF8_xxxx (eDMA_A, ERM,
   eQADC_A); H's probes and the part file use the silicon's addresses.
 - `e200 trace` on the z7 never mapped SRAM (it was only run on z4 parts before), so it failed with OSR ERR at the

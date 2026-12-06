@@ -65,6 +65,11 @@ was refused with SGE, the engine wrote DADDR back as if DLAST_SGA were a plain D
 saying what DADDR holds after an SGE. It doesn't matter much (the channel stopped with an error), but a handler
 that restarts the channel from its TCD would start writing at 0x800F_E618. For H to look at, not a finding yet.
 
+H confirmed it on silicon as G7627 (P183, dulse-bench 143016a5e, 3/3 on two runs): with ESG and an unaligned
+DLAST_SGA the copy still runs and DONE sets, and DADDR comes back as the end address plus DLAST_SGA every time
+(0x10 gives end + 0x10, 0xFFFF_FFF0 gives end - 0x10). The control (ESG 0, DLAST 0x10) lands on the same address
+with no error.
+
 E1j, the stock image (not predicted): eDMA_A has CR.EMLM set, and two channels in use, every boot the same:
 - ch0: 0x4000_11B4 -> 0xFFF8_0010, 4 bytes a request, 512 iterations, DREQ and INTMAJOR, no ERQ left (it ran to the
   end and DREQ cleared its request). 0xFFF8_0010 is eQADC_A's CFPR0 (the map table in the RM text is a row late
