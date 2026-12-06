@@ -942,9 +942,59 @@ pub fn nexus_write(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
+/// `peek --view`: which path a read takes on an e200z7 (the default: Nexus if the core runs, else `bypass`)
+fn peek_view(ctx: &mut Ctx, a: u32, n: usize, view: &str) -> Result<(), Fail> {
+    let (mut o, _) = connect(ctx)?;
+    if !o.has_edbsr() {
+        let _ = finish(ctx, o);
+        return Err(Fail::usage("--view: an e200z7's paths (Nexus, the OCR's debug MMU bypass); this core has one way"));
+    }
+    let say = |ctx: &mut Ctx, w: &[u32], how: &str| {
+        for (i, x) in w.iter().enumerate() {
+            ctx.say(format!("{:#010x}: {x:#010x}", (a & !3) + 4 * i as u32));
+        }
+        ctx.say(how);
+        ctx.put("addr", hex(a & !3));
+        ctx.put("words", w.iter().map(|x| hex(*x)).collect::<Vec<_>>());
+        ctx.put("view", view);
+    };
+    if view == "nexus" {
+        let r = o.nexus_read_words(a & !3, n, crate::e200_nexus::Size::Word).map_err(Fail::from);
+        if let Ok(w) = &r {
+            say(ctx, w, "(Nexus RWA: the system bus, past the core's cache; the core not stopped)");
+        }
+        let d = finish(ctx, o);
+        r?;
+        return d;
+    }
+    let was = ensure_halted(&mut o)?;
+    let session = o.ocr_session();
+    let (ocr, how) = match view {
+        "bypass" => (session, "(stuffed load, OCR D_DMDIS + D_DI + D_DG: 1:1, cache inhibited, guarded; dory's usual way)"),
+        "cached" => (session & !(e200::ocr::D_DI | e200::ocr::D_DG), "(stuffed load, OCR D_DMDIS with D_DI and D_DG clear: 1:1 and cacheable, so it sees the core's D-cache)"),
+        _ => (session & !(e200::ocr::DMDIS | e200::ocr::D_DI | e200::ocr::D_DG), "(stuffed load through the program's own TLB entries: the address is an EA, the attributes the program's)"),
+    };
+    let r = (|| -> Result<Vec<u32>, Fail> {
+        o.write32(e200::rs::OCR, ocr)?;
+        let w = o.read_words(a & !3, n);
+        o.write32(e200::rs::OCR, session)?;
+        Ok(w?)
+    })();
+    if let Ok(w) = &r {
+        say(ctx, w, how);
+        ctx.put("ocr", hex(ocr));
+    }
+    let d = done_with(ctx, o, was);
+    r?;
+    d
+}
+
 pub fn peek(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let n = ctx.num_or("WORDS", 1) as usize;
+    if let Some(v) = ctx.get("--view").map(str::to_string) {
+        return peek_view(ctx, a, n, &v);
+    }
     for_read(ctx, true, |ctx, o, nexus| {
         let w = if nexus { o.nexus_read_words(a & !3, n, crate::e200_nexus::Size::Word)? } else { o.read_words(a & !3, n)? };
         for (i, x) in w.iter().enumerate() {

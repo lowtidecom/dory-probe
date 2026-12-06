@@ -1,0 +1,22 @@
+{
+  "exit": 2,
+  "json": {
+    "command": "e200 peek",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "usage",
+      "message": "--view: an e200z7's paths (Nexus, the OCR's debug MMU bypass); this core has one way"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "idcode": "0x06a4401d"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

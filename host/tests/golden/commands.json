@@ -8417,6 +8417,12 @@
               "type": "number"
             },
             {
+              "help": "an e200z7: Nexus RWA (the bus, core not stopped); bypass (1:1, cache inhibited, the usual halted way); cached (1:1 through the D-cache); mmu (the program's TLB)",
+              "how": "opt",
+              "name": "--view",
+              "type": "one of nexus|bypass|cached|mmu"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
