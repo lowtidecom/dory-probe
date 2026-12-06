@@ -105,3 +105,20 @@ Same set-up, loopback on, three boots (O1-O3), each data register preset to 0xDE
 | e, f | write 0xC0DE_0005 on channel 3, then read on channel 0 | 0xC0DE_0005 (a guess: the effect is per channel) |
 | g | read it on channel 3 | 0xC0DE_0005 |
 | h | 0x2222_2222 written over Nexus, then read on channel 3 | 0x2222_2222 |
+
+## Run 4 (2026-12-05, `nexus-runs/sipi-r4`): a read after a write is fine
+
+All three boots: a 0x1111_1111, b ACKR and 0xC0DE_0003 over Nexus, c 0xC0DE_0003 (not 0: my prediction was wrong), d
+0xC0DE_0003, f 0xC0DE_0005 on channel 0, g 0xC0DE_0005, h 0x2222_2222. No SIPI_ERR bit anywhere. The TID went 1, 2,
+3, 4, 5, 6, 7, then 0 for h: a 3-bit counter shared by both channels.
+
+## Added after run 4 (before run 5): run 2's order again, and an ID request then a read (`sipi-idread.sh`)
+
+P1-P3 repeat run 2's C1, T1, T2, T3 exactly (the same script lines), except that T3 presets CDR3 to 0xDEADBEEF, not
+0. Q1-Q3 are an ID request on channel 3, then two reads of 0x4001_0300 (0x1111_1111) on channel 3. Fresh set-up for
+each.
+
+| # | Prediction |
+|---|---|
+| P T3 | my guess: CDR3 keeps 0xDEADBEEF, i.e. in run 2 the answer set RAR without writing CDR3. If it reads 0 the answer carried 0; if 0xC0DE_0003, run 2 doesn't repeat |
+| Q b | 0x1111_1111: the ID request isn't what does it. If b is wrong and c right, it's the first read after an ID request |
