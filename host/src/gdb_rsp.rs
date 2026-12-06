@@ -730,8 +730,7 @@ mod tests {
 
     #[test]
     fn framing_continue_until_core1_stops() {
-        let mut m = Mock::default();
-        m.stops = [None, None, Some(1)].into_iter().collect();
+        let m = Mock { stops: [None, None, Some(1)].into_iter().collect(), ..Default::default() };
         let mut s = Session::new(m, "powerpc:vle");
         // gdb: c, its ack for the stop reply, D, ack
         let mut inp = pkt("c");

@@ -103,7 +103,7 @@ fn wsl_path(p: &std::path::Path) -> String {
 
 /// Disassemble `bytes` at `addr` with `cmd` (from `find`)
 pub fn run(cmd: &[String], addr: u32, bytes: &[u8], booke: bool) -> Result<Vec<Insn>, String> {
-    let f = std::env::temp_dir().join(format!("dory-dis-{}-{addr:08x}.elf", std::process::id()));
+    let f = crate::vfs::temp_dir().join(format!("dory-dis-{}-{addr:08x}.elf", crate::vfs::process_id()));
     std::fs::write(&f, elf(addr, bytes, booke)).map_err(|e| format!("{}: {e}", f.display()))?;
     let path = if cmd.first().is_some_and(|c| c == "wsl") { wsl_path(&f) } else { f.to_string_lossy().into_owned() };
     let out = Command::new(&cmd[0]).args(&cmd[1..]).args(["-d", "-z", &path]).output();

@@ -496,7 +496,7 @@ impl FakeE200 {
             0xFFFE_8088 => c.opp2,
             0xFFFF_4000 => c.lcstat,
             0xFFF1_8004 => c.lfpar,
-            _ if a >= 0xFFFE_8000 && a < 0xFFFE_8100 => 0,
+            _ if (0xFFFE_8000..0xFFFE_8100).contains(&a) => 0,
             _ => {
                 if c.mcr & 0x10 != 0 && c55_block(a).is_some() && c.mcr & 1 == 0 {
                     // the DEVB: a read of the array between the interlock write and EHV loses the data

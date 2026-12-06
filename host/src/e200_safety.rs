@@ -260,25 +260,26 @@ mod tests {
     }
 
     fn stock() -> Raw {
-        let mut r = Raw::default();
-        r.lockstep = Some(1);
-        r.rsr = Some(0x4000_8080);
-        r.ctrl_op10 = Some(0xCA);
-        r.ctrl_op3 = Some(0xC3);
-        r.ncf_s = [Some(0x200), Some(0xC00)];
-        r.stat = Some(0x10);
-        r.irq_stat = Some(0);
-        r.ncf_e = [Some(0), Some(0)];
-        r.ncf_toe = [Some(0), Some(0)];
-        r.ncfs_cfg = [Some(0), Some(0), Some(0)];
-        r.irq_alarm_en = [Some(0), Some(0)];
-        r.nmi_en = [Some(0), Some(0)];
-        r.erm_cr = [Some(0), Some(0), Some(0)];
-        r.erm_sr = [Some(0), Some(0), Some(0)];
-        r.pmc_esr_td = Some(0);
-        r.cmu_csr = vec![Some(0); 9];
-        r.cmu_isr = vec![Some(0); 9];
-        r
+        Raw {
+            lockstep: Some(1),
+            rsr: Some(0x4000_8080),
+            ctrl_op10: Some(0xCA),
+            ctrl_op3: Some(0xC3),
+            ncf_s: [Some(0x200), Some(0xC00)],
+            stat: Some(0x10),
+            irq_stat: Some(0),
+            ncf_e: [Some(0), Some(0)],
+            ncf_toe: [Some(0), Some(0)],
+            ncfs_cfg: [Some(0), Some(0), Some(0)],
+            irq_alarm_en: [Some(0), Some(0)],
+            nmi_en: [Some(0), Some(0)],
+            erm_cr: [Some(0), Some(0), Some(0)],
+            erm_sr: [Some(0), Some(0), Some(0)],
+            pmc_esr_td: Some(0),
+            cmu_csr: vec![Some(0); 9],
+            cmu_isr: vec![Some(0); 9],
+            ..Default::default()
+        }
     }
 
     #[test]

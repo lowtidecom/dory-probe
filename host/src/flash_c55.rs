@@ -546,7 +546,7 @@ mod tests {
     #[test]
     fn flash_programs_then_erases_only_when_it_must() {
         let (mut o, c) = (z7(), c());
-        let w: Vec<u32> = (0..40u32).map(|k| 0xA500_0000 | k * 0x10203).collect();
+        let w: Vec<u32> = (0..40u32).map(|k| 0xA500_0000 | (k * 0x10203)).collect();
         let r = flash(&mut o, &c, 0x0080_1000, &bytes(&w), T).unwrap();
         assert_eq!(r.blocks[0].action, Action::Program);
         assert_eq!((r.bytes_programmed, r.quad_pages, o.j.transport.c55.erases), (160, 2, 0));

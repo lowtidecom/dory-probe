@@ -230,7 +230,7 @@ pub fn wait_dbs<J: Jtag>(j: &mut J, want: bool, secs: f64) -> Result<u32, Error>
         if t.elapsed().as_secs_f64() > secs {
             return Err(err(format!("DS {d:#010x}: DBS still {} after {secs} s", !want as u8)));
         }
-        std::thread::sleep(Duration::from_millis(1));
+        crate::clock::sleep(Duration::from_millis(1));
     }
 }
 

@@ -114,7 +114,7 @@ impl<J: Jtag> Once<J> {
     /// With [`Size::Double`] `n` is even, and words come in address order.
     pub fn nexus_read_words(&mut self, addr: u32, n: usize, size: Size) -> Result<Vec<u32>, Error> {
         let w = size.words();
-        if addr % (4 * w as u32) != 0 || n % w != 0 {
+        if !addr.is_multiple_of(4 * w as u32) || !n.is_multiple_of(w) {
             return Err(err(format!("{addr:#010x}, {n} words: not aligned to the access size")));
         }
         if n / w >= crate::e200_fast::MIN_WORDS && self.j.bulk(&[]).is_some_and(|r| r.is_ok()) {
@@ -193,7 +193,7 @@ impl<J: Jtag> Once<J> {
     /// after its data: DV still set means the write hadn't finished, and the rest go one at a time.
     pub fn nexus_write_words(&mut self, addr: u32, words: &[u32], size: Size) -> Result<(), Error> {
         let w = size.words();
-        if addr % (4 * w as u32) != 0 || words.len() % w != 0 {
+        if !addr.is_multiple_of(4 * w as u32) || !words.len().is_multiple_of(w) {
             return Err(err(format!("{addr:#010x}, {} words: not aligned to the access size", words.len())));
         }
         let accesses = words.len() / w;

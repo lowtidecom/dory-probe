@@ -552,7 +552,7 @@ pub fn count(ctx: &mut Ctx) -> Result<(), Fail> {
             ctx.say(format!("--word {:#010x}: {b:#010x} before, {a:#010x} after ({} more)", words[0], a.wrapping_sub(*b)));
             ctx.put("word", json!({"addr": hex(words[0]), "before": hex(*b), "after": hex(*a), "delta": a.wrapping_sub(*b)}));
         }
-        ctx.put("event", &ev);
+        ctx.put("event", ev);
         ctx.put("count", c.count);
         ctx.put("seconds", c.seconds);
         ctx.put("saturated", c.saturated);
@@ -981,7 +981,7 @@ pub fn nexus_read(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let n = ctx.num("BYTES").unwrap() as usize;
     let size = nexus_size(ctx);
-    if a & 3 != 0 || n % 4 != 0 {
+    if a & 3 != 0 || !n.is_multiple_of(4) {
         return Err(Fail::usage("ADDR and BYTES: whole words"));
     }
     attached(ctx, |ctx, o, _| {
@@ -1123,11 +1123,11 @@ pub fn poke(ctx: &mut Ctx) -> Result<(), Fail> {
 pub fn read(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let n = ctx.num("BYTES").unwrap() as usize;
-    let aligned = a & 3 == 0 && n % 4 == 0;
+    let aligned = a & 3 == 0 && n.is_multiple_of(4);
     for_read(ctx, aligned, |ctx, o, nexus| {
         let t = Instant::now();
         let b = if nexus {
-            let size = if a & 7 == 0 && n % 8 == 0 { crate::e200_nexus::Size::Double } else { crate::e200_nexus::Size::Word };
+            let size = if a & 7 == 0 && n.is_multiple_of(8) { crate::e200_nexus::Size::Double } else { crate::e200_nexus::Size::Word };
             o.nexus_read_words(a, n / 4, size)?.iter().flat_map(|x| x.to_be_bytes()).collect()
         } else {
             o.read_bytes(a, n)?
@@ -2303,7 +2303,7 @@ pub fn etpu_regs(ctx: &mut Ctx) -> Result<(), Fail> {
         }
         let tb = if e.src == 3 { base + 0x44 } else { base + 0x24 };
         let tb_before = o.read_words(tb, 2)?;
-        let ns = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+        let ns = crate::clock::unix_subsec_nanos();
         let nonce = 0xA5_0000 | ((ns >> 8) ^ tb_before[0]) & 0xFFFF;
         let st = etpu_on(o, e, |o| {
             let st = et::status(&mut o.j)?;
