@@ -189,6 +189,14 @@ says ERR anyway. Prediction half wrong: the writes are right, the exit codes are
 That may be the same thing as the 2026-12-04 SRAM note (a stuffed e_stw into unused SRAM 'took an exception', put down
 to ECC then, which is why the z7 writes SRAM with e_stmw pairs). Dory's z7 stores that work all are e_stmw.
 
+### ST1 results
+
+3/3 each way (nexus-runs/st1, dory-n36). At the hit MSR 0x9000 every time. Plain `e200 step`: pc 0x0081_AE4A, MSR
+0x9000 after, SRR0 left at its old value (0x0081_6E58, not the breakpoint): no interrupt taken, the instruction ran.
+`--ints`: pc 0x0081_0040, MSR 0x1000, SRR0 0x0081_AE48, SRR1 0x9000, SD5 exactly, and the step command itself exits
+with an error (the step was pre-empted by an exception), as it did before. As predicted. Q12 done, taken as proposed,
+owner to confirm.
+
 ## PK2, pre-registered (after PK1, before it ran)
 
 Dory now stores a z7 peripheral word with e_stmw r31,0(r30) (one register, so one word) in place of e_stw; the z0h
