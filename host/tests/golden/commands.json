@@ -8823,13 +8823,13 @@
         {
           "args": [
             {
-              "help": "the serviced channel's CPBA (frame at SDM + N x 8)",
-              "how": "need",
+              "help": "the serviced channel's CPBA (frame at SDM + N x 8); by default found with a nonce",
+              "how": "opt",
               "name": "--cpba",
               "type": "number"
             },
             {
-              "help": "the first of 20 scratch parameter slots in that frame (0x20)",
+              "help": "the first of 21 scratch parameter slots in that frame (0x20): they are overwritten",
               "how": "opt",
               "name": "--aid",
               "type": "number"
@@ -8910,7 +8910,7 @@
           "command": "e200 etpu regs",
           "level": "debug",
           "level_note": "",
-          "summary": "an MPC5777C eTPU engine's registers (P, A-D, SR, DIOB, TCR1/2, ERTA/B, TPR, TRR, RAR, MACH/L, CHAN, bases), halted inside a thread: forced into the channel's frame and read from SDM, P put back"
+          "summary": "an MPC5777C eTPU engine's registers (P, A-D, SR, DIOB, TCR1/2, ERTA/B, TPR, TRR, RAR, MACH/L, CHAN, bases), halted inside a thread: forced into the serviced channel's frame (found by a nonce) and read from SDM, P put back"
         },
         {
           "args": [

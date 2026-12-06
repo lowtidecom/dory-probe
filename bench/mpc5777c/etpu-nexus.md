@@ -222,3 +222,39 @@ wrote may fail its ECC check) read before; halt, force `p =
 Control: two SDM reads with nothing forced between them would say what moves on its own; here P104's thread is held
 in a halt, so I expect nothing to move except what the dump wrote. Not a separate step.
 
+### Run 6 results (2026-12-06, `nexus-runs/etpu-r6`): the stores land, in another frame
+
+The 0x123456 turned up at SDM 0x080 on boot 1: AID 0x20 of a frame at CPBA 0, not 0x40. Boots 2 and 3 showed no
+change only because SDM keeps its contents over a reset, so the value was already there. The 20 slots at
+0x080-0x0CF, the same after each of the three dumps:
+
+| P[23:0] | P[31:24] | A, SR, DIOB, TCR1, TCR2, ERTA, ERTB, D, C, TPR, B, TRR | RAR | MACH, MACL | CHAN | CHAN_BASE, ENGINE_BASE |
+|---|---|---|---|---|---|---|
+| 0x123456 | 0 | 0 | 0x3FFF | 0 | 3 | 0 |
+
+So the forced A1 loads P and the B2 words store each register into the serviced channel's frame: the whole dump
+works, and only `regs` read the wrong place. The thread halted in P104 is channel 3's, whose frame is at CPBA 0
+(CHAN_BASE 0 agrees), and runs 4 and 5 had written there too (0x3FFF and 3 were in SDM before boot 1). RAR 0x3FFF
+is believable for a thread that never called anything. Most of SDM outside 0x000-0x0FF and 0x200-0x2FF failed to
+read (ECC: never written), which is expected.
+
+MCR went from 0x000B_0000 to 0x400B_0000 on every boot: bit 30, SDMERR if I have §37.6's MCR right. Between the
+two reads came both the dump and 21 core reads of unwritten SDM that failed, so this run can't say which; my guess is
+the core's reads.
+
+## Run 7 (pre-registered): `etpu7.sh`, the frame found by a nonce
+
+`regs` now finds the frame: it stores P (slot AID), loads a nonce into P with A1, stores P again (slot AID + 20),
+dumps the rest, then looks for the nonce in the frames of the enabled channels (CnCR CPR != 0), reads all 21 slots
+there and puts P back. `--cpba` skips the search, and the nonce slot is checked either way.
+
+P104, three boots: MCR, halt, `regs`, MCR, `regs`, `regs --cpba 0x40` (the control), MCR, go, status.
+
+| # | Prediction |
+|---|---|
+| regs (found) | CPBA 0, CHAN 3, channel 3's CnCR CPBA 0, nonce found; P[23:0] whatever P104 leaves (no guess), RAR 0x3FFF, CHAN_BASE 0; CFSR unchanged; still halted at 0x800 with HAT |
+| MCR around it | unchanged (no SDMERR: this time only written SDM is read) |
+| regs again | the same registers, P the same (the A1 put it back) |
+| regs --cpba 0x40 | nonce_ok false (the control: slots read from a frame that wasn't written) |
+| go, status | running |
+

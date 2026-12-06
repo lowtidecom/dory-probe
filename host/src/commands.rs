@@ -569,10 +569,10 @@ pub static TABLE: &[Cmd] = &[
     ),
     c(
         &["e200", "etpu", "regs"],
-        &[need("--cpba", Num, "N", "the serviced channel's CPBA (frame at SDM + N x 8)"), opt("--aid", Num, "K", "the first of 20 scratch parameter slots in that frame (0x20)"), opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C")],
+        &[opt("--cpba", Num, "N", "the serviced channel's CPBA (frame at SDM + N x 8); by default found with a nonce"), opt("--aid", Num, "K", "the first of 21 scratch parameter slots in that frame (0x20): they are overwritten"), opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C")],
         JT,
         Debug,
-        "an MPC5777C eTPU engine's registers (P, A-D, SR, DIOB, TCR1/2, ERTA/B, TPR, TRR, RAR, MACH/L, CHAN, bases), halted inside a thread: forced into the channel's frame and read from SDM, P put back",
+        "an MPC5777C eTPU engine's registers (P, A-D, SR, DIOB, TCR1/2, ERTA/B, TPR, TRR, RAR, MACH/L, CHAN, bases), halted inside a thread: forced into the serviced channel's frame (found by a nonce) and read from SDM, P put back",
         e2::etpu_regs,
     ),
     c(

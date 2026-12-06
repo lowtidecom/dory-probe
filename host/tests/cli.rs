@@ -350,7 +350,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-etpu-break", &["e200", "etpu", "break", "0x80c", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-break-neither", &["e200", "etpu", "break", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-gdbserver-bad-port", &["e200", "gdbserver", "--port", "70000", "--fake", "e200z7", "--khz", "1000"]),
-    ("e200z7-etpu-regs-running", &["e200", "etpu", "regs", "--cpba", "0x40", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-etpu-regs-running", &["e200", "etpu", "regs", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-force-running", &["e200", "etpu", "force", "0xf7c0407f", "--fake", "e200z7", "--khz", "1000"]),
     ("e200-etpu-not-mpc5777c", &["e200", "etpu", "status", "--fake", "e200", "--khz", "1000"]),
     ("e200z7-halt-both-tb", &["e200", "halt", "--both", "--tb", "--fake", "e200z7", "--khz", "1000"]),

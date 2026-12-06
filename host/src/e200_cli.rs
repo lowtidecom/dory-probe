@@ -2058,48 +2058,95 @@ pub fn gdbserver(ctx: &mut Ctx) -> Result<(), Fail> {
     Ok(())
 }
 
-/// `e200 etpu regs --cpba N`: the microengine's registers, each forced into the serviced channel's frame
-/// (chan_prm[AID + i], SDM + CPBA x 8) and read back over the bus through the halted core; P[23:0] put back after
-/// (A1 `p = imm`). Engine halted inside a thread (DS HAT) only: forced channel accesses in halt_idle are unspecified.
+/// `e200 etpu regs`: the microengine's registers, each forced into the serviced channel's frame (chan_prm[AID + i])
+/// and read back from SDM through the halted core; P[23:0] put back after (A1 `p = imm`). Engine halted inside a
+/// thread (DS HAT) only: forced channel accesses in halt_idle are unspecified. The frame is found, not guessed (run 4
+/// read the wrong one): P is stored first, then a nonce loaded into P and stored in slot AID + 20, and the frame
+/// holding the nonce among the enabled channels' (CnCR CPR != 0) is the serviced one. `--cpba` skips the search.
 /// TB1R/TB2R read just before and after, as a check on TCR1/TCR2.
 pub fn etpu_regs(ctx: &mut Ctx) -> Result<(), Fail> {
     use dory_probe::e200_etpu as et;
     let e = etpu_pick(ctx)?;
-    let Some(cpba) = ctx.num("--cpba") else {
-        return Err(Fail::usage("regs: --cpba N, the serviced channel's CPBA (its CnCR bits 10:0)"));
-    };
+    let given = ctx.num("--cpba");
     let aid = ctx.num_or("--aid", 0x20);
-    if aid as usize + et::DUMP.len() > 128 {
-        return Err(Fail::usage(format!("--aid {aid:#x}: the {} slots must fit below AID 0x80", et::DUMP.len())));
+    let n = et::DUMP.len() as u32;
+    if aid + n + 1 > 128 {
+        return Err(Fail::usage(format!("--aid {aid:#x}: the {} slots must fit below AID 0x80", n + 1)));
     }
-    let (sdm, regs_base) = if e.ir == et::IR_NSEDI { (et::SDM_C, 0xFFE0_0000u32) } else { (et::SDM_AB, 0xC3FC_0000u32) };
-    let slot0 = sdm + cpba * 8 + aid * 4;
+    let (sdm, base) = if e.ir == et::IR_NSEDI { (et::SDM_C, 0xFFE0_0000u32) } else { (et::SDM_AB, 0xC3FC_0000u32) };
+    // channel n's CnCR: +0x400 + 0x10n; engine 2's channels at +0x800 more
+    let cncr0 = base + 0x400 + if e.src == 3 { 0x800 } else { 0 };
     attached(ctx, |ctx, o, id| {
         etpu_check(id)?;
         if !o.halted() {
             return Err(Fail::usage("regs: halt the core first (the SDM is read with the core's loads)"));
         }
-        // TB1R/TB2R of engine 1 (+0x24/+0x28); engine 2's are +0x20 on
-        let tb = if e.src == 3 { regs_base + 0x44 } else { regs_base + 0x24 };
+        let tb = if e.src == 3 { base + 0x44 } else { base + 0x24 };
         let tb_before = o.read_words(tb, 2)?;
+        let ns = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+        let nonce = 0xA5_0000 | ((ns >> 8) ^ tb_before[0]) & 0xFFFF;
         let st = etpu_on(o, e, |o| {
             let st = et::status(&mut o.j)?;
             if !st.halted || st.ds & et::ds::HAT == 0 {
                 return Err(Fail::usage(format!("regs: the engine must be halted inside a thread (DS {:#010x}: {})", st.ds, et::ds_names(st.ds).join(" "))));
             }
-            for (i, (_, w)) in et::DUMP.iter().enumerate() {
+            let (_, p_word) = et::DUMP[0];
+            et::write(&mut o.j, et::reg::INST, p_word | aid)?;
+            et::write(&mut o.j, et::reg::INST, et::a1_p(nonce))?;
+            et::write(&mut o.j, et::reg::INST, p_word | (aid + n))?;
+            for (i, (_, w)) in et::DUMP.iter().enumerate().skip(1) {
                 et::write(&mut o.j, et::reg::INST, w | (aid + i as u32))?;
             }
             Ok(st)
         })?;
         let tb_after = o.read_words(tb, 2)?;
-        let words = o.read_words(slot0, et::DUMP.len())?;
+        // the frame: given, or the enabled channel whose slot AID + 20 holds the nonce
+        let cncr: Vec<u32> = o.read_words(cncr0, 32 * 4)?.chunks(4).map(|c| c[0]).collect();
+        let cpba = match given {
+            Some(c) => c,
+            None => {
+                let mut seen = vec![];
+                let mut found = None;
+                for (ch, cr) in cncr.iter().enumerate() {
+                    let c = cr & 0x7FF;
+                    if cr >> 28 & 3 == 0 || seen.contains(&c) {
+                        continue;
+                    }
+                    seen.push(c);
+                    if let Ok(w) = o.read_words(sdm + c * 8 + (aid + n) * 4, 1) {
+                        if w[0] & 0xFF_FFFF == nonce {
+                            found = Some((ch, c));
+                            break;
+                        }
+                    }
+                }
+                match found {
+                    Some((_, c)) => c,
+                    None => {
+                        return Err(Fail::new("not_found", format!("the nonce {nonce:#08x} isn't in any enabled channel's frame (CPBAs {})", seen.iter().map(|c| format!("{c:#x}")).collect::<Vec<_>>().join(" "))).hint("give --cpba, the serviced channel's"))
+                    }
+                }
+            }
+        };
+        let slot0 = sdm + cpba * 8 + aid * 4;
+        let words = o.read_words(slot0, n as usize + 1)?;
         let p0 = words[0] & 0xFF_FFFF;
         let after = etpu_on(o, e, |o| {
             et::write(&mut o.j, et::reg::INST, et::a1_p(p0))?;
             Ok(et::status(&mut o.j)?)
         })?;
-        ctx.say(format!("{}: frame CPBA {cpba:#x}, slots AID {aid:#x}.. at {slot0:#010x}; P[23:0] put back with {:#010x}", e.name, et::a1_p(p0)));
+        let chan = words[17] & 0x1F;
+        let chan_cpba = cncr[chan as usize] & 0x7FF;
+        ctx.say(format!(
+            "{}: frame CPBA {cpba:#x}{} (channel {chan}'s CnCR CPBA {chan_cpba:#x}{}), slots AID {aid:#x}.. at {slot0:#010x}; P[23:0] put back",
+            e.name,
+            if given.is_some() { " as given" } else { ", found by the nonce" },
+            if chan_cpba == cpba { "" } else { ": NOT the frame used" }
+        ));
+        let nonce_ok = words[n as usize] & 0xFF_FFFF == nonce;
+        if !nonce_ok {
+            ctx.note(format!("the nonce slot reads {:#010x}, not {nonce:#08x}: the frame is wrong, or the stores didn't land", words[n as usize]));
+        }
         let mut m = serde_json::Map::new();
         for ((name, _), w) in et::DUMP.iter().zip(&words) {
             ctx.say(format!("{name:12} {:#08x}{}", w & 0xFF_FFFF, if w >> 24 != 0 { format!("   (word {w:#010x})") } else { String::new() }));
@@ -2108,6 +2155,11 @@ pub fn etpu_regs(ctx: &mut Ctx) -> Result<(), Fail> {
         ctx.say(format!("TB1R {:#08x} --> {:#08x}, TB2R {:#08x} --> {:#08x} (bus, before and after)", tb_before[0], tb_after[0], tb_before[1], tb_after[1]));
         ctx.say(format!("CFSR {:#010x} before, {:#010x} after (flags should be untouched)", st.cfsr, after.cfsr));
         ctx.put("regs", m);
+        ctx.put("cpba", format!("{cpba:#x}"));
+        ctx.put("cpba_given", given.is_some());
+        ctx.put("chan_cncr_cpba", format!("{chan_cpba:#x}"));
+        ctx.put("nonce", format!("{nonce:#08x}"));
+        ctx.put("nonce_ok", nonce_ok);
         ctx.put("words", words.iter().map(|w| hex(*w)).collect::<Vec<_>>());
         ctx.put("slot0", hex(slot0));
         ctx.put("tb_before", tb_before.iter().map(|w| hex(*w)).collect::<Vec<_>>());
