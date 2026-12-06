@@ -78,3 +78,16 @@ pre-fix rate (about 1 in 120), so on this evidence the PINDRIVE build (2b756e6) 
 from the TAP's connect or release at process start/end (JCOMP up, the first TLR or IR scan, JCOMP down) hitting
 a running core, not from any debug command. Next would be the same 300 lines with one long-lived process
 (`dory serve` or a script of Nexus reads), to tell connect/release from the commands themselves.
+
+## Run 3, pre-registered before it ran: one process (E8)
+
+Run 2's 900 lines again, same commands, same NCF read and clear after each, but all inside one `dory serve
+--probe 1C3EB85637B5D9F5 --core e200` process (`en3.py`, each request with `--tap-enable GP8 --khz 5000`), so
+the probe connects once and releases once.
+
+| # | Check | Prediction | Control |
+|---|---|---|---|
+| E8 | NCF 9 events in the 900 lines | if connect/release is the cause: 0, or 1-2 at the very start; if it's the commands: about run 2's 39, spread the same way (halt, go and status alike) | run 2: 39 |
+
+If the session doesn't hold JCOMP between requests (its hello's `pins_held` says), this doesn't separate the two,
+and I'll say so.
