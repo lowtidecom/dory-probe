@@ -855,12 +855,22 @@ static void handle(const uint8_t *f, uint32_t n)
     case 0x05:
         if (n < 3 || f[1] >= 30) return;
         if (!dory_lock_pins_ok(1u << f[1])) { out[0] = 0x85; send_frame(out, 1, NULL, 0); break; }
-        gpio_init(f[1]);
+        /* G7399: gpio_init() makes the pin an input (and its output low) first, so driving a pin that was already
+         * driven floated it for a moment. Every new `dory` process drives --tap-enable again, and with an
+         * MPC5777C's JCOMP held high over a halted core the board's pull-down sometimes won that moment: the JTAGC
+         * went through reset and the FCCU flagged NCF 9 (spurious debug), about 1 process in 120. So a drive now
+         * sets the level, then the direction, then hands the pin to SIO, never an input in between. */
+        if (f[2] == 0) {
+            gpio_init(f[1]);
+            gpio_set_dir(f[1], GPIO_IN);
+        } else {
+            gpio_put(f[1], f[2] == 2);
+            gpio_set_dir(f[1], GPIO_OUT);
+            gpio_set_function(f[1], GPIO_FUNC_SIO);
+        }
 #if PICO_RP2350
         hw_clear_bits(&pads_bank0_hw->io[f[1]], PADS_BANK0_GPIO0_ISO_BITS);
 #endif
-        if (f[2] == 0) gpio_set_dir(f[1], GPIO_IN);
-        else { gpio_put(f[1], f[2] == 2); gpio_set_dir(f[1], GPIO_OUT); }
         out[0] = 0x05;
         send_frame(out, 1, NULL, 0);
         break;
