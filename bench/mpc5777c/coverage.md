@@ -36,6 +36,34 @@ devb_dual: `e200 trace` 2000 steps from the entry (Core0's start-up), then `rese
 | C1c | ran but unreachable: nothing. __fault is the walk's one unreached function and should never run | the walk's own list |
 | C1d | the end: COUNT 400000 (0x61A80), STEPS0 = STEPS1 = 200000, DONE 3 | C's devb_dual runs |
 
+### C1, devb_dual half: results
+
+`PART=dd`, ~/dory-n22 (2c491f6), 3 boots, output on the bench in nexus-runs/c1.
+
+- C1a: half of it. main ran on Core0 only and core1 on Core1 only, 2353-2429 reads each a boot (921-949 FIFO reads
+  a core in the 5 s JSON run). __reset wasn't stepped, as the trace failed in every boot (below).
+- C1b: holds, plus __reset and __exception (23 functions: the two, __dulse_ivpr, the 19 IVORn stubs and
+  core1_40001140). With no trace, __reset is just start-up the sampling never sees.
+- C1c: holds, nothing ran that the walk can't reach, and no target outside the ELF's functions.
+- C1d: holds, COUNT 0x61A80, STEPS0 = STEPS1 = 0x30D40, DONE 3, all three boots.
+- Not predicted: `e200 trace` failed every boot with "write at 0x40000000: e_stmw didn't complete (OSR 0x309 [MCLK
+  ERR DEBUG])", so the 20 s `coverage --trace` step had no trace file (rc 2). The trace resets, halts and writes the
+  image without the BAM's MMU map that `run-ram` sets, and the z7 comes out of reset with only the boot page
+  mapped, so SRAM isn't there. (It was only ever run on the z4 parts, which don't need it.) Fixed in e200_trace.rs:
+  on the z7 it maps the same as run-ram before the write. Golden e200z7-trace added.
+
+The targets per boot are the same four on each core: Core0 0x4000_0320/0344/0356/0438, Core1 0x4000_0458/047C/048E
+/0570. COUNT had already reached its end before the first read, so this is the program's last loop, not the count.
+
+### C1r2, the devb_dual half again with the trace fixed (pre-registered)
+
+`PART=dd`, dory with the trace fix (~/dory-n23), same images and script, output nexus-runs/c1r2.
+
+| # | Prediction | Control |
+|---|---|---|
+| C1r2a | the trace rc 0 every boot, and the 20 s `coverage --trace` rc 0 | C1's failure |
+| C1r2b | __reset in ran, stepped (and probably the start of main, as 2000 steps reach it); the rest as C1a-C1d | C1 |
+
 Stock: `e200 reset`, 1 s, 20 s of `coverage` twice (text, then JSON).
 
 | # | Prediction | Control |

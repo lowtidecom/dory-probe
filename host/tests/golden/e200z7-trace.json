@@ -1,0 +1,20 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 trace",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "idcode": "0x1837701d",
+      "out": "trace.json",
+      "steps": 1,
+      "stop": "self-loop at 0x40000000 after 1 steps"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

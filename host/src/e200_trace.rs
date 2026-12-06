@@ -430,6 +430,11 @@ pub fn record<J: Jtag>(o: &mut Once<J>, opts: &Opts) -> Result<Recorded, Error> 
 pub fn run<J: Jtag>(o: &mut Once<J>, opts: &Opts) -> Result<Recorded, Error> {
     o.reset_halt(Duration::from_millis(20))?;
     crate::e200::swt_off(o)?;
+    // the z7 comes out of reset with only the BAM's boot page mapped, so SRAM at 0x4000_0000 isn't there yet and
+    // the image write ends in OSR ERR (C1 2026-12-06). run-ram does the same map
+    if o.has_edbsr() {
+        o.bam_mmu()?;
+    }
     // OCR[FDB] (set by every Dory session) makes se_illegal a debug event: stepped, it ran as a no-op and the
     // program exception never came (bench 2026-11-30, exc_all step 48). Off for the trace, so the program sees
     // the core's own behaviour.

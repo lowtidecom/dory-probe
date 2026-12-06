@@ -402,6 +402,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200-run-ram", &["e200", "run-ram", "e200.bin", "--at", "0x40000000", "--fake", "e200", "--khz", "1000"]),
     ("e200-stub", &["e200", "stub", "--image", "e200-stub.json", "add:40:2", "add:0x10:0x20", "--fake", "e200", "--khz", "1000"]),
     ("e200-trace", &["e200", "trace", "e200.bin", "--at", "0x40000000", "--steps", "2", "--fill", "0x40000100:16", "--out", "trace.json", "--fake", "e200", "--khz", "1000"]),
+    ("e200z7-trace", &["e200", "trace", "e200.bin", "--at", "0x40000000", "--steps", "2", "--out", "trace.json", "--fake", "e200z7", "--khz", "1000"]),
     ("flash-e200-write", &["flash", "e200.bin", "0x00040000", "--fake", "e200", "--khz", "1000"]),
     ("flash-e200-write-shadow-refused", &["flash", "e200.bin", "0x00203E00", "--fake", "e200", "--khz", "1000"]),
     ("flash-e200-verify", &["flash", "verify", "e200.bin", "0x00040000", "--fake", "e200", "--khz", "1000"]),
