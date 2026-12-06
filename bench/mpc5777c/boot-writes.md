@@ -37,3 +37,27 @@ Predictions:
 A store the board makes at a pc the walk has no site for is a 'walk misses it'. A reached site the board never
 stores from is a 'walk predicts it, never happens'. I'll redo the comparison against the full-budget walk once it
 ends (item 3), since this one stopped early.
+
+## BW1 results (~/dory-n31 467d963, nexus-runs/bw1, all rc 0, stock at the end OSR 0x201)
+
+Controls: C-in 5 hits 3/3, each pc 0x4001_0064 with the code before it `e_addi r3,r3,1; e_stw r3,0(r4)` and
+r4 = 0x4001_0200, so the pc is the one after the store and the scorer's reading of it holds. C-out 0 hits 3/3.
+
+| Range | Stores a boot | Same on 3 boots | Against the walk (300 k budget) |
+|---|---|---|---|
+| FCCU | 0 | yes | the walk has none: agrees |
+| ERM | 0 | yes | the walk has none: agrees |
+| SWT_A/B | 6: SR 0xC520, SR 0xD928, CR 0xFF00_010A on SWT_B, then the same three on SWT_A, from 0x0080_04EA/04F2/04FE | yes | the pcs are walk sites, but the sites name SWT_B only |
+| SIU clocks | 60 (SYSDIV 0x10 --> 0x0400_3110, HLT1/HLT2 bit by bit, ECCR, xCLKCFG) | yes | every pc a walk site; 55 of them the walk marks unreached (its budget) |
+| PLLDIG | 8 (PLL0/PLL1 CR off, DV, FD, FM, CR 0x300) | yes | all 8 sites, reached |
+| CMU | 18: CSR 0 and ISR 0xF on CMU_0 to CMU_8, from 0x0081_3800/3804 | yes | the pcs are walk sites, but the sites name CMU_0 only |
+
+Of the walk's 89 write sites in these blocks, 73 ran. None it calls reached went unused. The 16 that never ran are
+all ones it calls unreached (14 SYSDIV and 2 LFCLKCFG stores in a switch the stock clock set-up doesn't take). No
+store came from a pc the walk doesn't have.
+
+So the walk misses no store site here, and its one real gap is in how it reports them: `coverage.sites` carries one
+register per pc. The SWT routine runs twice (SWT_B, then SWT_A), and the CMU set-up is a loop over the nine CMUs, but
+the sites list only the first instance. The walk does know about the rest: `peripherals_touched` has SWT_A and
+CMU_1-8. That's G7880, sent to C. The 55 'unreached' that ran are the budget's doing, which the full walk (item 3)
+should settle. I'll redo this comparison against it then.
