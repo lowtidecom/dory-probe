@@ -1317,3 +1317,22 @@ Things these turned up:
   ECC with it (it reads clean), so the only ways left are UTEST/self-test ones, which are off limits. ecc-inject
   stays as a tool that says so.
 - C's fault record and ERM handling (item 1's other half) have nothing to see as a result.
+
+## N's sixth list: the CI flake, Core1 without a halt, the C1s walk, debug freeze (2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| `serve_says_the_standing_facts_once_and_holds_a_halt` | now counts the session's flushes (`flushes` in `session`) instead of a 45 ms limit; a watch's `polls` zeroed in the goldens too (bus-watch flipped 4/2 on a loaded box); CI 47655099552 green on its first attempt | cb35f17, d172b2f |
+| NCF 42 after Core1 accesses that don't halt it (dual-loop, lockstep on) | `status`, `nexus read`, `pcfifo`, `profile`, `nexus watch` (all `--cpu 1`) and `top`: clear 3/3; `halt --cpu 1` sets it 3/3 | core1-nohalt.md N1-N8 |
+| PIT, STM, SWT_A with FRZ 1, JCOMP kept up (today's default) | 0 counts with both cores running, never halted, 3/3; FRZ 0: 7.9 / 7.9 / 15.9 M/s | freeze.md FZ1-FZ3 |
+| the same on 13a27e9 vs today | old: SWT_A 18.8 M ticks/s window, STM moving; new: 0. Bisect: 72a2c04 (JCOMP kept up) | freeze.md FZ3, FZ4 |
+| with `--tap-release`: halt Core0 / halt Core1 | Core0's halt: FRZ 1 timers 0 (ratio 0.000); Core1's halt: still counting (0.85, the reads' own JCOMP time); FRZ 0 ratio 0.99-1.02 | freeze.md FZ5 |
+| eTPU_A TCR1 | counts through a Core0 halt, JCOMP up (ratio 1.00): no freeze | freeze.md FZ1 |
+
+Things these turned up:
+- Since 72a2c04 Dory's default (JCOMP kept up, against NCF 9) holds the MPC5777C's debug freeze, so every FRZ-1
+  module stops for as long as the probe holds the pin, Dory exited or not, cores running. SWT_A's reset CR has FRZ,
+  so a touched board's watchdog doesn't count. README notes it; which default wins (NCF 9 vs a frozen target) is
+  the coordinator's or owner's call.
+- A Core1 halt alone doesn't freeze PIT/STM/SWT_A; only Core0's debug mode or JCOMP does. Sent to M as a table.
+- eMIOS (my set-up never counted) and DECFILTER (no counter) aren't measured.
