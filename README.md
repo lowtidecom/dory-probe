@@ -384,6 +384,330 @@ What the table's one line leaves out: how each works, and what it measured on th
 | `dory e200 run-ram`, `e200 stub` | A raw image into SRAM and run (or run until IAC1 at `--stop`); a stub's exports called with EABI arguments in r3-r10, r3 printed. `--swt-off` turns off the watchdog a reset into debug leaves on. On the MPC5777C's z7 it writes the BAM's TLB1 map first (`--keep-mmu` leaves the MMU alone) |
 | `dory bootsel` | The probe into BOOTSEL mode for reflashing (`scripts/reflash.ps1` does the whole reflash) |
 
+## MPC5777C Guide
+
+*🤖WARNING🤖: This section LLM generated and may read oddly. Will eventually be human-edited for that
+real-life touch and typos.*
+
+The `e200` commands as they run on an NXP MPC5777C-DEVB (two e200z759n3 cores in lockstep, eTPU, eDMA, the
+FCCU), with output pasted from the board on 2026-12-06 running its stock image. Every example had
+`--probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000` on the end, which I've cut. GP8 is wired to the DEVB's
+JCOMP; you need `--tap-enable` or the TAP stays shut. The raw captures are in `bench/mpc5777c/gd1.sh` and
+`gd2.sh`, and the bench notes behind each command are next to them in `bench/mpc5777c/`.
+
+Note that most of these read over the core's Nexus 3 port while the core runs, so the target isn't stopped. Where
+a command does halt something it says so in its last line.
+
+### Reset & halt
+
+`reset --halt` pulls the reset pin with the OnCE asking for debug mode, so Core0 stops on the reset vector before
+the BAM does anything. Dory then writes the BAM's TLB1 map, as SRAM isn't mapped otherwise.
+
+```
+$ dory e200 reset --halt
+reset into debug mode
+pc 0xfffffffc  ir 0x4bfff054  msr 0x00000000  ctl 0x00000000  wbbr 0x00000000 0x00000000
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+```
+
+Plain `reset` lets it run, and `status` says where it is (0x201 is running, 0x209 is in debug):
+
+```
+$ dory e200 reset
+reset, running (OSR 0x000 [])
+$ dory e200 status
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+```
+
+`regs` gives the GPRs and the usual SPRs (it halts the core if it's running, then resumes).
+
+### Count
+
+The performance counters, read while the core runs. `--insns`, `--irqs` and so on, over `--seconds`:
+
+```
+$ dory e200 count --insns --seconds 1
+   0.251 s       2376281  (read with the core running)
+   0.503 s       4756711  (read with the core running)
+   0.754 s       7137938  (read with the core running)
+9474707 events in 1.004 s (9436715 a second), the core halted only to set up and to read the end
+$ dory e200 count --irqs --seconds 1
+...
+1002 events in 1.003 s (999 a second), the core halted only to set up and to read the end
+```
+
+So the stock image takes a 1 kHz tick and spends the rest in its idle loop at ~9.4 M instructions a second.
+
+### PMC
+
+The same counters, four at once by name:
+
+```
+$ dory e200 pmc --events cycles,insns,loads,stores --seconds 1
+    50038330  cycles (49887304 a second)
+     9472427  insns (9443837 a second)
+     2366701  loads (2359558 a second)
+        8376  stores (8351 a second)
+in 1.003 s, the core halted only to set up and to read the end; the registers put back
+```
+
+A 50 MHz core doing 0.19 instructions a clock, which is the idle loop polling a flag in flash (I think).
+
+### PC FIFO, Profile & Top
+
+The z7's Nexus keeps the last eight branch targets, readable while it runs. `pcfifo` dumps them, `profile`
+samples the newest one over and over, and `top` does that for both cores and the eTPU at once.
+
+```
+$ dory e200 pcfifo
+the last eight branch targets, oldest first (the core running, not stopped for this):
+  0x0081ab2e  Large
+  ... (eight the same)
+$ dory e200 profile --samples 200
+200 PC FIFO reads in 0.87 s, the core never halted; 193 the same as the read before
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e    198   99.0%  Large
+  0x00811ab0      1    0.5%  Large
+  0x0081a914      1    0.5%  Large
+$ dory e200 top --samples 100
+100 samples in 0.94 s, nothing halted for them
+Core0 (latest branch target):
+  0x0081ab2e    100  100.0%  Large
+Core1: held in reset (OSR RESET) in 100 reads; its PC FIFO is left from before, so those aren't counted
+eTPU engine A: not read (transport: Nexus read at 0xc3fc0290: bus error (RWCS 0x10000006))
+```
+
+Be aware it's the last branch target, not the PC. 0x0081ab2e is the top of the idle loop and 0x00811ab0 is
+IVOR4, the external interrupt. The eTPU line fails on the stock image (my guess is the bus error is the
+eTPU left in MDIS, see `bench/mpc5777c/etpu-nexus.md`), but with the eTPU on you get its channel in service:
+
+```
+$ dory e200 top --samples 50
+...
+eTPU engine A (CSSR, the channel in service; its microPC can't be read while it runs):
+  idle           50  100.0%
+  IDLER 0x00f2d569 --> 0x01116e9a
+```
+
+### Dis
+
+Disassembles VLE at an address, or by default at the newest PC FIFO target, using `powerpc-linux-gnu-objdump`
+(it needs to be on the path):
+
+```
+$ dory e200 dis --count 8
+0x0081ab2e, the newest PC FIFO target (running, not stopped for this); VLE by powerpc-linux-gnu-objdump:
+=> 0x0081ab2e  50 ed 80 30  e_lwz r7,-32720(r13)
+   0x0081ab32  7a 12 00 0e  e_beq 0x81ab40
+   0x0081ab36  06 67        se_sub r7,r6
+   0x0081ab38  7c 9d 38 40  cmplw cr1,r29,r7
+   0x0081ab3c  7a 14 00 12  e_blt cr1,0x81ab4e
+   0x0081ab40  80 7f        se_lbz r7,0(r31)
+   0x0081ab42  18 27 a8 00  e_cmpi cr1,r7,0
+   0x0081ab46  7a 16 ff e8  e_beq cr1,0x81ab2e
+```
+
+### Nexus Watch
+
+A Nexus data watchpoint on Core0, polled over JTAG, so the core never stops. Here on `dual-loop.bin` (in
+`bench/mpc5777c/`), where Core0 counts at 0x4001_0200:
+
+```
+$ dory e200 nexus watch 0x40010200 --write --seconds 2
+a store in 0x40010200..=0x40010203 within 0.000 s of arming (poll 1 of DC1, 0x00000002)
+```
+
+It's Core0's watchpoint only. Watching Core1's counter at 0x4001_0208 the same way says "no hit in 2 s" and
+exits 3, which caught me out once.
+
+### Both Cores
+
+`--both` or `--cpu 1` on `status`, `halt`, `go` and `step`. With `dual-loop.bin` both cores run from SRAM:
+
+```
+$ dory e200 status --both
+core 0: OSR 0x201 [MCLK]
+core 1: OSR 0x201 [MCLK]
+$ dory e200 halt --both
+halting Core1 in lockstep sets NCF 42 (G7398); no reaction is armed, so it only latches in NCF_S1
+core 0: OSR 0x209 [MCLK DEBUG]  pc 0x40010060
+core 1: OSR 0x209 [MCLK DEBUG]  pc 0x400101aa
+$ dory e200 go --both
+core 0: OSR 0x201 [MCLK]
+core 1: OSR 0x201 [MCLK]
+```
+
+### Lockstep Guard
+
+That warning above is the guard. On this part, a debug halt of Core1 while lockstep is on sets FCCU NCF 42
+(G7398), and if the software has given NCF 42 a reaction, halting Core1 sets one off. So before anything that
+would halt a running Core1 (`halt`/`step --cpu 1` or `--both`, `break`/`watch --cpu 1`, `gdbserver`), Dory reads
+SIU_LOCKSTEP and the FCCU's NCF 42 set-up over Core0's Nexus. If lockstep is on and NCF 42 has no reaction you get
+the warning, once a session:
+
+```
+$ dory e200 halt --cpu 1
+pc 0x400101aa  ir 0x18638001  msr 0x00000000  ctl 0x00000002  wbbr 0x0006b1cf 0x00000000
+halting Core1 in lockstep sets NCF 42 (G7398); no reaction is armed, so it only latches in NCF_S1
+```
+
+If NCF 42 IS enabled it refuses (`refused_by_policy`, exit 1) and spells out the reaction, unless you give it
+`--force`. See `bench/mpc5777c/lockstep-guard.md`.
+
+### eTPU
+
+The eTPU engines' debug state over their own Nexus. `--engine a|b|c`:
+
+```
+$ dory e200 etpu status
+DID 0x4822401d
+eTPU_A (NDEDI ENGINE1): running
+DC 0x00000000
+DS 0x00000010 STP
+(microPC and CFSR read 0 unless halted)
+$ dory e200 etpu status --engine c
+DID 0x4812401d
+eTPU_C (NSEDI ENGINE1): running
+...
+```
+
+`etpu id`, `halt`, `go`, `step`, `break`, `force` and `regs` are there too, for an engine running your own
+microcode.
+
+### Safety
+
+One read of everything that would tell you the part is unhappy: lockstep, the last reset's cause, the FCCU's
+state and every NCF that's set, the ERM, the temperature sensor and the CMUs.
+
+```
+$ dory e200 safety
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+```
+
+NCF 42 and 43 are always set on this image (the lockstep-mode flag, and ERROR_IN with nothing on the pin). Nothing
+is cleared, it only reads.
+
+### eDMA
+
+Both eDMA controllers, and every channel that's set up, decoded:
+
+```
+$ dory e200 edma
+eDMA_A at 0xfff44000: CR 0x0000e480 [EMLM], ES 0x00000000 (no error)
+  ERQ 3
+  EEI 0,3
+  ch0  0x400011b4 4 32-bit -> 0xfff80010 0 32-bit, NBYTES_MLOFFNO 4, CITER 512 / BITER 512, SLAST -2048, CSR DREQ INTMAJOR
+  ch3  0xfff80036 0 16-bit -> 0x400019b4 2 16-bit, NBYTES_MLOFFNO 2, CITER 512 / BITER 512, DLAST -1024, CSR INTMAJOR [ERQ]
+eDMA_B at 0xfff54000: CR 0x0000e400 [], ES 0x00000000 (no error)
+  no channel in use (every TCD zero, no request, interrupt or error bit)
+```
+
+Here that's the stock image pushing a buffer out to a peripheral at 0xFFF8_0010 and filling one from 0xFFF8_0036.
+
+### Coverage
+
+Which functions of an ELF ran, from the PC FIFO over S seconds, against what a `dulsec check` walk says can be
+reached. You need the ELF and the walk's JSON:
+
+```
+$ dory e200 coverage --elf bench/mpc5777c/cov/devb-stock2.elf --walk bench/mpc5777c/cov/stock2-walk.json --seconds 5
+5.0 s: Core0 908 reads (0 halted, 0 in reset), Core1 0 reads (0 halted, 908 in reset); nothing halted for them
+14 distinct targets (14 Core0, 0 Core1), in 7 of the ELF's 225 functions; 0 outside every function
+walk: 118 of 228 functions reached (ended by budget); 110 not reached (the walk counts 228 functions, the ELF's symbol table 225)
+reachable by the walk, never seen to run (111):
+  0x00811800 f_00811800
+  ...
+ran, but the walk says it can't be reached (3):
+  0x008132ec f_008132ec: Core0 4 reads, Core1 0
+  0x0081a8c8 f_0081a8c8: Core0 4 reads, Core1 0
+  0x0081aa2c f_0081aa2c: Core0 908 reads, Core1 0
+ran:
+  0x00800400 _start: Core0 4, Core1 0
+  0x00811ab0 IVOR4_00811ab0: Core0 7, Core1 0
+  ...
+```
+
+The 'ran but unreachable' list is the interesting one, but note the walk here was cut short
+(`DULSE_WALK_BUDGET=300000`, else it takes hours on this image), and all three of those have direct callers in
+the ELF the walk just didn't get to. See `bench/mpc5777c/coverage.md`.
+
+### gdbserver & Flash
+
+`e200 gdbserver` serves gdb on port 3333 (`--port`). On an MPC5777C it halts both cores when gdb connects, or
+just Core0 if Core1 is held in reset, as it is on the stock image. It sends gdb a memory map with the C55 flash
+blocks in it, so `load` programs code flash through the same planner `dory flash` uses:
+
+```
+(gdb) set endian big
+(gdb) target remote :3342
+0x0081ab2e in ?? ()
+(gdb) load devb_blink.elf
+Loading section .dulse.head, size 0x8 lma 0x800000
+Loading section .text, size 0x1338 lma 0x800008
+Start address 0x00800008, load size 4928
+Transfer rate: 892 bytes/sec, 2464 bytes/write.
+(gdb) x/2wx 0x800000
+0x800000:	0x015a0000	0x00800008
+```
+
+The 892 bytes/sec is misleading, most of that is the sector erase. Use `set remotetimeout 120` or gdb gives up
+during the erase. The `monitor` commands are the CLI's, with the same output:
+
+```
+(gdb) monitor status
+core 0: OSR 0x209 [MCLK DEBUG] pc 0x0081ab2e
+breakpoints (IAC, on every core):
+(gdb) monitor reset halt
+reset into debug: Core0 at the reset vector, the BAM's MMU map, SWT_CR 0xff00010a; Core1 held in reset until software starts it
+(gdb) p/x $pc
+$1 = 0xfffffffc
+```
+
+You get `status`, `flash`, `reset [halt]`, `dis [0|1|ADDR]`, `safety`, `edma [a|b]` and `etpu status [a|b|c]`.
+Do `maint flush register-cache` after a `monitor reset halt`, as gdb doesn't know the PC moved.
+
+### Sick Core
+
+If something has left the core running very slowly (H's probe once left SIU_SYSDIV at /16, so 1 MHz off the
+IRC), every command that stuffs instructions into the core times out, and older Dory builds wouldn't even reset
+it, as the auto TCK check ran first:
+
+```
+$ dory e200 reset --halt
+dory e200 reset: transport: write at 0x40000000: e_ori r31 didn't complete (OSR 0x201 [MCLK])
+```
+
+That's fixed now. `reset` and `status` skip the check and stay at the 1 MHz start clock, and any other command
+whose check fails warns and carries on at the start clock. So from a sick core, no `--khz`:
+
+```
+$ dory e200 status
+IDCODE 0x1837701d  OSR 0x209 [MCLK DEBUG]
+pc 0x00000004  ir 0xffffffff  msr 0x00000000  ctl 0x00000002  wbbr 0x40000018 0x00000000
+$ dory e200 reset --halt
+reset into debug mode
+pc 0xfffffffc  ir 0x4bfff054  msr 0x00000000  ctl 0x00000000  wbbr 0x00000000 0x00000000
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+```
+
+The pin reset puts SYSDIV back, and from there any clock works again. gdb's `monitor reset halt` takes the same
+path. See `bench/mpc5777c/sick.md`.
+
+### ECC Inject
+
+`e200 ecc-inject ADDR` tries to make a flash ECC error by programming over a doubleword in a blank Large block,
+then reads it back both ways and reports the machine check, ERM, FCCU and C55 status. On this part it can't: the
+C55 refuses (PEG clear) any over-program whose check bits would have to go 0 --> 1, and still writes the AND of
+the data, which reads clean. So it's only useful for showing that. See `bench/mpc5777c/ecc.md`.
+
 ## The page
 
 `web/` is the same host crate built for wasm, in a page that talks to the Dory over WebUSB (Chrome 137 or later,
