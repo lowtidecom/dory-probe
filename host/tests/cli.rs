@@ -608,8 +608,12 @@ fn parts_dir_and_part() {
     assert!(j["part"]["by"].as_str().unwrap().starts_with("--part mpc5606b; the chain read IDCODEs 0x4ba00477 0x06419041"), "{}", j["part"]);
 }
 
+fn unhex_t(s: &str) -> Vec<u8> {
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+}
+
 /// `e200 gdbserver` on the fake z7, driven over TCP as gdb would: both cores as threads, registers, memory, a
-/// breakpoint, a step, detach
+/// breakpoint, flash through vFlash, a step, detach
 #[test]
 fn e200_gdbserver_on_the_fake_z7() {
     use std::io::{BufRead, BufReader, Read, Write};
@@ -675,6 +679,28 @@ fn e200_gdbserver_on_the_fake_z7() {
     assert_eq!(ask("M40000105,2:a6a7"), "OK");
     assert_eq!(ask("m40000101,6"), "02030405a6a7");
     assert_eq!(ask("Z0,40000200,4"), "OK");
+    // the code flash: in gdb's memory map, and `load`'s vFlash packets program it (flash_c55, the fake's C55)
+    assert!(ask("qSupported:multiprocess+").contains("qXfer:memory-map:read+"));
+    let mut map = String::new();
+    loop {
+        let r = ask(&format!("qXfer:memory-map:read::{:x},fff", map.len()));
+        map += &r[1..];
+        if r.starts_with('l') {
+            break;
+        }
+    }
+    assert!(map.contains("<memory type=\"flash\" start=\"0x800000\" length=\"0x40000\"><property name=\"blocksize\">0x40000</property>"), "{map}");
+    assert!(map.contains("<memory type=\"ram\" start=\"0x1000000\" length=\"0xff000000\"/>"), "{map}");
+    assert!(map.ends_with("</memory-map>
+"), "{map}");
+    assert_eq!(ask("vFlashErase:800000,40000"), "OK");
+    assert_eq!(ask("vFlashWrite:801000:"), "OK");
+    assert_eq!(ask("vFlashDone"), "OK");
+    assert_eq!(ask("m801000,8"), "0102030405060708");
+    assert_eq!(ask("m800ff8,8"), "ffffffffffffffff");
+    assert!(String::from_utf8(unhex_t(&ask("qRcmd,666c617368"))).unwrap().contains("Program"));
+    // outside the part file's flash areas: refused
+    assert!(ask("vFlashErase:40000000,4000").starts_with('E'));
     assert!(ask("qRcmd,737461747573").len() > 10);
     // Core1 runs two `e_b .` words from 0x4001_0800 (fake_e200.rs): the pc set to the second, a step stays there
     assert_eq!(&g1[32 * 8..33 * 8], "40010800");

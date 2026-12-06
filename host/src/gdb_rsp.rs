@@ -55,6 +55,64 @@ pub trait Target {
     fn monitor(&mut self, _cmd: &str) -> Result<String, String> {
         Err("no monitor commands".into())
     }
+    /// gdb's memory map (qXfer:memory-map:read): with flash regions in it, gdb's `load` uses the vFlash packets
+    /// there. None: no map, and no flash
+    fn memory_map(&mut self) -> Option<String> {
+        None
+    }
+    /// vFlashErase, vFlashWrite, vFlashDone: an implementation may keep them and do the work at Done
+    fn flash_erase(&mut self, _addr: u32, _len: u32) -> Result<(), String> {
+        Err("no flash".into())
+    }
+    fn flash_write(&mut self, _addr: u32, _data: &[u8]) -> Result<(), String> {
+        Err("no flash".into())
+    }
+    fn flash_done(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+/// A memory map with `flash` regions (each `(start, length, blocksize)`) and `rom` ones (not to be written),
+/// everything else `ram`, as gdb's memory-map DTD has it
+pub fn memory_map_xml(flash: &[(u32, u32, u32)], rom: &[(u32, u32)]) -> String {
+    let mut rs: Vec<(u64, u64, Option<u32>)> = flash.iter().map(|&(a, l, b)| (a as u64, l as u64, Some(b))).chain(rom.iter().map(|&(a, l)| (a as u64, l as u64, None))).collect();
+    rs.sort();
+    let mut x = String::from("<?xml version=\"1.0\"?>
+<!DOCTYPE memory-map PUBLIC \"+//IDN gnu.org//DTD GDB Memory Map V1.0//EN\" \"http://sourceware.org/gdb/gdb-memory-map.dtd\">
+<memory-map>
+");
+    let ram = |x: &mut String, a: u64, e: u64| {
+        if e > a {
+            *x += &format!("<memory type=\"ram\" start=\"{a:#x}\" length=\"{:#x}\"/>
+", e - a);
+        }
+    };
+    let mut at = 0u64;
+    for (a, l, b) in rs {
+        ram(&mut x, at, a);
+        match b {
+            Some(bs) => x += &format!("<memory type=\"flash\" start=\"{a:#x}\" length=\"{l:#x}\"><property name=\"blocksize\">{bs:#x}</property></memory>
+"),
+            None => x += &format!("<memory type=\"rom\" start=\"{a:#x}\" length=\"{l:#x}\"/>
+"),
+        }
+        at = a + l;
+    }
+    ram(&mut x, at, 1 << 32);
+    x + "</memory-map>
+"
+}
+
+/// `qXfer:...:read:annex:OFF,LEN` of a document
+fn xfer(doc: &str, rest: &str) -> String {
+    match addr_len(rest) {
+        Some((off, len)) => {
+            let off = (off as usize).min(doc.len());
+            let end = (off + len).min(doc.len());
+            format!("{}{}", if end == doc.len() { 'l' } else { 'm' }, &doc[off..end])
+        }
+        None => "E01".into(),
+    }
 }
 
 /// A connection: the stream, and a flag for a byte waiting (^C while running)
@@ -286,6 +344,28 @@ impl<T: Target> Session<T> {
                 })
             }
             Some(b'k') => return Next::End(String::new()),
+            Some(b'v') if s.starts_with("vFlashErase:") => match addr_len(&s["vFlashErase:".len()..]) {
+                Some((a, l)) => match self.t.flash_erase(a, l as u32) {
+                    Ok(()) => "OK".into(),
+                    Err(m) => e(m),
+                },
+                None => "E01".into(),
+            },
+            Some(b'v') if s.starts_with("vFlashWrite:") => {
+                // vFlashWrite:ADDR:binary, the data after the second ':' in the raw bytes
+                let head = "vFlashWrite:".len();
+                match p[head..].iter().position(|&b| b == b':').and_then(|i| Some((num(&s[head..head + i])?, unescape(&p[head + i + 1..])))) {
+                    Some((a, d)) => match self.t.flash_write(a, &d) {
+                        Ok(()) => "OK".into(),
+                        Err(m) => e(m),
+                    },
+                    None => "E01".into(),
+                }
+            }
+            Some(b'v') if s == "vFlashDone" => match self.t.flash_done() {
+                Ok(()) => "OK".into(),
+                Err(m) => e(m),
+            },
             // vCont, vFile, vMustReplyEmpty and the rest: not supported, so gdb uses Hc/s/c
             Some(b'q') | Some(b'Q') => self.query(&s),
             _ => String::new(),
@@ -295,21 +375,20 @@ impl<T: Target> Session<T> {
 
     fn query(&mut self, s: &str) -> String {
         if s.starts_with("qSupported") {
-            return "PacketSize=4000;qXfer:features:read+;QStartNoAckMode+".into();
+            let map = if self.t.memory_map().is_some() { ";qXfer:memory-map:read+" } else { "" };
+            return format!("PacketSize=4000;qXfer:features:read+;QStartNoAckMode+{map}");
         }
         if s == "QStartNoAckMode" {
             self.no_ack = true;
             return "OK".into();
         }
         if let Some(rest) = s.strip_prefix("qXfer:features:read:target.xml:") {
-            let x = target_xml(&self.arch);
-            return match addr_len(rest) {
-                Some((off, len)) => {
-                    let off = (off as usize).min(x.len());
-                    let end = (off + len).min(x.len());
-                    format!("{}{}", if end == x.len() { 'l' } else { 'm' }, &x[off..end])
-                }
-                None => "E01".into(),
+            return xfer(&target_xml(&self.arch), rest);
+        }
+        if let Some(rest) = s.strip_prefix("qXfer:memory-map:read::") {
+            return match self.t.memory_map() {
+                Some(m) => xfer(&m, rest),
+                None => String::new(),
             };
         }
         if s == "qfThreadInfo" {

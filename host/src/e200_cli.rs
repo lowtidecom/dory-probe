@@ -1883,6 +1883,14 @@ struct GdbCores {
     /// A pc gdb set, and the jump image that holds it (a no-op at pc - 4): reported while the core still holds
     /// that image, since the image's own PC is the no-op's
     set_pc: [Option<(u32, e200::Cpuscr)>; 2],
+    /// The part's code flash (an MPC5777C): `load` programs it through vFlash*, done at vFlashDone through
+    /// flash_c55::flash (only the blocks that change are erased; every touched block read back)
+    c55: Option<crate::flash_c55::C55>,
+    /// What gdb erased and wrote since the last vFlashDone
+    erased: Vec<(u32, u32)>,
+    written: Vec<(u32, Vec<u8>)>,
+    /// What the last vFlashDone did, for `monitor flash`
+    flashed: Vec<String>,
 }
 
 fn gs<T>(r: Result<T, Error>) -> Result<T, String> {
@@ -2058,6 +2066,66 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
         Ok(())
     }
 
+    fn memory_map(&mut self) -> Option<String> {
+        let c = self.c55.as_ref()?;
+        let (mut fl, mut rom) = (vec![], vec![]);
+        for b in &c.blocks {
+            if c.block_at(b.base).is_ok() {
+                fl.push((b.base, b.size, b.size));
+            } else {
+                rom.push((b.base, b.size));
+            }
+        }
+        Some(dory_probe::gdb_rsp::memory_map_xml(&fl, &rom))
+    }
+
+    fn flash_erase(&mut self, addr: u32, len: u32) -> Result<(), String> {
+        let c = self.c55.as_ref().ok_or("no flash")?;
+        c.blocks_in(addr, len).map_err(|e| e.to_string())?;
+        self.erased.push((addr, len));
+        Ok(())
+    }
+
+    fn flash_write(&mut self, addr: u32, data: &[u8]) -> Result<(), String> {
+        let c = self.c55.as_ref().ok_or("no flash")?;
+        c.blocks_in(addr, data.len() as u32).map_err(|e| e.to_string())?;
+        self.written.push((addr, data.to_vec()));
+        Ok(())
+    }
+
+    /// Each run of erased (or written) bytes as one image: 0xFF where gdb erased and wrote nothing, gdb's bytes
+    /// where it wrote; flash_c55::flash on Core0's OnCE, the cores halted as they are
+    fn flash_done(&mut self) -> Result<(), String> {
+        let c = self.c55.clone().ok_or("no flash")?;
+        let erased = std::mem::take(&mut self.erased);
+        let written = std::mem::take(&mut self.written);
+        let mut runs: Vec<(u64, u64)> = erased.iter().map(|&(a, l)| (a as u64, a as u64 + l as u64)).chain(written.iter().map(|(a, d)| (*a as u64, *a as u64 + d.len() as u64))).collect();
+        runs.sort();
+        let mut merged: Vec<(u64, u64)> = vec![];
+        for (a, e) in runs {
+            match merged.last_mut() {
+                Some(m) if a <= m.1 => m.1 = m.1.max(e),
+                _ => merged.push((a, e)),
+            }
+        }
+        self.flashed.clear();
+        for (a, e) in merged {
+            let mut img = vec![0xFFu8; (e - a) as usize];
+            for (wa, d) in &written {
+                let wa = *wa as u64;
+                if wa >= a && wa + d.len() as u64 <= e {
+                    img[(wa - a) as usize..(wa - a) as usize + d.len()].copy_from_slice(d);
+                }
+            }
+            let r = self.on(0, |o| crate::flash_c55::flash(o, &c, a as u32, &img, Duration::from_secs(1)))?;
+            for b in &r.blocks {
+                self.flashed.push(format!("{:#010x} {:>4} KB {:?} {}", b.base, b.size / 1024, b.action, b.name));
+            }
+            self.flashed.push(format!("{} bytes at {a:#010x}: erase {:.2} s, program {:.2} s, read back {:.2} s", img.len(), r.erase_s, r.program_s, r.verify_s));
+        }
+        Ok(())
+    }
+
     fn detach(&mut self) -> Result<(), String> {
         for a in std::mem::take(&mut self.breaks) {
             for cpu in 0..self.cores {
@@ -2078,7 +2146,23 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
                 out += &format!("breakpoints (IAC, on every core): {}\n", self.breaks.iter().map(|a| format!("{a:#010x}")).collect::<Vec<_>>().join(" "));
                 Ok(out)
             }
-            c => Err(format!("monitor {c}: only 'status'")),
+            "flash" => Ok(if self.flashed.is_empty() { "no flash written this session
+".into() } else { self.flashed.join("
+") + "
+" }),
+            "reset" => {
+                // Core0 into debug at the vector (G7376), the BAM's MMU map and the SWTs off, as `e200 reset --halt`;
+                // Core1 is held in reset until software starts it
+                let cr = self.on(0, |o| {
+                    o.reset_halt(Duration::from_millis(20))?;
+                    o.bam_mmu()?;
+                    e200::swt_off(o)
+                })?;
+                self.set_pc = [None, None];
+                Ok(format!("reset into debug: Core0 at the reset vector, the BAM's MMU map, SWT_CR {cr:#010x}; Core1 held in reset until software starts it
+"))
+            }
+            c => Err(format!("monitor {c}: 'status', 'flash' or 'reset'")),
         }
     }
 }
@@ -2100,13 +2184,15 @@ pub fn gdbserver(ctx: &mut Ctx) -> Result<(), Fail> {
     if cores == 2 {
         j = ncf42_guard_j(ctx, j)?;
     }
+    // an MPC5777C: its code flash in gdb's memory map, so `load` programs it
+    let c55 = if cores == 2 { crate::flash_c55::C55::named("mpc5777c").ok() } else { None };
     let l = std::net::TcpListener::bind(("127.0.0.1", port)).map_err(|e| Fail::usage(format!("127.0.0.1:{port}: {e}")))?;
     let port = l.local_addr().map(|a| a.port()).unwrap_or(port);
     // on stderr at once, so a script can wait for it (stdout is the result at the end)
     eprintln!("dory: gdbserver on 127.0.0.1:{port}, {cores} core{} (target remote :{port})", if cores == 2 { "s as threads 1 and 2" } else { "" });
     let (mut c, peer) = l.accept().map_err(|e| Fail::new("wire_error", format!("accept: {e}")))?;
     c.set_nodelay(true).ok();
-    let mut s = g::Session::new(GdbCores { j: Some(j), cores, breaks: vec![], set_pc: [None, None] }, "powerpc:common");
+    let mut s = g::Session::new(GdbCores { j: Some(j), cores, breaks: vec![], set_pc: [None, None], c55, erased: vec![], written: vec![], flashed: vec![] }, "powerpc:common");
     if log {
         s.log = Some(Box::new(|m: &str| eprintln!("{m}")));
     }
