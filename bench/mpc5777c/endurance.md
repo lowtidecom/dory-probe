@@ -46,3 +46,20 @@ the core running, the kind ncf9.md runs 1-3 found clean.
 | # | Check | Prediction | Control |
 |---|---|---|---|
 | E7 | which command an NCF 9 follows | my guess: after `go` only, because `go` is the one process that starts with JCOMP held high over a halted core and ends with it dropped, so the TAP goes from Dory's drive to reset with the core coming out of debug. About 2-3 events in 300 cycles (c0's rate, at least one in 100) | the 300 `status` commands: none |
+
+## Run 1 results (2026-12-06, `nexus-runs/en-r1`, dory-probe 2cf1f85 build, Dory fw 2b756e6)
+
+7000 processes: 1000 halt/go pairs each of Core0 (stock image), Core1 and `--both` (dual-loop), and 1000 gdbserver
+attach/detach pairs (dual-loop).
+
+| # | Got | Prediction |
+|---|---|---|
+| E1 | 0 fails in 2000 / 2000 / 2000 / 1000; gdb listed 2 threads in all 1000 | held |
+| E2 | NCF_S0 0x200 (NCF 9) from batch 100 (c0), 200 (c1, both) and 800 (gdb), set at every batch after | FAILED: the PINDRIVE fix doesn't hold under halt/go in turn |
+| E3 | c0 0xC00 from batch 0 (Core1 held in reset on the stock image: NCF 42 set from boot). c1, both, gdb: 0x800 at batch 0, 0xC00 from batch 100 | c0 wrong (see the section above), the rest held |
+| E4 | ERM SR0 and SR1 0 at every batch | held |
+| E5 | `status --both` ok every batch; dual-loop X0/X1 moved in the 0.3 s at every batch (e.g. both, batch 1000: 0x0724905C --> 0x072848BA) | held |
+| E6 | IRQ_STAT 0, STAT & 7 = 0 at every batch (STAT 0x10 or 0x20, the upper bits) | held |
+
+So the halt/go and gdb paths are solid over a few thousand cycles, and the D_DI fix holds (no ERM, no lost
+state), but NCF 9 isn't gone. Run 2 (E7) looks for which command sets it.
