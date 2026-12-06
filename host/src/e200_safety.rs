@@ -250,13 +250,18 @@ pub fn report(r: &Raw, s: &Safety) -> (Vec<String>, Value) {
     (l, v)
 }
 
-/// `safety --watch`: each poll's words by name. FCCU_CTRL (the OP status) is left out, as every read moves it
+/// FCCU_STAT's PhysicErrorPin (bits 5:4), the EOUT pins as they are: in dual-rail mode (FCCU_CFG 0, the stock
+/// image) they toggle in opposite phase while the FCCU is NORMAL, so a watch leaves them out (safety-watch.md W1)
+pub const STAT_EOUT: u32 = 0x30;
+
+/// `safety --watch`: each poll's words by name. FCCU_CTRL (the OP status) is left out, as every read moves it, and so
+/// are FCCU_STAT's EOUT pin bits ([`STAT_EOUT`])
 pub fn watched(r: &Raw) -> Vec<(String, Option<u32>)> {
     let mut v = vec![("SIU_LOCKSTEP".to_string(), r.lockstep), ("SIU_RSR".into(), r.rsr)];
     for i in 0..2 {
         v.push((format!("FCCU_NCF_S{i}"), r.ncf_s[i]));
     }
-    v.push(("FCCU_STAT".into(), r.stat));
+    v.push(("FCCU_STAT".into(), r.stat.map(|v| v & !STAT_EOUT)));
     v.push(("FCCU_IRQ_STAT".into(), r.irq_stat));
     v.push(("FCCU_N2AF".into(), r.n2af));
     for i in 0..2 {
@@ -334,6 +339,11 @@ mod tests {
         let s = safety();
         let mut a = Raw { ncf_s: [Some(0), Some(0x800)], stat: Some(0), rsr: Some(0x8000_0000), erm_sr: [Some(0), Some(0), Some(0)], ..Default::default() };
         assert!(changes(&a, &a.clone(), &s).is_empty());
+        // the EOUT pins toggling in NORMAL (dual-rail) aren't a change
+        let (mut x, mut y) = (a.clone(), a.clone());
+        x.stat = Some(0x10);
+        y.stat = Some(0x20);
+        assert!(changes(&x, &y, &s).is_empty(), "{:?}", changes(&x, &y, &s));
         let mut b = a.clone();
         b.ncf_s = [Some(1 << 12), Some(0xC00)];
         b.stat = Some(3);
