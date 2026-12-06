@@ -1415,6 +1415,27 @@ Things only this session knew:
 
 Owner questions:
 - Q11 summary: the e200z7 core errata the list names aren't on disk. Proposed: fetch NXP's e200z759n3 core errata
-  (a download, so G1 applies) and run its IAC/DAC, step/halt, OnCE status and PC FIFO items. Decision: open.
+  (a download, so G1 applies) and run its IAC/DAC, step/halt, OnCE status and PC FIFO items. Decision: tried under
+  G1 2026-12-06, nxp.com refuses scripts (every /docs/en/errata/ URL, even ones its search lists, gives the same 746
+  byte 404 page), so it's the owner's to fetch. Open.
 - Q12 summary: `e200 step` still takes a pending interrupt (only the step off a breakpoint masks now). Proposed: mask
-  EE/CE on every step by default, `--ints` to let them in, as Dory's ARM `step` already does. Decision: open.
+  EE/CE on every step by default, `--ints` to let them in, as Dory's ARM `step` already does. Decision: taken as
+  proposed under G6 (owner to confirm), built 2b9c05f, ST1 3/3 (eleventh list).
+
+## N's eleventh list: RA1, the poke fault, masked steps (2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| RA1 read audit | 3 boots plus 15 min a block. FCCU, ERM, SWT_A/B: 0 loads, captured or counted. CMU: one load, the walk's CMU_5 ISR site at 0x0081_4536 (LR 0x0081_4296), reading 0, 4.97 a second, the same rate as the loop's control word, so once a loop pass, not boot-only as I'd read the walk. Range control counts 2x the word (one more load in those 16 bytes) | read-audit.md, nexus-runs/ra1 |
+| Poke +4 fault (G8060) | Dory's: on a z7 `write_words` padded a one-word write to an aligned doubleword, reading and rewriting the word next door; at PIT_MCR that's the hole at 0xC3FF_0004. From 0xC000_0000 up the z7 now writes one e_stw a word, SRAM keeps the pairs. Fake PIT with the hole, test. PK2 3/3 clean | 90d52cb, errata-debug.md PK1/PK2 |
+| Sticky ERR after a fault (G8061, open) | once a debugger load has machine-checked, later stuffed stores in that boot report OSR ERR and still land, across dory processes, until a reset (PK1 3/3; PK2 without the fault 3/3 clean). MCSR not read yet | errata-debug.md PK1/PK2 |
+| Q12 | `e200 step` masks EE/CE each instruction, `--ints` lets them in; gdbserver step and its step off a breakpoint masked; `step --both` isn't. The fake now loads the image MSR on a Go without exit. ST1: plain step lands on 0x0081_AE4A, `--ints` takes the interrupt as SD5, 3/3 each | 2b9c05f, errata-debug.md ST1 |
+| Q11 | nxp.com refuses scripts; the owner's | above |
+
+Board: stock image, lock free. lockrun.sh (scratchpad) now waits 90 s after giving the lock back, so H's and eTPU's
+probes get a turn (coordinator).
+
+Next: G8061 (read MCSR after a faulted load; does clearing MCSR or the OnCE ERR stop it without a reset), and who calls
+the CMU_5 ISR read from the loop (0x0081_4292) and what it does when the ISR isn't 0. Item 5 (eTPU's angle-mode TCR2
+freeze) waits on eTPU asking.
+
