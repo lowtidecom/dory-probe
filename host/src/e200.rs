@@ -552,6 +552,11 @@ pub struct Once<J: Jtag> {
     pub once_id: u32,
     /// The JTAGC instruction that selects this core's OnCE (ACCESS_AUX_TAP_ONCE, or ACCESS_AUX_ONCE_1)
     pub aux_ir: u32,
+    /// Set: [`Once::halt`] refuses to halt the running core, with this as the reason (an MPC5777C's Core1 with the
+    /// FCCU's NCF 42 armed, G7398). Every halt goes through `halt`, so a command's hidden halts are caught too
+    pub halt_gate: Option<String>,
+    /// How many times `halt` stopped a running core
+    pub halts: u32,
 }
 
 impl<J: Jtag> Once<J> {
@@ -578,7 +583,7 @@ impl<J: Jtag> Once<J> {
             }
             return Err(err(format!("the JTAGC's IR captured {cap:#07b}, not 0bxxx01: not a JTAGC, or no target")));
         }
-        let mut o = Once { j, entry: None, saved: vec![], safe_pc: 0, exec_pc: None, timeout: Duration::from_millis(500), last_osr: Osr(0), redone: 0, once_id: 0, aux_ir };
+        let mut o = Once { j, entry: None, saved: vec![], safe_pc: 0, exec_pc: None, timeout: Duration::from_millis(500), last_osr: Osr(0), redone: 0, once_id: 0, aux_ir, halt_gate: None, halts: 0 };
         let s = o.status()?;
         if !s.valid() {
             return Err(err(format!("OnCE status {s} hasn't its fixed 0b001: the OnCE TAP didn't answer")));
@@ -765,6 +770,10 @@ impl<J: Jtag> Once<J> {
             self.enter_session()?;
             return Ok(e);
         }
+        if let Some(why) = &self.halt_gate {
+            return Err(Error::Refused(why.clone()));
+        }
+        self.halts += 1;
         self.write32(rs::OCR, ocr::DR | ocr::WKUP)?;
         self.wait_debug("halt")?;
         let e = self.read_cpuscr()?;

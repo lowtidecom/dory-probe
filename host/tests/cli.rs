@@ -365,6 +365,9 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-break-cpu1-ncf42", &["e200", "break", "0x40010800", "--cpu", "1", "--fake", "e200z7-ncf42", "--khz", "1000"]),
     ("e200z7-gdbserver-ncf42", &["e200", "gdbserver", "--port", "0", "--fake", "e200z7-ncf42", "--khz", "1000"]),
     ("e200z7-halt-cpu0-ncf42", &["e200", "halt", "--fake", "e200z7-ncf42", "--khz", "1000"]),
+    // a hidden halt (clear's while_halted, lockstep-guard.md run 2) is refused the same way; a command that doesn't halt isn't
+    ("e200z7-clear-cpu1-ncf42", &["e200", "clear", "--cpu", "1", "--fake", "e200z7-ncf42", "--khz", "1000"]),
+    ("e200z7-status-cpu1-ncf42", &["e200", "status", "--cpu", "1", "--fake", "e200z7-ncf42", "--khz", "1000"]),
     ("e200-halt-both-not-mpc5777c", &["e200", "halt", "--both", "--fake", "e200", "--khz", "1000"]),
     ("e200-pcfifo-not-z7", &["e200", "pcfifo", "--fake", "e200", "--khz", "1000"]),
     ("e200z7-count-dac", &["e200", "count", "--dac", "0x40000100", "--write", "--seconds", "0.01", "--every", "0.005", "--word", "0x3000", "--fake", "e200z7", "--khz", "1000"]),

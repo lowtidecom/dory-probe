@@ -638,6 +638,8 @@ pub struct Ctx {
     vals: BTreeMap<&'static str, Vec<String>>,
     pub bench: Bench,
     pub result: Map<String, Value>,
+    /// An MPC5777C command on a running Core1: the NCF 42 words connect read (G7398), for the warning if it halts it
+    pub core1_ncf42: Option<dory_probe::e200_multi::Ncf42>,
     pub findings: Vec<String>,
     pub warnings: Vec<String>,
     pub tck_khz: Option<u32>,
@@ -661,7 +663,7 @@ impl Ctx {
                 Err(e) => bench.tap_enable_bad = Some(e),
             }
         }
-        Ctx { cmd, json, vals, bench, result: Map::new(), findings: vec![], warnings: vec![], tck_khz: None, level: None, part: None, events: None }
+        Ctx { cmd, json, vals, bench, result: Map::new(), core1_ncf42: None, findings: vec![], warnings: vec![], tck_khz: None, level: None, part: None, events: None }
     }
 
     /// A line for a person: printed now, or left out with --json (the result has the facts)

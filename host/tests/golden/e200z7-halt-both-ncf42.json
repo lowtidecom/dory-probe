@@ -4,9 +4,9 @@
     "command": "e200 halt",
     "elapsed_ms": 0,
     "error": {
-      "hint": "--force halts it anyway",
+      "hint": null,
       "kind": "refused_by_policy",
-      "message": "Core1 runs in lockstep and the FCCU has NCF 42 enabled: halting Core1 sets NCF 42 (G7398), and the FCCU would react: ALARM, then FAULT after NCF_TO, the alarm interrupt"
+      "message": "Core1 runs in lockstep and the FCCU has NCF 42 enabled: halting Core1 sets NCF 42 (G7398), and the FCCU would react: ALARM, then FAULT after NCF_TO, the alarm interrupt. --force halts it anyway"
     },
     "findings": [],
     "level": null,

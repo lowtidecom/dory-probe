@@ -37,7 +37,7 @@
     },
     "tck_khz": 1000,
     "warnings": [
-      "--force: this halt of Core1 sets NCF 42 (G7398), and the FCCU reacts: ALARM, then FAULT after NCF_TO, the alarm interrupt"
+      "--force: this halt of Core1 set NCF 42 (G7398), and the FCCU reacts: ALARM, then FAULT after NCF_TO, the alarm interrupt"
     ]
   }
 }

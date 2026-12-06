@@ -35,6 +35,9 @@ fn connect(ctx: &mut Ctx) -> Result<(O, u32), Fail> {
         n => return Err(Fail::usage(format!("--cpu {n}: 0 or 1"))),
     };
     let mut o = Once::attach_core(j, false, aux)?;
+    if aux == e200::IR_ACCESS_AUX_ONCE_1 && !o.halted() {
+        ncf42_arm(ctx, &mut o)?;
+    }
     let mode = ctx.khz(dory_probe::tck::JTAG_DEFAULT);
     if let (true, false, Some(k)) = (mode.is_auto(), ctx.flag("--rescan"), ctx.bench.kept_clock("e200")) {
         // a session picked it already: no check, so no halt of a running core (dory serve)
@@ -125,6 +128,11 @@ fn engine(ctx: &mut Ctx) -> Result<J, Fail> {
 }
 
 fn finish(ctx: &mut Ctx, mut o: O) -> Result<(), Fail> {
+    if o.halts > 0 {
+        if let Some(n) = ctx.core1_ncf42.take() {
+            ncf42_halted(ctx, n);
+        }
+    }
     if o.redone > 0 {
         ctx.note(format!("({} words went the slow way: the fast path saw a late or failed instruction)", o.redone));
         ctx.put("redone_slowly", o.redone);
@@ -139,53 +147,62 @@ fn finish(ctx: &mut Ctx, mut o: O) -> Result<(), Fail> {
     Ok(())
 }
 
-/// G7398, before this command halts a running Core1: refused when the FCCU would react to NCF 42 (unless
-/// `--force`), else a warning, once a bench. Lockstep off: nothing to say.
-fn ncf42_decide(ctx: &mut Ctx, n: dory_probe::e200_multi::Ncf42) -> Result<(), Fail> {
-    ctx.put("ncf42", json!({"lockstep": n.lockstep, "enabled": n.enabled, "reaction": n.reaction(), "words": n.words.iter().map(|w| hex(*w)).collect::<Vec<_>>()}));
+/// G7398: the words that say what the FCCU does when NCF 42 sets, as a result field
+fn ncf42_json(n: &dory_probe::e200_multi::Ncf42) -> serde_json::Value {
+    json!({"lockstep": n.lockstep, "enabled": n.enabled, "reaction": n.reaction(), "words": n.words.iter().map(|w| hex(*w)).collect::<Vec<_>>()})
+}
+
+fn ncf42_refusal(n: &dory_probe::e200_multi::Ncf42) -> String {
+    format!("Core1 runs in lockstep and the FCCU has NCF 42 enabled: halting Core1 sets NCF 42 (G7398), and the FCCU would react: {}. --force halts it anyway", n.reaction())
+}
+
+/// After a command halted a running Core1 in lockstep: the warning (with `--force` and NCF 42 armed), or the plain
+/// G7398 one, once a bench
+fn ncf42_halted(ctx: &mut Ctx, n: dory_probe::e200_multi::Ncf42) {
+    ctx.put("ncf42", ncf42_json(&n));
     if !n.lockstep {
-        return Ok(());
+        return;
     }
     if n.enabled {
-        if !ctx.flag("--force") {
-            return Err(Fail::new(
-                "refused_by_policy",
-                format!("Core1 runs in lockstep and the FCCU has NCF 42 enabled: halting Core1 sets NCF 42 (G7398), and the FCCU would react: {}", n.reaction()),
-            )
-            .hint("--force halts it anyway"));
-        }
-        ctx.warn(format!("--force: this halt of Core1 sets NCF 42 (G7398), and the FCCU reacts: {}", n.reaction()));
+        ctx.warn(format!("--force: this halt of Core1 set NCF 42 (G7398), and the FCCU reacts: {}", n.reaction()));
     } else if !ctx.bench.ncf42_warned {
         ctx.bench.ncf42_warned = true;
         ctx.warn("halting Core1 in lockstep sets NCF 42 (G7398); no reaction is armed, so it only latches in NCF_S1");
     }
+}
+
+/// A command on a running Core1's OnCE: the NCF 42 words read through Core0's Nexus (no halt), and the gate set
+/// in the OnCE so any halt the command would make is refused when the FCCU would react (G7398). Run 1 of
+/// lockstep-guard.md: `clear --cpu 1` halts the core for a moment too (while_halted), and set NCF 42 and ALARM.
+fn ncf42_arm(ctx: &mut Ctx, o: &mut O) -> Result<(), Fail> {
+    let n = o.detour(|j| dory_probe::e200_multi::on_core(j, 0, dory_probe::e200_multi::read_ncf42).map(|(_, n)| n))?;
+    if n.armed() && !ctx.flag("--force") {
+        o.halt_gate = Some(ncf42_refusal(&n));
+        ctx.put("ncf42", ncf42_json(&n));
+    }
+    ctx.core1_ncf42 = Some(n);
     Ok(())
 }
 
-/// [`ncf42_decide`] for a command on Core1's OnCE that is about to halt it: the words read through Core0's Nexus
-fn ncf42_guard(ctx: &mut Ctx, o: &mut O) -> Result<(), Fail> {
-    if o.aux_ir != e200::IR_ACCESS_AUX_ONCE_1 || o.halted() {
-        return Ok(());
-    }
-    let n = o.detour(|j| dory_probe::e200_multi::on_core(j, 0, dory_probe::e200_multi::read_ncf42).map(|(_, n)| n))?;
-    ncf42_decide(ctx, n)
-}
-
-/// [`ncf42_decide`] before an MPC5777C command halts both cores (`--both`, gdbserver), if Core1 is running
+/// Before an MPC5777C command halts both cores through ACCESS_AUX_PAR (`halt --both`, gdbserver), if Core1 is
+/// running: refused when the FCCU would react, else the warning as [`ncf42_halted`]
 fn ncf42_guard_j(ctx: &mut Ctx, j: J) -> Result<J, Fail> {
     let (j, halted, n) = dory_probe::e200_multi::core1_ncf42(j)?;
     if !halted {
-        ncf42_decide(ctx, n)?;
+        if n.armed() && !ctx.flag("--force") {
+            ctx.put("ncf42", ncf42_json(&n));
+            return Err(Fail::new("refused_by_policy", ncf42_refusal(&n)));
+        }
+        ncf42_halted(ctx, n);
     }
     Ok(j)
 }
 
 /// Halt if running; true if this command did, so it resumes after
-fn ensure_halted(ctx: &mut Ctx, o: &mut O) -> Result<bool, Fail> {
+fn ensure_halted(o: &mut O) -> Result<bool, Fail> {
     if o.halted() {
         return Ok(false);
     }
-    ncf42_guard(ctx, o)?;
     o.halt()?;
     Ok(true)
 }
@@ -213,7 +230,7 @@ fn for_read<T>(ctx: &mut Ctx, nexus_ok: bool, f: impl FnOnce(&mut Ctx, &mut O, b
         d?;
         return Ok(v);
     }
-    let was = ensure_halted(ctx, &mut o)?;
+    let was = ensure_halted(&mut o)?;
     let r = f(ctx, &mut o, false);
     let d = done_with(ctx, o, was);
     let v = r?;
@@ -224,7 +241,7 @@ fn for_read<T>(ctx: &mut Ctx, nexus_ok: bool, f: impl FnOnce(&mut Ctx, &mut O, b
 /// Run `f` with the core halted (halted here if it was running, and resumed after), then let the OnCE go
 fn halted<T>(ctx: &mut Ctx, f: impl FnOnce(&mut Ctx, &mut O) -> Result<T, Fail>) -> Result<T, Fail> {
     let (mut o, _) = connect(ctx)?;
-    let was = ensure_halted(ctx, &mut o)?;
+    let was = ensure_halted(&mut o)?;
     let r = f(ctx, &mut o);
     let d = done_with(ctx, o, was);
     let v = r?;
@@ -300,8 +317,6 @@ pub fn clocks(ctx: &mut Ctx) -> Result<(), Fail> {
 pub fn set_break(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     attached(ctx, |ctx, o, _| {
-        // a hit halts the core: the same check as a halt
-        ncf42_guard(ctx, o)?;
         let k = dbg::set_break(o, a)?;
         ctx.say(format!("breakpoint {k} (IAC{k}) at {a:#010x}"));
         ctx.say("(kept by every dory e200 command until dory e200 clear, or a --tlr)");
@@ -323,7 +338,6 @@ pub fn watchpoint(ctx: &mut Ctx) -> Result<(), Fail> {
         dbg::Access::Any
     };
     attached(ctx, |ctx, o, _| {
-        ncf42_guard(ctx, o)?;
         let k = dbg::set_watch(o, a, acc)?;
         ctx.say(format!("watchpoint {k} (DAC{k}) on {acc:?} accesses at {a:#010x}"));
         ctx.say("(kept by every dory e200 command until dory e200 clear, or a --tlr)");
@@ -535,7 +549,7 @@ pub fn pmc(ctx: &mut Ctx) -> Result<(), Fail> {
             return Err(Fail::new("target_fault", "the performance monitor is the e200z759n3's (MPC5777C): this core hasn't one"));
         }
         if events.is_empty() {
-            let was = ensure_halted(ctx, o)?;
+            let was = ensure_halted(o)?;
             let p = match pm::read_all(o) {
                 Ok(p) => p,
                 Err(e) => {
@@ -722,7 +736,7 @@ pub fn id(ctx: &mut Ctx) -> Result<(), Fail> {
     let (mut o, idcode) = connect(ctx)?;
     let core_id = o.read32(e200::rs::JTAG_ID)?;
     let osr = o.status()?;
-    let was = ensure_halted(ctx, &mut o)?;
+    let was = ensure_halted(&mut o)?;
     let r = (|| -> Result<_, Error> { Ok((o.read32_mem(e200::SIUL_MIDR1)?, o.read32_mem(e200::SIUL_MIDR2)?, o.read32_mem(e200::PFLASH_PFCR0)?)) })();
     let (m1, m2, pfcr0) = match r {
         Ok(v) => v,
@@ -773,9 +787,6 @@ pub fn halt(ctx: &mut Ctx) -> Result<(), Fail> {
         return both(ctx, "halt");
     }
     attached(ctx, |ctx, o, _| {
-        if !o.halted() {
-            ncf42_guard(ctx, o)?;
-        }
         let e = o.halt()?;
         print_cpuscr(ctx, &e);
         ctx.put("cpuscr", cpuscr_json(&e));
@@ -807,7 +818,7 @@ pub fn step(ctx: &mut Ctx) -> Result<(), Fail> {
     }
     let n = ctx.num_or("N", 1);
     attached(ctx, |ctx, o, _| {
-        ensure_halted(ctx, o)?;
+        ensure_halted(o)?;
         let mut steps = vec![];
         for _ in 0..n {
             let c = o.step()?;
@@ -822,7 +833,7 @@ pub fn step(ctx: &mut Ctx) -> Result<(), Fail> {
 pub fn set_pc(ctx: &mut Ctx) -> Result<(), Fail> {
     let pc = ctx.num("ADDR").unwrap();
     attached(ctx, |ctx, o, _| {
-        ensure_halted(ctx, o)?;
+        ensure_halted(o)?;
         o.set_pc(pc)?;
         ctx.say(format!("pc {pc:#010x} (a no-op at pc - 4 runs first, then fetch resumes at pc)"));
         ctx.put("pc", hex(pc));
@@ -1019,7 +1030,7 @@ fn peek_view(ctx: &mut Ctx, a: u32, n: usize, view: &str) -> Result<(), Fail> {
         r?;
         return d;
     }
-    let was = ensure_halted(ctx, &mut o)?;
+    let was = ensure_halted(&mut o)?;
     let session = o.ocr_session();
     let (ocr, how) = match view {
         "bypass" => (session, "(stuffed load, OCR D_DMDIS + D_DI + D_DG: 1:1, cache inhibited, guarded; dory's usual way)"),
@@ -1201,7 +1212,7 @@ pub fn run_ram(ctx: &mut Ctx) -> Result<(), Fail> {
     let bytes = ctx.read_file(&path)?;
     let words = be_words(&bytes);
     attached(ctx, |ctx, o, _| {
-        ensure_halted(ctx, o)?;
+        ensure_halted(o)?;
         if ctx.flag("--swt-off") {
             let cr = e200::swt_off(o)?;
             ctx.say(format!("SWT off (SWT_CR {cr:#010x})"));
@@ -1245,7 +1256,7 @@ pub fn stub(ctx: &mut Ctx) -> Result<(), Fail> {
     let calls = ctx.all("CALL").iter().map(|c| crate::arm_cli::stub_call(c).map(|x| (c.to_string(), x))).collect::<Result<Vec<_>, _>>()?;
     crate::arm_cli::known_calls(&img, &calls)?;
     attached(ctx, |ctx, o, _| {
-        ensure_halted(ctx, o)?;
+        ensure_halted(o)?;
         if ctx.flag("--swt-off") {
             let cr = e200::swt_off(o)?;
             ctx.say(format!("SWT off (SWT_CR {cr:#010x})"));
@@ -1363,7 +1374,7 @@ fn allow(ctx: &Ctx) -> dory_probe::flash_mpc56::Allow {
 /// Write and erase start from a reset into debug, SWT off, unless --no-reset
 fn fresh(ctx: &mut Ctx, o: &mut O) -> Result<(), Fail> {
     if ctx.flag("--no-reset") {
-        ensure_halted(ctx, o)?;
+        ensure_halted(o)?;
     } else {
         o.reset_halt(Duration::from_millis(20))?;
     }
