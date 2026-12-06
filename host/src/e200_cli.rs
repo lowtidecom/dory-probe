@@ -2051,3 +2051,65 @@ pub fn gdbserver(ctx: &mut Ctx) -> Result<(), Fail> {
     served?;
     Ok(())
 }
+
+/// `e200 etpu regs --cpba N`: the microengine's registers, each forced into the serviced channel's frame
+/// (chan_prm[AID + i], SDM + CPBA x 8) and read back over the bus through the halted core; P[23:0] put back after
+/// (A1 `p = imm`). Engine halted inside a thread (DS HAT) only: forced channel accesses in halt_idle are unspecified.
+/// TB1R/TB2R read just before and after, as a check on TCR1/TCR2.
+pub fn etpu_regs(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_etpu as et;
+    let e = etpu_pick(ctx)?;
+    let Some(cpba) = ctx.num("--cpba") else {
+        return Err(Fail::usage("regs: --cpba N, the serviced channel's CPBA (its CnCR bits 10:0)"));
+    };
+    let aid = ctx.num_or("--aid", 0x20);
+    if aid as usize + et::DUMP.len() > 128 {
+        return Err(Fail::usage(format!("--aid {aid:#x}: the {} slots must fit below AID 0x80", et::DUMP.len())));
+    }
+    let (sdm, regs_base) = if e.ir == et::IR_NSEDI { (et::SDM_C, 0xFFE0_0000u32) } else { (et::SDM_AB, 0xC3FC_0000u32) };
+    let slot0 = sdm + cpba * 8 + aid * 4;
+    attached(ctx, |ctx, o, id| {
+        etpu_check(id)?;
+        if !o.halted() {
+            return Err(Fail::usage("regs: halt the core first (the SDM is read with the core's loads)"));
+        }
+        // TB1R/TB2R of engine 1 (+0x24/+0x28); engine 2's are +0x20 on
+        let tb = if e.src == 3 { regs_base + 0x44 } else { regs_base + 0x24 };
+        let tb_before = o.read_words(tb, 2)?;
+        let st = etpu_on(o, e, |o| {
+            let st = et::status(&mut o.j)?;
+            if !st.halted || st.ds & et::ds::HAT == 0 {
+                return Err(Fail::usage(format!("regs: the engine must be halted inside a thread (DS {:#010x}: {})", st.ds, et::ds_names(st.ds).join(" "))));
+            }
+            for (i, (_, w)) in et::DUMP.iter().enumerate() {
+                et::write(&mut o.j, et::reg::INST, w | (aid + i as u32))?;
+            }
+            Ok(st)
+        })?;
+        let tb_after = o.read_words(tb, 2)?;
+        let words = o.read_words(slot0, et::DUMP.len())?;
+        let p0 = words[0] & 0xFF_FFFF;
+        let after = etpu_on(o, e, |o| {
+            et::write(&mut o.j, et::reg::INST, et::a1_p(p0))?;
+            Ok(et::status(&mut o.j)?)
+        })?;
+        ctx.say(format!("{}: frame CPBA {cpba:#x}, slots AID {aid:#x}.. at {slot0:#010x}; P[23:0] put back with {:#010x}", e.name, et::a1_p(p0)));
+        let mut m = serde_json::Map::new();
+        for ((name, _), w) in et::DUMP.iter().zip(&words) {
+            ctx.say(format!("{name:12} {:#08x}{}", w & 0xFF_FFFF, if w >> 24 != 0 { format!("   (word {w:#010x})") } else { String::new() }));
+            m.insert(name.to_string(), json!(format!("{:#08x}", w & 0xFF_FFFF)));
+        }
+        ctx.say(format!("TB1R {:#08x} --> {:#08x}, TB2R {:#08x} --> {:#08x} (bus, before and after)", tb_before[0], tb_after[0], tb_before[1], tb_after[1]));
+        ctx.say(format!("CFSR {:#010x} before, {:#010x} after (flags should be untouched)", st.cfsr, after.cfsr));
+        ctx.put("regs", m);
+        ctx.put("words", words.iter().map(|w| hex(*w)).collect::<Vec<_>>());
+        ctx.put("slot0", hex(slot0));
+        ctx.put("tb_before", tb_before.iter().map(|w| hex(*w)).collect::<Vec<_>>());
+        ctx.put("tb_after", tb_after.iter().map(|w| hex(*w)).collect::<Vec<_>>());
+        ctx.put("cfsr_before", hex(st.cfsr));
+        ctx.put("cfsr_after", hex(after.cfsr));
+        ctx.put("mpc", hex(after.mpc));
+        ctx.put("ds_after", hex(after.ds));
+        Ok(())
+    })
+}

@@ -149,3 +149,27 @@ All as predicted, three boots identical:
 So my reading of Figures 60-7 and 60-9 is right for BWE, BWO and the address (a byte microPC in BWA 15:2, the mask in
 31:18), and a breakpoint halts before the word runs (MPC is the breakpoint's own address). SCMSK/SCMV (a breakpoint
 on one channel only) are untested: `break` always sets SCMSK 0.
+
+## Run 4 (pre-registered): `etpu4.sh`, the register dump
+
+`e200 etpu regs --cpba N [--aid K]` forces the eTPU session's 20 words (one B2 `p[23:0] = REG; chan_prm[AID] =
+p[23:0]` per register, P first since each overwrites it; their message of 2026-12-06), AID K.. K+19 (0x20 by
+default), then reads the 20 slots at SDM + CPBA x 8 + AID x 4 through the halted core, and forces A1 `p = P[23:0]`
+to put P back (A1's immediate bits laid out as etpu_asm.enc does it, checked against five of its words). TB1R/TB2R
+are read over the bus just before and after. It refuses unless the engine is halted with DS HAT (in halt_idle the
+RM leaves channel-dependent forced instructions unspecified). Only the P and TCR1 words had run on silicon before.
+
+P104, three boots: the slots read first (P104 zeroed SDM 0x200-0x2FF, its channels' frame, CPBA 0x40), halt, `regs`
+twice, status, go, status.
+
+| # | Prediction |
+|---|---|
+| slots before | all 20 zero (the control: anything nonzero after was written by the dump) |
+| regs (1st) | 20 slots written. TCR1 within [TB1R before, TB1R after] (24 bits, mod 2^24), same for TCR2/TB2R. CHAN below 8 (P104's thread-length channels are 0-7). CFSR the same before and after (B2 with CCS 1 and A1 leave the flags) |
+| regs (2nd) | every register as the 1st except TCR1/TCR2 (which may move); P[23:0] and P[31:24] the same, which says the A1 put P back and didn't touch P[31:24] |
+| status after | still halted, MPC 0x800, HAT: forced non-branch words don't move the PC |
+| go, status | running |
+
+No prediction for A, B, C, D, SR, DIOB, ERTA/B, TPR, TRR, RAR, MACH/L or the bases: this run is about the words
+doing what they say and agreeing with themselves. Their values against something known come later, as the eTPU
+session suggests (forced loads).

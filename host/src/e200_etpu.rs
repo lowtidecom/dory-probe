@@ -99,6 +99,44 @@ pub fn insn_break(mpc: u32) -> (u32, u32) {
     (bw::BWE_BREAK | bw::BWO_INSN, bw::BWAM_ALL | (mpc & 0xFFFC))
 }
 
+/// SDM on the bus: eTPU_A/B's (shared by both engines) and eTPU_C's (RM §37.6; P101 and P116 of the eTPU session)
+pub const SDM_AB: u32 = 0xC3FC_8000;
+pub const SDM_C: u32 = 0xFFE0_8000;
+
+/// The register dump, one B2 word per register from the eTPU session (m77-etpu, 2026-12-06): `p[23:0] = REG + 0
+/// [noflags]; chan_prm[AID] = p[23:0]`, AID in bits 6:0 (0 here). Each overwrites P[23:0], so P goes first. The
+/// second set's words (T4BBS 110) read through the A source's second register set; T4ABS 0101 is left out (it
+/// also loads MatchA/B into ERTA/B). Only P and TCR1 had run on silicon before this.
+pub const DUMP: [(&str, u32); 20] = [
+    ("P[23:0]", 0xBFF8_7B80),
+    ("P[31:24]", 0xBFF2_7B80),
+    ("A", 0xBFF9_7B80),
+    ("SR", 0xBFFA_7B80),
+    ("DIOB", 0xBFFB_7B80),
+    ("TCR1", 0xBFFC_7B80),
+    ("TCR2", 0xBFFD_7B80),
+    ("ERTA", 0xBFFE_7B80),
+    ("ERTB", 0xBFF3_7B80),
+    ("D", 0xBFF4_7B80),
+    ("C", 0xBFD1_7B80),
+    ("TPR", 0xBFD2_7B80),
+    ("B", 0xBFD3_7B80),
+    ("TRR", 0xBFD4_7B80),
+    ("RAR", 0xBFD6_7B80),
+    ("MACH", 0xBFD7_7B80),
+    ("MACL", 0xBFD8_7B80),
+    ("CHAN", 0xBFD9_7B80),
+    ("CHAN_BASE", 0xBFDA_7B80),
+    ("ENGINE_BASE", 0xBFDB_7B80),
+];
+
+/// A1 `p = imm` (24 bits), as etpu_asm.enc("A1", IMM=v, T2D=0) lays the immediate out: base 0x400, then each bit
+const A1_IMM_BITS: [u32; 24] = [5, 6, 20, 21, 22, 23, 24, 25, 2, 7, 8, 9, 11, 26, 27, 28, 12, 13, 14, 15, 16, 17, 18, 19];
+
+pub fn a1_p(v: u32) -> u32 {
+    A1_IMM_BITS.iter().enumerate().fold(0x400, |w, (i, b)| w | ((v >> i & 1) << b))
+}
+
 fn err(s: impl Into<String>) -> Error {
     Error::Transport(s.into())
 }
@@ -338,6 +376,16 @@ mod tests {
         let did = |prn: u32, dcn: u32, pin: u32, mic: u32| prn << 28 | dcn << 22 | pin << 12 | mic << 1 | 1;
         assert_eq!(did(4, 0x20, 0x224, 0xE), DID_NDEDI);
         assert_eq!(did(4, 0x20, 0x124, 0xE), DID_NSEDI);
+    }
+
+    #[test]
+    fn a1_matches_etpu_asm() {
+        // etpu_asm.enc("A1", IMM=v, T2D=0) for these, and P101's listing (p = 0x4 at 0x020e)
+        assert_eq!(a1_p(0), 0x400);
+        assert_eq!(a1_p(1), 0x420);
+        assert_eq!(a1_p(4), 0x0010_0400);
+        assert_eq!(a1_p(0x12_3456), 0x0551_2D40);
+        assert_eq!(a1_p(0xFF_FFFF), 0x1FFF_FFE4);
     }
 
     #[test]

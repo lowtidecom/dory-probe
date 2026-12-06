@@ -1,0 +1,22 @@
+{
+  "exit": 2,
+  "json": {
+    "command": "e200 etpu regs",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "usage",
+      "message": "regs: halt the core first (the SDM is read with the core's loads)"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "idcode": "0x1837701d"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}
