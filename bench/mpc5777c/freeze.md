@@ -187,3 +187,8 @@ of reset, so it doesn't settle E's "CBI isn't 1 out of reset" either way. A `e20
 `reset --halt`, `etpu status` (A) and `etpu status --engine c`, then `reset`, 3 boots. Prediction: DC shows CBI
 set (the RM's reset value), and I'm wrong about that if it reads 0x0000_0000 as on the stock image. Control: gd1's
 stock reading (DC 0).
+
+FZ6 result: wrong. DC 0x0000_0000 (and DS 0) on A and C right after `reset --halt`, 3/3, the same as the stock
+image. So CBI reads 0 out of reset here, not the RM's 1, which fits E's P168: the eTPU doesn't take the device's
+debug request because CBI is off. One doubt: I haven't shown DC reads CBI back at all (a write of CBI 1 and a read
+would), so "reads 0" might be "doesn't read". The board went back to stock, OSR 0x201.
