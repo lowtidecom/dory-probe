@@ -1,0 +1,44 @@
+b1 PIT_MCR 0x00000000 STM_CR 0x00000000
+b1 ctl-word {"count":149,"seconds":30.003808125}
+b1 ctl-range {"count":300,"seconds":30.003007861}
+b1 FCCU capture []
+b1 FCCU count60 {"count":0,"seconds":60.00372584}
+b1 ERM capture []
+b1 ERM count60 {"count":0,"seconds":60.002877422}
+b1 SWT capture []
+b1 SWT count60 {"count":0,"seconds":60.003888355}
+b1 CMU capture [{"pc":"0x00814538","n":20}]
+b1 CMU count60 {"count":299,"seconds":60.003784018}
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+b2 PIT_MCR 0x00000000 STM_CR 0x00000000
+b2 ctl-word {"count":149,"seconds":30.003785357}
+b2 ctl-range {"count":298,"seconds":30.003170727}
+b2 FCCU capture []
+b2 FCCU count60 {"count":0,"seconds":60.002969616}
+b2 ERM capture []
+b2 ERM count60 {"count":0,"seconds":60.003955445}
+b2 SWT capture []
+b2 SWT count60 {"count":0,"seconds":60.003873592}
+b2 CMU capture [{"pc":"0x00814538","n":20}]
+b2 CMU count60 {"count":299,"seconds":60.003642086}
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+b3 PIT_MCR 0x00000000 STM_CR 0x00000000
+b3 ctl-word {"count":149,"seconds":30.003645862}
+b3 ctl-range {"count":298,"seconds":30.003319602}
+b3 FCCU capture []
+b3 FCCU count60 {"count":0,"seconds":60.003207216}
+b3 ERM capture []
+b3 ERM count60 {"count":0,"seconds":60.003629928}
+b3 SWT capture []
+b3 SWT count60 {"count":0,"seconds":60.003348316}
+b3 CMU capture [{"pc":"0x00814538","n":20}]
+b3 CMU count60 {"count":299,"seconds":60.00411159}
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+long FCCU ctl-word {"count":149,"seconds":30.00378789}
+long FCCU {"count":0,"seconds":900.004104182}
+long ERM ctl-word {"count":149,"seconds":30.003023368}
+long ERM {"count":0,"seconds":900.002986834}
+long SWT ctl-word {"count":149,"seconds":30.003928643}
+long SWT {"count":0,"seconds":900.004143622}
+long CMU ctl-word {"count":149,"seconds":30.003704259}
+long CMU {"count":4477,"seconds":900.003830464}
