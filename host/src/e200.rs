@@ -222,6 +222,15 @@ pub mod vle {
     pub fn mtspr(spr: u32, rs: u32) -> u32 {
         0x7C00_03A6 | (rs & 31) << 21 | (spr & 31) << 16 | (spr >> 5 & 31) << 11
     }
+
+    /// mfpmr rD,PMRN and mtpmr PMRN,rS (CRM §8.2): X-form, PMRN's halves swapped as an SPR's
+    pub fn mfpmr(rd: u32, pmr: u32) -> u32 {
+        0x7C00_029C | (rd & 31) << 21 | (pmr & 31) << 16 | (pmr >> 5 & 31) << 11
+    }
+
+    pub fn mtpmr(pmr: u32, rs: u32) -> u32 {
+        0x7C00_039C | (rs & 31) << 21 | (pmr & 31) << 16 | (pmr >> 5 & 31) << 11
+    }
 }
 
 /// SPR numbers the e200z0h has (CodeWarrior te200z0h.tcl, e200z6RM Table 10-1)
@@ -910,6 +919,17 @@ impl<J: Jtag> Once<J> {
     pub fn write_spr(&mut self, n: u32, v: u32) -> Result<(), Error> {
         self.scratch_write(v)?;
         self.exec(vle::mtspr(n, 31), 0, false).map(|_| ())
+    }
+
+    /// A performance monitor register (e200z759n3 CRM ch. 8), by a stuffed mfpmr
+    pub fn read_pmr(&mut self, n: u32) -> Result<u32, Error> {
+        self.save_gpr(31)?;
+        Ok(self.exec(vle::mfpmr(31, n), 0, false)?.wbbr_lo)
+    }
+
+    pub fn write_pmr(&mut self, n: u32, v: u32) -> Result<(), Error> {
+        self.scratch_write(v)?;
+        self.exec(vle::mtpmr(n, 31), 0, false).map(|_| ())
     }
 
     pub fn read_cr(&mut self) -> Result<u32, Error> {

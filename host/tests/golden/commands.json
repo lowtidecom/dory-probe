@@ -7223,6 +7223,98 @@
         {
           "args": [
             {
+              "help": "up to four, PMC0 first: cycles, insns, branches, bl, cond, taken, taken-cond, loads, stores, load-uops, store-uops, int, or an event number (CRM Table 8-10)",
+              "how": "opt",
+              "name": "--events",
+              "type": "text"
+            },
+            {
+              "help": "with --events: how long the core runs counting (1)",
+              "how": "opt",
+              "name": "--seconds",
+              "type": "decimal"
+            },
+            {
+              "help": "with --events: a word read halted before and after (the program's own count)",
+              "how": "opt",
+              "name": "--word",
+              "type": "address"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 pmc",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "an e200z7's performance monitor: its registers, or with --events a count with the core running (halts only to set up and to read the end)"
+        },
+        {
+          "args": [
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",

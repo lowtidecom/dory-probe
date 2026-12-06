@@ -22,6 +22,7 @@ pub mod e200_fast;
 pub mod e200_nexus;
 pub mod e200_trace;
 pub mod e200_multi;
+pub mod e200_pmc;
 pub mod e200_watch;
 pub mod engine;
 pub mod engine_model;

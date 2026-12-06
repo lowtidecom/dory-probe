@@ -466,6 +466,70 @@ pub fn count(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
+/// `dory e200 pmc`: the performance monitor registers, or a count of up to four events (e200_pmc.rs)
+pub fn pmc(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_pmc as pm;
+    let events = match ctx.get("--events").map(str::to_string) {
+        Some(l) => l.split(',').filter(|x| !x.is_empty()).map(|x| pm::event_number(x).ok_or_else(|| Fail::usage(format!("--events {x}: not an event (a name `dory e200 pmc --help` lists, or a number 0-255)")))).collect::<Result<Vec<_>, _>>()?,
+        None => vec![],
+    };
+    if events.len() > 4 {
+        return Err(Fail::usage(format!("--events: {} given, the core has four counters", events.len())));
+    }
+    if events.is_empty() && (ctx.has("--seconds") || ctx.has("--word")) {
+        return Err(Fail::usage("--seconds and --word go with --events"));
+    }
+    let secs = ctx.float_or("--seconds", 1.0);
+    let words: Vec<u32> = ctx.num("--word").into_iter().collect();
+    attached(ctx, |ctx, o, _| {
+        if !o.has_edbsr() {
+            return Err(Fail::new("target_fault", "the performance monitor is the e200z759n3's (MPC5777C): this core hasn't one"));
+        }
+        if events.is_empty() {
+            let was = ensure_halted(o)?;
+            let p = match pm::read_all(o) {
+                Ok(p) => p,
+                Err(e) => {
+                    if was {
+                        o.resume()?;
+                    }
+                    return Err(e.into());
+                }
+            };
+            ctx.say(format!("PMGC0 {:#010x}{}", p.pmgc0, if p.pmgc0 & pm::FAC != 0 { " (frozen)" } else { "" }));
+            for k in 0..4 {
+                let ev = p.pmlca[k] >> 16 & 0xFF;
+                ctx.say(format!("PMC{k} {:>10}  PMLCa{k} {:#010x} (event {}{})  PMLCb{k} {:#010x}", p.pmc[k], p.pmlca[k], pm::event_name(ev), if p.pmlca[k] & pm::FC != 0 { ", frozen" } else { "" }, p.pmlcb[k]));
+            }
+            ctx.put("pmgc0", hex(p.pmgc0));
+            ctx.put("pmc", p.pmc.to_vec());
+            ctx.put("pmlca", p.pmlca.iter().map(|&x| hex(x)).collect::<Vec<_>>());
+            ctx.put("pmlcb", p.pmlcb.iter().map(|&x| hex(x)).collect::<Vec<_>>());
+            if was {
+                o.resume()?;
+                ctx.say("(the core was running: halted for this and resumed)");
+            }
+            ctx.put("was_running", was);
+            return Ok(());
+        }
+        if o.halted() {
+            return Err(Fail::new("target_fault", "the core is halted: a count needs it running (dory e200 go)"));
+        }
+        let c = pm::count(o, &events, secs, &words)?;
+        for (e, n) in &c.counts {
+            ctx.say(format!("{:>12}  {} ({:.0} a second)", n, pm::event_name(*e), *n as f64 / c.seconds.max(1e-9)));
+        }
+        ctx.say(format!("in {:.3} s, the core halted only to set up and to read the end; the registers put back", c.seconds));
+        if let (Some(b), Some(a)) = (c.before.first(), c.after.first()) {
+            ctx.say(format!("--word {:#010x}: {b:#010x} before, {a:#010x} after ({} more)", words[0], a.wrapping_sub(*b)));
+            ctx.put("word", json!({"addr": hex(words[0]), "before": hex(*b), "after": hex(*a), "delta": a.wrapping_sub(*b)}));
+        }
+        ctx.put("counts", c.counts.iter().map(|(e, n)| json!({"event": pm::event_name(*e), "number": e, "count": n})).collect::<Vec<_>>());
+        ctx.put("seconds", c.seconds);
+        Ok(())
+    })
+}
+
 /// `dory e200 nexus watch`: a data-trace range as a watchpoint, latched in DC1, the core never stopped
 pub fn nexus_watch(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();

@@ -171,6 +171,9 @@ pub struct CoreRegs {
     pub last_ea: Option<(u32, bool)>,
 }
 
+/// The fake keeps the z7's performance monitor registers in `sprs` at this plus the PMR number
+pub const PMR_KEY: u32 = 0x1_0000;
+
 /// Where the fake's Core1 spins (`e_b .`), out of reset
 pub const CORE1_PC: u32 = 0x4001_0800;
 
@@ -911,6 +914,16 @@ impl FakeE200 {
                         self.sprs.insert(sprn, self.gpr[rd]);
                         Some((pc + 4, self.gpr[rd], false))
                     }
+                    // mfpmr, mtpmr (z7 only): the PMRs kept beside the SPRs, at PMR_KEY + n
+                    334 if self.z7 => {
+                        let v = self.sprs.get(&(PMR_KEY + sprn)).copied().unwrap_or(0);
+                        self.gpr[rd] = v;
+                        Some((pc + 4, v, false))
+                    }
+                    462 if self.z7 => {
+                        self.sprs.insert(PMR_KEY + sprn, self.gpr[rd]);
+                        Some((pc + 4, self.gpr[rd], false))
+                    }
                     // tlbwe and tlbre on TLB1, entry MAS0[ESEL]
                     978 | 946 => {
                         let mas = [e200::spr::MAS0, e200::spr::MAS1, e200::spr::MAS2, e200::spr::MAS3];
@@ -1034,6 +1047,7 @@ impl FakeE200 {
             self.pcfifo[self.pcfifo_ptr] = next;
             self.pcfifo_ptr = (self.pcfifo_ptr + 1) % 8;
         }
+        self.pmc_count(pc, insn, next, len);
         use crate::e200_watch::{dbcr3, nx};
         if self.edm() && self.dbcr3 & dbcr3::CONFIG != 0 && self.dbcnt != 0 {
             let mut hit = self.dbcr3 & dbcr3::ICMPC1 != 0;
@@ -1052,6 +1066,35 @@ impl FakeE200 {
             let (sa, ea1) = (r(nx::DTSA1), r(nx::DTEA1));
             if r(nx::DTC) & rwt != 0 && sa < ea1 && (sa..=ea1).contains(&ea) && r(nx::WT) >> 20 & 0xF == 0xF && r(nx::DTSTC) >> nx::WP_DTC1 & 1 != 0 {
                 *self.nexus_regs.entry(crate::e200_nexus::reg::DC1).or_insert(0) |= nx::DC1_TM_DATA;
+            }
+        }
+    }
+
+    /// The performance monitor (CRM ch. 8) on the events crate::e200_pmc names: cycles (one an instruction here),
+    /// instructions, branches and taken branches, loads and stores; PMGC0[FAC] and PMLCa[FC] freeze
+    fn pmc_count(&mut self, pc: u32, insn: u32, next: u32, len: u32) {
+        let r = |f: &Self, n: u32| f.sprs.get(&(PMR_KEY + n)).copied().unwrap_or(0);
+        if r(self, crate::e200_pmc::pmr::PMGC0) & crate::e200_pmc::FAC != 0 {
+            return;
+        }
+        let taken = next != pc.wrapping_add(len);
+        let branch = taken || insn >> 26 == 30 && insn >> 25 & 1 == 0;
+        for k in 0..4 {
+            let lca = r(self, crate::e200_pmc::pmr::PMLCA0 + k);
+            if lca & 0x8000_0000 != 0 {
+                continue;
+            }
+            let hit = match lca >> 16 & 0xFF {
+                1 | 2 => true,
+                10 => branch,
+                13 => taken,
+                15 => matches!(self.last_ea, Some((_, false))),
+                16 => matches!(self.last_ea, Some((_, true))),
+                _ => false,
+            };
+            if hit {
+                let c = r(self, crate::e200_pmc::pmr::PMC0 + k).wrapping_add(1);
+                self.sprs.insert(PMR_KEY + crate::e200_pmc::pmr::PMC0 + k, c);
             }
         }
     }

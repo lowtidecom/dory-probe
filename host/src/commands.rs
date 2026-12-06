@@ -424,6 +424,18 @@ pub static TABLE: &[Cmd] = &[
         "where the core spends its time: on an e200z7 its latest branch targets from the PC FIFO, the core never stopped; otherwise PC samples, each by halting it",
         e2::profile,
     ),
+    c(
+        &["e200", "pmc"],
+        &[
+            opt("--events", Text, "E,..", "up to four, PMC0 first: cycles, insns, branches, bl, cond, taken, taken-cond, loads, stores, load-uops, store-uops, int, or an event number (CRM Table 8-10)"),
+            opt("--seconds", Float, "", "with --events: how long the core runs counting (1)"),
+            opt("--word", Addr, "ADDR", "with --events: a word read halted before and after (the program's own count)"),
+        ],
+        JT,
+        Inspect,
+        "an e200z7's performance monitor: its registers, or with --events a count with the core running (halts only to set up and to read the end)",
+        e2::pmc,
+    ),
     c(&["e200", "pcfifo"], &[], JT, Inspect, "an e200z7: the last eight change-of-flow targets, oldest first, read without stopping the core", e2::pcfifo),
     c(
         &["e200", "count"],
