@@ -1,0 +1,20 @@
+V1       PASS  K1: C over Nexus 0xc0c0c0c0 / 0xc0c0c0c0; U 237235 -> 601827 (+364592)
+V2       PASS  K1: F 236770 -> 601258 (+364488) against U +364592
+V3       PASS  K1: r3 0xa14bf; bypass 0xa14bf, cached 0xa14bf, mmu 0xa14bf, nexus 0xc0c0c0c0
+V3 U     -     K1: U by bypass 0xa14be  (r3 0xa14bf)
+V4       PASS  K1: C over Nexus after go 0xc0c0c0c0; U 890962 -> 1074834
+rate     -     K1: U +364592 between the two running reads (about 1 s)
+V1       PASS  K2: C over Nexus 0xc0c0c0c0 / 0xc0c0c0c0; U 234698 -> 596003 (+361305)
+V2       PASS  K2: F 234206 -> 595509 (+361303) against U +361305
+V3       PASS  K2: r3 0x9da3a; bypass 0x9da3a, cached 0x9da3a, mmu 0x9da3a, nexus 0xc0c0c0c0
+V3 U     -     K2: U by bypass 0x9da39  (r3 0x9da3a)
+V4       PASS  K2: C over Nexus after go 0xc0c0c0c0; U 877045 -> 1060825
+rate     -     K2: U +361305 between the two running reads (about 1 s)
+V1       PASS  K3: C over Nexus 0xc0c0c0c0 / 0xc0c0c0c0; U 232862 -> 595336 (+362474)
+V2       PASS  K3: F 232336 -> 594855 (+362519) against U +362474
+V3       PASS  K3: r3 0x9d54e; bypass 0x9d54e, cached 0x9d54e, mmu 0x9d54e, nexus 0xc0c0c0c0
+V3 U     -     K3: U by bypass 0x9d54d  (r3 0x9d54e)
+V4       PASS  K3: C over Nexus after go 0xc0c0c0c0; U 880394 -> 1069928
+rate     -     K3: U +362474 between the two running reads (about 1 s)
+stock    -     after reset: 0x201, FIFO ['0x0081ab2e']
+12 pass, 0 fail

@@ -1,0 +1,10 @@
+V8     PASS  K1: Nexus 0x33333333, bypass after the second write 0x44444444
+V7'    PASS  K1: bypass 0x11111111, then 0x22222222, nexus 0x22222222
+V9     PASS  K1: U over Nexus after a bypass read of U and go: 0x4cef9 -> 0x6caa9
+V8     PASS  K2: Nexus 0x33333333, bypass after the second write 0x44444444
+V7'    PASS  K2: bypass 0x11111111, then 0x22222222, nexus 0x22222222
+V9     PASS  K2: U over Nexus after a bypass read of U and go: 0x4c545 -> 0x6bf5b
+V8     PASS  K3: Nexus 0x33333333, bypass after the second write 0x44444444
+V7'    PASS  K3: bypass 0x11111111, then 0x22222222, nexus 0x22222222
+V9     PASS  K3: U over Nexus after a bypass read of U and go: 0x4c2b9 -> 0x6caae
+9 pass, 0 fail

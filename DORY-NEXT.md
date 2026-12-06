@@ -1120,3 +1120,21 @@ Debug across resets, `bench/mpc5777c/nexus-reset.md` (f52310a), runs `reset-r1` 
   wanted after a reset has to be armed after `reset --halt`, which is what `--entry` does with IAC1.
 - R2, `reset --halt --entry`: stops at 0x0080_0400, the start address in the RCHW at 0x0080_0000, 3 of 3, and the
   image runs normally from there (FIFO on the idle loop after `go`). Plain `reset --halt` stops at 0xFFFF_FFFC.
+
+### The D-cache against Nexus, and an OCR bug (2026-12-05, branch mpc5777c)
+
+`e200 peek --view nexus|bypass|cached|mmu` (z7) reads a word four ways: Nexus RWA, the usual halted 1:1 cache-inhibited
+stuffed load, a 1:1 cacheable one, or through the program's TLB. Checks in `bench/mpc5777c/nexus-cache.md`, runs
+`cache-r1` to `cache-r6b`, program `cache-view-cb.s` (a copyback window over SRAM, L1CSR0 DCE + DCWM):
+- Nexus RWA never sees the D-cache: a dirty line reads its old SRAM value running and halted (0xC0C0_C0C0 while the
+  count was 0xA14BF), and a Nexus write to it leaves the cached copy alone. Every stuffed view reads the core's value
+  (CI is ignored on a hit, CRM §11.7.5). A line written back each pass with dcbf matches either way.
+- L1CSR0[DCWM] resets to 0, which makes the cache writethrough whatever the W bit says. With it 0, Nexus and the core
+  agree (run 1, which I first read as Nexus being coherent).
+- Bug fixed (b52915e): `ocr::D_DI` was 0x1000 and `ocr::D_DG` 0x0400, which are D_DW and D_DM (CRM Table 12-25: D_DI
+  is bit 20, 0x0800, D_DG bit 22, 0x0200). So since 2026-12-04 every halted data access dory made on the z7 was
+  cacheable writethrough and not guarded. With the D-cache on, a halted peek filled a line, and the program's own
+  cache-inhibited stores to that line then went only to the cache in copyback mode: U stopped in SRAM while the core
+  kept counting (run 4, 3 of 3). After the fix a halted read doesn't allocate (run 6). Anything read halted from a
+  peripheral with the D-cache on before b52915e could have left a stale line behind it.
+

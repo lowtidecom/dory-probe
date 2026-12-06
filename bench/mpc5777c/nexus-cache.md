@@ -118,3 +118,14 @@ Run 6, the fixed binary: `nexus-cache5.sh` again (scored by `nexus-cache6-score.
 | V7' | V's bypass reads after each Nexus write | each returns what Nexus last wrote (0x4444_4444, 0x1111_1111, 0x2222_2222): no allocation | V8: unchanged, Nexus 0x3333_3333 then bypass 0x4444_4444 |
 | V9 | U after a bypass read of U and `go` | U over Nexus keeps moving | run 5's stop, with the old bits |
 | V1-V4 | run 3's checks again | all pass, V4 included (U moving after the peeks) | V1-V3 as run 3 |
+
+## Run 6 (2026-12-05): the fixed bits, `nexus-runs/cache-r6a` 9/9, `cache-r6b` 12/12
+
+With D_DI and D_DG where the CRM puts them, a bypass read doesn't allocate (V's reads follow each Nexus write), the
+program's U keeps reaching memory after a bypass read of it, and run 3's checks all pass, V4 included.
+
+So, item 6's answer: with the D-cache in copyback (L1CSR0 DCE and DCWM), Nexus RWA reads SRAM and never the cache, so
+a dirty line is invisible to it, running or halted, and a Nexus write doesn't reach a cached line either. Every
+stuffed load (1:1 cache inhibited, 1:1 cacheable, or through the program's TLB) reads the core's view, because the
+z7 ignores CI on a hit. A line the core has written back (dcbf) reads the same both ways. With DCWM 0 (its reset value)
+the cache is writethrough whatever the page says, and Nexus and the core agree.
