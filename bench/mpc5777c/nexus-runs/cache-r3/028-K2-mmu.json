@@ -1,0 +1,1 @@
+{"command":"e200 peek","elapsed_ms":175,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"addr":"0x50010800","idcode":"0x1837701d","ocr":"0x00000006","tap_enable_kept":true,"view":"mmu","was_running":false,"words":["0x0009d74d"]},"tck_khz":5000,"warnings":[]}

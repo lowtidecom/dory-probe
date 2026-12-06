@@ -62,3 +62,17 @@ writethrough required". The cache was writethrough, so memory always had the cou
 Run 3: `cache-view-cb.s`, the same with L1CSR0 = DCE | DCWM (0x0010_0001), run by `nexus-cache.sh` with that image
 (`nexus-cache3.sh` sets BIN), scored by `nexus-cache-score.py`. The V1-V4 predictions as written above now apply
 unchanged: Nexus sees C as 0xC0C0_C0C0 running and halted, the three stuffed views see the count, F and U move.
+
+## After run 3 (2026-12-05, before run 4): the program stops after `go`
+
+Run 3 (`nexus-runs/cache-r3`, 9 pass 3 fail): V1, V2, V3 pass in all three boots. With copyback on, Nexus RWA reads
+C as 0xC0C0_C0C0 running and halted, and `--view bypass`, `--view cached` and `--view mmu` all read r3 exactly. V4
+FAILS: after the peeks and `go` (OSR 0x201, running) U never moves again: it stays at r3. In run 1 (writethrough)
+the same sequence left the program running.
+
+Run 4 (`nexus-cache4.sh`, 3 boots) finds which step does it. Each boot: `run-ram`, then for each step `halt`, the step,
+`go`, U over Nexus twice 0.3 s apart, then `halt`, `faults`, `pcfifo`, `go` only if U stopped (and then a fresh boot
+for the next step). Steps: none, `--view bypass` at C, `--view cached` at C, `--view mmu` at EA C, `--view bypass` at
+U, `regs`. My guess: a plain halt/go keeps it running (it did in run 1's boots, and `e200 go` restores the core's
+state), and the step that stops it is one of the stuffed loads of C in copyback mode; which one I can't say. If none
+alone stops it, the next guess is the sequence, and run 3's order will be tried as one more step.
