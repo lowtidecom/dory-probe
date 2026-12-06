@@ -93,3 +93,12 @@ All rc 0, three boots, the same each time:
 So `load` in gdb programs code flash through the C55 engine. It needed C's ELF with a section over the RCHW
 (dulsec leaves it in the segment only; told C), and C's own ELF as built still loses the RCHW. The board is on
 its stock image.
+
+## Run F4, pre-registered before it ran: C's own rebuilt ELF
+
+C fixed dulsec: every VLE image's ELF gets a `.dulse.head` section (PROGBITS, A) over the words before the first
+section, here 0x0080_0000/8 (m77-core, the commit after c57bd96e). `out2/devb_blink.elf`, sha256 a232c83c...7489,
+unpatched; its .bin is byte-identical to before (9113f05c...c5c5). `gf4.sh`/`gf4.gdb`, F3's steps and predictions,
+with gdb printing "Loading section .dulse.head, size 0x8 lma 0x800000" where F3 printed .rodata.
+
+m77-etpu, meanwhile: P140 (step halts) passed on the G7706 build, all 14 lines (G7707, dulse-bench 64eb8a6c4).
