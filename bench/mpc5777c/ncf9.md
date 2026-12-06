@@ -164,3 +164,29 @@ MS: m60 run first (as M runs it), then the 15 stuffed peeks. Two of each, all at
 | S | my guess: NCF 9 after some peeks, a few in 30 |
 | N | none in 30 |
 | MS | about the same rate as S (m60 itself doesn't matter) |
+
+## Run 6 (2026-12-05, `nexus-runs/ncf9-r6`): one in 90, and it was a Nexus peek
+
+NCF 9 showed up once in the 90 halted peeks, after N2's third, which was `--view nexus`. None in S (30 stuffed
+peeks) or MS (30 after m60). So stuffed loads aren't it and m60 isn't it. My S and MS guesses were wrong, and so was N
+(one, not none).
+
+What runs 4-6 have in common is the core halted between commands. When a command leaves a core halted, Dory keeps
+GP8 (JCOMP) driven high after it exits so the halt holds, but the probe's JTAG pins go high-Z at the DAP disconnect
+(PORT_OFF), and the next process connects again. With the core running, JCOMP drops at the end of each command, so
+the TAP sits in reset between commands. My guess now is that the TAP sees something on the floating TCK/TMS in the
+gap between processes, or at the disconnect/connect edges, while JCOMP is high. That's "JTAG ... moved out of reset"
+from the FCCU's point of view. Runs 1-3 had the core running the watcher, so JCOMP was low between commands, which
+fits them being clean.
+
+## Added after run 6 (before run 7): separate processes vs one session (`ncf9g.sh`, `ncf9g.py`)
+
+Core halted (`reset --halt`), then 150 samples of (OP10 write, NCF read, clear with key + w1c if set) at 5000 kHz.
+P: each operation its own `dory` process, so 300+ disconnect/reconnect gaps with JCOMP high. S: the same operations
+as requests in one `dory serve` session, which holds the probe (and JCOMP) the whole time. P1, S1, P2, S2.
+
+| # | Prediction |
+|---|---|
+| P | a few events in 300 samples (runs 4-6 work out to around 1 in 100-300 commands) |
+| S | none in 300 |
+| both | core still halted at the end (status), no errors |
