@@ -93,3 +93,33 @@ once and then "no hit in 5 s" (they run once a boot); 0x0081_AF60, 0x0081_AF64, 
 hit 4 times (the loop really does go round, if f_0081aa2c times out in under 5 s; if it waits longer than 5 s, 1 hit
 and no hit, and I'll say so); f_0081a8c8 once, as SD4. The same values as SD4 at each. Same on all 3, OSR 0x201 at the
 end.
+
+## SD6 results
+
+As predicted, 3/3 boots identical (nexus-runs/sd6). 0x0081_AE48 and 0x0081_AF10 hit once, then no hit in 5 s; 0x0081_AF60
+hits 4 times, the first with LR 0x0081_AF10 and the next three with LR 0x0081_AF64 (the previous call's return), so the
+loop really does go round now; f_0081a8c8 once. The G7883 fix works.
+
+## What the board does (SD1-SD6)
+
+The values, 3/3 boots each, identical:
+
+| Where | Seen |
+| --- | --- |
+| boot clock code, LR 0x0081_4750, pcs 0x0081_37DE-0x0081_3B2E | SYSDIV read-modify-write: 0x10, 0x0400_0010, 0x0400_3010, 0x0400_3110 |
+| every SYSDIV load after that (SD1) | 0x0400_3110: f_008135b8 at 0x0081_35D6 (r7) 7x, f_008132ec at 0x0081_331A and 0x0081_3336 (r6) 7x each, f_00813574 at 0x0081_357C 3x, 0x0081_36EA 3x, f_00813736 at 0x0081_374E 3x |
+| f_008135b8's switch (bits 13:12 = 3) | case 3: f_008132ec entered with LR 0x0081_3620 (the `e_bl` at 0x0081_361C), r30 26 and 27 |
+| f_00813574 | LR 0x0081_3646 |
+| f_008135b8 callers | r3 0x1A from LR 0x0081_4296 and 0x0081_443A; r3 0x1B from f_00813736 (LR 0x0081_376C, bit 24 = 0) |
+| f_00813736 | called from LR 0x0081_36E2 |
+| f_0081ad5c (called from 0x0080_0614) | f_00817698 returns 0 at both calls (r3 0 at 0x0081_AE48 and 0x0081_AF10) |
+| 0x0081_AF60, the command loop | f_0081a87c(r3 0x0081_D528 = r2-32664, r4 0x4000_1F18, r5 1, r6 200), returns 3 (0x0081_AF64), byte 0, back to 0x0081_AF54 |
+| f_0081a87c | type word 3, so f_00819a38 from 0x0081_A8B4 (LR 0x0081_A8B8) |
+| f_00819a38 | f_0081984c returns 0 (0x0081_9AC6), f_0081aa2c(0x4000_1EE7, 200) from 0x0081_9AD2 (LR 0x0081_9AD6), which returns 3, so f_00819958(0) from 0x0081_9ADE (LR 0x0081_9AE2) |
+| f_0081aa2c | f_0081a8c8(0x0081_D528, 0x4000_1F19) once, from 0x0081_AC56 (LR 0x0081_AC5A) |
+
+So the six split two ways. f_008132ec and f_00813574 hang off f_008135b8's SYSDIV switch: seeding the walk with SYSDIV =
+0x0400_3110 (case 3, bit 24 clear) should reach them. The other four (f_0081a87c's chain) don't depend on SYSDIV at
+all. The full walk (cov/stock2-walk-full.json) reaches f_0081ad5c and f_00817698 but never f_0081a87c, so it stops
+between 0x0081_AE44 and the call at 0x0081_AF60, where the board has f_00817698 returning 0 twice (anything else is an
+`se_illegal`) and f_0081840c called at 0x0081_AF00. Sent to C.
