@@ -63,3 +63,18 @@ attach/detach pairs (dual-loop).
 
 So the halt/go and gdb paths are solid over a few thousand cycles, and the D_DI fix holds (no ERM, no lost
 state), but NCF 9 isn't gone. Run 2 (E7) looks for which command sets it.
+
+## Run 2 results (2026-12-06, `nexus-runs/en-r2`, dory-probe fc6d52f build, Dory fw 2b756e6): E7 FAILED
+
+Every command rc 0. NCF 9 read set (and cleared) 39 times in 900 lines: after 11 of 300 `halt`s, 6 of 300 `go`s,
+and 22 of 300 `status`es, the control I expected to be clean. Spread through the run, no clumping
+(g36, h52, h64, ... s300).
+
+So NCF 9 doesn't follow halt/go. It follows Dory processes in general, with the core running. Each line's read
+also covers the previous line's own NCF processes (OP10, the read, and the key + clear when set), so there are
+about 3 Dory processes per line: roughly 2700 processes and 39 events, about 1 in 70. That's close to ncf9.md's
+pre-fix rate (about 1 in 120), so on this evidence the PINDRIVE build (2b756e6) didn't change much, and ncf9.md's
+"0 in 450" after the fix was the core left halted the whole time. My reading, unconfirmed: SPURIOUS_DEBUG comes
+from the TAP's connect or release at process start/end (JCOMP up, the first TLR or IR scan, JCOMP down) hitting
+a running core, not from any debug command. Next would be the same 300 lines with one long-lived process
+(`dory serve` or a script of Nexus reads), to tell connect/release from the commands themselves.
