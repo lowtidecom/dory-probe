@@ -67,3 +67,33 @@ on for a window (0.5 s running, 1.0 s halted), off, then CO (ticks = 0xFFFF_FFFF
 If B and C both freeze on the halt, any core's halt is enough. If A freezes while running and B doesn't, Core1 in
 reset holds the freeze (and so a debugger's stock-image session, with Core1 in reset, never sees FRZ timers run).
 T6 in nexus-two-core.md already saw both SWTs count with FRZ set while dual-loop ran, which is why I lean this way.
+
+## FZ2 results (runs/fz2, 3 boots of A, B and C, the same every boot, all rc 0, stock image at the end)
+
+| Set-up | FRZ 1 (PIT, STM, SWT_A) | FRZ 0 |
+|---|---|---|
+| A nexus-loop, halt Core0 | 0 counts, running and halted | PIT 7.9 M/s, STM 7.9 M/s, SWT_A 15.9 M/s; ratio 0.99-1.01 |
+| B dual-loop, halt Core0 | 0 counts, running and halted | the same, ratio 0.99-1.00 |
+| C dual-loop, halt Core1 | 0 counts, running and halted | the same, ratio 0.99-1.02 |
+
+FZ2-A holds, B and C fail: with Core1 running and nothing halted, FRZ 1 timers still don't count. So it isn't
+Core1 in reset either. FRZ 1 means stopped for the whole session here, and FRZ 0 means never stopped.
+
+But T6 (nexus-two-core.md, 2026-12-05) saw both SWTs count at 0x4B (FRZ set) with dual-loop running, and stop at a
+`halt --both`. Same image, same CR. The difference I can see is the Dory build: T6 ran on 13a27e9 and there are 36
+host commits since. If one of them leaves the device in debug-freeze, Dory is changing the target's timers.
+
+## FZ3, pre-registered before it ran
+
+`fz3.sh` (this commit): dual-loop, both cores running, no halt anywhere. SWT_A on for 1 s (FRZ 1 or 0), off, CO;
+STM on (FRZ 1 or 0), CNT read twice 0.5 s apart. Each on T6's build (13a27e9, ~/dory-n28-t6) and today's
+(~/dory-n27), a fresh boot for each, 3 boots.
+
+| # | Prediction | Control |
+|---|---|---|
+| FZ3a | old build, FRZ 1: SWT_A ~16 M ticks (as T6), STM moving | old build FRZ 0 |
+| FZ3b | new build, FRZ 1: 0 ticks, STM still (as FZ2) | new build FRZ 0: counting |
+| FZ3c | both cores OSR 0x201 at each end (nothing halted) | - |
+
+If FZ3a and b hold, something in Dory since 13a27e9 holds the freeze, and I go find which commit. If the old build
+is frozen too, T6's count came from something else in its sequence (its SWT_B write, or the unlock), and I'll say so.
