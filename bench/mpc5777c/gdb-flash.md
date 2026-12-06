@@ -102,3 +102,9 @@ unpatched; its .bin is byte-identical to before (9113f05c...c5c5). `gf4.sh`/`gf4
 with gdb printing "Loading section .dulse.head, size 0x8 lma 0x800000" where F3 printed .rodata.
 
 m77-etpu, meanwhile: P140 (step halts) passed on the G7706 build, all 14 lines (G7707, dulse-bench 64eb8a6c4).
+
+### Run F4 results (2026-12-06, `nexus-runs/gf-r4`): PASS
+
+Every rc 0, three boots: "Loading section .dulse.head, size 0x8 lma 0x800000", then .text, "load size 4928";
+`x/2wx` 0x015a0000 0x00800008; `flash verify` same; STEPS 3 then 5; stock restored, verify same, OSR 0x201. So
+gdb `load` of a Dulse ELF as dulsec now builds it programs code flash and the image boots from it.

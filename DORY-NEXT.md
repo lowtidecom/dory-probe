@@ -1262,7 +1262,7 @@ Lockstep guard is the section above. The rest, all on the DEVB, Dory 1C3EB85637B
 | NCF 9 under that load | set from batch 100-800 in every kind | E2 fails |
 | NCF 9, 300 halt/go + 300 status, separate processes | 39 events (11 halt, 6 go, 22 status) in about 2700 processes | E7: not halt/go |
 | the same 900 lines in one `dory serve` | 0 events in 2704 requests | E8: per-process connect/release |
-| gdb `load` of C's devb_blink into code flash | 4928 bytes, 5.6 s for erase + program + read back (about 900 B/s as gdb counts it); blink runs from its RCHW; stock restored, 7.2 s | gdb-flash.md F3 (C's ELF needs a section over the RCHW) |
+| gdb `load` of C's devb_blink into code flash | 4928 bytes, 5.6 s for erase + program + read back (about 900 B/s as gdb counts it); blink runs from its RCHW; stock restored, 7.2 s | gdb-flash.md F3, and F4 on C's rebuilt ELF (dulsec now adds `.dulse.head` over the RCHW) |
 | `top`, stock / dual-loop / C's S6r1 | 500 samples in 5.4 s (11 ms a sample, both PC FIFOs + 3 eTPU words); idle loop 99%; S6r1 two disjoint PC sets; nothing halted, NCF 42 clear | top.md T0-T3 |
 | eTPU `regs` against P141's constants | every register right, from a plain halt and a step halt (DBR clear) | etpu-nexus.md run 9 |
 
