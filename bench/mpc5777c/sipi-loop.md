@@ -277,3 +277,26 @@ CDR3 preset and the CAR write:
 | O2 | 0.3 s sleep | my guess: lost (I think it's an access, not time) |
 | O3 | a CSR3 read | correct |
 | O4 | no preset at all (CDR3 holds the ID answer, 0x0837_701D) | no guess |
+
+## Run 12 (2026-12-06, `nexus-runs/sipi-r12`): all correct, O1 included
+
+All 12 boots correct, both reads (0x1111_1111, TIDs 3 and 4), whatever was between the preset and CAR, and with no
+preset at all. So O1 (`ro` with nothing between, which is run 11's N3 step for step) was correct where N3 was lost:
+my O1 guess was wrong, O2 right for the wrong reason, O3 right.
+
+N3 and O1 differ in one thing only: the CSR3 w1c values. N3's ID was cleared with 0x80 (RAR alone) and its read with
+0x88; O1's (`iq`, `ro`) with 0xF8, which also writes ones to TID (0x70). Every lost arm so far has at least one CSR3
+w1c of RAR or ACKR alone (0x80, 0x08, 0x88) after the timeout. Run 7's D and E each kept one, and runs 6's W (0x08,
+no timeout) wasn't lost.
+
+## Added after run 12 (before run 13): the w1c value (`sipi-w1c.sh`)
+
+Two reads with `ro` (0xF8 clears) after:
+
+| arm | before the reads | Prediction |
+|---|---|---|
+| P1 | C1 timed out, loopback on, ID cleared with 0x80 (`iq80`) | lost |
+| P2 | C1 timed out, loopback on, ID cleared with 0xF8 (`iq`) | correct (O1 again) |
+| P3 | no C1, loopback on, `iq80` | correct |
+| P4 | C1 timed out, loopback on, a bare CSR3 write of 0x80 (nothing pending) | my guess: lost (it's the write with TID 0, not the ID) |
+| P5 | no C1, loopback on, the same bare write | correct |
