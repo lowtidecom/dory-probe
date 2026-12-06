@@ -38,3 +38,31 @@ One thing the void run did show: on the stock image after a plain `reset`, NCF_S
 (LOCKSTEP_MODE) is set as well as 43, on every one of the 13 resets. With dual-loop after `reset --halt` I'd seen
 0x800 (gr1, N9). NCF_S isn't cleared by a functional reset, so this may be left over from someone's Core1 halt
 today, and it's not a reaction (not enabled). I won't clear it; FF1b reads around it.
+
+## FF1b results (~/dory-n31, nexus-runs/ff1b, 3 boots each, all rc 0, stock at the end OSR 0x201)
+
+The stock image leaves the reset enables: NCF_E0 6, 12, 14, NCFS_CFG0 0x2200_2000 (each NCFSC 2), NCF_TOE 0.
+
+| NCF | After the fake (0.5 s) | `safety` says | After the clear |
+|---|---|---|---|
+| 6 STCU_UF | nothing: NCF_S0 0, NORMAL, 3/3 | (nothing set) | - |
+| 12 WDRS_DBRC0 | FAULT, STAT 0x0B/0x3B, NCF_S0 0x1000, IRQ_STAT 0, core still running (OSR 0x201), SIU_RSR still the pin | 12 WDRS_DBRC0 "FAULT at once, a reset in FAULT (NCFS_CFG0 field 2)" | NORMAL, NCF_S0 0, SIU_RSR 0x0008_8080 = FCCURS: the part had reset |
+| 14 SWTRS0 | the same with NCF_S0 0x4000 | 14 SWTRS0, same reaction | the same, FCCURS |
+| 30 (control) | NCF_S0 0x4000_0000, NORMAL | 30 EDC_ECC_FLASH_C, "none (not enabled)" | NCF_S0 0, no reset |
+
+EINOUT read 0 throughout. `safety` decoded every one right: the name, the state, the reaction from NCFS_CFG, and
+FCCURS as the reset source once there was one. Two things weren't as I predicted:
+- NCF 6's fake does nothing on the running stock image, 3/3, where P49 had every channel 0-46 latch from the reset
+  vector.
+- The reset reaction isn't at once. 0.5 s plus a `safety` and a `status` after the fake, the core was still
+  running the stock image in FAULT state. The reset (FCCURS) had happened by the time of the read after my clear,
+  so either it takes longer, or leaving FAULT (my NCFK + w1c) is what lets it through. After the reset NCF_S0 was
+  0, which my clear and the reset would both explain.
+
+### FF2, pre-registered (ff2.sh)
+
+To split those: NCF 12 faked and then only read, `safety` every ~0.3 s for 12 reads with no clear, 3 boots. Then
+NCF 6 again with NCFF read before and after the write (readback on, so the write is checked), 3 boots.
+Prediction: I don't know the delay. If the reset shows up during the polling, the reaction is just slow (and I'll
+give the time); if it never does in ~5 s, FAULT holds until something clears it and my clear was the trigger. For
+NCF 6 I expect the same nothing; NCFF reading back 6 would show the write landed and the fake was ignored.
