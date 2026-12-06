@@ -37,3 +37,39 @@ Predictions, from H's P66 block of 2026-12-05 22:10 (the final TCD state after A
 | E1i | the running read the same as the halted one, word for word in the JSON | E1a-h |
 | E1j | stock: not predicted, an observation (I don't know whether the stock image uses the eDMA) | none |
 | E1k | every command rc 0, OSR 0x201 at the end | none |
+
+## Run E1 results
+
+39 commands, all rc 0, 3 boots (nexus-runs/e1 on bench-d9, ~/dory-n20, dory 72a2c04). The three boots read the
+same, and in each boot the running read was the same JSON as the halted one (E1i passes 3/3).
+
+| # | Result |
+|---|---|
+| E1a | passes: CR 0xE400, ES 0x508 shown as "no error since the last clear; the fields still read [NCE] channel 5" |
+| E1b | passes: channels 0-5 and no others, ERQ/INT/ERR/HRS empty |
+| E1c | half: ch0 is CITER/BITER ELINKYES to ch1, BITER 4, major link ch1, but CSR 0x0120 (MAJORELINK) with no DONE |
+| E1d | passes: ch1 CITER 4 (BITER 8), DADDR 0x4007_F190 |
+| E1e | half: SADDR 0x4007_F030 and DADDR 0x4007_F290 as predicted, CSR 0 with no DONE |
+| E1f | half: ESG, next TCD 0x4007_F408, no DONE; and DADDR is 0x800F_E618 (below) |
+| E1g | passes: ELINK MISMATCH, BITER 4, CSR 0; CITER 3 (link ch5), so one minor loop ran, as P78 found |
+| E1h | passes as written: DADDR 0x4007_F318, CSR 0, CITER 2 / BITER 3, NBYTES_MLNO 0x4000_4008 = 1073758216 with "with it on: 8 MLOFF +16 on dst" |
+| E1k | passes: OSR 0x201 at each boot's end |
+
+The three missing DONEs are my prediction, not the tool: I took them from H's slots 22, 40 and 52, which P66 reads
+in the middle of its run, and P66 writes CDNE (`e_stb r3, 0x1F(r20)`) in five places after those. I should have
+predicted from the end state only.
+
+ch3's DADDR is worth a line. E's TCD had DADDR 0x4007_F200 and DLASTSGA 0x4007_F408 (not 32-byte aligned, the
+SGE case). 0x4007_F210 (after the 4 words) + 0x4007_F408 = 0x800F_E618 exactly, so when the scatter/gather load
+was refused with SGE, the engine wrote DADDR back as if DLAST_SGA were a plain DLAST adjustment. I don't see the RM
+saying what DADDR holds after an SGE. It doesn't matter much (the channel stopped with an error), but a handler
+that restarts the channel from its TCD would start writing at 0x800F_E618. For H to look at, not a finding yet.
+
+E1j, the stock image (not predicted): eDMA_A has CR.EMLM set, and two channels in use, every boot the same:
+- ch0: 0x4000_11B4 -> 0xFFF8_0010, 4 bytes a request, 512 iterations, DREQ and INTMAJOR, no ERQ left (it ran to the
+  end and DREQ cleared its request). 0xFFF8_0010 is eQADC_A's CFPR0 (the map table in the RM text is a row late
+  here too: it prints eQADC_A at 0xFFF8_4000), so that's 512 ADC commands pushed into command FIFO 0.
+- ch3: 0xFFF8_0036 -> 0x4000_19B4, 16-bit, 512 iterations, INTMAJOR, ERQ on: results popped from RFPR1's low half.
+- eDMA_B: nothing in use.
+So with EMLM on in the stock image, anyone reading its TCD word 2 with EMLM assumed off gets the wrong numbers
+(both channels are MLOFFNO, so here they'd agree, by luck).
