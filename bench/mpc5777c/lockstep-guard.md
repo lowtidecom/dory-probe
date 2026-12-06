@@ -73,3 +73,36 @@ Prediction: s, n and b leave NCF 42 clear (bit 10 of NCF_S1 0, IRQ_STAT 0), sinc
 an attach. My guess for the one that sets it is c (a debug-register write on a running lockstep core) or h (the
 detour re-selects Core1's OnCE with the core running, which nothing did before tonight). Control: the read before the
 candidate on each boot must be clear, or that boot doesn't count.
+
+## Run 2 (2026-12-06, `nexus-runs/lg-r2`, 15 boots): `clear --cpu 1` does it, the guard's own reads don't
+
+Every boot's read before the candidate was clear (NCF_S1 0x800, IRQ_STAT 0), so all 15 count.
+
+| Candidate | NCF_S1 / IRQ_STAT after, boots 1-3 | Core1 counting after |
+|---|---|---|
+| s `status --cpu 1` | 0x800 / 0, all 3 | yes |
+| n the six Nexus reads through Core0 | 0x800 / 0, all 3 (read 0x1, 0, 0x400, 0x400, 0x400, 0) | yes |
+| h refused `halt --cpu 1` (with the detour) | 0x800 / 0, all 3 | yes |
+| b refused `halt --both` | 0x800 / 0, all 3 | yes |
+| c `clear --cpu 1` | 0xC00 / 0x2 (NCF 42 and ALARM), all 3 | yes |
+
+So s, n and b as predicted, and of my two guesses it's c. The reason is in Dory, not the part: `dbg::clear` (like
+`break` and `watchpoint`) runs inside `Once::while_halted`, which halts a running core for its DBCR0/IAC writes and
+resumes it. That is a Core1 debug halt, so G7398 as H found it, just a short one that the command never mentioned.
+The guard missed it because it sat at the commands, not at the halt.
+
+The fix (dory-probe, this commit): the gate is in `Once::halt` itself. `connect()` reads the NCF 42 words for any
+`--cpu 1` command that finds Core1 running (the detour, which run 2 shows is clean) and, with lockstep on and NCF 42
+enabled and no `--force`, sets `halt_gate`, so every halt the command makes, hidden ones included, is refused before
+OCR[DR] is written. `--both` and gdbserver keep the check before their PAR halt. The warning (no reaction armed, or
+`--force`) now comes after a halt really happened, not before one that might.
+
+## Run 3, pre-registered before it ran: run 1's script again on the fixed Dory
+
+`lg1.sh` unchanged, so the same A and B sets, 3 boots. Predictions as run 1's table, with these changes:
+- B's `clear --cpu 1` is refused too (exit 1, `refused_by_policy`), where run 1 let it through.
+- The refusal message now ends "--force halts it anyway" (in the message, since a refusal from inside the OnCE
+  carries no separate hint).
+- L1-B's FCCU line is the one that matters: NCF_S1 bit 10 clear and IRQ_STAT 0 after all six refused commands; then
+  L1-F: after `halt --cpu 1 --force`, bit 10 set and IRQ_STAT 0x2.
+Control: run 1 itself (same script, the old Dory: bit 10 already set before the forced halt).
