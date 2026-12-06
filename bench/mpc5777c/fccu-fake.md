@@ -28,3 +28,13 @@ What I expect, from the reset-state `safety` I've seen with dual-loop (NCF_E0 0x
 A `safety` line that doesn't match the registers it read (a wrong name, the wrong reaction, a reset it doesn't name)
 is a finding for C and M. A reset reaction is a functional reset, which I take to be inside G4 (not destructive).
 If the board stops answering after one, I stop and say so.
+
+FF1 as run was void: my script built the FCCU addresses with bash arithmetic, which gives decimal, and dory refuses a
+bare decimal address ('write 0x... (hex) or 0d... (decimal)'). So no fake and no clear went to the board; each
+`safety` read just saw the stock state 36 times. Fixed (printf to hex, and the fake's own output now goes in the
+score). FF1b is the same run with the same predictions.
+
+One thing the void run did show: on the stock image after a plain `reset`, NCF_S1 reads 0x0000_0C00, so NCF 42
+(LOCKSTEP_MODE) is set as well as 43, on every one of the 13 resets. With dual-loop after `reset --halt` I'd seen
+0x800 (gr1, N9). NCF_S isn't cleared by a functional reset, so this may be left over from someone's Core1 halt
+today, and it's not a reaction (not enabled). I won't clear it; FF1b reads around it.
