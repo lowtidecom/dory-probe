@@ -178,3 +178,26 @@ Prediction: plain, the step lands at the next instruction (0x0081_AE4A or AE4C, 
 reads 0x9000 after, SRR0 not 0x0081_AE48 (no interrupt taken). `--ints` (the control): as SD5, pc 0x0081_0040, MSR
 0x1000, SRR0 0x0081_AE48.
 
+### PK1 results
+
+3/3 identical (nexus-runs/pk1). The old build's poke fails as in RT1 run 1 (the load at 0xC3FF_0004). The new build's
+pokes write what they should, Nexus reads MCR 0x1, LDVAL 0x1234_5678, TCTRL 0, but every one still exits 1: "write
+at 0xc3ff0000: e_stw didn't complete (OSR 0x309 [MCLK ERR DEBUG])". `status` after is halted, no reset. So the fix took
+away the neighbour load and that fault, and found a second thing: a stuffed e_stw on the z7 lands the word and the OSR
+says ERR anyway. Prediction half wrong: the writes are right, the exit codes aren't.
+
+That may be the same thing as the 2026-12-04 SRAM note (a stuffed e_stw into unused SRAM 'took an exception', put down
+to ECC then, which is why the z7 writes SRAM with e_stmw pairs). Dory's z7 stores that work all are e_stmw.
+
+## PK2, pre-registered (after PK1, before it ran)
+
+Dory now stores a z7 peripheral word with e_stmw r31,0(r30) (one register, so one word) in place of e_stw; the z0h
+keeps e_stw. `pk2.sh`, 3 boots, each: reset, halt, `regs` (pc, MSR, SRR0, SRR1, ESR). Control: PK1's build (dory-n36)
+pokes RTI_LDVAL 0x1111_1111, then Nexus read and `regs`. Then this build pokes LDVAL 0x2222_2222, MCR 0x1, TCTRL 0,
+each with a Nexus read and `regs`. MCR and LDVAL back to 0 over Nexus, reset at the end.
+
+Prediction: the control exits 1 with ERR as PK1 and the word lands. The e_stmw pokes exit 0 and the words land. If
+the control's `regs` shows SRR0/SRR1/ESR changed from the halted values, that's the exception the e_stw took (a
+machine check would show in MCSR, which `regs` doesn't read, so unchanged SPRs don't rule one out). If the e_stmw
+pokes fail the same way, it's the store to the bridge in debug mode, not the instruction, and I'll say so.
+

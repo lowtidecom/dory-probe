@@ -205,6 +205,9 @@ pub mod vle {
     pub const TLBRE: u32 = 0x7C00_0764;
     /// e_stmw r30,0(r29) (powerpc-linux-gnu-as -mvle, read back): r30 then r31 as one aligned 64-bit store
     pub const E_STMW_R30_R29: u32 = 0x1BDD_0900;
+    /// e_stmw r31,0(r30): r31 alone, one word. The z7's peripheral store (PK2): a stuffed e_stw lands the word but
+    /// the OSR says ERR (PK1, 3/3)
+    pub const E_STMW_R31_R30: u32 = 0x1BFE_0900;
     pub const E_LHZ_R31_R30: u32 = 0x5BFE_0000;
     pub const E_STH_R31_R30: u32 = 0x5FFE_0000;
     pub const E_LBZ_R31_R30: u32 = 0x33FE_0000;
@@ -1098,20 +1101,21 @@ impl<J: Jtag> Once<J> {
         }
         self.save_gpr(31)?;
         let e = self.need_halt()?;
+        let st = if self.has_edbsr() { vle::E_STMW_R31_R30 } else { vle::E_STW_R31_R30 };
         let per = 4;
         for (ci, chunk) in words.chunks(per).enumerate() {
             let mut scans = vec![];
             for (j, &w) in chunk.iter().enumerate() {
                 let a = addr.wrapping_add(4 * (ci * per + j) as u32);
                 let [i1, d1, _, _] = self.exec_scans(&e, vle::e_ori(31, 31), w, true);
-                let [i2, d2, _, _] = self.exec_scans(&e, vle::E_STW_R31_R30, a, true);
+                let [i2, d2, _, _] = self.exec_scans(&e, st, a, true);
                 scans.extend([i1, d1, i2, d2]);
             }
             scans.push(Scan::ir((OCMD_READ | rs::NONE) as u64, OCMD_LEN));
             let r = self.j.scans(&scans)?;
             // the OSR of scan 2 (j) is after the e_ori, of scan 4 (j) + 0 after the e_stw
             for j in 0..chunk.len() {
-                for (k, what) in [(4 * j + 2, "e_ori r31"), (4 * j + 4, "e_stw")] {
+                for (k, what) in [(4 * j + 2, "e_ori r31"), (4 * j + 4, if st == vle::E_STW_R31_R30 { "e_stw" } else { "e_stmw r31" })] {
                     let s = Osr(value(&r[k]) as u16);
                     self.last_osr = s;
                     if !s.debug() || s.err() {
