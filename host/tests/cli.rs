@@ -358,6 +358,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-go-both-running", &["e200", "go", "--both", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-step-both-running", &["e200", "step", "2", "--both", "--fake", "e200z7", "--khz", "1000"]),
     // G7398: a Core1 halt with lockstep on (the fakes' SIU_LOCKSTEP LSE 1)
+    ("e200z7-dis-bad-addr", &["e200", "dis", "0xZZ", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-top", &["e200", "top", "--samples", "5", "--gap-ms", "0", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-top-c1reset", &["e200", "top", "--samples", "5", "--gap-ms", "0", "--fake", "e200z7-c1reset", "--khz", "1000"]),
     ("e200z7-halt-cpu1", &["e200", "halt", "--cpu", "1", "--fake", "e200z7", "--khz", "1000"]),
@@ -781,4 +782,23 @@ fn e200_gdbserver_with_core1_in_reset() {
     assert!(child.wait().unwrap().success(), "{out}");
     assert!(out.contains("\"cores\":1") && out.contains("\"core1\":\"held in reset\""), "{out}");
     assert!(out.contains("\"flashed\":["), "{out}");
+}
+
+/// `e200 dis` on the fake's Core1 loop (two `e_b .` at 0x4001_0800): VLE by objdump. Skipped where there's no
+/// powerpc objdump (the golden table can't hold it: the text is binutils')
+#[test]
+fn e200_dis_vle_by_objdump() {
+    if dory_probe::vle_dis::find(None).is_none() {
+        eprintln!("no powerpc objdump: skipped");
+        return;
+    }
+    let out = Command::new(DORY).args(["e200", "dis", "0x40010800", "--count", "2", "--fake", "e200z7", "--khz", "1000", "--json"]).current_dir(fixtures()).output().unwrap();
+    let s = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{s}");
+    let v: serde_json::Value = serde_json::from_str(&s).unwrap();
+    let i = v["result"]["insns"].as_array().unwrap();
+    assert_eq!(i.len(), 2, "{s}");
+    assert_eq!(i[0]["addr"], "0x40010800");
+    assert_eq!(i[0]["at"], true);
+    assert!(i[0]["text"].as_str().unwrap().starts_with("e_b"), "{s}");
 }

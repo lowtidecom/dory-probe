@@ -444,6 +444,20 @@ pub static TABLE: &[Cmd] = &[
         "an e200z7's performance monitor: its registers, or with --events a count with the core running (halts only to set up and to read the end)",
         e2::pmc,
     ),
+    c(
+        &["e200", "dis"],
+        &[
+            pos_opt("ADDR", Addr, "where to start (default: the pc if halted, else the newest PC FIFO target: nothing halted)"),
+            opt("--count", Num, "N", "instructions (16)"),
+            opt("--before", Num, "BYTES", "start this far before ADDR (0: VLE has 16- and 32-bit words, so a start before it may be mid-instruction)"),
+            flag("--booke", "Book E code (default VLE)"),
+            opt("--objdump", Text, "PATH", "a powerpc objdump (default: DORY_OBJDUMP, then powerpc-linux-gnu-objdump etc on PATH, then WSL's)"),
+        ],
+        JT,
+        Inspect,
+        "VLE disassembly around the pc, read over Nexus (the core keeps running), by binutils' objdump",
+        e2::dis,
+    ),
     c(&["e200", "pcfifo"], &[], JT, Inspect, "an e200z7: the last eight change-of-flow targets, oldest first, read without stopping the core", e2::pcfifo),
     c(
         &["e200", "count"],

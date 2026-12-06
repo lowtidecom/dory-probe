@@ -2162,7 +2162,28 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
                 Ok(format!("reset into debug: Core0 at the reset vector, the BAM's MMU map, SWT_CR {cr:#010x}; Core1 held in reset until software starts it
 "))
             }
-            c => Err(format!("monitor {c}: 'status', 'flash' or 'reset'")),
+            c if c == "dis" || c.starts_with("dis ") => {
+                // `dis` (core 0's pc), `dis 1` (core 1's), `dis 0xADDR`: VLE by objdump, 12 instructions
+                let arg = c[3..].trim();
+                let cmd = crate::vle_dis::find(None).ok_or("no powerpc objdump on this host (binutils-powerpc-linux-gnu, or DORY_OBJDUMP)")?;
+                let (cpu, addr) = match arg {
+                    "" | "0" => (0, None),
+                    "1" if self.cores == 2 => (1, None),
+                    a => (0, Some(u32::from_str_radix(a.trim_start_matches("0x"), 16).map_err(|_| format!("monitor dis {a}: a core (0 or 1) or a hex address"))?)),
+                };
+                let (at, words) = self.on(cpu, |o| {
+                    let at = match addr {
+                        Some(a) => a,
+                        None => o.entry.map(|e| gdb_pc(&e)).ok_or_else(|| Error::Transport("the core isn't halted".into()))?,
+                    };
+                    Ok((at, o.nexus_read_words(at & !3, 13, dory_probe::e200_nexus::Size::Word)?))
+                })?;
+                let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_be_bytes()).skip((at & 3) as usize).collect();
+                let v = crate::vle_dis::run(&cmd, at, &bytes, false)?;
+                Ok(v.iter().take(12).map(|i| format!("{} {:#010x}  {}
+", if i.addr == at { "=>" } else { "  " }, i.addr, i.text)).collect())
+            }
+            c => Err(format!("monitor {c}: 'status', 'flash', 'reset' or 'dis [0|1|ADDR]'")),
         }
     }
 }
@@ -2474,4 +2495,55 @@ pub fn top(ctx: &mut Ctx) -> Result<(), Fail> {
     ctx.put("etpu_a", json!({"reads": got, "error": etpu_err, "serviced": serviced, "pending": pending.iter().map(|(b, c)| (format!("ch{b}"), *c)).collect::<BTreeMap<_, _>>(),
         "idler_first": idle.first().map(|w| hex(*w)), "idler_last": idle.last().map(|w| hex(*w))}));
     Ok(())
+}
+
+/// `e200 dis`: VLE (or Book E) disassembly by objdump, of bytes read over Nexus, around the pc or ADDR
+pub fn dis(ctx: &mut Ctx) -> Result<(), Fail> {
+    use crate::vle_dis;
+    let cmd = vle_dis::find(ctx.get("--objdump")).ok_or_else(|| {
+        Fail::new("unsupported", "no powerpc objdump: install binutils-powerpc-linux-gnu (user-space works: apt download + dpkg -x), or give --objdump PATH / DORY_OBJDUMP")
+    })?;
+    let count = ctx.num_or("--count", 16).clamp(1, 1024) as usize;
+    let before = ctx.num_or("--before", 0) & !1;
+    let booke = ctx.flag("--booke");
+    let given = ctx.num("ADDR");
+    attached(ctx, |ctx, o, id| {
+        let (at, from) = match given {
+            Some(a) => (a, "given"),
+            None if o.last_osr.debug() => (o.read_cpuscr()?.pc, "the pc (halted)"),
+            None if o.has_edbsr() => (watch::pcfifo(o)?[7], "the newest PC FIFO target (running, not stopped for this)"),
+            None => return Err(Fail::usage("the core is running and has no PC FIFO: give ADDR, or halt it")),
+        };
+        let start = at.wrapping_sub(before) & !1;
+        let a0 = start & !3;
+        let len = (start - a0) as usize + before as usize + count * 4;
+        let words = o.nexus_read_words(a0, len.div_ceil(4), dory_probe::e200_nexus::Size::Word)?;
+        let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_be_bytes()).skip((start - a0) as usize).collect();
+        let v = vle_dis::run(&cmd, start, &bytes, booke).map_err(|m| Fail::new("unsupported", m))?;
+        let mut shown = vec![];
+        let mut after = 0;
+        for i in v {
+            if i.addr >= at {
+                after += 1;
+                if after > count {
+                    break;
+                }
+            }
+            shown.push(i);
+        }
+        ctx.say(format!("{at:#010x}, {from}; {} by {}:", if booke { "Book E" } else { "VLE" }, cmd.join(" ")));
+        if before > 0 && !shown.iter().any(|i| i.addr == at) {
+            ctx.note(format!("no instruction starts at {at:#010x} counting from {start:#010x}: the start is mid-instruction, try another --before"));
+        }
+        for i in &shown {
+            let b: String = i.bytes.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ");
+            ctx.say(format!("{} {:#010x}  {b:<12} {}", if i.addr == at { "=>" } else { "  " }, i.addr, i.text));
+        }
+        ctx.put("addr", hex(at));
+        ctx.put("from", from);
+        ctx.put("region", region_by(id, at));
+        ctx.put("objdump", cmd.join(" "));
+        ctx.put("insns", shown.iter().map(|i| json!({"addr": hex(i.addr), "bytes": i.bytes.iter().map(|b| format!("{b:02x}")).collect::<String>(), "text": i.text, "at": i.addr == at})).collect::<Vec<_>>());
+        Ok(())
+    })
 }
