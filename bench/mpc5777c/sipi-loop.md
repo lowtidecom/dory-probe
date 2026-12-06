@@ -213,3 +213,25 @@ Set-up, C1 timed out, loopback on, `iq` (as run 8, clean), then ONE extra read, 
 | K2 | SIPI_ERR | correct (`rq2` reads it every time in run 8) |
 | K3 | LFAST GSR, DFSR | correct |
 | K4 | the target word, Nexus | correct |
+
+## Run 9 (2026-12-06, `nexus-runs/sipi-r9`): none of them
+
+All 12 boots correct: r1 and r2 0x1111_1111 with RAR, after the CSR3 re-read (it reads 0x20 after the w1c, TID 2
+with RAR and ACKR gone), SIPI_ERR (0), LFAST GSR and DFSR (0x8004_0000, 0), or the word over Nexus. My K1 guess was
+wrong, the other three right.
+
+So it isn't the extra reads either. What's left between run 7's lost reads and run 8/9's good ones is the read
+helper itself: run 7's T3 touches only channel 3. `rq2` also writes CDR0 (the 0xFEEDFACE preset) and reads CDR0 and
+CSR0. Maybe the lost answers went to channel 0 all along, or a CDR0 write puts something right.
+
+## Added after run 9 (before run 10): channel 0 untouched (`sipi-ch0.sh`)
+
+`rq3` is `rq2` with no CDR0 write: CDR0 only read, before the request and after. L: C1 timed out, loopback on, `iq`,
+then rq3 (r1), rq3 (r2), rq2 (r3), rq3 (r4). M: the same without C1 (control).
+
+| # | Prediction |
+|---|---|
+| L r1, r2 | my guess: lost (RAR, CDR3 0xDEADBEEF), and CDR0 unchanged by them (whatever it held from reset) |
+| L r3 | correct, as in runs 8 and 9 |
+| L r4 | no guess (if the CDR0 write fixes it for good, correct) |
+| M | all correct |
