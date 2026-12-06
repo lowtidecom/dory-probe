@@ -232,3 +232,18 @@ K0-K4. Prediction: I don't know. The one guess I'd make is that DBE is what arms
 the engines stop at K1 (Core0 halted, JCOMP up) and stay stopped at K2. Control: K0, and FZ7's K1 (CBI alone: ran).
 If DC doesn't read back 0x0000_6000, the write didn't take. No breakpoint is set (BWC1-3 at reset), so DBE alone
 shouldn't halt anything.
+
+FZ8 results (~/dory-n29 26d82f5, runs/fz8, 3 boots, the same each time, all rc 0, stock at the end):
+
+| # | Result |
+|---|---|
+| K0 | moves (~1.20 M rounds, TB1R ~42 k a window) |
+| K1 | DC 0x0000_6000 (CBI DBE) read back on A and B; both engines' rounds stop dead (0 in 2 s). TB1R keeps going (~42 k) |
+| K2 | Core0 running, JCOMP up: still stopped, TB1R moving |
+| K3 | Core0 halted again: still stopped |
+| K4 | CBI + DBE off: both run again by themselves (~1.19-1.20 M), DS 0 |
+
+So CBI needs DBE: with both, the engines halt their threads, and the TCRs run on (ndedi_stop_tcr not asserted,
+presumably). What I can't split here: whether the halt comes from the debug request (JCOMP is up the whole time,
+and that's a request by FZ3) or from CBI + DBE on their own. K2 doesn't help, as JCOMP stays up. Releasing JCOMP
+with CBI + DBE on would, but a JCOMP fall may reset the NDEDI (the halt 'lasts while the TAP enable does').
