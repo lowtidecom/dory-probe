@@ -1736,8 +1736,26 @@ pub fn ecc_inject(ctx: &mut Ctx) -> Result<(), Fail> {
         snap(o, "before", &mut steps);
         // 3. the two programs
         let m1 = crate::flash_c55::overprogram(o, &c, addr, first, Duration::from_secs(1))?;
-        let m2 = crate::flash_c55::overprogram(o, &c, addr, second, Duration::from_secs(1))?;
-        ctx.say(format!("{} {addr:#010x}: programmed {:08x}_{:08x} (MCR {m1:#010x}), then {:08x}_{:08x} over it (MCR {m2:#010x})", b.name, first[0], first[1], second[0], second[1]));
+        // the C55 can refuse the second (PEG clear: X1 on the DEVB, 2026-12-06); what the cells hold then is
+        // part of the answer, so the reads go on
+        let (m2, refused) = match crate::flash_c55::overprogram(o, &c, addr, second, Duration::from_secs(1)) {
+            Ok(m) => (format!("{m:#010x}"), None),
+            Err(e) if e.to_string().contains("PEG clear") => {
+                let m = o.nexus_read_words(c.regs, 1, crate::e200_nexus::Size::Word).map(|w| hex(w[0])).unwrap_or_default();
+                (m, Some(e.to_string()))
+            }
+            Err(e) => return Err(e.into()),
+        };
+        ctx.say(format!(
+            "{} {addr:#010x}: programmed {:08x}_{:08x} (MCR {m1:#010x}), then {:08x}_{:08x} over it ({})",
+            b.name,
+            first[0],
+            first[1],
+            second[0],
+            second[1],
+            match &refused { None => format!("MCR {m2}"), Some(e) => format!("REFUSED: {e}") }
+        ));
+        ctx.put("second_program", json!({"mcr_after": m2, "refused": refused}));
         // the blank check read this block through the PFLASH line buffers: another part of it read now, so the
         // reads below come from the array
         let away = if addr - b.base < b.size / 2 { b.base + b.size / 2 } else { b.base };
@@ -1814,7 +1832,7 @@ pub fn ecc_inject(ctx: &mut Ctx) -> Result<(), Fail> {
         v["step"] = json!("after clearing");
         steps.push(v);
         let expect = [first[0] & second[0], first[1] & second[1]];
-        ctx.say(format!("cells should hold {:08x}_{:08x}", expect[0], expect[1]));
+        ctx.say(format!("cells should hold {:08x}_{:08x}{}", expect[0], expect[1], if refused.is_some() { " if the second program had been taken" } else { "" }));
         ctx.say(format!("Nexus read: {nx_s}"));
         ctx.say(format!("core read:  {core_s} (OSR {osr}); MCSR {}, MCAR {}, MCSRR0 {}", spr["mcsr"].as_str().unwrap_or(""), spr["mcar"].as_str().unwrap_or(""), spr["mcsrr0"].as_str().unwrap_or("")));
         for s in &steps {

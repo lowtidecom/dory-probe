@@ -51,3 +51,44 @@ same with bit k cleared as well. At the end of each boot: erase Large 1, `flash 
 | X1d | every inject: the clear leaves no new NCF bit set (`ncf_left` empty), MCR without EER/RWE/SBC | none |
 | X1e | each boot ends with Large 1 blank, the stock image verified, `safety` as SF1a (NCF 42+43 only, ERM clean); `status` running at OSR 0x201 at the end | SF1a |
 | X1f | every command rc 0 (the injects too: a read error is a result, not a failure) | none |
+
+## X1 results
+
+~/dory-n25 (ed33b11), 3 boots, output on the bench in runs/x1. Every boot gave the same answers.
+
+| Variant | Second program | Read (Nexus and core) | Flags |
+|---|---|---|---|
+| U (5555.. then AAAA..) | refused: PEG clear, MCR 0x0000_0411 | not read (the command stopped there) | - |
+| S1, S2, S4, S5, S6, S7 | refused, the same | not read | - |
+| S3 (bit 3 too) | taken | FFFF_FFFF_FFFF_FFF6 both ways, the cells' AND | none: MCR 0x600, ADR 0, ERM SR 0, NCF as before, MCSR 0 |
+| S8 (bit 8 too) | taken | FFFF_FFFF_FFFF_FEFE both ways | none |
+
+- X1a, X1b: fail. The over-program of U was refused, so there was nothing to read.
+- X1c: fails as written: none of the eight came out correctable or uncorrectable. Six were refused and two were
+  taken clean. It is the same k each boot (S3 and S8 taken), which was the one part of X1c that held.
+- X1d: holds for the two that ran (nothing set, nothing to clear).
+- X1e, X1f: X1e holds: each boot ended with Large 1 erased, the stock image verified (143360 bytes, 1.2 s),
+  `safety` with NCF 42+43 only and the ERM clean, and `status` OSR 0x201 at the end. X1f doesn't: the refused
+  injects exited 1 (target_fault), where I'd said a read error is a result. A refusal stopped the command before
+  the reads.
+
+My explanation, not tested yet: the C55 checks an over-program against the ECC. It takes one when the new
+doubleword's check bits only clear bits already there (syndrome 0, the S3 and S8 case), and refuses it with PEG
+clear when a check bit would have to go 0 --> 1. OPP0-3 read 0 here, so this isn't over-program protection. It
+would mean an over-program can't make an ECC error on this part at all, single or double, which would be a good
+thing for the part and bad for this item. Nothing I have of the RM text says it, so it's a guess.
+
+Two things X1 didn't look at: what the cells hold after a refused over-program (the command stopped before
+reading), and whether the first program of U was the one refused (both look the same in MCR). ecc-inject now
+reads on after a refused second program and says so (`second_program.refused`).
+
+## Run X2, pre-registered before it ran
+
+`ecc2.sh`, dory ~/dory-n26 (the commit adding this section), same ADDR and erase each time, 3 boots: U, S1 and
+S3 again (S3 as the control).
+
+| # | Prediction | Control |
+|---|---|---|
+| X2a | U and S1: the second program refused again (PEG clear), the first taken | X1 |
+| X2b | after the refusal the cells still hold the first program's doubleword (5555_5555_5555_5555, and FFFF_FFFF_FFFF_FFFE), read clean both ways, no EER/SBC, ERM clean, no new NCF: the refused program wrote nothing | S3, taken, reads the AND |
+| X2c | every command rc 0; each boot ends on the stock image verified, `safety` as SF1a | X1e |

@@ -223,6 +223,10 @@
         "siu_rsr": "0x00000000"
       },
       "second": "ffffffff_fffffffc",
+      "second_program": {
+        "mcr_after": "0x00000600",
+        "refused": null
+      },
       "spr": {
         "dear": "0x00000000",
         "esr": "0x00000000",
