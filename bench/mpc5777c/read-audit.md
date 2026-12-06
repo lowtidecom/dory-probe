@@ -29,7 +29,9 @@ freezes them while JCOMP is up, freeze.md FZ5, which changes the loop's timing, 
   CMU_0-8 0xC3E6_C200-0xC3E6_C440: `capture --read` up to 20 hits in 20 s (pc, LR of each load), then
   `count --read` over the range for 60 s.
 
-Then on the last boot, the hour: each block counted for 15 min, and the control word again.
+Then the hour: `ra1long.sh`, each block counted for 15 min on a boot of its own (reset, 5 s, the control word 30 s,
+then the block), one lock per block so H's batch can run between (changed before any run: H's 264 MHz batch is
+queued on the same lock). `ra1.sh` runs with LONG=0.
 
 Lines:
 - A1 (set-up): both controls count more than 0, and the range's rate is within 20% of the word's (one load a pass,
