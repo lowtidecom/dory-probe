@@ -264,3 +264,17 @@ Prediction: the NDEDI is a JTAG client, and the RM says a JCOMP fall resets the 
 0x6000 at K3 and prm2 barely moved, the halt outlives the drop. Anything in between (DC 0 but prm2 didn't move, or
 the reverse) I'd write down as is. Control: K2 (JCOMP up, Core0 running: stopped, FZ8). 3 boots, `reset` to stock at
 the end. Nothing here writes anything but DC, which FZ8 already did.
+
+FZ9 results (~/dory-n29, nexus-runs/fz9, 3 boots, the same each time, all rc 0, stock at the end, OSR 0x201):
+
+| # | Result |
+|---|---|
+| K1/K2 | as FZ8: DC 0x0000_6000 read back, both engines stopped (0 rounds), with Core0 halted and running |
+| K3 | after JCOMP low ~3 s: DC 0x0000_0000 and DS 0 on both, both 'running'. prm2 moved 1.56 M (A) and 1.64 M (B) across the drop |
+| K4 | JCOMP up again: running, ~1.19 M a window |
+| K5 | `cbi off --dbe` finds DC already 0 (0 --> 0); still running |
+
+So the prediction holds: a JCOMP fall resets the NDEDI, CBI and DBE with it, and the engines go back to work on
+their own. Nothing has to raise JCOMP again for that. The one loose bit: 1.56 M rounds is about 2.6 s at 600 k/s, a
+little short of the 3 s sleep plus the command times, so I can't place the restart closer than 'during the low time,
+within ~0.5 s of the fall'. The SWD-side lesson stands: a CBI halt only lasts while the probe holds JCOMP.
