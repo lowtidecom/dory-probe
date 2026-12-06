@@ -65,3 +65,16 @@ The coordinator asked for this again; K1 (387f5b8) already did it with `reset --
 | K2c | new `status`: rc 0, halted, no check | K2b |
 | K2d | new `regs` and `peek`: the warning, then rc 0 at 1000 kHz | K2b |
 | K2e | new plain `reset` with no `--khz`: rc 0, the stock image runs: SYSDIV back to 0x10, `status` OSR 0x201 | K2b's `reset --halt` |
+
+## Run K2 results (~/dory-n29 b2b613f, nexus-runs/k2, 27 commands, 3 boots, the same each time)
+
+| # | Result |
+|---|---|
+| K2a | holds 3/3: 0x10 --> 0x0C |
+| K2b | holds 3/3: old `regs` and `reset --halt` rc 1, "e_ori r30 (r31) didn't complete (OSR 0x201 [MCLK])" |
+| K2c | holds 3/3: OSR 0x209, rc 0 |
+| K2d | holds 3/3: `regs` rc 0; `peek` warns "TCK check failed (...); going on at 1000 kHz unchecked. A slow core clock does this (SIU_SYSDIV /16): `e200 reset` recovers" and gives rc 0 |
+| K2e | holds 3/3 in what matters: plain `reset`, no `--khz`, rc 0, then OSR 0x201. SYSDIV read 0x0400_3110 after, not 0x10: my prediction was wrong there, as the stock image runs after a plain reset and sets its own clocks |
+
+So today's build gets out of a 1 MHz core with nothing but `dory e200 reset`, and every other command keeps going at
+the start clock with a warning that says what to do.
