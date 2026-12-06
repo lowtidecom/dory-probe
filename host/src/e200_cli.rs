@@ -2062,7 +2062,8 @@ pub fn gdbserver(ctx: &mut Ctx) -> Result<(), Fail> {
 /// and read back from SDM through the halted core; P[23:0] put back after (A1 `p = imm`). Engine halted inside a
 /// thread (DS HAT) only: forced channel accesses in halt_idle are unspecified. The frame is found, not guessed (run 4
 /// read the wrong one): P is stored first, then a nonce loaded into P and stored in slot AID + 20, and the frame
-/// holding the nonce among the enabled channels' (CnCR CPR != 0) is the serviced one. `--cpba` skips the search.
+/// holding the nonce is the serviced one (the enabled channels' frames searched first, then every other
+/// channel's: a disabled channel's thread can still be running). `--cpba` skips the search.
 /// TB1R/TB2R read just before and after, as a check on TCR1/TCR2.
 pub fn etpu_regs(ctx: &mut Ctx) -> Result<(), Fail> {
     use dory_probe::e200_etpu as et;
@@ -2107,9 +2108,13 @@ pub fn etpu_regs(ctx: &mut Ctx) -> Result<(), Fail> {
             None => {
                 let mut seen = vec![];
                 let mut found = None;
-                for (ch, cr) in cncr.iter().enumerate() {
+                // the enabled channels first; then the rest, since a disabled channel's thread can still be the one
+                // running (P104's WMO 1 trial, run 7)
+                let mut order: Vec<(usize, &u32)> = cncr.iter().enumerate().filter(|(_, cr)| *cr >> 28 & 3 != 0).collect();
+                order.extend(cncr.iter().enumerate().filter(|(_, cr)| *cr >> 28 & 3 == 0));
+                for (ch, cr) in order {
                     let c = cr & 0x7FF;
-                    if cr >> 28 & 3 == 0 || seen.contains(&c) {
+                    if seen.contains(&c) {
                         continue;
                     }
                     seen.push(c);
@@ -2123,7 +2128,7 @@ pub fn etpu_regs(ctx: &mut Ctx) -> Result<(), Fail> {
                 match found {
                     Some((_, c)) => c,
                     None => {
-                        return Err(Fail::new("not_found", format!("the nonce {nonce:#08x} isn't in any enabled channel's frame (CPBAs {})", seen.iter().map(|c| format!("{c:#x}")).collect::<Vec<_>>().join(" "))).hint("give --cpba, the serviced channel's"))
+                        return Err(Fail::new("not_found", format!("the nonce {nonce:#08x} isn't in any channel's frame (CPBAs {})", seen.iter().map(|c| format!("{c:#x}")).collect::<Vec<_>>().join(" "))).hint("give --cpba, the serviced channel's"))
                     }
                 }
             }
@@ -2158,6 +2163,7 @@ pub fn etpu_regs(ctx: &mut Ctx) -> Result<(), Fail> {
         ctx.put("cpba", format!("{cpba:#x}"));
         ctx.put("cpba_given", given.is_some());
         ctx.put("chan_cncr_cpba", format!("{chan_cpba:#x}"));
+        ctx.put("cncr", cncr.iter().map(|w| hex(*w)).collect::<Vec<_>>());
         ctx.put("nonce", format!("{nonce:#08x}"));
         ctx.put("nonce_ok", nonce_ok);
         ctx.put("words", words.iter().map(|w| hex(*w)).collect::<Vec<_>>());

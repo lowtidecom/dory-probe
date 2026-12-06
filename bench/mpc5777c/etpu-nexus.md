@@ -258,3 +258,19 @@ P104, three boots: MCR, halt, `regs`, MCR, `regs`, `regs --cpba 0x40` (the contr
 | regs --cpba 0x40 | nonce_ok false (the control: slots read from a frame that wasn't written) |
 | go, status | running |
 
+### Run 7 results (2026-12-06, `nexus-runs/etpu-r7`): FAILED, an empty search
+
+Every `regs` without `--cpba` stopped with "the nonce isn't in any enabled channel's frame (CPBAs )": no channel had
+CnCR CPR != 0 at the halt, so there was nothing to search. Channel 3's thread runs on with the channel disabled (P104's
+last trials are WMO 1, which leaves the thread running). The rest held on all three boots: MCR 0x000B_0000 before,
+between and after (so run 6's SDMERR came from the core's reads of unwritten SDM, not from the dump), CFSR and MPC/HAT
+unchanged, `--cpba 0x40` said nonce_ok false (the control), and go ran the engine.
+
+Fixed: the search takes the enabled channels' frames first, then every other channel's, and `regs` puts all 32
+CnCR words in its result.
+
+## Run 8 (pre-registered): `etpu7.sh` again with the fix
+
+Same script and predictions as run 7. Added: the CnCR words are recorded, and the frame found is CPBA 0 by the second
+pass (a disabled channel's), unless channel 3's CnCR reads something else, in which case the CnCR list says why.
+
