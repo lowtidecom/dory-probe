@@ -285,3 +285,15 @@ E asked whether TB2R (0xC3FC0028 for A, 0x48 for B) stops with the engines. TCR2
 angle logic), so it might not behave like TCR1. `fz10.sh` is FZ8's K0, K1 and K4 with TB2R read twice, 2 s apart, as
 well. Prediction: same as TB1R, so it keeps counting at K1. Control: K0 has to show TB2R moving. If P168 leaves TCR2
 stopped (no TCR2CTL clock), K0 shows 0 and this run can't answer the question. 3 boots, `reset` to stock at the end.
+
+FZ10 results (~/dory-n29, nexus-runs/fz10, 3 boots, the same each time, all rc 0, stock at the end, OSR 0x201):
+
+| # | Result |
+|---|---|
+| K0 | prm2 ~1.35 M a window, TB1R and TB2R both ~47.5 k on A and B (the control holds: TCR2 counts) |
+| K1 | DC 0x6000 on both; prm2 0; TB1R ~47.4-48.0 k, TB2R ~47.3-47.9 k: both still counting |
+| K2 | all running again |
+
+So neither TCR stops under CBI + DBE. TB2R runs at the same rate as TB1R here, so P168 likely clocks TCR2 the same
+way, and I can't say anything about an angle-mode TCR2. Windows are ~47 k instead of FZ8's ~42 k because each look
+does six reads instead of four.
