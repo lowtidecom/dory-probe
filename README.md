@@ -554,6 +554,10 @@ halting Core1 in lockstep sets NCF 42 (G7398); no reaction is armed, so it only 
 If NCF 42 IS enabled it refuses (`refused_by_policy`, exit 1) and spells out the reaction, unless you give it
 `--force`. See `bench/mpc5777c/lockstep-guard.md`.
 
+Looking at Core1 without halting it is fine. `status`, `nexus read`, `pcfifo`, `profile`, `nexus watch` (all with
+`--cpu 1`) and `top` left NCF 42 clear in 3 of 3 boots, while `halt --cpu 1` set it every time
+(`bench/mpc5777c/core1-nohalt.md`).
+
 ### eTPU
 
 The eTPU engines' debug state over their own Nexus. `--engine a|b|c`:

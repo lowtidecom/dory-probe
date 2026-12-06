@@ -116,3 +116,9 @@ Control: run 1 itself (same script, the old Dory: bit 10 already set before the 
 | L1-F | PASS: after `halt --cpu 1 --force`, NCF_S1 0xC00 and IRQ_STAT 0x2, with the `--force` warning. STAT 0x0B (state 3, FAULT) after OP3, same as P46's reading once NCF_TO ran out; no reset reaction was armed, and the board was reset after each boot. |
 
 The board answered `status` at the end (OSR 0x201, the stock image running).
+
+## Reads that don't halt Core1 (core1-nohalt.md, 2026-12-06)
+
+N1-N6: `status --cpu 1`, `nexus read --cpu 1`, `pcfifo --cpu 1`, `profile --cpu 1` (PC FIFO), `nexus watch --cpu 1`
+and `top` left NCF 42 clear 3/3 with lockstep on, where `halt --cpu 1` set it 3/3. So the guard is right to leave
+them alone: it only needs to look at commands that halt Core1, and that's all it does.

@@ -32,3 +32,26 @@ change is a sentence in the lockstep guard's notes saying they're safe. If one o
 gets that command too.
 
 Board goes back with `e200 reset` to the stock image; no flash touched.
+
+## Run results (2026-12-06, ~/dory-n27, runs/ch1 on bench-d9)
+
+32 commands, 3 boots, every one rc 0, and every boot gave the same answers. NCF_S1 is 0x0000_0800 (NCF 43 only,
+ERROR_IN, always set on this board) after the start, N0 and N1-N6; 0x0000_0C00 (NCF 42 too) after N7. X1 moved
+between the two Core0 reads after every step, so Core1 never stopped for N1-N6.
+
+| # | Result |
+|---|---|
+| N0 | clear 3/3 |
+| N1 | clear 3/3, OSR 0x201 |
+| N2 | clear 3/3, X1 read through Core1's RWA (0x0026_2705 etc.). I only read it once per boot, so "moving between two reads" wasn't tested by N2 itself; the Core0 reads around it moved |
+| N3 | clear 3/3, all eight 0x4001_01AA |
+| N4 | clear 3/3, 200 of 200 at 0x4001_01AA, never halted |
+| N5 | clear 3/3, a hit on the first poll of DC1 |
+| N6 | clear 3/3 |
+| N7 | SET 3/3 (the control works), with the guard's warning each time; pc 0x4001_01AA |
+| N8 | holds: rc 0 throughout, stock image and OSR 0x201 at the end |
+
+So: on this board, only halting Core1 sets NCF 42. Its OnCE status, Nexus RWA reads, PC FIFO, profile, DC1 watch
+and `top` don't. Those are already what `--cpu 1` does for reads on a running z7 (`peek`/`read` go over Nexus when
+the core runs, `profile` uses the PC FIFO unless `--halt`), so nothing in the code changes. The lockstep guard's
+notes now say these are safe.
