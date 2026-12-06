@@ -1328,6 +1328,7 @@ Things these turned up:
 | the same on 13a27e9 vs today | old: SWT_A 18.8 M ticks/s window, STM moving; new: 0. Bisect: 72a2c04 (JCOMP kept up) | freeze.md FZ3, FZ4 |
 | with `--tap-release`: halt Core0 / halt Core1 | Core0's halt: FRZ 1 timers 0 (ratio 0.000); Core1's halt: still counting (0.85, the reads' own JCOMP time); FRZ 0 ratio 0.99-1.02 | freeze.md FZ5 |
 | eTPU_A TCR1 | counts through a Core0 halt, JCOMP up (ratio 1.00): no freeze | freeze.md FZ1 |
+| eTPU NDEDI DC out of reset; CBI alone; CBI + DBE | DC 0; CBI (0x4000) doesn't halt the engines; CBI + DBE (0x6000) stops both engines' threads 0 rounds in 2 s, TCR1 still counting, stays stopped with Core0 running and JCOMP up, runs again on `cbi off --dbe` (3/3, E's P168 image) | freeze.md FZ6-FZ8, `e200 etpu cbi` |
 
 Things these turned up:
 - Since 72a2c04 Dory's default (JCOMP kept up, against NCF 9) holds the MPC5777C's debug freeze, so every FRZ-1
@@ -1336,3 +1337,18 @@ Things these turned up:
   the coordinator's or owner's call.
 - A Core1 halt alone doesn't freeze PIT/STM/SWT_A; only Core0's debug mode or JCOMP does. Sent to M as a table.
 - eMIOS (my set-up never counted) and DECFILTER (no counter) aren't measured.
+
+## N's seventh list: slow-core reset, JCOMP vs the NDEDI, gdb on Core1 (2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| SIU_SYSDIV /16 on purpose, then a plain `reset` | old build (13a27e9-era) `regs`/`reset --halt` fail 'e_ori r30 didn't complete' 3/3; today's `status` and `regs` rc 0, `peek` warns and goes on at 1000 kHz, plain `reset` (no `--khz`) rc 0, then OSR 0x201, 3/3. Fixed in 387f5b8 already | sick.md K2 |
+| CBI + DBE on, JCOMP let go ~3 s (`status --tap-release`), raised again | DC 0 and DS 0 on both engines after, both running; prm2 +1.56 M / +1.64 M across the drop (~2.6 s at 600 k/s); still running with JCOMP up. So a JCOMP fall resets the NDEDI. Sent to E for G7746 | freeze.md FZ9 |
+| `e200 gdbserver --cpu 1` (read-only by default) | memory over Core1's Nexus, pc from the PC FIFO, other registers 'x'; c/s/Z/M/P refused; NCF 42 clear 3/3, X1 counting, OSR 0x201. Control `--allow-ncf42`: NCF 42 set 3/3 | core1-nohalt.md N9/N10, a31e6fb |
+
+Things these turned up:
+- gdb takes an E reply to `c` or `s` as a warning, then says "Program stopped." So a script sees no error for a
+  refused continue. The server did refuse, and nothing ran or stopped. A refused memory write shows only as
+  "Cannot access memory".
+- The pc a read-only gdb shows is the last branch target, which on a tight loop is the loop's top, not the
+  instruction the core is on.
