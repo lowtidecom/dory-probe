@@ -129,6 +129,7 @@ pub fn settle(bench: &mut cli::Bench, d: &mut dyn Link) -> Result<(), Error> {
         return Ok(());
     }
     flush(d)?;
+    bench.flushes += 1;
     bench.settled = bench.is_session();
     Ok(())
 }

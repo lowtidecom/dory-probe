@@ -169,6 +169,7 @@ impl Session {
             "part": Value::Null,
             "clocks": b.clocks,
             "clock_checks": b.clock_checks,
+            "flushes": b.flushes,
             "requests": self.requests,
             "uart_tap": b.tap.as_ref().map(|t| json!({"mask": t.mask, "baud": t.baud})),
             "pins_held": b.held.as_ref().map(|h| json!({"part": h.part_name()})),

@@ -324,6 +324,8 @@ pub struct Bench {
     pub clocks: BTreeMap<&'static str, u32>,
     /// How many times this session checked or searched for a clock
     pub clock_checks: u32,
+    /// How many times this session stopped and drained a left-over engine script ([`crate::base_cli::settle`])
+    pub flushes: u32,
     /// A session's Dory interface has had any left-over engine script stopped and drained, and no command has
     /// failed since (one could have left a script running): no need to do it again
     pub settled: bool,
@@ -398,7 +400,7 @@ impl Drop for Bench {
 impl Bench {
     pub fn new(serial: Option<&str>, fake: Option<&str>) -> Bench {
         let t = fake.and_then(dory_probe::fake_bench::bench).map(|t| dory_probe::fake_link::Shared(std::rc::Rc::new(std::cell::RefCell::new(t))));
-        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, settled: false, tap: None, held: None, tap_enable: None, tap_enable_on: false, tap_release: false, tap_enable_keep: false, tap_enable_bad: None, ops_checked: false, ncf42_warned: false }
+        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, flushes: 0, settled: false, tap: None, held: None, tap_enable: None, tap_enable_on: false, tap_release: false, tap_enable_keep: false, tap_enable_bad: None, ops_checked: false, ncf42_warned: false }
     }
 
     /// A bench that keeps what it opens, for a session
