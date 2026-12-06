@@ -558,6 +558,11 @@ halting Core1 in lockstep sets NCF 42 (G7398); no reaction is armed, so it only 
 If NCF 42 IS enabled it refuses (`refused_by_policy`, exit 1) and spells out the reaction, unless you give it
 `--force`. See `bench/mpc5777c/lockstep-guard.md`.
 
+Note that NCF 42 isn't the only way a Core1 halt bites. If Core1 holds a SEMA4 gate when you halt it, Core0 sits in
+its critical section waiting for that gate, and on the stock image SWT_A then resets the part (G7900, from C's
+`halt --cpu 1 --force`). Core0 can free the gate with SEMA4_RSTGT (0xFFF2_4100: 0xE200, then 0x1D00 + the gate),
+but Core1 isn't told, so after that it wants a reset, not a `go`.
+
 Looking at Core1 without halting it is fine. `status`, `nexus read`, `pcfifo`, `profile`, `nexus watch` (all with
 `--cpu 1`) and `top` left NCF 42 clear in 3 of 3 boots, while `halt --cpu 1` set it every time
 (`bench/mpc5777c/core1-nohalt.md`).
