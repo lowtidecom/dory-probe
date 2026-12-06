@@ -9566,7 +9566,7 @@
           "command": "e200 gdbserver",
           "level": "debug",
           "level_note": "",
-          "summary": "GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2, halted and resumed together"
+          "summary": "GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2, halted and resumed together; `monitor` status, flash, reset [halt], dis, safety, edma [a|b], etpu status [a|b|c]"
         },
         {
           "args": [

@@ -572,7 +572,7 @@ pub static TABLE: &[Cmd] = &[
         &[opt("--port", Num, "PORT", "on 127.0.0.1 (3333; 0 picks one, said on stderr)"), flag("--log", "each packet and reply on stderr")],
         JT,
         Debug,
-        "GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2, halted and resumed together",
+        "GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2, halted and resumed together; `monitor` status, flash, reset [halt], dis, safety, edma [a|b], etpu status [a|b|c]",
         e2::gdbserver,
     ),
     c(

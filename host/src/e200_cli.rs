@@ -1705,18 +1705,29 @@ fn etpu_on<T>(o: &mut O, e: dory_probe::e200_etpu::Engine, f: impl FnOnce(&mut O
     Ok(v)
 }
 
-fn etpu_say(ctx: &mut Ctx, e: &dory_probe::e200_etpu::Engine, s: &dory_probe::e200_etpu::Status) {
+/// The lines of `e200 etpu status` (and gdb's `monitor etpu status`)
+fn etpu_lines(e: &dory_probe::e200_etpu::Engine, s: &dory_probe::e200_etpu::Status) -> Vec<String> {
     use dory_probe::e200_etpu as et;
-    ctx.say(format!("{}: {}", e.name, if s.halted { "halted" } else { "running" }));
-    ctx.say(format!("DC {:#010x} {}", s.dc, et::dc_names(s.dc).join(" ")));
-    ctx.say(format!("DS {:#010x} {}", s.ds, et::ds_names(s.ds).join(" ")));
+    let mut v = vec![
+        format!("{}: {}", e.name, if s.halted { "halted" } else { "running" }),
+        format!("DC {:#010x} {}", s.dc, et::dc_names(s.dc).join(" ")),
+        format!("DS {:#010x} {}", s.ds, et::ds_names(s.ds).join(" ")),
+    ];
     if s.halted {
-        ctx.say(format!("microPC {:#06x}", s.mpc));
+        v.push(format!("microPC {:#06x}", s.mpc));
         let f = et::cfsr_fields(s.cfsr);
         let line = f.iter().map(|(n, v)| format!("{n} {v}")).collect::<Vec<_>>().join(" ");
-        ctx.say(format!("CFSR {:#010x}: {line}", s.cfsr));
+        v.push(format!("CFSR {:#010x}: {line}", s.cfsr));
     } else {
-        ctx.say("(microPC and CFSR read 0 unless halted)");
+        v.push("(microPC and CFSR read 0 unless halted)".into());
+    }
+    v
+}
+
+fn etpu_say(ctx: &mut Ctx, e: &dory_probe::e200_etpu::Engine, s: &dory_probe::e200_etpu::Status) {
+    use dory_probe::e200_etpu as et;
+    for l in etpu_lines(e, s) {
+        ctx.say(l);
     }
     ctx.put("engine", e.name);
     ctx.put("halted", s.halted);
@@ -2183,16 +2194,34 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
 ".into() } else { self.flashed.join("
 ") + "
 " }),
-            "reset" => {
+            "reset" | "reset halt" => {
                 // Core0 into debug at the vector (G7376), the BAM's MMU map and the SWTs off, as `e200 reset --halt`;
-                // Core1 is held in reset until software starts it
+                // Core1 is held in reset until software starts it. The reset itself at the start clock (1 MHz), as a
+                // core on a slow clock (SIU_SYSDIV /16, sick.md K1) may not keep up with the session's; the part
+                // comes out of reset on its own clock, so the session's goes back on for the rest
                 let cr = self.on(0, |o| {
-                    o.reset_halt(Duration::from_millis(20))?;
+                    let hz = o.j.dap.hz;
+                    o.j.dap.swj_clock(dory_probe::tck::START_KHZ * 1000)?;
+                    let r = o.reset_halt(Duration::from_millis(20));
+                    o.j.dap.swj_clock(hz)?;
+                    r?;
                     o.bam_mmu()?;
                     e200::swt_off(o)
                 })?;
                 self.set_pc = [None, None];
-                Ok(format!("reset into debug: Core0 at the reset vector, the BAM's MMU map, SWT_CR {cr:#010x}; Core1 held in reset until software starts it
+                // a two-core session: Core1 is in reset now (the part's own reset holds it), so gdb gets Core0 alone,
+                // as when gdbserver starts on a part with Core1 in reset; if something did start it, it's halted
+                let mut c1 = String::new();
+                if self.cores == 2 {
+                    if self.on(1, |o| Ok(o.status()?.0 & e200::osr::RESET != 0))? {
+                        self.cores = 1;
+                        c1 = " (gdb's thread 2 is gone: Core1 is in reset)".into();
+                    } else {
+                        self.on(1, |o| o.halt().map(|_| ()))?;
+                        c1 = " (Core1 isn't in reset here: halted)".into();
+                    }
+                }
+                Ok(format!("reset into debug: Core0 at the reset vector, the BAM's MMU map, SWT_CR {cr:#010x}; Core1 held in reset until software starts it{c1}
 "))
             }
             c if c == "dis" || c.starts_with("dis ") => {
@@ -2216,7 +2245,56 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
                 Ok(v.iter().take(12).map(|i| format!("{} {:#010x}  {}
 ", if i.addr == at { "=>" } else { "  " }, i.addr, i.text)).collect())
             }
-            c => Err(format!("monitor {c}: 'status', 'flash', 'reset' or 'dis [0|1|ADDR]'")),
+            "safety" => {
+                let sf = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.safety.clone()).ok_or("no [safety] in the mpc5777c part file")?;
+                let r = self.on(0, |o| dory_probe::e200_safety::read(o, &sf))?;
+                Ok(dory_probe::e200_safety::report(&r, &sf).0.join("
+") + "
+")
+            }
+            c if c == "edma" || c.starts_with("edma ") => {
+                // `edma` (both instances' active channels), `edma a` / `edma b`
+                let e = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.edma.clone()).ok_or("no [edma] in the mpc5777c part file")?;
+                let w = c[4..].trim().to_ascii_uppercase();
+                let inst: Vec<_> = e.instances.iter().filter(|(n, _)| w.is_empty() || n.to_ascii_uppercase().ends_with(&format!("_{w}"))).cloned().collect();
+                if inst.is_empty() {
+                    return Err(format!("monitor {c}: 'edma', 'edma a' or 'edma b'"));
+                }
+                let mut out = String::new();
+                for (name, base) in inst {
+                    let r = self.on(0, |o| dory_probe::e200_edma::read(o, base, e.channels as usize))?;
+                    out += &(dory_probe::e200_edma::report(&name, base, &r, None).0.join("
+") + "
+");
+                }
+                Ok(out)
+            }
+            c if c == "etpu" || c.starts_with("etpu ") => {
+                // `etpu status [a|b|c]` (a by default)
+                use dory_probe::e200_etpu as et;
+                let mut w = c.split_whitespace().skip(1);
+                let (what, n) = (w.next().unwrap_or("status"), w.next().unwrap_or("a"));
+                let e = match (what, et::engine(n), w.next()) {
+                    ("status", Some(e), None) => e,
+                    _ => return Err(format!("monitor {c}: 'etpu status [a|b|c]'")),
+                };
+                let (did, st) = self.on(0, |o| {
+                    use dory_probe::e200::Jtag;
+                    let r = (|| {
+                        et::open(&mut o.j, e)?;
+                        Ok((et::read(&mut o.j, et::reg::DID)?, et::status(&mut o.j)?))
+                    })();
+                    // the TAP back to the OnCE whatever happened
+                    o.j.pause_dr()?;
+                    o.j.scans(&[e200::Scan::ir(o.aux_ir as u64, e200::JTAGC_IR_LEN)])?;
+                    r
+                })?;
+                Ok(format!("DID {did:#010x}
+") + &etpu_lines(&e, &st).join("
+") + "
+")
+            }
+            c => Err(format!("monitor {c}: 'status', 'flash', 'reset [halt]', 'dis [0|1|ADDR]', 'safety', 'edma [a|b]' or 'etpu status [a|b|c]'")),
         }
     }
 }

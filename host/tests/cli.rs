@@ -710,12 +710,24 @@ fn e200_gdbserver_on_the_fake_z7() {
     // outside the part file's flash areas: refused
     assert!(ask("vFlashErase:40000000,4000").starts_with('E'));
     assert!(ask("qRcmd,737461747573").len() > 10);
+    // the newer monitor commands answer on the fake (text back), and a wrong one names them all
+    let mon = |ask: &mut dyn FnMut(&str) -> String, c: &str| -> String {
+        let r = ask(&format!("qRcmd,{}", c.bytes().map(|b| format!("{b:02x}")).collect::<String>()));
+        assert!(!r.starts_with('E'), "monitor {c}: {r}");
+        String::from_utf8(unhex_t(&r)).unwrap()
+    };
+    assert!(mon(&mut ask, "safety").contains("FCCU"), "monitor safety");
+    assert!(mon(&mut ask, "edma").contains("eDMA_A"), "monitor edma");
+    assert!(mon(&mut ask, "edma b").contains("eDMA_B"), "monitor edma b");
+    assert!(mon(&mut ask, "etpu status").contains("DID"), "monitor etpu status");
+    assert!(ask("qRcmd,6e6f7065").starts_with('E') || String::from_utf8(unhex_t(&ask("qRcmd,6e6f7065"))).unwrap().contains("etpu status"));
     // Core1 runs two `e_b .` words from 0x4001_0800 (fake_e200.rs): the pc set to the second, a step stays there
     assert_eq!(&g1[32 * 8..33 * 8], "40010800");
     assert_eq!(ask("P40=40010804"), "OK");
     assert_eq!(ask("p40"), "40010804");
     assert_eq!(ask("s"), "T05thread:2;");
     assert_eq!(ask("p40"), "40010804");
+    assert!(mon(&mut ask, "reset halt").contains("reset into debug"), "monitor reset halt");
     assert_eq!(ask("D"), "OK");
     let mut out = String::new();
     child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
@@ -787,6 +799,69 @@ fn e200_gdbserver_with_core1_in_reset() {
     assert!(child.wait().unwrap().success(), "{out}");
     assert!(out.contains("\"cores\":1") && out.contains("\"core1\":\"held in reset\""), "{out}");
     assert!(out.contains("\"flashed\":["), "{out}");
+}
+
+/// gdb on a core too slow for stuffed instructions (the e200z7-sick fake): a register read fails, `monitor reset
+/// halt` gets it back (the pin reset, at the start clock), and then the registers read
+#[test]
+fn e200_gdbserver_monitor_reset_halt_on_a_sick_core() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::process::Stdio;
+    let mut child = Command::new(DORY)
+        .args(["e200", "gdbserver", "--port", "0", "--fake", "e200z7-sick", "--json"])
+        .current_dir(fixtures())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut err = BufReader::new(child.stderr.take().unwrap());
+    let mut line = String::new();
+    let port: u16 = loop {
+        line.clear();
+        assert!(err.read_line(&mut line).unwrap() > 0, "dory ended before it listened");
+        if let Some(p) = line.split("127.0.0.1:").nth(1) {
+            break p.split(|c: char| !c.is_ascii_digit()).next().unwrap().parse().unwrap();
+        }
+    };
+    let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let mut ask = |body: &str| -> String {
+        let sum = body.bytes().fold(0u8, |a, b| a.wrapping_add(b));
+        write!(c, "${body}#{sum:02x}").unwrap();
+        let mut b = [0u8; 1];
+        c.read_exact(&mut b).unwrap();
+        assert_eq!(b[0], b'+', "{body}: not acked");
+        let mut r = Vec::new();
+        loop {
+            c.read_exact(&mut b).unwrap();
+            if b[0] == b'$' {
+                break;
+            }
+        }
+        loop {
+            c.read_exact(&mut b).unwrap();
+            if b[0] == b'#' {
+                break;
+            }
+            r.push(b[0]);
+        }
+        let mut cs = [0u8; 2];
+        c.read_exact(&mut cs).unwrap();
+        c.write_all(b"+").unwrap();
+        String::from_utf8(r).unwrap()
+    };
+    assert!(ask("qSupported:multiprocess+").contains("qXfer:memory-map:read+"));
+    assert!(ask("g").starts_with('E'), "the sick fake's registers read before the reset");
+    let hexed = |t: &str| t.bytes().map(|b| format!("{b:02x}")).collect::<String>();
+    let r = ask(&format!("qRcmd,{}", hexed("reset halt")));
+    assert!(!r.starts_with('E'), "monitor reset halt: {r}");
+    assert!(String::from_utf8(unhex_t(&r)).unwrap().contains("reset into debug"));
+    let g = ask("g");
+    assert_eq!(g.len(), 38 * 8, "{g}");
+    assert_eq!(ask("D"), "OK");
+    let mut out = String::new();
+    child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+    assert!(child.wait().unwrap().success(), "{out}");
 }
 
 /// `e200 dis` on the fake's Core1 loop (two `e_b .` at 0x4001_0800): VLE by objdump. Skipped where there's no
