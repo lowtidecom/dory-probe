@@ -235,3 +235,23 @@ then rq3 (r1), rq3 (r2), rq2 (r3), rq3 (r4). M: the same without C1 (control).
 | L r3 | correct, as in runs 8 and 9 |
 | L r4 | no guess (if the CDR0 write fixes it for good, correct) |
 | M | all correct |
+
+## Run 10 (2026-12-06, `nexus-runs/sipi-r10`): channel 0 isn't it
+
+L and M alike, all 6 boots: every read correct, rq3 or rq2, with or without the timeout. CDR0 read 0 until rq2 wrote
+0xFEEDFACE, and no channel 3 answer touched it. So my L r1/r2 guess was wrong; M as predicted.
+
+Run 7's B lost its reads with the same C1, an ID request and two reads, and runs 8-10 never have. Looking at run 7's
+T1 again against `iq`: it reads SIPI_ERR, LFAST GSR and DFSR while RAR is still set, BEFORE the w1c, then CSR3
+after it. Run 9 only tried those reads after the clear. So maybe it's what happens while the answer sits unacked.
+
+## Added after run 10 (before run 11): T1 varied, the rest as run 7's B (`sipi-hold.sh`)
+
+C1 timed out, loopback on, T1 (ID), T3 and T4 (reads), the lines of run 7's arm B, except T1:
+
+| arm | T1 between the CDR3 read and the w1c (0x80) | Prediction |
+|---|---|---|
+| N0 | SIPI_ERR, GSR, DFSR, and CSR3 after (run 7's B, the control) | T3, T4 lost |
+| N1 | SIPI_ERR, and CSR3 after | my guess: lost (I think it's the time RAR stays set, not which register) |
+| N2 | a 0.6 s sleep, nothing read | lost, same reason |
+| N3 | nothing | correct (as `iq`) |
