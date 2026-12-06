@@ -13,7 +13,7 @@ look() { # look TAG: A prm2, B prm2, A TB1R, B TB1R twice, 2 s apart
 }
 run() { local n=$1; shift; { echo "\$ dory $*"; "$D" "$@" $P; echo "(rc $?)"; } > "$O/$n.txt" 2>&1; }
 dcs() { # dcs TAG FILE-A FILE-B: the DC/DS lines of two etpu status runs
-  echo "$1 $(grep -h "^DC\|^DS\|halted" "$2" "$3" | tr '\n' ' ')" | tee -a "$O/score.txt"
+  echo "$1 $(grep -hE "^DC|^DS|: halted|: running" "$2" "$3" | tr '\n' ' ')" | tee -a "$O/score.txt"
 }
 for b in 1 2 3; do
   run b$b-rh e200 reset --halt
