@@ -44,6 +44,10 @@ Prediction: not seen. The reads after both resets match what was written, as aft
 as "probably does not hold" (5674F-only; the RM names only POR, JCOMP and TLR as Nexus resets). If the control
 already reads 0 or other values, Dory's own attach touches RWA and the run says nothing about the erratum.
 
+RW1 run 1 (nexus-runs/rw1-run1) was a set-up miss: I wrote `nexus-reg` for `nexus reg`, so every register write and
+read was a usage error and only the resets ran (the SSR three times, board fine after, OSR 0x201). Fixed in `rw1.sh`,
+nothing else changed; run 2 is the run.
+
 ## RT1, pre-registered (ERR002996)
 
 `rt1.sh`, each boot: `e200 reset`, halt, record the stock PIT_MCR/RTI registers, then MCR MDIS_RTI 0 and FRZ 1 (the

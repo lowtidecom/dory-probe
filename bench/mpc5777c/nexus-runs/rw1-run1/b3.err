@@ -1,0 +1,804 @@
+dory: e200 nexus-reg 0x7 0x0 is not a command
+
+usage (each command's options: dory COMMAND --help; all of them: dory commands):
+  dory commands               every command: its arguments, level and summary
+  dory serve                  a session on JSON lines (stdin, stdout, or a WebSocket with --ws) that holds the probe open: one request a line, one answer a line
+  dory mcp                    an MCP server on stdio over the same session: about a dozen tools by intent, those the level allows
+  dory list                   the CMSIS-DAP probes attached, and any Pico in BOOTSEL
+  dory scan                   the JTAG chain (IDCODEs, IR lengths) and the SWD DP and APs, with no model
+  dory parts list             the part files this dory knows (built in, and --parts), and how far each section has been checked
+  dory parts show             one part file as dory read it
+  dory info                   Dory's engine version, its limits, the firmware's commit and op table, the probe's chip
+  dory pads                   each debug pin pulled up then down by Dory: held by the target, or floating
+  dory doctor                 the wiring: pins, SWD and JTAG (swapped and moved wires found), the speed sweep, pads, sample point
+  dory bootsel                restart the probe into its boot ROM (UF2 drive), to reflash it with no button
+  dory reboot                 the probe restarts its own firmware: a watchdog reboot, no reflash
+  dory tck-scan               find the highest clean debug clock and pick half of it (what --khz auto does)
+  dory tck-cache              what --khz auto has kept for this probe (its RAM, or a host file with older firmware)
+  dory tck-cache clear        forget it
+  dory lock status            the probe's level, what it refuses, the last refusal
+  dory lock show              the level and the dangerous list the probe keeps
+  dory lock set               lower the probe's level (no button)
+  dory lock raise             ask to raise it: somebody presses the probe's BOOTSEL button within 10 s
+  dory uart read              what the target sends on a UART, from the probe's tap, with the probe's microsecond times
+  dory la capture             a logic-analyser capture of the probe's own pins: armed, taken, brought back, decoded (docs/153; RP2350 only)
+  dory la arm                 a capture armed, to read after a transaction (in a `dory serve` session)
+  dory la read                the capture `la arm` started, back from the probe
+  dory la decode              a capture file decoded (or written as another format)
+  dory uart send              send bytes on a UART
+  dory uart reset-capture     the boot log: the tap armed on the probe, then nRESET pulsed by it, times from the release
+  dory trigger                a trigger for a glitcher on GP14: N probe clocks after nRESET's release, on a chosen bit of an SWD transaction, or after an edge the target raises on GP15, all counted in PIO
+  dory uart selftest          the UART's own loopback inside the probe: every byte back in the tap?
+  dory read                   a fast read through the engine (block reads, split at 1 KB)
+  dory peek                   read a word
+  dory poke                   write a word
+  dory halt                   halt the core; its pc
+  dory go                     resume the core
+  dory step                   single-step, halting first
+  dory regs                   the core registers (halted for the read and resumed, if it was running)
+  dory why                    the core's state, DFSR, and the breakpoints and watchpoints set
+  dory cont                   resume and wait for a halt (exit 3 if it is still running)
+  dory reset                  reset the target
+  dory bp                     FPB breakpoints
+  dory wp                     DWT watchpoints
+  dory watch                  words read on the probe while the core runs; only changes come back, timestamped
+  dory capture                a write watchpoint; at each hit the engine reads PC, LR, r0-r3 and the word and resumes
+  dory profile                DWT_PCSR sampled on the probe into a histogram
+  dory faults                 a vector catch on HardFault: CFSR, HFSR, the fault addresses and the stacked frame
+  dory run-ram                load an image into RAM and run it from its vector table
+  dory stub                   load a stub into RAM and call its exports in order; r0 of each
+  dory pins                   the pull pass and the walking test through the core (docs/144)
+  dory pins find              which listed pins SWD (then JTAG) is on, JTAGulator style; drives every listed pin, so wire through ~100 R
+  dory rom                    each MEM-AP's ROM table, walked
+  dory flash                  the flash, by the part file's sectors and routine: reads first, skips what is there, erases only what changes, verifies
+  dory flash plan             what `dory flash` would erase and program (a Cortex-M's with the plan's hash; a C55's read over Nexus); nothing written, the core left running
+  dory flash verify           the flash against a file
+  dory flash erase            whole sectors, by the part file's routine
+  dory flash crc              the target's CRC-32 of a range, by the routine (an e200's), after a reset into debug
+  dory swo                    SWO in UART mode, ITM port 0, to the Dory data port (the pin routed by the part file's [trace])
+  dory swo off                the Dory data port back to RTT
+  dory check                  a board's quick status with no test: the wire, the core, the pins, the boundary TAP
+  dory pkg show               the part's package: each pad's number, name, kind and place (no probe)
+  dory pkg get                each pad's level and mode, by the core's registers or by SAMPLE; nothing written (but --setup's clocks, put back)
+  dory pkg take               a session's hold (the page's Take control): the core halted and the ports' clocks on until pkg release or the session ends
+  dory pkg release            the session's hold put back (every register, the clocks, the core resumed if it ran); or one a dead process left
+  dory pkg set                set pins (input with the pull up, down or off; output high or low), read back, then put everything back
+  dory pkg cross              each pin set by the core and read by SAMPLE, then driven by EXTEST and read back: the two back ends against each other
+  dory bus i2c                I2C master: write, then read after a repeated start (the target's own I2C, or bit-banged)
+  dory bus i2c-scan           which I2C addresses 0x08-0x77 ACK
+  dory bus spi                SPI master (mode 0) on four pins: the target's own SPI, or bit-banged
+  dory bus uart               a UART transmitter (8N1) on one pin: the target's own USART, or bit-banged (not boundary scan)
+  dory bs length              the boundary register's length, by shifting
+  dory bs sample              SAMPLE: each pin's level
+  dory bs ir                  every instruction's register length, on each TAP
+  dory bs survey              the CPU's input register against SAMPLE, pulled up then down
+  dory bs pulls-off           how long floating pins keep a level with SAMPLE loaded
+  dory bs pins                the pull pass and walking test through the adapter
+  dory bs measure             learn the cell map from the chain: each pin's input, output and control cells
+  dory bs drive               EXTEST: drive pins and read them back
+  dory bs toggle              EXTEST: toggle a pin, host-driven and on the probe, and compare
+  dory bs write-bsdl          a BSDL from a measured map, with nothing in it that wasn't measured (no probe)
+  dory bs diff                a measured BSDL against a reference, by cell and by port (no probe)
+  dory e200 doctor            the JTAGC, the OnCE hand-over, the core, SRAM, and the speed sweep
+  dory e200 id                the JTAGC IDCODE, OnCE JTAG ID, SIUL MIDR and PFCR0
+  dory e200 status            the OSR, and the CPUSCR if halted
+  dory e200 halt              halt the core
+  dory e200 go                resume the core
+  dory e200 step              single-step
+  dory e200 regs              the GPRs, CR, LR, CTR, XER and the exception SPRs
+  dory e200 set-pc            set the pc of the halted core
+  dory e200 reset             reset the part
+  dory e200 break             an IAC breakpoint (kept until clear, or a --tlr)
+  dory e200 watchpoint        a DAC watchpoint
+  dory e200 clear             clear breakpoints and watchpoints
+  dory e200 breaks            the breakpoints and watchpoints set
+  dory e200 wait              wait for a halt (exit 3 if still running)
+  dory e200 clocks            MPC5606BK: the core clock from ME/CGM, measured with the STM, and the crystal it implies
+  dory e200 faults            the exception registers and the reset flags
+  dory e200 profile           where the core spends its time: on an e200z7 its latest branch targets from the PC FIFO, the core never stopped; otherwise PC samples, each by halting it
+  dory e200 top               an MPC5777C: both cores' latest branch targets (PC FIFO) and eTPU engine A's channel in service (CSSR), sampled together, nothing halted
+  dory e200 pmc               an e200z7's performance monitor: its registers, or with --events a count with the core running (halts only to set up and to read the end)
+  dory e200 ecc-inject        an MPC5777C: an ECC error in code flash on purpose, by programming a doubleword twice, then read over Nexus and from Core0 with the C55, ERM and FCCU read around each step; refused outside Large 1-31, on a block that isn't blank, or if an FCCU flash/ERM fault would reset the part
+  dory e200 safety            an MPC5777C: lockstep, the FCCU (state by OP3, NCF status by OP10, each set NCF named and its reaction), the ERM channels, PMC and CMU events, SIU_RSR; over Core0's Nexus, nothing halted
+  dory e200 coverage          an MPC5777C: which code runs, from both cores' PC FIFOs (all eight targets a read) sampled with nothing halted, by function, against dulse's walk of the image
+  dory e200 edma              an MPC5777C's eDMA: CR, ES with the error channel, the ERQ/INT/ERR/HRS sets and each channel's TCD decoded in the view its bits pick (NBYTES MLNO/MLOFFNO/MLOFFYES, CITER/BITER ELINKNO/YES); over Core0's Nexus, nothing halted
+  dory e200 dis               VLE disassembly around the pc, read over Nexus (the core keeps running), by binutils' objdump
+  dory e200 pcfifo            an e200z7: the last eight change-of-flow targets, oldest first, read without stopping the core
+  dory e200 count             an e200z7: count events with the debug counter (DBCR3/DBCNT) while the core runs; halts only to set up and to read the end
+  dory e200 sample            words read at intervals, halting the core for each
+  dory e200 capture           a data watchpoint, stores (or loads with --read): pc, lr and the word at each hit (with --end, every access in a range)
+  dory e200 once              one OnCE register by its select, raw: read, or write and read back
+  dory e200 exec              run one instruction word on the halted core, as the program (its registers are changed); WBBRlow and the OSR after
+  dory e200 nexus reg         one Nexus 3 register through the OnCE (NEXUS3-ACCESS), raw: read, or write and read back; the core isn't stopped
+  dory e200 nexus watch       an e200z7: Nexus data-trace range 1 as a watchpoint, latched in DC1 through WT/DTSTC; the core never stopped (exit 3 if no hit)
+  dory e200 nexus bus-watch   an MPC5777C: a bus Nexus client's watchpoint #1 starting data trace (WT), its registers polled for anything that moves (exit 3 if nothing)
+  dory e200 gdbserver         GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2: Core0 halted and run as usual, Core1 read-only and never halted (--allow-ncf42: both halted and resumed together; --cpu 1: Core1 alone, read-only); `monitor` status, flash, reset [halt], dis, safety, edma [a|b], etpu status [a|b|c]
+  dory e200 etpu id           an MPC5777C: which JTAGC instruction reaches the eTPU Nexus (NDEDI, NSEDI): each candidate client's DID
+  dory e200 etpu status       an MPC5777C eTPU engine through its Nexus (NDEDI): running or halted, DC, DS, and when halted the microPC and CFSR (flags, channel)
+  dory e200 etpu halt         halt an MPC5777C eTPU engine (DC DBE + DBR) at the end of its microcycle; the halt lasts while the TAP enable does (a session)
+  dory e200 etpu step         single-step an MPC5777C eTPU engine (halted first if running): the microPC, DS and CFSR after each microcycle
+  dory e200 etpu force        force one microinstruction into a halted MPC5777C eTPU engine (NDEDI INST): a jump moves the microPC, others leave it; the engine stays halted
+  dory e200 etpu break        an MPC5777C eTPU instruction breakpoint (NDEDI BWC/BWA), DC DBE on so it halts; the engine halts before the word runs
+  dory e200 etpu regs         an MPC5777C eTPU engine's registers (P, A-D, SR, DIOB, TCR1/2, ERTA/B, TPR, TRR, RAR, MACH/L, CHAN, bases), halted inside a thread: forced into the serviced channel's frame (found by a nonce) and read from SDM, P put back
+  dory e200 etpu cbi          an MPC5777C eTPU engine's DC CBI: halt it on the device's debug request (off out of reset on the DEVB), DC read back; lasts while the TAP enable does
+  dory e200 etpu go           resume an MPC5777C eTPU engine (DBR, SS clear, CBR; DBE off unless --keep-debug)
+  dory e200 nexus read        read memory over the Nexus read/write access (RWA/RWCS/RWD), with the core running or halted as it is
+  dory e200 nexus write       write words over the Nexus read/write access, with the core running or halted as it is; read back the same way
+  dory e200 peek              read words: halting the core for it, except a running e200z7, read over Nexus
+  dory e200 poke              write words, read back
+  dory e200 read              read bytes: halting the core for it, except a running e200z7, read over Nexus (whole words)
+  dory e200 load              write a file into RAM and read it back
+  dory e200 run-ram           load code into RAM and run it
+  dory e200 stub              load a stub and call its exports in order
+  dory e200 trace             reset into debug, load, and step one instruction at a time, recording the state after each
+numbers are hex with 0x and decimal without; --json gives one JSON object; exit 0 done, 1 failed, 2 usage, 3 timed out
+dory: e200 nexus-reg 0x9 0x40012340 is not a command
+
+usage (each command's options: dory COMMAND --help; all of them: dory commands):
+  dory commands               every command: its arguments, level and summary
+  dory serve                  a session on JSON lines (stdin, stdout, or a WebSocket with --ws) that holds the probe open: one request a line, one answer a line
+  dory mcp                    an MCP server on stdio over the same session: about a dozen tools by intent, those the level allows
+  dory list                   the CMSIS-DAP probes attached, and any Pico in BOOTSEL
+  dory scan                   the JTAG chain (IDCODEs, IR lengths) and the SWD DP and APs, with no model
+  dory parts list             the part files this dory knows (built in, and --parts), and how far each section has been checked
+  dory parts show             one part file as dory read it
+  dory info                   Dory's engine version, its limits, the firmware's commit and op table, the probe's chip
+  dory pads                   each debug pin pulled up then down by Dory: held by the target, or floating
+  dory doctor                 the wiring: pins, SWD and JTAG (swapped and moved wires found), the speed sweep, pads, sample point
+  dory bootsel                restart the probe into its boot ROM (UF2 drive), to reflash it with no button
+  dory reboot                 the probe restarts its own firmware: a watchdog reboot, no reflash
+  dory tck-scan               find the highest clean debug clock and pick half of it (what --khz auto does)
+  dory tck-cache              what --khz auto has kept for this probe (its RAM, or a host file with older firmware)
+  dory tck-cache clear        forget it
+  dory lock status            the probe's level, what it refuses, the last refusal
+  dory lock show              the level and the dangerous list the probe keeps
+  dory lock set               lower the probe's level (no button)
+  dory lock raise             ask to raise it: somebody presses the probe's BOOTSEL button within 10 s
+  dory uart read              what the target sends on a UART, from the probe's tap, with the probe's microsecond times
+  dory la capture             a logic-analyser capture of the probe's own pins: armed, taken, brought back, decoded (docs/153; RP2350 only)
+  dory la arm                 a capture armed, to read after a transaction (in a `dory serve` session)
+  dory la read                the capture `la arm` started, back from the probe
+  dory la decode              a capture file decoded (or written as another format)
+  dory uart send              send bytes on a UART
+  dory uart reset-capture     the boot log: the tap armed on the probe, then nRESET pulsed by it, times from the release
+  dory trigger                a trigger for a glitcher on GP14: N probe clocks after nRESET's release, on a chosen bit of an SWD transaction, or after an edge the target raises on GP15, all counted in PIO
+  dory uart selftest          the UART's own loopback inside the probe: every byte back in the tap?
+  dory read                   a fast read through the engine (block reads, split at 1 KB)
+  dory peek                   read a word
+  dory poke                   write a word
+  dory halt                   halt the core; its pc
+  dory go                     resume the core
+  dory step                   single-step, halting first
+  dory regs                   the core registers (halted for the read and resumed, if it was running)
+  dory why                    the core's state, DFSR, and the breakpoints and watchpoints set
+  dory cont                   resume and wait for a halt (exit 3 if it is still running)
+  dory reset                  reset the target
+  dory bp                     FPB breakpoints
+  dory wp                     DWT watchpoints
+  dory watch                  words read on the probe while the core runs; only changes come back, timestamped
+  dory capture                a write watchpoint; at each hit the engine reads PC, LR, r0-r3 and the word and resumes
+  dory profile                DWT_PCSR sampled on the probe into a histogram
+  dory faults                 a vector catch on HardFault: CFSR, HFSR, the fault addresses and the stacked frame
+  dory run-ram                load an image into RAM and run it from its vector table
+  dory stub                   load a stub into RAM and call its exports in order; r0 of each
+  dory pins                   the pull pass and the walking test through the core (docs/144)
+  dory pins find              which listed pins SWD (then JTAG) is on, JTAGulator style; drives every listed pin, so wire through ~100 R
+  dory rom                    each MEM-AP's ROM table, walked
+  dory flash                  the flash, by the part file's sectors and routine: reads first, skips what is there, erases only what changes, verifies
+  dory flash plan             what `dory flash` would erase and program (a Cortex-M's with the plan's hash; a C55's read over Nexus); nothing written, the core left running
+  dory flash verify           the flash against a file
+  dory flash erase            whole sectors, by the part file's routine
+  dory flash crc              the target's CRC-32 of a range, by the routine (an e200's), after a reset into debug
+  dory swo                    SWO in UART mode, ITM port 0, to the Dory data port (the pin routed by the part file's [trace])
+  dory swo off                the Dory data port back to RTT
+  dory check                  a board's quick status with no test: the wire, the core, the pins, the boundary TAP
+  dory pkg show               the part's package: each pad's number, name, kind and place (no probe)
+  dory pkg get                each pad's level and mode, by the core's registers or by SAMPLE; nothing written (but --setup's clocks, put back)
+  dory pkg take               a session's hold (the page's Take control): the core halted and the ports' clocks on until pkg release or the session ends
+  dory pkg release            the session's hold put back (every register, the clocks, the core resumed if it ran); or one a dead process left
+  dory pkg set                set pins (input with the pull up, down or off; output high or low), read back, then put everything back
+  dory pkg cross              each pin set by the core and read by SAMPLE, then driven by EXTEST and read back: the two back ends against each other
+  dory bus i2c                I2C master: write, then read after a repeated start (the target's own I2C, or bit-banged)
+  dory bus i2c-scan           which I2C addresses 0x08-0x77 ACK
+  dory bus spi                SPI master (mode 0) on four pins: the target's own SPI, or bit-banged
+  dory bus uart               a UART transmitter (8N1) on one pin: the target's own USART, or bit-banged (not boundary scan)
+  dory bs length              the boundary register's length, by shifting
+  dory bs sample              SAMPLE: each pin's level
+  dory bs ir                  every instruction's register length, on each TAP
+  dory bs survey              the CPU's input register against SAMPLE, pulled up then down
+  dory bs pulls-off           how long floating pins keep a level with SAMPLE loaded
+  dory bs pins                the pull pass and walking test through the adapter
+  dory bs measure             learn the cell map from the chain: each pin's input, output and control cells
+  dory bs drive               EXTEST: drive pins and read them back
+  dory bs toggle              EXTEST: toggle a pin, host-driven and on the probe, and compare
+  dory bs write-bsdl          a BSDL from a measured map, with nothing in it that wasn't measured (no probe)
+  dory bs diff                a measured BSDL against a reference, by cell and by port (no probe)
+  dory e200 doctor            the JTAGC, the OnCE hand-over, the core, SRAM, and the speed sweep
+  dory e200 id                the JTAGC IDCODE, OnCE JTAG ID, SIUL MIDR and PFCR0
+  dory e200 status            the OSR, and the CPUSCR if halted
+  dory e200 halt              halt the core
+  dory e200 go                resume the core
+  dory e200 step              single-step
+  dory e200 regs              the GPRs, CR, LR, CTR, XER and the exception SPRs
+  dory e200 set-pc            set the pc of the halted core
+  dory e200 reset             reset the part
+  dory e200 break             an IAC breakpoint (kept until clear, or a --tlr)
+  dory e200 watchpoint        a DAC watchpoint
+  dory e200 clear             clear breakpoints and watchpoints
+  dory e200 breaks            the breakpoints and watchpoints set
+  dory e200 wait              wait for a halt (exit 3 if still running)
+  dory e200 clocks            MPC5606BK: the core clock from ME/CGM, measured with the STM, and the crystal it implies
+  dory e200 faults            the exception registers and the reset flags
+  dory e200 profile           where the core spends its time: on an e200z7 its latest branch targets from the PC FIFO, the core never stopped; otherwise PC samples, each by halting it
+  dory e200 top               an MPC5777C: both cores' latest branch targets (PC FIFO) and eTPU engine A's channel in service (CSSR), sampled together, nothing halted
+  dory e200 pmc               an e200z7's performance monitor: its registers, or with --events a count with the core running (halts only to set up and to read the end)
+  dory e200 ecc-inject        an MPC5777C: an ECC error in code flash on purpose, by programming a doubleword twice, then read over Nexus and from Core0 with the C55, ERM and FCCU read around each step; refused outside Large 1-31, on a block that isn't blank, or if an FCCU flash/ERM fault would reset the part
+  dory e200 safety            an MPC5777C: lockstep, the FCCU (state by OP3, NCF status by OP10, each set NCF named and its reaction), the ERM channels, PMC and CMU events, SIU_RSR; over Core0's Nexus, nothing halted
+  dory e200 coverage          an MPC5777C: which code runs, from both cores' PC FIFOs (all eight targets a read) sampled with nothing halted, by function, against dulse's walk of the image
+  dory e200 edma              an MPC5777C's eDMA: CR, ES with the error channel, the ERQ/INT/ERR/HRS sets and each channel's TCD decoded in the view its bits pick (NBYTES MLNO/MLOFFNO/MLOFFYES, CITER/BITER ELINKNO/YES); over Core0's Nexus, nothing halted
+  dory e200 dis               VLE disassembly around the pc, read over Nexus (the core keeps running), by binutils' objdump
+  dory e200 pcfifo            an e200z7: the last eight change-of-flow targets, oldest first, read without stopping the core
+  dory e200 count             an e200z7: count events with the debug counter (DBCR3/DBCNT) while the core runs; halts only to set up and to read the end
+  dory e200 sample            words read at intervals, halting the core for each
+  dory e200 capture           a data watchpoint, stores (or loads with --read): pc, lr and the word at each hit (with --end, every access in a range)
+  dory e200 once              one OnCE register by its select, raw: read, or write and read back
+  dory e200 exec              run one instruction word on the halted core, as the program (its registers are changed); WBBRlow and the OSR after
+  dory e200 nexus reg         one Nexus 3 register through the OnCE (NEXUS3-ACCESS), raw: read, or write and read back; the core isn't stopped
+  dory e200 nexus watch       an e200z7: Nexus data-trace range 1 as a watchpoint, latched in DC1 through WT/DTSTC; the core never stopped (exit 3 if no hit)
+  dory e200 nexus bus-watch   an MPC5777C: a bus Nexus client's watchpoint #1 starting data trace (WT), its registers polled for anything that moves (exit 3 if nothing)
+  dory e200 gdbserver         GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2: Core0 halted and run as usual, Core1 read-only and never halted (--allow-ncf42: both halted and resumed together; --cpu 1: Core1 alone, read-only); `monitor` status, flash, reset [halt], dis, safety, edma [a|b], etpu status [a|b|c]
+  dory e200 etpu id           an MPC5777C: which JTAGC instruction reaches the eTPU Nexus (NDEDI, NSEDI): each candidate client's DID
+  dory e200 etpu status       an MPC5777C eTPU engine through its Nexus (NDEDI): running or halted, DC, DS, and when halted the microPC and CFSR (flags, channel)
+  dory e200 etpu halt         halt an MPC5777C eTPU engine (DC DBE + DBR) at the end of its microcycle; the halt lasts while the TAP enable does (a session)
+  dory e200 etpu step         single-step an MPC5777C eTPU engine (halted first if running): the microPC, DS and CFSR after each microcycle
+  dory e200 etpu force        force one microinstruction into a halted MPC5777C eTPU engine (NDEDI INST): a jump moves the microPC, others leave it; the engine stays halted
+  dory e200 etpu break        an MPC5777C eTPU instruction breakpoint (NDEDI BWC/BWA), DC DBE on so it halts; the engine halts before the word runs
+  dory e200 etpu regs         an MPC5777C eTPU engine's registers (P, A-D, SR, DIOB, TCR1/2, ERTA/B, TPR, TRR, RAR, MACH/L, CHAN, bases), halted inside a thread: forced into the serviced channel's frame (found by a nonce) and read from SDM, P put back
+  dory e200 etpu cbi          an MPC5777C eTPU engine's DC CBI: halt it on the device's debug request (off out of reset on the DEVB), DC read back; lasts while the TAP enable does
+  dory e200 etpu go           resume an MPC5777C eTPU engine (DBR, SS clear, CBR; DBE off unless --keep-debug)
+  dory e200 nexus read        read memory over the Nexus read/write access (RWA/RWCS/RWD), with the core running or halted as it is
+  dory e200 nexus write       write words over the Nexus read/write access, with the core running or halted as it is; read back the same way
+  dory e200 peek              read words: halting the core for it, except a running e200z7, read over Nexus
+  dory e200 poke              write words, read back
+  dory e200 read              read bytes: halting the core for it, except a running e200z7, read over Nexus (whole words)
+  dory e200 load              write a file into RAM and read it back
+  dory e200 run-ram           load code into RAM and run it
+  dory e200 stub              load a stub and call its exports in order
+  dory e200 trace             reset into debug, load, and step one instruction at a time, recording the state after each
+numbers are hex with 0x and decimal without; --json gives one JSON object; exit 0 done, 1 failed, 2 usage, 3 timed out
+dory: e200 nexus-reg 0xA 0x5A5A1234 is not a command
+
+usage (each command's options: dory COMMAND --help; all of them: dory commands):
+  dory commands               every command: its arguments, level and summary
+  dory serve                  a session on JSON lines (stdin, stdout, or a WebSocket with --ws) that holds the probe open: one request a line, one answer a line
+  dory mcp                    an MCP server on stdio over the same session: about a dozen tools by intent, those the level allows
+  dory list                   the CMSIS-DAP probes attached, and any Pico in BOOTSEL
+  dory scan                   the JTAG chain (IDCODEs, IR lengths) and the SWD DP and APs, with no model
+  dory parts list             the part files this dory knows (built in, and --parts), and how far each section has been checked
+  dory parts show             one part file as dory read it
+  dory info                   Dory's engine version, its limits, the firmware's commit and op table, the probe's chip
+  dory pads                   each debug pin pulled up then down by Dory: held by the target, or floating
+  dory doctor                 the wiring: pins, SWD and JTAG (swapped and moved wires found), the speed sweep, pads, sample point
+  dory bootsel                restart the probe into its boot ROM (UF2 drive), to reflash it with no button
+  dory reboot                 the probe restarts its own firmware: a watchdog reboot, no reflash
+  dory tck-scan               find the highest clean debug clock and pick half of it (what --khz auto does)
+  dory tck-cache              what --khz auto has kept for this probe (its RAM, or a host file with older firmware)
+  dory tck-cache clear        forget it
+  dory lock status            the probe's level, what it refuses, the last refusal
+  dory lock show              the level and the dangerous list the probe keeps
+  dory lock set               lower the probe's level (no button)
+  dory lock raise             ask to raise it: somebody presses the probe's BOOTSEL button within 10 s
+  dory uart read              what the target sends on a UART, from the probe's tap, with the probe's microsecond times
+  dory la capture             a logic-analyser capture of the probe's own pins: armed, taken, brought back, decoded (docs/153; RP2350 only)
+  dory la arm                 a capture armed, to read after a transaction (in a `dory serve` session)
+  dory la read                the capture `la arm` started, back from the probe
+  dory la decode              a capture file decoded (or written as another format)
+  dory uart send              send bytes on a UART
+  dory uart reset-capture     the boot log: the tap armed on the probe, then nRESET pulsed by it, times from the release
+  dory trigger                a trigger for a glitcher on GP14: N probe clocks after nRESET's release, on a chosen bit of an SWD transaction, or after an edge the target raises on GP15, all counted in PIO
+  dory uart selftest          the UART's own loopback inside the probe: every byte back in the tap?
+  dory read                   a fast read through the engine (block reads, split at 1 KB)
+  dory peek                   read a word
+  dory poke                   write a word
+  dory halt                   halt the core; its pc
+  dory go                     resume the core
+  dory step                   single-step, halting first
+  dory regs                   the core registers (halted for the read and resumed, if it was running)
+  dory why                    the core's state, DFSR, and the breakpoints and watchpoints set
+  dory cont                   resume and wait for a halt (exit 3 if it is still running)
+  dory reset                  reset the target
+  dory bp                     FPB breakpoints
+  dory wp                     DWT watchpoints
+  dory watch                  words read on the probe while the core runs; only changes come back, timestamped
+  dory capture                a write watchpoint; at each hit the engine reads PC, LR, r0-r3 and the word and resumes
+  dory profile                DWT_PCSR sampled on the probe into a histogram
+  dory faults                 a vector catch on HardFault: CFSR, HFSR, the fault addresses and the stacked frame
+  dory run-ram                load an image into RAM and run it from its vector table
+  dory stub                   load a stub into RAM and call its exports in order; r0 of each
+  dory pins                   the pull pass and the walking test through the core (docs/144)
+  dory pins find              which listed pins SWD (then JTAG) is on, JTAGulator style; drives every listed pin, so wire through ~100 R
+  dory rom                    each MEM-AP's ROM table, walked
+  dory flash                  the flash, by the part file's sectors and routine: reads first, skips what is there, erases only what changes, verifies
+  dory flash plan             what `dory flash` would erase and program (a Cortex-M's with the plan's hash; a C55's read over Nexus); nothing written, the core left running
+  dory flash verify           the flash against a file
+  dory flash erase            whole sectors, by the part file's routine
+  dory flash crc              the target's CRC-32 of a range, by the routine (an e200's), after a reset into debug
+  dory swo                    SWO in UART mode, ITM port 0, to the Dory data port (the pin routed by the part file's [trace])
+  dory swo off                the Dory data port back to RTT
+  dory check                  a board's quick status with no test: the wire, the core, the pins, the boundary TAP
+  dory pkg show               the part's package: each pad's number, name, kind and place (no probe)
+  dory pkg get                each pad's level and mode, by the core's registers or by SAMPLE; nothing written (but --setup's clocks, put back)
+  dory pkg take               a session's hold (the page's Take control): the core halted and the ports' clocks on until pkg release or the session ends
+  dory pkg release            the session's hold put back (every register, the clocks, the core resumed if it ran); or one a dead process left
+  dory pkg set                set pins (input with the pull up, down or off; output high or low), read back, then put everything back
+  dory pkg cross              each pin set by the core and read by SAMPLE, then driven by EXTEST and read back: the two back ends against each other
+  dory bus i2c                I2C master: write, then read after a repeated start (the target's own I2C, or bit-banged)
+  dory bus i2c-scan           which I2C addresses 0x08-0x77 ACK
+  dory bus spi                SPI master (mode 0) on four pins: the target's own SPI, or bit-banged
+  dory bus uart               a UART transmitter (8N1) on one pin: the target's own USART, or bit-banged (not boundary scan)
+  dory bs length              the boundary register's length, by shifting
+  dory bs sample              SAMPLE: each pin's level
+  dory bs ir                  every instruction's register length, on each TAP
+  dory bs survey              the CPU's input register against SAMPLE, pulled up then down
+  dory bs pulls-off           how long floating pins keep a level with SAMPLE loaded
+  dory bs pins                the pull pass and walking test through the adapter
+  dory bs measure             learn the cell map from the chain: each pin's input, output and control cells
+  dory bs drive               EXTEST: drive pins and read them back
+  dory bs toggle              EXTEST: toggle a pin, host-driven and on the probe, and compare
+  dory bs write-bsdl          a BSDL from a measured map, with nothing in it that wasn't measured (no probe)
+  dory bs diff                a measured BSDL against a reference, by cell and by port (no probe)
+  dory e200 doctor            the JTAGC, the OnCE hand-over, the core, SRAM, and the speed sweep
+  dory e200 id                the JTAGC IDCODE, OnCE JTAG ID, SIUL MIDR and PFCR0
+  dory e200 status            the OSR, and the CPUSCR if halted
+  dory e200 halt              halt the core
+  dory e200 go                resume the core
+  dory e200 step              single-step
+  dory e200 regs              the GPRs, CR, LR, CTR, XER and the exception SPRs
+  dory e200 set-pc            set the pc of the halted core
+  dory e200 reset             reset the part
+  dory e200 break             an IAC breakpoint (kept until clear, or a --tlr)
+  dory e200 watchpoint        a DAC watchpoint
+  dory e200 clear             clear breakpoints and watchpoints
+  dory e200 breaks            the breakpoints and watchpoints set
+  dory e200 wait              wait for a halt (exit 3 if still running)
+  dory e200 clocks            MPC5606BK: the core clock from ME/CGM, measured with the STM, and the crystal it implies
+  dory e200 faults            the exception registers and the reset flags
+  dory e200 profile           where the core spends its time: on an e200z7 its latest branch targets from the PC FIFO, the core never stopped; otherwise PC samples, each by halting it
+  dory e200 top               an MPC5777C: both cores' latest branch targets (PC FIFO) and eTPU engine A's channel in service (CSSR), sampled together, nothing halted
+  dory e200 pmc               an e200z7's performance monitor: its registers, or with --events a count with the core running (halts only to set up and to read the end)
+  dory e200 ecc-inject        an MPC5777C: an ECC error in code flash on purpose, by programming a doubleword twice, then read over Nexus and from Core0 with the C55, ERM and FCCU read around each step; refused outside Large 1-31, on a block that isn't blank, or if an FCCU flash/ERM fault would reset the part
+  dory e200 safety            an MPC5777C: lockstep, the FCCU (state by OP3, NCF status by OP10, each set NCF named and its reaction), the ERM channels, PMC and CMU events, SIU_RSR; over Core0's Nexus, nothing halted
+  dory e200 coverage          an MPC5777C: which code runs, from both cores' PC FIFOs (all eight targets a read) sampled with nothing halted, by function, against dulse's walk of the image
+  dory e200 edma              an MPC5777C's eDMA: CR, ES with the error channel, the ERQ/INT/ERR/HRS sets and each channel's TCD decoded in the view its bits pick (NBYTES MLNO/MLOFFNO/MLOFFYES, CITER/BITER ELINKNO/YES); over Core0's Nexus, nothing halted
+  dory e200 dis               VLE disassembly around the pc, read over Nexus (the core keeps running), by binutils' objdump
+  dory e200 pcfifo            an e200z7: the last eight change-of-flow targets, oldest first, read without stopping the core
+  dory e200 count             an e200z7: count events with the debug counter (DBCR3/DBCNT) while the core runs; halts only to set up and to read the end
+  dory e200 sample            words read at intervals, halting the core for each
+  dory e200 capture           a data watchpoint, stores (or loads with --read): pc, lr and the word at each hit (with --end, every access in a range)
+  dory e200 once              one OnCE register by its select, raw: read, or write and read back
+  dory e200 exec              run one instruction word on the halted core, as the program (its registers are changed); WBBRlow and the OSR after
+  dory e200 nexus reg         one Nexus 3 register through the OnCE (NEXUS3-ACCESS), raw: read, or write and read back; the core isn't stopped
+  dory e200 nexus watch       an e200z7: Nexus data-trace range 1 as a watchpoint, latched in DC1 through WT/DTSTC; the core never stopped (exit 3 if no hit)
+  dory e200 nexus bus-watch   an MPC5777C: a bus Nexus client's watchpoint #1 starting data trace (WT), its registers polled for anything that moves (exit 3 if nothing)
+  dory e200 gdbserver         GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2: Core0 halted and run as usual, Core1 read-only and never halted (--allow-ncf42: both halted and resumed together; --cpu 1: Core1 alone, read-only); `monitor` status, flash, reset [halt], dis, safety, edma [a|b], etpu status [a|b|c]
+  dory e200 etpu id           an MPC5777C: which JTAGC instruction reaches the eTPU Nexus (NDEDI, NSEDI): each candidate client's DID
+  dory e200 etpu status       an MPC5777C eTPU engine through its Nexus (NDEDI): running or halted, DC, DS, and when halted the microPC and CFSR (flags, channel)
+  dory e200 etpu halt         halt an MPC5777C eTPU engine (DC DBE + DBR) at the end of its microcycle; the halt lasts while the TAP enable does (a session)
+  dory e200 etpu step         single-step an MPC5777C eTPU engine (halted first if running): the microPC, DS and CFSR after each microcycle
+  dory e200 etpu force        force one microinstruction into a halted MPC5777C eTPU engine (NDEDI INST): a jump moves the microPC, others leave it; the engine stays halted
+  dory e200 etpu break        an MPC5777C eTPU instruction breakpoint (NDEDI BWC/BWA), DC DBE on so it halts; the engine halts before the word runs
+  dory e200 etpu regs         an MPC5777C eTPU engine's registers (P, A-D, SR, DIOB, TCR1/2, ERTA/B, TPR, TRR, RAR, MACH/L, CHAN, bases), halted inside a thread: forced into the serviced channel's frame (found by a nonce) and read from SDM, P put back
+  dory e200 etpu cbi          an MPC5777C eTPU engine's DC CBI: halt it on the device's debug request (off out of reset on the DEVB), DC read back; lasts while the TAP enable does
+  dory e200 etpu go           resume an MPC5777C eTPU engine (DBR, SS clear, CBR; DBE off unless --keep-debug)
+  dory e200 nexus read        read memory over the Nexus read/write access (RWA/RWCS/RWD), with the core running or halted as it is
+  dory e200 nexus write       write words over the Nexus read/write access, with the core running or halted as it is; read back the same way
+  dory e200 peek              read words: halting the core for it, except a running e200z7, read over Nexus
+  dory e200 poke              write words, read back
+  dory e200 read              read bytes: halting the core for it, except a running e200z7, read over Nexus (whole words)
+  dory e200 load              write a file into RAM and read it back
+  dory e200 run-ram           load code into RAM and run it
+  dory e200 stub              load a stub and call its exports in order
+  dory e200 trace             reset into debug, load, and step one instruction at a time, recording the state after each
+numbers are hex with 0x and decimal without; --json gives one JSON object; exit 0 done, 1 failed, 2 usage, 3 timed out
+dory: e200 nexus-reg 0x7 0x0 is not a command
+
+usage (each command's options: dory COMMAND --help; all of them: dory commands):
+  dory commands               every command: its arguments, level and summary
+  dory serve                  a session on JSON lines (stdin, stdout, or a WebSocket with --ws) that holds the probe open: one request a line, one answer a line
+  dory mcp                    an MCP server on stdio over the same session: about a dozen tools by intent, those the level allows
+  dory list                   the CMSIS-DAP probes attached, and any Pico in BOOTSEL
+  dory scan                   the JTAG chain (IDCODEs, IR lengths) and the SWD DP and APs, with no model
+  dory parts list             the part files this dory knows (built in, and --parts), and how far each section has been checked
+  dory parts show             one part file as dory read it
+  dory info                   Dory's engine version, its limits, the firmware's commit and op table, the probe's chip
+  dory pads                   each debug pin pulled up then down by Dory: held by the target, or floating
+  dory doctor                 the wiring: pins, SWD and JTAG (swapped and moved wires found), the speed sweep, pads, sample point
+  dory bootsel                restart the probe into its boot ROM (UF2 drive), to reflash it with no button
+  dory reboot                 the probe restarts its own firmware: a watchdog reboot, no reflash
+  dory tck-scan               find the highest clean debug clock and pick half of it (what --khz auto does)
+  dory tck-cache              what --khz auto has kept for this probe (its RAM, or a host file with older firmware)
+  dory tck-cache clear        forget it
+  dory lock status            the probe's level, what it refuses, the last refusal
+  dory lock show              the level and the dangerous list the probe keeps
+  dory lock set               lower the probe's level (no button)
+  dory lock raise             ask to raise it: somebody presses the probe's BOOTSEL button within 10 s
+  dory uart read              what the target sends on a UART, from the probe's tap, with the probe's microsecond times
+  dory la capture             a logic-analyser capture of the probe's own pins: armed, taken, brought back, decoded (docs/153; RP2350 only)
+  dory la arm                 a capture armed, to read after a transaction (in a `dory serve` session)
+  dory la read                the capture `la arm` started, back from the probe
+  dory la decode              a capture file decoded (or written as another format)
+  dory uart send              send bytes on a UART
+  dory uart reset-capture     the boot log: the tap armed on the probe, then nRESET pulsed by it, times from the release
+  dory trigger                a trigger for a glitcher on GP14: N probe clocks after nRESET's release, on a chosen bit of an SWD transaction, or after an edge the target raises on GP15, all counted in PIO
+  dory uart selftest          the UART's own loopback inside the probe: every byte back in the tap?
+  dory read                   a fast read through the engine (block reads, split at 1 KB)
+  dory peek                   read a word
+  dory poke                   write a word
+  dory halt                   halt the core; its pc
+  dory go                     resume the core
+  dory step                   single-step, halting first
+  dory regs                   the core registers (halted for the read and resumed, if it was running)
+  dory why                    the core's state, DFSR, and the breakpoints and watchpoints set
+  dory cont                   resume and wait for a halt (exit 3 if it is still running)
+  dory reset                  reset the target
+  dory bp                     FPB breakpoints
+  dory wp                     DWT watchpoints
+  dory watch                  words read on the probe while the core runs; only changes come back, timestamped
+  dory capture                a write watchpoint; at each hit the engine reads PC, LR, r0-r3 and the word and resumes
+  dory profile                DWT_PCSR sampled on the probe into a histogram
+  dory faults                 a vector catch on HardFault: CFSR, HFSR, the fault addresses and the stacked frame
+  dory run-ram                load an image into RAM and run it from its vector table
+  dory stub                   load a stub into RAM and call its exports in order; r0 of each
+  dory pins                   the pull pass and the walking test through the core (docs/144)
+  dory pins find              which listed pins SWD (then JTAG) is on, JTAGulator style; drives every listed pin, so wire through ~100 R
+  dory rom                    each MEM-AP's ROM table, walked
+  dory flash                  the flash, by the part file's sectors and routine: reads first, skips what is there, erases only what changes, verifies
+  dory flash plan             what `dory flash` would erase and program (a Cortex-M's with the plan's hash; a C55's read over Nexus); nothing written, the core left running
+  dory flash verify           the flash against a file
+  dory flash erase            whole sectors, by the part file's routine
+  dory flash crc              the target's CRC-32 of a range, by the routine (an e200's), after a reset into debug
+  dory swo                    SWO in UART mode, ITM port 0, to the Dory data port (the pin routed by the part file's [trace])
+  dory swo off                the Dory data port back to RTT
+  dory check                  a board's quick status with no test: the wire, the core, the pins, the boundary TAP
+  dory pkg show               the part's package: each pad's number, name, kind and place (no probe)
+  dory pkg get                each pad's level and mode, by the core's registers or by SAMPLE; nothing written (but --setup's clocks, put back)
+  dory pkg take               a session's hold (the page's Take control): the core halted and the ports' clocks on until pkg release or the session ends
+  dory pkg release            the session's hold put back (every register, the clocks, the core resumed if it ran); or one a dead process left
+  dory pkg set                set pins (input with the pull up, down or off; output high or low), read back, then put everything back
+  dory pkg cross              each pin set by the core and read by SAMPLE, then driven by EXTEST and read back: the two back ends against each other
+  dory bus i2c                I2C master: write, then read after a repeated start (the target's own I2C, or bit-banged)
+  dory bus i2c-scan           which I2C addresses 0x08-0x77 ACK
+  dory bus spi                SPI master (mode 0) on four pins: the target's own SPI, or bit-banged
+  dory bus uart               a UART transmitter (8N1) on one pin: the target's own USART, or bit-banged (not boundary scan)
+  dory bs length              the boundary register's length, by shifting
+  dory bs sample              SAMPLE: each pin's level
+  dory bs ir                  every instruction's register length, on each TAP
+  dory bs survey              the CPU's input register against SAMPLE, pulled up then down
+  dory bs pulls-off           how long floating pins keep a level with SAMPLE loaded
+  dory bs pins                the pull pass and walking test through the adapter
+  dory bs measure             learn the cell map from the chain: each pin's input, output and control cells
+  dory bs drive               EXTEST: drive pins and read them back
+  dory bs toggle              EXTEST: toggle a pin, host-driven and on the probe, and compare
+  dory bs write-bsdl          a BSDL from a measured map, with nothing in it that wasn't measured (no probe)
+  dory bs diff                a measured BSDL against a reference, by cell and by port (no probe)
+  dory e200 doctor            the JTAGC, the OnCE hand-over, the core, SRAM, and the speed sweep
+  dory e200 id                the JTAGC IDCODE, OnCE JTAG ID, SIUL MIDR and PFCR0
+  dory e200 status            the OSR, and the CPUSCR if halted
+  dory e200 halt              halt the core
+  dory e200 go                resume the core
+  dory e200 step              single-step
+  dory e200 regs              the GPRs, CR, LR, CTR, XER and the exception SPRs
+  dory e200 set-pc            set the pc of the halted core
+  dory e200 reset             reset the part
+  dory e200 break             an IAC breakpoint (kept until clear, or a --tlr)
+  dory e200 watchpoint        a DAC watchpoint
+  dory e200 clear             clear breakpoints and watchpoints
+  dory e200 breaks            the breakpoints and watchpoints set
+  dory e200 wait              wait for a halt (exit 3 if still running)
+  dory e200 clocks            MPC5606BK: the core clock from ME/CGM, measured with the STM, and the crystal it implies
+  dory e200 faults            the exception registers and the reset flags
+  dory e200 profile           where the core spends its time: on an e200z7 its latest branch targets from the PC FIFO, the core never stopped; otherwise PC samples, each by halting it
+  dory e200 top               an MPC5777C: both cores' latest branch targets (PC FIFO) and eTPU engine A's channel in service (CSSR), sampled together, nothing halted
+  dory e200 pmc               an e200z7's performance monitor: its registers, or with --events a count with the core running (halts only to set up and to read the end)
+  dory e200 ecc-inject        an MPC5777C: an ECC error in code flash on purpose, by programming a doubleword twice, then read over Nexus and from Core0 with the C55, ERM and FCCU read around each step; refused outside Large 1-31, on a block that isn't blank, or if an FCCU flash/ERM fault would reset the part
+  dory e200 safety            an MPC5777C: lockstep, the FCCU (state by OP3, NCF status by OP10, each set NCF named and its reaction), the ERM channels, PMC and CMU events, SIU_RSR; over Core0's Nexus, nothing halted
+  dory e200 coverage          an MPC5777C: which code runs, from both cores' PC FIFOs (all eight targets a read) sampled with nothing halted, by function, against dulse's walk of the image
+  dory e200 edma              an MPC5777C's eDMA: CR, ES with the error channel, the ERQ/INT/ERR/HRS sets and each channel's TCD decoded in the view its bits pick (NBYTES MLNO/MLOFFNO/MLOFFYES, CITER/BITER ELINKNO/YES); over Core0's Nexus, nothing halted
+  dory e200 dis               VLE disassembly around the pc, read over Nexus (the core keeps running), by binutils' objdump
+  dory e200 pcfifo            an e200z7: the last eight change-of-flow targets, oldest first, read without stopping the core
+  dory e200 count             an e200z7: count events with the debug counter (DBCR3/DBCNT) while the core runs; halts only to set up and to read the end
+  dory e200 sample            words read at intervals, halting the core for each
+  dory e200 capture           a data watchpoint, stores (or loads with --read): pc, lr and the word at each hit (with --end, every access in a range)
+  dory e200 once              one OnCE register by its select, raw: read, or write and read back
+  dory e200 exec              run one instruction word on the halted core, as the program (its registers are changed); WBBRlow and the OSR after
+  dory e200 nexus reg         one Nexus 3 register through the OnCE (NEXUS3-ACCESS), raw: read, or write and read back; the core isn't stopped
+  dory e200 nexus watch       an e200z7: Nexus data-trace range 1 as a watchpoint, latched in DC1 through WT/DTSTC; the core never stopped (exit 3 if no hit)
+  dory e200 nexus bus-watch   an MPC5777C: a bus Nexus client's watchpoint #1 starting data trace (WT), its registers polled for anything that moves (exit 3 if nothing)
+  dory e200 gdbserver         GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2: Core0 halted and run as usual, Core1 read-only and never halted (--allow-ncf42: both halted and resumed together; --cpu 1: Core1 alone, read-only); `monitor` status, flash, reset [halt], dis, safety, edma [a|b], etpu status [a|b|c]
+  dory e200 etpu id           an MPC5777C: which JTAGC instruction reaches the eTPU Nexus (NDEDI, NSEDI): each candidate client's DID
+  dory e200 etpu status       an MPC5777C eTPU engine through its Nexus (NDEDI): running or halted, DC, DS, and when halted the microPC and CFSR (flags, channel)
+  dory e200 etpu halt         halt an MPC5777C eTPU engine (DC DBE + DBR) at the end of its microcycle; the halt lasts while the TAP enable does (a session)
+  dory e200 etpu step         single-step an MPC5777C eTPU engine (halted first if running): the microPC, DS and CFSR after each microcycle
+  dory e200 etpu force        force one microinstruction into a halted MPC5777C eTPU engine (NDEDI INST): a jump moves the microPC, others leave it; the engine stays halted
+  dory e200 etpu break        an MPC5777C eTPU instruction breakpoint (NDEDI BWC/BWA), DC DBE on so it halts; the engine halts before the word runs
+  dory e200 etpu regs         an MPC5777C eTPU engine's registers (P, A-D, SR, DIOB, TCR1/2, ERTA/B, TPR, TRR, RAR, MACH/L, CHAN, bases), halted inside a thread: forced into the serviced channel's frame (found by a nonce) and read from SDM, P put back
+  dory e200 etpu cbi          an MPC5777C eTPU engine's DC CBI: halt it on the device's debug request (off out of reset on the DEVB), DC read back; lasts while the TAP enable does
+  dory e200 etpu go           resume an MPC5777C eTPU engine (DBR, SS clear, CBR; DBE off unless --keep-debug)
+  dory e200 nexus read        read memory over the Nexus read/write access (RWA/RWCS/RWD), with the core running or halted as it is
+  dory e200 nexus write       write words over the Nexus read/write access, with the core running or halted as it is; read back the same way
+  dory e200 peek              read words: halting the core for it, except a running e200z7, read over Nexus
+  dory e200 poke              write words, read back
+  dory e200 read              read bytes: halting the core for it, except a running e200z7, read over Nexus (whole words)
+  dory e200 load              write a file into RAM and read it back
+  dory e200 run-ram           load code into RAM and run it
+  dory e200 stub              load a stub and call its exports in order
+  dory e200 trace             reset into debug, load, and step one instruction at a time, recording the state after each
+numbers are hex with 0x and decimal without; --json gives one JSON object; exit 0 done, 1 failed, 2 usage, 3 timed out
+dory: e200 nexus-reg 0x9 0x40012340 is not a command
+
+usage (each command's options: dory COMMAND --help; all of them: dory commands):
+  dory commands               every command: its arguments, level and summary
+  dory serve                  a session on JSON lines (stdin, stdout, or a WebSocket with --ws) that holds the probe open: one request a line, one answer a line
+  dory mcp                    an MCP server on stdio over the same session: about a dozen tools by intent, those the level allows
+  dory list                   the CMSIS-DAP probes attached, and any Pico in BOOTSEL
+  dory scan                   the JTAG chain (IDCODEs, IR lengths) and the SWD DP and APs, with no model
+  dory parts list             the part files this dory knows (built in, and --parts), and how far each section has been checked
+  dory parts show             one part file as dory read it
+  dory info                   Dory's engine version, its limits, the firmware's commit and op table, the probe's chip
+  dory pads                   each debug pin pulled up then down by Dory: held by the target, or floating
+  dory doctor                 the wiring: pins, SWD and JTAG (swapped and moved wires found), the speed sweep, pads, sample point
+  dory bootsel                restart the probe into its boot ROM (UF2 drive), to reflash it with no button
+  dory reboot                 the probe restarts its own firmware: a watchdog reboot, no reflash
+  dory tck-scan               find the highest clean debug clock and pick half of it (what --khz auto does)
+  dory tck-cache              what --khz auto has kept for this probe (its RAM, or a host file with older firmware)
+  dory tck-cache clear        forget it
+  dory lock status            the probe's level, what it refuses, the last refusal
+  dory lock show              the level and the dangerous list the probe keeps
+  dory lock set               lower the probe's level (no button)
+  dory lock raise             ask to raise it: somebody presses the probe's BOOTSEL button within 10 s
+  dory uart read              what the target sends on a UART, from the probe's tap, with the probe's microsecond times
+  dory la capture             a logic-analyser capture of the probe's own pins: armed, taken, brought back, decoded (docs/153; RP2350 only)
+  dory la arm                 a capture armed, to read after a transaction (in a `dory serve` session)
+  dory la read                the capture `la arm` started, back from the probe
+  dory la decode              a capture file decoded (or written as another format)
+  dory uart send              send bytes on a UART
+  dory uart reset-capture     the boot log: the tap armed on the probe, then nRESET pulsed by it, times from the release
+  dory trigger                a trigger for a glitcher on GP14: N probe clocks after nRESET's release, on a chosen bit of an SWD transaction, or after an edge the target raises on GP15, all counted in PIO
+  dory uart selftest          the UART's own loopback inside the probe: every byte back in the tap?
+  dory read                   a fast read through the engine (block reads, split at 1 KB)
+  dory peek                   read a word
+  dory poke                   write a word
+  dory halt                   halt the core; its pc
+  dory go                     resume the core
+  dory step                   single-step, halting first
+  dory regs                   the core registers (halted for the read and resumed, if it was running)
+  dory why                    the core's state, DFSR, and the breakpoints and watchpoints set
+  dory cont                   resume and wait for a halt (exit 3 if it is still running)
+  dory reset                  reset the target
+  dory bp                     FPB breakpoints
+  dory wp                     DWT watchpoints
+  dory watch                  words read on the probe while the core runs; only changes come back, timestamped
+  dory capture                a write watchpoint; at each hit the engine reads PC, LR, r0-r3 and the word and resumes
+  dory profile                DWT_PCSR sampled on the probe into a histogram
+  dory faults                 a vector catch on HardFault: CFSR, HFSR, the fault addresses and the stacked frame
+  dory run-ram                load an image into RAM and run it from its vector table
+  dory stub                   load a stub into RAM and call its exports in order; r0 of each
+  dory pins                   the pull pass and the walking test through the core (docs/144)
+  dory pins find              which listed pins SWD (then JTAG) is on, JTAGulator style; drives every listed pin, so wire through ~100 R
+  dory rom                    each MEM-AP's ROM table, walked
+  dory flash                  the flash, by the part file's sectors and routine: reads first, skips what is there, erases only what changes, verifies
+  dory flash plan             what `dory flash` would erase and program (a Cortex-M's with the plan's hash; a C55's read over Nexus); nothing written, the core left running
+  dory flash verify           the flash against a file
+  dory flash erase            whole sectors, by the part file's routine
+  dory flash crc              the target's CRC-32 of a range, by the routine (an e200's), after a reset into debug
+  dory swo                    SWO in UART mode, ITM port 0, to the Dory data port (the pin routed by the part file's [trace])
+  dory swo off                the Dory data port back to RTT
+  dory check                  a board's quick status with no test: the wire, the core, the pins, the boundary TAP
+  dory pkg show               the part's package: each pad's number, name, kind and place (no probe)
+  dory pkg get                each pad's level and mode, by the core's registers or by SAMPLE; nothing written (but --setup's clocks, put back)
+  dory pkg take               a session's hold (the page's Take control): the core halted and the ports' clocks on until pkg release or the session ends
+  dory pkg release            the session's hold put back (every register, the clocks, the core resumed if it ran); or one a dead process left
+  dory pkg set                set pins (input with the pull up, down or off; output high or low), read back, then put everything back
+  dory pkg cross              each pin set by the core and read by SAMPLE, then driven by EXTEST and read back: the two back ends against each other
+  dory bus i2c                I2C master: write, then read after a repeated start (the target's own I2C, or bit-banged)
+  dory bus i2c-scan           which I2C addresses 0x08-0x77 ACK
+  dory bus spi                SPI master (mode 0) on four pins: the target's own SPI, or bit-banged
+  dory bus uart               a UART transmitter (8N1) on one pin: the target's own USART, or bit-banged (not boundary scan)
+  dory bs length              the boundary register's length, by shifting
+  dory bs sample              SAMPLE: each pin's level
+  dory bs ir                  every instruction's register length, on each TAP
+  dory bs survey              the CPU's input register against SAMPLE, pulled up then down
+  dory bs pulls-off           how long floating pins keep a level with SAMPLE loaded
+  dory bs pins                the pull pass and walking test through the adapter
+  dory bs measure             learn the cell map from the chain: each pin's input, output and control cells
+  dory bs drive               EXTEST: drive pins and read them back
+  dory bs toggle              EXTEST: toggle a pin, host-driven and on the probe, and compare
+  dory bs write-bsdl          a BSDL from a measured map, with nothing in it that wasn't measured (no probe)
+  dory bs diff                a measured BSDL against a reference, by cell and by port (no probe)
+  dory e200 doctor            the JTAGC, the OnCE hand-over, the core, SRAM, and the speed sweep
+  dory e200 id                the JTAGC IDCODE, OnCE JTAG ID, SIUL MIDR and PFCR0
+  dory e200 status            the OSR, and the CPUSCR if halted
+  dory e200 halt              halt the core
+  dory e200 go                resume the core
+  dory e200 step              single-step
+  dory e200 regs              the GPRs, CR, LR, CTR, XER and the exception SPRs
+  dory e200 set-pc            set the pc of the halted core
+  dory e200 reset             reset the part
+  dory e200 break             an IAC breakpoint (kept until clear, or a --tlr)
+  dory e200 watchpoint        a DAC watchpoint
+  dory e200 clear             clear breakpoints and watchpoints
+  dory e200 breaks            the breakpoints and watchpoints set
+  dory e200 wait              wait for a halt (exit 3 if still running)
+  dory e200 clocks            MPC5606BK: the core clock from ME/CGM, measured with the STM, and the crystal it implies
+  dory e200 faults            the exception registers and the reset flags
+  dory e200 profile           where the core spends its time: on an e200z7 its latest branch targets from the PC FIFO, the core never stopped; otherwise PC samples, each by halting it
+  dory e200 top               an MPC5777C: both cores' latest branch targets (PC FIFO) and eTPU engine A's channel in service (CSSR), sampled together, nothing halted
+  dory e200 pmc               an e200z7's performance monitor: its registers, or with --events a count with the core running (halts only to set up and to read the end)
+  dory e200 ecc-inject        an MPC5777C: an ECC error in code flash on purpose, by programming a doubleword twice, then read over Nexus and from Core0 with the C55, ERM and FCCU read around each step; refused outside Large 1-31, on a block that isn't blank, or if an FCCU flash/ERM fault would reset the part
+  dory e200 safety            an MPC5777C: lockstep, the FCCU (state by OP3, NCF status by OP10, each set NCF named and its reaction), the ERM channels, PMC and CMU events, SIU_RSR; over Core0's Nexus, nothing halted
+  dory e200 coverage          an MPC5777C: which code runs, from both cores' PC FIFOs (all eight targets a read) sampled with nothing halted, by function, against dulse's walk of the image
+  dory e200 edma              an MPC5777C's eDMA: CR, ES with the error channel, the ERQ/INT/ERR/HRS sets and each channel's TCD decoded in the view its bits pick (NBYTES MLNO/MLOFFNO/MLOFFYES, CITER/BITER ELINKNO/YES); over Core0's Nexus, nothing halted
+  dory e200 dis               VLE disassembly around the pc, read over Nexus (the core keeps running), by binutils' objdump
+  dory e200 pcfifo            an e200z7: the last eight change-of-flow targets, oldest first, read without stopping the core
+  dory e200 count             an e200z7: count events with the debug counter (DBCR3/DBCNT) while the core runs; halts only to set up and to read the end
+  dory e200 sample            words read at intervals, halting the core for each
+  dory e200 capture           a data watchpoint, stores (or loads with --read): pc, lr and the word at each hit (with --end, every access in a range)
+  dory e200 once              one OnCE register by its select, raw: read, or write and read back
+  dory e200 exec              run one instruction word on the halted core, as the program (its registers are changed); WBBRlow and the OSR after
+  dory e200 nexus reg         one Nexus 3 register through the OnCE (NEXUS3-ACCESS), raw: read, or write and read back; the core isn't stopped
+  dory e200 nexus watch       an e200z7: Nexus data-trace range 1 as a watchpoint, latched in DC1 through WT/DTSTC; the core never stopped (exit 3 if no hit)
+  dory e200 nexus bus-watch   an MPC5777C: a bus Nexus client's watchpoint #1 starting data trace (WT), its registers polled for anything that moves (exit 3 if nothing)
+  dory e200 gdbserver         GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2: Core0 halted and run as usual, Core1 read-only and never halted (--allow-ncf42: both halted and resumed together; --cpu 1: Core1 alone, read-only); `monitor` status, flash, reset [halt], dis, safety, edma [a|b], etpu status [a|b|c]
+  dory e200 etpu id           an MPC5777C: which JTAGC instruction reaches the eTPU Nexus (NDEDI, NSEDI): each candidate client's DID
+  dory e200 etpu status       an MPC5777C eTPU engine through its Nexus (NDEDI): running or halted, DC, DS, and when halted the microPC and CFSR (flags, channel)
+  dory e200 etpu halt         halt an MPC5777C eTPU engine (DC DBE + DBR) at the end of its microcycle; the halt lasts while the TAP enable does (a session)
+  dory e200 etpu step         single-step an MPC5777C eTPU engine (halted first if running): the microPC, DS and CFSR after each microcycle
+  dory e200 etpu force        force one microinstruction into a halted MPC5777C eTPU engine (NDEDI INST): a jump moves the microPC, others leave it; the engine stays halted
+  dory e200 etpu break        an MPC5777C eTPU instruction breakpoint (NDEDI BWC/BWA), DC DBE on so it halts; the engine halts before the word runs
+  dory e200 etpu regs         an MPC5777C eTPU engine's registers (P, A-D, SR, DIOB, TCR1/2, ERTA/B, TPR, TRR, RAR, MACH/L, CHAN, bases), halted inside a thread: forced into the serviced channel's frame (found by a nonce) and read from SDM, P put back
+  dory e200 etpu cbi          an MPC5777C eTPU engine's DC CBI: halt it on the device's debug request (off out of reset on the DEVB), DC read back; lasts while the TAP enable does
+  dory e200 etpu go           resume an MPC5777C eTPU engine (DBR, SS clear, CBR; DBE off unless --keep-debug)
+  dory e200 nexus read        read memory over the Nexus read/write access (RWA/RWCS/RWD), with the core running or halted as it is
+  dory e200 nexus write       write words over the Nexus read/write access, with the core running or halted as it is; read back the same way
+  dory e200 peek              read words: halting the core for it, except a running e200z7, read over Nexus
+  dory e200 poke              write words, read back
+  dory e200 read              read bytes: halting the core for it, except a running e200z7, read over Nexus (whole words)
+  dory e200 load              write a file into RAM and read it back
+  dory e200 run-ram           load code into RAM and run it
+  dory e200 stub              load a stub and call its exports in order
+  dory e200 trace             reset into debug, load, and step one instruction at a time, recording the state after each
+numbers are hex with 0x and decimal without; --json gives one JSON object; exit 0 done, 1 failed, 2 usage, 3 timed out
+dory: e200 nexus-reg 0xA 0x5A5A1234 is not a command
+
+usage (each command's options: dory COMMAND --help; all of them: dory commands):
+  dory commands               every command: its arguments, level and summary
+  dory serve                  a session on JSON lines (stdin, stdout, or a WebSocket with --ws) that holds the probe open: one request a line, one answer a line
+  dory mcp                    an MCP server on stdio over the same session: about a dozen tools by intent, those the level allows
+  dory list                   the CMSIS-DAP probes attached, and any Pico in BOOTSEL
+  dory scan                   the JTAG chain (IDCODEs, IR lengths) and the SWD DP and APs, with no model
+  dory parts list             the part files this dory knows (built in, and --parts), and how far each section has been checked
+  dory parts show             one part file as dory read it
+  dory info                   Dory's engine version, its limits, the firmware's commit and op table, the probe's chip
+  dory pads                   each debug pin pulled up then down by Dory: held by the target, or floating
+  dory doctor                 the wiring: pins, SWD and JTAG (swapped and moved wires found), the speed sweep, pads, sample point
+  dory bootsel                restart the probe into its boot ROM (UF2 drive), to reflash it with no button
+  dory reboot                 the probe restarts its own firmware: a watchdog reboot, no reflash
+  dory tck-scan               find the highest clean debug clock and pick half of it (what --khz auto does)
+  dory tck-cache              what --khz auto has kept for this probe (its RAM, or a host file with older firmware)
+  dory tck-cache clear        forget it
+  dory lock status            the probe's level, what it refuses, the last refusal
+  dory lock show              the level and the dangerous list the probe keeps
+  dory lock set               lower the probe's level (no button)
+  dory lock raise             ask to raise it: somebody presses the probe's BOOTSEL button within 10 s
+  dory uart read              what the target sends on a UART, from the probe's tap, with the probe's microsecond times
+  dory la capture             a logic-analyser capture of the probe's own pins: armed, taken, brought back, decoded (docs/153; RP2350 only)
+  dory la arm                 a capture armed, to read after a transaction (in a `dory serve` session)
+  dory la read                the capture `la arm` started, back from the probe
+  dory la decode              a capture file decoded (or written as another format)
+  dory uart send              send bytes on a UART
+  dory uart reset-capture     the boot log: the tap armed on the probe, then nRESET pulsed by it, times from the release
+  dory trigger                a trigger for a glitcher on GP14: N probe clocks after nRESET's release, on a chosen bit of an SWD transaction, or after an edge the target raises on GP15, all counted in PIO
+  dory uart selftest          the UART's own loopback inside the probe: every byte back in the tap?
+  dory read                   a fast read through the engine (block reads, split at 1 KB)
+  dory peek                   read a word
+  dory poke                   write a word
+  dory halt                   halt the core; its pc
+  dory go                     resume the core
+  dory step                   single-step, halting first
+  dory regs                   the core registers (halted for the read and resumed, if it was running)
+  dory why                    the core's state, DFSR, and the breakpoints and watchpoints set
+  dory cont                   resume and wait for a halt (exit 3 if it is still running)
+  dory reset                  reset the target
+  dory bp                     FPB breakpoints
+  dory wp                     DWT watchpoints
+  dory watch                  words read on the probe while the core runs; only changes come back, timestamped
+  dory capture                a write watchpoint; at each hit the engine reads PC, LR, r0-r3 and the word and resumes
+  dory profile                DWT_PCSR sampled on the probe into a histogram
+  dory faults                 a vector catch on HardFault: CFSR, HFSR, the fault addresses and the stacked frame
+  dory run-ram                load an image into RAM and run it from its vector table
+  dory stub                   load a stub into RAM and call its exports in order; r0 of each
+  dory pins                   the pull pass and the walking test through the core (docs/144)
+  dory pins find              which listed pins SWD (then JTAG) is on, JTAGulator style; drives every listed pin, so wire through ~100 R
+  dory rom                    each MEM-AP's ROM table, walked
+  dory flash                  the flash, by the part file's sectors and routine: reads first, skips what is there, erases only what changes, verifies
+  dory flash plan             what `dory flash` would erase and program (a Cortex-M's with the plan's hash; a C55's read over Nexus); nothing written, the core left running
+  dory flash verify           the flash against a file
+  dory flash erase            whole sectors, by the part file's routine
+  dory flash crc              the target's CRC-32 of a range, by the routine (an e200's), after a reset into debug
+  dory swo                    SWO in UART mode, ITM port 0, to the Dory data port (the pin routed by the part file's [trace])
+  dory swo off                the Dory data port back to RTT
+  dory check                  a board's quick status with no test: the wire, the core, the pins, the boundary TAP
+  dory pkg show               the part's package: each pad's number, name, kind and place (no probe)
+  dory pkg get                each pad's level and mode, by the core's registers or by SAMPLE; nothing written (but --setup's clocks, put back)
+  dory pkg take               a session's hold (the page's Take control): the core halted and the ports' clocks on until pkg release or the session ends
+  dory pkg release            the session's hold put back (every register, the clocks, the core resumed if it ran); or one a dead process left
+  dory pkg set                set pins (input with the pull up, down or off; output high or low), read back, then put everything back
+  dory pkg cross              each pin set by the core and read by SAMPLE, then driven by EXTEST and read back: the two back ends against each other
+  dory bus i2c                I2C master: write, then read after a repeated start (the target's own I2C, or bit-banged)
+  dory bus i2c-scan           which I2C addresses 0x08-0x77 ACK
+  dory bus spi                SPI master (mode 0) on four pins: the target's own SPI, or bit-banged
+  dory bus uart               a UART transmitter (8N1) on one pin: the target's own USART, or bit-banged (not boundary scan)
+  dory bs length              the boundary register's length, by shifting
+  dory bs sample              SAMPLE: each pin's level
+  dory bs ir                  every instruction's register length, on each TAP
+  dory bs survey              the CPU's input register against SAMPLE, pulled up then down
+  dory bs pulls-off           how long floating pins keep a level with SAMPLE loaded
+  dory bs pins                the pull pass and walking test through the adapter
+  dory bs measure             learn the cell map from the chain: each pin's input, output and control cells
+  dory bs drive               EXTEST: drive pins and read them back
+  dory bs toggle              EXTEST: toggle a pin, host-driven and on the probe, and compare
+  dory bs write-bsdl          a BSDL from a measured map, with nothing in it that wasn't measured (no probe)
+  dory bs diff                a measured BSDL against a reference, by cell and by port (no probe)
+  dory e200 doctor            the JTAGC, the OnCE hand-over, the core, SRAM, and the speed sweep
+  dory e200 id                the JTAGC IDCODE, OnCE JTAG ID, SIUL MIDR and PFCR0
+  dory e200 status            the OSR, and the CPUSCR if halted
+  dory e200 halt              halt the core
+  dory e200 go                resume the core
+  dory e200 step              single-step
+  dory e200 regs              the GPRs, CR, LR, CTR, XER and the exception SPRs
+  dory e200 set-pc            set the pc of the halted core
+  dory e200 reset             reset the part
+  dory e200 break             an IAC breakpoint (kept until clear, or a --tlr)
+  dory e200 watchpoint        a DAC watchpoint
+  dory e200 clear             clear breakpoints and watchpoints
+  dory e200 breaks            the breakpoints and watchpoints set
+  dory e200 wait              wait for a halt (exit 3 if still running)
+  dory e200 clocks            MPC5606BK: the core clock from ME/CGM, measured with the STM, and the crystal it implies
+  dory e200 faults            the exception registers and the reset flags
+  dory e200 profile           where the core spends its time: on an e200z7 its latest branch targets from the PC FIFO, the core never stopped; otherwise PC samples, each by halting it
+  dory e200 top               an MPC5777C: both cores' latest branch targets (PC FIFO) and eTPU engine A's channel in service (CSSR), sampled together, nothing halted
+  dory e200 pmc               an e200z7's performance monitor: its registers, or with --events a count with the core running (halts only to set up and to read the end)
+  dory e200 ecc-inject        an MPC5777C: an ECC error in code flash on purpose, by programming a doubleword twice, then read over Nexus and from Core0 with the C55, ERM and FCCU read around each step; refused outside Large 1-31, on a block that isn't blank, or if an FCCU flash/ERM fault would reset the part
+  dory e200 safety            an MPC5777C: lockstep, the FCCU (state by OP3, NCF status by OP10, each set NCF named and its reaction), the ERM channels, PMC and CMU events, SIU_RSR; over Core0's Nexus, nothing halted
+  dory e200 coverage          an MPC5777C: which code runs, from both cores' PC FIFOs (all eight targets a read) sampled with nothing halted, by function, against dulse's walk of the image
+  dory e200 edma              an MPC5777C's eDMA: CR, ES with the error channel, the ERQ/INT/ERR/HRS sets and each channel's TCD decoded in the view its bits pick (NBYTES MLNO/MLOFFNO/MLOFFYES, CITER/BITER ELINKNO/YES); over Core0's Nexus, nothing halted
+  dory e200 dis               VLE disassembly around the pc, read over Nexus (the core keeps running), by binutils' objdump
+  dory e200 pcfifo            an e200z7: the last eight change-of-flow targets, oldest first, read without stopping the core
+  dory e200 count             an e200z7: count events with the debug counter (DBCR3/DBCNT) while the core runs; halts only to set up and to read the end
+  dory e200 sample            words read at intervals, halting the core for each
+  dory e200 capture           a data watchpoint, stores (or loads with --read): pc, lr and the word at each hit (with --end, every access in a range)
+  dory e200 once              one OnCE register by its select, raw: read, or write and read back
+  dory e200 exec              run one instruction word on the halted core, as the program (its registers are changed); WBBRlow and the OSR after
+  dory e200 nexus reg         one Nexus 3 register through the OnCE (NEXUS3-ACCESS), raw: read, or write and read back; the core isn't stopped
+  dory e200 nexus watch       an e200z7: Nexus data-trace range 1 as a watchpoint, latched in DC1 through WT/DTSTC; the core never stopped (exit 3 if no hit)
+  dory e200 nexus bus-watch   an MPC5777C: a bus Nexus client's watchpoint #1 starting data trace (WT), its registers polled for anything that moves (exit 3 if nothing)
+  dory e200 gdbserver         GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2: Core0 halted and run as usual, Core1 read-only and never halted (--allow-ncf42: both halted and resumed together; --cpu 1: Core1 alone, read-only); `monitor` status, flash, reset [halt], dis, safety, edma [a|b], etpu status [a|b|c]
+  dory e200 etpu id           an MPC5777C: which JTAGC instruction reaches the eTPU Nexus (NDEDI, NSEDI): each candidate client's DID
+  dory e200 etpu status       an MPC5777C eTPU engine through its Nexus (NDEDI): running or halted, DC, DS, and when halted the microPC and CFSR (flags, channel)
+  dory e200 etpu halt         halt an MPC5777C eTPU engine (DC DBE + DBR) at the end of its microcycle; the halt lasts while the TAP enable does (a session)
+  dory e200 etpu step         single-step an MPC5777C eTPU engine (halted first if running): the microPC, DS and CFSR after each microcycle
+  dory e200 etpu force        force one microinstruction into a halted MPC5777C eTPU engine (NDEDI INST): a jump moves the microPC, others leave it; the engine stays halted
+  dory e200 etpu break        an MPC5777C eTPU instruction breakpoint (NDEDI BWC/BWA), DC DBE on so it halts; the engine halts before the word runs
+  dory e200 etpu regs         an MPC5777C eTPU engine's registers (P, A-D, SR, DIOB, TCR1/2, ERTA/B, TPR, TRR, RAR, MACH/L, CHAN, bases), halted inside a thread: forced into the serviced channel's frame (found by a nonce) and read from SDM, P put back
+  dory e200 etpu cbi          an MPC5777C eTPU engine's DC CBI: halt it on the device's debug request (off out of reset on the DEVB), DC read back; lasts while the TAP enable does
+  dory e200 etpu go           resume an MPC5777C eTPU engine (DBR, SS clear, CBR; DBE off unless --keep-debug)
+  dory e200 nexus read        read memory over the Nexus read/write access (RWA/RWCS/RWD), with the core running or halted as it is
+  dory e200 nexus write       write words over the Nexus read/write access, with the core running or halted as it is; read back the same way
+  dory e200 peek              read words: halting the core for it, except a running e200z7, read over Nexus
+  dory e200 poke              write words, read back
+  dory e200 read              read bytes: halting the core for it, except a running e200z7, read over Nexus (whole words)
+  dory e200 load              write a file into RAM and read it back
+  dory e200 run-ram           load code into RAM and run it
+  dory e200 stub              load a stub and call its exports in order
+  dory e200 trace             reset into debug, load, and step one instruction at a time, recording the state after each
+numbers are hex with 0x and decimal without; --json gives one JSON object; exit 0 done, 1 failed, 2 usage, 3 timed out

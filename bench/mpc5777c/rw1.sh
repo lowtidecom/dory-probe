@@ -6,8 +6,8 @@ O=$2
 P="--probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000"
 mkdir -p "$O"
 q() { "$D" "$@" $P; }
-rd() { for i in 0x9 0xA 0x7; do q e200 nexus-reg $i --json | jq -r '.result.value'; done | tr '\n' ' '; echo; }
-set3() { q e200 nexus-reg 0x7 0x0 > /dev/null; q e200 nexus-reg 0x9 0x40012340 > /dev/null; q e200 nexus-reg 0xA 0x5A5A1234 > /dev/null; }
+rd() { for i in 0x9 0xA 0x7; do q e200 nexus reg $i --json | jq -r '.result.value'; done | tr '\n' ' '; echo; }
+set3() { q e200 nexus reg 0x7 0x0 > /dev/null; q e200 nexus reg 0x9 0x40012340 > /dev/null; q e200 nexus reg 0xA 0x5A5A1234 > /dev/null; }
 for b in 1 2 3; do
   q e200 reset > "$O/b$b-reset0.txt" 2>&1
   sleep 1
