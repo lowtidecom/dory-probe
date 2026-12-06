@@ -9589,6 +9589,18 @@
               "type": "text"
             },
             {
+              "help": "1: an MPC5777C's Core1 read-only, never halted (memory over Nexus, the pc from the PC FIFO, nothing else)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
+              "help": "with --cpu 1: the normal halting two-core session instead, NCF 42 or not (G7398)",
+              "how": "flag",
+              "name": "--allow-ncf42",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -9670,7 +9682,7 @@
           "command": "e200 gdbserver",
           "level": "debug",
           "level_note": "",
-          "summary": "GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2, halted and resumed together; `monitor` status, flash, reset [halt], dis, safety, edma [a|b], etpu status [a|b|c]"
+          "summary": "GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2, halted and resumed together (--cpu 1: Core1 read-only, never halted); `monitor` status, flash, reset [halt], dis, safety, edma [a|b], etpu status [a|b|c]"
         },
         {
           "args": [

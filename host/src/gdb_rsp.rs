@@ -51,6 +51,10 @@ pub trait Target {
     /// One instruction on core `t`, the others left halted
     fn step(&mut self, t: usize) -> Result<(), String>;
     fn read_regs(&mut self, t: usize) -> Result<[u32; NREGS], String>;
+    /// As read_regs, None for a register this target can't read (sent as 'x's, which gdb shows as <unavailable>)
+    fn read_regs_opt(&mut self, t: usize) -> Result<[Option<u32>; NREGS], String> {
+        self.read_regs(t).map(|r| r.map(Some))
+    }
     fn write_reg(&mut self, t: usize, n: usize, v: u32) -> Result<(), String>;
     fn read_mem(&mut self, t: usize, addr: u32, len: usize) -> Result<Vec<u8>, String>;
     fn write_mem(&mut self, t: usize, addr: u32, data: &[u8]) -> Result<(), String>;
@@ -150,6 +154,13 @@ fn hexs(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
 }
 
+fn reg_hex(v: &Option<u32>) -> String {
+    match v {
+        Some(v) => hexs(&v.to_be_bytes()),
+        None => "xxxxxxxx".into(),
+    }
+}
+
 fn unhex(s: &str) -> Option<Vec<u8>> {
     if !s.len().is_multiple_of(2) {
         return None;
@@ -232,13 +243,13 @@ impl<T: Target> Session<T> {
         let e = |m: String| -> String { format!("E.{m}") };
         let r = match s.as_bytes().first() {
             Some(b'?') => self.stop_reply(),
-            Some(b'g') => match self.t.read_regs(self.cur) {
-                Ok(r) => r.iter().map(|v| hexs(&v.to_be_bytes())).collect(),
+            Some(b'g') => match self.t.read_regs_opt(self.cur) {
+                Ok(r) => r.iter().map(reg_hex).collect(),
                 Err(m) => e(m),
             },
             Some(b'p') => match num(&s[1..]).and_then(|n| slot(n as usize)) {
-                Some(n) => match self.t.read_regs(self.cur) {
-                    Ok(r) => hexs(&r[n].to_be_bytes()),
+                Some(n) => match self.t.read_regs_opt(self.cur) {
+                    Ok(r) => reg_hex(&r[n]),
                     Err(m) => e(m),
                 },
                 _ => "E01".into(),

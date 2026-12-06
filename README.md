@@ -317,7 +317,7 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory e200 nexus reg` | `INDEX [VALUE] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | one Nexus 3 register through the OnCE (NEXUS3-ACCESS), raw: read, or write and read back; the core isn't stopped |
 | `dory e200 nexus watch` | `ADDR [--end ADDR] [--read] [--write] [--seconds S] [--every-ms MS] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an e200z7: Nexus data-trace range 1 as a watchpoint, latched in DC1 through WT/DTSTC; the core never stopped (exit 3 if no hit) |
 | `dory e200 nexus bus-watch` | `ADDR [--client WORD] [--read] [--write] [--seconds S] [--every-ms MS] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an MPC5777C: a bus Nexus client's watchpoint #1 starting data trace (WT), its registers polled for anything that moves (exit 3 if nothing) |
-| `dory e200 gdbserver` | `[--port PORT] [--log] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2, halted and resumed together; `monitor` status, flash, reset [halt], dis, safety, edma [a\|b], etpu status [a\|b\|c] |
+| `dory e200 gdbserver` | `[--port PORT] [--log] [--cpu N] [--allow-ncf42] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2, halted and resumed together (--cpu 1: Core1 read-only, never halted); `monitor` status, flash, reset [halt], dis, safety, edma [a\|b], etpu status [a\|b\|c] |
 | `dory e200 etpu id` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an MPC5777C: which JTAGC instruction reaches the eTPU Nexus (NDEDI, NSEDI): each candidate client's DID |
 | `dory e200 etpu status` | `[--engine WORD] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an MPC5777C eTPU engine through its Nexus (NDEDI): running or halted, DC, DS, and when halted the microPC and CFSR (flags, channel) |
 | `dory e200 etpu halt` | `[--engine WORD] [--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | halt an MPC5777C eTPU engine (DC DBE + DBR) at the end of its microcycle; the halt lasts while the TAP enable does (a session) |
@@ -561,6 +561,12 @@ If NCF 42 IS enabled it refuses (`refused_by_policy`, exit 1) and spells out the
 Looking at Core1 without halting it is fine. `status`, `nexus read`, `pcfifo`, `profile`, `nexus watch` (all with
 `--cpu 1`) and `top` left NCF 42 clear in 3 of 3 boots, while `halt --cpu 1` set it every time
 (`bench/mpc5777c/core1-nohalt.md`).
+
+`dory e200 gdbserver --cpu 1` uses the same reads, so gdb can look at Core1 while it runs. Memory comes over Core1's
+Nexus, the pc is the newest PC FIFO entry (the last branch target, so a little behind where the core really is), and
+every other register shows as `<unavailable>`. A continue, step, breakpoint or write gets a 'read-only' error, as the
+core is never halted. gdb still thinks it's stopped, as it has to. `--allow-ncf42` gives the normal halting two-core
+session instead.
 
 ### eTPU
 

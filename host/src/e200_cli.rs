@@ -218,7 +218,7 @@ fn ncf42_arm(ctx: &mut Ctx, o: &mut O) -> Result<(), Fail> {
 fn ncf42_guard_j(ctx: &mut Ctx, j: J) -> Result<J, Fail> {
     let (j, halted, n) = dory_probe::e200_multi::core1_ncf42(j)?;
     if !halted {
-        if n.armed() && !ctx.flag("--force") {
+        if n.armed() && !ctx.flag("--force") && !ctx.flag("--allow-ncf42") {
             ctx.put("ncf42", ncf42_json(&n));
             return Err(Fail::new("refused_by_policy", ncf42_refusal(&n)));
         }
@@ -2536,6 +2536,124 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
     }
 }
 
+/// What a read-only Core1 session says when gdb asks for anything that would stop the core or change it
+const CORE1_RO: &str = "read-only: this session never halts Core1 (a Core1 halt in lockstep sets NCF 42, G7398); start it with --allow-ncf42 for one that halts";
+
+/// `e200 gdbserver --cpu 1`: an MPC5777C's Core1 seen and never stopped. Memory over Core1's Nexus read access,
+/// the pc as the newest PC FIFO entry (the last branch target, so a little behind), every other register
+/// unavailable. Halts, steps, breakpoints and writes are refused, and the OnCE's halt gate is set as well, so nothing
+/// here can halt the core by mistake (core1-nohalt.md: these reads leave NCF 42 clear)
+struct GdbCore1Ro {
+    j: Option<J>,
+}
+
+impl GdbCore1Ro {
+    fn on<T>(&mut self, f: impl FnOnce(&mut O) -> Result<T, Error>) -> Result<T, String> {
+        let j = self.j.take().ok_or("the JTAG engine was lost on an earlier error")?;
+        let mut o = gs(Once::attach_core(j, false, e200::IR_ACCESS_AUX_ONCE_1))?;
+        o.halt_gate = Some(CORE1_RO.into());
+        let r = f(&mut o);
+        self.j = Some(gs(o.release())?);
+        gs(r)
+    }
+}
+
+impl dory_probe::gdb_rsp::Target for GdbCore1Ro {
+    fn threads(&self) -> usize {
+        1
+    }
+    fn halt_all(&mut self) -> Result<(), String> {
+        Err(CORE1_RO.into())
+    }
+    fn resume_all(&mut self) -> Result<(), String> {
+        Err(CORE1_RO.into())
+    }
+    fn stopped(&mut self) -> Result<Option<usize>, String> {
+        Ok(None)
+    }
+    fn step(&mut self, _t: usize) -> Result<(), String> {
+        Err(CORE1_RO.into())
+    }
+    fn read_regs(&mut self, _t: usize) -> Result<[u32; dory_probe::gdb_rsp::NREGS], String> {
+        Err("only the pc can be read without a halt".into())
+    }
+    fn read_regs_opt(&mut self, _t: usize) -> Result<[Option<u32>; dory_probe::gdb_rsp::NREGS], String> {
+        let f = self.on(watch::pcfifo)?;
+        let mut r = [None; dory_probe::gdb_rsp::NREGS];
+        r[dory_probe::gdb_rsp::REG_PC] = Some(f[7]);
+        Ok(r)
+    }
+    fn write_reg(&mut self, _t: usize, _n: usize, _v: u32) -> Result<(), String> {
+        Err(CORE1_RO.into())
+    }
+    fn read_mem(&mut self, _t: usize, addr: u32, len: usize) -> Result<Vec<u8>, String> {
+        let start = addr & !3;
+        let end = (addr as u64 + len as u64 + 3) & !3;
+        let n = ((end - start as u64) / 4) as usize;
+        let w = self.on(|o| o.nexus_read_words(start, n, dory_probe::e200_nexus::Size::Word))?;
+        let b: Vec<u8> = w.iter().flat_map(|x| x.to_be_bytes()).collect();
+        let off = (addr - start) as usize;
+        Ok(b[off..off + len].to_vec())
+    }
+    fn write_mem(&mut self, _t: usize, _addr: u32, _data: &[u8]) -> Result<(), String> {
+        Err(CORE1_RO.into())
+    }
+    fn set_break(&mut self, _addr: u32) -> Result<(), String> {
+        Err(CORE1_RO.into())
+    }
+    fn clear_break(&mut self, _addr: u32) -> Result<(), String> {
+        Err(CORE1_RO.into())
+    }
+    /// Nothing was set and nothing was stopped, so nothing to undo
+    fn detach(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+    fn monitor(&mut self, cmd: &str) -> Result<String, String> {
+        match cmd.trim() {
+            "status" | "" => {
+                let (osr, f) = self.on(|o| Ok((o.status()?.to_string(), watch::pcfifo(o)?)))?;
+                Ok(format!(
+                    "core 1: OSR {osr}, read-only (never halted here)\nlast eight branch targets, oldest first: {}\n",
+                    f.iter().map(|a| format!("{a:#010x}")).collect::<Vec<_>>().join(" ")
+                ))
+            }
+            c => Err(format!("monitor {c}: 'status' (a read-only Core1 session has only that)")),
+        }
+    }
+}
+
+/// `e200 gdbserver --cpu 1` without --allow-ncf42: [`GdbCore1Ro`], gdb told the core is stopped (it has to be, for
+/// gdb) though it never is
+fn gdbserver_core1_ro(ctx: &mut Ctx, port: u16, log: bool) -> Result<(), Fail> {
+    use dory_probe::gdb_rsp as g;
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("--cpu 1: an MPC5777C's Core1 (IDCODE {id:#010x} isn't one)")));
+    }
+    let (j, osr) = dory_probe::e200_multi::on_core(j, 1, |o| o.status())?;
+    if osr.0 & e200::osr::RESET != 0 {
+        return Err(Fail::new("target_fault", format!("Core1 is held in reset (OSR {osr}): nothing running to look at")));
+    }
+    let l = std::net::TcpListener::bind(("127.0.0.1", port)).map_err(|e| Fail::usage(format!("127.0.0.1:{port}: {e}")))?;
+    let port = l.local_addr().map(|a| a.port()).unwrap_or(port);
+    eprintln!("dory: gdbserver on 127.0.0.1:{port}, Core1 read-only: memory and pc only, never halted (target remote :{port})");
+    let (mut c, peer) = l.accept().map_err(|e| Fail::new("wire_error", format!("accept: {e}")))?;
+    c.set_nodelay(true).ok();
+    let mut s = g::Session::new(GdbCore1Ro { j: Some(j) }, "powerpc:common");
+    if log {
+        s.log = Some(Box::new(|m: &str| eprintln!("{m}")));
+    }
+    let served = s.serve(&mut c).map_err(|e| Fail::new("wire_error", format!("gdb connection: {e}")));
+    ctx.put("peer", peer.to_string());
+    ctx.put("port", port);
+    ctx.put("cores", 1);
+    ctx.put("cpu", 1);
+    ctx.put("read_only", true);
+    served
+}
+
 /// `e200 gdbserver`: GDB's remote protocol on 127.0.0.1:PORT for one connection. The cores are halted when gdb
 /// connects; `detach` clears the breakpoints this session set and resumes them, `kill` clears them and leaves the
 /// cores halted.
@@ -2546,6 +2664,12 @@ pub fn gdbserver(ctx: &mut Ctx) -> Result<(), Fail> {
         return Err(Fail::usage(format!("--port {port}: 0 to 65535")));
     };
     let log = ctx.flag("--log");
+    match ctx.num_or("--cpu", 0) {
+        0 => {}
+        1 if !ctx.flag("--allow-ncf42") => return gdbserver_core1_ro(ctx, port, log),
+        1 => {}
+        n => return Err(Fail::usage(format!("--cpu {n}: 0 or 1"))),
+    }
     let mut j = engine(ctx)?;
     let id = e200::idcode(&mut j)?;
     ctx.put("idcode", hex(id));

@@ -373,6 +373,8 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-halt-both-ncf42", &["e200", "halt", "--both", "--fake", "e200z7-ncf42", "--khz", "1000"]),
     ("e200z7-break-cpu1-ncf42", &["e200", "break", "0x40010800", "--cpu", "1", "--fake", "e200z7-ncf42", "--khz", "1000"]),
     ("e200z7-gdbserver-ncf42", &["e200", "gdbserver", "--port", "0", "--fake", "e200z7-ncf42", "--khz", "1000"]),
+    ("e200z7-gdbserver-cpu1-c1reset", &["e200", "gdbserver", "--cpu", "1", "--port", "0", "--fake", "e200z7-c1reset", "--khz", "1000"]),
+    ("e200z7-gdbserver-cpu2", &["e200", "gdbserver", "--cpu", "2", "--port", "0", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-halt-cpu0-ncf42", &["e200", "halt", "--fake", "e200z7-ncf42", "--khz", "1000"]),
     // a hidden halt (clear's while_halted, lockstep-guard.md run 2) is refused the same way; a command that doesn't halt isn't
     ("e200z7-clear-cpu1-ncf42", &["e200", "clear", "--cpu", "1", "--fake", "e200z7-ncf42", "--khz", "1000"]),
@@ -737,6 +739,81 @@ fn e200_gdbserver_on_the_fake_z7() {
     child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
     assert!(child.wait().unwrap().success(), "{out}");
     assert!(out.contains("\"cores\":2"), "{out}");
+}
+
+/// `e200 gdbserver --cpu 1`: Core1 read-only. gdb gets memory and the pc (the rest 'x', unavailable); a continue, a
+/// step, a breakpoint, a write and a register write are refused, and the core is never halted (OSR without DEBUG at
+/// the end)
+#[test]
+fn e200_gdbserver_core1_read_only() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::process::Stdio;
+    let mut child = Command::new(DORY)
+        .args(["e200", "gdbserver", "--cpu", "1", "--port", "0", "--fake", "e200z7", "--khz", "1000", "--json"])
+        .current_dir(fixtures())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut err = BufReader::new(child.stderr.take().unwrap());
+    let mut line = String::new();
+    let port: u16 = loop {
+        line.clear();
+        assert!(err.read_line(&mut line).unwrap() > 0, "dory ended before it listened");
+        if let Some(p) = line.split("127.0.0.1:").nth(1) {
+            break p.split(|c: char| !c.is_ascii_digit()).next().unwrap().parse().unwrap();
+        }
+    };
+    assert!(line.contains("Core1 read-only"), "{line}");
+    let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let mut ask = |body: &str| -> String {
+        let sum = body.bytes().fold(0u8, |a, b| a.wrapping_add(b));
+        write!(c, "${body}#{sum:02x}").unwrap();
+        let mut b = [0u8; 1];
+        c.read_exact(&mut b).unwrap();
+        assert_eq!(b[0], b'+', "{body}: not acked");
+        let mut r = Vec::new();
+        loop {
+            c.read_exact(&mut b).unwrap();
+            if b[0] == b'$' {
+                break;
+            }
+        }
+        loop {
+            c.read_exact(&mut b).unwrap();
+            if b[0] == b'#' {
+                break;
+            }
+            r.push(b[0]);
+        }
+        let mut cs = [0u8; 2];
+        c.read_exact(&mut cs).unwrap();
+        c.write_all(b"+").unwrap();
+        String::from_utf8(r).unwrap()
+    };
+    assert_eq!(ask("qfThreadInfo"), "m1");
+    assert_eq!(ask("?"), "T05thread:1;");
+    let g = ask("g");
+    assert_eq!(g.len(), 38 * 8, "{g}");
+    assert_eq!(&g[..8], "xxxxxxxx", "r0 should be unavailable: {g}");
+    assert!(!g[32 * 8..33 * 8].contains('x'), "the pc should be there: {g}");
+    assert_eq!(ask("p3"), "xxxxxxxx");
+    // Core1's loop in the fake (fake_e200.rs): two `e_b .` words from 0x4001_0800, read over Nexus
+    let m = ask("m40010800,8");
+    assert_eq!(m.len(), 16, "{m}");
+    assert!(!m.starts_with('E'), "{m}");
+    for p in ["c", "s", "Z0,40010800,4", "M40000100,4:01020304", "P5=12345678"] {
+        let r = ask(p);
+        assert!(r.starts_with("E.") && r.contains("read-only"), "{p}: {r}");
+    }
+    let st = String::from_utf8(unhex_t(&ask("qRcmd,737461747573"))).unwrap();
+    assert!(st.contains("core 1: OSR") && !st.contains("DEBUG"), "{st}");
+    assert_eq!(ask("D"), "OK");
+    let mut out = String::new();
+    child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+    assert!(child.wait().unwrap().success(), "{out}");
+    assert!(out.contains("\"read_only\":true"), "{out}");
 }
 
 /// The DEVB's stock image leaves Core1 held in reset (OSR 0x241): it can't be halted, so the gdbserver serves Core0

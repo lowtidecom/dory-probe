@@ -581,10 +581,15 @@ pub static TABLE: &[Cmd] = &[
     ),
     c(
         &["e200", "gdbserver"],
-        &[opt("--port", Num, "PORT", "on 127.0.0.1 (3333; 0 picks one, said on stderr)"), flag("--log", "each packet and reply on stderr")],
+        &[
+            opt("--port", Num, "PORT", "on 127.0.0.1 (3333; 0 picks one, said on stderr)"),
+            flag("--log", "each packet and reply on stderr"),
+            opt("--cpu", Num, "N", "1: an MPC5777C's Core1 read-only, never halted (memory over Nexus, the pc from the PC FIFO, nothing else)"),
+            flag("--allow-ncf42", "with --cpu 1: the normal halting two-core session instead, NCF 42 or not (G7398)"),
+        ],
         JT,
         Debug,
-        "GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2, halted and resumed together; `monitor` status, flash, reset [halt], dis, safety, edma [a|b], etpu status [a|b|c]",
+        "GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2, halted and resumed together (--cpu 1: Core1 read-only, never halted); `monitor` status, flash, reset [halt], dis, safety, edma [a|b], etpu status [a|b|c]",
         e2::gdbserver,
     ),
     c(
