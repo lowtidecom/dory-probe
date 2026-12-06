@@ -42,3 +42,22 @@ against the command whose run (t0 to t1, plus 0.5 s) holds it.
 
 The stock image's side (does it clear NCF 9?) waits for this result, since it needs a command known to set it. The
 board goes back to its stock image after.
+
+## Run 1 (2026-12-05, `nexus-runs/ncf9-r1`): nothing at all
+
+No NCF 9 event in any window of any boot, about 567,000 watcher passes each (A1-A3), including right after `run-ram`.
+So none of S, T, R, F, P, K or H set it with the core running from SRAM after `e200 reset --halt`; G2 and G3 wrong.
+But I left out a positive control: a watcher that can't see NCF 9 would give the same table. (The heartbeat fit is off
+by 1 s because the timebase stops while K and H hold the core; it doesn't matter with no events.)
+
+## Added after run 1 (before run 2): a positive control, and resets (`ncf9b.sh`)
+
+The FCCU's fake fault register (FCCU_NCFF, +0xDC) written with 9 sets NCF 9 from software. NCF 9 has no reaction at
+reset (NCF_E0 resets to 0x5040, bits 6, 12 and 14), so the fake only latches the status. Resets can't be watched from
+SRAM, so after each one the host reads NCF_S0/S1 (OP10, then the read).
+
+| # | Check | Prediction |
+|---|---|---|
+| F | B1-B3, the watcher running: NCFF = 9, three times 2 s apart | 3 events per boot, each within 0.5 s of its write. If not, run 1 says nothing |
+| C-run | `e200 reset` (stock image), NCF read 1 s, 6 s and 26 s after, 3 times | my guess, given run 1: Dory's reset is where it comes from (JCOMP held high through the reset). NCF 9 set at 1 s. Whether it's still set at 6 s and 26 s says whether the stock image clears it: no guess |
+| C-halt | `e200 reset --halt`, NCF read right after and 5 s later | set (the same reset), and still set 5 s later (nothing runs) |
