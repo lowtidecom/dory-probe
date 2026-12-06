@@ -99,8 +99,11 @@ pub mod osr {
     pub const HALT: u16 = 0x020;
     pub const STOP: u16 = 0x010;
     pub const DEBUG: u16 = 0x008;
-    /// The low three bits always read 0b001 (1149.1 IR capture)
-    pub const FIXED_MASK: u16 = 0x007;
+    /// The core is in `wait`. Until G8063 Dory took this bit for part of the fixed capture and refused a waiting core
+    /// as 'the OnCE TAP didn't answer' (NW1, 2026-12-06)
+    pub const WAIT: u16 = 0x004;
+    /// The low two bits always read 0b01 (1149.1 IR capture)
+    pub const FIXED_MASK: u16 = 0x003;
     pub const FIXED: u16 = 0x001;
 }
 
@@ -515,7 +518,7 @@ impl Osr {
     }
     pub fn names(self) -> Vec<&'static str> {
         let mut v = vec![];
-        for (b, n) in [(osr::MCLK, "MCLK"), (osr::ERR, "ERR"), (osr::CHKSTOP, "CHKSTOP"), (osr::RESET, "RESET"), (osr::HALT, "HALT"), (osr::STOP, "STOP"), (osr::DEBUG, "DEBUG")] {
+        for (b, n) in [(osr::MCLK, "MCLK"), (osr::ERR, "ERR"), (osr::CHKSTOP, "CHKSTOP"), (osr::RESET, "RESET"), (osr::HALT, "HALT"), (osr::STOP, "STOP"), (osr::DEBUG, "DEBUG"), (osr::WAIT, "WAIT")] {
             if self.0 & b != 0 {
                 v.push(n);
             }
@@ -1578,6 +1581,14 @@ pub fn call_stub<J: Jtag>(o: &mut Once<J>, img: &crate::stub::Image, name: &str,
 
 #[cfg(test)]
 mod tests {
+    /// G8063: a core in `wait` reads OSR 0x205 (MCLK WAIT): a valid status, not a TAP that didn't answer
+    #[test]
+    fn a_waiting_core_has_a_valid_osr() {
+        assert!(Osr(0x205).valid());
+        assert_eq!(Osr(0x205).names(), ["MCLK", "WAIT"]);
+        assert!(!Osr(0x206).valid() && !Osr(0x200).valid());
+    }
+
     #[test]
     fn writes_msr_knows_the_msr_writers() {
         // wrteei 1, wrteei 0, wrtee r3, mtmsr r3, rfi, rfci, se_rfi then se_nop, se_rfci
