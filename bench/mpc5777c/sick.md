@@ -50,3 +50,18 @@ Two things beyond the predictions:
   is, the command goes on at 1000 kHz, which is what worked here.
 - After the old build's failed check the core sat halted at pc 0x0000_0004 (later 0x8), IR 0xFFFF_FFFF: the
   stuffed instructions that "didn't complete" did leave the core somewhere odd. The pin reset clears it all.
+
+## Run K2, pre-registered before it ran (N's seventh list, item 1)
+
+The coordinator asked for this again; K1 (387f5b8) already did it with `reset --halt`. K2 is K1 on today's build
+(~/dory-n29, with JCOMP kept up since 72a2c04 and the rest), recovering with a plain `reset` (no `--halt`, no
+`--khz`), and a `peek 0x40000000` added as a second command that runs the check. `sick2.sh`, old build ~/dory-n21
+(11e168c) as the control, 3 boots.
+
+| # | Prediction | Control |
+|---|---|---|
+| K2a | SYSDIV 0x0C after the write | - |
+| K2b | old build `regs` and `reset --halt` fail on the check | K1b |
+| K2c | new `status`: rc 0, halted, no check | K2b |
+| K2d | new `regs` and `peek`: the warning, then rc 0 at 1000 kHz | K2b |
+| K2e | new plain `reset` with no `--khz`: rc 0, the stock image runs: SYSDIV back to 0x10, `status` OSR 0x201 | K2b's `reset --halt` |
