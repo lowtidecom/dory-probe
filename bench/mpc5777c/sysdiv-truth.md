@@ -22,7 +22,7 @@ Predictions:
   After the boot writes SYSDIV (BW1: 0x10 then 0x0400_3110), the loaded value is 0x0400_3110, so bits 13:12 = 3
   (case 3, the f_008132ec call) and bit 24 = 0 (f_00813736 calls f_008135b8 with r3 = 27, not f_008132ec). Loads
   before that write would read the reset value and pick another case; I don't know if there are any.
-- SD2: f_008132ec hit with LR 0x0081_3620 (from case 3) at least once; f_00813574 with LR 0x0081_3646, 3646 or
+- SD2: f_008132ec hit with LR 0x0081_3620 (from case 3) at least once; f_00813574 with LR 0x0081_3646, 365E or
   367A (cases by clock id in r30: 22/27, 23, 24); f_0081aa2c with LR 0x0081_9822 or 0x0081_9AD6; f_00819a38 with
   LR 0x0081_A8B8. Same on all 3 boots. If f_008132ec is reached only from 0x0081_4264/4270 (f_008141f4) and never
   from 3620, the SYSDIV switch isn't the way to it and my G7882 pointer was wrong.
