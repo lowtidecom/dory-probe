@@ -106,3 +106,13 @@ OCR[DR] is written. `--both` and gdbserver keep the check before their PAR halt.
 - L1-B's FCCU line is the one that matters: NCF_S1 bit 10 clear and IRQ_STAT 0 after all six refused commands; then
   L1-F: after `halt --cpu 1 --force`, bit 10 set and IRQ_STAT 0x2.
 Control: run 1 itself (same script, the old Dory: bit 10 already set before the forced halt).
+
+## Run 3 (2026-12-06, `nexus-runs/lg-r3`, 3 boots): as predicted on every line
+
+| # | Result |
+|---|---|
+| L1-A | PASS, as run 1: three halts each with the warning and `ncf42` (lockstep, not enabled), NCF_S1 0x800 --> 0xC00, the already-halted one with neither. X1 moving. |
+| L1-B | PASS: all six refused on all 3 boots (`clear --cpu 1` now too), message ending "--force halts it anyway"; NCF_S1 0x800 and IRQ_STAT 0 after them; Core1 counting (0x4_AFA8 --> 0xC_9947 on boot 1). |
+| L1-F | PASS: after `halt --cpu 1 --force`, NCF_S1 0xC00 and IRQ_STAT 0x2, with the `--force` warning. STAT 0x0B (state 3, FAULT) after OP3, same as P46's reading once NCF_TO ran out; no reset reaction was armed, and the board was reset after each boot. |
+
+The board answered `status` at the end (OSR 0x201, the stock image running).

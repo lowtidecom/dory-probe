@@ -1233,3 +1233,17 @@ gdb-multiarch -ex 'set endian big' -ex 'target remote :3333'
   option doesn't take on powerpc:common. Maybe with a VLE ELF loaded; not tried.
 - A step of one core, and a resume of a core sitting on its own IAC, are ERR009856's case (both SWTs start).
 - Not done: watchpoints (Z2-Z4), monitor reset, vCont/non-stop, a single-core part beyond the fake.
+
+## Lockstep guard for Core1 halts (G7398, 2026-12-06)
+
+Any command that would halt a running Core1 now reads SIU_LOCKSTEP and the FCCU's NCF 42 words first (over Core0's
+Nexus, nothing halted for it). Lockstep on and NCF 42 enabled: refused (`refused_by_policy`) unless `--force`. Not
+enabled: one warning a bench. The gate sits in `Once::halt`, because run 2 found `clear --cpu 1` (and so `break` and
+`watchpoint`) halting Core1 for a moment inside `while_halted`: that alone set NCF 42 and ALARM, 3 of 3.
+`--both` and `gdbserver` check before their PAR halt. bench/mpc5777c/lockstep-guard.md.
+
+| Run | What | Result |
+|---|---|---|
+| 1 | stock FCCU (dual-loop) and P46's armed NCF 42, 3 boots each | refusals right, but NCF 42 already set before the forced halt |
+| 2 | one candidate a boot, 15 boots | only `clear --cpu 1` sets NCF 42 (0xC00, IRQ_STAT 2); the guard's own reads and refusals leave it clear |
+| 3 | run 1 again on the fixed Dory | all six refused, NCF 42 clear until `--force`, then 0xC00 and ALARM; 3/3 |
