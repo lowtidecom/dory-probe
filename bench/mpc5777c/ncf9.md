@@ -103,3 +103,34 @@ M's m60 and m81 boots exactly as run.py runs them (`--khz 6000`), 3 boots each, 
 |---|---|
 | m60, m81 | my guess: it's in the probe (something it touches), so NCF 9 set at step b (after run-ram) in some boots, and gone at d (the reset) |
 | R6, RO | not set after any reset |
+
+## Run 4 (2026-12-05, `nexus-runs/ncf9-r4`): m60 sets it, sometimes, after the program has stopped
+
+NCF_S0 at a (after `reset --halt`), b (after run-ram), c (after the peek), d (1 s after the reset):
+
+| boot | a | b | c | d |
+|---|---|---|---|---|
+| m60-1 | 0 | 0 | 0x200 | 0 |
+| m60-2 | 0 | 0 | 0x200 | 0x200 |
+| m60-3 | 0 | 0 | 0 | 0 |
+| m81-1..3 | 0 | 0x0018_0000 | 0x0018_0000 | 0 |
+
+R6 (10 bare resets at 6000 kHz) and RO (10 with 819cd22, no `--khz`): 0, all 20. So the resets are clean, as
+predicted, and it's m60. But not at b, as I'd guessed: run-ram had already stopped the core at the stop address when b
+was read, and NCF 9 turned up later, by c, in 2 of 3 boots. m60's slots are the same in all three boots (187 clean
+reads, 5 machine checks), so it isn't something the program did differently. m60-2's d is odd: still set 1 s after
+an `e200 reset` that came back OSR 0, where boot 1's reset cleared it (run 3 said only a reset clears it; maybe it
+came back). m81 never sets NCF 9, but sets NCF 19 and 20 (0x0018_0000) during its run, and the reset clears those.
+That's M's probe touching something, not mine, so I'll pass it on rather than chase it.
+
+## Added after run 4 (before run 5): time or the peek? (`ncf9e.sh`)
+
+Same m60 boot, but NCF read at b (right after run-ram), b2 (1 s later, nothing run), c (after the peek), c2 (1 s
+later), d (right after the reset), d2 (1 s after it). m60 6 boots at 6000 kHz, 3 at 5000 kHz, m81 3 at 6000 kHz as the
+control.
+
+| # | Prediction |
+|---|---|
+| m60 | my guess: time, not the peek, so when it shows up it's already there at b2. Some boots clean, as in run 4. When it shows up, cleared at d2 in most boots |
+| m60 at 5000 kHz | same as 6000 (I don't think the clock has anything to do with it) |
+| m81 | no NCF 9 (control); 0x0018_0000 at b, gone at d2 |
