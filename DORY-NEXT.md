@@ -1184,6 +1184,9 @@ pin re-drive at a process start did, only over a halt. Fixed in 2b756e6 (PINDRIV
 direction, then the function, never an input in between) and on 1C3EB85637B5D9F5. Other Dorys keep the old
 behaviour until reflashed, which only matters with a tap-enable pin held over a halt (the MPC parts).
 
+**Not the whole story** (endurance.md runs 1-3, below): under load NCF 9 comes back with the core running too, on
+2b756e6, about 1 in 70 processes, and never inside one `dory serve` session. G7399 is open again.
+
 ## eTPU Nexus: `e200 etpu` (NDEDI/NSEDI, 2026-12-06)
 
 `dory e200 etpu id|status|halt|step|force|break|go` reach an MPC5777C's eTPU engines through the NDEDI (JTAGC IR
@@ -1247,3 +1250,22 @@ enabled: one warning a bench. The gate sits in `Once::halt`, because run 2 found
 | 1 | stock FCCU (dual-loop) and P46's armed NCF 42, 3 boots each | refusals right, but NCF 42 already set before the forced halt |
 | 2 | one candidate a boot, 15 boots | only `clear --cpu 1` sets NCF 42 (0xC00, IRQ_STAT 2); the guard's own reads and refusals leave it clear |
 | 3 | run 1 again on the fixed Dory | all six refused, NCF 42 clear until `--force`, then 0xC00 and ALARM; 3/3 |
+
+## N's third list: endurance, gdb `load`, `top`, eTPU regs (2026-12-06)
+
+Lockstep guard is the section above. The rest, all on the DEVB, Dory 1C3EB85637B5D9F5 fw 2b756e6:
+
+| What | Result | Where |
+|---|---|---|
+| halt/go Core0 (stock), Core1, `--both` (dual-loop), 1000 each | 0 fails in 6000; ERM 0; FCCU STAT/IRQ_STAT clear; images survive | endurance.md run 1 |
+| gdbserver attach/detach, 1000 | 0 fails, 2 threads every time | endurance.md run 1 |
+| NCF 9 under that load | set from batch 100-800 in every kind | E2 fails |
+| NCF 9, 300 halt/go + 300 status, separate processes | 39 events (11 halt, 6 go, 22 status) in about 2700 processes | E7: not halt/go |
+| the same 900 lines in one `dory serve` | 0 events in 2704 requests | E8: per-process connect/release |
+| gdb `load` of C's devb_blink into code flash | 4928 bytes, 5.6 s for erase + program + read back (about 900 B/s as gdb counts it); blink runs from its RCHW; stock restored, 7.2 s | gdb-flash.md F3 (C's ELF needs a section over the RCHW) |
+| `top`, stock / dual-loop / C's S6r1 | 500 samples in 5.4 s (11 ms a sample, both PC FIFOs + 3 eTPU words); idle loop 99%; S6r1 two disjoint PC sets; nothing halted, NCF 42 clear | top.md T0-T3 |
+| eTPU `regs` against P141's constants | every register right, from a plain halt and a step halt (DBR clear) | etpu-nexus.md run 9 |
+
+Fixed on the way: a core held in reset (Core1 on the stock image) is skipped by `top` (its PC FIFO is stale) and
+by the gdbserver (it serves Core0 alone); `p`/`P` use gdb's register numbers (pc..xer 64-69, as target.xml says);
+`etpu regs`/`force` hold DC DBR around forced words (G7706).

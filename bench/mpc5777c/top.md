@@ -60,3 +60,7 @@ A sample of both cores and the three eTPU words takes about 11 ms at 5 MHz (500 
 
 T1 again with dory-probe 19f39c9 (`top1r.sh`, 3 boots: `reset`, sleep 1, `top --samples 500`, `status`):
 Core1 `reads` 0 and `reset_reads` 500, no targets, and the text says it's held in reset; Core0 as T1.
+
+### T1r results (2026-12-06, `nexus-runs/top1r-r1`, dory-probe 19f39c9): PASS
+
+Three boots: Core0 0x0081_AB2E in 500 of 500; Core1 `reads` 0, `reset_reads` 500, no targets. Held.
