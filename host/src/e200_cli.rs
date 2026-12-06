@@ -1827,10 +1827,16 @@ fn gs<T>(r: Result<T, Error>) -> Result<T, String> {
 }
 
 impl GdbCores {
+    /// As `on_core`, but the engine comes back whatever `f` did: a refused load (an unmapped address gdb asked for)
+    /// mustn't end the session
     fn on<T>(&mut self, cpu: usize, f: impl FnOnce(&mut O) -> Result<T, Error>) -> Result<T, String> {
         let j = self.j.take().ok_or("the JTAG engine was lost on an earlier error")?;
-        let (j, v) = gs(dory_probe::e200_multi::on_core(j, cpu, f))?;
-        self.j = Some(j);
+        let mut o = gs(Once::attach_core(j, false, dory_probe::e200_multi::CORES[cpu]))?;
+        let r = f(&mut o);
+        let parked = o.park();
+        self.j = Some(gs(o.release())?);
+        let v = gs(r)?;
+        gs(parked)?;
         Ok(v)
     }
 

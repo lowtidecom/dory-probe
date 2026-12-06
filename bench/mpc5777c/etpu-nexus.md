@@ -173,3 +173,30 @@ twice, status, go, status.
 No prediction for A, B, C, D, SR, DIOB, ERTA/B, TPR, TRR, RAR, MACH/L or the bases: this run is about the words
 doing what they say and agreeing with themselves. Their values against something known come later, as the eTPU
 session suggests (forced loads).
+
+### Run 4 results (2026-12-06, `nexus-runs/etpu-r4`): inconclusive
+
+All 29 commands rc 0; three boots alike. The slots read zero before (as predicted), and every one of the 20 registers
+read 0 in both dumps, TB1R and TB2R too. CFSR (0x9000) was the same before and after each dump, MPC stayed 0x800
+with HAT, and `go` ran the engine again: so the 22 forced words didn't move the PC, end the thread or touch the flags.
+
+But all-zero can't tell "each word wrote its register, which is 0" from "nothing was written". Most zeros are
+believable for P104 (its thread is `jump 0x200`, it never starts the time base, so TB1R 0 and TCR1 0 agree, ETB 0),
+but not all: CHAN_BASE 0 with CPBA 0x40 looks wrong unless CHAN_BASE means something else. The control I wrote
+(zero slots before) can't catch this. Run 5 puts a known value in P first.
+
+## Run 5 (pre-registered): `etpu5.sh`, the dump with a known P
+
+P104, three boots: halt, `force 0x05512d40` (A1 `p = 0x123456`, `etpu_asm.enc("A1", IMM=0x123456, T2D=0)`),
+`regs`, `regs`, `force 0x00000400` (`p = 0`, P104's P as run 4 read it, if run 4 read anything), `regs`, go.
+
+| # | Prediction |
+|---|---|
+| force p = 0x123456 | still halted, MPC 0x800, HAT |
+| regs (1st) | P[23:0] 0x123456 in slot AID 0x20. That's the test: it shows the forced A1 and the B2 store to the frame both work, and that the slots are where `regs` reads them |
+| regs (2nd) | P[23:0] still 0x123456 (the A1 put it back); other registers as in the 1st |
+| force p = 0, regs | P[23:0] 0 |
+| go, status | running |
+
+If P reads 0 after the A1: either the forced A1 didn't load P, or the B2 stores land somewhere else (a different
+frame: CHAN_BASE/CPBA units), and the next step is to read the whole of SDM 0x000-0x3FF around a dump.

@@ -47,3 +47,22 @@ the gdbserver and `gdb-multiarch -batch -x gdb1.gdb` (on bench-d9), then X read 
 
 Control: the fake run above for the protocol. On the board, the pc ranges differ by core, which is what says the
 threads aren't the same core twice.
+
+### Run G1 results (2026-12-06, `nexus-runs/gdb-g1`): FAILED on the gdb side, two bugs
+
+Three boots, all alike: gdb connected, saw both threads, and then printed a pc of 0x5C00_0140 (boot 3 0x6000_0140),
+which is 0x4001_005C (0x4001_0060) byte-swapped: LOOP0, read little-endian. gdb-multiarch with no file and
+powerpc:common defaults to little-endian, and target.xml can't say otherwise, so the script needs `set endian big`.
+Then gdb read memory at the swapped pc, the load was refused (unmapped), and the gdbserver lost its JTAG engine on
+that error (`on_core` hands the engine back only on success), so every later packet failed, including `detach`.
+Both cores stayed halted after (X0 and X1 the same in the two reads after each boot). `set disassembler-options vle`
+was refused too, but that was before `target remote`, when the architecture was still i386.
+
+Fixed: `GdbCores::on` attaches, runs, parks and releases itself, so the engine comes back after any error, and
+gdb1.gdb sets the endianness and moves the disassembler option after the connect.
+
+## Run G2 (pre-registered): `gdb2.sh`, the same checks with the fixes
+
+Same as G1 (gdb1.gdb, now with `set endian big`), three boots, the same predictions as G1's table. Added: a refused
+memory read no longer ends the session, so if gdb reads an unmapped address the run goes on (the server log shows
+the E reply).

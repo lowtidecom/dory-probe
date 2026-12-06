@@ -1,8 +1,9 @@
 # gdb-z7.md run G1: gdb-multiarch -batch -nx -x gdb1.gdb, with `dory e200 gdbserver --port 3333` listening
 set pagination off
 set confirm off
-set disassembler-options vle
+set endian big
 target remote :3333
+set disassembler-options vle
 info threads
 echo ==T1 pc\n
 p/x $pc
