@@ -104,6 +104,8 @@ pub struct PartFile {
     pub clocks: Option<Clocks>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub safety: Option<Safety>,
+    #[serde(default)]
+    pub edma: Option<Edma>,
 }
 
 /// The safety blocks `dory e200 safety` reads (an MPC5777C): where they are, and the names of the FCCU's NCF
@@ -126,6 +128,18 @@ pub struct Safety {
     pub ncf: Vec<String>,
     /// ERM channel names, by channel number
     pub erm_names: Vec<String>,
+    pub cite: String,
+    #[serde(default = "not_run")]
+    pub checked: String,
+}
+
+/// The eDMA instances `dory e200 edma` reads (an MPC5777C)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Edma {
+    /// (name, base), e.g. ("eDMA_A", 0xFFF44000)
+    pub instances: Vec<(String, u32)>,
+    pub channels: u32,
     pub cite: String,
     #[serde(default = "not_run")]
     pub checked: String,

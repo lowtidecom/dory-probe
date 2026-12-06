@@ -80,6 +80,7 @@
             "what": "the e200z0h OnCE TAP: the chain while ACCESS_AUX_TAP_ONCE is in effect; a Test-Logic-Reset doesn't give it back to the JTAGC here, a DR scan through Pause-DR does"
           }
         },
+        "edma": null,
         "flash": {
           "area": [
             {

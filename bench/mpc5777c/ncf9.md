@@ -337,3 +337,29 @@ block, two blocks each, K R then R K; each step's two count reads leave the pin 
 
 If L1 holds, keeping the pin becomes the default for `--tap-enable` (owner to confirm, G6), with an explicit way
 to let it go.
+
+## Run 12 results
+
+All 2800 processes rc 0 (fails 0 in every step), and the watcher's pass count rose all through (nexus-runs/ncf9-r12,
+~/dory-n19).
+
+| step | NCF 9 events |
+|---|---|
+| K-1 (first) | 0 in 700 |
+| R-1 | 3 in 700 |
+| R-2 | 2 in 700 |
+| K-2 (straight after R-2) | 0 in 700 |
+
+K: 0 in 1400. R: 5 in 1400 (run 10's P3 was 8 in 1400). L1 and L2 hold. If K had R's rate, 0 in 1400 would happen
+about 1 time in 150 (Poisson, 5 expected). K-2 didn't even pick up the one event I allowed for at a block's start, so
+the one rise when K-2's first process found the pin released didn't do it either (one draw at about 1 in 280).
+
+So the rest of G7399 is the JCOMP rise itself, about 1 in 280 rises, and the fix is not to cycle it. From dory
+(this commit) `--tap-enable` leaves the pin driven at the end, and `--tap-release` is the explicit way to let it go
+(owner to confirm the default, G6). The DORY_TAP_KEEP and DORY_TAP_RELEASE=low switches are gone. Nothing needed
+reflashing.
+
+What I didn't find: why a JCOMP rise sets NCF 9 at all, when a debug session opening is exactly what the SSCM
+should expect. NCF 9 is "JTAG, NPC, or Debug functionality moved out of reset" and the RM says no more. With
+the pin kept up the question only comes back after a power cycle or a `--tap-release`.
+

@@ -65,6 +65,11 @@ erm_names = [
 ]
 cite = "RM Rev. 8 Table 62-2 (the NCF mapping; names as printed, some wrapped in the PDF and joined here: 3, 4, 9, 29-32, 34-36; 41-43 named from their descriptions), Table 18-1 (ERM channels; the PDF's column is off by a row at the top, read with H's P77: channel 1 is PRAMC_1), the SVD (FCCU, ERM, SIU RSR/LOCKSTEP, PMC, CMU_0-8 bases and fields), §62.10.13 (FCCU_STAT after OP3)"
 
+[edma]
+instances = [["eDMA_A", 0xFFF44000], ["eDMA_B", 0xFFF54000]]
+channels = 64
+cite = "RM Rev. 8 ch. 16 (§16.4: CR, ES, ERQ/EEI/INT/ERR/HRS H:L, DCHPRI at 0x100, TCDs at 0x1000 + 32 n). Bases as H's probes use them on silicon (P21-P25, P60, P66): the extracted memory map table in chapter 2 reads a row late here (it prints eDMA_A at 0xFFF4_8000, STM_A at 0xFFF4_0000, ERM at 0xFFF6_4000)"
+
 [flash_c55]
 regs = 0xFFFE8000
 lcstat = 0xFFFF4000

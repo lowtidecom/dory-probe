@@ -28,3 +28,24 @@ after it. Ends `e200 reset` and `status`.
 
 If SF1c reads NORMAL with IRQ_STAT 0x2 in all three, either OP3 doesn't refresh STAT either or the logger's OP10
 raced mine; the JSON keeps CTRL after each operation, which should tell those apart.
+
+## Run SF1 results
+
+46 commands, all rc 0, 3 boots (nexus-runs/sf1 on bench-d9, ~/dory-n19). Every boot read the same, apart from
+STAT's bits 5:4, which toggle in NORMAL as C saw in S6 revision 0.
+
+| # | Result |
+|---|---|
+| SF1a | passes 3/3: lockstep on, SIU_RSR 0x4000_8080 (ERS), NORMAL with CTRL 0xC0 after both OP3 and OP10, NCF_S1 0xC00 (42 and 43), NCF_S0 0. NCF 9 not in any of the three. Enabled at reset: NCF 6, 12 and 14 (NCF_E0 0x5040), which is H's "the only reset reactions are NCF 6, 12 and 14"; NCF_TO 65535, no alarm, NMI or time-out enables. ERM, PMC ESR_TD and CMU_0-8 all 0 |
+| SF1b | passes 3/3: NCF_S1 0x800 (43 only), NCF 42 enabled with its alarm and time-out enables (NCF_E1, TOE1, IRQ_ALARM_EN1 all 0x400; NCF 10/11 enabled too, 0x5C40), NCF_TO 4000, IRQ_STAT 0, NORMAL, ERM clean. C's own log at 0x4004_00EC said 0x800 as well |
+| SF1c | fails as written, 3/3: NCF_S1 0xC00 and IRQ_STAT 0x2 as predicted, but the state is FAULT (STAT 0x3B, 0x0B, 0x0B), not ALARM. C's log, refreshed with OP10 only, read NORMAL in the same runs |
+| SF1d | passes: every command rc 0, OSR 0x201 at each boot's end |
+
+The SF1c miss is my prediction being too narrow, not the FCCU: NCF 42 is set up with its time-out enable and NCF_TO
+4000 (a quarter of a millisecond at 16 MHz), so ALARM with no software reaction runs out and goes to FAULT long before
+25 s are up. The image's reaction to NCF 42 is the alarm interrupt and nothing else; with EE clear nothing takes it.
+
+So C's guess holds and goes one further: FCCU_STAT's state field is only refreshed by OP3 (OP10 left it at 0 in
+every S6 run), and C's S6r3c control didn't stop at ALARM, it went to FAULT. RESULTS.md revision 3 says "S6r1c most
+likely did reach ALARM too"; by this run it more likely reached FAULT. Nothing reset (NCFS_CFG has no reaction for
+NCF 42), so on this board FAULT just sits there until the next pin reset.

@@ -786,6 +786,7 @@
             }
           ]
         },
+        "edma": null,
         "flash": {
           "alt": [
             {

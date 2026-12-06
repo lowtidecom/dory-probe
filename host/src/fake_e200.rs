@@ -615,6 +615,10 @@ impl FakeE200 {
             if (0xC3F8_0000..0xC3F8_0200).contains(&a) {
                 return (n == 4 && a.is_multiple_of(4)).then(|| self.fccu.get(&a).copied().unwrap_or(0));
             }
+            // eDMA_A/B as after reset (e200 edma): CR's group priorities, everything else 0
+            if (0xFFF4_4000..0xFFF4_5800).contains(&a) || (0xFFF5_4000..0xFFF5_5800).contains(&a) {
+                return (n == 4 && a.is_multiple_of(4)).then_some(if a & 0xFFFF == 0x4000 { 0xE400 } else { 0 });
+            }
             // ERM, PMC and the CMUs read as a clean part (e200 safety)
             if [(0xFFF6_0000, 0xFFF6_0200), (0xC3FB_C000, 0xC3FB_C100), (0xC3E6_C200, 0xC3E6_C440)]
                 .iter()

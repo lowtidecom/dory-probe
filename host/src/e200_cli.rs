@@ -2549,6 +2549,53 @@ pub fn dis(ctx: &mut Ctx) -> Result<(), Fail> {
 }
 
 /// `e200 safety`: the safety blocks in one read (e200_safety.rs), over Core0's Nexus
+pub fn edma(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_multi::on_core;
+    let e = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.edma.clone()).ok_or_else(|| Fail::new("unsupported", "no [edma] in the mpc5777c part file"))?;
+    let n = e.channels as usize;
+    let inst: Vec<(String, u32)> = match ctx.get("--instance").map(|s| s.to_ascii_uppercase()) {
+        None => e.instances.clone(),
+        Some(w) => {
+            let v: Vec<_> = e.instances.iter().filter(|(name, _)| name.to_ascii_uppercase().ends_with(&format!("_{w}")) || name.eq_ignore_ascii_case(&w)).cloned().collect();
+            if v.is_empty() {
+                return Err(Fail::usage(format!("edma: --instance {w}: one of {}", e.instances.iter().map(|i| i.0.as_str()).collect::<Vec<_>>().join(", "))));
+            }
+            v
+        }
+    };
+    let only: Option<Vec<usize>> = if ctx.flag("--all") {
+        Some((0..n).collect())
+    } else if let Some(c) = ctx.get("--channel") {
+        let mut v = vec![];
+        for s in c.split(',') {
+            match crate::cli::num(s.trim()) {
+                Ok(x) if (x as usize) < n => v.push(x as usize),
+                _ => return Err(Fail::usage(format!("edma: --channel {s}: 0 to {}", n - 1))),
+            }
+        }
+        Some(v)
+    } else {
+        None
+    };
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("edma: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    let mut out = serde_json::Map::new();
+    for (name, base) in inst {
+        let (_, r) = on_core(&mut j, 0, |o| dory_probe::e200_edma::read(o, base, n))?;
+        let (lines, v) = dory_probe::e200_edma::report(&name, base, &r, only.as_deref());
+        for l in lines {
+            ctx.say(l);
+        }
+        out.insert(name, v);
+    }
+    ctx.put("edma", serde_json::Value::Object(out));
+    Ok(())
+}
+
 pub fn safety(ctx: &mut Ctx) -> Result<(), Fail> {
     use dory_probe::e200_multi::on_core;
     let s = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.safety.clone()).ok_or_else(|| Fail::new("unsupported", "no [safety] in the mpc5777c part file"))?;

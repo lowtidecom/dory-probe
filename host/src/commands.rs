@@ -453,6 +453,18 @@ pub static TABLE: &[Cmd] = &[
         e2::safety,
     ),
     c(
+        &["e200", "edma"],
+        &[
+            opt("--instance", Text, "A|B", "one instance (both)"),
+            opt("--channel", Text, "N,..", "these channels, in use or not (the ones in use: a TCD not all zero, or a request, interrupt or error bit)"),
+            flag("--all", "every channel"),
+        ],
+        JT,
+        Inspect,
+        "an MPC5777C's eDMA: CR, ES with the error channel, the ERQ/INT/ERR/HRS sets and each channel's TCD decoded in the view its bits pick (NBYTES MLNO/MLOFFNO/MLOFFYES, CITER/BITER ELINKNO/YES); over Core0's Nexus, nothing halted",
+        e2::edma,
+    ),
+    c(
         &["e200", "dis"],
         &[
             pos_opt("ADDR", Addr, "where to start (default: the pc if halted, else the newest PC FIFO target: nothing halted)"),

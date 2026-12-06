@@ -66,9 +66,11 @@ level it needs (the lock of dulse-design docs/148, `dory lock status`) and the f
 - `--part NAME` names the part file when the target doesn't pick one, and `--parts DIR` adds part files to the
   built-in set or replaces one of it (below).
 - `--tap-enable GPn[=high|low]` names a free Dory pin wired to the target's TAP enable, such as an MPC5777C's JCOMP,
-  which holds every TAP in reset while it is low. Dory drives it (high unless `=low`) before it connects and lets it
-  go, as an input, when the command or the `serve` session ends. A halted e200 core stays halted across that
-  (MPC5777C, 2026-12-04). `dory scan` names the parts that need one when nothing answers.
+  which holds every TAP in reset while it is low. Dory drives it (high unless `=low`) before it connects and leaves
+  it driven when the command or the `serve` session ends, since on the MPC5777C each rise of JCOMP sets FCCU NCF 9
+  about 1 time in 280 (G7399; bench/mpc5777c/ncf9.md). `--tap-release` lets it go at the end instead, as an input,
+  so the board's pull decides; never while a command leaves a core halted. `dory scan` names the parts that need
+  one when nothing answers.
 - On an e200z759n3 (MPC5777C) that is running, `e200 peek`, `e200 read` and the `--khz` check read memory over
   the core's Nexus 3 read/write access (`e200 nexus`, host/src/e200_nexus.rs), so the core isn't stopped. On the
   MPC5777C-DEVB it read 172 KB/s in 64-bit accesses and 91 KB/s in 32-bit ones, the same bytes as halted reads
@@ -299,6 +301,7 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory e200 top` | `[--samples N] [--gap-ms MS] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an MPC5777C: both cores' latest branch targets (PC FIFO) and eTPU engine A's channel in service (CSSR), sampled together, nothing halted |
 | `dory e200 pmc` | `[--events E,..] [--seconds S] [--word ADDR] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an e200z7's performance monitor: its registers, or with --events a count with the core running (halts only to set up and to read the end) |
 | `dory e200 safety` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | an MPC5777C: lockstep, the FCCU (state by OP3, NCF status by OP10, each set NCF named and its reaction), the ERM channels, PMC and CMU events, SIU_RSR; over Core0's Nexus, nothing halted |
+| `dory e200 edma` | `[--instance A\|B] [--channel N,..] [--all] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an MPC5777C's eDMA: CR, ES with the error channel, the ERQ/INT/ERR/HRS sets and each channel's TCD decoded in the view its bits pick (NBYTES MLNO/MLOFFNO/MLOFFYES, CITER/BITER ELINKNO/YES); over Core0's Nexus, nothing halted |
 | `dory e200 dis` | `[ADDR] [--count N] [--before BYTES] [--booke] [--objdump PATH] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | VLE disassembly around the pc, read over Nexus (the core keeps running), by binutils' objdump |
 | `dory e200 pcfifo` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an e200z7: the last eight change-of-flow targets, oldest first, read without stopping the core |
 | `dory e200 count` | `[--dac ADDR] [--read] [--write] [--iac ADDR] [--insns] [--irqs] [--seconds S] [--every S] [--word ADDR] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an e200z7: count events with the debug counter (DBCR3/DBCNT) while the core runs; halts only to set up and to read the end |
