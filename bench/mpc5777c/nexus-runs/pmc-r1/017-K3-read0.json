@@ -1,0 +1,1 @@
+{"command":"e200 pmc","elapsed_ms":198,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"idcode":"0x1837701d","pmc":[0,0,0,0],"pmgc0":"0x00000000","pmlca":["0x00000000","0x00000000","0x00000000","0x00000000"],"pmlcb":["0x00000000","0x00000000","0x00000000","0x00000000"],"was_running":true},"tck_khz":5000,"warnings":[]}
