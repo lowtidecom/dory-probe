@@ -445,6 +445,18 @@ pub static TABLE: &[Cmd] = &[
         e2::pmc,
     ),
     c(
+        &["e200", "ecc-inject"],
+        &[
+            pos("ADDR", Addr, "a doubleword in a blank scratch block (Large 1-31)"),
+            opt("--first", Text, "DW", "the doubleword programmed first (16 hex digits)"),
+            opt("--second", Text, "DW", "programmed over it, no erase between: the cells get the AND, data and ECC"),
+        ],
+        JT,
+        Debug,
+        "an MPC5777C: an ECC error in code flash on purpose, by programming a doubleword twice, then read over Nexus and from Core0 with the C55, ERM and FCCU read around each step; refused outside Large 1-31, on a block that isn't blank, or if an FCCU flash/ERM fault would reset the part",
+        e2::ecc_inject,
+    ),
+    c(
         &["e200", "safety"],
         &[],
         JT,

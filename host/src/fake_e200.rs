@@ -196,8 +196,10 @@ pub const CORE1_PC: u32 = 0x4001_0800;
 
 /// The MPC5777C C55FMC as flash_c55.rs drives it (RM Rev. 8 ch. 26), and what the DEVB showed 2026-12-04: an
 /// interlock write latches the address; a read of the array before EHV drops the data written so far, so the
-/// program that follows writes all ones (TDM_LFPAR still names the address). Over-programming a doubleword fails
-/// (PEG clear). The array is the fake's own flash map.
+/// program that follows writes all ones (TDM_LFPAR still names the address). Programming over data leaves the AND
+/// unless the block's OPP2 bit is set (over-program protection: PEG clear). Whether the DEVB takes an over-program
+/// with OPP clear is ecc-inject's question, not a known.
+/// No ECC: the AND reads back clean. The array is the fake's own flash map.
 #[derive(Debug, Clone)]
 pub struct C55 {
     pub mcr: u32,
@@ -574,8 +576,9 @@ impl FakeE200 {
                     let x = a + i;
                     let old = *self.flash.get(&x).unwrap_or(&0xFF);
                     let new = (w >> (8 * (3 - i))) as u8;
-                    if old != 0xFF && new != 0xFF {
+                    if old != 0xFF && new != 0xFF && c55_block(a).is_some_and(|(r, bit, ..)| r == 2 && c.opp2 & bit != 0) {
                         peg = false;
+                        continue;
                     }
                     self.flash.insert(x, old & new);
                 }
@@ -622,8 +625,8 @@ impl FakeE200 {
             if (0xFFF4_4000..0xFFF4_5800).contains(&a) || (0xFFF5_4000..0xFFF5_5800).contains(&a) {
                 return (n == 4 && a.is_multiple_of(4)).then_some(if a & 0xFFFF == 0x4000 { 0xE400 } else { 0 });
             }
-            // ERM, PMC and the CMUs read as a clean part (e200 safety)
-            if [(0xFFF6_0000, 0xFFF6_0200), (0xC3FB_C000, 0xC3FB_C100), (0xC3E6_C200, 0xC3E6_C440)]
+            // ERM, PMC and the CMUs read as a clean part (e200 safety), and PFLASH's PFCR1-3 (e200 ecc-inject)
+            if [(0xFFF6_0000, 0xFFF6_0240), (0xC3FB_C000, 0xC3FB_C100), (0xC3E6_C200, 0xC3E6_C440), (0xFFF6_8000, 0xFFF6_8010)]
                 .iter()
                 .any(|&(lo, hi)| (lo..hi).contains(&a))
             {

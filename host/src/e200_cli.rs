@@ -1659,6 +1659,145 @@ pub fn c55_flash_erase(ctx: &mut Ctx, c: &crate::flash_c55::C55) -> Result<(), F
     })
 }
 
+/// The flash and ERM status `e200 ecc-inject` reads around each step, over Nexus
+fn ecc_snap(o: &mut O, c: &crate::flash_c55::C55) -> serde_json::Value {
+    let rd = |o: &mut O, a: u32| o.nexus_read_words(a, 1, crate::e200_nexus::Size::Word).map(|w| hex(w[0])).unwrap_or_else(|e| format!("error: {e}"));
+    let mcr = rd(o, c.regs);
+    let adr = rd(o, c.regs + 0x50);
+    let sr: Vec<String> = (0..3).map(|k| rd(o, 0xFFF6_0010 + 4 * k)).collect();
+    let pfcr3 = rd(o, 0xFFF6_8008);
+    json!({"c55_mcr": mcr, "c55_adr": adr, "erm_sr": sr, "pfcr3": pfcr3})
+}
+
+/// C55FMC_MCR's error bits (SVD bit offsets): EER uncorrectable, RWE read-while-write, SBC single-bit corrected
+fn mcr_ecc(v: &serde_json::Value) -> String {
+    let Some(m) = v["c55_mcr"].as_str().and_then(|s| u32::from_str_radix(s.trim_start_matches("0x"), 16).ok()) else { return "MCR not read".into() };
+    let f: Vec<&str> = [(15, "EER"), (14, "RWE"), (13, "SBC"), (9, "PEG"), (10, "DONE")].iter().filter(|(b, _)| m >> b & 1 != 0).map(|(_, n)| *n).collect();
+    format!("MCR {m:#010x} [{}], ADR {}", f.join(" "), v["c55_adr"].as_str().unwrap_or("?"))
+}
+
+fn dw64(ctx: &Ctx, name: &str) -> Result<[u32; 2], Fail> {
+    let s = ctx.get(name).ok_or_else(|| Fail::usage(format!("ecc-inject: {name} DW is needed")))?.replace('_', "");
+    let v = u64::from_str_radix(s.trim_start_matches("0x"), 16).map_err(|_| Fail::usage(format!("{name} {s}: a 64-bit hex doubleword")))?;
+    Ok([(v >> 32) as u32, v as u32])
+}
+
+/// `dory e200 ecc-inject ADDR --first DW --second DW`: an ECC error in code flash on purpose. The doubleword at ADDR
+/// (a blank scratch block, Large 1-31 only) is programmed with --first, then --second over it without an erase, so
+/// the cells hold the AND of the two, data and ECC alike. Then it's read over Nexus and from Core0 (a stuffed load,
+/// MSR[ME] set for it so a machine check is an exception, not a checkstop), with the C55, ERM and FCCU read around
+/// each step. Refused if an FCCU flash or ERM fault would reset the part. The block is left as it is: `flash erase`.
+pub fn ecc_inject(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_safety as sf;
+    let addr = ctx.num("ADDR").unwrap();
+    let (first, second) = (dw64(ctx, "--first")?, dw64(ctx, "--second")?);
+    let c = crate::flash_c55::C55::named("mpc5777c").map_err(Fail::usage)?;
+    let b = c.block_at(addr).map_err(refused)?.clone();
+    if addr & 7 != 0 {
+        return Err(Fail::usage(format!("ecc-inject: {addr:#010x} isn't a doubleword")));
+    }
+    if !b.name.starts_with("Large") || b.base == 0x0080_0000 {
+        return Err(Fail::new("refused_by_policy", format!("ecc-inject: {addr:#010x} is in {}; scratch blocks only (Large 1-31, not Large 0, which holds the boot image)", b.name)));
+    }
+    let sfp = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.safety.clone()).ok_or_else(|| Fail::new("unsupported", "no [safety] in the mpc5777c part file"))?;
+    // the FCCU faults a flash or ERM ECC error raises
+    let names = ["FLASH_INIT", "FLS_CE", "FLS_UCE", "EDC_ECC_FLASH", "EDC_ECC_FLASH_C", "ENC_ERR_FLASH", "ADDR_FDBK_ECC_ERR (flash)", "PER_CE", "PER_UCE", "ERM_CE", "ERM_UCE"];
+    let ncfs: Vec<u32> = names.iter().filter_map(|n| sfp.ncf.iter().position(|x| x == n).map(|i| i as u32)).collect();
+    attached(ctx, |ctx, o, id| {
+        if id & 0x0FFF_FFFF != 0x0837_701D {
+            return Err(Fail::usage(format!("ecc-inject: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+        }
+        ensure_halted(o)?;
+        // 1. the FCCU: no reset for any of these
+        let r0 = sf::read(o, &sfp)?;
+        let bit = |a: &[Option<u32>; 2], n: u32| a[(n / 32) as usize].is_some_and(|v| v >> (n % 32) & 1 != 0);
+        let mut reactions = vec![];
+        for &n in &ncfs {
+            let en = bit(&r0.ncf_e, n);
+            let reset = en && r0.ncfs_cfg.get((n / 16) as usize).copied().flatten().is_some_and(|v| v >> (2 * (n % 16)) & 3 != 0);
+            if reset {
+                return Err(Fail::new("refused_by_policy", format!("ecc-inject: FCCU NCF {n} ({}) is enabled with a reset reaction; it would reset the part", sfp.ncf[n as usize])));
+            }
+            reactions.push(json!({"ncf": n, "name": sfp.ncf[n as usize], "enabled": en, "alarm_irq": bit(&r0.irq_alarm_en, n), "nmi": bit(&r0.nmi_en, n)}));
+        }
+        ctx.say(format!("FCCU: none of the {} flash/ERM faults resets the part ({} enabled)", ncfs.len(), reactions.iter().filter(|r| r["enabled"] == true).count()));
+        ctx.put("fccu_reactions", &reactions);
+        // 2. the block blank (a scratch block), the doubleword included
+        let words = o.nexus_read_words(b.base, (b.size / 4) as usize, crate::e200_nexus::Size::Double)?;
+        if let Some(k) = words.iter().position(|&w| w != 0xFFFF_FFFF) {
+            return Err(Fail::new("refused_by_policy", format!("ecc-inject: {} isn't blank ({:#010x} at {:#010x}); erase it first, scratch blocks only", b.name, words[k], b.base + 4 * k as u32)));
+        }
+        let mut steps = vec![];
+        let snap = |o: &mut O, what: &str, steps: &mut Vec<serde_json::Value>| {
+            let mut v = ecc_snap(o, &c);
+            v["step"] = json!(what);
+            steps.push(v);
+        };
+        snap(o, "before", &mut steps);
+        // 3. the two programs
+        let m1 = crate::flash_c55::overprogram(o, &c, addr, first, Duration::from_secs(1))?;
+        let m2 = crate::flash_c55::overprogram(o, &c, addr, second, Duration::from_secs(1))?;
+        ctx.say(format!("{} {addr:#010x}: programmed {:08x}_{:08x} (MCR {m1:#010x}), then {:08x}_{:08x} over it (MCR {m2:#010x})", b.name, first[0], first[1], second[0], second[1]));
+        // the blank check read this block through the PFLASH line buffers: another part of it read now, so the
+        // reads below come from the array
+        let away = if addr - b.base < b.size / 2 { b.base + b.size / 2 } else { b.base };
+        o.nexus_read_words(away, 1024, crate::e200_nexus::Size::Double)?;
+        snap(o, "programmed", &mut steps);
+        // 4. over Nexus
+        let nx = o.nexus_read_words(addr, 2, crate::e200_nexus::Size::Double);
+        let nx_s = match &nx {
+            Ok(w) => format!("{:08x}_{:08x}", w[0], w[1]),
+            Err(e) => format!("error: {e}"),
+        };
+        snap(o, "after the Nexus read", &mut steps);
+        // 5. from the core, MSR[ME] set for the load
+        let msr0 = o.entry.as_ref().map(|e| e.msr).unwrap_or(0);
+        if let Some(e) = o.entry.as_mut() {
+            e.msr |= 0x1000;
+        }
+        let core = o.read_words_slow(addr, 2);
+        let osr = o.last_osr.to_string();
+        let core_s = match &core {
+            Ok(w) => format!("{:08x}_{:08x}", w[0], w[1]),
+            Err(e) => format!("error: {e}"),
+        };
+        let mut spr = serde_json::Map::new();
+        for (n, k) in [("mcsr", 572), ("mcar", 573), ("mcsrr0", 570), ("mcsrr1", 571), ("esr", 62), ("dear", 61)] {
+            spr.insert(n.into(), json!(o.read_spr(k).map(hex).unwrap_or_else(|e| format!("error: {e}"))));
+        }
+        if let Some(e) = o.entry.as_mut() {
+            e.msr = msr0;
+        }
+        snap(o, "after the core read", &mut steps);
+        let r1 = sf::read(o, &sfp)?;
+        let (lines, sv) = sf::report(&r1, &sfp);
+        let expect = [first[0] & second[0], first[1] & second[1]];
+        ctx.say(format!("cells should hold {:08x}_{:08x}", expect[0], expect[1]));
+        ctx.say(format!("Nexus read: {nx_s}"));
+        ctx.say(format!("core read:  {core_s} (OSR {osr}); MCSR {}, MCAR {}, MCSRR0 {}", spr["mcsr"].as_str().unwrap_or(""), spr["mcar"].as_str().unwrap_or(""), spr["mcsrr0"].as_str().unwrap_or("")));
+        for s in &steps {
+            ctx.say(format!("  {:<22} {}, ERM SR {}, PFCR3 {}", s["step"].as_str().unwrap_or(""), mcr_ecc(s), s["erm_sr"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(" ")).unwrap_or_default(), s["pfcr3"].as_str().unwrap_or("")));
+        }
+        ctx.say("after:");
+        for l in lines {
+            ctx.say(format!("  {l}"));
+        }
+        ctx.say(format!("{} left as it is (dory flash erase {:#010x} to clean it)", b.name, b.base));
+        ctx.put("addr", hex(addr));
+        ctx.put("block", &b.name);
+        ctx.put("first", format!("{:08x}_{:08x}", first[0], first[1]));
+        ctx.put("second", format!("{:08x}_{:08x}", second[0], second[1]));
+        ctx.put("cells", format!("{:08x}_{:08x}", expect[0], expect[1]));
+        ctx.put("nexus_read", nx_s);
+        ctx.put("core_read", core_s);
+        ctx.put("core_osr", osr);
+        ctx.put("spr", serde_json::Value::Object(spr));
+        ctx.put("steps", steps);
+        ctx.put("safety_after", sv);
+        Ok(())
+    })
+}
+
 /// `dory flash plan FILE ADDR` on a C55: what a write would do to each block, read over Nexus with the core left
 /// as it is; nothing written
 pub fn c55_flash_plan(ctx: &mut Ctx, c: &crate::flash_c55::C55) -> Result<(), Fail> {

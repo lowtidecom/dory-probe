@@ -282,6 +282,19 @@ pub fn erase<J: Jtag>(o: &mut Once<J>, c: &C55, addrs: &[u32], timeout: Duration
     Ok(Report { erased: bl.iter().map(|b| format!("{} {:#010x}", b.name, b.base)).collect(), seconds: t.elapsed().as_secs_f64(), mcr_after: format!("{:#010x}", r32(o, c.regs + off::MCR)?), ..Default::default() })
 }
 
+/// Program one doubleword at `addr` whatever it holds now: the cells only go 1 --> 0, so over data already there it
+/// leaves the AND of the two, data and ECC alike, which is how an ECC error is made on purpose (`e200 ecc-inject`,
+/// a scratch block only). Returns MCR after the operation (PEG checked by program_dws)
+pub fn overprogram<J: Jtag>(o: &mut Once<J>, c: &C55, addr: u32, dw: [u32; 2], timeout: Duration) -> Result<u32, Error> {
+    if addr & 7 != 0 {
+        return Err(err(format!("{addr:#010x} isn't a doubleword")));
+    }
+    let b = c.block_at(addr)?.clone();
+    preflight(o, c, std::slice::from_ref(&b))?;
+    program_dws(o, c, std::slice::from_ref(&b), addr, &dw, &[0], timeout)?;
+    r32(o, c.regs + off::MCR)
+}
+
 fn names(bl: &[Block]) -> String {
     bl.iter().map(|b| format!("{} {:#010x}", b.name, b.base)).collect::<Vec<_>>().join(", ")
 }
@@ -602,11 +615,12 @@ mod tests {
         assert_eq!(o.nexus_read_words(0x0080_1010, img.len() / 4, Size::Word).unwrap(), be(&img));
         let k = &o.j.dap.transport.c55;
         assert_eq!((k.programs, k.polls_max, k.mcr), (70, 3, 0x600), "DONE polled through the busy reads, the controller left idle");
-        // a page that doesn't program (a 0 bit made 1) stops it with the page named
+        // a page that doesn't program (over data in an over-program protected block) stops it with the page named
         let mut img2 = img.clone();
         img2[300] = 0xFF;
         let mut o2 = o;
         o2.j.dap.transport.c55.busy = 0;
+        o2.j.dap.transport.c55.opp2 = 1;
         let e = format!("{:?}", program_dws(&mut o2, &c, &c.blocks_in(0x0080_1010, img2.len() as u32).unwrap(), 0x0080_1010, &be(&img2), &[37], T));
         assert!(e.contains("PEG clear") && e.contains("0x00801100"), "{e}");
     }
