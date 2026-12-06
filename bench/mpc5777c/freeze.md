@@ -209,3 +209,18 @@ A/B ch0 prm2 (round counts, SDM 0x308/0x348) and TB1R A/B twice 2 s apart:
 | K4 | `etpu cbi off` A and B | the engines run again by themselves (my guess: CBI's halt ends with the request it follows) | K1 |
 
 If K1's DC doesn't read CBI back, the write didn't take and the rest says nothing.
+
+FZ7 results (~/dory-n29 720be33, runs/fz7, 3 boots, the same each time, every command rc 0, stock at the end):
+
+| # | Result |
+|---|---|
+| K0 | moves: A and B ~1.20 M rounds, TB1R ~42 k in each 2 s window (with the reads, ~2.7 s: 15.5 k/s as P168) |
+| K1 | DC 0x0000_0000 --> 0x0000_4000 on A and B, read back with CBI set. The engines DIDN'T stop: same rounds and TB1R |
+| K2 | Core0 running (OSR 0x201), CBI on, JCOMP up: still running, same rates |
+| K3 | Core0 halted again: still running |
+| K4 | CBI off: running, DS 0 on both |
+
+K1-K3 fail. CBI takes (it reads back) but doesn't halt the engines on a Core0 halt or with JCOMP up, the two
+things that freeze PIT/STM/SWT_A. So the eTPU listens to some other request, or CBI only acts with DC DBE set too
+(not tried: DBE is the debug enable a breakpoint halt needs, and with DBE on a stray breakpoint could halt it).
+That's the next probe if it matters.
