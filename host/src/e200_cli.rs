@@ -27,6 +27,13 @@ fn hex(v: u32) -> String {
 /// JTAG at `--khz` (auto by default: started at tck::START_KHZ, then the cached or searched clock), then the JTAGC's
 /// IDCODE and the OnCE TAP
 fn connect(ctx: &mut Ctx) -> Result<(O, u32), Fail> {
+    connect_with(ctx, true)
+}
+
+/// `check` false: auto TCK stays at the start clock with no check. The check stuffs instructions into the core, and a
+/// core on a slow clock (H's P159 left SIU_SYSDIV at /16, 1 MHz on the IRC) can't finish them, so `reset` and `status`,
+/// which only need OnCE scans and the pin, don't depend on it (overnight 2026-12-06 05:11-05:23)
+fn connect_with(ctx: &mut Ctx, check: bool) -> Result<(O, u32), Fail> {
     let mut j = engine(ctx)?;
     let id = e200::idcode(&mut j)?;
     let aux = match ctx.num_or("--cpu", 0) {
@@ -43,16 +50,38 @@ fn connect(ctx: &mut Ctx) -> Result<(O, u32), Fail> {
         // a session picked it already: no check, so no halt of a running core (dory serve)
         o.j.dap.swj_clock(k * 1000)?;
         crate::tck_cli::kept(ctx, k);
+    } else if mode.is_auto() && !check {
+        ctx.put("tck", json!({"khz": dory_probe::tck::START_KHZ, "source": "start clock, no check (this command needs no instruction stuffing)"}));
     } else if mode.is_auto() {
         // the clock found before for this target, checked, or a sweep (tck_cache.rs)
         let sys = dory_probe::doctor::clk_sys(&mut *o.j.runner)?;
         let mut w = dory_probe::tck_cache::Where::for_probe(&mut *o.j.runner)?;
         let mut t = dbg::E200Target { o: Some(o), clk_sys: sys, idcode: id, halted_running: false };
         let tid = t.id(id)?;
-        let c = dory_probe::tck_cache::choose(&mut t, &mut w, dory_probe::tck_cache::Kind::E200, &tid, ctx.flag("--rescan"), mode == Khz::AutoThorough)?;
-        crate::tck_cli::report(ctx, &c);
-        ctx.bench.chose_clock("e200", c.khz);
-        o = t.o.take().unwrap();
+        match dory_probe::tck_cache::choose(&mut t, &mut w, dory_probe::tck_cache::Kind::E200, &tid, ctx.flag("--rescan"), mode == Khz::AutoThorough) {
+            Ok(c) => {
+                crate::tck_cli::report(ctx, &c);
+                ctx.bench.chose_clock("e200", c.khz);
+                o = t.o.take().unwrap();
+            }
+            // a core whose clock is too slow for the check's stuffed instructions: the command goes on at the start
+            // clock rather than fail here (it may still fail on its own stuffing, but not on the check's)
+            Err(e) => {
+                let k = dory_probe::tck::START_KHZ;
+                ctx.warn(format!("TCK check failed ({e}); going on at {k} kHz unchecked. A slow core clock does this (SIU_SYSDIV /16): `e200 reset` recovers"));
+                ctx.put("tck", json!({"khz": k, "source": "start clock: the check failed", "check_error": e.to_string()}));
+                ctx.tck_khz = Some(k);
+                o = match t.o.take() {
+                    Some(o) => o,
+                    None => {
+                        let j = engine(ctx)?;
+                        let aux = if ctx.num_or("--cpu", 0) == 1 { e200::IR_ACCESS_AUX_ONCE_1 } else { e200::IR_ACCESS_AUX_TAP_ONCE };
+                        Once::attach_core(j, false, aux)?
+                    }
+                };
+                o.j.dap.swj_clock(k * 1000)?;
+            }
+        }
     }
     ctx.put("idcode", hex(id));
     Ok((o, id))
@@ -251,7 +280,11 @@ fn halted<T>(ctx: &mut Ctx, f: impl FnOnce(&mut Ctx, &mut O) -> Result<T, Fail>)
 
 /// Run `f` on the attached OnCE, then let it go whatever happened
 fn attached<T>(ctx: &mut Ctx, f: impl FnOnce(&mut Ctx, &mut O, u32) -> Result<T, Fail>) -> Result<T, Fail> {
-    let (mut o, id) = connect(ctx)?;
+    attached_with(ctx, true, f)
+}
+
+fn attached_with<T>(ctx: &mut Ctx, check: bool, f: impl FnOnce(&mut Ctx, &mut O, u32) -> Result<T, Fail>) -> Result<T, Fail> {
+    let (mut o, id) = connect_with(ctx, check)?;
     let r = f(ctx, &mut o, id);
     let d = finish(ctx, o);
     let v = r?;
@@ -769,7 +802,7 @@ pub fn status(ctx: &mut Ctx) -> Result<(), Fail> {
     if ctx.flag("--both") {
         return both(ctx, "status");
     }
-    attached(ctx, |ctx, o, idcode| {
+    attached_with(ctx, false, |ctx, o, idcode| {
         let s = o.status()?;
         ctx.say(format!("IDCODE {idcode:#010x}  OSR {s}"));
         ctx.put("osr", format!("{:#05x}", s.0));
@@ -1121,7 +1154,7 @@ pub fn read(ctx: &mut Ctx) -> Result<(), Fail> {
 }
 
 pub fn reset(ctx: &mut Ctx) -> Result<(), Fail> {
-    attached(ctx, |ctx, o, _| {
+    attached_with(ctx, false, |ctx, o, _| {
         if ctx.flag("--entry") && !ctx.flag("--halt") {
             return Err(Fail::usage("--entry goes with --halt"));
         }

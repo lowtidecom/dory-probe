@@ -305,6 +305,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200-doctor", &["e200", "doctor", "--fake", "e200"]),
     ("e200-id", &["e200", "id", "--fake", "e200", "--khz", "1000"]),
     ("e200-status-auto", &["e200", "status", "--fake", "e200"]),
+    ("e200-peek-auto", &["e200", "peek", "0x40000000", "--fake", "e200"]),
     ("e200-halt", &["e200", "halt", "--fake", "e200", "--khz", "1000"]),
     ("e200-go", &["e200", "go", "--fake", "e200", "--khz", "1000"]),
     ("e200-step", &["e200", "step", "2", "--fake", "e200", "--khz", "1000"]),
@@ -804,4 +805,27 @@ fn e200_dis_vle_by_objdump() {
     assert_eq!(i[0]["addr"], "0x40010800");
     assert_eq!(i[0]["at"], true);
     assert!(i[0]["text"].as_str().unwrap().starts_with("e_b"), "{s}");
+}
+
+/// A core on a clock too slow for stuffed instructions (H's P159 left SIU_SYSDIV /16, overnight 2026-12-06): with no
+/// --khz, `status` and `reset --halt` don't run the TCK check and get through, and a command that does check goes on
+/// at the start clock with a warning rather than failing on the check
+#[test]
+fn a_sick_core_still_resets() {
+    let run = |a: &[&str]| {
+        let out = Command::new(DORY).args(a).args(["--fake", "e200z7-sick", "--json"]).current_dir(fixtures()).output().unwrap();
+        let s = String::from_utf8_lossy(&out.stdout).to_string();
+        (out.status.success(), serde_json::from_str::<serde_json::Value>(&s).unwrap_or(serde_json::Value::Null), s)
+    };
+    let (ok, v, s) = run(&["e200", "status"]);
+    assert!(ok, "{s}");
+    assert_eq!(v["result"]["halted"], true, "{s}");
+    assert_eq!(v["tck_khz"], 1000, "{s}");
+    let (ok, v, s) = run(&["e200", "reset", "--halt"]);
+    assert!(ok, "{s}");
+    assert_eq!(v["result"]["bam_mmu"], true, "{s}");
+    let (_, v, s) = run(&["e200", "regs"]);
+    let w = v["warnings"].as_array().unwrap();
+    assert!(w.iter().any(|x| x.as_str().unwrap_or("").starts_with("TCK check failed")), "{s}");
+    assert_eq!(v["result"]["tck"]["source"], "start clock: the check failed", "{s}");
 }

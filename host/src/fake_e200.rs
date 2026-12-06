@@ -61,7 +61,7 @@ pub struct FakeE200 {
     pub dac: [u32; 2],
     pub debug: bool,
     pub err: bool,
-    cpuscr: Cpuscr,
+    pub cpuscr: Cpuscr,
     pub gpr: [u32; 32],
     pub sprs: BTreeMap<u32, u32>,
     /// TLB1 as tlbwe left it: ESEL -> MAS0-3 (MAS0's TLBSEL/ESEL as written)
@@ -147,6 +147,8 @@ pub struct FakeE200 {
     par: bool,
     /// Core1 held in reset, as the DEVB's stock image leaves it (OSR 0x241): its OSR says RESET and it won't halt
     pub core1_held: bool,
+    /// a core on a very slow clock (SIU_SYSDIV /16, P159): a stuffed instruction never completes, until a pin reset
+    pub sick: bool,
 }
 
 /// One core's half of the fake: its OnCE, registers, where it runs, and its Nexus 3 access
@@ -322,6 +324,7 @@ impl FakeE200 {
             dbcnt_up_on_read: false,
             core1: None,
             core1_held: false,
+            sick: false,
             active: 0,
             par: false,
         };
@@ -1476,6 +1479,10 @@ impl FakeE200 {
                 let img = self.cpuscr;
                 if ex {
                     self.run(img);
+                } else if self.sick {
+                    // the instruction is still going when the host looks: no debug mode, OSR as running
+                    self.debug = false;
+                    self.run_pc = img.pc;
                 } else {
                     // the z0h reads IR as Book E (which it hasn't) unless IRSTAT8 says VLE
                     match (img.ctl & ctl::IRSTAT8 != 0).then(|| self.execute(img.pc, img.ir, img.wbbr_lo, img.ctl & ctl::FFRA != 0)).flatten() {
@@ -1591,6 +1598,7 @@ impl FakeE200 {
             self.dbcr0 &= dbcr0::EDM;
         } else if !asserted && self.in_reset {
             self.in_reset = false;
+            self.sick = false;
             self.reset_pulses += 1;
             self.msr = 0;
             // the MPC5777C's reset sequence loses a debug request made while RESET_B was held (DEVB, 2026-12-04)
