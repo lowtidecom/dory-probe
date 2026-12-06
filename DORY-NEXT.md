@@ -1365,3 +1365,14 @@ Things these turned up:
 - bash `$(( ))` gives decimal and dory refuses a bare decimal address, so FF1 sent nothing. A script building an
   address wants `printf 0x%08X`.
 - `cargo fmt` in this repo rewrites ~110 files (no rustfmt.toml, long-line style); don't.
+
+## N's ninth list: eTPU trace, one gdb for both cores, safety --watch, C1s (2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| eTPU program trace over NDEDI | not over JTAG: the NDEDI message queue only drains to MDO (RM §60.7.10), and the DEVB has J115's JTAG and JCOMP only. Nothing run | "Nexus over JTAG alone" above |
+| `e200 gdbserver`, Core1 running | now Core0 as thread 1 (everything) and Core1 as thread 2 read-only (PC FIFO pc, Nexus memory, breakpoints on Core0 alone); `--allow-ncf42` is the old both-halting one. gdb-multiarch on dual-loop: NCF 42 clear 3/3, X1 counting, Core0's stepi/write/breakpoint as normal; the control sets NCF 42 3/3 | core1-nohalt.md N11/N12 |
+| `e200 safety --watch` | report once, then only changes, timestamped; a reset is one 'reads failing' line | safety-watch.md |
+| an hour of it on stock (W1) | 3410 polls, 0 failed; nothing moved but FCCU_STAT[5:4], the EOUT pins toggling in dual-rail (FCCU_CFG 0), 2287 times. Now masked; W2, 10 min: 0 changes | safety-watch.md W1/W2 |
+| C1s on the 4M walk | 4 h 18 min, ended on its budget, 121 functions vs 118; the six C1s saw run are still unreached, and the 55 boot store sites too. Their reached callers branch on SIU_SYSDIV (jump table at 0x0082_0E28, case 3 on the board) | coverage.md, G7882 to C |
+| G7880 rerun | with C's (pc, register) sites every boot store is a site | boot-writes.md |

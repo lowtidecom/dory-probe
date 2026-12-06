@@ -43,3 +43,8 @@ live STAT each poll rather than a stale copy, which is part of what I said W1 co
 ## W2, pre-registered: ten minutes with the fix
 
 Same as W1 with the fixed build, `--seconds 600`. Prediction: ~570 polls, 0 failed, 0 change lines.
+
+## W2 results
+
+~/dory-n32 e333b1b, nexus-runs/w2: 600.5 s, 567 polls, 0 failed, 0 change lines, as predicted. Stock at the end,
+OSR 0x201.
