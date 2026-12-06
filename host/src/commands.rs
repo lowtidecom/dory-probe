@@ -524,7 +524,20 @@ pub static TABLE: &[Cmd] = &[
         e2::count,
     ),
     c(&["e200", "sample"], &[pos_many("ADDR", Addr, "words"), opt("--count", Num, "N", "(10)"), opt("--seconds", Float, "", "over this long")], JT, Inspect, "words read at intervals, halting the core for each", e2::sample),
-    c(&["e200", "capture"], &[pos("ADDR", Addr, "the word"), opt("--count", Num, "N", "(10)"), opt("--seconds", Float, "", "(5)")], JT, Inspect, "a write watchpoint: pc, lr and the word at each hit", e2::capture),
+    c(
+        &["e200", "capture"],
+        &[
+            pos("ADDR", Addr, "the word, or the range's start"),
+            opt("--end", Addr, "ADDR", "a range, ADDR up to this (not included): DAC1-2 as one range (DBCR2 DAC12M), r0-r31 and the code before the pc at each hit"),
+            opt("--count", Num, "N", "(10)"),
+            opt("--seconds", Float, "", "the longest wait for a hit (5)"),
+            flag("--quiet", "a wait with no hit ends the capture with what it has, not an error"),
+        ],
+        JT,
+        Inspect,
+        "a write watchpoint: pc, lr and the word at each hit (with --end, every store in a range)",
+        e2::capture,
+    ),
     c(
         &["e200", "once"],
         &[pos("RS", Num, "the OnCE register select (7 bits)"), pos_opt("VALUE", Num, "write this first"), opt("--bits", Num, "N", "the register's length (32)"), flag("--halted", "halt the core for it (resumed after, if it was running)")],

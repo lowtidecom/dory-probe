@@ -59,6 +59,8 @@ pub struct FakeE200 {
     pub dbsr: u32,
     pub iac: [u32; 4],
     pub dac: [u32; 2],
+    /// DBCR2: only DAC12M (range mode) means anything here
+    pub dbcr2: u32,
     pub debug: bool,
     pub err: bool,
     pub cpuscr: Cpuscr,
@@ -160,6 +162,8 @@ pub struct CoreRegs {
     pub dbsr: u32,
     pub iac: [u32; 4],
     pub dac: [u32; 2],
+    /// DBCR2: only DAC12M (range mode) means anything here
+    pub dbcr2: u32,
     pub debug: bool,
     pub err: bool,
     pub cpuscr: Cpuscr,
@@ -270,6 +274,7 @@ impl FakeE200 {
             dbsr: 0x1000_0000,
             iac: [0; 4],
             dac: [0; 2],
+            dbcr2: 0,
             debug: false,
             err: false,
             cpuscr: Cpuscr::default(),
@@ -342,7 +347,7 @@ impl FakeE200 {
     fn swap_core(&mut self) {
         let Some(mut o) = self.core1.take() else { return };
         macro_rules! sw { ($($f:ident),*) => { $(std::mem::swap(&mut self.$f, &mut o.$f);)* } }
-        sw!(ocmd, ocr, dbcr0, dbsr, iac, dac, debug, err, cpuscr, gpr, sprs, msr, cr, run_pc, edbcr0, edbsr0, halts, pcfifo, pcfifo_ptr, pcfifo_tmp, dbcr3, dbcnt, tlb1, nexus_sel, rw_ctl, rw_addr, rw_out, rw_in, rw_dv, rw_err, nexus_regs, last_ea);
+        sw!(ocmd, ocr, dbcr0, dbsr, iac, dac, dbcr2, debug, err, cpuscr, gpr, sprs, msr, cr, run_pc, edbcr0, edbsr0, halts, pcfifo, pcfifo_ptr, pcfifo_tmp, dbcr3, dbcnt, tlb1, nexus_sel, rw_ctl, rw_addr, rw_out, rw_in, rw_dv, rw_err, nexus_regs, last_ea);
         self.core1 = Some(o);
         self.active ^= 1;
     }
@@ -1084,7 +1089,18 @@ impl FakeE200 {
             }
             if self.edm() {
                 if let Some((ea, store)) = self.last_ea {
+                    // DBCR2 DAC12M 0b10: DAC1 <= EA < DAC2 on DAC1's enables
+                    if self.dbcr2 & 0x00C0_0000 == 0x0080_0000 {
+                        let (r, w) = (dbcr0::DAC1R, dbcr0::DAC1W);
+                        if (self.dac[0]..self.dac[1]).contains(&ea) && self.dbcr0 & if store { w } else { r } != 0 {
+                            self.event(if store { w } else { r });
+                            return self.enter_debug(pc);
+                        }
+                    }
                     for k in 0..2 {
+                        if self.dbcr2 & 0x00C0_0000 == 0x0080_0000 {
+                            break;
+                        }
                         let (r, w) = (dbcr0::DAC1R >> (2 * k), dbcr0::DAC1W >> (2 * k));
                         let hit = self.dac[k] & !3 == ea & !3 && self.dbcr0 & if store { w } else { r } != 0;
                         if hit {
@@ -1181,6 +1197,7 @@ impl FakeE200 {
             rs::EDBSR0 if self.z7 => self.edbsr0 as u128,
             rs::IAC1..=rs::IAC4 => self.iac[(rs - rs::IAC1) as usize] as u128,
             rs::DAC1 | rs::DAC2 => self.dac[(rs - rs::DAC1) as usize] as u128,
+            rs::DBCR2 => self.dbcr2 as u128,
             rs::DBCR3 if self.z7 => self.dbcr3 as u128,
             rs::DBCNT if self.z7 => self.dbcnt as u128,
             rs::PCFIFO if self.z7 => self.pcfifo[self.pcfifo_tmp] as u128,
@@ -1472,6 +1489,7 @@ impl FakeE200 {
                     }
                     rs::IAC1..=rs::IAC4 => self.iac[(rs - rs::IAC1) as usize] = v,
                     rs::DAC1 | rs::DAC2 => self.dac[(rs - rs::DAC1) as usize] = v,
+                    rs::DBCR2 => self.dbcr2 = v,
                     _ => {}
                 }
             }

@@ -324,6 +324,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200-profile", &["e200", "profile", "--samples", "3", "--fake", "e200", "--khz", "1000"]),
     ("e200-sample", &["e200", "sample", "0xC3F90004", "--count", "2", "--seconds", "0.01", "--fake", "e200", "--khz", "1000"]),
     ("e200-capture", &["e200", "capture", "0x40000000", "--count", "1", "--seconds", "0.05", "--fake", "e200", "--khz", "1000"]),
+    ("e200z7-capture-range-quiet", &["e200", "capture", "0xC3F80000", "--end", "0xC3F80114", "--count", "5", "--seconds", "0.05", "--quiet", "--fake", "e200z7", "--khz", "1000"]),
     ("e200-peek", &["e200", "peek", "0xC3F90004", "2", "--fake", "e200", "--khz", "1000"]),
     ("e200z7-nexus-reg-rwa", &["e200", "nexus", "reg", "9", "0x40000100", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-nexus-write-double", &["e200", "nexus", "write", "0x40000100", "0x11111111", "0x22222222", "--double", "--fake", "e200z7", "--khz", "1000"]),

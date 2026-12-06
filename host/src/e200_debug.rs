@@ -351,20 +351,60 @@ pub struct Hit {
     pub pc: u32,
     #[serde(serialize_with = "crate::hex::u32")]
     pub lr: u32,
+    /// The watched word after the store (a single-address watch only: a range doesn't say which word)
     #[serde(serialize_with = "crate::hex::u32")]
     pub value: u32,
+    /// A range watch: r0-r31 at the hit, so the store's address and value can be worked out from the instruction
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gprs: Option<Vec<String>>,
+    /// A range watch: the 8 bytes before the pc (the store is the instruction that ends there), hex
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
 }
 
-/// `dory capture` for the e200: a write watchpoint on `addr`; at each hit the PC (the instruction after the
-/// store), LR and the word stored, then the core runs on. Host-driven: each hit costs a halt and a resume
-/// over JTAG (tens of ms), so a fast loop is sampled, not followed. The watchpoint is cleared after. `each` sees
-/// every hit as it comes.
-pub fn capture<J: Jtag>(o: &mut Once<J>, addr: u32, count: usize, timeout: Duration, each: &mut dyn FnMut(&Hit)) -> Result<Vec<Hit>, Error> {
+/// DBCR2[DAC12M] (bits 8-9): 0b10 is DAC1 <= EA < DAC2, the two DACs as one range
+const DBCR2_DAC12M: u32 = 0x00C0_0000;
+const DBCR2_DAC_RANGE: u32 = 0x0080_0000;
+
+/// What [`capture`] watches: one word, or every store in [lo, hi)
+#[derive(Debug, Clone, Copy)]
+pub enum Watch {
+    Word(u32),
+    Range(u32, u32),
+}
+
+/// `dory capture` for the e200: a write watchpoint on a word or a range; at each hit the PC (the instruction after
+/// the store), LR and for a word the value stored, for a range r0-r31 and the code before the pc, then the core runs
+/// on. Host-driven: each hit costs a halt and a resume over JTAG (tens of ms), so a fast loop is sampled, not
+/// followed. The watchpoint is cleared after. `quiet`: a `timeout` with no hit ends the capture with what it has
+/// (a boot's writes, then nothing), instead of an error. `each` sees every hit as it comes.
+pub fn capture<J: Jtag>(o: &mut Once<J>, w: Watch, count: usize, timeout: Duration, quiet: bool, each: &mut dyn FnMut(&Hit)) -> Result<Vec<Hit>, Error> {
     let was_halted = o.halted();
     if !was_halted {
         o.halt()?;
     }
-    set_watch(o, addr, Access::Write)?;
+    let (addr, dbcr2) = match w {
+        Watch::Word(a) => {
+            set_watch(o, a, Access::Write)?;
+            (a, None)
+        }
+        Watch::Range(lo, hi) => {
+            if enables(o)? & (dbcr0::DAC1R | dbcr0::DAC1W | dbcr0::DAC2R | dbcr0::DAC2W) != 0 {
+                return Err(err("a range takes both data watchpoints (DAC1-2): clear them first"));
+            }
+            let old = o.read32(rs::DBCR2)?;
+            o.write32(rs::DAC1, lo)?;
+            o.write32(rs::DAC2, hi)?;
+            o.write32(rs::DBCR2, old & !DBCR2_DAC12M | DBCR2_DAC_RANGE)?;
+            let en = enables(o)?;
+            o.set_dbcr0(en | dbcr0::DAC1W | dbcr0::DAC2W)?;
+            let back = (o.read32(rs::DAC1)?, o.read32(rs::DAC2)?, o.read32(rs::DBCR2)? & DBCR2_DAC12M);
+            if back != (lo, hi, DBCR2_DAC_RANGE) {
+                return Err(err(format!("DAC1 {:#010x} DAC2 {:#010x} DAC12M {:#x} read back: not the range asked for", back.0, back.1, back.2 >> 22)));
+            }
+            (lo, Some(old))
+        }
+    };
     let t = Instant::now();
     let mut hits = vec![];
     let r = (|| -> Result<(), Error> {
@@ -375,17 +415,35 @@ pub fn capture<J: Jtag>(o: &mut Once<J>, addr: u32, count: usize, timeout: Durat
             o.resume()?;
             let Some(s) = wait(o, timeout)? else {
                 o.halt()?;
+                if quiet {
+                    return Ok(());
+                }
                 return Err(Error::Timeout(format!("no store to {addr:#010x} in {timeout:?} (after {} hits)", hits.len())));
             };
             let lr = o.read_spr(spr::LR)?;
-            let value = o.read32_mem(addr)?;
-            let h = Hit { t_s: t.elapsed().as_secs_f64(), pc: s.pc, lr, value };
+            let h = match w {
+                Watch::Word(a) => Hit { t_s: t.elapsed().as_secs_f64(), pc: s.pc, lr, value: o.read32_mem(a)?, gprs: None, code: None },
+                Watch::Range(..) => {
+                    let g = (0..32).map(|n| o.read_gpr(n).map(|v| format!("{v:#010x}"))).collect::<Result<Vec<_>, _>>()?;
+                    let code = o.read_bytes(s.pc.wrapping_sub(8), 8).map(|b| b.iter().map(|x| format!("{x:02x}")).collect::<String>()).unwrap_or_default();
+                    Hit { t_s: t.elapsed().as_secs_f64(), pc: s.pc, lr, value: 0, gprs: Some(g), code: Some(code) }
+                }
+            };
             each(&h);
             hits.push(h);
         }
         Ok(())
     })();
-    clear(o, Some(addr))?;
+    match dbcr2 {
+        None => {
+            clear(o, Some(addr))?;
+        }
+        Some(old) => {
+            let en = enables(o)?;
+            o.set_dbcr0(en & !(dbcr0::DAC1W | dbcr0::DAC2W))?;
+            o.write32(rs::DBCR2, old)?;
+        }
+    }
     if !was_halted {
         o.resume()?;
     }
@@ -1278,12 +1336,38 @@ mod tests {
         o.write_gpr(4, 0x4001_0000).unwrap();
         o.set_pc(0x4000_0000).unwrap();
         let mut seen = vec![];
-        let h = capture(&mut o, 0x4001_0200, 3, Duration::from_millis(100), &mut |x| seen.push(x.value)).unwrap();
+        let h = capture(&mut o, Watch::Word(0x4001_0200), 3, Duration::from_millis(100), false, &mut |x| seen.push(x.value)).unwrap();
         assert_eq!(h.iter().map(|x| x.value).collect::<Vec<_>>(), vec![1, 2, 3]);
         assert_eq!(seen, vec![1, 2, 3], "each hit seen as it came");
         assert!(h.iter().all(|x| x.pc == 0x4000_000C));
         assert!(points(&mut o).unwrap().watches.is_empty(), "cleared after");
         assert!(o.halted(), "left as it was found");
+    }
+
+    /// A range: DAC1-2 with DBCR2 DAC12M 0b10; a store inside stops the core with its registers, one outside
+    /// doesn't, and DBCR2 is put back
+    #[test]
+    fn capture_a_range() {
+        let mut f = FakeE200::new();
+        f.poke_be(0x4000_0000, &[0x70, 0x60, 0x00, 0x00, 0x18, 0x63, 0x80, 0x01, 0x54, 0x64, 0x02, 0x00, 0x79, 0xFF, 0xFF, 0xF8]);
+        let mut d = Dap::new(f);
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(d, true).unwrap();
+        o.halt().unwrap();
+        o.write_gpr(4, 0x4001_0000).unwrap();
+        o.set_pc(0x4000_0000).unwrap();
+        let h = capture(&mut o, Watch::Range(0x4001_0100, 0x4001_0300), 2, Duration::from_millis(100), false, &mut |_| {}).unwrap();
+        assert_eq!(h.len(), 2);
+        assert!(h.iter().all(|x| x.pc == 0x4000_000C));
+        let g = h[1].gprs.as_ref().unwrap();
+        assert_eq!(g[3], "0x00000002");
+        assert_eq!(g[4], "0x40010000");
+        assert_eq!(h[0].code.as_deref(), Some("1863800154640200"), "the e_addi and e_stw before the pc");
+        assert_eq!(o.read32(rs::DBCR2).unwrap(), 0, "DBCR2 put back");
+        assert!(points(&mut o).unwrap().watches.is_empty(), "cleared after");
+        // a range that misses the store: quiet ends with nothing, not an error
+        let h = capture(&mut o, Watch::Range(0x4001_0204, 0x4001_0300), 2, Duration::from_millis(50), true, &mut |_| {}).unwrap();
+        assert!(h.is_empty());
     }
 
     #[test]

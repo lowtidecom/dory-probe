@@ -723,9 +723,15 @@ pub fn capture(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let count = ctx.num_or("--count", 10) as usize;
     let secs = ctx.float_or("--seconds", 5.0);
+    let quiet = ctx.flag("--quiet");
+    let w = match ctx.num("--end") {
+        None => dbg::Watch::Word(a),
+        Some(e) if e > a => dbg::Watch::Range(a, e),
+        Some(e) => return Err(Fail::usage(format!("--end {e:#010x}: past ADDR {a:#010x}"))),
+    };
     attached(ctx, |ctx, o, _| {
         let events = ctx.events.clone();
-        let h = dbg::capture(o, a, count, Duration::from_secs_f64(secs), &mut |h| {
+        let h = dbg::capture(o, w, count, Duration::from_secs_f64(secs), quiet, &mut |h| {
             if let Some(f) = &events {
                 let mut e = serde_json::to_value(h).unwrap_or_default();
                 e["kind"] = json!("hit");
@@ -733,7 +739,13 @@ pub fn capture(ctx: &mut Ctx) -> Result<(), Fail> {
             }
         })?;
         for x in &h {
-            ctx.say(format!("{:8.3} s  hit: pc={:#010x} lr={:#010x} [{a:#010x}] = {:#010x}", x.t_s, x.pc, x.lr, x.value));
+            match w {
+                dbg::Watch::Word(_) => ctx.say(format!("{:8.3} s  hit: pc={:#010x} lr={:#010x} [{a:#010x}] = {:#010x}", x.t_s, x.pc, x.lr, x.value)),
+                dbg::Watch::Range(..) => ctx.say(format!("{:8.3} s  hit: pc={:#010x} lr={:#010x} code before pc {}", x.t_s, x.pc, x.lr, x.code.as_deref().unwrap_or("?"))),
+            }
+        }
+        if let dbg::Watch::Range(lo, hi) = w {
+            ctx.put("range", [hex(lo), hex(hi)]);
         }
         ctx.put("hits", &h);
         Ok(())

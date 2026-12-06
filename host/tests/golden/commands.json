@@ -8911,9 +8911,15 @@
         {
           "args": [
             {
-              "help": "the word",
+              "help": "the word, or the range's start",
               "how": "pos",
               "name": "ADDR",
+              "type": "address"
+            },
+            {
+              "help": "a range, ADDR up to this (not included): DAC1-2 as one range (DBCR2 DAC12M), r0-r31 and the code before the pc at each hit",
+              "how": "opt",
+              "name": "--end",
               "type": "address"
             },
             {
@@ -8923,10 +8929,16 @@
               "type": "number"
             },
             {
-              "help": "(5)",
+              "help": "the longest wait for a hit (5)",
               "how": "opt",
               "name": "--seconds",
               "type": "decimal"
+            },
+            {
+              "help": "a wait with no hit ends the capture with what it has, not an error",
+              "how": "flag",
+              "name": "--quiet",
+              "type": "text"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",
@@ -9010,7 +9022,7 @@
           "command": "e200 capture",
           "level": "inspect",
           "level_note": "",
-          "summary": "a write watchpoint: pc, lr and the word at each hit"
+          "summary": "a write watchpoint: pc, lr and the word at each hit (with --end, every store in a range)"
         },
         {
           "args": [
