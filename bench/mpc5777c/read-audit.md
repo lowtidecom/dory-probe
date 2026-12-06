@@ -114,3 +114,24 @@ Prediction: the 0x0081_453A break hits within 3 s on every boot (once a pass). C
 right). No clock or CMU register is written by any of it, so nothing here can raise a clock event; the reset at the end
 puts the image back.
 
+## NW1, pre-registered (twelfth list item 3: G7100 on this part)
+
+G7100 was an F4 thing: running reads of flash came back wrong while the core slept with DBGMCU_CR 0. The question here
+was whether Nexus running reads (RWA, no halt) hold up while the stock image has Core0 in wait/sleep. It never does:
+there's no `wait` in devb-stock2.elf at all (objdump), and the loop's wait in f_0081aa2c is a busy poll of a byte an
+interrupt sets (0x0081_AB2E-0x0081_AB46). The MC_ME low-power modes would mean mode and clock changes, which this list
+rules out. So the closest test that changes no clock: Core0 sent to a two-word loop in spare SRAM, `wait` then `e_b`
+back to it, with the stock image's MSR (EE on), so the stock interrupts (PIT channel 3 among them) wake it, the
+handlers run, and it goes back to `wait`.
+
+`nw1.sh`, 3 boots, each: reset, 5 s, halt, poke 0x4007_F000 = 0x7C00_007C (wait), 0x79FF_FFFC (e_b -4), and take
+halted references of flash 0x0081_0000 (4 KB), SIU 0xC3F9_0004 (8 bytes) and the two SRAM words. Control: go (the
+stock loop, busy-polling), 20 running reads of each, compared with the references; halt, pc. Then `set-pc 0x4007_F000`,
+go, the same 20 reads of each; then three halt/go pairs reading pc, MSR, SRR0.
+
+Prediction: 60/60 match each way on each boot; the halts in the `wait` phase find pc 0x4007_F000 or 0x4007_F004 (or in
+a handler, 0x0081_xxxx with SRR0 0x4007_F00x, now and then). Nexus is its own bus master and `wait` stops the core's
+fetch, not the platform clock, so the reads shouldn't care. If a halt finds pc 0x0081_1800, the core doesn't take
+`wait` (an illegal instruction, into the image's spin) and the phase says nothing about sleep; I'll say so. The poke
+and set-pc change the program, not the hardware; the reset at the end puts the stock image back.
+
