@@ -181,3 +181,9 @@ run on through a Core0 halt. RM 37.15.11.2 says an engine halts on the device's 
 stock image read DC 0x0000_0000 on engines A and C, so CBI read 0 there. That's after the stock image ran, not out
 of reset, so it doesn't settle E's "CBI isn't 1 out of reset" either way. A `e200 etpu status` straight after
 `reset --halt` would.
+
+### FZ6, pre-registered: NDEDI DC out of reset
+
+`reset --halt`, `etpu status` (A) and `etpu status --engine c`, then `reset`, 3 boots. Prediction: DC shows CBI
+set (the RM's reset value), and I'm wrong about that if it reads 0x0000_0000 as on the stock image. Control: gd1's
+stock reading (DC 0).
