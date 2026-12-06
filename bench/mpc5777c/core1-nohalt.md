@@ -110,3 +110,23 @@ stepi moves the pc within loop0, the write reads back 0x5A5A_1234, and the conti
 0x4001_0060 on thread 1. `monitor status` shows core 0 halted and core 1 'read-only' with an OSR without DEBUG.
 After the detach: NCF 42 clear, X0 and X1 both counting. N12 sets NCF 42 3/3 (as N10). If N12 doesn't set it,
 `safety` can't see a Core1 halt here and N11 says nothing about NCF 42.
+
+N11/N12 results (~/dory-n31 83e5c2a, nexus-runs/gr2, 3 boots, every command rc 0, stock at the end with OSR 0x201):
+
+| # | Boot 1 | Boot 2 | Boot 3 |
+|---|---|---|---|
+| start | NCF 42 clear, X0 and X1 counting | same | same |
+| N11 threads | 'Core0' and 'Core1, read-only' | same | same |
+| N11 thread 1 pc, r3, X0 twice | 0x4001_005C, 0xF37AD, 0xF37AD both | 0x4001_0060, 0xF6772, 0xF6771 both | 0x4001_005C, 0xE4DCC, 0xE4DCC both |
+| N11 thread 2 pc, r3, X1 twice | 0x4001_01AA, unavailable, 0x13E9D4 --> 0x17BB0B | 0x4001_01AA, unavailable, 0x141A5C --> 0x17EFEC | 0x4001_01AA, unavailable, 0x130832 --> 0x16DD0D |
+| N11 thread 2 stepi / memory write / register write | 'Remote failure reply' warning / 'Cannot access memory' / the read-only reply | same | same |
+| N11 thread 1 stepi, write, breakpoint | 005C --> 0060, 0x5A5A_1234 read back, Breakpoint 1 at 0060 (r3 0xF37AF) | 0060 --> 0064, read back, Breakpoint 1 (r3 0xF6773) | 005C --> 0060, read back, Breakpoint 1 (r3 0xE4DCE) |
+| N11 monitor status | core 0 OSR 0x209 [MCLK DEBUG] pc 0x4001_0060, core 1 OSR 0x201 [MCLK] read-only | same | same |
+| after N11 | NCF 42 clear, X0 and X1 counting | same | same |
+| after N12 (control) | NCF 42 set (NCF_S1 0xC00), both counting | same | same |
+
+All of it as predicted. Core0 did everything a normal session does (its count stood still while halted, a stepi
+moved it one instruction, the breakpoint stopped it in loop0 after one more pass), while Core1 counted the whole
+time, never showed DEBUG, and NCF 42 stayed clear 3/3. The control set NCF 42 3/3, so `safety` would have seen a
+Core1 halt. The thread 2 stepi shows up as gdb's warning and 'Thread 2 stopped', as N9 found, so my Python try
+printed 'NOT REFUSED' for it again. Nothing stepped: Core1's pc and OSR are unchanged after it.

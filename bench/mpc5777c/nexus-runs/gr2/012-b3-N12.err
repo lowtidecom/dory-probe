@@ -1,0 +1,93 @@
+dory: gdbserver on 127.0.0.1:3333, 2 cores as threads 1 and 2 (target remote :3333)
+<- qSupported:multiprocess+;swbreak+;hwbreak+;qRelocInsn+;fork-events+;vfork-events+;exec-events+;vContSupported+;QThreadEvents+;QThreadOptions+;no-resumed+;memory-tagging+;xmlRegisters=i386;error-message+
+-> PacketSize=4000;qXfer:features:read+;QStartNoAckMode+;qXfer:memory-map:read+
+<- vCont?
+-> 
+<- vMustReplyEmpty
+-> 
+<- QStartNoAckMode
+-> OK
+<- Hg0
+-> OK
+<- qXfer:features:read:target.xml:0,1000
+-> l<?xml version="1.0"?>
+<!DOCTYPE target SYSTEM "gdb-target.dtd">
+<target version="1.0">
+<architecture>powerpc:common</ar...
+<- qTStatus
+-> 
+<- ?
+-> T05thread:1;
+<- qfThreadInfo
+-> m1,2
+<- qsThreadInfo
+-> l
+<- qAttached
+-> 1
+<- qXfer:features:read:target.xml:0,1000
+-> l<?xml version="1.0"?>
+<!DOCTYPE target SYSTEM "gdb-target.dtd">
+<target version="1.0">
+<architecture>powerpc:common</ar...
+<- Hc-1
+-> OK
+<- g
+-> 0081ab0e40002ff0008254c00018ca7f4001020040010101c3f909b000000001ab3498fec3f8000000000400000000002820000040008f3800000000...
+<- qfThreadInfo
+-> m1,2
+<- qsThreadInfo
+-> l
+<- qXfer:memory-map:read::0,1000
+-> m<?xml version="1.0"?>
+<!DOCTYPE memory-map PUBLIC "+//IDN gnu.org//DTD GDB Memory Map V1.0//EN" "http://sourceware.org/...
+<- qXfer:memory-map:read::1000,1000
+-> lth="0x40000"><property name="blocksize">0x40000</property></memory>
+<memory type="ram" start="0x1000000" length="0xff00...
+<- m4001005c,4
+-> 18638001
+<- m40010058,4
+-> 70600000
+<- m4001005c,4
+-> 18638001
+<- m40010058,4
+-> 70600000
+<- qfThreadInfo
+-> m1,2
+<- qsThreadInfo
+-> l
+<- qThreadExtraInfo,1
+-> 436f726530
+<- qThreadExtraInfo,2
+-> 436f726531
+<- m4001005c,4
+-> 18638001
+<- m40010058,4
+-> 70600000
+<- m4001005c,4
+-> 18638001
+<- m40010058,4
+-> 70600000
+<- Hg2
+-> OK
+<- g
+-> 4000120c4007ef80db6c4e530025c99140010200000000014003e0004003e00000000001000000004747474700000009000027100000000007812502...
+<- m400101aa,4
+-> 18638001
+<- m400101a6,4
+-> 70600000
+<- m400101aa,4
+-> 18638001
+<- m400101a6,4
+-> 70600000
+<- T2
+-> OK
+<- m400101aa,4
+-> 18638001
+<- m400101a6,4
+-> 70600000
+<- m400101aa,4
+-> 18638001
+<- m400101a6,4
+-> 70600000
+<- D
+-> OK
