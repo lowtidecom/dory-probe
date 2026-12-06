@@ -66,3 +66,30 @@ gdb1.gdb sets the endianness and moves the disassembler option after the connect
 Same as G1 (gdb1.gdb, now with `set endian big`), three boots, the same predictions as G1's table. Added: a refused
 memory read no longer ends the session, so if gdb reads an unmapped address the run goes on (the server log shows
 the E reply).
+
+### Run G2 results (2026-12-06, `nexus-runs/gdb-g2`): PASS
+
+Every rc 0 (gdb, gdbserver, the reads), three boots, no error reply in any server log. Same values each boot:
+
+| # | Got | Prediction |
+|---|---|---|
+| info threads | Thread 1 (Core0) at 0x4001_005C, Thread 2 (Core1) at 0x4001_01AA | held |
+| thread 1 | pc 0x4001_005C, r6 0xC3F9_09B0 | held |
+| thread 2 | pc 0x4001_01AA, r6 0x4E20; X0, X1 nonzero | held |
+| x/3i with vle | `stxvp`, `clrrwi`, `.long`: Book E decoding, so the option doesn't take on powerpc:common | (no prediction) |
+| stepi x2 | 0x4001_0060, then 0x4001_0064 | held |
+| break 0x4001_0060, continue | Thread 1 hit, pc 0x4001_0060 | held |
+| $r3 = 0x1000, stepi | X0 0x0000_1000, pc 0x4001_0064 | held |
+| break 0x4001_01AE, continue | Thread 2 hit, pc 0x4001_01AE (Core0 back at 0x4001_005C) | held |
+| detach, X twice | X0 and X1 both moving (e.g. boot 1: 0x56F66 --> 0xAAB50, 0xD13D4 --> 0x124FF4) | held |
+
+So the gdbserver does what item 4 asked on the z7: registers, memory, breakpoints, step, both cores as threads,
+halted and resumed together. Use it with:
+
+```
+dory e200 gdbserver --port 3333 --probe ... --tap-enable GP8 --khz 5000
+gdb-multiarch -ex 'set endian big' -ex 'target remote :3333'
+```
+
+Not done: watchpoints (Z2-Z4: the DACs are there in e200_debug.rs), VLE disassembly (gdb 17 won't take powerpc:vle
+as the target architecture; an ELF with the VLE flag might do it), `monitor reset`, vCont, non-stop.

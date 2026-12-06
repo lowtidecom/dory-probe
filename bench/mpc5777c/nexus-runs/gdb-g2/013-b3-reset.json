@@ -1,0 +1,1 @@
+{"command":"e200 reset","elapsed_ms":244,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"bam_mmu":true,"cpuscr":{"ctl":"0x00000000","ir":"0x4bfff054","msr":"0x00000000","pc":"0xfffffffc","pc_invalid":false,"wbbr":["0x00000000","0x00000000"]},"idcode":"0x1837701d","tap_enable_kept":true},"tck_khz":5000,"warnings":[]}

@@ -200,3 +200,25 @@ P104, three boots: halt, `force 0x05512d40` (A1 `p = 0x123456`, `etpu_asm.enc("A
 
 If P reads 0 after the A1: either the forced A1 didn't load P, or the B2 stores land somewhere else (a different
 frame: CHAN_BASE/CPBA units), and the next step is to read the whole of SDM 0x000-0x3FF around a dump.
+
+### Run 5 results (2026-12-06, `nexus-runs/etpu-r5`): FAILED
+
+All rc 0, three boots alike. After the forced A1 `p = 0x123456` the engine stayed halted at 0x800 with HAT, but
+every dump read P[23:0] 0 and every other register 0, CFSR 0x9000 throughout. So either the A1 didn't load P, or the
+B2 stores don't land in the slots `regs` reads (or don't land at all while halted).
+
+## Run 6 (pre-registered): `etpu6.sh`, where do the stores go
+
+P104, three boots: the eTPU MCR and all 6 KB of eTPU_A/B's SDM (0xC3FC_8000, in 256-byte reads, since SDM nobody
+wrote may fail its ECC check) read before; halt, force `p =
+0x123456`, `regs`; SDM and MCR read again; go.
+
+| # | Prediction |
+|---|---|
+| SDM diff | some word changed. If the 0x123456 shows up, its address says where chan_prm[0x20] really is (frame or units wrong in `regs`), and the A1 works. If only other words change, the stores land but P wasn't loaded. No change at all: forced stores don't reach SDM while halted (or never ran) |
+| MCR | the same before and after (no global exception, SDMERR or ILF from the forced words) |
+| go, status | running |
+
+Control: two SDM reads with nothing forced between them would say what moves on its own; here P104's thread is held
+in a halt, so I expect nothing to move except what the dump wrote. Not a separate step.
+
