@@ -209,3 +209,16 @@ the control's `regs` shows SRR0/SRR1/ESR changed from the halted values, that's 
 machine check would show in MCSR, which `regs` doesn't read, so unchanged SPRs don't rule one out). If the e_stmw
 pokes fail the same way, it's the store to the bridge in debug mode, not the instruction, and I'll say so.
 
+### PK2 results
+
+3/3 identical (nexus-runs/pk2). Against my prediction, the control passes too: PK1's e_stw build pokes LDVAL
+0x1111_1111, exit 0, and the word lands. The e_stmw pokes all exit 0 and land. `regs` (pc, MSR 0x9000, SRR0, SRR1, ESR
+0) is the same after every poke as at the halt.
+
+So the e_stw was never the problem. The difference from PK1 is that PK1 ran the old build's faulting poke first on
+each boot: once a debugger load has machine-checked, the stuffed stores after it (in later dory processes, with a
+`halt` and Nexus writes between) report ERR and still land, until the next reset. That's G8061, open: I haven't read
+MCSR or found what clears it short of a reset. The e_stmw change went back out (no reason to keep it); Dory's fix is
+G8060 alone, peripheral words as single e_stw with no neighbour load, and with it PIT pokes work (PK2's control is that
+build, 3/3).
+
