@@ -526,6 +526,20 @@ impl std::fmt::Display for Osr {
     }
 }
 
+/// Does the instruction at the top of `insn` write the MSR? VLE se_rfi, se_rfci, se_rfdi, se_rfmci (0x0008-0x000B),
+/// opcode 31 with wrtee 131, wrteei 163, mtmsr 146, or opcode 19 with rfi 50, rfci 51, rfdi 39, rfmci 38
+pub fn writes_msr(insn: u32) -> bool {
+    if (0x0008..=0x000B).contains(&(insn >> 16)) {
+        return true;
+    }
+    let xo = (insn >> 1) & 0x3FF;
+    match insn >> 26 {
+        31 => matches!(xo, 131 | 163 | 146),
+        19 => matches!(xo, 50 | 51 | 39 | 38),
+        _ => false,
+    }
+}
+
 fn err(s: impl Into<String>) -> Error {
     Error::Transport(s.into())
 }
@@ -1195,11 +1209,11 @@ impl<J: Jtag> Once<J> {
         }
         if at != 0 {
             self.set_dbcr0(en & !at)?;
-            let r = self.step();
+            let r = self.step_masked();
             self.set_dbcr0(en)?;
             match r {
-                // an interrupt pending while halted (MSR[EE] is the program's) was taken instead: the core is in its
-                // handler, past the breakpoint either way, which is what running on would have done
+                // the instruction took an exception (a fault, sc, or an interrupt when it writes the MSR itself and
+                // so wasn't masked): the core is in the handler, which is what running on would have done
                 Ok(_) | Err(Error::Fault(_)) => {}
                 Err(e) => return Err(e),
             }
@@ -1253,6 +1267,43 @@ impl<J: Jtag> Once<J> {
             return Err(Error::Fault(format!("the step was pre-empted by an exception; now at pc {:#010x} (OSR {s})", n.pc)));
         }
         Ok(n)
+    }
+
+    /// A step with MSR[EE] and [CE] off for the one instruction, then put back: the step off a breakpoint. Without
+    /// it, an interrupt that went pending while the core sat halted (a timer that doesn't freeze) is taken instead
+    /// of the instruction, the handler's rfi comes back to the same pc and the breakpoint fires again, so a `go`
+    /// never gets past it (G7883: the stock DEVB image, 3/3). Not masked when the instruction writes the MSR
+    /// itself (wrtee, wrteei, mtmsr, the rf*i family). If the step takes an exception anyway (a fault, sc), its
+    /// SRR1/CSRR1 holds the masked MSR, so the bits are put back there instead.
+    pub fn step_masked(&mut self) -> Result<Cpuscr, Error> {
+        let e = self.need_halt()?;
+        let img = e.resume_image().map_err(err)?;
+        let keep = e.msr & (MSR_EE | MSR_CE);
+        if keep == 0 || img.pc != e.pc {
+            return self.step();
+        }
+        let w = self.read_words(img.pc & !3, 2)?;
+        let insn = if img.pc & 2 == 0 { w[0] } else { (w[0] << 16) | (w[1] >> 16) };
+        if writes_msr(insn) {
+            return self.step();
+        }
+        let saved = [(spr::SRR1, self.read_spr(spr::SRR1)?), (spr::CSRR1, self.read_spr(spr::CSRR1)?)];
+        self.entry = Some(Cpuscr { msr: e.msr & !keep, ..e });
+        let r = self.step();
+        let mut taken = false;
+        for (n, before) in saved {
+            let now = self.read_spr(n)?;
+            if now != before && now == e.msr & !keep {
+                self.write_spr(n, now | keep)?;
+                taken = true;
+            }
+        }
+        if !taken {
+            if let Some(n) = self.entry.as_mut() {
+                n.msr |= keep;
+            }
+        }
+        r.map(|n| self.entry.unwrap_or(n))
     }
 
     /// End a command with the core left halted: the clobbered GPRs put back and the entry image scanned in
@@ -1520,6 +1571,18 @@ pub fn call_stub<J: Jtag>(o: &mut Once<J>, img: &crate::stub::Image, name: &str,
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn writes_msr_knows_the_msr_writers() {
+        // wrteei 1, wrteei 0, wrtee r3, mtmsr r3, rfi, rfci, se_rfi then se_nop, se_rfci
+        for w in [0x7C00_8146, 0x7C00_0146, 0x7C60_0106, 0x7C60_0124, 0x4C00_0064, 0x4C00_0066, 0x0008_4400, 0x0009_0000] {
+            assert!(writes_msr(w), "{w:#010x}");
+        }
+        // se_cmpi r3,0 then se_beq; e_bl; e_stwu r1,-8(r1); mfmsr r3; se_nop se_nop
+        for w in [0x2A03_7A12, 0x79FF_C855, 0x1821_06F8, 0x7C60_00A6, 0x4400_4400] {
+            assert!(!writes_msr(w), "{w:#010x}");
+        }
+    }
+
     #[test]
     fn ocr_debug_attributes_sit_where_the_crm_puts_them() {
         // Table 12-25, big-endian bit numbers: D_DMDIS 16, D_DW 19, D_DI 20, D_DM 21, D_DG 22

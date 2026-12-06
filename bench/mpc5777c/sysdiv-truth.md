@@ -71,3 +71,25 @@ SD2's repeated hits were in the boot clock code, before interrupts are on, so th
 `sd5.sh`, 3 boots: break at 0x0081_AE48, go, wait, regs (msr), clear, one `e200 step`, regs.
 Prediction: MSR EE (0x8000) set at the hit, and the step lands in the external input handler (IVOR4, 0x0081_1AB0) with
 SRR0 = 0x0081_AE48, not at 0x0081_AE4A. If it lands at 0x0081_AE4A the repeats are something else and I'll say so.
+
+## SD5 results
+
+3/3 identical. At the hit MSR 0x9000 (EE, ME); after the one step pc 0x0081_0040, MSR 0x1000, SRR0 0x0081_AE48,
+SRR1 0x9000. 0x0081_0040 is entry 4 of the vector table at 0x0081_0000 (16 bytes an entry), the external input
+interrupt, whose `e_b` goes on to the handler: I'd written the handler's address, not the table's, otherwise as
+predicted. So that's G7883, a Dory bug: stepping off a breakpoint takes whatever interrupt went pending while halted, the
+handler returns to the breakpoint, and `go` hits it again. Every `go` from a breakpoint in code that runs with EE on
+under this image's timer does this. SD3 and SD4's repeated identical hits aren't evidence of a loop running, only of
+at least one hit.
+
+Fix (dory, this commit): `Once::resume` steps off the breakpoint with `step_masked`, MSR[EE] and [CE] cleared for the one
+instruction and put back after, unless it is an MSR writer (wrtee, wrteei, mtmsr, the rf*i family); if the step takes an
+exception anyway, the bits go back into SRR1/CSRR1 instead.
+
+## SD6, pre-registered (with the G7883 fix, before it ran)
+
+`sd4.sh` again, unchanged, with dory built from this commit (~/dory-n34). Prediction: 0x0081_AE48 and 0x0081_AF10 hit
+once and then "no hit in 5 s" (they run once a boot); 0x0081_AF60, 0x0081_AF64, 0x0081_9AC6, f_0081aa2c and f_00819958
+hit 4 times (the loop really does go round, if f_0081aa2c times out in under 5 s; if it waits longer than 5 s, 1 hit
+and no hit, and I'll say so); f_0081a8c8 once, as SD4. The same values as SD4 at each. Same on all 3, OSR 0x201 at the
+end.
