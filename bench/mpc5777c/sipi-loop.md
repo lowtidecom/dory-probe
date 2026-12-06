@@ -1,0 +1,44 @@
+# MPC5777C-DEVB: SIPI over LFAST's internal loopback, bench checks (pre-registered 2026-12-05)
+
+*🤖WARNING🤖: This file LLM generated and may read oddly. Will eventually be human-edited
+for that real-life touch and typos.*
+
+Written before any of it ran. m77-sipi-1 (results/mpc5777c-model-2026-12/QUESTIONS.md in dulse-bench) asks whether
+SIPI_CSR3's RAR and ACKR are w1c: the RM Rev. 8 figure for CSR3 (§44.16.23) has no w1c marks, where CSR0-2's do.
+It waited on a link partner, but LFAST has a Tx loopback "without automatic frame generation" (TMCR LPMOD 010,
+§45.8.7.1.3) that sends the Tx data straight back into its own Rx inside the chip, bypassing the pads, with "all frames
+and error flags decoded". So the SIPI can be its own target: an ID request should come back with an answer, a write
+request with an acknowledge.
+
+Same board and wiring as the other Nexus checks (J115 + JCOMP on GP8). Every command is `dory e200 ...
+--probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 5000`. No program: Core0 sits halted at its reset entry (`e200
+reset --halt`) and everything is a Nexus read or write. Run by `sipi-loop.sh`, scored by `sipi-loop-score.py`.
+
+Bases: the RM's memory map has printed every module I've checked so far one row off, so the script finds them by
+fingerprint first, trying the printed base and a row either side. SIPI: CTOR0 (+0x10) 0x0000_00FF and MAXCR (+0xA4)
+0xFFFF_FFFC (reset values), printed at 0xFFE7_0000. LFAST: SLCR (+0x18) 0x1201_5F02 and PLLCR (+0x3C) 0x0000_005C,
+printed at 0xFFFD_8000. No match, no run.
+
+The set-up, each boot (bit positions from the field tables, which are the readable part of the extracted text):
+
+- SIU_LFCLKCFG (0xC3F9_09C8) = 1: the XOSC (40 MHz) / 2, so 20 MHz into LFAST. Low speed uses it directly (§19.9.3),
+  no LFAST PLL.
+- LFAST_MCR: MSEN (master), DATAEN, then DRFEN, then RXEN + TXEN; TMCR LPMOD 010 with LPON 0; then TXARBD 0.
+- SIPI_MCR: MOEN, then INIT; CCR0 and CCR3 = CHEN + WL 32-bit (0xA0); then MOEN + TEN with INIT clear. PRSCLR is kept
+  at whatever the reset value reads.
+- The target word is 0x4001_0300 in SRAM, written 0x1111_1111 over Nexus first.
+
+| # | Check | Prediction | Control |
+|---|---|---|---|
+| C1 | ID request on channel 3 (CCR3 IDT, then CAR3 written) with LPON 0 | nothing comes back: CSR3 RAR 0, CDR3 not the ID, SIPI_ERR TOE3 (0x0400_0000) set within 0.3 s (CTOR 0xFF x prescaler 64 at the system clock is well under 1 ms) | none: this is the control for T1-T3 |
+| T1 | TMCR LPON 1, then the same ID request | CSR3 RAR (0x80) set, CDR3 = 0x1837_701D (§44.1.1: the SIPI chip ID is the JTAG ID, which this board reads as 0x1837_701D), TOE3 clear. Then CSR3 written 0x80: my guess is RAR clears (w1c like CSR0-2, the figure just lost its marks), but either reading answers m77-sipi-1 | C1 |
+| T2 | write request on channel 3: CCR3 WRT, CDR3 0xC0DE_0003, CAR3 0x4001_0300 | CSR3 ACKR (0x08) set, 0x4001_0300 reads 0xC0DE_0003. Then CSR3 written 0x08: ACKR clears (same guess) | C1 |
+| T3 | read request on channel 3 at 0x4001_0300 (CDR3 zeroed first) | RAR set, CDR3 = 0xC0DE_0003. CSR3 written 0x88 clears both (same guess) | C1 |
+| K | channel 0, whose figure does show w1c: an ID request, CSR0 written 0x80; a write request (0xC0DE_0000), CSR0 written 0x08 | RAR, then ACKR set, each clear after its write, the word reads 0xC0DE_0000 | the figure itself: if K's bits don't clear either, CSR0-3 all behave the same and the figure's w1c marks are what's wrong |
+
+Three boots (B1-B3). A pass needs all three to agree. Also recorded with no prediction: SIU_HLT1 (SIPI clock halt,
+expected 0 after reset), LFAST GSR and DFSR after each transfer, SIPI_SR, and the CSR3 TID field across transfers
+(the RM says TID is random; three boots give a few samples).
+
+Nothing here touches flash, the pads (PCR208/209 stay as they are) or any lock. The board goes back to its stock image
+after (`e200 reset`).
