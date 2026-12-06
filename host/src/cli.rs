@@ -379,6 +379,10 @@ impl Drop for Bench {
         if !self.tap_enable_on || self.tap_enable_keep {
             return;
         }
+        // G7399 (ncf9.md run 12): DORY_TAP_KEEP=1 leaves the pin driven, so the next process finds JCOMP already up
+        if std::env::var("DORY_TAP_KEEP").is_ok_and(|v| v == "1") {
+            return;
+        }
         if let Some((pin, high)) = self.tap_enable.take() {
             self.tap_enable_on = false;
             self.dap_kept = None;

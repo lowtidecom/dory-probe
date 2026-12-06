@@ -314,3 +314,26 @@ drives GP8 low first (PINDRIVE mode 1), then releases it as before. Arms F (floa
 | K1 | if the slow fall is it: L 0 (or 1) in 2800, F about 12 (run 10's rate) | F, same run, interleaved |
 | K2 | `e200 status` with L: 0 or 1 in 1400 | run 10's P3: 8 |
 | K3 | if L and F come out the same, it's the rising edge (or JCOMP's reset itself), and the next step is the rise: GP8's slew, or TCK/TMS's state as JCOMP comes up | |
+
+### Run 11 results (2026-12-06, `nexus-runs/ncf9k-r1`, dory-probe c182526 build): K1 failed, K3
+
+All rc 0. F (floated, as now) 2, 3, 5, 6 = 16 in 2800; L (driven low first) 3, 4, 4, 4 = 15 in 2800; `e200 status`
+with L 7 + 3 = 10 in 1400. So the fall's edge doesn't matter: it's the rise, or JCOMP's reset as such. About 1 JCOMP
+cycle in 180 here.
+
+## Run 12, pre-registered before it ran: JCOMP held across processes (`ncf9l.sh`)
+
+Whatever the mechanism inside the part, the evidence says one JCOMP cycle carries a small chance of NCF 9: 0 in
+2704 requests in one `dory serve` (endurance E8), 0 in 450 separate processes with JCOMP held over a halted core
+(run 9). So the fix I want is not to cycle it: leave GP8 driven high at the end of a process, and the next
+process's PINDRIVE finds it high (2b756e6 sets the level before the direction, so that's no edge). Host switch
+`DORY_TAP_KEEP=1` (this commit) does that. Arms K (kept) and R (released, as now), 700 `e200 status` processes a
+block, two blocks each, K R then R K; each step's two count reads leave the pin as its own arm does.
+
+| # | Prediction | Control |
+|---|---|---|
+| L1 | K: 0 in 1400, or 1 at a block's start (the one rise after an R block) | R, interleaved: about 8 (run 10's P3) |
+| L2 | every process rc 0 in both arms | |
+
+If L1 holds, keeping the pin becomes the default for `--tap-enable` (owner to confirm, G6), with an explicit way
+to let it go.
