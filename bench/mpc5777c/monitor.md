@@ -26,3 +26,19 @@ wrong command, detach). At the end `reset` back to the stock image running, and 
 | GM1f | `monitor reset halt` says "reset into debug"; then `p/x $pc` is 0xfffffffc | sick.md K1, `e200 reset --halt` |
 | GM1g | `monitor nope` is an error naming the commands; gdb carries on to detach | none |
 | GM1h | the stock image runs at the end (status: running, OSR 0x000) | none |
+
+## GM1 results
+
+~/dory-n24 (83ec02e), 3 boots, output on the bench in runs/gm1. Every command rc 0, gdb and server rc 0 each boot.
+
+- GM1a: holds. `"cores": 1`, `"core1": "held in reset"` all three boots.
+- GM1b: holds. Lockstep on, FCCU NORMAL, NCF 42 + 43 set with no reaction, enables 6/12/14, SIU_RSR 0x4000_8080,
+  ERM/PMC/CMU clean, the same as SF1a.
+- GM1c: holds. eDMA_A CR 0xE480 (EMLM), ch0 0x4000_11B4 --> 0xFFF8_0010 (CFPR0), CITER 512, ch3 0xFFF8_0036 (RFPR1)
+  --> 0x4000_19B4 with ERQ; eDMA_B nothing in use.
+- GM1d: holds. eTPU_A DID 0x4822_401D, eTPU_C DID 0x4812_401D, both running (DS 0x10 STP).
+- GM1e: holds. 12 lines, `=>` at 0x0081_AB2E (boot 1) and 0x0081_AB36 (boots 2-3), both in the idle loop.
+- GM1f: holds. "reset into debug", SWT_CR 0xFF00_010A, then `$pc` 0xfffffffc and OSR 0x209 [MCLK DEBUG].
+- GM1g: holds. `monitor nope` lists the commands and gdb goes on to detach.
+- GM1h: holds that it runs (`halted: false`), but OSR reads 0x201 [MCLK], not the 0x000 I wrote. 0x201 is what the
+  stock image always reads running (C1h said so), so my table was wrong, not the board.

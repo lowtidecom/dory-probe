@@ -1288,6 +1288,7 @@ by the gdbserver (it serves Core0 alone); `p`/`P` use gdb's register numbers (pc
 | `e200 dis` / `monitor dis` | VLE by objdump 2.46 (bench) on a VLE-flagged ELF of the bytes; idle loop at 0x0081_AB2E, `wrteei 0` at the entry | vle-dis.md D1 |
 | a core on 1 MHz (SIU_SYSDIV /16) | old build: status, regs and `reset` all fail on the stuffing check, 3/3. Now `reset`/`status` skip the check, the rest warn and go on at 1000 kHz: `reset --halt` with no `--khz` recovers (SYSDIV back to 0x10, stock runs) 3/3 | sick.md K1 |
 | `e200 coverage` on devb_dual, 20 s + 5 s, with a 2000-step trace | 3728 reads a core in 20 s; ran main (Core0) + core1 (Core1) + __reset (stepped); never seen: 22 (exception stubs, core1's start); ran-but-unreachable: none; DONE 3 | coverage.md C1, C1r2 |
+| gdb `monitor` safety / edma / etpu status / dis / reset halt on stock | all answer as the CLI does (NORMAL + NCF 42/43, eDMA_A ch0/ch3, eTPU_A/C running, VLE at the idle loop); reset halt --> pc 0xfffffffc; gdb rc 0, 3/3 | monitor.md GM1 |
 
 Things these turned up:
 - FCCU_STAT's state is only refreshed by OP3 (C's guess, now seen): S6r3c is in FAULT while STAT read after OP10
