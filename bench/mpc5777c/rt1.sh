@@ -7,7 +7,8 @@ N=${3:-150}
 P="--probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000"
 mkdir -p "$O"
 q() { "$D" "$@" $P; }
-pk() { q e200 peek $1 --json | jq -r '.result.words[0] // .result.value'; }
+pk() { q e200 nexus read $1 4 --json | jq -r '.result.words[0]'; }
+wr() { q e200 nexus write $1 $2 --no-readback > /dev/null; }
 cyc() { # $1 tag, $2 count
   for i in $(seq 1 $2); do
     q e200 halt > /dev/null 2>> "$O/b$b.err"
@@ -22,14 +23,14 @@ for b in 1 2 3; do
   q e200 halt > /dev/null 2>> "$O/b$b.err"
   m=$(pk 0xC3FF0000 2>> "$O/b$b.err")
   echo "b$b stock MCR $m LDVAL $(pk 0xC3FF00F0) TCTRL $(pk 0xC3FF00F8)" >> "$O/rt1.txt"
-  q e200 poke 0xC3FF0000 $(printf '0x%08X' $(( (m & ~0x4) | 0x1 ))) > /dev/null 2>> "$O/b$b.err"
-  q e200 poke 0xC3FF00F0 0xFFFFFFFF > /dev/null 2>> "$O/b$b.err"
-  q e200 poke 0xC3FF00F8 0x1 > /dev/null 2>> "$O/b$b.err"
+  wr 0xC3FF0000 $(printf '0x%08X' $(( (m & ~0x4) | 0x1 ))) 2>> "$O/b$b.err"
+  wr 0xC3FF00F0 0xFFFFFFFF 2>> "$O/b$b.err"
+  wr 0xC3FF00F8 0x1 2>> "$O/b$b.err"
   echo "b$b set MCR $(pk 0xC3FF0000) LDVAL $(pk 0xC3FF00F0) TCTRL $(pk 0xC3FF00F8)" >> "$O/rt1.txt"
   q e200 go --tap-release > /dev/null 2>> "$O/b$b.err"
   cyc frz1 $N
   q e200 halt > /dev/null 2>> "$O/b$b.err"
-  q e200 poke 0xC3FF0000 $(printf '0x%08X' $(( m & ~0x5 ))) > /dev/null 2>> "$O/b$b.err"
+  wr 0xC3FF0000 $(printf '0x%08X' $(( m & ~0x5 ))) 2>> "$O/b$b.err"
   q e200 go --tap-release > /dev/null 2>> "$O/b$b.err"
   cyc frz0 20
   q e200 safety > "$O/b$b-safety.txt" 2>&1

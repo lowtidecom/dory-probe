@@ -109,6 +109,11 @@ Lines:
 Prediction: R1, R2 hold; R3 holds (not seen), as VERDICTS.toml has it "likely fixed" (5674F-only, a 'rare' item). 450
 freezes is a small sample for a rare item, so a pass is a bound and nothing more.
 
+RT1 run 1 (nexus-runs/rt1-run1) was a set-up miss: the stock PIT_MCR reads 0, and `e200 poke` to it machine-checked on
+its read-back, a load at 0xC3FF_0004 (a hole past MCR), so the RTI never started and every CVAL read 0. R1 failed, so
+nothing about the erratum. Run 2: the PIT writes are `nexus write --no-readback` and every PIT read is `nexus read`
+(bus accesses, no core load), otherwise as above. The poke read-back is a Dory question of its own (below).
+
 ## TK1, pre-registered (ERR007545)
 
 Dory samples TDO as TCK rises (firmware/src/jtag_pio.c, the input synchroniser bypassed at the fast dividers), so the
