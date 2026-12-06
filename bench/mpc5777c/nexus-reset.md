@@ -31,3 +31,7 @@ controls passed, but with nothing armed they don't say anything. R2 stopped at 0
 in all three boots and the FIFO was the idle loop after; it scored FAIL only because the scorer compared '0x0081ab2e'
 with Python's hex() '0x81ab2e' (now compared as numbers). Run 2 is the same script with the fixed binary; the
 predictions don't change.
+
+Run 2 (`nexus-runs/reset-r2`, 10 pass 3 fail): R0 pass (halted at 0x0081_AB2E on IAC2). R1 FAIL in all three boots:
+the breakpoint is gone after `reset --halt` and the core runs on, so my prediction was wrong. The R1 controls and R2
+(with its control) pass.

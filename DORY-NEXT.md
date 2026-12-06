@@ -1105,3 +1105,14 @@ instruction from cache-inhibited SRAM. Stock image: PMC 9,446,815 instructions/s
 `e200 reset --halt --entry` (z7): after the reset halt, finds the first valid RCHW (0x0080_0000, 0x2_0000, 0x3_0000,
 0, 0x1_0000) over Nexus and runs to the start address it names, so the halt is on the image's first instruction
 instead of the reset vector. Fake bench `e200z7-vector` for it.
+
+Debug across resets, `bench/mpc5777c/nexus-reset.md` (f52310a), runs `reset-r1` and `reset-r2`:
+- `break` right after `reset --halt` used to fail ("IAC2 reads back 0"): EDM was clear and the z7 drops an IAC write
+  then. Fixed in 9cc7483 (EDM first). With it, R0 stops on the stock image's idle loop (0x0081_AB2E, IAC2).
+- R1, a breakpoint across `reset --halt`: NOT kept, 3 boots of 3. `breaks` lists it before the reset and nothing
+  after, and `go` + `wait 3` runs on. My CRM-based guess (EDM 1 at the reset keeps hardware-owned debug resources)
+  was wrong for nRESET on this part. dory's own reset path keeps DBCR0's user bits, so it's the part clearing them.
+  Not split: whether the IAC itself is cleared or only DBCR0's enable (no raw OnCE read command yet). So a breakpoint
+  wanted after a reset has to be armed after `reset --halt`, which is what `--entry` does with IAC1.
+- R2, `reset --halt --entry`: stops at 0x0080_0400, the start address in the RCHW at 0x0080_0000, 3 of 3, and the
+  image runs normally from there (FIFO on the idle loop after `go`). Plain `reset --halt` stops at 0xFFFF_FFFC.
