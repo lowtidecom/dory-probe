@@ -255,3 +255,25 @@ C1 timed out, loopback on, T1 (ID), T3 and T4 (reads), the lines of run 7's arm 
 | N1 | SIPI_ERR, and CSR3 after | my guess: lost (I think it's the time RAR stays set, not which register) |
 | N2 | a 0.6 s sleep, nothing read | lost, same reason |
 | N3 | nothing | correct (as `iq`) |
+
+## Run 11 (2026-12-06, `nexus-runs/sipi-r11`): T1 doesn't matter
+
+All 12 boots lost T3 and T4 (RAR, TIDs 3 and 4, CDR3 0xDEADBEEF, no error), N3 included, where T1 is `iq` but for
+its 0x80 clear (and run 7's D already showed the clear value doesn't matter). N0 as predicted; N1 and N2 lost as
+guessed, but for the wrong reason, since N3 was lost too.
+
+So the difference with runs 8-10 is in the read, not before it. Run 7's T3 (and run 6's `rq`) write the CDR3 preset
+and then CAR, nothing in between. `rq2` and `rq3` access CDR0 between the two (a write, or a read), and those reads
+were never lost.
+
+## Added after run 11 (before run 12): between the preset and CAR (`sipi-pre.sh`)
+
+C1 timed out, loopback on, `iq`, then two reads (r1, r2) with `ro`, which is `rq` with one thing varied between the
+CDR3 preset and the CAR write:
+
+| arm | between preset and CAR | Prediction |
+|---|---|---|
+| O1 | nothing (as `rq`, T3) | lost |
+| O2 | 0.3 s sleep | my guess: lost (I think it's an access, not time) |
+| O3 | a CSR3 read | correct |
+| O4 | no preset at all (CDR3 holds the ID answer, 0x0837_701D) | no guess |
