@@ -27,3 +27,10 @@ Predictions:
   LR 0x0081_A8B8. Same on all 3 boots. If f_008132ec is reached only from 0x0081_4264/4270 (f_008141f4) and never
   from 3620, the SYSDIV switch isn't the way to it and my G7882 pointer was wrong.
 - Every command rc 0, stock at the end (OSR 0x201).
+
+## SD3, pre-registered (added after SD2, before it ran)
+
+SD2's groups never got to the idle-loop chain in 16 hits: the clock functions (f_008132ec, f_008135b8) took every
+one. SD3 is SD2 with one group, the four the clock functions crowded out: f_0081aa2c, f_00819a38, f_00819958,
+f_0081a8c8. `sd3.sh`, 3 boots. Prediction: f_0081aa2c with LR 0x0081_9822 or 0x0081_9AD6, f_00819a38 with LR
+0x0081_A8B8, f_00819958 with LR 0x0081_99FC or 0x0081_9AE2, f_0081a8c8 with LR 0x0081_AC5A; the same on all 3.
