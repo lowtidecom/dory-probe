@@ -163,3 +163,15 @@ that. The stock image never runs `wait`, so this didn't show before.
 
 Run 2: `nw1.sh` unchanged, dory-n39 (7614914).
 
+### NW1 run 2 results
+
+3/3 (nexus-runs/nw1, dory-n39). Every running read equal to its halted reference: flash 4 KB, SIU 8 bytes and the SRAM
+words, 20 each, in the stock loop and with Core0 in `wait`, 360 of 360. The loop-phase halts land in the busy poll
+(0x0081_AB2E-0x0081_AB42). Every wait-phase halt (9 of 9) finds pc 0x4007_F004 with SRR0 0x4007_F004 and MSR 0x9000:
+the core took `wait`, an interrupt woke it (SRR0 is the instruction after the wait, where the handler's rfi went back
+to), and it went back round. Status during the wait phase reads 'OSR 0x205 [MCLK WAIT]' with the fixed build.
+
+So G7100 doesn't carry over: Nexus running reads hold up with Core0 in `wait`, as predicted. That's `wait` only; the
+MC_ME low-power modes (STOP, HALT) gate clocks and weren't tried (mode changes are out for this list). The one thing
+`wait` did break was Dory itself (G8063, above).
+
