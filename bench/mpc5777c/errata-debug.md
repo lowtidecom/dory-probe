@@ -123,3 +123,12 @@ delays, some reads fail; if it meets 10 ns plus a little, they pass. I don't kno
 predicting which: a failure at 37.5 MHz with 18.75 clean fits the erratum without proving it, and a clean 37.5 MHz
 would mean the TDO valid time here is under 13.3 ns less the wiring, i.e. the erratum doesn't show at room temperature
 on this part. Reads only, so a garbled TDO can't write anything.
+
+### TK1 results
+
+3/3 boots: 6 MHz and 18.75 MHz 50/50 IDCODE and 50/50 reads; 37.5 MHz 0/50 of each. Every 37.5 MHz command fails at the
+first IR scan, "the JTAGC's IR captured 0b00011, not 0bxxx01", which looks like TDO taken a bit late. So TDO isn't
+valid 13.3 ns after TCK falls here, which fits ERR007545's 14 ns. Not proof: the DEVB's traces and Dory's pin and
+level-shifter delays are in the same 13.3 ns and I haven't measured them. Dory's ladder has nothing between 18.75 and
+37.5 MHz, so this is as close as it gets. Nothing for Dory to change: its auto search already settles at or below
+18.75 MHz here, and the default is 6 MHz.
