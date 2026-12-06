@@ -318,3 +318,6 @@ Every rc 0, three boots, the same values each time. Frame found by the nonce (CP
 
 So the dump is right register by register, and G7706 is fixed for a step halt. m77-etpu's P139/P140 (a
 breakpoint halt) is the case they'll rerun.
+
+m77-etpu's reruns on the G7706 build: P140 (step halts) and P139 (`regs` at the entry breakpoint, DS HWB) both
+passed every line (G7707, dulse-bench 64eb8a6c4 and 9e08b1911). So G7706 is closed for breakpoint and step halts.
