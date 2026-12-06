@@ -281,10 +281,10 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory bs diff` | `--bsdl MEASURED.bsd --ref REF.bsd [--all]` | - | a measured BSDL against a reference, by cell and by port (no probe) |
 | `dory e200 doctor` | `[--khz N]` | inspect | the JTAGC, the OnCE hand-over, the core, SRAM, and the speed sweep |
 | `dory e200 id` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | the JTAGC IDCODE, OnCE JTAG ID, SIUL MIDR and PFCR0 |
-| `dory e200 status` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | the OSR, and the CPUSCR if halted |
-| `dory e200 halt` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | halt the core |
-| `dory e200 go` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | resume the core |
-| `dory e200 step` | `[N] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | single-step |
+| `dory e200 status` | `[--both] [--tb] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | the OSR, and the CPUSCR if halted |
+| `dory e200 halt` | `[--both] [--tb] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | halt the core |
+| `dory e200 go` | `[--both] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | resume the core |
+| `dory e200 step` | `[N] [--both] [--tb] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | single-step |
 | `dory e200 regs` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | the GPRs, CR, LR, CTR, XER and the exception SPRs |
 | `dory e200 set-pc` | `ADDR [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | debug | set the pc of the halted core |
 | `dory e200 reset` | `[--halt] [--keep-mmu] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N]` | inspect | reset the part |

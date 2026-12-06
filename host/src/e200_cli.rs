@@ -55,6 +55,50 @@ fn connect(ctx: &mut Ctx) -> Result<(O, u32), Fail> {
     Ok((o, id))
 }
 
+/// `e200 status|halt|go|step --both`: an MPC5777C's two cores through ACCESS_AUX_PAR. Each core's state as the command
+/// leaves it, and with `--tb` each halted core's timebase and `tb_skew` (Core0's less Core1's)
+fn both(ctx: &mut Ctx, what: &str) -> Result<(), Fail> {
+    use dory_probe::e200_multi as multi;
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("--both: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    let tb = ctx.flag("--tb");
+    let (_j, cores) = match what {
+        "status" => multi::status_both(j, tb)?,
+        "halt" => {
+            let (j, par, v) = multi::halt_both(j, tb)?;
+            ctx.put("par_osr", format!("{:#05x}", par.0));
+            (j, v)
+        }
+        "go" => {
+            let (j, par, v) = multi::go_both(j)?;
+            ctx.put("par_osr", format!("{:#05x}", par.0));
+            (j, v)
+        }
+        _ => multi::step_both(j, ctx.num_or("N", 1) as usize, tb)?,
+    };
+    for c in &cores {
+        let pc = c.pc.map(|p| format!("  pc {}", hex(p))).unwrap_or_default();
+        let t = c.tb.map(|t| format!("  tb {t}")).unwrap_or_default();
+        ctx.say(format!("core {}: OSR {}{pc}{t}", c.cpu, c.osr));
+    }
+    if let (Some(a), Some(b)) = (cores[0].tb, cores[1].tb) {
+        let d = a.wrapping_sub(b) as i64;
+        ctx.say(format!("timebase, Core0 less Core1: {d}"));
+        ctx.put("tb_skew", d);
+    }
+    let halted = cores.iter().any(|c| c.halted);
+    let cj: Vec<_> = cores.iter().map(|c| json!({"cpu": c.cpu, "osr": c.osr, "halted": c.halted, "pc": c.pc.map(hex), "tb": c.tb})).collect();
+    ctx.put("cores", cj);
+    if halted && ctx.bench.keep_tap_enable() {
+        ctx.put("tap_enable_kept", true);
+    }
+    Ok(())
+}
+
 /// The probe, flushed, in JTAG at `--khz`, the OnCE not yet attached
 fn engine(ctx: &mut Ctx) -> Result<J, Fail> {
     // a script left running by an earlier host would share the wire (as main.rs's connect)
@@ -538,6 +582,9 @@ pub fn id(ctx: &mut Ctx) -> Result<(), Fail> {
 }
 
 pub fn status(ctx: &mut Ctx) -> Result<(), Fail> {
+    if ctx.flag("--both") {
+        return both(ctx, "status");
+    }
     attached(ctx, |ctx, o, idcode| {
         let s = o.status()?;
         ctx.say(format!("IDCODE {idcode:#010x}  OSR {s}"));
@@ -552,6 +599,9 @@ pub fn status(ctx: &mut Ctx) -> Result<(), Fail> {
 }
 
 pub fn halt(ctx: &mut Ctx) -> Result<(), Fail> {
+    if ctx.flag("--both") {
+        return both(ctx, "halt");
+    }
     attached(ctx, |ctx, o, _| {
         let e = o.halt()?;
         print_cpuscr(ctx, &e);
@@ -561,6 +611,9 @@ pub fn halt(ctx: &mut Ctx) -> Result<(), Fail> {
 }
 
 pub fn go(ctx: &mut Ctx) -> Result<(), Fail> {
+    if ctx.flag("--both") {
+        return both(ctx, "go");
+    }
     attached(ctx, |ctx, o, _| {
         if !o.halted() {
             ctx.say("already running");
@@ -576,6 +629,9 @@ pub fn go(ctx: &mut Ctx) -> Result<(), Fail> {
 }
 
 pub fn step(ctx: &mut Ctx) -> Result<(), Fail> {
+    if ctx.flag("--both") {
+        return both(ctx, "step");
+    }
     let n = ctx.num_or("N", 1);
     attached(ctx, |ctx, o, _| {
         ensure_halted(o)?;

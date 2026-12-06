@@ -15,6 +15,9 @@ const fn c(path: &'static [&'static str], args: &'static [Arg], groups: &'static
 const SWD: &[&[Arg]] = &[PROBE, CLOCK];
 const JT: &[&[Arg]] = &[PROBE, E200];
 const NOPROBE: &[&[Arg]] = &[];
+/// An MPC5777C's two cores together, through ACCESS_AUX_PAR (e200_multi.rs)
+const BOTH: Arg = flag("--both", "an MPC5777C: both cores on one scan (ACCESS_AUX_PAR), not --cpu's");
+const TB: Arg = flag("--tb", "an MPC5777C with --both: each halted core's timebase (a stuffed mfspr), and Core0's less Core1's");
 
 const BS_BSDL: Arg = opt("--bsdl", File, "", "the part's BSDL: the cell map (and on an Arm part, the opcodes)");
 const BS_MAP: Arg = opt("--map", File, "MAP.json", "a cell map `dory bs measure --out` wrote");
@@ -399,10 +402,10 @@ pub static TABLE: &[Cmd] = &[
     // ---- an e200 over JTAG and the OnCE
     c(&["e200", "doctor"], &[opt("--khz", Num, "N", "TCK for the checks (1000)")], &[PROBE], Inspect, "the JTAGC, the OnCE hand-over, the core, SRAM, and the speed sweep", e2::doctor),
     c(&["e200", "id"], &[], JT, Inspect, "the JTAGC IDCODE, OnCE JTAG ID, SIUL MIDR and PFCR0", e2::id),
-    c(&["e200", "status"], &[], JT, Inspect, "the OSR, and the CPUSCR if halted", e2::status),
-    c(&["e200", "halt"], &[], JT, Inspect, "halt the core", e2::halt),
-    c(&["e200", "go"], &[], JT, Inspect, "resume the core", e2::go),
-    c(&["e200", "step"], &[pos_opt("N", Num, "instructions (1)")], JT, Inspect, "single-step", e2::step),
+    c(&["e200", "status"], &[BOTH, TB], JT, Inspect, "the OSR, and the CPUSCR if halted", e2::status),
+    c(&["e200", "halt"], &[BOTH, TB], JT, Inspect, "halt the core", e2::halt),
+    c(&["e200", "go"], &[BOTH], JT, Inspect, "resume the core", e2::go),
+    c(&["e200", "step"], &[pos_opt("N", Num, "instructions (1)"), BOTH, TB], JT, Inspect, "single-step", e2::step),
     c(&["e200", "regs"], &[], JT, Inspect, "the GPRs, CR, LR, CTR, XER and the exception SPRs", e2::regs),
     c(&["e200", "set-pc"], &[pos("ADDR", Addr, "the new pc")], JT, Debug, "set the pc of the halted core", e2::set_pc),
     c(&["e200", "reset"], &[flag("--halt", "into debug mode, at the reset vector"), flag("--keep-mmu", "an e200z7 with --halt: leave the MMU as the reset left it (by default the BAM's map is written, RM Table 51-2)")], JT, Inspect, "reset the part", e2::reset),

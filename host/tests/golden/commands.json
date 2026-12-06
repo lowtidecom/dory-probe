@@ -5987,6 +5987,18 @@
         {
           "args": [
             {
+              "help": "an MPC5777C: both cores on one scan (ACCESS_AUX_PAR), not --cpu's",
+              "how": "flag",
+              "name": "--both",
+              "type": "text"
+            },
+            {
+              "help": "an MPC5777C with --both: each halted core's timebase (a stuffed mfspr), and Core0's less Core1's",
+              "how": "flag",
+              "name": "--tb",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -6061,6 +6073,18 @@
         {
           "args": [
             {
+              "help": "an MPC5777C: both cores on one scan (ACCESS_AUX_PAR), not --cpu's",
+              "how": "flag",
+              "name": "--both",
+              "type": "text"
+            },
+            {
+              "help": "an MPC5777C with --both: each halted core's timebase (a stuffed mfspr), and Core0's less Core1's",
+              "how": "flag",
+              "name": "--tb",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -6134,6 +6158,12 @@
         },
         {
           "args": [
+            {
+              "help": "an MPC5777C: both cores on one scan (ACCESS_AUX_PAR), not --cpu's",
+              "how": "flag",
+              "name": "--both",
+              "type": "text"
+            },
             {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
@@ -6213,6 +6243,18 @@
               "how": "posopt",
               "name": "N",
               "type": "number"
+            },
+            {
+              "help": "an MPC5777C: both cores on one scan (ACCESS_AUX_PAR), not --cpu's",
+              "how": "flag",
+              "name": "--both",
+              "type": "text"
+            },
+            {
+              "help": "an MPC5777C with --both: each halted core's timebase (a stuffed mfspr), and Core0's less Core1's",
+              "how": "flag",
+              "name": "--tb",
+              "type": "text"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",

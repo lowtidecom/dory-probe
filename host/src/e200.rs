@@ -603,7 +603,7 @@ impl<J: Jtag> Once<J> {
         Ok(Cpuscr::from_bits(&self.read_reg(rs::CPUSCR, 192)?))
     }
 
-    fn wait_debug(&mut self, what: &str) -> Result<Osr, Error> {
+    pub(crate) fn wait_debug(&mut self, what: &str) -> Result<Osr, Error> {
         let t = Instant::now();
         loop {
             let s = self.status()?;
@@ -1118,6 +1118,26 @@ impl<J: Jtag> Once<J> {
             }
         }
         self.resume_past()
+    }
+
+    /// [`Once::resume`] up to the Go: the program's state put back and its image in the CPUSCR, so a Go that comes
+    /// another way runs it (ACCESS_AUX_PAR, both cores at once: e200_multi.rs). A core on one of its own IAC
+    /// breakpoints is refused: stepping it past alone is what ERR009856 says not to do with the other core halted.
+    pub(crate) fn arm_resume(&mut self) -> Result<(), Error> {
+        let e = self.need_halt()?;
+        let img = e.resume_image().map_err(err)?;
+        let en = self.read32(rs::DBCR0)? & dbcr0::USER;
+        for (r, bit) in [(rs::IAC1, dbcr0::IAC1), (rs::IAC2, dbcr0::IAC2), (rs::IAC3, dbcr0::IAC3), (rs::IAC4, dbcr0::IAC4)] {
+            if en & bit != 0 && self.read32(r)? == img.pc {
+                return Err(err(format!("stopped on its own breakpoint at {:#010x}: clear it, or resume this core alone", img.pc)));
+            }
+        }
+        self.restore()?;
+        self.clear_events()?;
+        self.write32(rs::OCR, self.ocr_session())?;
+        self.write_reg(rs::CPUSCR, img.to_bits())?;
+        self.entry = None;
+        Ok(())
     }
 
     fn resume_past(&mut self) -> Result<(), Error> {

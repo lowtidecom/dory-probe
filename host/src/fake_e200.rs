@@ -126,7 +126,53 @@ pub struct FakeE200 {
     /// or (a control) up by one
     pub dbcnt_tick_on_read: u32,
     pub dbcnt_up_on_read: bool,
+    /// The MPC5777C's second core (z7 only): its half of the state while Core0's is the one in the fields above
+    /// (`active` 0), or Core0's while ACCESS_AUX_ONCE_1 has swapped Core1 in (`active` 1). ACCESS_AUX_PAR (`par`)
+    /// gives every OCMD and DR update to both, Core0's OSR on TDO
+    pub core1: Option<Box<CoreRegs>>,
+    pub active: u8,
+    par: bool,
 }
+
+/// One core's half of the fake: its OnCE, registers, where it runs, and its Nexus 3 access
+#[derive(Default)]
+pub struct CoreRegs {
+    pub ocmd: u16,
+    pub ocr: u32,
+    pub dbcr0: u32,
+    pub dbsr: u32,
+    pub iac: [u32; 4],
+    pub dac: [u32; 2],
+    pub debug: bool,
+    pub err: bool,
+    pub cpuscr: Cpuscr,
+    pub gpr: [u32; 32],
+    pub sprs: BTreeMap<u32, u32>,
+    pub msr: u32,
+    pub cr: u32,
+    pub run_pc: u32,
+    pub edbcr0: u32,
+    pub edbsr0: u32,
+    pub halts: usize,
+    pub pcfifo: [u32; 8],
+    pub pcfifo_ptr: usize,
+    pub pcfifo_tmp: usize,
+    pub dbcr3: u32,
+    pub dbcnt: u32,
+    pub tlb1: BTreeMap<u32, [u32; 4]>,
+    pub nexus_sel: Option<(u8, bool)>,
+    pub rw_ctl: u32,
+    pub rw_addr: u32,
+    pub rw_out: Vec<u32>,
+    pub rw_in: Vec<u32>,
+    pub rw_dv: bool,
+    pub rw_err: bool,
+    pub nexus_regs: BTreeMap<u8, u32>,
+    pub last_ea: Option<(u32, bool)>,
+}
+
+/// Where the fake's Core1 spins (`e_b .`), out of reset
+pub const CORE1_PC: u32 = 0x4001_0800;
 
 /// The MPC5777C C55FMC as flash_c55.rs drives it (RM Rev. 8 ch. 26), and what the DEVB showed 2026-12-04: an
 /// interlock write latches the address; a read of the array before EHV drops the data written so far, so the
@@ -247,6 +293,9 @@ impl FakeE200 {
             nexus_regs: BTreeMap::new(),
             dbcnt_tick_on_read: 0,
             dbcnt_up_on_read: false,
+            core1: None,
+            active: 0,
+            par: false,
         };
         f.gpr[31] = 0x5A5A_5A5A;
         f.sprs.insert(e200::spr::PVR, PVR);
@@ -254,6 +303,38 @@ impl FakeE200 {
         // e_b . at the entry
         f.poke_be(0x3000, &[0x78, 0, 0, 0]);
         f
+    }
+
+    /// Swap the per-core state with the other core's (z7 with a Core1 only)
+    fn swap_core(&mut self) {
+        let Some(mut o) = self.core1.take() else { return };
+        macro_rules! sw { ($($f:ident),*) => { $(std::mem::swap(&mut self.$f, &mut o.$f);)* } }
+        sw!(ocmd, ocr, dbcr0, dbsr, iac, dac, debug, err, cpuscr, gpr, sprs, msr, cr, run_pc, edbcr0, edbsr0, halts, pcfifo, pcfifo_ptr, pcfifo_tmp, dbcr3, dbcnt, tlb1, nexus_sel, rw_ctl, rw_addr, rw_out, rw_in, rw_dv, rw_err, nexus_regs, last_ea);
+        self.core1 = Some(o);
+        self.active ^= 1;
+    }
+
+    /// Make `core`'s state the one in the fields (Core1 only if there is one)
+    pub fn select(&mut self, core: u8) {
+        if self.active != core && self.core1.is_some() {
+            self.swap_core();
+        }
+    }
+
+    /// Run `f` on the active core, and with ACCESS_AUX_PAR on the other one too
+    fn each_core(&mut self, f: impl Fn(&mut Self)) {
+        f(self);
+        if self.par && self.core1.is_some() {
+            self.swap_core();
+            f(self);
+            self.swap_core();
+        }
+    }
+
+    /// Core1's state, Core0 put back in the fields first (z7 only)
+    pub fn core1(&mut self) -> &mut CoreRegs {
+        self.select(0);
+        self.core1.as_mut().expect("a z7 fake has a Core1")
     }
 
     pub fn running(&self) -> bool {
@@ -268,6 +349,11 @@ impl FakeE200 {
     /// counts 25 MHz (plat_clk) once started
     pub fn new_z7() -> Self {
         let mut f = FakeE200 { z7: true, siu_held: BTreeMap::from([(114, true), (113, false)]), ..Self::new() };
+        let mut c1 = CoreRegs { ocmd: 0x202, dbsr: 0x1000_0000, run_pc: CORE1_PC, ..Default::default() };
+        c1.sprs.insert(e200::spr::PVR, PVR);
+        c1.sprs.insert(e200::spr::SVR, SVR);
+        f.core1 = Some(Box::new(c1));
+        f.poke_be(CORE1_PC, &[0x78, 0, 0, 0, 0x78, 0, 0, 0]);
         for (a, w) in [(0xC3F9_09A0u32, 0x0400_3110u32), (0xC3F9_09DC, 0x7)] {
             for i in 0..4 {
                 f.siu.insert(a + i, (w >> (24 - 8 * i)) as u8);
@@ -1148,6 +1234,21 @@ impl FakeE200 {
     }
 
     fn update_dr(&mut self) {
+        self.each_core(|f| f.update_dr_core());
+        if self.paused {
+            if self.once_owns && self.z7 {
+                self.each_core(|f| {
+                    f.edbcr0 = 0;
+                    f.edbsr0 = 0;
+                });
+            }
+            self.once_owns = false;
+            self.par = false;
+            self.select(0);
+        }
+    }
+
+    fn update_dr_core(&mut self) {
         if self.once_owns && self.z7 && self.ocmd == rs::NEXUS3 {
             let v = value(&self.shift) as u32;
             match self.nexus_sel.take() {
@@ -1211,13 +1312,6 @@ impl FakeE200 {
                 }
             }
         }
-        if self.paused {
-            if self.once_owns && self.z7 {
-                self.edbcr0 = 0;
-                self.edbsr0 = 0;
-            }
-            self.once_owns = false;
-        }
     }
 
     fn tck(&mut self, tms: bool, tdi: bool) -> bool {
@@ -1251,16 +1345,32 @@ impl FakeE200 {
             UpdateIr => {
                 let v = value(&self.shift) as u32;
                 if self.once_owns {
-                    // selecting the PC FIFO takes its pointer (CRM §12.4.10.1)
-                    if v as u16 & 0x7F == rs::PCFIFO && self.ocmd & 0x7F != rs::PCFIFO {
-                        self.pcfifo_tmp = self.pcfifo_ptr;
-                    }
-                    self.ocmd = v as u16 & 0x3FF;
+                    self.each_core(|f| {
+                        // selecting the PC FIFO takes its pointer (CRM §12.4.10.1)
+                        if v as u16 & 0x7F == rs::PCFIFO && f.ocmd & 0x7F != rs::PCFIFO {
+                            f.pcfifo_tmp = f.pcfifo_ptr;
+                        }
+                        f.ocmd = v as u16 & 0x3FF;
+                    });
                 } else {
                     self.jtagc_ir = v & 0x1F;
                     self.jtagc_loads.push(self.jtagc_ir);
-                    if self.jtagc_ir == e200::IR_ACCESS_AUX_TAP_ONCE {
-                        self.once_owns = true;
+                    let two = self.z7 && self.core1.is_some();
+                    match self.jtagc_ir {
+                        e200::IR_ACCESS_AUX_TAP_ONCE => {
+                            self.select(0);
+                            self.once_owns = true;
+                        }
+                        e200::IR_ACCESS_AUX_ONCE_1 if two => {
+                            self.select(1);
+                            self.once_owns = true;
+                        }
+                        crate::e200_multi::IR_ACCESS_AUX_PAR if two => {
+                            self.select(0);
+                            self.par = true;
+                            self.once_owns = true;
+                        }
+                        _ => {}
                     }
                 }
             }
@@ -1270,6 +1380,18 @@ impl FakeE200 {
     }
 
     fn set_reset(&mut self, asserted: bool) {
+        if asserted != self.in_reset && self.core1.is_some() {
+            // RESET_B resets both cores (the fake's Core1 isn't held in reset after it: it spins where it was)
+            self.swap_core();
+            let (was, pc, pulses) = (self.in_reset, self.run_pc, self.reset_pulses);
+            self.set_reset_core(asserted);
+            (self.in_reset, self.run_pc, self.reset_pulses) = (was, pc, pulses);
+            self.swap_core();
+        }
+        self.set_reset_core(asserted);
+    }
+
+    fn set_reset_core(&mut self, asserted: bool) {
         if asserted && !self.in_reset {
             self.in_reset = true;
             self.debug = false;
