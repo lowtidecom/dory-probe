@@ -7,6 +7,7 @@
         "clocks": {},
         "core": "e200",
         "fake": "e200",
+        "flushes": 0,
         "left_hold": null,
         "level": "inspect",
         "max_level": "inspect",
