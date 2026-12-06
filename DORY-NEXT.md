@@ -1352,3 +1352,16 @@ Things these turned up:
   "Cannot access memory".
 - The pc a read-only gdb shows is the last branch target, which on a tight loop is the loop's top, not the
   instruction the core is on.
+
+## N's eighth list: boot-write audit, FCCU fake faults (2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| `e200 capture LO --end HI` | DAC1-2 as one range (DBCR2 DAC12M 0b10), r0-r31 and the 8 code bytes before the pc at each hit, `--quiet` ends on a quiet wait; control on dual-loop: pc 0x4001_0064 after the `e_stw`, 5/5 in range, 0 outside, 3/3 | 467d963, boot-writes.md |
+| stock boot's stores to FCCU, SWT, SIU clocks, PLLDIG, CMU, ERM | 0, 6, 60, 8, 18, 0 a boot, identical 3/3; every store pc a walk site; the walk's sites keep one register per pc (SWT_A and CMU_1-8 dropped) | boot-writes.md BW1, G7880 |
+| NCFF fakes, stock enables (6, 12, 14 at NCFSC 2) + 30 | 6 ignored (6/6); 12 and 14: FAULT, one FCCURS reset within ~0.5 s, FAULT held after, no loop (PC FIFO in the idle loop), NCFK + w1c back to NORMAL; 30 latches, no reaction; `safety` right on every one | fccu-fake.md FF1b-FF3, G7881 |
+
+Things these turned up:
+- bash `$(( ))` gives decimal and dory refuses a bare decimal address, so FF1 sent nothing. A script building an
+  address wants `printf 0x%08X`.
+- `cargo fmt` in this repo rewrites ~110 files (no rustfmt.toml, long-line style); don't.
