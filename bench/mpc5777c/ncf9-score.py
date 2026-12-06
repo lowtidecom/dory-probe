@@ -26,11 +26,13 @@ for line in (o / "times.txt").read_text().splitlines():
         win[p[1]] = (float(p[3].split("=")[1]), float(p[4].split("=")[1]))
 
 out = []
-for b in ["A1", "A2", "A3"]:
+for b in (sys.argv[2:] or ["A1", "A2", "A3"]):
     try:
         # heartbeat pairs: host mid-time of each read, TBL it returned (TBL wraps at 2^32: unwrap)
         pts = []
         for n in [f"{b}-hb0"] + [f"{b}-R{k}" for k in (1, 2, 3)] + [f"{b}-hb1"]:
+            if not list(o.glob(f"*-{n}.json")):
+                continue
             r = res(n)
             if r.get("ok"):
                 t0, t1 = win[n]

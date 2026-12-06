@@ -81,3 +81,25 @@ image (after `e200 reset`), read 1, 6 and 26 s later.
 |---|---|
 | D | F: 3 events (control). My guess for the rest: W sets it, once per command (a Nexus watchpoint arming is "debug functionality"; the soak saw it right after a sample with a watch). None from Pr, Q, Ts, O |
 | E | no guess: set at 1 s; cleared by 26 s if the stock image clears it |
+
+## Run 3 (2026-12-05, `nexus-runs/ncf9-r3`): none of those either, and the stock image doesn't clear it
+
+D1-D3: the fakes gave one event each at +0.09 s into their command (9 of 9), and nothing else did: not `nexus watch`,
+`profile`, the clock check (`status --rescan`, no `--khz`), `tck-scan`, nor 819cd22's `status`. My W guess was wrong. E:
+a fake NCF 9 under the stock image was still set at 1, 6 and 26 s, 3 of 3, so the stock image doesn't clear it. Only a
+reset does (or the key and w1c).
+
+So the soak's NCF 9 came from something run in the gaps between samples, and went at the next reset. The bench files
+changed in those gaps are other sessions' probes: M's m60 (before sample 2), H's p67 (before 3), M's m81, m83, m84
+(before 59-60). M's run.py runs `reset --halt`, `run-ram`, `peek`, `reset`, all on my deployed binary, the same
+commands as here except `--khz 6000` (mine 5000). H's runs use 819cd22.
+
+## Added after run 3 (before run 4): the soak-gap suspects (`ncf9d.sh`)
+
+M's m60 and m81 boots exactly as run.py runs them (`--khz 6000`), 3 boots each, NCF read after every step. Then 10 bare
+`e200 reset` at 6000 kHz and 10 with 819cd22 and no `--khz`, NCF read 1 s after each.
+
+| # | Prediction |
+|---|---|
+| m60, m81 | my guess: it's in the probe (something it touches), so NCF 9 set at step b (after run-ram) in some boots, and gone at d (the reset) |
+| R6, RO | not set after any reset |
