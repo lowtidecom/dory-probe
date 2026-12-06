@@ -2058,6 +2058,35 @@ pub fn etpu_go(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
+/// `e200 etpu cbi on|off`: DC CBI, an engine's halt on the device's debug request (RM 37.15.11.2); DC read back
+pub fn etpu_cbi(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_etpu as et;
+    let e = etpu_pick(ctx)?;
+    let on = match ctx.get("STATE") {
+        Some("on") => true,
+        Some("off") => false,
+        _ => return Err(Fail::usage("cbi: on or off")),
+    };
+    attached(ctx, |ctx, o, id| {
+        etpu_check(id)?;
+        let (before, after, s) = etpu_on(o, e, |o| {
+            // CBR is write-only (reads 0), so a read-modify-write never writes it
+            let before = et::read(&mut o.j, et::reg::DC)?;
+            let v = if on { before | et::dc::CBI } else { before & !et::dc::CBI };
+            et::write(&mut o.j, et::reg::DC, v & !et::dc::CBR)?;
+            let after = et::read(&mut o.j, et::reg::DC)?;
+            Ok((before, after, et::status(&mut o.j)?))
+        })?;
+        let took = (after & et::dc::CBI != 0) == on;
+        ctx.say(format!("DC {before:#010x} --> {after:#010x}: CBI {}{}", if after & et::dc::CBI != 0 { "on" } else { "off" }, if took { "" } else { " (didn't take)" }));
+        ctx.put("dc_before", hex(before));
+        ctx.put("dc_after", hex(after));
+        ctx.put("took", took);
+        etpu_say(ctx, &e, &s);
+        Ok(())
+    })
+}
+
 /// `e200 etpu force WORD`: one microinstruction through INST on a halted engine; the microPC before and after
 pub fn etpu_force(ctx: &mut Ctx) -> Result<(), Fail> {
     use dory_probe::e200_etpu as et;
