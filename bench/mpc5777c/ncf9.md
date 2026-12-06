@@ -261,3 +261,27 @@ So for G7399: no Dory JTAG operation sets NCF 9 by itself. Runs 1-3 covered IDCO
 stuffing, halt/go, PAR, watch, profile, the clock check, tck-scan and resets, all clean with the core running. What
 did set it was the `--tap-enable` re-drive at the start of each `dory` process while a halted core kept JCOMP high,
 about 1 process in 120, and PINDRIVE in 2b756e6 fixes that. The stock image doesn't clear NCF 9; a reset does.
+
+## Run 10, pre-registered before it ran: the rest of G7399, step by step (`ncf9j.sh`)
+
+N's fourth list, item 1. Endurance runs 2-3 (endurance.md) found NCF 9 back on 2b756e6 with the core running,
+about 1 in 70 separate `dory` processes, and 0 in 2704 requests inside one `dory serve`. Runs 1-3 here called the
+running core clean, but they had about 9 commands per kind: at 1 in 70 that's nothing.
+
+The watcher (`ncf9-mon.bin`, Core0, as runs 1-9) counts and clears every NCF 9 itself. Each step is N = 700
+separate processes of one kind, each doing strictly more than the one before, with the watcher's count read before
+and after (two `e200 nexus read`s a step, which can add their own event at the same rate). Two passes, the second in
+the reverse order, so a drift over time can't pass for a step.
+
+| Step | Each process | Adds |
+|---|---|---|
+| P0 | `dory info` (no `--tap-enable`) | USB open of Dory's interface, the op-table read, close |
+| P1 | `dory info --tap-enable GP8` | PINDRIVE GP8 high (JCOMP up) at open, released to input (the 10k pull-down) at exit |
+| P2 | `scan --jtag-only --tap-enable GP8 --khz 5000` | CMSIS-DAP open and connect, the clock, a JTAG IDCODE scan |
+| P3 | `e200 status` (the usual probe args) | the OnCE: ACCESS_AUX_TAP_ONCE, OSR |
+
+| # | Prediction | Control |
+|---|---|---|
+| J1 | P0: 0 events in 1400 | none (no JCOMP, no JTAG) |
+| J2 | my guess: JCOMP going up and down is the whole of it, so P1 already shows the rate (about 1 in 70, so 10-30 in 1400), and P2, P3 about the same | P0 |
+| J3 | if P1 is clean and P2 isn't: the first JTAG sequence (DAP connect, the TLR) is it; if only P3: the OnCE select left at exit | P1, P2 |
