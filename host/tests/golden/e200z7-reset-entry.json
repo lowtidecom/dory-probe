@@ -1,0 +1,33 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 reset",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "cpuscr": {
+        "ctl": "0x00000002",
+        "ir": "0x78000000",
+        "msr": "0x00000000",
+        "pc": "0x00020008",
+        "pc_invalid": false,
+        "wbbr": [
+          "0x00000000",
+          "0x00000000"
+        ]
+      },
+      "idcode": "0x1837701d",
+      "rchw": {
+        "at": "0x00020000",
+        "entry": "0x00020008",
+        "rchw": "0x015a"
+      }
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

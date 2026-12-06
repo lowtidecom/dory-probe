@@ -356,6 +356,8 @@ impl FakeE200 {
         c1.sprs.insert(e200::spr::PVR, PVR);
         c1.sprs.insert(e200::spr::SVR, SVR);
         f.core1 = Some(Box::new(c1));
+        // an RCHW at the BAM's second place (VLE, BOOTID 0x5A) and its image: `e_b .` at the start address
+        f.poke_be(0x0002_0000, &[0x01, 0x5A, 0, 0, 0x00, 0x02, 0x00, 0x08, 0x78, 0, 0, 0]);
         f.poke_be(CORE1_PC, &[0x78, 0, 0, 0, 0x78, 0, 0, 0]);
         for (a, w) in [(0xC3F9_09A0u32, 0x0400_3110u32), (0xC3F9_09DC, 0x7)] {
             for i in 0..4 {
@@ -998,6 +1000,14 @@ impl FakeE200 {
         for _ in 0..self.run_limit {
             if self.ocr & ocr::DR != 0 {
                 return self.enter_debug(pc);
+            }
+            // the z7's BAM, in one step: from the reset vector to the first RCHW's start address
+            if self.z7 && pc == 0xFFFF_FFFC {
+                pc = [0x0080_0000u32, 0x0002_0000, 0x0003_0000, 0, 0x0001_0000]
+                    .iter()
+                    .find(|&&a| self.flash.get(&(a + 1)) == Some(&0x5A))
+                    .map(|&a| (0..4).fold(0u32, |w, i| w << 8 | *self.flash.get(&(a + 4 + i)).unwrap_or(&0) as u32))
+                    .unwrap_or(pc);
             }
             if self.edm() {
                 for k in 0..4 {

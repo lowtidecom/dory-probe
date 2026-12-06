@@ -1,0 +1,79 @@
+T1               PASS  A1: pcs 0x40010060 0x400101aa; halted X (992435, 992431) (992435, 992431); after go (1083541, 1083920) -> (1173471, 1173891)
+T1               PASS  A2: pcs 0x40010060 0x400101aa; halted X (970208, 970205) (970208, 970205); after go (1061222, 1061683) -> (1151799, 1152307)
+T1               PASS  A3: pcs 0x4001005c 0x400101aa; halted X (965875, 965875) (965875, 965875); after go (1058070, 1058487) -> (1148685, 1149151)
+T2               PASS  A1: h1 2242519416934181611, h2 2242519416934181605 (diff -6); TB 1 s later +0 / +0
+T2 control       PASS  A1: sequential halt h3 2242519416931325943, below h2 by 2855662
+T2               PASS  A1: h4 2242519416931325951 (diff from h3 8)
+T2 control       PASS  A1: sequential go h5 2242519416934215790, above h4 by 2889839
+T2 TB rate       -     A1: Core0's TB +30273882 between h1 and h2 (one `go --both`, 1 s sleep, host 1.738 s)
+T2               PASS  A2: h1 2242519416934216187, h2 2242519416934216181 (diff -6); TB 1 s later +0 / +0
+T2 control       PASS  A2: sequential halt h3 2242519416931367111, below h2 by 2849070
+T2               PASS  A2: h4 2242519416931367105 (diff from h3 -6)
+T2 control       PASS  A2: sequential go h5 2242519416934245764, above h4 by 2878659
+T2 TB rate       -     A2: Core0's TB +30293263 between h1 and h2 (one `go --both`, 1 s sleep, host 1.738 s)
+T2               PASS  A3: h1 2242519416934246167, h2 2242519416934246181 (diff 14); TB 1 s later +0 / +0
+T2 control       PASS  A3: sequential halt h3 2242519416931372695, below h2 by 2873486
+T2               PASS  A3: h4 2242519416931372697 (diff from h3 2)
+T2 control       PASS  A3: sequential go h5 2242519416934281175, above h4 by 2908478
+T2 TB rate       -     A3: Core0's TB +30358444 between h1 and h2 (one `go --both`, 1 s sleep, host 1.741 s)
+T3 A             PASS  A1 halt --both: NCF_S1 pre 0x800 attach 0x800 mid 0xc00 post 0xc00
+T3 10/11         PASS  A1: NCF_S0 0x0 0x0 0x0 0x0
+T3 A             PASS  A2 halt --both: NCF_S1 pre 0x800 attach 0x800 mid 0xc00 post 0xc00
+T3 10/11         PASS  A2: NCF_S0 0x0 0x0 0x0 0x0
+T3 A             PASS  A3 halt --both: NCF_S1 pre 0x800 attach 0x800 mid 0xc00 post 0xc00
+T3 10/11         PASS  A3: NCF_S0 0x0 0x0 0x0 0x0
+T3 B             PASS  B1 Core0 then Core1: NCF_S1 pre 0x800 Core0 only 0x800 both 0xc00 post 0xc00
+T3 10/11         PASS  B1: NCF_S0 0x0 0x0 0x0 0x0
+T3 B             PASS  B2 Core0 then Core1: NCF_S1 pre 0x800 Core0 only 0x800 both 0xc00 post 0xc00
+T3 10/11         PASS  B2: NCF_S0 0x0 0x0 0x0 0x0
+T3 B             PASS  B3 Core0 then Core1: NCF_S1 pre 0x800 Core0 only 0x800 both 0xc00 post 0xc00
+T3 10/11         PASS  B3: NCF_S0 0x0 0x0 0x0 0x0
+T3 C             PASS  C1 Core1 alone: NCF_S1 pre 0x800 mid 0xc00 post 0xc00
+T3 10/11         PASS  C1: NCF_S0 0x0 0x0 0x0
+T3 C             PASS  C2 Core1 alone: NCF_S1 pre 0x800 mid 0xc00 post 0xc00
+T3 10/11         PASS  C2: NCF_S0 0x0 0x0 0x0
+T3 C             PASS  C3 Core1 alone: NCF_S1 pre 0x800 mid 0xc00 post 0xc00
+T3 10/11         PASS  C3: NCF_S0 0x0 0x0 0x0
+T4 nothing       PASS  S1a: A 60 ticks in 3.81-4.17 s, B 24 ticks in 3.20-3.57 s
+T4 control       FAIL  S1a running: A 62348959 ticks in 3.76-4.13 s, B 53541383 ticks in 3.20-3.57 s
+T4 nothing       PASS  S1b: A 60 ticks in 3.77-4.13 s, B 23 ticks in 3.20-3.56 s
+T4 control       FAIL  S1b running: A 62793799 ticks in 3.79-4.15 s, B 53483991 ticks in 3.20-3.56 s
+T4 nothing       PASS  S1c: A 60 ticks in 3.76-4.12 s, B 25 ticks in 3.20-3.56 s
+T4 control       FAIL  S1c running: A 62576629 ticks in 3.78-4.16 s, B 54309319 ticks in 3.24-3.62 s
+T4 nothing       PASS  S2a: A 59 ticks in 3.76-4.12 s, B 23 ticks in 3.20-3.56 s
+T4 control       FAIL  S2a running: A 62629949 ticks in 3.78-4.14 s, B 53407431 ticks in 3.20-3.56 s
+T4 nothing       PASS  S2b: A 61 ticks in 3.76-4.12 s, B 23 ticks in 3.20-3.55 s
+T4 control       FAIL  S2b running: A 62550019 ticks in 3.77-4.14 s, B 53517239 ticks in 3.20-3.57 s
+T4 nothing       PASS  S2c: A 61 ticks in 3.78-4.14 s, B 25 ticks in 3.20-3.56 s
+T4 control       FAIL  S2c running: A 62332209 ticks in 3.76-4.13 s, B 53503047 ticks in 3.20-3.57 s
+T4 step --both   PASS  S1a: A 75 ticks in 4.01-4.36 s, B 36 ticks in 3.39-3.75 s
+T4 nothing       PASS  S1a before the one-core step: A 61 ticks in 3.76-4.12 s, B 25 ticks in 3.20-3.56 s
+T4 ERR009856     FAIL  S1a step Core0: A 74 ticks in 3.97-4.34 s, B 36 ticks in 3.39-3.75 s
+T4 after         -     S1a after Core0's step: A 62 ticks in 3.76-4.13 s, B 25 ticks in 3.20-3.55 s
+T4 after         -     S1a after go + halt --both: A 61 ticks in 3.76-4.12 s, B 25 ticks in 3.20-3.56 s
+T4 step --both   PASS  S1b: A 73 ticks in 3.97-4.34 s, B 35 ticks in 3.42-3.78 s
+T4 nothing       PASS  S1b before the one-core step: A 59 ticks in 3.76-4.12 s, B 24 ticks in 3.20-3.56 s
+T4 ERR009856     FAIL  S1b step Core0: A 70 ticks in 3.97-4.33 s, B 33 ticks in 3.38-3.74 s
+T4 after         -     S1b after Core0's step: A 59 ticks in 3.76-4.11 s, B 24 ticks in 3.20-3.55 s
+T4 after         -     S1b after go + halt --both: A 60 ticks in 3.77-4.13 s, B 24 ticks in 3.20-3.57 s
+T4 step --both   PASS  S1c: A 69 ticks in 3.97-4.33 s, B 34 ticks in 3.40-3.76 s
+T4 nothing       PASS  S1c before the one-core step: A 59 ticks in 3.76-4.12 s, B 25 ticks in 3.20-3.56 s
+T4 ERR009856     FAIL  S1c step Core0: A 72 ticks in 3.95-4.30 s, B 35 ticks in 3.38-3.75 s
+T4 after         -     S1c after Core0's step: A 61 ticks in 3.76-4.13 s, B 25 ticks in 3.20-3.56 s
+T4 after         -     S1c after go + halt --both: A 58 ticks in 3.76-4.13 s, B 24 ticks in 3.20-3.55 s
+T4 stuffed       -     S2a a stuffed load on Core0: A 73 ticks in 3.95-4.31 s, B 36 ticks in 3.39-3.75 s
+T4 after         -     S2a after the stuffed load: A 61 ticks in 3.77-4.13 s, B 24 ticks in 3.20-3.56 s
+T4 ERR009856     FAIL  S2a step Core1: A 77 ticks in 3.95-4.31 s, B 39 ticks in 3.39-3.76 s
+T4 stuffed       -     S2b a stuffed load on Core0: A 73 ticks in 3.95-4.32 s, B 37 ticks in 3.39-3.75 s
+T4 after         -     S2b after the stuffed load: A 62 ticks in 3.77-4.13 s, B 25 ticks in 3.20-3.57 s
+T4 ERR009856     FAIL  S2b step Core1: A 74 ticks in 3.94-4.30 s, B 37 ticks in 3.39-3.75 s
+T4 stuffed       -     S2c a stuffed load on Core0: A 76 ticks in 3.95-4.32 s, B 37 ticks in 3.38-3.74 s
+T4 after         -     S2c after the stuffed load: A 59 ticks in 3.76-4.12 s, B 25 ticks in 3.20-3.56 s
+T4 ERR009856     FAIL  S2c step Core1: A 72 ticks in 3.94-4.30 s, B 34 ticks in 3.38-3.75 s
+T5 pcfifo        PASS  Core0 ['0x4001005c'], Core1 ['0x400101aa']
+T5 profile       PASS  targets [('0x400101aa', 1000)]; X1 494572/s before, 494943/s during (1.0007)
+T5 count         PASS  Core1 stores at X1: 494667, X1 +494667 
+T5 control       PASS  Core1 stores at X0: 0, X0 +499230 
+T5 count         PASS  Core1 instructions 1484166, 3 x X1 +494722 = 1484166 
+stock            -     after reset: 0x201, FIFO ['0x0081ab2e']
+50 pass, 12 fail

@@ -952,8 +952,35 @@ pub fn read(ctx: &mut Ctx) -> Result<(), Fail> {
 
 pub fn reset(ctx: &mut Ctx) -> Result<(), Fail> {
     attached(ctx, |ctx, o, _| {
+        if ctx.flag("--entry") && !ctx.flag("--halt") {
+            return Err(Fail::usage("--entry goes with --halt"));
+        }
         if ctx.flag("--halt") {
             let e = o.reset_halt(Duration::from_millis(20))?;
+            if ctx.flag("--entry") {
+                if !o.has_edbsr() {
+                    return Err(Fail::usage("--entry: an MPC5777C (its BAM's RCHW search); this core isn't an e200z7"));
+                }
+                // the BAM's search (RM Rev. 8 Table 51-6), read over Nexus: BOOTID 0x5A in the RCHW's low byte
+                let mut found = None;
+                for a in [0x0080_0000u32, 0x0002_0000, 0x0003_0000, 0x0000_0000, 0x0001_0000] {
+                    let w = o.nexus_read_words(a, 2, dory_probe::e200_nexus::Size::Word)?;
+                    if w[0] >> 16 & 0xFF == 0x5A {
+                        found = Some((a, w[0] >> 16, w[1]));
+                        break;
+                    }
+                }
+                let Some((at, rchw, entry)) = found else {
+                    return Err(Fail::new("target_fault", "no RCHW (BOOTID 0x5A) at any of the BAM's five places: it would go to serial boot"));
+                };
+                ctx.say(format!("RCHW {rchw:#06x} at {at:#010x}: the image starts at {entry:#010x}"));
+                ctx.put("rchw", json!({"at": hex(at), "rchw": format!("{rchw:#06x}"), "entry": hex(entry)}));
+                let h = o.run_until(e.pc, entry, Duration::from_secs(2))?;
+                ctx.say("stopped on the image's first instruction, the BAM run (its MMU map and SWT settings in place)");
+                print_cpuscr(ctx, &h);
+                ctx.put("cpuscr", cpuscr_json(&h));
+                return Ok(());
+            }
             ctx.say("reset into debug mode");
             print_cpuscr(ctx, &e);
             ctx.put("cpuscr", cpuscr_json(&e));
