@@ -83,6 +83,19 @@ Not run. dulsec's walk of devb-stock2.elf didn't finish: 2h13m on the m77-core b
 and over 20 min on C's 06:29 build (9a467c67). C is profiling it (it re-walks after the step budget and walks the
 INTC setup about 2,569 times). C1e-C1h stay as pre-registered and run on C's fixed build when there is one.
 
+C then said it isn't a regression: their Dec 4 check4.txt ran with DULSE_WALK_BUDGET=20000 set by hand, and the
+default budget is 4M steps, which this image's reset walk uses up (about 2590 s) and then walks again in rounds.
+With DULSE_WALK_BUDGET=300000 the check takes about 7.5 min. So:
+
+### C1s, the stock half on a budget-ended walk (pre-registered)
+
+The walk: `DULSE_WALK_BUDGET=300000 dulsec check devb-stock2.elf --board cw308t-mpc5777c --json` on C's 9a467c67
+build, committed as cov/stock2-walk.json. Then `PART=stock cov1.sh` as C1 says (dory ~/dory-n25), output
+nexus-runs/c1s. Predictions C1e-C1h as above, read with one change: the reset walk ended on its budget, so a
+function in ran-but-unreachable may be there because the walk stopped, not because nothing can call it. I'll
+sort the C1f list by that by hand (a function the budget cut off is named in the walk's coverage line, or sits
+past where it stopped) and say which ones are which.
+
 Stock: `e200 reset`, 1 s, 20 s of `coverage` twice (text, then JSON).
 
 | # | Prediction | Control |
