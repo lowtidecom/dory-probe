@@ -2549,6 +2549,108 @@ pub fn dis(ctx: &mut Ctx) -> Result<(), Fail> {
 }
 
 /// `e200 safety`: the safety blocks in one read (e200_safety.rs), over Core0's Nexus
+pub fn coverage(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_cov as cov;
+    use dory_probe::e200_multi::on_core;
+    use std::collections::{BTreeMap, BTreeSet};
+    let read = |p: &str| std::fs::read(p).map_err(|e| Fail::usage(format!("{p}: {e}")));
+    let funcs = match ctx.get("--elf").map(str::to_string) {
+        Some(p) => cov::elf_funcs(&read(&p)?).map_err(|e| Fail::usage(format!("--elf {p}: {e}")))?,
+        None => vec![],
+    };
+    let walk = match ctx.get("--walk").map(str::to_string) {
+        Some(_) if funcs.is_empty() => return Err(Fail::usage("coverage: --walk needs --elf (the walk names functions; the ELF says where they are)")),
+        Some(p) => {
+            let v: serde_json::Value = serde_json::from_slice(&read(&p)?).map_err(|e| Fail::usage(format!("--walk {p}: {e}")))?;
+            Some(cov::walk_from_json(&v).map_err(|e| Fail::usage(format!("--walk {p}: {e}")))?)
+        }
+        None => None,
+    };
+    let mut stepped = BTreeSet::new();
+    if let Some(p) = ctx.get("--trace").map(str::to_string) {
+        let v: serde_json::Value = serde_json::from_slice(&read(&p)?).map_err(|e| Fail::usage(format!("--trace {p}: {e}")))?;
+        for s in v["steps"].as_array().ok_or_else(|| Fail::usage(format!("--trace {p}: no steps (an `e200 trace --out` file)")))? {
+            if let Some(pc) = s["pc"].as_u64() {
+                stepped.insert(pc as u32);
+            }
+        }
+    }
+    let secs = ctx.float_or("--seconds", 10.0);
+    let gap = Duration::from_millis(ctx.num_or("--gap-ms", 0) as u64);
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("coverage: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    let mut seen: [BTreeMap<u32, usize>; 2] = Default::default();
+    let (mut reads, mut halted, mut in_reset) = ([0usize; 2], [0usize; 2], [0usize; 2]);
+    let mut errs: [Option<String>; 2] = [None, None];
+    let t = Instant::now();
+    while t.elapsed().as_secs_f64() < secs && !dory_probe::interrupt::hit() {
+        for cpu in 0..2 {
+            if errs[cpu].is_some() {
+                continue;
+            }
+            match on_core(&mut j, cpu, |o| Ok((watch::pcfifo(o)?, o.last_osr.debug(), o.last_osr.0 & e200::osr::RESET != 0))) {
+                // a core held in reset keeps a stale FIFO, a halted one a frozen one: neither is running code
+                Ok((_, (_, _, true))) => in_reset[cpu] += 1,
+                Ok((_, (_, true, _))) => halted[cpu] += 1,
+                Ok((_, (f, false, false))) => {
+                    reads[cpu] += 1;
+                    for a in f.iter().copied().filter(|&a| a != 0 && a != u32::MAX).collect::<BTreeSet<_>>() {
+                        *seen[cpu].entry(a).or_insert(0) += 1;
+                    }
+                }
+                Err(e) => errs[cpu] = Some(e.to_string()),
+            }
+        }
+        if !gap.is_zero() {
+            crate::clock::sleep(gap);
+        }
+    }
+    let el = t.elapsed().as_secs_f64();
+    ctx.say(format!(
+        "{el:.1} s: Core0 {} reads ({} halted, {} in reset), Core1 {} reads ({} halted, {} in reset); nothing halted for them",
+        reads[0], halted[0], in_reset[0], reads[1], halted[1], in_reset[1]
+    ));
+    for (cpu, e) in errs.iter().enumerate() {
+        if let Some(e) = e {
+            ctx.say(format!("Core{cpu}: {e}"));
+        }
+    }
+    ctx.put("seconds", (el * 10.0).round() / 10.0);
+    ctx.put("reads", json!(reads));
+    ctx.put("halted_reads", json!(halted));
+    ctx.put("reset_reads", json!(in_reset));
+    ctx.put("errors", json!(errs));
+    let funcs = match &walk {
+        Some(w) => cov::with_walk_names(&funcs, w),
+        None => funcs,
+    };
+    let (lines, v) = cov::compare(&funcs, walk.as_ref(), &seen, &stepped);
+    if funcs.is_empty() {
+        for (cpu, m) in seen.iter().enumerate() {
+            let mut t: Vec<_> = m.iter().collect();
+            t.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+            ctx.say(format!("Core{cpu}: {} distinct targets", t.len()));
+            for (a, c) in t.iter().take(40) {
+                ctx.say(format!("  {:#010x} {c}", a));
+            }
+        }
+    } else {
+        for l in lines {
+            ctx.say(l);
+        }
+    }
+    if let serde_json::Value::Object(m) = v {
+        for (k, v) in m {
+            ctx.put(&k, v);
+        }
+    }
+    Ok(())
+}
+
 pub fn edma(ctx: &mut Ctx) -> Result<(), Fail> {
     use dory_probe::e200_multi::on_core;
     let e = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.edma.clone()).ok_or_else(|| Fail::new("unsupported", "no [edma] in the mpc5777c part file"))?;

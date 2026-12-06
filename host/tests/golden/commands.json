@@ -8141,6 +8141,122 @@
         {
           "args": [
             {
+              "help": "how long to sample (10)",
+              "how": "opt",
+              "name": "--seconds",
+              "type": "decimal"
+            },
+            {
+              "help": "between reads (0)",
+              "how": "opt",
+              "name": "--gap-ms",
+              "type": "number"
+            },
+            {
+              "help": "the running image's ELF: its function symbols",
+              "how": "opt",
+              "name": "--elf",
+              "type": "file"
+            },
+            {
+              "help": "with --elf: `dulsec check IMAGE.elf --board .. --json` of the same image, to list what the walk reaches that never ran and what ran that it says can't",
+              "how": "opt",
+              "name": "--walk",
+              "type": "file"
+            },
+            {
+              "help": "an `e200 trace` file: its stepped PCs count as Core0's (start-up code runs once, before any read)",
+              "how": "opt",
+              "name": "--trace",
+              "type": "file"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-ncf42|e200z7-vector|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects, and left driven after (G7399)",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "with --tap-enable: let the pin go at the end, an input again so the board's pull decides (each rise of an MPC5777C's JCOMP sets NCF 9 about 1 time in 280)",
+              "how": "flag",
+              "name": "--tap-release",
+              "type": "text"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
+              "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
+              "how": "flag",
+              "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 coverage",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "an MPC5777C: which code runs, from both cores' PC FIFOs (all eight targets a read) sampled with nothing halted, by function, against dulse's walk of the image"
+        },
+        {
+          "args": [
+            {
               "help": "one instance (both)",
               "how": "opt",
               "name": "--instance",

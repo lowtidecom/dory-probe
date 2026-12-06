@@ -453,6 +453,20 @@ pub static TABLE: &[Cmd] = &[
         e2::safety,
     ),
     c(
+        &["e200", "coverage"],
+        &[
+            opt("--seconds", Float, "", "how long to sample (10)"),
+            opt("--gap-ms", Num, "MS", "between reads (0)"),
+            opt("--elf", File, "", "the running image's ELF: its function symbols"),
+            opt("--walk", File, "WALK.json", "with --elf: `dulsec check IMAGE.elf --board .. --json` of the same image, to list what the walk reaches that never ran and what ran that it says can't"),
+            opt("--trace", File, "TRACE.json", "an `e200 trace` file: its stepped PCs count as Core0's (start-up code runs once, before any read)"),
+        ],
+        JT,
+        Inspect,
+        "an MPC5777C: which code runs, from both cores' PC FIFOs (all eight targets a read) sampled with nothing halted, by function, against dulse's walk of the image",
+        e2::coverage,
+    ),
+    c(
         &["e200", "edma"],
         &[
             opt("--instance", Text, "A|B", "one instance (both)"),
