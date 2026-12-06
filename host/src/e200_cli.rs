@@ -2067,17 +2067,19 @@ pub fn etpu_cbi(ctx: &mut Ctx) -> Result<(), Fail> {
         Some("off") => false,
         _ => return Err(Fail::usage("cbi: on or off")),
     };
+    // --dbe: DBE with it (on), or both off; DBE alone halts nothing without a breakpoint or DBR
+    let bits = if ctx.flag("--dbe") { dory_probe::e200_etpu::dc::CBI | dory_probe::e200_etpu::dc::DBE } else { dory_probe::e200_etpu::dc::CBI };
     attached(ctx, |ctx, o, id| {
         etpu_check(id)?;
         let (before, after, s) = etpu_on(o, e, |o| {
             // CBR is write-only (reads 0), so a read-modify-write never writes it
             let before = et::read(&mut o.j, et::reg::DC)?;
-            let v = if on { before | et::dc::CBI } else { before & !et::dc::CBI };
+            let v = if on { before | bits } else { before & !bits };
             et::write(&mut o.j, et::reg::DC, v & !et::dc::CBR)?;
             let after = et::read(&mut o.j, et::reg::DC)?;
             Ok((before, after, et::status(&mut o.j)?))
         })?;
-        let took = (after & et::dc::CBI != 0) == on;
+        let took = if on { after & bits == bits } else { after & bits == 0 };
         ctx.say(format!("DC {before:#010x} --> {after:#010x}: CBI {}{}", if after & et::dc::CBI != 0 { "on" } else { "off" }, if took { "" } else { " (didn't take)" }));
         ctx.put("dc_before", hex(before));
         ctx.put("dc_after", hex(after));

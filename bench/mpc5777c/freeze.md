@@ -224,3 +224,11 @@ K1-K3 fail. CBI takes (it reads back) but doesn't halt the engines on a Core0 ha
 things that freeze PIT/STM/SWT_A. So the eTPU listens to some other request, or CBI only acts with DC DBE set too
 (not tried: DBE is the debug enable a breakpoint halt needs, and with DBE on a stray breakpoint could halt it).
 That's the next probe if it matters.
+
+### FZ8, pre-registered: CBI and DBE together
+
+`fz8.sh` is FZ7 with `etpu cbi on --dbe` (DC CBI + DBE, read back) and `off --dbe`. Same image, 3 boots, the same
+K0-K4. Prediction: I don't know. The one guess I'd make is that DBE is what arms any of the eTPU's debug halts, so
+the engines stop at K1 (Core0 halted, JCOMP up) and stay stopped at K2. Control: K0, and FZ7's K1 (CBI alone: ran).
+If DC doesn't read back 0x0000_6000, the write didn't take. No breakpoint is set (BWC1-3 at reset), so DBE alone
+shouldn't halt anything.

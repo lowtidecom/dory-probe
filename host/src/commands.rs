@@ -645,7 +645,7 @@ pub static TABLE: &[Cmd] = &[
     ),
     c(
         &["e200", "etpu", "cbi"],
-        &[pos("STATE", Choice(&["on", "off"]), "on or off"), opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C")],
+        &[pos("STATE", Choice(&["on", "off"]), "on or off"), flag("--dbe", "DC DBE with it (the debug enable)"), opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C")],
         JT,
         Debug,
         "an MPC5777C eTPU engine's DC CBI: halt it on the device's debug request (off out of reset on the DEVB), DC read back; lasts while the TAP enable does",

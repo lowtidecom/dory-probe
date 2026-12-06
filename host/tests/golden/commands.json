@@ -10385,6 +10385,12 @@
               "type": "one of on|off"
             },
             {
+              "help": "DC DBE with it (the debug enable)",
+              "how": "flag",
+              "name": "--dbe",
+              "type": "text"
+            },
+            {
               "help": "eTPU_A (a, the default), eTPU_B or eTPU_C",
               "how": "opt",
               "name": "--engine",
