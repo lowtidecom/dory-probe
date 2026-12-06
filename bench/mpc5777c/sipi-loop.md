@@ -83,3 +83,25 @@ T3's answer set RAR with CDR3 left at 0, which I had zeroed just before. Run 3 p
 
 If CDR3 keeps 0xDEADBEEF, the answer isn't written to CDRn at all; if it holds the real word, run 2's T3 was my own
 zeroing racing something, and I'd say so. All three boots must agree.
+
+## Run 3 (2026-12-05, `nexus-runs/sipi-r3`): my guess was wrong
+
+All five read requests, in all three boots, set RAR with no error and put the real word in the data register: a
+0x1111_1111, b 0x1234_5678, c 0x015A_0000 (the flash RCHW, the same as Nexus reads), d 0x5777_E010 (SIU MIDR1), e
+0x1234_5678 on channel 0. TID went 1-5 across them again. So a read answer does land in CDRn, and run 2's T3 zero
+needs another explanation. The one difference I can see: T3 was a read straight after a SIPI write on the same
+channel.
+
+## Added after run 3 (before run 4): a read right after a write (`sipi-order.sh`)
+
+Same set-up, loopback on, three boots (O1-O3), each data register preset to 0xDEADBEEF before a read:
+
+| # | Step | Prediction |
+|---|---|---|
+| a | read 0x4001_0300 on channel 3 | 0x1111_1111 (run 3) |
+| b | write 0xC0DE_0003 there on channel 3 | ACKR, the word reads 0xC0DE_0003 over Nexus (run 2) |
+| c | read it on channel 3 | 0 (run 2's T3 again): the first read after a write returns 0 |
+| d | read it on channel 3 again | 0xC0DE_0003 |
+| e, f | write 0xC0DE_0005 on channel 3, then read on channel 0 | 0xC0DE_0005 (a guess: the effect is per channel) |
+| g | read it on channel 3 | 0xC0DE_0005 |
+| h | 0x2222_2222 written over Nexus, then read on channel 3 | 0x2222_2222 |
