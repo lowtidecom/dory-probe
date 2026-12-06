@@ -192,3 +192,24 @@ the other channel's to 0xFEEDFACE, and reads both back, so an answer that lands 
 | F | read (r0), ID, read (r1), read (r2) | r0 correct (as V). My guess: r1, r2 lost, i.e. what matters is an answered ID/write after the timeout, not what came first |
 | G | ID, read on channel 0 (r1), read on 3 (r2), read on 0 (r3) | no guess on channel 0; r2 lost. CDR0 not written by a channel 3 answer (0xFEEDFACE kept) |
 | H | ID, read (r1), SIPI INIT and back to normal mode, read (r2), read (r3) | r1 lost; my guess: the re-init clears it and r2, r3 are correct |
+
+## Run 8 (2026-12-06, `nexus-runs/sipi-r8`): all correct, which undoes run 7's reading
+
+All 9 boots, every read correct (0x1111_1111, RAR, no error, the other channel's CDR kept 0xFEEDFACE), on channel 0
+and 3, before and after the ID request. That includes H's r1, which is run 7's B (timeout, ID, read) and was lost
+there 3 of 3. So F's and H's guesses were wrong, and "any answered request after a timeout" is wrong too.
+
+What differs is my helpers. Run 7's T1 and T2 were run 2's lines, which read more than `iq`/`rq2` do: T1 reads
+SIPI_ERR, LFAST GSR and DFSR, and CSR3 again after its w1c; T2 reads SIPI_ERR, the target word over Nexus, and CSR3
+again after its w1c. One of those reads is what does it, I think.
+
+## Added after run 8 (before run 9): which of the extra reads (`sipi-k.sh`)
+
+Set-up, C1 timed out, loopback on, `iq` (as run 8, clean), then ONE extra read, then two reads (r1, r2) with `rq2`.
+
+| arm | extra read | Prediction |
+|---|---|---|
+| K1 | CSR3, after the ID's w1c | my guess: this one (it's in T1, T2 and T3, and not in `iq`/`rq2`); r1 and r2 lost |
+| K2 | SIPI_ERR | correct (`rq2` reads it every time in run 8) |
+| K3 | LFAST GSR, DFSR | correct |
+| K4 | the target word, Nexus | correct |
