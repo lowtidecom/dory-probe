@@ -163,6 +163,7 @@ On this 3N45H, with Core1 in lockstep:
 | STM (CR.FRZ 1) | the same | the same |
 | SWT_A (CR.FRZ 1, its reset value) | the same | the same |
 | eTPU_A TCR1 (no FRZ bit) | never | counts through a Core0 halt with JCOMP up (FZ1, ratio 1.00) |
+| eTPU A and B, TCR1 and TCR2, and the threads (E's P168, G7746) | never at reset settings | 15,440 /s at eTPU clk/512 before and through a Core0 halt with JCOMP up, both engines, threads at the same rate, 3/3 |
 | eMIOS_0 (MCR.FRZ + FREN) | not measured | my set-up never counted (writes read back, CNT0 stayed 0) |
 | DECFILTER | not measured | no free-running counter to watch |
 
@@ -173,3 +174,10 @@ port enabled. The model doesn't say what debug mode is on this part, and the wal
 And for Dory: since 72a2c04, `--tap-enable` keeps JCOMP up after each command, so a board Dory has touched stays
 frozen (its watchdog included) until `--tap-release`, a power cycle or the probe letting go. That trades NCF 9 for
 a frozen target. It's the coordinator's and the owner's call which matters more; README now says so.
+
+E's P168 (m77-etpu, dulse-bench 2e170f863, G7746) agrees and goes further: both engines' TCR1, TCR2 and threads
+run on through a Core0 halt. RM 37.15.11.2 says an engine halts on the device's debug request when NDEDI DC CBI = 1
+(reset 1), and PIT/STM/SWT_A show that request is up. One thing I have that bears on it: gd1's `etpu status` on the
+stock image read DC 0x0000_0000 on engines A and C, so CBI read 0 there. That's after the stock image ran, not out
+of reset, so it doesn't settle E's "CBI isn't 1 out of reset" either way. A `e200 etpu status` straight after
+`reset --halt` would.
