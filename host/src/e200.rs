@@ -103,10 +103,14 @@ pub mod osr {
 /// OCR bits
 pub mod ocr {
     /// D_DMDIS (e200z759n3 CRM Rev. 2 Figure 12-23, Table 12-25 p.707): the debugger's data accesses skip the MMU,
-    /// 1:1, with WIMGE from the D_D* bits below and no TLB miss; D_DI cache-inhibited, D_DG guarded
+    /// 1:1, with WIMGE from the D_D* bits below and no TLB miss; D_DI cache-inhibited, D_DG guarded. Bits 16, 20, 22
+    /// (big-endian numbering). Until 2026-12-05 these were 0x1000 and 0x0400, D_DW and D_DM: the debugger's loads
+    /// were cacheable and filled D-cache lines (bench, nexus-cache.md runs 4-5)
     pub const DMDIS: u32 = 0x0000_8000;
-    pub const D_DI: u32 = 0x0000_1000;
-    pub const D_DG: u32 = 0x0000_0400;
+    pub const D_DW: u32 = 0x0000_1000;
+    pub const D_DI: u32 = 0x0000_0800;
+    pub const D_DM: u32 = 0x0000_0400;
+    pub const D_DG: u32 = 0x0000_0200;
     pub const WKUP: u32 = 0x0000_0004;
     pub const FDB: u32 = 0x0000_0002;
     pub const DR: u32 = 0x0000_0001;
@@ -1453,6 +1457,13 @@ pub fn call_stub<J: Jtag>(o: &mut Once<J>, img: &crate::stub::Image, name: &str,
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn ocr_debug_attributes_sit_where_the_crm_puts_them() {
+        // Table 12-25, big-endian bit numbers: D_DMDIS 16, D_DW 19, D_DI 20, D_DM 21, D_DG 22
+        let bit = |n: u32| 1u32 << (31 - n);
+        assert_eq!((ocr::DMDIS, ocr::D_DW, ocr::D_DI, ocr::D_DM, ocr::D_DG), (bit(16), bit(19), bit(20), bit(21), bit(22)));
+    }
+
     use super::*;
     use crate::fake_e200::FakeE200;
 

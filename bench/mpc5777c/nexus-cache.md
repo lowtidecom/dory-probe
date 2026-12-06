@@ -95,3 +95,26 @@ bypass`, Nexus write V = 0x2222_2222, `peek V --view bypass` and `--view nexus`.
 |---|---|---|---|
 | V7 | the second bypass read of V | 0x1111_1111: the first bypass read allocated the line, so the second hits the stale copy, while Nexus reads 0x2222_2222 | the same with D-cache writethrough is not run; the control is U after the stop: `--view bypass` of U reads within a few of r3 while Nexus U stays where it stopped |
 | V8 | the same as V7 with `--view nexus` for the first read instead of bypass | 0x2222_2222 from bypass: a Nexus read doesn't allocate | none |
+
+## After run 5 (2026-12-05, before run 6): dory's OCR bits were one off
+
+Run 5 (`nexus-runs/cache-r5`, 6 pass 3 fail): the V7 FAILs are my script's order, not the hardware's: V8's bypass
+read of V came first and already pulled V's line in. Read as it ran, 3 boots of 3: the first bypass read of V returned
+memory (0x4444_4444), then two Nexus writes moved memory to 0x1111_1111 and 0x2222_2222 and every later bypass read
+still returned 0x4444_4444. So dory's halted read allocates a D-cache line. V7's control passed: after a bypass read of
+U the program's U stops in memory while `--view bypass` follows r3.
+
+Why: CRM Table 12-25 puts D_DW at bit 19, D_DI at 20, D_DM at 21 and D_DG at 22 (big-endian). dory had D_DI =
+0x1000 and D_DG = 0x0400, which are bits 19 and 21, D_DW and D_DM. So every debugger data access on the z7 since
+2026-12-04 has been 1:1, cacheable, writethrough and M, never cache inhibited or guarded. Fixed in host/src/e200.rs
+(D_DI 0x0800, D_DG 0x0200, with a test on the bit positions). It only bites with the D-cache on, which nothing ran
+until tonight's program (whether the stock image turns it on isn't known).
+
+Run 6, the fixed binary: `nexus-cache5.sh` again (scored by `nexus-cache6-score.py`), then `nexus-cache3.sh` again
+(scored by `nexus-cache-score.py`).
+
+| # | Check | Prediction | Control |
+|---|---|---|---|
+| V7' | V's bypass reads after each Nexus write | each returns what Nexus last wrote (0x4444_4444, 0x1111_1111, 0x2222_2222): no allocation | V8: unchanged, Nexus 0x3333_3333 then bypass 0x4444_4444 |
+| V9 | U after a bypass read of U and `go` | U over Nexus keeps moving | run 5's stop, with the old bits |
+| V1-V4 | run 3's checks again | all pass, V4 included (U moving after the peeks) | V1-V3 as run 3 |
