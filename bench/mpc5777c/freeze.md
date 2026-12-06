@@ -247,3 +247,20 @@ So CBI needs DBE: with both, the engines halt their threads, and the TCRs run on
 presumably). What I can't split here: whether the halt comes from the debug request (JCOMP is up the whole time,
 and that's a request by FZ3) or from CBI + DBE on their own. K2 doesn't help, as JCOMP stays up. Releasing JCOMP
 with CBI + DBE on would, but a JCOMP fall may reset the NDEDI (the halt 'lasts while the TAP enable does').
+
+### FZ9, pre-registered: let JCOMP go with CBI and DBE on
+
+FZ8 left one thing open: whether the eTPU halt with CBI + DBE lasts past a JCOMP fall, or whether the fall resets the
+NDEDI and lets the engines go by themselves. `fz9.sh` is FZ8 up to K2 (CBI + DBE on, Core0 running, JCOMP up), then:
+
+- K3: `e200 status --tap-release` (Core0 left running, JCOMP let go at its end), 3 s with JCOMP low, then JCOMP back
+  up with `etpu status` on A and B (DC, DS) and a prm2 read. The prm2 change across the drop says whether the engines
+  ran while JCOMP was low (they do ~600 k rounds a second, so ~1.8 M+ if they ran the whole 3 s).
+- K4: a normal look with JCOMP up again: are they running now?
+- K5: `etpu cbi off --dbe` and a look, which should run them in any case (FZ8 K4).
+
+Prediction: the NDEDI is a JTAG client, and the RM says a JCOMP fall resets the TAP and its clients, so DC reads
+0x0000_0000 at K3, the engines ran during the drop (prm2 up by over 1 M) and are still running at K4. If DC reads
+0x6000 at K3 and prm2 barely moved, the halt outlives the drop. Anything in between (DC 0 but prm2 didn't move, or
+the reverse) I'd write down as is. Control: K2 (JCOMP up, Core0 running: stopped, FZ8). 3 boots, `reset` to stock at
+the end. Nothing here writes anything but DC, which FZ8 already did.
