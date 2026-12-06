@@ -899,3 +899,14 @@ Open, in order:
    stuffed instruction.
 4. Flash: a C55 routine (the RM's flash chapter); `dory flash` refuses the part until then. Never censorship,
    passwords or the shadow/UTEST areas (coordinator, 2026-12-04).
+
+### The clock check fails a whole command when the MPU refuses the debugger (dulse-bench G8082, 2026-12-06)
+
+Written down for later; not to be built now (coordinator, 2026-12-06). With `--khz auto`, each e200 command first reads
+the core clock over Nexus (`mpc5777c-siu-plldig`, host/src/e200_debug.rs on branch mpc5777c, PLLDIG at 0xFFE7_4000).
+After a Dulse image set MPU_1's CESR.VLD with no descriptor for the Nexus master (devb_blink, 2026-12-06), that read
+bus-errors, and every command failed with 'Nexus read at 0xffe74000: bus error' before doing its own work, `peek` of
+SRAM included. Only `reset --halt` with a fixed `--khz 1000` still worked, which is how the board came back.
+Proposed: if the PLLDIG read fails, try one SRAM word (0x4000_0000) and the MPU_n_CESR words. If SRAM also refuses,
+say "the MPU is valid and gives the debug master nothing; reset --halt --khz 1000 recovers". Otherwise fall back to
+the part's lowest safe TCK and give the reason as a finding. Never write the MPU from Dory to get back in.
