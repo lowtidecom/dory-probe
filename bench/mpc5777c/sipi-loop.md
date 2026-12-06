@@ -169,3 +169,26 @@ boots each, and a second read (T4) after T3 in every arm, CDR3 preset to 0xDEADB
 | C | no T1 | no guess, a coin toss |
 | D | T1's RAR cleared with 0xF8 | my guess: lost (I don't think the clear value matters) |
 | E | T2's ACKR cleared with 0xF8 | lost, same reason |
+
+## Run 7 (2026-12-06, `nexus-runs/sipi-r7`): every read lost, in every arm
+
+All 15 boots: C1 timed out (CSR3 0x10), T1's ID came back right (0x0837_701D), T2's write landed (0xC0DE_0003 over
+Nexus, ACKR), and then T3 AND T4 both set RAR (TIDs 4 and 5 in A, D, E; 3 and 4 in B, C) with CDR3 left at
+0xDEADBEEF and SIPI_ERR 0. So B (no write) and C (no ID) lose their reads too, and so does T4, which I'd guessed
+would be correct. The clear values (D, E) don't matter, as guessed. B and C were wrong guesses.
+
+Against run 6's V (timeout, then two reads straight away, both correct) and W and Q (no timeout, ID and/or write,
+then reads, correct): the timeout alone doesn't do it, and the ID or the write alone doesn't either. A timed-out
+request, then any answered ID or write request, and from then on every read answer on channel 3 sets RAR without
+writing CDR3.
+
+## Added after run 7 (before run 8): what survives it (`sipi-after.sh`)
+
+All arms start like run 7's (set-up, C1 timed out, loopback on). Each read presets its own CDR to 0xDEADBEEF and
+the other channel's to 0xFEEDFACE, and reads both back, so an answer that lands in the wrong channel shows.
+
+| arm | after C1 | Prediction |
+|---|---|---|
+| F | read (r0), ID, read (r1), read (r2) | r0 correct (as V). My guess: r1, r2 lost, i.e. what matters is an answered ID/write after the timeout, not what came first |
+| G | ID, read on channel 0 (r1), read on 3 (r2), read on 0 (r3) | no guess on channel 0; r2 lost. CDR0 not written by a channel 3 answer (0xFEEDFACE kept) |
+| H | ID, read (r1), SIPI INIT and back to normal mode, read (r2), read (r3) | r1 lost; my guess: the re-init clears it and r2, r3 are correct |
