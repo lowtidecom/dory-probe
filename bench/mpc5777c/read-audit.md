@@ -62,7 +62,7 @@ froze nothing here.
   2x the word, not within 20%, so the loop loads one more word in those 16 bytes each pass (or the same word twice). As
   written before the run, that's not a failure of the range, just more in it than I knew. The word count is the one
   to compare rates with.
-- A2 holds: no load of the FCCU, the ERM or either SWT, captured or counted, on 3 boots and 15 min each (4.5 M loop
+- A2 holds: no load of the FCCU, the ERM or either SWT, captured or counted, on 3 boots and 15 min each (about 4500 loop
   passes' worth of nothing).
 - A3 fails. Every CMU hit is the same load: pc 0x0081_4538 at the stop (the load is the instruction before it, the
   walk's CMU_5 ISR site at 0x0081_4536), LR 0x0081_4296, value 0. It runs 299 times a minute and 4477 in 15 min, 4.97
