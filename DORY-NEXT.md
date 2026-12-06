@@ -1386,7 +1386,7 @@ Things these turned up:
 | Hang recovery | already there: since 387f5b8 `e200 reset` needs no TCK check. HG1 repeated P217 (EIM ch1 two-bit, PRAMC_1) 3/3: `status` ok, `peek` fails the check, old dory-819cd22's reset fails, today's reset recovers (OSR 0x201). Only the warning text changed (points at `e200 reset`). H confirms their stuck-state commands were all 819cd22 | hang-reset.md |
 | ERR001279 (G7884) | core Nexus RWA cleared by the RESET_B pin (JCOMP held), kept across an SSR from Nexus or the core (RSR SSRS seen). RWD reads 0 whatever was written, RWCS as written | errata-debug.md RW1/RW2 |
 | ERR007545 | 6 and 18.75 MHz 50/50; 37.5 MHz 0/50, the IR capture reads 0b00011 (a bit late). Fits the 14 ns, not proof (wiring delay unmeasured) | errata-debug.md TK1 |
-| ERR002996 | RT1 run 2 in flight at the pause (run 1 a set-up miss, see below) | errata-debug.md RT1 |
+| ERR002996 | not seen: RTI_CVAL across 450 debug halts with PIT FRZ 1, the halted reads equal 150/150 a boot, never backwards or jumping; FRZ 0 control runs while halted 20/20 (run 1 was a set-up miss, see below) | errata-debug.md RT1 |
 | `e200 count --dac A --end B` | DAC1-2 as a range (DBCR2 DAC12M 0b10), DAC2/DBCR2 put back; fake-z7 test | 546a704 |
 | Read audit RA1 | pre-registered (read-audit.md, ra1.sh, ra1long.sh), NOT run: the walk has CMU reads in boot code only and none of FCCU/ERM/SWT; prediction 0 loads at run time | read-audit.md |
 
@@ -1394,11 +1394,9 @@ Not run, with why: the IAC/DAC, step/halt, OnCE status and PC FIFO items of an e
 hw/vendor-docs; Q11); ERR006990 (cJTAG, Dory is 4-wire), ERR008340 (EVTO not wired), the trace-message ones (no
 MDO/MSEO). ERR009856, ERR010610, ERR050782 were already run (T4/T6, P152, P3/P12).
 
-In flight at the pause: RT1 run 2 on the bench, `rt1.sh` under ~/dory-n34/bench/mpc5777c (bench PIDs 552371/552372),
-results to nexus-runs/rt1/rt1.txt, board lock held by it; about 20 min left at 19:55, ends with `e200 reset` (stock
-running). Nothing else.
+In flight at the pause: nothing. RT1 run 2 finished 3/3 (written up), board on the stock image, lock free.
 
-Next, in order: write up RT1 (lines R1-R3 in errata-debug.md; copy nexus-runs/rt1 back); run RA1 (`ra1.sh DORY OUT 0`,
+Next, in order: run RA1 (`ra1.sh DORY OUT 0`,
 then `ra1long.sh` once per block, a lock each, ~1 h 20 min all told) with dory n35 (546a704 + scripts); then the poke
 question below.
 

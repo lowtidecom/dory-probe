@@ -137,3 +137,14 @@ valid 13.3 ns after TCK falls here, which fits ERR007545's 14 ns. Not proof: the
 level-shifter delays are in the same 13.3 ns and I haven't measured them. Dory's ladder has nothing between 18.75 and
 37.5 MHz, so this is as close as it gets. Nothing for Dory to change: its auto search already settles at or below
 18.75 MHz here, and the default is 6 MHz.
+
+### RT1 run 2 results
+
+3/3 boots (nexus-runs/rt1). Stock PIT_MCR 0, RTI off (LDVAL, TCTRL 0); set MCR 0x1 (FRZ), LDVAL 0xFFFF_FFFF, TCTRL TEN.
+- R1 holds: CVAL moves every cycle, from 0xFF96_9665 (b1) down; median step 6.92-6.97 M counts a cycle with FRZ 1.
+- R2 holds: FRZ 0, the two halted reads differ in 20/20 cycles each boot (median step 27.7-28.5 M: it runs while halted).
+- R3 holds: FRZ 1, the two halted reads equal in 150/150 cycles each boot, CVAL down every cycle, no step over 5x the
+  median. 450 freezes (each a JCOMP rise and a debug halt, then a go with JCOMP dropped), no corruption.
+
+ERR002996 not seen, as predicted; a bound on a 'rare' item, nothing more. NCF 9 set on each boot (170 JCOMP rises
+each, G7399's 1 in 280 says 0-2), no reaction enabled; FCCU NORMAL.
