@@ -3,7 +3,7 @@
 Usage: fz2.py DORY OUTDIR TAG HALT (HALT: 0 = `halt`, 1 = `halt --cpu 1`)"""
 import json, subprocess, sys, time, os
 D, O, TAG, HC = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
-P = ["--probe", "1C3EB85637B5D9F5", "--tap-enable", "GP8", "--khz", "6000"]
+P = ["--probe", "1C3EB85637B5D9F5", "--tap-enable", "GP8", "--khz", "6000"] + os.environ.get("FZ_EXTRA", "").split()
 CPU = [] if HC == "0" else ["--cpu", "1"]
 os.makedirs(O, exist_ok=True)
 log = open(f"{O}/fz2-{TAG}.jsonl", "a")

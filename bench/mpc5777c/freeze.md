@@ -109,3 +109,34 @@ FZ3a and b hold. Both cores at OSR 0x201 at every end (FZ3c holds), so nothing w
 13a27e9 holds the MCU's debug freeze on for the whole session: any FRZ-1 timer on the target stops as soon as
 today's Dory touches it, with the cores running. Which commit: FZ4, a bisect on the board with `fzbis.sh`
 (SWT_A FRZ 1 ticks > 0 is good), over the 36 host commits 13a27e9..73085a1.
+
+## FZ4 results: the bisect (runs/fz4-*.txt, one boot a step)
+
+| Step | Commit | SWT_A FRZ 1 ticks |
+|---|---|---|
+| 17 | 5c1e1e0 | 18.7 M (good) |
+| 26 | 72a2c04 | 0 (bad) |
+| 21 | 4092b1c | 18.8 M |
+| 23 | c182526 | 18.9 M |
+| 24 | 9eec03f | 18.8 M |
+| 25 | b9e7fe0 | 18.8 M |
+
+First bad: 72a2c04, "G7399: keep the tap-enable pin driven by default". So it's JCOMP. Since then the probe keeps
+JCOMP up after each command (to stop NCF 9 from JCOMP's rises), and with JCOMP up the MPC5777C holds its debug
+freeze: every module with FRZ set stops counting, with both cores running, and it stays that way between Dory
+processes (fzbis sleeps 1 s between two separate processes). SWT_A's reset CR has FRZ set, so on a board Dory has
+touched, the watchdog doesn't count. Old builds released JCOMP at the end of each command, so they only froze the
+target during a command.
+
+## FZ5, pre-registered before it ran
+
+The question item 4 asked, with JCOMP out of the way: FZ2 again on today's build with `--tap-release` on every
+command (`FZ_EXTRA=--tap-release fz2.sh`), A, B and C, 3 boots each.
+
+| # | Set-up | FRZ 1 prediction | FRZ 0 prediction |
+|---|---|---|---|
+| FZ5-A | nexus-loop, halt Core0 | counts while running (> 7 M/s PIT/STM), stops at the halt (ratio < 0.02; T6 saw this for the SWTs) | ratio 0.8-1.2 |
+| FZ5-B | dual-loop, halt Core0 | the same | ratio 0.8-1.2 |
+| FZ5-C | dual-loop, halt Core1 only | stops too (my guess: either core's debug mode asserts the freeze) | ratio 0.8-1.2 |
+
+NCF 9 will set now and then with the pin released (G7399, 5 in 1400); nothing is armed for it on these images.

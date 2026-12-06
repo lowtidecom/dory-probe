@@ -1,7 +1,7 @@
 #!/bin/bash
 # freeze.md FZ2, 3 boots of each set-up. Usage: fz2.sh DORY OUTDIR
 D=$1; O=$2; H=$(dirname "$0")
-P="--probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000"
+P="--probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000 $FZ_EXTRA"
 mkdir -p "$O"
 boot() { "$D" e200 reset --halt $P > "$O/$1-rh.txt" 2>&1; "$D" e200 run-ram "$H/$2" --at 0x40010000 --swt-off $P > "$O/$1-load.txt" 2>&1; sleep 0.5; }
 for b in 1 2 3; do
