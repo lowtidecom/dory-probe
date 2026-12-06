@@ -59,3 +59,15 @@ Predictions:
   r3 != 0) and the 3800 idle-loop samples in C1e were a different reading of the same pcs; I'll say which.
 - f_00819958 and f_0081a8c8: no prediction on whether they hit within 5 s (they wait on a byte or a timeout).
 - Same on all 3 boots, every command rc 0, OSR 0x201 at the end.
+
+## SD5, pre-registered (after SD4, before it ran)
+
+SD4 got 4 identical hits at 0x0081_AE48 and 0x0081_AF10, which run once a boot (the loop at 0x0081_AF54 branches back
+to itself, never above it). So `e200 go` from those breakpoints ran back into them. My guess: `Once::resume` steps off
+an IAC with the breakpoint disabled, but the stock image's timer interrupt went pending during the halt, so the step
+takes the interrupt instead of the instruction, and the handler's `rfi` returns to the same pc and the IAC fires again.
+SD2's repeated hits were in the boot clock code, before interrupts are on, so they're real.
+
+`sd5.sh`, 3 boots: break at 0x0081_AE48, go, wait, regs (msr), clear, one `e200 step`, regs.
+Prediction: MSR EE (0x8000) set at the hit, and the step lands in the external input handler (IVOR4, 0x0081_1AB0) with
+SRR0 = 0x0081_AE48, not at 0x0081_AE4A. If it lands at 0x0081_AE4A the repeats are something else and I'll say so.
