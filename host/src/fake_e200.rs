@@ -1696,11 +1696,13 @@ pub struct FakeEtpu {
     pub stepped: bool,
     /// microcycles run while not halted, at each register read (stands in for time)
     pub per_read: u32,
+    /// the breakpoint registers etc., as written
+    pub regs: std::collections::BTreeMap<u8, u32>,
 }
 
 impl FakeEtpu {
     pub fn running(mpc: u32) -> FakeEtpu {
-        FakeEtpu { dc: 0, halted: false, mpc, stepped: false, per_read: 1 }
+        FakeEtpu { dc: 0, halted: false, mpc, stepped: false, per_read: 1, regs: Default::default() }
     }
 
     fn read(&mut self, idx: u8) -> u32 {
@@ -1720,6 +1722,7 @@ impl FakeEtpu {
             reg::MPC if self.halted => self.mpc,
             // halted: Z and the channel's FLAG0, HSR 0b011 (made up)
             reg::CFSR if self.halted => 1 << 28 | 0b011 << 12 | 1 << 11,
+            reg::BWC1 | reg::BWC2 | reg::BWA1 | reg::BWA2 => self.regs.get(&idx).copied().unwrap_or(0),
             _ => 0,
         }
     }
@@ -1729,11 +1732,12 @@ impl FakeEtpu {
         if idx == reg::INST && self.halted {
             // an E4 jump (top bits 0b1111_0111_11, FLS bit 4 0): microPC = BAF (bits 18:5) as a byte address
             if v & 0xFFC0_0000 == 0xF7C0_0000 {
-                self.mpc = (v >> 5 & 0x3FFF) * 4 & 0x3FFF;
+                self.mpc = ((v >> 5 & 0x3FFF) * 4) & 0x3FFF;
             }
             return;
         }
         if idx != reg::DC {
+            self.regs.insert(idx, v);
             return;
         }
         let dbe = v & dc::DBE != 0;

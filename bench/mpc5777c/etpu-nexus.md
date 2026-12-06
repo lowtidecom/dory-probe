@@ -84,3 +84,22 @@ end`.
 | go, status | running |
 
 If the microPC never leaves 0x80C, the step is broken (most likely CBR is bit 25), and run 3 tries that.
+
+## Run 3 (pre-registered): `etpu3.sh`, the instruction breakpoint
+
+`e200 etpu break MPC` writes BWC1 0 (§60.6.1.7 wants BWE off while other fields change), BWA1 = BWAM all ones |
+the byte address, BWC1 with BWE 00, then BWE 01 (breakpoint) with BWO 100 (instruction address) and SCMSK 0 (any
+channel), then sets DC DBE. `--wait` polls DS DBS. Field positions are my reading of Figures 60-7 and 60-9, whose
+text columns are hard to line up: BWE 31:30, BWO 17:15, SCMSK 10:6, SCMV 4:0, BWAM 31:18, BWA 15:2.
+
+P104 again, three boots. Its WMO 1 thread sits in `jump 0x200` (byte 0x800), so word 0x201 (0x804, `end`) never runs.
+
+| # | Prediction |
+|---|---|
+| break 0x804 --wait 1 | the control: no halt in 1 s (exit 3). BWC1 reads 0x4002_0000, BWA1 0xFFFC_0804 |
+| break --clear | BWC1 0 |
+| break 0x800 --wait 1 | halts at once: DBS, DS BP field BWC1 (DS bit 14) and HWB, microPC 0x800 |
+| status | still halted, same |
+| clear, go, status | running |
+
+If 0x800 doesn't halt either, the field positions are wrong (the first suspect is BWO, then BWE).

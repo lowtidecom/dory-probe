@@ -82,6 +82,23 @@ pub mod ds {
     pub const SSS: u32 = 1 << 0;
 }
 
+/// BWC1/2 fields (Figure 60-7; the figure's columns put BWE 31:30, BRW 29:28, BME 23:20, BSU 19:18, BWO 17:15,
+/// EOC 14, SCMSK 10:6, SCMV 4:0) and BWA1/2 (Figure 60-9: BWAM 31:18, BWA 15:2, so a byte microPC goes straight in)
+pub mod bw {
+    pub const BWE_BREAK: u32 = 0b01 << 30;
+    pub const BWE_WATCH: u32 = 0b11 << 30;
+    /// compare the instruction address with BWA
+    pub const BWO_INSN: u32 = 0b100 << 15;
+    pub const EOC: u32 = 1 << 14;
+    /// all 14 address bits compared
+    pub const BWAM_ALL: u32 = 0x3FFF << 18;
+}
+
+/// BWC and BWA for a breakpoint on the microinstruction at byte address `mpc` (any channel: SCMSK 0)
+pub fn insn_break(mpc: u32) -> (u32, u32) {
+    (bw::BWE_BREAK | bw::BWO_INSN, bw::BWAM_ALL | (mpc & 0xFFFC))
+}
+
 fn err(s: impl Into<String>) -> Error {
     Error::Transport(s.into())
 }
@@ -206,6 +223,27 @@ pub fn force<J: Jtag>(j: &mut J, word: u32) -> Result<Status, Error> {
     status(j)
 }
 
+/// Breakpoint `slot` (1 or 2) on byte address `mpc`, or off with None. §60.6.1.7: BWE to 0 first, then the other
+/// fields, then BWE. Also sets DC DBE (other DC bits kept), without which a breakpoint doesn't halt. Returns the
+/// BWC and BWA read back.
+pub fn set_break<J: Jtag>(j: &mut J, slot: u8, mpc: Option<u32>) -> Result<(u32, u32), Error> {
+    let (c, a) = match slot {
+        1 => (reg::BWC1, reg::BWA1),
+        2 => (reg::BWC2, reg::BWA2),
+        _ => return Err(err(format!("breakpoint {slot}: 1 or 2"))),
+    };
+    write(j, c, 0)?;
+    if let Some(m) = mpc {
+        let (bwc, bwa) = insn_break(m);
+        write(j, a, bwa)?;
+        write(j, c, bwc & !(0b11 << 30))?;
+        write(j, c, bwc)?;
+        let d = read(j, reg::DC)?;
+        write(j, reg::DC, (d & !dc::SS) | dc::DBE)?;
+    }
+    Ok((read(j, c)?, read(j, a)?))
+}
+
 /// Resume: DBR and SS clear, CBR; DBE left as `keep_dbe` says (set: breakpoints still halt). Returns DS after.
 pub fn go<J: Jtag>(j: &mut J, keep_dbe: bool) -> Result<u32, Error> {
     let d = read(j, reg::DC)?;
@@ -300,6 +338,12 @@ mod tests {
         let did = |prn: u32, dcn: u32, pin: u32, mic: u32| prn << 28 | dcn << 22 | pin << 12 | mic << 1 | 1;
         assert_eq!(did(4, 0x20, 0x224, 0xE), DID_NDEDI);
         assert_eq!(did(4, 0x20, 0x124, 0xE), DID_NSEDI);
+    }
+
+    #[test]
+    fn breakpoint_words() {
+        // P104's jump at word 0x203 = byte 0x80C
+        assert_eq!(insn_break(0x80C), (0x4002_0000, 0xFFFC_080C));
     }
 
     #[test]

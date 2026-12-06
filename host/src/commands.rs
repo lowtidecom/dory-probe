@@ -552,6 +552,14 @@ pub static TABLE: &[Cmd] = &[
         e2::etpu_force,
     ),
     c(
+        &["e200", "etpu", "break"],
+        &[pos_opt("MPC", Num, "the microinstruction's byte address (word x 4)"), opt("--slot", Num, "", "breakpoint 1 (the default) or 2"), flag("--clear", "turn the slot off"), opt("--wait", Float, "", "then poll this many seconds for the halt (exit 3 if none)"), opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C")],
+        JT,
+        Debug,
+        "an MPC5777C eTPU instruction breakpoint (NDEDI BWC/BWA), DC DBE on so it halts; the engine halts before the word runs",
+        e2::etpu_break,
+    ),
+    c(
         &["e200", "etpu", "go"],
         &[opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C"), flag("--keep-debug", "leave DC DBE set, so a breakpoint still halts")],
         JT,

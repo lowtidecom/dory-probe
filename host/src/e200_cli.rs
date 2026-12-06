@@ -1763,3 +1763,40 @@ pub fn etpu_force(ctx: &mut Ctx) -> Result<(), Fail> {
         Ok(())
     })
 }
+
+/// `e200 etpu break [MPC]`: an instruction breakpoint (BWC1/BWA1, or 2), DC DBE on; with --wait, poll for the halt.
+/// --clear turns the slot off. Exit 3 (timeout) if --wait sees no halt.
+pub fn etpu_break(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_etpu as et;
+    let e = etpu_pick(ctx)?;
+    let slot = ctx.num_or("--slot", 1) as u8;
+    let clear = ctx.flag("--clear");
+    let mpc = ctx.num("MPC");
+    let wait = ctx.get("--wait").map(|v| v.parse::<f64>().expect("checked by the parser"));
+    if clear == mpc.is_some() {
+        return Err(Fail::usage("break: MPC (a byte address, e.g. 0x80c for word 0x203) or --clear, one of them"));
+    }
+    attached(ctx, |ctx, o, id| {
+        etpu_check(id)?;
+        let (bwc, bwa, hit, s) = etpu_on(o, e, |o| {
+            let (bwc, bwa) = et::set_break(&mut o.j, slot, mpc)?;
+            let hit = match wait {
+                Some(w) => et::wait_dbs(&mut o.j, true, w).ok(),
+                None => None,
+            };
+            Ok((bwc, bwa, hit, et::status(&mut o.j)?))
+        })?;
+        ctx.say(format!("breakpoint {slot}: BWC {bwc:#010x} BWA {bwa:#010x}{}", if clear { " (off)" } else { "" }));
+        ctx.put("slot", slot);
+        ctx.put("bwc", hex(bwc));
+        ctx.put("bwa", hex(bwa));
+        etpu_say(ctx, &e, &s);
+        if let Some(w) = wait {
+            ctx.put("hit", hit.is_some());
+            if hit.is_none() {
+                return Err(Fail::new("timeout", format!("no halt in {w} s")));
+            }
+        }
+        Ok(())
+    })
+}
