@@ -544,6 +544,14 @@ pub static TABLE: &[Cmd] = &[
         e2::etpu_step,
     ),
     c(
+        &["e200", "etpu", "force"],
+        &[pos("WORD", Num, "the 32-bit microinstruction"), opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C")],
+        JT,
+        Debug,
+        "force one microinstruction into a halted MPC5777C eTPU engine (NDEDI INST): a jump moves the microPC, others leave it; the engine stays halted",
+        e2::etpu_force,
+    ),
+    c(
         &["e200", "etpu", "go"],
         &[opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C"), flag("--keep-debug", "leave DC DBE set, so a breakpoint still halts")],
         JT,

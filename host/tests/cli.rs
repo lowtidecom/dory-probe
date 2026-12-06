@@ -347,6 +347,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-etpu-step", &["e200", "etpu", "step", "3", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-step-go", &["e200", "etpu", "step", "--engine", "b", "--go", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-go", &["e200", "etpu", "go", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-etpu-force-running", &["e200", "etpu", "force", "0xf7c0407f", "--fake", "e200z7", "--khz", "1000"]),
     ("e200-etpu-not-mpc5777c", &["e200", "etpu", "status", "--fake", "e200", "--khz", "1000"]),
     ("e200z7-halt-both-tb", &["e200", "halt", "--both", "--tb", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-status-both", &["e200", "status", "--both", "--fake", "e200z7", "--khz", "1000"]),

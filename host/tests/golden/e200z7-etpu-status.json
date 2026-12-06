@@ -43,6 +43,7 @@
       },
       "dc": "0x00000000",
       "dc_fields": [],
+      "did": "0x4822401d",
       "ds": "0x00000000",
       "ds_fields": [],
       "engine": "eTPU_A (NDEDI ENGINE1)",

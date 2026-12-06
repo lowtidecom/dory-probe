@@ -194,6 +194,18 @@ pub fn step<J: Jtag>(j: &mut J, secs: f64) -> Result<(u32, u32), Error> {
     Ok((s, read(j, reg::MPC)?))
 }
 
+/// Force one microinstruction while halted (§60.8.3.8: write INST; the engine stays halted). A branch with its
+/// condition met loads the microPC (with FLS 0 it also swaps the prefetched word for a NOP); anything else leaves it.
+/// Returns the status after. Refuses unless halted: the RM gives no meaning to INST outside debug mode.
+pub fn force<J: Jtag>(j: &mut J, word: u32) -> Result<Status, Error> {
+    let d = read(j, reg::DS)?;
+    if d & ds::DBS == 0 {
+        return Err(err(format!("DS {d:#010x}: not halted, so no forced instruction (halt first)")));
+    }
+    write(j, reg::INST, word)?;
+    status(j)
+}
+
 /// Resume: DBR and SS clear, CBR; DBE left as `keep_dbe` says (set: breakpoints still halt). Returns DS after.
 pub fn go<J: Jtag>(j: &mut J, keep_dbe: bool) -> Result<u32, Error> {
     let d = read(j, reg::DC)?;

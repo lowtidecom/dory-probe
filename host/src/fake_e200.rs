@@ -1726,6 +1726,13 @@ impl FakeEtpu {
 
     fn write(&mut self, idx: u8, v: u32) {
         use crate::e200_etpu::{dc, reg};
+        if idx == reg::INST && self.halted {
+            // an E4 jump (top bits 0b1111_0111_11, FLS bit 4 0): microPC = BAF (bits 18:5) as a byte address
+            if v & 0xFFC0_0000 == 0xF7C0_0000 {
+                self.mpc = (v >> 5 & 0x3FFF) * 4 & 0x3FFF;
+            }
+            return;
+        }
         if idx != reg::DC {
             return;
         }

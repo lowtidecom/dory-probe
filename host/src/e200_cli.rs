@@ -1670,7 +1670,9 @@ pub fn etpu_status(ctx: &mut Ctx) -> Result<(), Fail> {
     let e = etpu_pick(ctx)?;
     attached(ctx, |ctx, o, id| {
         etpu_check(id)?;
-        let s = etpu_on(o, e, |o| Ok(dory_probe::e200_etpu::status(&mut o.j)?))?;
+        let (did, s) = etpu_on(o, e, |o| Ok((dory_probe::e200_etpu::read(&mut o.j, dory_probe::e200_etpu::reg::DID)?, dory_probe::e200_etpu::status(&mut o.j)?)))?;
+        ctx.say(format!("DID {did:#010x}"));
+        ctx.put("did", hex(did));
         etpu_say(ctx, &e, &s);
         Ok(())
     })
@@ -1738,6 +1740,25 @@ pub fn etpu_go(ctx: &mut Ctx) -> Result<(), Fail> {
             dory_probe::e200_etpu::go(&mut o.j, keep)?;
             Ok(dory_probe::e200_etpu::status(&mut o.j)?)
         })?;
+        etpu_say(ctx, &e, &s);
+        Ok(())
+    })
+}
+
+/// `e200 etpu force WORD`: one microinstruction through INST on a halted engine; the microPC before and after
+pub fn etpu_force(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_etpu as et;
+    let e = etpu_pick(ctx)?;
+    let word = ctx.num("WORD").ok_or_else(|| Fail::usage("force: WORD, the microinstruction"))?;
+    attached(ctx, |ctx, o, id| {
+        etpu_check(id)?;
+        let (before, s) = etpu_on(o, e, |o| {
+            let before = et::read(&mut o.j, et::reg::MPC)?;
+            Ok((before, et::force(&mut o.j, word)?))
+        })?;
+        ctx.say(format!("forced {word:#010x}: microPC {before:#06x} --> {:#06x}", s.mpc));
+        ctx.put("word", hex(word));
+        ctx.put("from_mpc", hex(before));
         etpu_say(ctx, &e, &s);
         Ok(())
     })

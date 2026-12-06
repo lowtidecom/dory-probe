@@ -33,3 +33,54 @@ id` once at the start, under the stock image.
 | step 3 | each step comes back halted with SSS; with no thread, the microPC doesn't move (my guess) |
 | go | DS DBS 0, then status running |
 | B, C | running or stopped, DBS 0 (B and C never ran), DID-level access fine |
+
+### Run 1 results (2026-12-06, `nexus-runs/etpu-r1`)
+
+All 63 commands rc 0, and the three boots of each image came out the same, word for word.
+
+| # | P101 (x3) | P104 (x3) | Prediction |
+|---|---|---|---|
+| id (stock image) | 10010 and 10110: DID 0, IR captured 0b0000. 10011 and 10111: DID 1 and 7, captured 0b1110 | (same run) | FAILED, see below |
+| status (first) | running, DS 0, MPC 0, CFSR 0 | same | held |
+| halt | DS 0x20 (DBS), MPC 0x868, CFSR 0x8000 (SRI) | DS 0x1000_0020 (DBS, HAT), MPC 0x800, CFSR 0x9000 | DBS held. HAT 0 held for P101, FAILED for P104 |
+| status again | still halted, same values | same | held |
+| step 3 | DS 0x21 (DBS, SSS) each, MPC 0x868 all three | DS 0x1000_0021, MPC 0x800 all three | held, but says nothing yet (below) |
+| go | DS 0, then status running | same | held |
+| B | DS 0x10 (STP), not halted | same | held (stopped: B was never enabled) |
+| C | DS 0 | same | held |
+
+So the halt, status, go and the CSC select on all three engines work, through 0b10010 (ENGINE1/2) and 0b10110 (the
+NSEDI). Those are the eTPU's instructions, as I read Table 58-2: halt and status on 10010 and 10110 answered as eTPU
+debug registers would, and 10011/10111 captured 0b1110, not the 0b0001 the NDEDI/NSEDI give.
+
+The id failure. Under the stock image 10010 and 10110 read DID 0, not 0x4822_401D, and their client IR captured
+0b0000. The status path reads registers fine after the CSC write, so either the DID needs the eTPU out of MDIS
+(the stock image never starts it), or a DID read needs an engine selected first. Run 2 reads `id` with the eTPU on,
+and `status` now prints the DID read after the CSC select.
+
+The microPC is a byte address: 0x800 is word 0x200, P104's `jump 0x200` (`p104_listing.txt`), the thread that jumps to
+itself until the watchdog ends it. Its last trials run with WMO 1, which (per the eTPU session's README) leaves the
+thread running, and that's why P104 halted with HAT set. So a step that stays at 0x800 is what a working step
+does there. P101 halted with its threads finished, in halt_idle at 0x868 (word 0x21A, one past its last word), and
+§37.15.11.6 only single-steps from halt_exec. So run 1 can't tell a working step from a step that does nothing,
+and the CBR bit (24 or 25) is still open. Run 2 moves the microPC with a forced jump first.
+
+## Run 2 (pre-registered): `etpu2.sh`
+
+P104 only, three boots, same start as run 1. Then `id` (eTPU running now), `status`, `halt`, `force 0xf7c0407f`
+(`jump 0x203` with flush, from `etpu_asm.jump`), `step 3`, `force 0xf7c0401f` (`jump 0x200`), `step 2`, `go`,
+`status`. P104's code: 0x200 `jump 0x200`, 0x201 `end`, 0x202 `link = chan; end`, 0x203 `nop`, 0x204 `link = chan;
+end`.
+
+| # | Prediction |
+|---|---|
+| id | 10010 DID 0x4822_401D, 10110 0x4812_401D (the eTPU is out of MDIS now). If still 0: a DID read needs the CSC first, and `status`'s DID (read after the CSC) says so |
+| status | running; its DID line 0x4822_401D |
+| halt | MPC 0x800, HAT (as run 1) |
+| force jump 0x203 | MPC 0x80C, still halted (§37.15.11.7: a forced branch loads PC with BAF) |
+| step 3 | the microPC leaves 0x80C within the three steps, which is the test of the step itself (CBR at bit 24). Step 1 runs the NOP the flush left; I'd guess 0x810 after it. Word 0x204 ends the thread, so the last step may land anywhere (idle, or the channel's next entry, the link being to itself) |
+| force jump 0x200 | MPC 0x800 (a second forced jump, to a known target) |
+| step 2 | stays at 0x800 (the control: P104's jump to itself, as in run 1) |
+| go, status | running |
+
+If the microPC never leaves 0x80C, the step is broken (most likely CBR is bit 25), and run 3 tries that.
