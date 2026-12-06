@@ -291,6 +291,8 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory e200 go` | `[--both] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | resume the core |
 | `dory e200 step` | `[N] [--ints] [--both] [--tb] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | single-step |
 | `dory e200 regs` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | the GPRs, CR, LR, CTR, XER and the exception SPRs |
+| `dory e200 spr` | `NAME [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | read one SPR of the halted core (a stuffed mfspr) |
+| `dory e200 set-spr` | `NAME VALUE [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | write one SPR of the halted core (a stuffed mtspr), read back |
 | `dory e200 set-pc` | `ADDR [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | set the pc of the halted core |
 | `dory e200 reset` | `[--halt] [--entry] [--keep-mmu] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | reset the part |
 | `dory e200 break` | `ADDR [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an IAC breakpoint (kept until clear, or a --tlr) |

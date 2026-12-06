@@ -222,3 +222,21 @@ MCSR or found what clears it short of a reset. The e_stmw change went back out (
 G8060 alone, peripheral words as single e_stw with no neighbour load, and with it PIT pokes work (PK2's control is that
 build, 3/3).
 
+## PK3, pre-registered (G8061, twelfth list item 1)
+
+New in Dory for this: `e200 spr NAME` and `e200 set-spr NAME VALUE` (a stuffed mfspr/mtspr, the names `trace --spr`
+knows plus mcsrr0, mcsrr1, mcar).
+
+`pk3.sh`, 3 boots, each: reset, halt, read MCSR, MCSRR0, MCSRR1, MCAR, ESR, SRR0, SRR1. A clean poke of RTI_LDVAL
+(control: exits 0, as PK2). Then the fault: dory-n35 (the G8060 bug) pokes PIT_MCR, so its read of 0xC3FF_0004
+machine-checks; read the SPRs again. A poke of LDVAL with this build (G8061: exits 1 with ERR, the word lands). Then
+`set-spr mcsr` with the value MCSR read (MCSR clears the bits written), the SPRs again, and one more LDVAL poke.
+
+Prediction: MCSR 0 at the halt. After the fault MCSR has a bus-error bit for a load (the read error bit, plus MCP if
+it's asynchronous), MCAR 0xC3FF_0004, MSR at the halt unchanged (the debugger's instruction took it, not the program).
+The poke after the fault says ERR, as PK1. After MCSR is cleared, the next poke exits 0: a machine-check condition left
+in MCSR is what pre-empts every later stuffed store. If the store still says ERR with MCSR 0, it's something else
+(the OnCE, or a pending exception MCSR doesn't show), and I'll say so. If the `spr` reads themselves fail after the
+fault, that's the same effect on a stuffed mfspr, which tells me loads/moves are hit too, not only stores. Reads and
+writes of PIT only, the same as PK1/PK2.
+

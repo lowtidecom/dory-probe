@@ -880,6 +880,37 @@ pub fn step(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
+fn spr_arg(ctx: &Ctx) -> Result<(String, u32), Fail> {
+    let name = ctx.get("NAME").unwrap_or_default().to_ascii_lowercase();
+    let n = crate::e200_trace::spr_number(&name).ok_or_else(|| Fail::usage(format!("NAME {name}: not an SPR name or a number below 1024")))?;
+    Ok((name, n))
+}
+
+pub fn spr(ctx: &mut Ctx) -> Result<(), Fail> {
+    let (name, n) = spr_arg(ctx)?;
+    halted(ctx, |ctx, o| {
+        let v = o.read_spr(n)?;
+        ctx.say(format!("{name} (SPR {n}) {v:#010x}"));
+        ctx.put("spr", n);
+        ctx.put("value", hex(v));
+        Ok(())
+    })
+}
+
+pub fn set_spr(ctx: &mut Ctx) -> Result<(), Fail> {
+    let (name, n) = spr_arg(ctx)?;
+    let v = ctx.num("VALUE").unwrap();
+    halted(ctx, |ctx, o| {
+        o.write_spr(n, v)?;
+        let back = o.read_spr(n)?;
+        ctx.say(format!("{name} (SPR {n}) written {v:#010x}, reads {back:#010x}"));
+        ctx.put("spr", n);
+        ctx.put("written", hex(v));
+        ctx.put("value", hex(back));
+        Ok(())
+    })
+}
+
 pub fn set_pc(ctx: &mut Ctx) -> Result<(), Fail> {
     let pc = ctx.num("ADDR").unwrap();
     attached(ctx, |ctx, o, _| {

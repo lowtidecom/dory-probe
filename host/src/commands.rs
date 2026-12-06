@@ -407,6 +407,8 @@ pub static TABLE: &[Cmd] = &[
     c(&["e200", "go"], &[BOTH], JT, Inspect, "resume the core", e2::go),
     c(&["e200", "step"], &[pos_opt("N", Num, "instructions (1)"), flag("--ints", "let interrupts in while stepping (--both always does)"), BOTH, TB], JT, Inspect, "single-step", e2::step),
     c(&["e200", "regs"], &[], JT, Inspect, "the GPRs, CR, LR, CTR, XER and the exception SPRs", e2::regs),
+    c(&["e200", "spr"], &[pos("NAME", Text, "an SPR by name (mcsr, srr0, esr, ...) or decimal number")], JT, Inspect, "read one SPR of the halted core (a stuffed mfspr)", e2::spr),
+    c(&["e200", "set-spr"], &[pos("NAME", Text, "an SPR by name or decimal number"), pos("VALUE", Num, "the value (MCSR, ESR and DBSR clear the bits written)")], JT, Debug, "write one SPR of the halted core (a stuffed mtspr), read back", e2::set_spr),
     c(&["e200", "set-pc"], &[pos("ADDR", Addr, "the new pc")], JT, Debug, "set the pc of the halted core", e2::set_pc),
     c(&["e200", "reset"], &[flag("--halt", "into debug mode, at the reset vector"), flag("--entry", "an MPC5777C with --halt: on, through the BAM, to a stop on the first instruction at the RCHW's start address"), flag("--keep-mmu", "an e200z7 with --halt: leave the MMU as the reset left it (by default the BAM's map is written, RM Table 51-2)")], JT, Inspect, "reset the part", e2::reset),
     c(&["e200", "break"], &[pos("ADDR", Addr, "the instruction")], JT, Inspect, "an IAC breakpoint (kept until clear, or a --tlr)", e2::set_break),

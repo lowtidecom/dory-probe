@@ -312,6 +312,8 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200-step", &["e200", "step", "2", "--fake", "e200", "--khz", "1000"]),
     ("e200-regs", &["e200", "regs", "--fake", "e200", "--khz", "1000"]),
     ("e200-set-pc", &["e200", "set-pc", "0x40000000", "--fake", "e200", "--khz", "1000"]),
+    ("e200-spr", &["e200", "spr", "mcsr", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200-set-spr", &["e200", "set-spr", "sprg0", "0x1234", "--fake", "e200z7", "--khz", "1000"]),
     ("e200-reset", &["e200", "reset", "--fake", "e200", "--khz", "1000"]),
     ("e200-reset-halt", &["e200", "reset", "--halt", "--fake", "e200", "--khz", "1000"]),
     ("e200-break", &["e200", "break", "0x00003000", "--fake", "e200", "--khz", "1000"]),
