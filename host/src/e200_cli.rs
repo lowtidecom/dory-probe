@@ -724,6 +724,7 @@ pub fn capture(ctx: &mut Ctx) -> Result<(), Fail> {
     let count = ctx.num_or("--count", 10) as usize;
     let secs = ctx.float_or("--seconds", 5.0);
     let quiet = ctx.flag("--quiet");
+    let read = ctx.flag("--read");
     let w = match ctx.num("--end") {
         None => dbg::Watch::Word(a),
         Some(e) if e > a => dbg::Watch::Range(a, e),
@@ -731,7 +732,7 @@ pub fn capture(ctx: &mut Ctx) -> Result<(), Fail> {
     };
     attached(ctx, |ctx, o, _| {
         let events = ctx.events.clone();
-        let h = dbg::capture(o, w, count, Duration::from_secs_f64(secs), quiet, &mut |h| {
+        let h = dbg::capture(o, w, read, count, Duration::from_secs_f64(secs), quiet, &mut |h| {
             if let Some(f) = &events {
                 let mut e = serde_json::to_value(h).unwrap_or_default();
                 e["kind"] = json!("hit");
@@ -747,6 +748,7 @@ pub fn capture(ctx: &mut Ctx) -> Result<(), Fail> {
         if let dbg::Watch::Range(lo, hi) = w {
             ctx.put("range", [hex(lo), hex(hi)]);
         }
+        ctx.put("access", if read { "load" } else { "store" });
         ctx.put("hits", &h);
         Ok(())
     })

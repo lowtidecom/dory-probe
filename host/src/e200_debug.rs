@@ -378,14 +378,15 @@ pub enum Watch {
 /// on. Host-driven: each hit costs a halt and a resume over JTAG (tens of ms), so a fast loop is sampled, not
 /// followed. The watchpoint is cleared after. `quiet`: a `timeout` with no hit ends the capture with what it has
 /// (a boot's writes, then nothing), instead of an error. `each` sees every hit as it comes.
-pub fn capture<J: Jtag>(o: &mut Once<J>, w: Watch, count: usize, timeout: Duration, quiet: bool, each: &mut dyn FnMut(&Hit)) -> Result<Vec<Hit>, Error> {
+pub fn capture<J: Jtag>(o: &mut Once<J>, w: Watch, read: bool, count: usize, timeout: Duration, quiet: bool, each: &mut dyn FnMut(&Hit)) -> Result<Vec<Hit>, Error> {
+    let (en1, en2) = if read { (dbcr0::DAC1R, dbcr0::DAC2R) } else { (dbcr0::DAC1W, dbcr0::DAC2W) };
     let was_halted = o.halted();
     if !was_halted {
         o.halt()?;
     }
     let (addr, dbcr2) = match w {
         Watch::Word(a) => {
-            set_watch(o, a, Access::Write)?;
+            set_watch(o, a, if read { Access::Read } else { Access::Write })?;
             (a, None)
         }
         Watch::Range(lo, hi) => {
@@ -397,7 +398,7 @@ pub fn capture<J: Jtag>(o: &mut Once<J>, w: Watch, count: usize, timeout: Durati
             o.write32(rs::DAC2, hi)?;
             o.write32(rs::DBCR2, old & !DBCR2_DAC12M | DBCR2_DAC_RANGE)?;
             let en = enables(o)?;
-            o.set_dbcr0(en | dbcr0::DAC1W | dbcr0::DAC2W)?;
+            o.set_dbcr0(en | en1 | en2)?;
             let back = (o.read32(rs::DAC1)?, o.read32(rs::DAC2)?, o.read32(rs::DBCR2)? & DBCR2_DAC12M);
             if back != (lo, hi, DBCR2_DAC_RANGE) {
                 return Err(err(format!("DAC1 {:#010x} DAC2 {:#010x} DAC12M {:#x} read back: not the range asked for", back.0, back.1, back.2 >> 22)));
@@ -418,7 +419,7 @@ pub fn capture<J: Jtag>(o: &mut Once<J>, w: Watch, count: usize, timeout: Durati
                 if quiet {
                     return Ok(());
                 }
-                return Err(Error::Timeout(format!("no store to {addr:#010x} in {timeout:?} (after {} hits)", hits.len())));
+                return Err(Error::Timeout(format!("no {} {addr:#010x} in {timeout:?} (after {} hits)", if read { "load from" } else { "store to" }, hits.len())));
             };
             let lr = o.read_spr(spr::LR)?;
             let h = match w {
@@ -440,7 +441,7 @@ pub fn capture<J: Jtag>(o: &mut Once<J>, w: Watch, count: usize, timeout: Durati
         }
         Some(old) => {
             let en = enables(o)?;
-            o.set_dbcr0(en & !(dbcr0::DAC1W | dbcr0::DAC2W))?;
+            o.set_dbcr0(en & !(en1 | en2))?;
             o.write32(rs::DBCR2, old)?;
         }
     }
@@ -1336,7 +1337,7 @@ mod tests {
         o.write_gpr(4, 0x4001_0000).unwrap();
         o.set_pc(0x4000_0000).unwrap();
         let mut seen = vec![];
-        let h = capture(&mut o, Watch::Word(0x4001_0200), 3, Duration::from_millis(100), false, &mut |x| seen.push(x.value)).unwrap();
+        let h = capture(&mut o, Watch::Word(0x4001_0200), false, 3, Duration::from_millis(100), false, &mut |x| seen.push(x.value)).unwrap();
         assert_eq!(h.iter().map(|x| x.value).collect::<Vec<_>>(), vec![1, 2, 3]);
         assert_eq!(seen, vec![1, 2, 3], "each hit seen as it came");
         assert!(h.iter().all(|x| x.pc == 0x4000_000C));
@@ -1356,7 +1357,7 @@ mod tests {
         o.halt().unwrap();
         o.write_gpr(4, 0x4001_0000).unwrap();
         o.set_pc(0x4000_0000).unwrap();
-        let h = capture(&mut o, Watch::Range(0x4001_0100, 0x4001_0300), 2, Duration::from_millis(100), false, &mut |_| {}).unwrap();
+        let h = capture(&mut o, Watch::Range(0x4001_0100, 0x4001_0300), false, 2, Duration::from_millis(100), false, &mut |_| {}).unwrap();
         assert_eq!(h.len(), 2);
         assert!(h.iter().all(|x| x.pc == 0x4000_000C));
         let g = h[1].gprs.as_ref().unwrap();
@@ -1366,7 +1367,33 @@ mod tests {
         assert_eq!(o.read32(rs::DBCR2).unwrap(), 0, "DBCR2 put back");
         assert!(points(&mut o).unwrap().watches.is_empty(), "cleared after");
         // a range that misses the store: quiet ends with nothing, not an error
-        let h = capture(&mut o, Watch::Range(0x4001_0204, 0x4001_0300), 2, Duration::from_millis(50), true, &mut |_| {}).unwrap();
+        let h = capture(&mut o, Watch::Range(0x4001_0204, 0x4001_0300), false, 2, Duration::from_millis(50), true, &mut |_| {}).unwrap();
+        assert!(h.is_empty());
+        // the same store loop watched for loads: none
+        let h = capture(&mut o, Watch::Range(0x4001_0100, 0x4001_0300), true, 2, Duration::from_millis(50), true, &mut |_| {}).unwrap();
+        assert!(h.is_empty(), "a store isn't a load");
+    }
+
+    /// `--read`: a load loop (e_lwz r5,0x100(r4); e_b back) halts after each load in the range, r5 the word loaded
+    #[test]
+    fn capture_the_loads_in_a_range() {
+        let mut f = FakeE200::new();
+        f.poke_be(0x4000_0000, &[0x50, 0xA4, 0x01, 0x00, 0x79, 0xFF, 0xFF, 0xFC]);
+        f.poke_be(0x4001_0100, &[0xCA, 0xFE, 0xF0, 0x0D]);
+        let mut d = Dap::new(f);
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(d, true).unwrap();
+        o.halt().unwrap();
+        o.write_gpr(4, 0x4001_0000).unwrap();
+        o.set_pc(0x4000_0000).unwrap();
+        let h = capture(&mut o, Watch::Range(0x4001_0100, 0x4001_0104), true, 3, Duration::from_millis(100), false, &mut |_| {}).unwrap();
+        assert_eq!(h.len(), 3);
+        assert!(h.iter().all(|x| x.pc == 0x4000_0004), "{:?}", h.iter().map(|x| x.pc).collect::<Vec<_>>());
+        assert_eq!(h[2].gprs.as_ref().unwrap()[5], "0xcafef00d");
+        assert_eq!(o.read32(rs::DBCR2).unwrap(), 0, "DBCR2 put back");
+        assert!(points(&mut o).unwrap().watches.is_empty(), "cleared after");
+        // a store-only watch on the load loop: nothing
+        let h = capture(&mut o, Watch::Range(0x4001_0100, 0x4001_0104), false, 1, Duration::from_millis(50), true, &mut |_| {}).unwrap();
         assert!(h.is_empty());
     }
 

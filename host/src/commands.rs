@@ -536,10 +536,11 @@ pub static TABLE: &[Cmd] = &[
             opt("--count", Num, "N", "(10)"),
             opt("--seconds", Float, "", "the longest wait for a hit (5)"),
             flag("--quiet", "a wait with no hit ends the capture with what it has, not an error"),
+            flag("--read", "loads instead of stores (the loaded word is in the hit's GPRs, for a range)"),
         ],
         JT,
         Inspect,
-        "a write watchpoint: pc, lr and the word at each hit (with --end, every store in a range)",
+        "a data watchpoint, stores (or loads with --read): pc, lr and the word at each hit (with --end, every access in a range)",
         e2::capture,
     ),
     c(
