@@ -1059,3 +1059,43 @@ What isn't reachable without trace pins:
 - EVTO on a watchpoint (DC1 EOC, DC2/DC3 EWC) and EVTI: not wired.
 - Performance monitor counters (PMC0-3): mfpmr by stuffing while halted would work, not built. Their watchpoints
   (#23-26) could feed WT like DTC1 does.
+
+### Both cores at once (2026-12-05, branch mpc5777c)
+
+`e200 halt|go|step|status --both` (`host/src/e200_multi.rs`): one OCR[DR] write, or one Go+Exit, through the JTAGC's
+ACCESS_AUX_PAR (0b11010; the RM's Table 58-2 description column is printed one row low, as is its memory map). Each
+core's CPUSCR still goes through its own OnCE before and after. `--tb` reads each halted core's timebase. Pre-registered
+in `bench/mpc5777c/nexus-two-core.md` (3e6cf81, T6 added 13a27e9 before run 2), runs in `nexus-runs/two-r1`,
+`two-r2`, `t6-r1`, each with its `score.txt`. Program `dual-loop.s`: Core0 starts Core1 through SIU_RSTVEC1 and both
+bump a counter forever, lockstep on.
+
+| Check | Result (both runs the same) |
+|---|---|
+| T1 `halt --both` / `go --both` | both stop in their loops, counters still while halted, both move after |
+| T2 TB skew, halt-go-halt with `--both` | moves by -6 to +14 ticks (pre-registered <= 200) |
+| T2 control: sequential halt / sequential go | skew moves by 2.93-2.97M / 2.96-3.13M ticks |
+| T2 TB while halted, 1 s | +0 on both cores (frozen) |
+| T3 G7398: NCF 42 after `halt --both`, Core0 then Core1, Core1 alone | set in all three orders, 3 boots each; clear before, after attaching to Core1's OnCE, and with only Core0 halted; stays set after both run again |
+| T4/T6 ERR009856: SWTs with one core stepped and the other halted | not seen: about 70 (A) / 35 (B) ticks in 3 s, the same as doing nothing, for `step`, `step 10`, `step --cpu 1` and a stuffed load; SWTs started while running stop at the halt and stay stopped through a one-core step (T6 36/36) |
+| T4 control, SWTs with both cores running | 62.3M ticks in 3.76-4.13 s: 16 MHz, not 40 (FAIL: my prediction) |
+| T5 Core1: pcfifo / profile 1000 samples / stores at X1 / instructions | all 0x4001_01AA / 1000 at LOOP1, rate 1.0000 of free / 494,552 = 494,552 / 1,483,615 vs 1,483,614 |
+| T5 control, Core1's stores at X0 | 0 while X0 went up 498,581 |
+
+The 12 fails in each two-core run are the six T4 controls (SWT clock) and the six ERR009856 predictions.
+
+- The SWTs count the 16 MHz IRC with CSL 1 (RM boot chapter: "392400 cycles of the Internal RC Oscillator"), not
+  the crystal. SWT_B is at 0xFFF3_4000, SWT_A 0xFFF3_8000, STM 0xFFF3_C000 (read on the board: the RM list is
+  shifted). SWT_CO only reads the counter with the SWT off.
+- NCF_S1 bit 11 (NCF 43) was already set at every boot before anything was halted (0x800). Not looked into.
+- G7398 answered: no halt order keeps NCF 42 clear. A halted Core1 is a disabled checker however it got there.
+- ERR009856 doesn't show on this 3N45H, at least the way the sheet describes it over JTAG (12 boots, 2 SWT start
+  kinds). `step --both` is there anyway.
+- TB reading: Core0's TB went +30.7-30.9M across one `go --both`, 1 s sleep and the next halt (1.76-1.77 s host).
+
+`e200 pmc` (`host/src/e200_pmc.rs`, 47e6d34): the performance monitor registers, stuffed mfpmr/mtpmr on a halted z7.
+Plain, it reads them all. With `--events` (names or numbers, up to four) it halts, saves, counts for `--seconds`,
+halts, reads and puts every PMR back. Checks in `nexus-pmc.md`. ERR007305 (JTAG reads of PMCs unreliable) is H's.
+
+`e200 reset --halt --entry` (z7): after the reset halt, finds the first valid RCHW (0x0080_0000, 0x2_0000, 0x3_0000,
+0, 0x1_0000) over Nexus and runs to the start address it names, so the halt is on the image's first instruction
+instead of the reset vector. Fake bench `e200z7-vector` for it.
