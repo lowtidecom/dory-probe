@@ -1,0 +1,5 @@
+$ dory e200 reset --halt --entry
+RCHW 0x015a at 0x00800000: the image starts at 0x00800400
+stopped on the image's first instruction, the BAM run (its MMU map and SWT settings in place)
+pc 0x00800400  ir 0x7c000146  msr 0x00000000  ctl 0x00000082  wbbr 0x00800400 0xfffff3d8
+(rc 0)

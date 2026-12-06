@@ -1,0 +1,1 @@
+{"command":"e200 capture","elapsed_ms":2191,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"hits":[],"idcode":"0x1837701d","range":["0x40010204","0x40010208"]},"tck_khz":6000,"warnings":[]}
