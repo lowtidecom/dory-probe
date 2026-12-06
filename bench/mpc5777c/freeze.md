@@ -37,3 +37,33 @@ this probe can't say whether it freezes. Left for a probe that feeds it.
 
 Every boot ends with each timer off, and the last with `e200 reset` to the stock image, OSR 0x201. SWT_A: ITR is
 set and TO is 268 s at 16 MHz, so it can't fire in the ~2 s it's on.
+
+## FZ1 results (~/dory-n27 4fbb04b, runs/fz1, 3 boots, the same each time, every command rc 0)
+
+| Timer | FRZ 1 | FRZ 0 |
+|---|---|---|
+| PIT CVAL0 | didn't move at all, running or halted (stays 0xFFFF_FFFF) | 7.92 M/s running, 7.90-7.93 M/s halted: ratio 0.99-1.00 |
+| STM CNT | didn't move at all (stays 0) | 7.90-7.92 M/s both: ratio 1.00 |
+| SWT_A CO | 0 throughout: my mistake, CO only reads while WEN is 0 (T6 read it after turning the SWT off) | the same |
+| eMIOS_0 CNT0 | 0 throughout, both variants: a failed set-up (the writes read back as written; I don't know why it doesn't count) | the same |
+| eTPU_A TCR1 | 15.5 k/s both (system clock /2 /256 = 7.9 MHz, the IRC/2 bus), ratio 1.00 | ratio 0.99 |
+
+Not what I predicted. With FRZ 1, PIT and STM are frozen the whole time, with Core0 running too, and with FRZ 0
+they never stop. So Core0's halt isn't what makes the difference here: something holds the freeze on from the
+start of the session. My guess is Core1, which nexus-loop leaves held in reset (in a debug-ish state since the
+OnCE set it up?). eTPU TCR1 keeps counting through a Core0 halt, as predicted, and FZ1 didn't touch FRZ for it.
+
+## FZ2, pre-registered before it ran
+
+`fz2.sh` + `fz2.py` (this commit), 3 boots of each: PIT, STM, SWT_A with FRZ 1 then 0. SWT_A measured properly:
+on for a window (0.5 s running, 1.0 s halted), off, then CO (ticks = 0xFFFF_FFFF - CO).
+
+| # | Set-up | FRZ 1 prediction | FRZ 0 prediction |
+|---|---|---|---|
+| FZ2-A | nexus-loop (Core1 in reset), halt Core0 | as FZ1: PIT/STM frozen running and halted; SWT_A frozen too | all count, ratio 0.8-1.2 |
+| FZ2-B | dual-loop (Core1 running), halt Core0 | count while both run (rate > 0), stop when Core0 halts (ratio < 0.02) | count, ratio 0.8-1.2 |
+| FZ2-C | dual-loop, halt Core1 only (`halt --cpu 1`, sets NCF 42, nothing armed) | count while both run, stop when Core1 halts | count |
+
+If B and C both freeze on the halt, any core's halt is enough. If A freezes while running and B doesn't, Core1 in
+reset holds the freeze (and so a debugger's stock-image session, with Core1 in reset, never sees FRZ timers run).
+T6 in nexus-two-core.md already saw both SWTs count with FRZ set while dual-loop ran, which is why I lean this way.
