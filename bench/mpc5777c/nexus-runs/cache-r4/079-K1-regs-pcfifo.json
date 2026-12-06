@@ -1,0 +1,1 @@
+{"command":"e200 pcfifo","elapsed_ms":198,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"core":"halted","idcode":"0x1837701d","tap_enable_kept":true,"targets":["0x40010086","0x40010086","0x40010086","0x40010086","0x40010086","0x40010086","0x40010086","0x40010086"]},"tck_khz":5000,"warnings":[]}

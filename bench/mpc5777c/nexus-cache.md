@@ -76,3 +76,22 @@ for the next step). Steps: none, `--view bypass` at C, `--view cached` at C, `--
 U, `regs`. My guess: a plain halt/go keeps it running (it did in run 1's boots, and `e200 go` restores the core's
 state), and the step that stops it is one of the stuffed loads of C in copyback mode; which one I can't say. If none
 alone stops it, the next guess is the sequence, and run 3's order will be tried as one more step.
+
+## After run 4 (2026-12-05, before run 5): a 'cache-inhibited' debugger load allocates the line
+
+Run 4 (`nexus-runs/cache-r4`, readings): halt/go alone, `regs`, and `--view bypass|cached|mmu` at C all leave the
+program running. `--view bypass` at U (0x4001_0880) stops U in memory, 3 boots of 3, but the core does NOT stop:
+the pc is in the loop and r3 keeps climbing, so the program's own stores to U stop reaching SRAM. My reading: the
+debugger's load of U, with OCR D_DMDIS + D_DI (meant 1:1 and cache inhibited), put U's line in the D-cache. After
+that the program's cache-inhibited stores to U hit it, and with DCWM 1 a CI store hit goes to the cache only (CRM
+§11.8: "written to the cache, as well as to memory if the store is a writethrough store"). Run 3's V4 fail was this
+(its sequence peeked U last).
+
+Run 5 (`nexus-cache5.sh`, 3 boots) tests the allocation directly on a line the program never touches, V = PA
+0x4001_08A0 (in the image, so ECC is set; the line after U's). Halted: Nexus write V = 0x1111_1111, `peek V --view
+bypass`, Nexus write V = 0x2222_2222, `peek V --view bypass` and `--view nexus`.
+
+| # | Check | Prediction | Control |
+|---|---|---|---|
+| V7 | the second bypass read of V | 0x1111_1111: the first bypass read allocated the line, so the second hits the stale copy, while Nexus reads 0x2222_2222 | the same with D-cache writethrough is not run; the control is U after the stop: `--view bypass` of U reads within a few of r3 while Nexus U stays where it stopped |
+| V8 | the same as V7 with `--view nexus` for the first read instead of bypass | 0x2222_2222 from bypass: a Nexus read doesn't allocate | none |
