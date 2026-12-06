@@ -40,7 +40,7 @@ reading("bases", (o / "bases.txt").read_text().strip())
 
 
 def boot(b):
-    reading("setup", f"{b}: SIU_HLT1 {w(b + '-hlt1'):#010x}, LFCLKCFG {w(b + '-lfclk'):#x}, LFAST MCR {w(b + '-lmcr'):#010x} GSR {w(b + '-gsr0'):#010x}, SIPI MCR {w(b + '-smcr0'):#010x} -> {w(b + '-smcr'):#010x}")
+    reading("setup", f"{b}: SIU_HLT2 {w(b + '-hlt2'):#010x}, LFCLKCFG {w(b + '-lfclk'):#x}, LFAST MCR {w(b + '-lmcr'):#010x} GSR {w(b + '-gsr0'):#010x}, SIPI MCR {w(b + '-smcr0'):#010x} -> {w(b + '-smcr'):#010x}")
     c = w(b + "-c1-csr3"), w(b + "-c1-cdr3"), w(b + "-c1-err")
     check("C1", not c[0] & RAR and c[1] != ID and c[2] & TOE3, f"{b} loopback off: CSR3 {c[0]:#x}, CDR3 {c[1]:#010x}, ERR {c[2]:#010x}, SR {w(b + '-c1-ssr'):#x}, GSR {w(b + '-c1-gsr'):#010x}; ERR after w1 {w(b + '-c1-err2'):#010x}")
     s, d, e = w(b + "-t1-csr3"), w(b + "-t1-cdr3"), w(b + "-t1-err")

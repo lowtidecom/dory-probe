@@ -43,7 +43,7 @@ if [ -z "$SB" ] || [ -z "$LB" ]; then echo "no base: stop"; run stock-reset e200
 
 for b in B1 B2 B3; do
   run $b-reset e200 reset --halt
-  rd $b-hlt1 $SIU 0x9A4
+  rd $b-hlt2 $SIU 0x9BC
   rd $b-lfclk $SIU 0x9C8
   wrb $b-lfclk-w $SIU 0x9C8 0x00000001            # XOSC / 2 = 20 MHz
   run $b-x0 e200 nexus write $X 0x11111111        # target word (ECC initialised)

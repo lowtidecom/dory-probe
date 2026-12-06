@@ -36,7 +36,7 @@ The set-up, each boot (bit positions from the field tables, which are the readab
 | T3 | read request on channel 3 at 0x4001_0300 (CDR3 zeroed first) | RAR set, CDR3 = 0xC0DE_0003. CSR3 written 0x88 clears both (same guess) | C1 |
 | K | channel 0, whose figure does show w1c: an ID request, CSR0 written 0x80; a write request (0xC0DE_0000), CSR0 written 0x08 | RAR, then ACKR set, each clear after its write, the word reads 0xC0DE_0000 | the figure itself: if K's bits don't clear either, CSR0-3 all behave the same and the figure's w1c marks are what's wrong |
 
-Three boots (B1-B3). A pass needs all three to agree. Also recorded with no prediction: SIU_HLT1 (SIPI clock halt,
+Three boots (B1-B3). A pass needs all three to agree. Also recorded with no prediction: SIU_HLT2 at 0xC3F9_09BC (SIPI/LFAST clock halt, bit 16,
 expected 0 after reset), LFAST GSR and DFSR after each transfer, SIPI_SR, and the CSR3 TID field across transfers
 (the RM says TID is random; three boots give a few samples).
 
