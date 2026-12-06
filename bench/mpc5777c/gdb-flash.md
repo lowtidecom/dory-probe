@@ -52,3 +52,28 @@ says so (`"core1": "held in reset"`). The flash map doesn't depend on it. Test
 
 F1 again with the fixed build (`gf1.sh` unchanged), and the same predictions table, plus: the server JSON says
 `"cores": 1` and `"core1": "held in reset"`, and gdb sees one thread.
+
+### Run F2 results (2026-12-06, `nexus-runs/gf-r2`, dory-probe 19f39c9): FAIL, two causes, board fine
+
+The server served Core0 alone (`"cores": 1`, `"core1": "held in reset"`, rc 0), and `load` went through the
+flash path: memory map read, `vFlashErase:00800000,00040000`, one `vFlashWrite` from 0x800008, `vFlashDone` OK,
+"load size 4920" in about 5.6 s. Then:
+
+1. `flash verify` against the .bin: 8 bytes differ, exactly the RCHW and entry at 0x0080_0000. The ELF's LOAD
+   segment starts at 0x0080_0000 and holds them, but no section covers them (`.rodata` is PROGBITS size 0 at
+   0x0080_0008, `.text` starts at 0x0080_0008), and gdb loads by section. So the blink had no RCHW and didn't boot
+   (x1 = x2 = 0x0081_1800, stale SRAM). That one's dulsec's (told C).
+2. gdb's pc write after `load` got E01: gdb sent `P40=00800008`. target.xml puts pc at regnum 64 (powerpc:common's
+   place, after f0-f31), so on the wire pc..xer are 64-69, but `p`/`P` indexed the g packet's slots (pc = 32).
+   My own test wrote `P20`, which only proved the server agreed with itself. Fixed: `slot()` maps 0-31 and 64-69,
+   anything else is E01; tests now use p40/P40/P41.
+
+Restore each boot: the plan erased Large 0 and programmed 71752 bytes in 7.2 s, verify same, OSR 0x201.
+
+## Run F3, pre-registered before it ran
+
+F2 with the p/P fix and `devb_blink-rchw.elf` (in this folder): C's ELF with one change, `.rodata`'s section header
+moved to cover the RCHW (addr 0x0080_0000, offset 0x54, size 8; the bytes there are 015A0000 00800008, the
+same as the .bin's first 8). `gf3.sh`/`gf3.gdb`, otherwise F1's steps and table, plus: gdb prints "Loading section
+.rodata, size 0x8 lma 0x800000" and its pc write gets OK (no "Could not write register"), gdb rc 0; `flash verify`
+of the .bin matches; the blink runs from its RCHW (STEPS moving, PC inside 0x0080_0008..0x0080_1348).

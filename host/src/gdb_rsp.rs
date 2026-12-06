@@ -9,6 +9,16 @@ use std::time::Duration;
 
 /// r0-r31, pc, msr, cr, lr, ctr, xer
 pub const NREGS: usize = 38;
+
+/// gdb's register number (p/P packets) to the slot in the g packet: target.xml puts pc at regnum 64 (where
+/// powerpc:common has it, after f0-f31), so pc, msr, cr, lr, ctr and xer are 64-69 on the wire but 32-37 in g
+fn slot(n: usize) -> Option<usize> {
+    match n {
+        0..=31 => Some(n),
+        64..=69 => Some(n - 32),
+        _ => None,
+    }
+}
 pub const REG_PC: usize = 32;
 pub const REG_MSR: usize = 33;
 pub const REG_CR: usize = 34;
@@ -226,15 +236,15 @@ impl<T: Target> Session<T> {
                 Ok(r) => r.iter().map(|v| hexs(&v.to_be_bytes())).collect(),
                 Err(m) => e(m),
             },
-            Some(b'p') => match num(&s[1..]).map(|n| n as usize) {
-                Some(n) if n < NREGS => match self.t.read_regs(self.cur) {
+            Some(b'p') => match num(&s[1..]).and_then(|n| slot(n as usize)) {
+                Some(n) => match self.t.read_regs(self.cur) {
                     Ok(r) => hexs(&r[n].to_be_bytes()),
                     Err(m) => e(m),
                 },
                 _ => "E01".into(),
             },
-            Some(b'P') => match s[1..].split_once('=').and_then(|(n, v)| Some((num(n)? as usize, unhex(v)?))) {
-                Some((n, v)) if n < NREGS && v.len() == 4 => match self.t.write_reg(self.cur, n, u32::from_be_bytes([v[0], v[1], v[2], v[3]])) {
+            Some(b'P') => match s[1..].split_once('=').and_then(|(n, v)| Some((slot(num(n)? as usize)?, unhex(v)?))) {
+                Some((n, v)) if v.len() == 4 => match self.t.write_reg(self.cur, n, u32::from_be_bytes([v[0], v[1], v[2], v[3]])) {
                     Ok(()) => "OK".into(),
                     Err(m) => e(m),
                 },
@@ -639,10 +649,12 @@ mod tests {
         assert_eq!(&g[REG_PC * 8..REG_PC * 8 + 8], "40000100");
         assert_eq!(reply(&mut s, "Hg2"), "OK");
         assert_eq!(reply(&mut s, "p3"), "deadbeef");
-        assert_eq!(reply(&mut s, "p20"), "40000200");
+        assert_eq!(reply(&mut s, "p40"), "40000200");
+        // 32 is f0 in gdb's numbering, which there isn't
+        assert_eq!(reply(&mut s, "p20"), "E01");
         assert_eq!(reply(&mut s, "P3=00000001"), "OK");
         assert_eq!(s.t.regs[1][3], 1);
-        assert!(reply(&mut s, "P21=00000001").starts_with("E."));
+        assert!(reply(&mut s, "P41=00000001").starts_with("E."));
         assert_eq!(reply(&mut s, "Hg3"), "E01");
         assert_eq!(reply(&mut s, "M40000000,4:01020304"), "OK");
         assert_eq!(reply(&mut s, "m40000001,2"), "0203");

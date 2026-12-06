@@ -706,10 +706,10 @@ fn e200_gdbserver_on_the_fake_z7() {
     assert!(ask("qRcmd,737461747573").len() > 10);
     // Core1 runs two `e_b .` words from 0x4001_0800 (fake_e200.rs): the pc set to the second, a step stays there
     assert_eq!(&g1[32 * 8..33 * 8], "40010800");
-    assert_eq!(ask("P20=40010804"), "OK");
-    assert_eq!(ask("p20"), "40010804");
+    assert_eq!(ask("P40=40010804"), "OK");
+    assert_eq!(ask("p40"), "40010804");
     assert_eq!(ask("s"), "T05thread:2;");
-    assert_eq!(ask("p20"), "40010804");
+    assert_eq!(ask("p40"), "40010804");
     assert_eq!(ask("D"), "OK");
     let mut out = String::new();
     child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
