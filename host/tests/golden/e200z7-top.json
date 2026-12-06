@@ -1,0 +1,55 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 top",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "cores": [
+        {
+          "cpu": 0,
+          "error": null,
+          "halted_reads": 0,
+          "reads": 5,
+          "targets": [
+            {
+              "count": 5,
+              "region": "LowMid",
+              "target": "0x00000000"
+            }
+          ]
+        },
+        {
+          "cpu": 1,
+          "error": null,
+          "halted_reads": 0,
+          "reads": 5,
+          "targets": [
+            {
+              "count": 5,
+              "region": "LowMid",
+              "target": "0x00000000"
+            }
+          ]
+        }
+      ],
+      "etpu_a": {
+        "error": "transport: Nexus read at 0xc3fc0290: bus error (RWCS 0x10000006)",
+        "idler_first": null,
+        "idler_last": null,
+        "pending": {},
+        "reads": 0,
+        "serviced": {}
+      },
+      "idcode": "0x1837701d",
+      "samples": 5,
+      "seconds": 0
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

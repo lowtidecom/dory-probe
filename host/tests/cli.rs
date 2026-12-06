@@ -358,6 +358,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-go-both-running", &["e200", "go", "--both", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-step-both-running", &["e200", "step", "2", "--both", "--fake", "e200z7", "--khz", "1000"]),
     // G7398: a Core1 halt with lockstep on (the fakes' SIU_LOCKSTEP LSE 1)
+    ("e200z7-top", &["e200", "top", "--samples", "5", "--gap-ms", "0", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-halt-cpu1", &["e200", "halt", "--cpu", "1", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-halt-cpu1-ncf42", &["e200", "halt", "--cpu", "1", "--fake", "e200z7-ncf42", "--khz", "1000"]),
     ("e200z7-halt-cpu1-ncf42-force", &["e200", "halt", "--cpu", "1", "--force", "--fake", "e200z7-ncf42", "--khz", "1000"]),

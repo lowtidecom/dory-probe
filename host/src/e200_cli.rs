@@ -2329,3 +2329,118 @@ pub fn etpu_regs(ctx: &mut Ctx) -> Result<(), Fail> {
         Ok(())
     })
 }
+
+/// `e200 top`: an MPC5777C's two cores and eTPU engine A sampled together, nothing halted. Each sample reads
+/// Core0's and Core1's PC FIFO (the newest branch target, as `profile`) and, over Core0's Nexus, ETPU_AB's
+/// engine-1 channel service status: CSSR (the channel being serviced), CPSSR (channels waiting) and IDLER. The
+/// eTPU's microPC reads 0 unless the engine is halted (etpu-nexus.md), so the channel stands in for it.
+pub fn top(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_multi::on_core;
+    use std::collections::BTreeMap;
+    const CPSSR: u32 = 0xC3FC_0280;
+    const CSSR: u32 = 0xC3FC_0290;
+    const IDLER: u32 = 0xC3FC_0068;
+    let n = ctx.num_or("--samples", 200) as usize;
+    let gap = Duration::from_millis(ctx.num_or("--gap-ms", 2) as u64);
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("top: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    let word = |o: &mut Once<&mut J>, a: u32| o.nexus_read_words(a, 1, dory_probe::e200_nexus::Size::Word).map(|w| w[0]);
+    let mut pcs: [BTreeMap<u32, usize>; 2] = Default::default();
+    let mut halted = [0usize; 2];
+    let mut c1_err: Option<String> = None;
+    let (mut serviced, mut pending): (BTreeMap<String, usize>, BTreeMap<u32, usize>) = Default::default();
+    let mut etpu_err: Option<String> = None;
+    let mut idle: Vec<u32> = vec![];
+    let t = Instant::now();
+    let mut reads = 0;
+    for _ in 0..n {
+        if dory_probe::interrupt::hit() {
+            break;
+        }
+        let (_, (f0, d0, e)) = on_core(&mut j, 0, |o| {
+            let f = watch::pcfifo(o)?;
+            let d = o.last_osr.debug();
+            let e = (|| -> Result<(u32, u32, u32), Error> { Ok((word(o, CSSR)?, word(o, CPSSR)?, word(o, IDLER)?)) })();
+            Ok((f[7], d, e))
+        })?;
+        *pcs[0].entry(f0).or_insert(0) += 1;
+        halted[0] += d0 as usize;
+        match e {
+            Ok((ss, ps, idl)) => {
+                let k = if ss == 0 { "idle".to_string() } else { (0..32).filter(|b| ss >> b & 1 != 0).map(|b| format!("ch{b}")).collect::<Vec<_>>().join("+") };
+                *serviced.entry(k).or_insert(0) += 1;
+                for b in (0..32).filter(|b| ps >> b & 1 != 0) {
+                    *pending.entry(b).or_insert(0) += 1;
+                }
+                idle.push(idl);
+            }
+            Err(m) => etpu_err = etpu_err.or(Some(m.to_string())),
+        }
+        if c1_err.is_none() {
+            match on_core(&mut j, 1, |o| Ok((watch::pcfifo(o)?[7], o.last_osr.debug()))) {
+                Ok((_, (f1, d1))) => {
+                    *pcs[1].entry(f1).or_insert(0) += 1;
+                    halted[1] += d1 as usize;
+                }
+                Err(m) => c1_err = Some(m.to_string()),
+            }
+        }
+        reads += 1;
+        if !gap.is_zero() {
+            crate::clock::sleep(gap);
+        }
+    }
+    let secs = t.elapsed().as_secs_f64();
+    let sorted = |m: &BTreeMap<u32, usize>| {
+        let mut v: Vec<(u32, usize)> = m.iter().map(|(a, c)| (*a, *c)).collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        v
+    };
+    ctx.say(format!("{reads} samples in {secs:.2} s, nothing halted for them"));
+    let mut cores = vec![];
+    for (cpu, m) in pcs.iter().enumerate() {
+        let v = sorted(m);
+        let got: usize = v.iter().map(|x| x.1).sum();
+        if cpu == 1 {
+            if let Some(e) = &c1_err {
+                ctx.say(format!("Core1: no PC FIFO ({e}){}", if got > 0 { format!(", after {got} reads") } else { String::new() }));
+            }
+        }
+        if got > 0 {
+            ctx.say(format!("Core{cpu} (latest branch target):"));
+            for (a, c) in v.iter().take(10) {
+                ctx.say(format!("  {a:#010x} {c:>6}  {:5.1}%  {}", 100.0 * *c as f64 / got as f64, region_by(id, *a)));
+            }
+            if halted[cpu] > 0 {
+                ctx.note(format!("Core{cpu}: {} reads found it in debug mode (halted by something else)", halted[cpu]));
+            }
+        }
+        cores.push(json!({"cpu": cpu, "reads": got, "halted_reads": halted[cpu], "error": if cpu == 1 { c1_err.clone() } else { None },
+            "targets": v.iter().map(|(a, c)| json!({"target": hex(*a), "count": c, "region": region_by(id, *a)})).collect::<Vec<_>>()}));
+    }
+    let got: usize = serviced.values().sum();
+    if got > 0 {
+        let mut v: Vec<(&String, &usize)> = serviced.iter().collect();
+        v.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+        ctx.say("eTPU engine A (CSSR, the channel in service; its microPC can't be read while it runs):");
+        for (k, c) in v.iter().take(10) {
+            ctx.say(format!("  {k:<10} {c:>6}  {:5.1}%", 100.0 * **c as f64 / got as f64));
+        }
+        if let (Some(a), Some(b)) = (idle.first(), idle.last()) {
+            ctx.say(format!("  IDLER {a:#010x} --> {b:#010x}"));
+        }
+    }
+    if let Some(e) = &etpu_err {
+        ctx.say(format!("eTPU engine A: not read ({e})"));
+    }
+    ctx.put("samples", reads);
+    ctx.put("seconds", secs);
+    ctx.put("cores", cores);
+    ctx.put("etpu_a", json!({"reads": got, "error": etpu_err, "serviced": serviced, "pending": pending.iter().map(|(b, c)| (format!("ch{b}"), *c)).collect::<BTreeMap<_, _>>(),
+        "idler_first": idle.first().map(|w| hex(*w)), "idler_last": idle.last().map(|w| hex(*w))}));
+    Ok(())
+}

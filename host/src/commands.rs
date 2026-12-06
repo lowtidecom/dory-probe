@@ -425,6 +425,14 @@ pub static TABLE: &[Cmd] = &[
         e2::profile,
     ),
     c(
+        &["e200", "top"],
+        &[opt("--samples", Num, "N", "(200)"), opt("--gap-ms", Num, "MS", "between samples (2)")],
+        JT,
+        Inspect,
+        "an MPC5777C: both cores' latest branch targets (PC FIFO) and eTPU engine A's channel in service (CSSR), sampled together, nothing halted",
+        e2::top,
+    ),
+    c(
         &["e200", "pmc"],
         &[
             opt("--events", Text, "E,..", "up to four, PMC0 first: cycles, insns, branches, bl, cond, taken, taken-cond, loads, stores, load-uops, store-uops, int, or an event number (CRM Table 8-10)"),
