@@ -1052,8 +1052,12 @@ What isn't reachable without trace pins:
   messages: all are only ever sent out MDO/MSEO (CRM §13.1.3, §13.16). There is no trace-to-memory mode: the NPC
   has disabled, reduced and full port modes only (RM §59.2.3), and the message queues aren't readable through JTAG.
   Don't set OVCR STEN with no port: a full queue would stall the core.
-- NXDM/NXSI (eDMA and SIPI data trace, RM §58.4): messages and EVTO only. Their BWC/BWA watchpoints and WT might
-  latch the same way as the core's, through ACCESS_AUX_NXDM; not tried.
+- NXDM/NXSI (eDMA and SIPI data trace, RM §58.4): messages and EVTO only. Tried 2026-12-05 (`e200 nexus bus-watch`,
+  `bench/mpc5777c/nexus-bus.md`, run `bus-r1`): the three clients answer (JTAGC IR 0b10011 eDMA_A, 0b10111 eDMA_B,
+  0b10101 SIPI, then a 4-bit IR of 0, which captures 0b1110), and their registers take writes and read back. But
+  watchpoint #1 on an address eDMA_A was reading or writing 120,000 times a second, with WT starting data trace on
+  it, changed nothing JTAG can read (DC1, DC2, WT, DTC, DTSA1, DTEA1, BWC1, BWA1), 3 boots of 3. eDMA_A is at
+  0xFFF4_4000 and eDMA_B at 0xFFF5_4000 (the RM's map prints them a row low).
 - The eTPU's NDEDI trace and its message queue (§60.7.10): the queue only drains to MDO. Its microcode breakpoints
   and debug status are JTAG registers (§60.7.4-60.7.5), the eTPU session's.
 - EVTO on a watchpoint (DC1 EOC, DC2/DC3 EWC) and EVTI: not wired.

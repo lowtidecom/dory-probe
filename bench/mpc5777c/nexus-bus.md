@@ -32,3 +32,21 @@ image (the SADDR its TCD0 held when read earlier tonight).
 
 3 boots (`reset --halt`, `run-ram edma-loop.bin --at 0x40010000 --swt-off`), then the stock-image reading. The board
 goes back to its stock image after, the flash untouched.
+
+## Run 1 (2026-12-05): `nexus-runs/bus-r1`, 21 pass 9 fail
+
+- The registers are real: on all three clients BWA1, BWC1 and WT read back exactly what was written (0x4001_0300,
+  0xD002_8000, 0x0280_0000), and all eight read 0 before arming. Each client's 4-bit IR captured 0b1110 on loading
+  NEXUS-ENABLE, not 1149.1's 0bxx01.
+- B1 and B2 FAIL, 3 boots of 3: nothing moved in 2 s (about 190 polls) with eDMA_A reading SRC and writing DST
+  120,000 times a second. All the controls (B1's five, B2's halted core) passed, and with nothing moving anywhere
+  they don't add anything.
+- B0 FAIL on my bound only: the DMA runs (COUNT +120,688 to +122,355 a second, DST[0] moving with it, ES 0), but DST[0]
+  trailed COUNT by about 430, not 2: the 264-byte Nexus read takes a few ms between DST and COUNT.
+- B3 pass: COUNT still moving after all the watches, so the armed data trace with no port didn't stall the eDMA.
+- Stock image, any access at 0x4000_11B4: nothing moved.
+
+So the answer to the overnight item: the NXDM/NXSI watchpoint doesn't latch in any register JTAG can read, as far as
+DC1, DC2, WT, DTC, DTSA1, DTEA1, BWC1 and BWA1 go. Not tried: a data-trace range (DTC RWT1 with DTSA1/DTEA1) or DC1 TM
+set by hand, or the NPC's port turned on (PCR), any of which might change it, but each one asks for messages with
+nowhere to send them.

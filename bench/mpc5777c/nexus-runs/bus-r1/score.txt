@@ -1,0 +1,44 @@
+B0           FAIL  K1: COUNT 61238 -> 183593 (+122355), DST[0] 60806 / 183160; eDMA_A CR 0x0000e400 ES 0x00000000
+B1           FAIL  K1 write at DST: hit False in None s, moved {} nothing moved in 2 s
+B1 DC1       -     K1: DC1 didn't move
+B1 control   PASS  K1 c-other: hit False, moved {} (NXDM (eDMA_A), IR 0b1110) nothing moved in 2 s
+B1 control   PASS  K1 c-read: hit False, moved {} (NXDM (eDMA_A), IR 0b1110) nothing moved in 2 s
+B1 control   PASS  K1 c-count: hit False, moved {} (NXDM (eDMA_A), IR 0b1110) nothing moved in 2 s
+B1 control   PASS  K1 c-b: hit False, moved {} (NXDM_B (eDMA_B), IR 0b1110) nothing moved in 2 s
+B1 control   PASS  K1 c-sipi: hit False, moved {} (NXSI (SIPI), IR 0b1110) nothing moved in 2 s
+B2           FAIL  K1 read at SRC: hit False in None s, moved {} nothing moved in 2 s
+B2 control   PASS  K1 core halted, read at SRC: hit False, moved {} nothing moved in 2 s
+B3           PASS  K1: COUNT 1559715 -> 1664260 after the watches
+before       -     K1 NXDM (eDMA_A): IR 0b1110, {'BWA1': '0x00000000', 'BWC1': '0x00000000', 'DC1': '0x00000000', 'DC2': '0x00000000', 'DTC': '0x00000000', 'DTEA1': '0x00000000', 'DTSA1': '0x00000000', 'WT': '0x00000000'}
+before       -     K1 NXDM_B (eDMA_B): IR 0b1110, {'BWA1': '0x00000000', 'BWC1': '0x00000000', 'DC1': '0x00000000', 'DC2': '0x00000000', 'DTC': '0x00000000', 'DTEA1': '0x00000000', 'DTSA1': '0x00000000', 'WT': '0x00000000'}
+before       -     K1 NXSI (SIPI): IR 0b1110, {'BWA1': '0x00000000', 'BWC1': '0x00000000', 'DC1': '0x00000000', 'DC2': '0x00000000', 'DTC': '0x00000000', 'DTEA1': '0x00000000', 'DTSA1': '0x00000000', 'WT': '0x00000000'}
+B0           FAIL  K2: COUNT 61485 -> 182173 (+120688), DST[0] 61054 / 181752; eDMA_A CR 0x0000e400 ES 0x00000000
+B1           FAIL  K2 write at DST: hit False in None s, moved {} nothing moved in 2 s
+B1 DC1       -     K2: DC1 didn't move
+B1 control   PASS  K2 c-other: hit False, moved {} (NXDM (eDMA_A), IR 0b1110) nothing moved in 2 s
+B1 control   PASS  K2 c-read: hit False, moved {} (NXDM (eDMA_A), IR 0b1110) nothing moved in 2 s
+B1 control   PASS  K2 c-count: hit False, moved {} (NXDM (eDMA_A), IR 0b1110) nothing moved in 2 s
+B1 control   PASS  K2 c-b: hit False, moved {} (NXDM_B (eDMA_B), IR 0b1110) nothing moved in 2 s
+B1 control   PASS  K2 c-sipi: hit False, moved {} (NXSI (SIPI), IR 0b1110) nothing moved in 2 s
+B2           FAIL  K2 read at SRC: hit False in None s, moved {} nothing moved in 2 s
+B2 control   PASS  K2 core halted, read at SRC: hit False, moved {} nothing moved in 2 s
+B3           PASS  K2: COUNT 1553185 -> 1657893 after the watches
+before       -     K2 NXDM (eDMA_A): IR 0b1110, {'BWA1': '0x00000000', 'BWC1': '0x00000000', 'DC1': '0x00000000', 'DC2': '0x00000000', 'DTC': '0x00000000', 'DTEA1': '0x00000000', 'DTSA1': '0x00000000', 'WT': '0x00000000'}
+before       -     K2 NXDM_B (eDMA_B): IR 0b1110, {'BWA1': '0x00000000', 'BWC1': '0x00000000', 'DC1': '0x00000000', 'DC2': '0x00000000', 'DTC': '0x00000000', 'DTEA1': '0x00000000', 'DTSA1': '0x00000000', 'WT': '0x00000000'}
+before       -     K2 NXSI (SIPI): IR 0b1110, {'BWA1': '0x00000000', 'BWC1': '0x00000000', 'DC1': '0x00000000', 'DC2': '0x00000000', 'DTC': '0x00000000', 'DTEA1': '0x00000000', 'DTSA1': '0x00000000', 'WT': '0x00000000'}
+B0           FAIL  K3: COUNT 60736 -> 182600 (+121864), DST[0] 60319 / 182159; eDMA_A CR 0x0000e400 ES 0x00000000
+B1           FAIL  K3 write at DST: hit False in None s, moved {} nothing moved in 2 s
+B1 DC1       -     K3: DC1 didn't move
+B1 control   PASS  K3 c-other: hit False, moved {} (NXDM (eDMA_A), IR 0b1110) nothing moved in 2 s
+B1 control   PASS  K3 c-read: hit False, moved {} (NXDM (eDMA_A), IR 0b1110) nothing moved in 2 s
+B1 control   PASS  K3 c-count: hit False, moved {} (NXDM (eDMA_A), IR 0b1110) nothing moved in 2 s
+B1 control   PASS  K3 c-b: hit False, moved {} (NXDM_B (eDMA_B), IR 0b1110) nothing moved in 2 s
+B1 control   PASS  K3 c-sipi: hit False, moved {} (NXSI (SIPI), IR 0b1110) nothing moved in 2 s
+B2           FAIL  K3 read at SRC: hit False in None s, moved {} nothing moved in 2 s
+B2 control   PASS  K3 core halted, read at SRC: hit False, moved {} nothing moved in 2 s
+B3           PASS  K3: COUNT 1561577 -> 1666212 after the watches
+before       -     K3 NXDM (eDMA_A): IR 0b1110, {'BWA1': '0x00000000', 'BWC1': '0x00000000', 'DC1': '0x00000000', 'DC2': '0x00000000', 'DTC': '0x00000000', 'DTEA1': '0x00000000', 'DTSA1': '0x00000000', 'WT': '0x00000000'}
+before       -     K3 NXDM_B (eDMA_B): IR 0b1110, {'BWA1': '0x00000000', 'BWC1': '0x00000000', 'DC1': '0x00000000', 'DC2': '0x00000000', 'DTC': '0x00000000', 'DTEA1': '0x00000000', 'DTSA1': '0x00000000', 'WT': '0x00000000'}
+before       -     K3 NXSI (SIPI): IR 0b1110, {'BWA1': '0x00000000', 'BWC1': '0x00000000', 'DC1': '0x00000000', 'DC2': '0x00000000', 'DTC': '0x00000000', 'DTEA1': '0x00000000', 'DTSA1': '0x00000000', 'WT': '0x00000000'}
+stock        -     any access at 0x400011B4, stock image: hit False in None s, moved {} nothing moved in 2 s; FIFO ['0x0081ab2e']
+21 pass, 9 fail
