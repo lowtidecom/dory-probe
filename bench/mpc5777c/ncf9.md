@@ -250,3 +250,14 @@ would expect about 7 events.
 |---|---|
 | P1-P3 | none in 450 |
 | all | core halted at each boot's end (0x209), no errors |
+
+## Run 9 (2026-12-06, `nexus-runs/ncf9-r9`): fixed
+
+Firmware build 2b756e6 (`info.json`). P1, P2, P3: 150 samples each, no NCF 9 events, no errors, core halted
+(0x209) at each end, 53 s a boot. 0 in 450, where run 7's rate gives about 7.5 (Poisson chance of none about
+0.0006). As predicted.
+
+So for G7399: no Dory JTAG operation sets NCF 9 by itself. Runs 1-3 covered IDCODE, OnCE enable, Nexus RWA,
+stuffing, halt/go, PAR, watch, profile, the clock check, tck-scan and resets, all clean with the core running. What
+did set it was the `--tap-enable` re-drive at the start of each `dory` process while a halted core kept JCOMP high,
+about 1 process in 120, and PINDRIVE in 2b756e6 fixes that. The stock image doesn't clear NCF 9; a reset does.

@@ -1,0 +1,1 @@
+{"command":"info","elapsed_ms":2,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"chip_id":"0x20004927","clk_sys_hz":150000000,"engine":{"response_buffer":1040,"script_max":20480,"slots":8,"version":2},"firmware":{"build":"2b756e6","host_ops":1,"matches":true,"ops":1}},"tck_khz":null,"warnings":[]}

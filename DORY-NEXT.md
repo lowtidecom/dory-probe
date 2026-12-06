@@ -27,8 +27,9 @@ On GitHub: lowtidecom/dory-probe (private; lowtidecom/dulse-dory until 2026-11-2
     last known on the d153-build image (4ec331b's firmware, from before the trigger ops moved; sha256 a73466a5...).
     NOT reflashed: it isn't on this PC and the uaEFI session has it. Needs 017b603's image before this `dory` talks
     to it.
-  - 1C3EB85637B5D9F5, MPC5777C-DEVB on bench-d9: d1b633e (sha256 2e6681f2...), flashed 2026-12-04 by the MPC
-    session; op table 1, so this `dory` talks to it.
+  - 1C3EB85637B5D9F5, MPC5777C-DEVB on bench-d9: 2b756e6 (sha256 9118abab...80ef3, out/dory_on_pico2.n7-2b756e6.uf2),
+    flashed 2026-12-06 by session N (`dory bootsel`, then ~/rp2350/bin/picotool load -x --ser on bench-d9) for the
+    G7399 PINDRIVE fix; op table 1, unchanged. Before that d1b633e, 2026-12-04.
   - 34FB66857DDFD38C, the FI session's: 5f98696 (theirs to reflash; op table 0 to this `dory` until then).
 
 ## Where to start (2026-11-30 evening)
@@ -1162,3 +1163,22 @@ in SIU_HLT2. One loose end: after a timed-out request, then an ID request, a wri
 sets RAR with no error but leaves CDR3 alone (6 of 6 boots). Neither the timeout nor the ACKR-only clear does it on
 its own (run 6).
 
+## NCF 9 was Dory's PINDRIVE (G7399, 2026-12-06)
+
+The FCCU's NCF 9 (SPURIOUS_DEBUG) that the soak and H kept seeing comes from `--tap-enable` being driven again by
+each new `dory` process while a core is halted. Firmware's PINDRIVE started with `gpio_init()`, which floats the pin
+for a moment, and with GP8 already high (kept over a halt) the DEVB's 10k pull-down on JCOMP sometimes won: the
+JTAGC went through reset, and the FCCU flagged it. With the core running, JCOMP is low between commands anyway, so
+it never happened then. Bisect in `bench/mpc5777c/ncf9.md`, runs 1-9, data in `nexus-runs/ncf9-r*`:
+
+| case | NCF 9 events |
+|---|---|
+| core running, every command kind (runs 1-3: IDCODE, OnCE, Nexus RWA, stuffing, halt/go, PAR, watch, profile, clock check, tck-scan, resets) | 0 |
+| core halted, separate `dory` processes, old firmware (run 7) | 5 in 300 samples (about 1 per 120 processes) |
+| core halted, one `dory serve` session, as fast (run 7) or paced to the same 54 s (run 8) | 0 in 600 |
+| core halted, separate processes, 2b756e6 (run 9) | 0 in 450 (about 7 expected at the old rate) |
+
+The stock image doesn't clear NCF 9; a reset does (run 3). So: no Dory command sets NCF 9 by itself, and only the
+pin re-drive at a process start did, only over a halt. Fixed in 2b756e6 (PINDRIVE sets the level, then the
+direction, then the function, never an input in between) and on 1C3EB85637B5D9F5. Other Dorys keep the old
+behaviour until reflashed, which only matters with a tap-enable pin held over a halt (the MPC parts).
