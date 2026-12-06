@@ -192,3 +192,20 @@ FZ6 result: wrong. DC 0x0000_0000 (and DS 0) on A and C right after `reset --hal
 image. So CBI reads 0 out of reset here, not the RM's 1, which fits E's P168: the eTPU doesn't take the device's
 debug request because CBI is off. One doubt: I haven't shown DC reads CBI back at all (a write of CBI 1 and a read
 would), so "reads 0" might be "doesn't read". The board went back to stock, OSR 0x201.
+
+### FZ7, pre-registered: eTPU with CBI on (for E, G7746)
+
+`fz7.sh`, new `e200 etpu cbi on|off` (writes DC CBI, reads DC back), E's P168 image (`p168.vle.bin`, copied from
+dulse-bench results/mpc5777c-etpu-2026-12/probe/out, run as run.py's --from-vector does: Core0 ends halted at
+`done`, both engines loop on ch0, TBCR 0x803F_80FF). JCOMP kept up throughout (the default). 3 boots. Each step reads
+A/B ch0 prm2 (round counts, SDM 0x308/0x348) and TB1R A/B twice 2 s apart:
+
+| # | State | Prediction | Control |
+|---|---|---|---|
+| K0 | Core0 halted, CBI off | everything moves (P168) | this is the control |
+| K1 | `etpu cbi on` A and B, DC read back | DC shows CBI (0x0000_4000); the engines stop (prm2 still); TB1R I don't know (ndedi_stop_tcr) | K0 |
+| K2 | `go` Core0, CBI on, JCOMP still up | still stopped: JCOMP up is the debug request too (FZ3) | K0 |
+| K3 | `halt` Core0 again | stopped | - |
+| K4 | `etpu cbi off` A and B | the engines run again by themselves (my guess: CBI's halt ends with the request it follows) | K1 |
+
+If K1's DC doesn't read CBI back, the write didn't take and the rest says nothing.
