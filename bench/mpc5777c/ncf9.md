@@ -214,3 +214,39 @@ between them (60 s halted, 24 process gaps). SS1, I1, SS2, I2.
 |---|---|
 | SS | none in 300 (it's the process gaps, not the time) |
 | I | none or one in 24 samples (the gaps' count, not their length) |
+
+## Run 8 (2026-12-05, `nexus-runs/ncf9-r8`): it's the processes, not the time
+
+| boot | samples | events | span | OSR at end |
+|---|---|---|---|---|
+| SS1 (serve, paced) | 150 | none | 54.4 s | 0x209 |
+| I1 (processes, 5 s apart) | 12 | none | 59.0 s | 0x209 |
+| SS2 | 150 | none | 54.5 s | 0x209 |
+| I2 | 12 | none | 59.0 s | 0x209 |
+
+Both as predicted. The serve session spent 109 s halted with no events, against 5 in 108 s for run 7's processes. So
+it's something each `dory` process does, and how long the pins float between processes doesn't seem to matter (I:
+48 processes with 5 s gaps, none, where 1 in 120 would expect 0.4).
+
+What a process does that a serve request doesn't: open USB, check the op table, flush, and drive `--tap-enable` again
+(serve drives it once, at the start). The firmware's PINDRIVE (op 0x05, `firmware/src/dory_engine.c`) started with
+`gpio_init(pin)`, which clears the pin's output enable and its output, so a pin already driven high goes high-Z for
+a moment before `gpio_set_dir(OUT)` drives it again. With a core halted, Dory keeps GP8 high between commands, so
+every new process floated JCOMP against the DEVB's 10k pull-down (R21) for that moment. Most of the time it's too
+short to matter. Now and then (an interrupt in the window, I'd guess) JCOMP dips far enough that the JTAGC goes
+through reset and comes back out of it, and the FCCU calls that NCF 9. With the core running, JCOMP is already low
+between commands, which is why runs 1-3 never saw it.
+
+Fix, `2b756e6`: PINDRIVE to a level sets the output, then the direction, then hands the pin to SIO, and never goes
+through input. Built for pico2 (UF2 sha256 9118abab...80ef3) and loaded on 1C3EB85637B5D9F5 with `dory bootsel`
+and picotool (owner OK, DORY-NEXT 2026-12-04); `dory info` says build 2b756e6, ops 1, matches.
+
+## Added after run 8 (before run 9): the fix (`ncf9i.sh`)
+
+Run 7's P arm three times (P1-P3, 450 samples, 900+ processes) on firmware 2b756e6. At run 7's rate (5 in 300) that
+would expect about 7 events.
+
+| # | Prediction |
+|---|---|
+| P1-P3 | none in 450 |
+| all | core halted at each boot's end (0x209), no errors |
