@@ -1439,3 +1439,17 @@ Next: G8061 (read MCSR after a faulted load; does clearing MCSR or the OnCE ERR 
 the CMU_5 ISR read from the loop (0x0081_4292) and what it does when the ISR isn't 0. Item 5 (eTPU's angle-mode TCR2
 freeze) waits on eTPU asking.
 
+## N's twelfth list: G8061's MCSR, the CMU_5 reader, Nexus reads in `wait` (2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| G8061, what MCSR shows | the faulted debugger load is a real machine-check interrupt: MCSR 0x0008_A008, MCAR 0xC3FF_0004, MCSRR0 the halted program pc, MCSRR1 0x1000. The next store adds 0x0001_0000. Clearing MCSR (`set-spr mcsr`) doesn't end the ERR on later stores, which still land; stuffed mfspr/mtspr stay clean. So not MCSR: something on the store path stays set until a reset. MCAR outlasts a reset. Still open | errata-debug.md PK3 |
+| `e200 spr` / `set-spr` | one SPR by name or number; mcsrr0, mcsrr1, mcar names added (also for `trace --spr`) | 80a04c5 |
+| The CMU_5 ISR reader | the loop's wait f_0081aa2c asks f_008141f4 for clock 26's frequency (for PIT channel 3's 200 ms load); f_008141f4 reads CMU_5 (0xC3E6_C340) ISR and maps exactly one flag to an error code 0x1401-0x1404; two or more flags at once fall through as fine (G8062, image). A non-zero return hits an se_illegal assert. CM1 3/3: case-1 path gives r3 0x1403 and stops at the assert | read-audit.md, CM1 |
+| se_illegal under Dory | Dory's OCR[FDB] stays set while the core runs, so the image's asserts halt the core (a stop with no DBSR event) instead of taking IVOR6 into the `e_b .` at 0x0081_1800 | read-audit.md CM1 |
+| G8063 (Dory bug) | OSR bit 2 is WAIT; Dory took the low three bits as the fixed capture and refused a core in `wait` as 'the OnCE TAP didn't answer', `reset` included. The board sat in my SRAM wait loop 19:44-19:50 (Board state line in the overnight file). Fixed 7614914 | read-audit.md NW1 run 1 |
+| Nexus reads with Core0 in `wait` (G7100 question) | 360/360 running reads equal, stock loop and `wait` alike; the wait phase halts at 0x4007_F004, SRR0 the same (woken by interrupts). The stock image has no `wait`, so the test used a two-word SRAM loop. MC_ME low-power modes not tried | read-audit.md NW1 run 2 |
+
+Next: G8061 on SRAM stores after the fault (store path or only the bridge) and the PBRIDGE/XBAR error registers over
+Nexus; the e200z759n3 CRM's MCSR bit table (on disk it isn't: the owner's, with Q11).
+
