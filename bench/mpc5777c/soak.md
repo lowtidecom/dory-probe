@@ -24,3 +24,17 @@ sessions get the board between samples. A sample:
 | S5 | the flash-store watch | no hit in any sample | none |
 
 The board goes back to the stock image after the control (`e200 reset`).
+
+## Run 1 (2026-12-05, 60 samples, `nexus-runs/soak-r1`): 3 pass, 2 fail
+
+| # | Result |
+|---|---|
+| S1 | FAIL as scored, but only because of my own read: OSR 0x201 in all 60 samples, so the image ran the whole hour with no reset seen. The scorer also counts a failed command as "missing", and every sample's `nexus read 0xFFF60100 32` bus-errored at 0xFFF6_0108, so that 32-byte EAR/SYN read was the wrong shape (0x108 isn't there). The ERM EAR/SYN registers weren't read at all |
+| S2 | PASS: idle-loop share 0.965-1.000 |
+| S3 | FAIL: NCF_S1 0xC00 (42 and 43) in every sample, but NCF_S0 bit 9 (NCF 9, G7399) was set in 7 of 60 (samples 2, 3, 8, 51, 54, 59, 60) and clear again in the next one. So something clears NCF 9 between samples: the stock image, or another session's commands in the gaps (the lock was taken by others between some samples, e.g. 405 s to 678 s). I can't tell which from this run. FCCU STAT flipped between 0x10 and 0x20 with no pattern I can see |
+| S4 | PASS: ERM SR0 0 in all 60 |
+| S5 | PASS: no store into 0x0080_0000-0x00FF_FFFF in 60 x 5 s |
+| S3 control | reading: `halt --cpu 1` failed with Core1's OSR 0x241 (RESET), so the stock image never takes Core1 out of reset. NCF 42 was already set at the first sample and never changed, and the soak didn't start from a reset, so it's latched from earlier work on the board (H's P44, my T3), not from the stock image |
+
+Seen on the way, for the SIPI checks: with the stock image running, SIU_HLT2 reads 0x8000_E333, so the image halts
+the FEC (bit 0) and SIPI/LFAST (bit 16) clocks, among others.

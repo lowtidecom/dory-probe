@@ -1141,3 +1141,13 @@ stuffed load, a 1:1 cacheable one, or through the program's TLB. Checks in `benc
   kept counting (run 4, 3 of 3). After the fix a halted read doesn't allocate (run 6). Anything read halted from a
   peripheral with the D-cache on before b52915e could have left a stale line behind it.
 
+### The stock image for an hour (2026-12-05, branch mpc5777c)
+
+`bench/mpc5777c/soak.md`, 60 samples a minute apart, each under its own lock hold: OSR 0x201 in all 60 (no reset in
+the hour), idle-loop share 0.965-1.000 under `profile --samples 200`, ERM SR0 0 throughout, and no store into the
+flash image range in 60 x 5 s of `nexus watch`. NCF 9 (G7399) was set in 7 samples and gone again by the next, so
+something clears it, the image or another session in the gaps; this run can't say which. NCF 42 + 43 never changed.
+Core1 stays in reset under the stock image (OSR 0x241). The image also halts the FEC and SIPI/LFAST clocks (SIU_HLT2
+0x8000_E333), which any check of those blocks has to undo with a reset first. My EAR/SYN read (32 bytes at
+0xFFF6_0100) bus-errored at +0x108 every time.
+

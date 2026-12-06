@@ -1,0 +1,1 @@
+{"command":"e200 nexus write","elapsed_ms":173,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"addr":"0xc3f80000","idcode":"0x1837701d","written":1},"tck_khz":5000,"warnings":[]}
