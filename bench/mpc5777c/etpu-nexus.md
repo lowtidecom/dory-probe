@@ -305,3 +305,16 @@ status`, `etpu regs`, `etpu status`; `etpu go`; `reset`.
 | R9a | `regs` after `etpu halt` | frame CPBA 0x20 found by the nonce; A 0x110A01, SR 0x220B02, DIOB 0x330C03, ERTA 0x440D04, ERTB 0x550E05, TRR 0x660F06, C 0x771007, B 0x991209, D 0xAA130A, MACH 0xBB150C, MACL 0xCC160D, P[31:24] 0xEE, P[23:0] 0xDD170E; TPR's and RAR's low bits as 0x881108 and 0x00140B (their widths may cut the top); CHAN 0. TCR1 differs between before and after | each value against the others: a register read from the wrong source would show another register's top byte |
 | R9b | the same after `etpu step 1` (DBR clear, the G7706 case) | the same values; status after `regs` still DBS with HAT, microPC 0x868 (the spin), so the engine didn't run on | P140 on the old Dory: not_found, and the engine ran to the thread's end |
 | R9c | P put back | the status/regs after show P[23:0] 0xDD170E again in (b), after (a)'s regs put it back | none |
+
+### Run 9 results (2026-12-06, `nexus-runs/etpu-r9`, dory-probe fc6d52f): PASS
+
+Every rc 0, three boots, the same values each time. Frame found by the nonce (CPBA 0x20, `cpba_given` false).
+
+| # | Got | Prediction |
+|---|---|---|
+| R9a | A 0x110A01, SR 0x220B02, DIOB 0x330C03, ERTA 0x440D04, ERTB 0x550E05, TRR 0x660F06, C 0x771007, B 0x991209, D 0xAA130A, MACH 0xBB150C, MACL 0xCC160D, P[31:24] 0xEE, P[23:0] 0xDD170E, TPR 0x1108, RAR 0x140B, CHAN 0, CHAN_BASE 0x100, ENGINE_BASE 0, TCR2 0; TCR1 0x22D663 then 0x51B4BA | held, every register; TPR and RAR as the low bits (16 and 16) |
+| R9b | after `etpu step 1`: DC 0x2100 (DBE + SS, DBR clear: the G7706 case), DS 0x1000_0021; `regs` gave the same values and status after still MPC 0x868 with HAT | held: the engine didn't run on |
+| R9c | P[23:0] 0xDD170E in (b) after (a)'s `regs` | held |
+
+So the dump is right register by register, and G7706 is fixed for a step halt. m77-etpu's P139/P140 (a
+breakpoint halt) is the case they'll rerun.

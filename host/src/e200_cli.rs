@@ -2216,6 +2216,9 @@ pub fn gdbserver(ctx: &mut Ctx) -> Result<(), Fail> {
     ctx.put("peer", peer.to_string());
     ctx.put("port", port);
     ctx.put("cores", cores);
+    if !t.flashed.is_empty() {
+        ctx.put("flashed", t.flashed.clone());
+    }
     served?;
     Ok(())
 }

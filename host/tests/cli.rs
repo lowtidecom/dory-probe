@@ -780,4 +780,5 @@ fn e200_gdbserver_with_core1_in_reset() {
     child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
     assert!(child.wait().unwrap().success(), "{out}");
     assert!(out.contains("\"cores\":1") && out.contains("\"core1\":\"held in reset\""), "{out}");
+    assert!(out.contains("\"flashed\":["), "{out}");
 }

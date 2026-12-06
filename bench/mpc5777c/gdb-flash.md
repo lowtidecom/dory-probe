@@ -77,3 +77,19 @@ moved to cover the RCHW (addr 0x0080_0000, offset 0x54, size 8; the bytes there 
 same as the .bin's first 8). `gf3.sh`/`gf3.gdb`, otherwise F1's steps and table, plus: gdb prints "Loading section
 .rodata, size 0x8 lma 0x800000" and its pc write gets OK (no "Could not write register"), gdb rc 0; `flash verify`
 of the .bin matches; the blink runs from its RCHW (STEPS moving, PC inside 0x0080_0008..0x0080_1348).
+
+### Run F3 results (2026-12-06, `nexus-runs/gf-r3`, dory-probe cc4fc93 build): PASS
+
+All rc 0, three boots, the same each time:
+
+| # | Got | Prediction |
+|---|---|---|
+| F1a | "Loading section .rodata, size 0x8 lma 0x800000", ".text, size 0x1338 lma 0x800008", "load size 4928", 890-904 bytes/s (5.6-5.7 s for the whole gdb run, erase and program included); pc write accepted; gdb rc 0; server `"cores": 1`, `"core1": "held in reset"`; packets: one vFlashErase (0x800000, 0x40000), two vFlashWrite, vFlashDone | held. The server JSON had no flash report: added after the run (`flashed`, the same lines `monitor flash` gives), tested on the fake only |
+| F1b | `x/2wx 0x800000`: 0x015a0000 0x00800008 | held |
+| F1c | `flash verify` blink: same | held |
+| F1d | STEPS 3 then 5 a second apart (stock control: 0x0081_1800), OSR 0x201 running | held for STEPS; the PC range wasn't read (status running gives OSR only) |
+| F1e | restore: Large 0 erased, 71752 bytes programmed, 7.2 s; verify same; OSR 0x201 | held |
+
+So `load` in gdb programs code flash through the C55 engine. It needed C's ELF with a section over the RCHW
+(dulsec leaves it in the segment only; told C), and C's own ELF as built still loses the RCHW. The board is on
+its stock image.

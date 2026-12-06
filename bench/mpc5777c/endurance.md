@@ -91,3 +91,12 @@ the probe connects once and releases once.
 
 If the session doesn't hold JCOMP between requests (its hello's `pins_held` says), this doesn't separate the two,
 and I'll say so.
+
+## Run 3 results (2026-12-06, `nexus-runs/en-r3`, dory-probe cc4fc93 build): E8, 0 events
+
+2704 requests in one `dory serve` process, 0 fails, **0 NCF 9 events** in the 900 lines, against run 2's 39 for the
+same commands as separate processes. So NCF 9 comes from something each process does at its start or end, not from
+halt, go or status. The session's hello has `pins_held` null, so I can't say from this whether it's JCOMP (raised
+and dropped per process) or the probe's USB/DAP connect and release itself; either way it's per-process
+connect/release, and a session (`dory serve`, gdbserver, the page) doesn't raise it. Next for G7399: per-process
+`dory` with `--tap-enable` held across processes (if the firmware can leave GP8 up), against the same with it dropped.
