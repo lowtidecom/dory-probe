@@ -48,6 +48,37 @@ RW1 run 1 (nexus-runs/rw1-run1) was a set-up miss: I wrote `nexus-reg` for `nexu
 read was a usage error and only the resets ran (the SSR three times, board fine after, OSR 0x201). Fixed in `rw1.sh`,
 nothing else changed; run 2 is the run.
 
+### RW1 run 2 results
+
+3/3 boots identical (nexus-runs/rw1/rw1.txt):
+
+| Step | RWA | RWD | RWCS |
+| --- | --- | --- | --- |
+| written (0x4001_2340, 0x5A5A_1234, 0) and read | 0x4001_2340 | 0 | 0 |
+| control, after a new dory process | 0x4001_2340 | 0 | 0 |
+| after `e200 reset` (RESET_B, JCOMP held) | 0 | 0 | 0 |
+| written again | 0x4001_2340 | 0 | 0 |
+| after the Nexus-written SSR | 0xC3F9_0010 | 0x0000_0080 | 0xD000_0005 |
+
+RWD doesn't read back what was written (0 every time, with no access started), so RWA is the only marker; RWCS is 0
+as written. RWA survives the control and is cleared by the RESET_B pin with JCOMP held the whole time. Dory's
+`e200 reset` (`Once::reset_run`) writes OCR 0 and pulses RESET_B, with no TLR and no JCOMP change, so the clear is the
+part's. That's ERR001279's text, against my prediction: seen, for the pin reset.
+
+After the SSR, the three registers hold Dory's own SSR write (RWA the SRCR address, RWCS AC, RW, word, CNT 1, DV). So
+either the SSR clears nothing, or the SSR never happened: I didn't check that the write reset the part. RW2 checks.
+
+## RW2, pre-registered (after RW1 run 2, before it ran)
+
+`rw2.sh`, 3 boots: `e200 reset`, read SIU_RSR (0xC3F9_000C) over Nexus; SSR written over Nexus as in RW1; read RWA,
+then SIU_RSR; then RWA set to 0x4001_2340, halt, the SSR by a core store (`e200 poke`, as H's P155 did it from code),
+go, read RWA, then SIU_RSR.
+
+Prediction: after RESET_B the RSR shows ERS (0x4000_0000 in the SVD's numbering, bit 30). The Nexus-written SSR: I
+don't know if a Nexus write to SRCR resets the part; if RSR shows SSRS (bit 17, 0x0002_0000) and RWA still holds
+0xC3F9_0010, the SSR leaves RWA alone. The core store: RSR shows SSRS, and RWA reads 0x4001_2340 if a software system
+reset doesn't clear it, 0 if it does. My guess is that it does clear it, as the pin did.
+
 ## RT1, pre-registered (ERR002996)
 
 `rt1.sh`, each boot: `e200 reset`, halt, record the stock PIT_MCR/RTI registers, then MCR MDIS_RTI 0 and FRZ 1 (the
