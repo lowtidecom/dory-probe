@@ -37,3 +37,16 @@ dory reports the stuffed instruction's exception and the run goes on to the next
 
 3 boots (`reset --halt`, `run-ram cache-view.bin --at 0x40010000 --swt-off`). The board goes back to its stock image
 after (`e200 reset`; the reset clears L1CSR0), the flash untouched.
+
+## After run 1 (2026-12-05, before run 2): V5-V6, is the line in the cache at all?
+
+Run 1 (`nexus-runs/cache-r1`, 3 pass 9 fail): Nexus RWA read C fresh every time, running and halted, within 1 of r3,
+the same as the three stuffed views. F and U as predicted, about 342,000 passes a second. So either Nexus reads the
+core's dirty line (the e200z759n3 has a snoop port, CRM §11.21, which the part may or may not wire), or the line was
+never dirty in the cache: the D-cache not on, or entry 7 not copyback, or the store not hitting. Run 2 tells these
+apart, by `nexus-cache2.sh`, 3 boots, each `reset --halt`, `run-ram`, 0.5 s, `halt`, then:
+
+| # | Check | Prediction | Control |
+|---|---|---|---|
+| V5 | `exec 0x7FF2FAA6` (mfspr r31, L1CSR0), `regs`; then `exec` e_lis r31,0x1007 / mtspr MAS0 / tlbre / mfspr r31 MAS1, MAS2, MAS3, each read by `regs` | L1CSR0 DCE (bit 0) 1; MAS1 0x8000_0100, MAS2 0x5001_0000 (WIMGE 0), MAS3 0x4001_003F: what the program wrote | none |
+| V6 | `nexus write 0x40010800 0x12345678` (C's PA, past the cache), then C by `--view nexus`, `--view cached`, `--view bypass` | if the line is dirty in the cache and Nexus doesn't snoop: nexus 0x1234_5678, cached and bypass the count. If both read 0x1234_5678 and V5 holds, the Nexus write reached the cached line too, so Nexus is coherent both ways | U's PA (0x40010880, cache inhibited): the same write and the same three reads, all 0x1234_5678 |

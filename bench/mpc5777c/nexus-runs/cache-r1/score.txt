@@ -1,0 +1,20 @@
+V1       FAIL  K1: C over Nexus 0x00029bd2 / 0x0007d31b; U 216961 -> 559286 (+342325)
+V2       PASS  K1: F 216439 -> 558829 (+342390) against U +342325
+V3       FAIL  K1: r3 0x93d1c; bypass 0x93d1b, cached 0x93d1b, mmu 0x93d1b, nexus 0x93d1b
+V3 U     -     K1: U by bypass 0x93d1b  (r3 0x93d1c)
+V4       FAIL  K1: C over Nexus after go 0x000bdadf; U 823426 -> 995406
+rate     -     K1: U +342325 between the two running reads (about 1 s)
+V1       FAIL  K2: C over Nexus 0x0002ac3e / 0x0007e578; U 222957 -> 564842 (+341885)
+V2       PASS  K2: F 222469 -> 564322 (+341853) against U +341885
+V3       FAIL  K2: r3 0x95be5; bypass 0x95be5, cached 0x95be5, mmu 0x95be5, nexus 0x95be5
+V3 U     -     K2: U by bypass 0x95be4  (r3 0x95be5)
+V4       FAIL  K2: C over Nexus after go 0x000bfb71; U 835663 -> 1011572
+rate     -     K2: U +341885 between the two running reads (about 1 s)
+V1       FAIL  K3: C over Nexus 0x0002a6b2 / 0x0007de91; U 220779 -> 563053 (+342274)
+V2       PASS  K3: F 220323 -> 562527 (+342204) against U +342274
+V3       FAIL  K3: r3 0x95877; bypass 0x95876, cached 0x95876, mmu 0x95876, nexus 0x95876
+V3 U     -     K3: U by bypass 0x95876  (r3 0x95877)
+V4       FAIL  K3: C over Nexus after go 0x000bf665; U 831209 -> 1006802
+rate     -     K3: U +342274 between the two running reads (about 1 s)
+stock    -     after reset: 0x201, FIFO ['0x0081ab2e']
+3 pass, 9 fail
