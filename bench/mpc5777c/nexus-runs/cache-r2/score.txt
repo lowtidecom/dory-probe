@@ -1,0 +1,10 @@
+V5         PASS  K1: L1CSR0 0x00000001; MAS1 0x80000100 MAS2 0x50010000 MAS3 0x4001003f
+V6         PASS  K1: r3 0x2a754; C after the Nexus write: nexus 0x12345678, cached 0x2a754, bypass 0x2a754
+V6 control PASS  K1: U after the Nexus write: nexus 0x12345678, cached 0x12345678, bypass 0x12345678
+V5         PASS  K2: L1CSR0 0x00000001; MAS1 0x80000100 MAS2 0x50010000 MAS3 0x4001003f
+V6         PASS  K2: r3 0x2a4fe; C after the Nexus write: nexus 0x12345678, cached 0x2a4fe, bypass 0x2a4fe
+V6 control PASS  K2: U after the Nexus write: nexus 0x12345678, cached 0x12345678, bypass 0x12345678
+V5         PASS  K3: L1CSR0 0x00000001; MAS1 0x80000100 MAS2 0x50010000 MAS3 0x4001003f
+V6         PASS  K3: r3 0x2a600; C after the Nexus write: nexus 0x12345678, cached 0x2a600, bypass 0x2a600
+V6 control PASS  K3: U after the Nexus write: nexus 0x12345678, cached 0x12345678, bypass 0x12345678
+9 pass, 0 fail

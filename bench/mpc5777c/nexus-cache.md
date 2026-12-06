@@ -50,3 +50,15 @@ apart, by `nexus-cache2.sh`, 3 boots, each `reset --halt`, `run-ram`, 0.5 s, `ha
 |---|---|---|---|
 | V5 | `exec 0x7FF2FAA6` (mfspr r31, L1CSR0), `regs`; then `exec` e_lis r31,0x1007 / mtspr MAS0 / tlbre / mfspr r31 MAS1, MAS2, MAS3, each read by `regs` | L1CSR0 DCE (bit 0) 1; MAS1 0x8000_0100, MAS2 0x5001_0000 (WIMGE 0), MAS3 0x4001_003F: what the program wrote | none |
 | V6 | `nexus write 0x40010800 0x12345678` (C's PA, past the cache), then C by `--view nexus`, `--view cached`, `--view bypass` | if the line is dirty in the cache and Nexus doesn't snoop: nexus 0x1234_5678, cached and bypass the count. If both read 0x1234_5678 and V5 holds, the Nexus write reached the cached line too, so Nexus is coherent both ways | U's PA (0x40010880, cache inhibited): the same write and the same three reads, all 0x1234_5678 |
+
+## After run 2 (2026-12-05, before run 3): DCWM
+
+Run 2 (`nexus-runs/cache-r2`, 9 pass 0 fail): L1CSR0 0x0000_0001 and entry 7 as written; after a Nexus write of
+0x1234_5678 to C's PA, Nexus reads the marker while `--view cached` and `--view bypass` still read the count. So C is
+in the cache, and a Nexus write doesn't reach it (not coherent that way). Run 1's fresh C is my program's fault:
+L1CSR0[DCWM] (bit 11) was 0, and with it 0 "the W page attribute from the MMU is ignored and all writes are treated as
+writethrough required". The cache was writethrough, so memory always had the count.
+
+Run 3: `cache-view-cb.s`, the same with L1CSR0 = DCE | DCWM (0x0010_0001), run by `nexus-cache.sh` with that image
+(`nexus-cache3.sh` sets BIN), scored by `nexus-cache-score.py`. The V1-V4 predictions as written above now apply
+unchanged: Nexus sees C as 0xC0C0_C0C0 running and halted, the three stuffed views see the count, F and U move.
