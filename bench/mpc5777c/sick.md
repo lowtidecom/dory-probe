@@ -29,3 +29,24 @@ write, as clklow.inc does; then with no `--khz`: the old build's `regs` and `res
 | K1e | new build, `reset --halt` with no `--khz`: rc 0, reset into debug, the BAM's MMU map set | K1b's `reset --halt` |
 | K1f | SYSDIV back to its reset value after K1e (the pin reset clears it) | K1a |
 | K1g | the stock image runs after the last `reset`, OSR 0x201 | none |
+
+## Run K1 results
+
+27 commands, 3 boots, every boot the same (nexus-runs/k1 on bench-d9).
+
+| # | Result |
+|---|---|
+| K1a | passes 3/3: SYSDIV 0x10 at reset, 0x0C after the write |
+| K1b | passes 3/3: the old build's `regs` and `reset --halt` both fail with "write at 0x40000000: e_ori r30 (or r31) didn't complete (OSR 0x201 [MCLK])", the incident's message |
+| K1c | passes 3/3: rc 0, OSR 0x209 (halted), TCK 1000 kHz with no check |
+| K1d | 3/3: the warning, and then `regs` itself worked at 1000 kHz (rc 0) |
+| K1e | passes 3/3: reset into debug at 0xFFFF_FFFC, the BAM's MMU map set, no `--khz` |
+| K1f | passes 3/3: SYSDIV 0x10 again |
+| K1g | passes 3/3: OSR 0x201 after `reset` |
+
+Two things beyond the predictions:
+- K1d says the stuffing itself is fine at a 1 MHz core clock if TCK is slow: it's the check, run at the cached
+  6 MHz, that fails. So a later improvement could have the check step its clock down rather than give up. As it
+  is, the command goes on at 1000 kHz, which is what worked here.
+- After the old build's failed check the core sat halted at pc 0x0000_0004 (later 0x8), IR 0xFFFF_FFFF: the
+  stuffed instructions that "didn't complete" did leave the core somewhere odd. The pin reset clears it all.
