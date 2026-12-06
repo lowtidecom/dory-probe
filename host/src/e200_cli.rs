@@ -1800,3 +1800,254 @@ pub fn etpu_break(ctx: &mut Ctx) -> Result<(), Fail> {
         Ok(())
     })
 }
+
+/// The program's next instruction from a debug-entry image: the CPUSCR PC with PCOFST 0 (2026-11-30, e200_trace.rs);
+/// with a PC offset, where [`e200::Cpuscr::resume_image`]'s no-op hands on to (its PC + 4)
+fn gdb_pc(c: &e200::Cpuscr) -> u32 {
+    if c.ctl & e200::ctl::PCOFST == 0 {
+        return c.pc;
+    }
+    c.resume_image().map(|i| i.pc.wrapping_add(4)).unwrap_or(c.pc)
+}
+
+/// `e200 gdbserver`'s cores. The JTAG engine is held for the whole session (the TAP enable kept), each access on one
+/// core's OnCE ([`dory_probe::e200_multi::on_core`]); an MPC5777C's two cores halt and resume together through
+/// ACCESS_AUX_PAR.
+struct GdbCores {
+    j: Option<J>,
+    cores: usize,
+    breaks: Vec<u32>,
+    /// A pc gdb set, and the jump image that holds it (a no-op at pc - 4): reported while the core still holds
+    /// that image, since the image's own PC is the no-op's
+    set_pc: [Option<(u32, e200::Cpuscr)>; 2],
+}
+
+fn gs<T>(r: Result<T, Error>) -> Result<T, String> {
+    r.map_err(|e| e.to_string())
+}
+
+impl GdbCores {
+    fn on<T>(&mut self, cpu: usize, f: impl FnOnce(&mut O) -> Result<T, Error>) -> Result<T, String> {
+        let j = self.j.take().ok_or("the JTAG engine was lost on an earlier error")?;
+        let (j, v) = gs(dory_probe::e200_multi::on_core(j, cpu, f))?;
+        self.j = Some(j);
+        Ok(v)
+    }
+
+    fn both<T>(&mut self, f: impl FnOnce(J) -> Result<(J, T), Error>) -> Result<T, String> {
+        let j = self.j.take().ok_or("the JTAG engine was lost on an earlier error")?;
+        let (j, v) = gs(f(j))?;
+        self.j = Some(j);
+        Ok(v)
+    }
+}
+
+/// A core halted on one of its own IACs is stepped past it alone, that IAC off for the step (as Once::resume does),
+/// since a resume through ACCESS_AUX_PAR refuses it. ERR009856: with the other core halted this starts both SWTs.
+fn step_off_iac(o: &mut O) -> Result<(), Error> {
+    use e200::{dbcr0, rs};
+    let Some(e) = o.entry else { return Ok(()) };
+    let Ok(img) = e.resume_image() else { return Ok(()) };
+    let en = o.read32(rs::DBCR0)? & dbcr0::USER;
+    let mut at = 0;
+    for (r, bit) in [(rs::IAC1, dbcr0::IAC1), (rs::IAC2, dbcr0::IAC2), (rs::IAC3, dbcr0::IAC3), (rs::IAC4, dbcr0::IAC4)] {
+        if en & bit != 0 && o.read32(r)? == img.pc {
+            at |= bit;
+        }
+    }
+    if at != 0 {
+        o.set_dbcr0(en & !at)?;
+        let r = o.step();
+        o.set_dbcr0(en)?;
+        match r {
+            Ok(_) | Err(Error::Fault(_)) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
+impl dory_probe::gdb_rsp::Target for GdbCores {
+    fn threads(&self) -> usize {
+        self.cores
+    }
+
+    fn halt_all(&mut self) -> Result<(), String> {
+        if self.cores == 2 {
+            return self.both(|j| dory_probe::e200_multi::halt_both(j, false).map(|(j, _, _)| (j, ())));
+        }
+        self.on(0, |o| o.halt().map(|_| ()))
+    }
+
+    fn resume_all(&mut self) -> Result<(), String> {
+        for cpu in 0..self.cores {
+            self.on(cpu, step_off_iac)?;
+        }
+        if self.cores == 2 {
+            return self.both(|j| dory_probe::e200_multi::go_both(j).map(|(j, _, _)| (j, ())));
+        }
+        self.on(0, |o| o.resume())
+    }
+
+    fn stopped(&mut self) -> Result<Option<usize>, String> {
+        for cpu in 0..self.cores {
+            if self.on(cpu, |o| Ok(o.halted()))? {
+                return Ok(Some(cpu));
+            }
+        }
+        Ok(None)
+    }
+
+    fn step(&mut self, t: usize) -> Result<(), String> {
+        self.on(t, |o| match o.step() {
+            // an exception taken instead: the core is in its handler, which is where a step goes
+            Ok(_) | Err(Error::Fault(_)) => Ok(()),
+            Err(e) => Err(e),
+        })
+    }
+
+    fn read_regs(&mut self, t: usize) -> Result<[u32; dory_probe::gdb_rsp::NREGS], String> {
+        use dory_probe::gdb_rsp as g;
+        let (mut r, e) = self.on(t, |o| {
+            let e = o.entry.ok_or_else(|| Error::Transport("the core isn't halted".into()))?;
+            let mut r = [0u32; g::NREGS];
+            for n in 0..32 {
+                r[n] = o.read_gpr(n as u32)?;
+            }
+            r[g::REG_PC] = gdb_pc(&e);
+            r[g::REG_MSR] = e.msr;
+            r[g::REG_CR] = o.read_cr()?;
+            r[g::REG_LR] = o.read_spr(e200::spr::LR)?;
+            r[g::REG_CTR] = o.read_spr(e200::spr::CTR)?;
+            r[g::REG_XER] = o.read_spr(e200::spr::XER)?;
+            Ok((r, e))
+        })?;
+        if let Some((pc, img)) = self.set_pc[t] {
+            if img == e {
+                r[g::REG_PC] = pc;
+            }
+        }
+        Ok(r)
+    }
+
+    fn write_reg(&mut self, t: usize, n: usize, v: u32) -> Result<(), String> {
+        use dory_probe::gdb_rsp as g;
+        let mut set = None;
+        self.on(t, |o| match n {
+            0..=31 => o.write_gpr(n as u32, v),
+            g::REG_PC => o.set_pc(v).map(|()| set = o.entry.map(|e| (v, e))),
+            g::REG_MSR => {
+                let mut e = o.entry.ok_or_else(|| Error::Transport("the core isn't halted".into()))?;
+                e.msr = v;
+                o.entry = Some(e);
+                Ok(())
+            }
+            g::REG_CR => o.write_cr(v),
+            g::REG_LR => o.write_spr(e200::spr::LR, v),
+            g::REG_CTR => o.write_spr(e200::spr::CTR, v),
+            g::REG_XER => o.write_spr(e200::spr::XER, v),
+            _ => Err(Error::Transport(format!("register {n}: no such register"))),
+        })?;
+        if set.is_some() {
+            self.set_pc[t] = set;
+        }
+        Ok(())
+    }
+
+    fn read_mem(&mut self, t: usize, addr: u32, len: usize) -> Result<Vec<u8>, String> {
+        self.on(t, |o| o.read_bytes(addr, len))
+    }
+
+    /// Whole words written as they are; a part word is read, merged and written back
+    fn write_mem(&mut self, t: usize, addr: u32, data: &[u8]) -> Result<(), String> {
+        self.on(t, |o| {
+            let start = addr & !3;
+            let end = (addr as u64 + data.len() as u64 + 3) & !3;
+            let n = ((end - start as u64) / 4) as usize;
+            let mut b: Vec<u8> = if start == addr && data.len().is_multiple_of(4) { vec![0; n * 4] } else { o.read_bytes(start, n * 4)? };
+            let off = (addr - start) as usize;
+            b[off..off + data.len()].copy_from_slice(data);
+            o.write_words(start, &be_words(&b))
+        })
+    }
+
+    fn set_break(&mut self, addr: u32) -> Result<(), String> {
+        for cpu in 0..self.cores {
+            self.on(cpu, |o| dbg::set_break(o, addr).map(|_| ()))?;
+        }
+        if !self.breaks.contains(&addr) {
+            self.breaks.push(addr);
+        }
+        Ok(())
+    }
+
+    fn clear_break(&mut self, addr: u32) -> Result<(), String> {
+        for cpu in 0..self.cores {
+            self.on(cpu, |o| dbg::clear(o, Some(addr)).map(|_| ()))?;
+        }
+        self.breaks.retain(|&a| a != addr);
+        Ok(())
+    }
+
+    fn detach(&mut self) -> Result<(), String> {
+        for a in std::mem::take(&mut self.breaks) {
+            for cpu in 0..self.cores {
+                self.on(cpu, |o| dbg::clear(o, Some(a)).map(|_| ()))?;
+            }
+        }
+        self.resume_all()
+    }
+
+    fn monitor(&mut self, cmd: &str) -> Result<String, String> {
+        match cmd.trim() {
+            "status" | "" => {
+                let mut out = String::new();
+                for cpu in 0..self.cores {
+                    let (osr, pc) = self.on(cpu, |o| Ok((o.status()?.to_string(), o.entry.map(|e| gdb_pc(&e)))))?;
+                    out += &format!("core {cpu}: OSR {osr}{}\n", pc.map(|p| format!(" pc {p:#010x}")).unwrap_or_default());
+                }
+                out += &format!("breakpoints (IAC, on every core): {}\n", self.breaks.iter().map(|a| format!("{a:#010x}")).collect::<Vec<_>>().join(" "));
+                Ok(out)
+            }
+            c => Err(format!("monitor {c}: only 'status'")),
+        }
+    }
+}
+
+/// `e200 gdbserver`: GDB's remote protocol on 127.0.0.1:PORT for one connection. The cores are halted when gdb
+/// connects; `detach` clears the breakpoints this session set and resumes them, `kill` clears them and leaves the
+/// cores halted.
+pub fn gdbserver(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::gdb_rsp::{self as g, Target as _};
+    let port = ctx.num_or("--port", 3333);
+    let Ok(port) = u16::try_from(port) else {
+        return Err(Fail::usage(format!("--port {port}: 0 to 65535")));
+    };
+    let log = ctx.flag("--log");
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    let cores = if id & 0x0FFF_FFFF == 0x0837_701D { 2 } else { 1 };
+    let l = std::net::TcpListener::bind(("127.0.0.1", port)).map_err(|e| Fail::new("io", format!("127.0.0.1:{port}: {e}")))?;
+    let port = l.local_addr().map(|a| a.port()).unwrap_or(port);
+    // on stderr at once, so a script can wait for it (stdout is the result at the end)
+    eprintln!("dory: gdbserver on 127.0.0.1:{port}, {cores} core{} (target remote :{port})", if cores == 2 { "s as threads 1 and 2" } else { "" });
+    let (mut c, peer) = l.accept().map_err(|e| Fail::new("io", format!("accept: {e}")))?;
+    c.set_nodelay(true).ok();
+    let mut s = g::Session::new(GdbCores { j: Some(j), cores, breaks: vec![], set_pc: [None, None] }, "powerpc:common");
+    if log {
+        s.log = Some(Box::new(|m: &str| eprintln!("{m}")));
+    }
+    let start = s.t.halt_all().map_err(|m| Fail::new("wire_error", format!("halting at the start: {m}")));
+    let served = start.and_then(|()| s.serve(&mut c).map_err(|e| Fail::new("io", format!("gdb connection: {e}"))));
+    // whatever happened: our breakpoints off; a detach resumed (it answered OK), a kill or a dropped line leaves them
+    let mut t = s.t;
+    for a in t.breaks.clone() {
+        let _ = dory_probe::gdb_rsp::Target::clear_break(&mut t, a);
+    }
+    ctx.put("peer", peer.to_string());
+    ctx.put("port", port);
+    ctx.put("cores", cores);
+    served?;
+    Ok(())
+}

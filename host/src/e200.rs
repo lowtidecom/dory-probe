@@ -941,6 +941,12 @@ impl<J: Jtag> Once<J> {
         Ok(self.exec(vle::MFCR_R31, 0, false)?.wbbr_lo)
     }
 
+    /// mtcrf 0xFF through r31
+    pub fn write_cr(&mut self, v: u32) -> Result<(), Error> {
+        self.scratch_write(v)?;
+        self.exec(vle::MTCRF_FF_R31, 0, false).map(|_| ())
+    }
+
     /// MSR and PC are the program's as saved at entry; changing them changes what resume puts back
     pub fn set_pc(&mut self, pc: u32) -> Result<(), Error> {
         let e = self.need_halt()?;

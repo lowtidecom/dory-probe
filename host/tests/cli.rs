@@ -349,6 +349,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-etpu-go", &["e200", "etpu", "go", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-break", &["e200", "etpu", "break", "0x80c", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-break-neither", &["e200", "etpu", "break", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-gdbserver-bad-port", &["e200", "gdbserver", "--port", "70000", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-force-running", &["e200", "etpu", "force", "0xf7c0407f", "--fake", "e200z7", "--khz", "1000"]),
     ("e200-etpu-not-mpc5777c", &["e200", "etpu", "status", "--fake", "e200", "--khz", "1000"]),
     ("e200z7-halt-both-tb", &["e200", "halt", "--both", "--tb", "--fake", "e200z7", "--khz", "1000"]),
@@ -593,4 +594,85 @@ fn parts_dir_and_part() {
     let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
     assert_eq!(j["part"]["name"], "mpc5606b");
     assert!(j["part"]["by"].as_str().unwrap().starts_with("--part mpc5606b; the chain read IDCODEs 0x4ba00477 0x06419041"), "{}", j["part"]);
+}
+
+/// `e200 gdbserver` on the fake z7, driven over TCP as gdb would: both cores as threads, registers, memory, a
+/// breakpoint, a step, detach
+#[test]
+fn e200_gdbserver_on_the_fake_z7() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::process::Stdio;
+    let mut child = Command::new(DORY)
+        .args(["e200", "gdbserver", "--port", "0", "--fake", "e200z7", "--khz", "1000", "--json"])
+        .current_dir(fixtures())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut err = BufReader::new(child.stderr.take().unwrap());
+    let mut line = String::new();
+    let port: u16 = loop {
+        line.clear();
+        assert!(err.read_line(&mut line).unwrap() > 0, "dory ended before it listened");
+        if let Some(p) = line.split("127.0.0.1:").nth(1) {
+            break p.split(|c: char| !c.is_ascii_digit()).next().unwrap().parse().unwrap();
+        }
+    };
+    assert!(line.contains("2 cores"), "{line}");
+    let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let mut ask = |body: &str| -> String {
+        let sum = body.bytes().fold(0u8, |a, b| a.wrapping_add(b));
+        write!(c, "${body}#{sum:02x}").unwrap();
+        let mut b = [0u8; 1];
+        c.read_exact(&mut b).unwrap();
+        assert_eq!(b[0], b'+', "{body}: not acked");
+        let mut r = Vec::new();
+        loop {
+            c.read_exact(&mut b).unwrap();
+            if b[0] == b'$' {
+                break;
+            }
+        }
+        loop {
+            c.read_exact(&mut b).unwrap();
+            if b[0] == b'#' {
+                break;
+            }
+            r.push(b[0]);
+        }
+        let mut cs = [0u8; 2];
+        c.read_exact(&mut cs).unwrap();
+        c.write_all(b"+").unwrap();
+        String::from_utf8(r).unwrap()
+    };
+    assert!(ask("qSupported:multiprocess+").contains("qXfer:features:read+"));
+    assert!(ask("qXfer:features:read:target.xml:0,fff").contains("org.gnu.gdb.power.core"));
+    assert_eq!(ask("qfThreadInfo"), "m1,2");
+    assert_eq!(ask("?"), "T05thread:1;");
+    let g0 = ask("g");
+    assert_eq!(g0.len(), 38 * 8, "{g0}");
+    assert_eq!(ask("Hg2"), "OK");
+    let g1 = ask("g");
+    assert_eq!(g1.len(), 38 * 8);
+    assert_ne!(&g0[32 * 8..33 * 8], &g1[32 * 8..33 * 8], "both cores at the same pc: thread 2 isn't Core1");
+    assert_eq!(ask("P5=12345678"), "OK");
+    assert_eq!(ask("p5"), "12345678");
+    // whole words first (SRAM ECC: a part word is read, merged and written, and unwritten SRAM can't be read)
+    assert_eq!(ask("M40000100,8:0102030405060708"), "OK");
+    assert_eq!(ask("M40000105,2:a6a7"), "OK");
+    assert_eq!(ask("m40000101,6"), "02030405a6a7");
+    assert_eq!(ask("Z0,40000200,4"), "OK");
+    assert!(ask("qRcmd,737461747573").len() > 10);
+    // Core1 runs two `e_b .` words from 0x4001_0800 (fake_e200.rs): the pc set to the second, a step stays there
+    assert_eq!(&g1[32 * 8..33 * 8], "40010800");
+    assert_eq!(ask("P20=40010804"), "OK");
+    assert_eq!(ask("p20"), "40010804");
+    assert_eq!(ask("s"), "T05thread:2;");
+    assert_eq!(ask("p20"), "40010804");
+    assert_eq!(ask("D"), "OK");
+    let mut out = String::new();
+    child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+    assert!(child.wait().unwrap().success(), "{out}");
+    assert!(out.contains("\"cores\":2"), "{out}");
 }

@@ -19,6 +19,7 @@ pub mod doctor;
 pub mod e200;
 pub mod e200_client;
 pub mod e200_etpu;
+pub mod gdb_rsp;
 pub mod e200_debug;
 pub mod e200_fast;
 pub mod e200_nexus;

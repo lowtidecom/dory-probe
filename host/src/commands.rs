@@ -512,6 +512,14 @@ pub static TABLE: &[Cmd] = &[
         e2::bus_watch,
     ),
     c(
+        &["e200", "gdbserver"],
+        &[opt("--port", Num, "PORT", "on 127.0.0.1 (3333; 0 picks one, said on stderr)"), flag("--log", "each packet and reply on stderr")],
+        JT,
+        Debug,
+        "GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2, halted and resumed together",
+        e2::gdbserver,
+    ),
+    c(
         &["e200", "etpu", "id"],
         &[],
         JT,
