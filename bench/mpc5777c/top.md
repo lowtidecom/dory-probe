@@ -55,3 +55,8 @@ reset. Fake `e200z7-c1reset` (Core1 held) and golden `e200z7-top-c1reset` cover 
 gdb-flash.md F1 (the gdbserver couldn't halt a core in reset).
 
 A sample of both cores and the three eTPU words takes about 11 ms at 5 MHz (500 in 5.4 s).
+
+## T1r, pre-registered before it ran
+
+T1 again with dory-probe 19f39c9 (`top1r.sh`, 3 boots: `reset`, sleep 1, `top --samples 500`, `status`):
+Core1 `reads` 0 and `reset_reads` 500, no targets, and the text says it's held in reset; Core0 as T1.
