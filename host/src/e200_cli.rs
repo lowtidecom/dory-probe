@@ -68,7 +68,7 @@ fn connect_with(ctx: &mut Ctx, check: bool) -> Result<(O, u32), Fail> {
             // clock rather than fail here (it may still fail on its own stuffing, but not on the check's)
             Err(e) => {
                 let k = dory_probe::tck::START_KHZ;
-                ctx.warn(format!("TCK check failed ({e}); going on at {k} kHz unchecked. A slow core clock does this (SIU_SYSDIV /16): `e200 reset` recovers"));
+                ctx.warn(format!("TCK check failed ({e}); going on at {k} kHz unchecked. A core that can't run stuffed instructions does this (a slow clock, SIU_SYSDIV /16; or a hang, as P217's machine checks): `e200 reset` needs no check and recovers it (hang-reset.md)"));
                 ctx.put("tck", json!({"khz": k, "source": "start clock: the check failed", "check_error": e.to_string()}));
                 ctx.tck_khz = Some(k);
                 o = match t.o.take() {

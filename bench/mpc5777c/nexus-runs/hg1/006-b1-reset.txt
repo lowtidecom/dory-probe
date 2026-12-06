@@ -1,0 +1,3 @@
+$ dory e200 reset --probe 1C3EB85637B5D9F5 --tap-enable GP8
+reset, running (OSR 0x000 [])
+(rc 0)

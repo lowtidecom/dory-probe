@@ -1,0 +1,4 @@
+$ dory e200 status --probe 1C3EB85637B5D9F5 --tap-enable GP8
+IDCODE 0x1837701d  OSR 0x209 [MCLK DEBUG]
+pc 0x4007e090  ir 0x00000000  msr 0x00000000  ctl 0x00000206  wbbr 0xdeadbeef 0x00000000
+(rc 0)

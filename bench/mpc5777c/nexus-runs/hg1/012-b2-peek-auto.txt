@@ -1,0 +1,4 @@
+$ dory e200 peek 0x40000000 1 --probe 1C3EB85637B5D9F5 --tap-enable GP8
+TCK check failed (transport: write at 0x40000000: e_stmw didn't complete (OSR 0x309 [MCLK ERR DEBUG])); going on at 1000 kHz unchecked. A slow core clock does this (SIU_SYSDIV /16): `e200 reset` recovers
+dory e200 peek: transport: read at 0x40000000: transport: instruction 0x53fe0000 was pre-empted by an exception (OSR 0x309 [MCLK ERR DEBUG])
+(rc 1)

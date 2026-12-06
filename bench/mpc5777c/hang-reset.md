@@ -26,3 +26,22 @@ Predictions, 3/3:
 - dory-819cd22's `reset` fails, as H saw (the control: if it works, the hang isn't the one H had).
 - today's `reset` returns rc 0 without `--khz`, and after it `status` is OSR 0x201 with the stock image running.
 If today's reset fails, the fall-back needs building after all (a RESET_B pulse at the start clock with no OnCE).
+
+## HG1 results
+
+~/dory-n33 0307cef, nexus-runs/hg1 (H's image not copied into the repo), 3 boots, the same each time:
+
+| Step | Result |
+|---|---|
+| run-ram P217 | rc 3, no stop at done in 15 s, halted after at pc 0x4007_E090: the hang |
+| `status` (no check) | rc 0, OSR 0x209 [MCLK DEBUG] |
+| `peek 0x4000_0000` (auto) | rc 1: the check failed ("e_stmw didn't complete", OSR 0x309 [MCLK ERR DEBUG]), went on at 1000 kHz with the warning, and the peek itself failed the same way |
+| dory-819cd22 `reset` (control) | rc 1, the same e_stmw failure: what H saw |
+| today's `e200 reset` | rc 0, "reset, running" |
+| `status`, `safety` after | OSR 0x201, the stock image running, FCCU NORMAL |
+
+All as predicted. The fall-back the list asks for is already there: `reset` never runs the check, it goes at the
+start clock with OnCE scans and the pin (387f5b8), so there's nothing to fall back from, and the JSON's
+`tck.source` says "start clock, no check". The stuck core can't take stuffed instructions at all (ERR in the OSR), not
+just at speed, which is why every TCK failed for H. The one change: the check's warning blamed a slow clock only,
+and now names a hang like this one too, and says `e200 reset` recovers it.
