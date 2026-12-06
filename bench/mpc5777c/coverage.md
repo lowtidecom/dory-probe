@@ -129,3 +129,24 @@ Core1 sat in reset every time (0 reads). Nothing was ever outside a function.
   takes hours here).
 - C1g holds: 108-110 of the 118 reached never showed up in 20 s, mostly IVORs, start-up and error paths.
 - C1h holds: rc 0 throughout, OSR 0x201 at each boot's end.
+
+### C1s against the full-budget walk (2026-12-06, ninth list item 4)
+
+The full walk: the same devb-stock2.elf, m77-core 68d755d6's dulsec, default budget, 4 h 18 min, 4.8 GB, rc 1
+(findings), cov/stock2-walk-full.json. It ended on its budget too (`walk_ended_by: budget`, 4,000,337 steps of
+4,000,000). Against the 300k walk it reaches 121 functions, not 118 (f_0081482c, f_008153b4 and f_008153ec added),
+and 347 access sites, the same 347.
+
+All six functions C1s saw run but the walk calls unreachable are still unreached, f_0081aa2c (the idle loop, ~3800
+of every 20 s of reads) among them. So I was wrong in C1s to put all six down to the 300k budget: thirteen times the
+budget changes nothing for them. The boot-writes stores say the same: the 55 store sites the board runs that the
+300k walk marks unreached are unreached in the full walk too (73 of 89 store pcs ran, the same 55).
+
+Why, as far as I can see from the code (I haven't stepped the walker): the reached callers decide on SIU_SYSDIV
+(0xC3F9_09A0), which the boot sets to 0x0400_3110 (BW1). f_008135b8 switches through a jump table at 0x0082_0E28 on
+SYSDIV bits 13:12, which are 3 on the board, and case 3 (0x0081_3616) is the `e_bl f_008132ec` at 0x0081_361C.
+f_00813736 tests SYSDIV bit 24 before its own call to f_008132ec. f_00813574's three callers are further cases of
+f_008135b8 (by clock id). The idle loop's chain (f_0081aa2c <-- f_00819784/f_00819a38 <-- f_0081a87c <-- 0x0081_AF60)
+is unreached all the way up, so I can't say where it starts. That's G7882, sent to C. I'm not calling it a SYSDIV bug
+until C has looked: the walk may simply spend its 4M steps elsewhere first (C saw it walk the INTC set-up ~2569
+times).
