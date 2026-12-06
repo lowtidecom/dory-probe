@@ -21,8 +21,7 @@ for n in $EN 30; do
     echo "$t pre  $(saf $t-pre) EINOUT $(ein)" | tee -a "$O/score.txt"
     q e200 nexus write $(h "F + 0xDC") $(h $n) --no-readback > "$O/$t-fake.txt" 2>&1
     sleep 0.5
-    echo "$t fake: $(tr '
-' ' ' < "$O/$t-fake.txt") err: $(tail -1 "$O/err.txt" 2>/dev/null)" | tee -a "$O/score.txt"
+    echo "$t fake: $(paste -sd" " "$O/$t-fake.txt") err: $(tail -1 "$O/err.txt" 2>/dev/null)" | tee -a "$O/score.txt"
     echo "$t post $(saf $t-post) EINOUT $(ein) $(q e200 status | head -1)" | tee -a "$O/score.txt"
     q e200 nexus write $(h "F + 0x90") 0xAB3498FE --no-readback > "$O/$t-clr.txt" 2>&1
     q e200 nexus write $(h "F + 0x80 + 4 * (n / 32)") $(h "1 << (n % 32)") --no-readback >> "$O/$t-clr.txt" 2>&1
