@@ -1187,6 +1187,12 @@ behaviour until reflashed, which only matters with a tap-enable pin held over a 
 **Not the whole story** (endurance.md runs 1-3, below): under load NCF 9 comes back with the core running too, on
 2b756e6, about 1 in 70 processes, and never inside one `dory serve` session. G7399 is open again.
 
+**The rest of it** (ncf9.md runs 10-12, N's fourth list): it's the JCOMP rise itself, about 1 in 280 rises.
+Processes that only open and close with no tap-enable: 0 in 1400; the same with JCOMP cycled: 6 in 1400. Driving
+it low before letting go changes nothing (15 vs 16 in 2800), so it isn't the fall. Kept up between processes: 0 in
+1400 against 5 in 1400 released, interleaved. So `--tap-enable` now leaves the pin driven at the end, and
+`--tap-release` lets it go (owner to confirm the default). Host only; the Dory wasn't reflashed.
+
 ## eTPU Nexus: `e200 etpu` (NDEDI/NSEDI, 2026-12-06)
 
 `dory e200 etpu id|status|halt|step|force|break|go` reach an MPC5777C's eTPU engines through the NDEDI (JTAGC IR
@@ -1269,3 +1275,23 @@ Lockstep guard is the section above. The rest, all on the DEVB, Dory 1C3EB85637B
 Fixed on the way: a core held in reset (Core1 on the stock image) is skipped by `top` (its PC FIFO is stale) and
 by the gdbserver (it serves Core0 alone); `p`/`P` use gdb's register numbers (pc..xer 64-69, as target.xml says);
 `etpu regs`/`force` hold DC DBR around forced words (G7706).
+
+## N's fourth list: G7399's rest, `safety`, `edma`, `dis`, `coverage` (2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| NCF 9 with JCOMP kept up vs released, `e200 status` x 700 a block | K 0 in 1400, R 5 in 1400; every process rc 0 | ncf9.md run 12 |
+| `e200 safety` on stock | lockstep on, SIU_RSR 0x4000_8080, NORMAL, NCF 42+43 (NCF_S1 0xC00), reset enables NCF 6/12/14, ERM/PMC/CMU clean; 250 ms | safety.md SF1a |
+| `e200 safety` on C's S6r1 / S6r3c at 25 s | S6r1: NCF_S1 0x800, NCF 42 armed (alarm, time-out, NCF_TO 4000), NORMAL. S6r3c: FAULT (STAT 0x3B/0x0B by OP3) with IRQ_STAT 0x2, where the image's own OP10-only log says NORMAL | safety.md SF1b/c |
+| `e200 edma` after H's P66, halted then running | the same JSON both ways; ch0-ch5 as P66 left them (ELINK mismatch on ch4, ch5's mapped word read in the MLNO view with the MLOFFYES reading beside it, ES 0x508 kept with VLD clear); 2 block reads, 64 TCDs | edma.md E1 |
+| `e200 edma` on stock | eDMA_A EMLM on, ch0 512 commands into eQADC_A CFPR0 (done), ch3 results from RFPR1 (ERQ on); eDMA_B idle | edma.md E1j |
+| `e200 dis` / `monitor dis` | VLE by objdump 2.46 (bench) on a VLE-flagged ELF of the bytes; idle loop at 0x0081_AB2E, `wrteei 0` at the entry | vle-dis.md D1 |
+
+Things these turned up:
+- FCCU_STAT's state is only refreshed by OP3 (C's guess, now seen): S6r3c is in FAULT while STAT read after OP10
+  says NORMAL. Anything that reads STAT should do OP3 first.
+- After an SGE (unaligned DLASTSGA with ESG), eDMA ch3's DADDR was written back as DADDR + DLAST_SGA
+  (0x4007_F210 + 0x4007_F408 = 0x800F_E618), as if the scatter/gather pointer were an adjustment. Not in the RM
+  that I can see; for H.
+- The extracted memory map table in RM chapter 2 reads a row late around 0xFFF4_xxxx-0xFFF8_xxxx (eDMA_A, ERM,
+  eQADC_A); H's probes and the part file use the silicon's addresses.
