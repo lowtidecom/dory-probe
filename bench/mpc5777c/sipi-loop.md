@@ -154,3 +154,18 @@ Where this leaves the model (m77-sipi-1 and around it):
 - TID is a 3-bit counter shared by all channels (1, 2, ... 7, 0), not random.
 - SIPI is at 0xFFE6_C000, LFAST at 0xFFFD_8000. The stock image halts both through SIU_HLT2 bit 16.
 - In one reproducible order a read answer sets RAR, with no SIPI_ERR bit, without writing CDRn.
+
+## Added after run 6 (before run 7): one change at a time from run 5's P (`sipi-min.sh`)
+
+Coordinator's ask: the minimal sequence. V and W each changed more than one thing from P. W's ID request cleared
+RAR with 0xF8 (P's T1 writes 0x80 alone), as well as having no timeout. So this time it's P (C1 timed out, loopback
+on, T1 ID with RAR cleared by 0x80, T2 write with ACKR cleared by 0x08, T3 read) with one change per arm, three
+boots each, and a second read (T4) after T3 in every arm, CDR3 preset to 0xDEADBEEF before each read.
+
+| arm | change from P | Prediction (T3; T4) |
+|---|---|---|
+| A | none (control) | T3 RAR with CDR3 0xDEADBEEF (lost, as in runs 2 and 5); T4: my guess correct (0xC0DE_0003) |
+| B | no T2 (so the word is 0x1111_1111) | my guess: correct. I think the write is part of it |
+| C | no T1 | no guess, a coin toss |
+| D | T1's RAR cleared with 0xF8 | my guess: lost (I don't think the clear value matters) |
+| E | T2's ACKR cleared with 0xF8 | lost, same reason |
