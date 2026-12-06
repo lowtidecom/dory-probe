@@ -445,6 +445,14 @@ pub static TABLE: &[Cmd] = &[
         e2::pmc,
     ),
     c(
+        &["e200", "safety"],
+        &[],
+        JT,
+        Debug,
+        "an MPC5777C: lockstep, the FCCU (state by OP3, NCF status by OP10, each set NCF named and its reaction), the ERM channels, PMC and CMU events, SIU_RSR; over Core0's Nexus, nothing halted",
+        e2::safety,
+    ),
+    c(
         &["e200", "dis"],
         &[
             pos_opt("ADDR", Addr, "where to start (default: the pc if halted, else the newest PC FIFO target: nothing halted)"),

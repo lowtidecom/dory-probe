@@ -615,6 +615,13 @@ impl FakeE200 {
             if (0xC3F8_0000..0xC3F8_0200).contains(&a) {
                 return (n == 4 && a.is_multiple_of(4)).then(|| self.fccu.get(&a).copied().unwrap_or(0));
             }
+            // ERM, PMC and the CMUs read as a clean part (e200 safety)
+            if [(0xFFF6_0000, 0xFFF6_0200), (0xC3FB_C000, 0xC3FB_C100), (0xC3E6_C200, 0xC3E6_C440)]
+                .iter()
+                .any(|&(lo, hi)| (lo..hi).contains(&a))
+            {
+                return (n == 4 && a.is_multiple_of(4)).then_some(0);
+            }
             if let Some(v) = self.z7_clock_load(a, n) {
                 return v;
             }
@@ -685,7 +692,8 @@ impl FakeE200 {
                 if n != 4 || !a.is_multiple_of(4) {
                     return false;
                 }
-                self.fccu.insert(a, v);
+                // an operation on CTRL finishes at once: OPS 3 (successful)
+                self.fccu.insert(a, if a == 0xC3F8_0000 { (v & !0xC0) | 0xC0 } else { v });
                 return true;
             }
             if n == 4 && a == 0xFFF3_C000 {

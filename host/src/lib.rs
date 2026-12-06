@@ -81,6 +81,7 @@ pub mod cli;
 pub mod commands;
 pub mod e200_cli;
 pub mod vle_dis;
+pub mod e200_safety;
 pub mod flash_cli;
 pub mod find_cli;
 pub mod la_cli;

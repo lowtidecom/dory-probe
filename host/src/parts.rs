@@ -102,6 +102,33 @@ pub struct PartFile {
     pub bus: Option<BusSection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clocks: Option<Clocks>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub safety: Option<Safety>,
+}
+
+/// The safety blocks `dory e200 safety` reads (an MPC5777C): where they are, and the names of the FCCU's NCF
+/// channels and the ERM's channels, by number
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Safety {
+    pub fccu: u32,
+    pub erm: u32,
+    /// ERM channels in use (the ERM has SR0-SR2: channels 0-19)
+    pub erm_channels: u32,
+    pub siu_rsr: u32,
+    pub siu_lockstep: u32,
+    pub pmc: u32,
+    /// CMU_0's base; CMU_n at `cmu + n * cmu_step`
+    pub cmu: u32,
+    pub cmu_step: u32,
+    pub cmus: u32,
+    /// NCF names, by channel number
+    pub ncf: Vec<String>,
+    /// ERM channel names, by channel number
+    pub erm_names: Vec<String>,
+    pub cite: String,
+    #[serde(default = "not_run")]
+    pub checked: String,
 }
 
 /// The named behaviours in Rust a part file can ask for (docs/147 §147.5, Q5): logic data can't say, at the family

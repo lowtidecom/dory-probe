@@ -2547,3 +2547,26 @@ pub fn dis(ctx: &mut Ctx) -> Result<(), Fail> {
         Ok(())
     })
 }
+
+/// `e200 safety`: the safety blocks in one read (e200_safety.rs), over Core0's Nexus
+pub fn safety(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_multi::on_core;
+    let s = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.safety.clone()).ok_or_else(|| Fail::new("unsupported", "no [safety] in the mpc5777c part file"))?;
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("safety: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    let (_, r) = on_core(&mut j, 0, |o| dory_probe::e200_safety::read(o, &s))?;
+    let (lines, v) = dory_probe::e200_safety::report(&r, &s);
+    for l in lines {
+        ctx.say(l);
+    }
+    if let serde_json::Value::Object(m) = v {
+        for (k, v) in m {
+            ctx.put(&k, v);
+        }
+    }
+    Ok(())
+}

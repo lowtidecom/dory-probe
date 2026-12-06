@@ -41,6 +41,30 @@ boot_rom = { name = "BAM", base = 0xFFFFC000, size = 0x4000, what = "the boot as
 cite = "RM Rev. 8.1 Table 4-1 (system memory map, pp.129-133) and Table 4-2 (flash memory map)"
 checked = "bench 2026-12-04: Core0 halted at 0x0081AB42 (Large blocks), the DEVB's previous image running; SRAM at 0x40000000 read and written by the e200 doctor's clock check"
 
+[safety]
+fccu = 0xC3F80000
+erm = 0xFFF60000
+erm_channels = 20
+siu_rsr = 0xC3F9000C
+siu_lockstep = 0xC3F909D4
+pmc = 0xC3FBC000
+cmu = 0xC3E6C200
+cmu_step = 0x40
+cmus = 9
+ncf = [
+    "TEMP_ERROR", "LVD_ERROR", "HVD_ERROR", "DPMC_SELF_TEST", "MEMORY_DCF_SAFETY_ERR", "SSCM_XFER_ERR", "STCU_UF", "STCU_RF",
+    "STCU_LMBIST_USR_ERR", "SPURIOUS_DEBUG_SSCM_ACTIVATION", "RCCU_0", "RCCU_1", "WDRS_DBRC0", "WDRS_DBRC1", "SWTRS0", "SWTRS1",
+    "SWTINT0", "FLASH_INIT", "SSCM_INIT", "PER_CE", "PER_UCE", "FLS_CE", "FLS_UCE", "PLL_0",
+    "PLL_1", "CMU_0_OSC", "CMU_0_PLL", "CMU_COMP", "CMU_OTHER", "EDC_ECC_FLASH", "EDC_ECC_FLASH_C", "ENC_ERR_FLASH",
+    "ADDR_FDBK_ECC_ERR (flash)", "XBAR", "ADDR_FDBK_ECC_ERR (RAM)", "SSCM_PASS_ECC_ERR", "EDC_ERR_PRAM", "DFT1", "DFT2", "DFT3",
+    "DFT4", "SAFETY_CORE", "LOCKSTEP_MODE", "ERROR_IN", "unused", "ERM_CE", "ERM_UCE",
+]
+erm_names = [
+    "PRAMC_0", "PRAMC_1", "eDMA_A TCD", "eDMA_B TCD", "FEC MIB", "FEC RIF", "PFLASH port 0", "PFLASH port 1", "AIPS_0", "AIPS_1",
+    "FEC e2eECC", "CSE", "SIPI", "Core0 instruction", "Core0 data", "Core1 instruction", "Core1 data", "eDMA_A e2eECC", "eDMA_B e2eECC", "EBI e2eECC",
+]
+cite = "RM Rev. 8 Table 62-2 (the NCF mapping; names as printed, some wrapped in the PDF and joined here: 3, 4, 9, 29-32, 34-36; 41-43 named from their descriptions), Table 18-1 (ERM channels; the PDF's column is off by a row at the top, read with H's P77: channel 1 is PRAMC_1), the SVD (FCCU, ERM, SIU RSR/LOCKSTEP, PMC, CMU_0-8 bases and fields), §62.10.13 (FCCU_STAT after OP3)"
+
 [flash_c55]
 regs = 0xFFFE8000
 lcstat = 0xFFFF4000

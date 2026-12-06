@@ -1,0 +1,139 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 safety",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "cmu": [
+        {
+          "cmu": 0,
+          "csr": "0x00000000",
+          "events": [],
+          "isr": "0x00000000",
+          "monitoring": false
+        },
+        {
+          "cmu": 1,
+          "csr": "0x00000000",
+          "events": [],
+          "isr": "0x00000000",
+          "monitoring": false
+        },
+        {
+          "cmu": 2,
+          "csr": "0x00000000",
+          "events": [],
+          "isr": "0x00000000",
+          "monitoring": false
+        },
+        {
+          "cmu": 3,
+          "csr": "0x00000000",
+          "events": [],
+          "isr": "0x00000000",
+          "monitoring": false
+        },
+        {
+          "cmu": 4,
+          "csr": "0x00000000",
+          "events": [],
+          "isr": "0x00000000",
+          "monitoring": false
+        },
+        {
+          "cmu": 5,
+          "csr": "0x00000000",
+          "events": [],
+          "isr": "0x00000000",
+          "monitoring": false
+        },
+        {
+          "cmu": 6,
+          "csr": "0x00000000",
+          "events": [],
+          "isr": "0x00000000",
+          "monitoring": false
+        },
+        {
+          "cmu": 7,
+          "csr": "0x00000000",
+          "events": [],
+          "isr": "0x00000000",
+          "monitoring": false
+        },
+        {
+          "cmu": 8,
+          "csr": "0x00000000",
+          "events": [],
+          "isr": "0x00000000",
+          "monitoring": false
+        }
+      ],
+      "erm": {
+        "cr": [
+          "0x00000000",
+          "0x00000000",
+          "0x00000000"
+        ],
+        "flagged": [],
+        "sr": [
+          "0x00000000",
+          "0x00000000",
+          "0x00000000"
+        ]
+      },
+      "errors": [],
+      "fccu": {
+        "ctrl_op10": "0x000000ca",
+        "ctrl_op3": "0x000000c3",
+        "enabled": [],
+        "irq_alarm_en": [
+          "0x00000000",
+          "0x00000000"
+        ],
+        "irq_stat": "0x00000000",
+        "n2af": "0x00000000",
+        "ncf_e": [
+          "0x00000000",
+          "0x00000000"
+        ],
+        "ncf_s": [
+          "0x00000000",
+          "0x00000000"
+        ],
+        "ncf_to": 0,
+        "ncf_toe": [
+          "0x00000000",
+          "0x00000000"
+        ],
+        "ncfs_cfg": [
+          "0x00000000",
+          "0x00000000",
+          "0x00000000"
+        ],
+        "nmi_en": [
+          "0x00000000",
+          "0x00000000"
+        ],
+        "set": [],
+        "stat": "0x00000000",
+        "state": "NORMAL"
+      },
+      "idcode": "0x1837701d",
+      "lockstep": true,
+      "pmc": {
+        "esr_td": "0x00000000",
+        "temp_events": []
+      },
+      "reset_sources": [],
+      "siu_rsr": "0x00000000"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}
