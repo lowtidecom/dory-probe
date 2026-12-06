@@ -285,3 +285,32 @@ the reverse order, so a drift over time can't pass for a step.
 | J1 | P0: 0 events in 1400 | none (no JCOMP, no JTAG) |
 | J2 | my guess: JCOMP going up and down is the whole of it, so P1 already shows the rate (about 1 in 70, so 10-30 in 1400), and P2, P3 about the same | P0 |
 | J3 | if P1 is clean and P2 isn't: the first JTAG sequence (DAP connect, the TLR) is it; if only P3: the OnCE select left at exit | P1, P2 |
+
+### Run 10 results (2026-12-06, `nexus-runs/ncf9-r10`, dory-probe 0bbdf55 build)
+
+All 5600 processes rc 0. NCF 9 events (the watcher's count, before and after each step):
+
+| Step | pass 1 | pass 2 | total in 1400 |
+|---|---|---|---|
+| P0 `info`, no tap-enable | 0 | 0 | 0 |
+| P1 `info --tap-enable GP8` | 3 | 3 | 6 |
+| P2 `scan --jtag-only` | 5 | 2 | 7 |
+| P3 `e200 status` | 6 | 2 | 8 |
+
+J1 held, J2 held: the JCOMP cycle alone (up at open, released to the pull-down at exit, no TCK at all) sets it,
+about 1 process in 200, and the JTAG on top adds nothing I can tell apart at these counts. A P1 process is 12 ms,
+a P3 180 ms, so it's per JCOMP cycle, not per second. (The endurance number, 1 in 70, counted lines of about 3
+processes each.)
+
+## Run 11, pre-registered before it ran: which edge (`ncf9k.sh`)
+
+My guess is the release: Dory lets GP8 go to input and the DEVB's 10k pull-down takes JCOMP low through whatever
+capacitance is there, a slow edge on what is the JTAGC's reset. Host switch `DORY_TAP_RELEASE=low` (this commit)
+drives GP8 low first (PINDRIVE mode 1), then releases it as before. Arms F (float, as now) and L (low), P1 processes,
+4 blocks of 700 each, alternating which goes first; then 1400 `e200 status` with L. The watcher's count reads use L.
+
+| # | Prediction | Control |
+|---|---|---|
+| K1 | if the slow fall is it: L 0 (or 1) in 2800, F about 12 (run 10's rate) | F, same run, interleaved |
+| K2 | `e200 status` with L: 0 or 1 in 1400 | run 10's P3: 8 |
+| K3 | if L and F come out the same, it's the rising edge (or JCOMP's reset itself), and the next step is the rise: GP8's slew, or TCK/TMS's state as JCOMP comes up | |

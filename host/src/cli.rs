@@ -379,10 +379,15 @@ impl Drop for Bench {
         if !self.tap_enable_on || self.tap_enable_keep {
             return;
         }
-        if let Some((pin, _)) = self.tap_enable.take() {
+        if let Some((pin, high)) = self.tap_enable.take() {
             self.tap_enable_on = false;
             self.dap_kept = None;
             if let Ok(mut l) = self.link() {
+                // G7399 bisect (ncf9.md run 11): DORY_TAP_RELEASE=low drives the pin to its off level first, so the
+                // TAP's enable falls on Dory's edge rather than the board's pull
+                if std::env::var("DORY_TAP_RELEASE").is_ok_and(|v| v == "low") {
+                    let _ = l.request(&[0x05, pin, if high { 1 } else { 2 }]);
+                }
                 let _ = l.request(&[0x05, pin, 0]);
             }
         }
