@@ -278,3 +278,10 @@ So the prediction holds: a JCOMP fall resets the NDEDI, CBI and DBE with it, and
 their own. Nothing has to raise JCOMP again for that. The one loose bit: 1.56 M rounds is about 2.6 s at 600 k/s, a
 little short of the 3 s sleep plus the command times, so I can't place the restart closer than 'during the low time,
 within ~0.5 s of the fall'. The SWD-side lesson stands: a CBI halt only lasts while the probe holds JCOMP.
+
+### FZ10, pre-registered: TCR2 under CBI and DBE
+
+E asked whether TB2R (0xC3FC0028 for A, 0x48 for B) stops with the engines. TCR2 has its own clocking (TCR2CTL, the
+angle logic), so it might not behave like TCR1. `fz10.sh` is FZ8's K0, K1 and K4 with TB2R read twice, 2 s apart, as
+well. Prediction: same as TB1R, so it keeps counting at K1. Control: K0 has to show TB2R moving. If P168 leaves TCR2
+stopped (no TCR2CTL clock), K0 shows 0 and this run can't answer the question. 3 boots, `reset` to stock at the end.
