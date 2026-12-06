@@ -97,3 +97,15 @@ STM on (FRZ 1 or 0), CNT read twice 0.5 s apart. Each on T6's build (13a27e9, ~/
 
 If FZ3a and b hold, something in Dory since 13a27e9 holds the freeze, and I go find which commit. If the old build
 is frozen too, T6's count came from something else in its sequence (its SWT_B write, or the unlock), and I'll say so.
+
+## FZ3 results (runs/fz3, 3 boots, the same each time, all rc 0)
+
+| Build | FRZ 1, both cores running, no halt | FRZ 0 |
+|---|---|---|
+| 13a27e9 (T6's) | SWT_A 18.7-18.9 M ticks in the window, STM moving (5.5 M in 0.5 s) | the same |
+| today's (n27) | SWT_A 0, STM 0 | SWT_A 18.6-18.8 M, STM moving |
+
+FZ3a and b hold. Both cores at OSR 0x201 at every end (FZ3c holds), so nothing was halted. A Dory change since
+13a27e9 holds the MCU's debug freeze on for the whole session: any FRZ-1 timer on the target stops as soon as
+today's Dory touches it, with the cores running. Which commit: FZ4, a bisect on the board with `fzbis.sh`
+(SWT_A FRZ 1 ticks > 0 is good), over the 36 host commits 13a27e9..73085a1.
