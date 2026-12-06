@@ -214,7 +214,7 @@ pub mod groups {
     /// A probe by serial, or a fake bench
     pub const PROBE: &[Arg] = &[
         opt("--probe", Ty::Text, "SERIAL", "the probe (dory list); needed when more than one is attached"),
-        opt("--fake", Ty::Choice(&["f4", "f4-rst", "f4-live", "f4-bus", "f407", "e200", "e200z7", "e200z7-ncf42", "e200z7-vector", "bs-t8", "not-arm"]), "BENCH", "a simulated probe and target (src/fake_bench.rs)"),
+        opt("--fake", Ty::Choice(&["f4", "f4-rst", "f4-live", "f4-bus", "f407", "e200", "e200z7", "e200z7-c1reset", "e200z7-ncf42", "e200z7-vector", "bs-t8", "not-arm"]), "BENCH", "a simulated probe and target (src/fake_bench.rs)"),
         opt("--part", Ty::Text, "NAME", "the part file to use, when the target doesn't pick one (dory parts list)"),
         opt("--parts", Ty::File, "DIR", "part files that add to the built-in set or replace one of it"),
         opt("--tap-enable", Ty::Text, "GPn[=high|low]", "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end"),

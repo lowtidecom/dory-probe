@@ -2180,12 +2180,22 @@ pub fn gdbserver(ctx: &mut Ctx) -> Result<(), Fail> {
     let mut j = engine(ctx)?;
     let id = e200::idcode(&mut j)?;
     ctx.put("idcode", hex(id));
-    let cores = if id & 0x0FFF_FFFF == 0x0837_701D { 2 } else { 1 };
-    if cores == 2 {
-        j = ncf42_guard_j(ctx, j)?;
+    let mpc5777c = id & 0x0FFF_FFFF == 0x0837_701D;
+    let mut cores = if mpc5777c { 2 } else { 1 };
+    if mpc5777c {
+        // Core1 held in reset (the stock image never starts it) can't be halted: serve Core0 alone
+        let (j1, c1_reset) = dory_probe::e200_multi::on_core(j, 1, |o| Ok(o.status()?.0 & e200::osr::RESET != 0))?;
+        j = j1;
+        if c1_reset {
+            cores = 1;
+            ctx.put("core1", "held in reset");
+            ctx.note("Core1 is held in reset (OSR RESET), so only Core0 is served (thread 1)");
+        } else {
+            j = ncf42_guard_j(ctx, j)?;
+        }
     }
     // an MPC5777C: its code flash in gdb's memory map, so `load` programs it
-    let c55 = if cores == 2 { crate::flash_c55::C55::named("mpc5777c").ok() } else { None };
+    let c55 = if mpc5777c { crate::flash_c55::C55::named("mpc5777c").ok() } else { None };
     let l = std::net::TcpListener::bind(("127.0.0.1", port)).map_err(|e| Fail::usage(format!("127.0.0.1:{port}: {e}")))?;
     let port = l.local_addr().map(|a| a.port()).unwrap_or(port);
     // on stderr at once, so a script can wait for it (stdout is the result at the end)
@@ -2359,6 +2369,8 @@ pub fn top(ctx: &mut Ctx) -> Result<(), Fail> {
     let word = |o: &mut Once<&mut J>, a: u32| o.nexus_read_words(a, 1, dory_probe::e200_nexus::Size::Word).map(|w| w[0]);
     let mut pcs: [BTreeMap<u32, usize>; 2] = Default::default();
     let mut halted = [0usize; 2];
+    // a core held in reset still answers its OnCE, but its PC FIFO is whatever it held before (a stale target)
+    let mut in_reset = [0usize; 2];
     let mut c1_err: Option<String> = None;
     let (mut serviced, mut pending): (BTreeMap<String, usize>, BTreeMap<u32, usize>) = Default::default();
     let mut etpu_err: Option<String> = None;
@@ -2371,12 +2383,16 @@ pub fn top(ctx: &mut Ctx) -> Result<(), Fail> {
         }
         let (_, (f0, d0, e)) = on_core(&mut j, 0, |o| {
             let f = watch::pcfifo(o)?;
-            let d = o.last_osr.debug();
+            let d = (o.last_osr.debug(), o.last_osr.0 & e200::osr::RESET != 0);
             let e = (|| -> Result<(u32, u32, u32), Error> { Ok((word(o, CSSR)?, word(o, CPSSR)?, word(o, IDLER)?)) })();
             Ok((f[7], d, e))
         })?;
-        *pcs[0].entry(f0).or_insert(0) += 1;
-        halted[0] += d0 as usize;
+        if d0.1 {
+            in_reset[0] += 1;
+        } else {
+            *pcs[0].entry(f0).or_insert(0) += 1;
+            halted[0] += d0.0 as usize;
+        }
         match e {
             Ok((ss, ps, idl)) => {
                 let k = if ss == 0 { "idle".to_string() } else { (0..32).filter(|b| ss >> b & 1 != 0).map(|b| format!("ch{b}")).collect::<Vec<_>>().join("+") };
@@ -2389,8 +2405,9 @@ pub fn top(ctx: &mut Ctx) -> Result<(), Fail> {
             Err(m) => etpu_err = etpu_err.or(Some(m.to_string())),
         }
         if c1_err.is_none() {
-            match on_core(&mut j, 1, |o| Ok((watch::pcfifo(o)?[7], o.last_osr.debug()))) {
-                Ok((_, (f1, d1))) => {
+            match on_core(&mut j, 1, |o| Ok((watch::pcfifo(o)?[7], o.last_osr.debug(), o.last_osr.0 & e200::osr::RESET != 0))) {
+                Ok((_, (_, _, true))) => in_reset[1] += 1,
+                Ok((_, (f1, d1, false))) => {
                     *pcs[1].entry(f1).or_insert(0) += 1;
                     halted[1] += d1 as usize;
                 }
@@ -2418,6 +2435,9 @@ pub fn top(ctx: &mut Ctx) -> Result<(), Fail> {
                 ctx.say(format!("Core1: no PC FIFO ({e}){}", if got > 0 { format!(", after {got} reads") } else { String::new() }));
             }
         }
+        if in_reset[cpu] > 0 {
+            ctx.say(format!("Core{cpu}: held in reset (OSR RESET) in {} reads; its PC FIFO is left from before, so those aren't counted", in_reset[cpu]));
+        }
         if got > 0 {
             ctx.say(format!("Core{cpu} (latest branch target):"));
             for (a, c) in v.iter().take(10) {
@@ -2427,7 +2447,7 @@ pub fn top(ctx: &mut Ctx) -> Result<(), Fail> {
                 ctx.note(format!("Core{cpu}: {} reads found it in debug mode (halted by something else)", halted[cpu]));
             }
         }
-        cores.push(json!({"cpu": cpu, "reads": got, "halted_reads": halted[cpu], "error": if cpu == 1 { c1_err.clone() } else { None },
+        cores.push(json!({"cpu": cpu, "reads": got, "halted_reads": halted[cpu], "reset_reads": in_reset[cpu], "error": if cpu == 1 { c1_err.clone() } else { None },
             "targets": v.iter().map(|(a, c)| json!({"target": hex(*a), "count": c, "region": region_by(id, *a)})).collect::<Vec<_>>()}));
     }
     let got: usize = serviced.values().sum();

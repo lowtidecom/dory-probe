@@ -15,6 +15,7 @@
           "error": null,
           "halted_reads": 0,
           "reads": 5,
+          "reset_reads": 0,
           "targets": [
             {
               "count": 5,
@@ -28,6 +29,7 @@
           "error": null,
           "halted_reads": 0,
           "reads": 5,
+          "reset_reads": 0,
           "targets": [
             {
               "count": 5,

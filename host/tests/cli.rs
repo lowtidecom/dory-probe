@@ -359,6 +359,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-step-both-running", &["e200", "step", "2", "--both", "--fake", "e200z7", "--khz", "1000"]),
     // G7398: a Core1 halt with lockstep on (the fakes' SIU_LOCKSTEP LSE 1)
     ("e200z7-top", &["e200", "top", "--samples", "5", "--gap-ms", "0", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-top-c1reset", &["e200", "top", "--samples", "5", "--gap-ms", "0", "--fake", "e200z7-c1reset", "--khz", "1000"]),
     ("e200z7-halt-cpu1", &["e200", "halt", "--cpu", "1", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-halt-cpu1-ncf42", &["e200", "halt", "--cpu", "1", "--fake", "e200z7-ncf42", "--khz", "1000"]),
     ("e200z7-halt-cpu1-ncf42-force", &["e200", "halt", "--cpu", "1", "--force", "--fake", "e200z7-ncf42", "--khz", "1000"]),
@@ -714,4 +715,69 @@ fn e200_gdbserver_on_the_fake_z7() {
     child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
     assert!(child.wait().unwrap().success(), "{out}");
     assert!(out.contains("\"cores\":2"), "{out}");
+}
+
+/// The DEVB's stock image leaves Core1 held in reset (OSR 0x241): it can't be halted, so the gdbserver serves Core0
+/// alone, and `load` still reaches the flash
+#[test]
+fn e200_gdbserver_with_core1_in_reset() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::process::Stdio;
+    let mut child = Command::new(DORY)
+        .args(["e200", "gdbserver", "--port", "0", "--fake", "e200z7-c1reset", "--khz", "1000", "--json"])
+        .current_dir(fixtures())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut err = BufReader::new(child.stderr.take().unwrap());
+    let mut line = String::new();
+    let port: u16 = loop {
+        line.clear();
+        assert!(err.read_line(&mut line).unwrap() > 0, "dory ended before it listened");
+        if let Some(p) = line.split("127.0.0.1:").nth(1) {
+            break p.split(|c: char| !c.is_ascii_digit()).next().unwrap().parse().unwrap();
+        }
+    };
+    assert!(line.contains("1 core "), "{line}");
+    let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let mut ask = |body: &str| -> String {
+        let sum = body.bytes().fold(0u8, |a, b| a.wrapping_add(b));
+        write!(c, "${body}#{sum:02x}").unwrap();
+        let mut b = [0u8; 1];
+        c.read_exact(&mut b).unwrap();
+        assert_eq!(b[0], b'+', "{body}: not acked");
+        let mut r = Vec::new();
+        loop {
+            c.read_exact(&mut b).unwrap();
+            if b[0] == b'$' {
+                break;
+            }
+        }
+        loop {
+            c.read_exact(&mut b).unwrap();
+            if b[0] == b'#' {
+                break;
+            }
+            r.push(b[0]);
+        }
+        let mut cs = [0u8; 2];
+        c.read_exact(&mut cs).unwrap();
+        c.write_all(b"+").unwrap();
+        String::from_utf8(r).unwrap()
+    };
+    assert!(ask("qSupported:multiprocess+").contains("qXfer:memory-map:read+"));
+    assert_eq!(ask("qfThreadInfo"), "m1");
+    assert_eq!(ask("?"), "T05thread:1;");
+    assert_eq!(ask("g").len(), 38 * 8);
+    assert_eq!(ask("vFlashErase:800000,40000"), "OK");
+    assert_eq!(ask("vFlashWrite:801000:"), "OK");
+    assert_eq!(ask("vFlashDone"), "OK");
+    assert_eq!(ask("m801000,8"), "0102030405060708");
+    assert_eq!(ask("D"), "OK");
+    let mut out = String::new();
+    child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+    assert!(child.wait().unwrap().success(), "{out}");
+    assert!(out.contains("\"cores\":1") && out.contains("\"core1\":\"held in reset\""), "{out}");
 }

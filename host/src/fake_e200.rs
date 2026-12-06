@@ -145,6 +145,8 @@ pub struct FakeE200 {
     pub core1: Option<Box<CoreRegs>>,
     pub active: u8,
     par: bool,
+    /// Core1 held in reset, as the DEVB's stock image leaves it (OSR 0x241): its OSR says RESET and it won't halt
+    pub core1_held: bool,
 }
 
 /// One core's half of the fake: its OnCE, registers, where it runs, and its Nexus 3 access
@@ -319,6 +321,7 @@ impl FakeE200 {
             dbcnt_tick_on_read: 0,
             dbcnt_up_on_read: false,
             core1: None,
+            core1_held: false,
             active: 0,
             par: false,
         };
@@ -1172,7 +1175,7 @@ impl FakeE200 {
         if self.err {
             s |= osr::ERR;
         }
-        if self.in_reset {
+        if self.in_reset || (self.core1_held && self.active == 1) {
             s |= osr::RESET;
         }
         if self.debug {

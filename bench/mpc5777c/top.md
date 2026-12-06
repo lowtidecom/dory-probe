@@ -32,3 +32,26 @@ cores run forever, Core1 in lockstep with NCF 42 enabled (alarm only), posting t
 | T3b | nothing halted | STAGE still 2 after; STEPS0 and STEPS1 both moved over the `top` run; NCF_S1 bit 10 (NCF 42) not set after (a Core1 halt would set it, G7398) | the reads before `top` |
 | T3c | eTPU A | idle (S6r1 doesn't start the eTPU): CSSR/IDLER as T1 | T1 |
 
+
+## Results (2026-12-06, `nexus-runs/top1-r1`, `top3-r1`, dory-probe d5af7a8)
+
+Every command rc 0 apart from the two control reads on the stock image (T0, which bus-errored as one of my two
+guesses). Same picture in all three boots.
+
+| # | Got | Prediction |
+|---|---|---|
+| T0 | P104 halted in channel 3's thread: CSSR 0x0000_0008 (bit 3), CPSSR 0x0000_000E, IDLER 0x004D_F8EB; on the stock image both reads bus-error (RWCS 0x1000_0006) | held, so the offsets are right; stock is the bus error |
+| T1 | Core0 0x0081_AB2E in 495, 496 and 495 of 500 (the rest 0x0081_1AB0, 0x0081_A914). Core1: 500 of 500 at **0x4001_01AA**. eTPU A "bus error", recorded and skipped | Core0 held. Core1 did NOT: see below |
+| T2 | Core0 0x4001_005C 500/500, Core1 0x4001_01AA 500/500, each boot; X0/X1 moved (e.g. 0x80010 --> 0x3247BF); NCF_S1 0x800 before and after (43 only); eTPU A idle in 500/500 with IDLER counting (0x0062_D181 --> 0x019C_C901) | held |
+| T3a | Core0: 0x4000_092C ~46%, 0x4000_0A84 ~24%, 0x4000_08EE ~18%, 0x4000_0A28 ~10%, 0x4000_0CC0 ~1%. Core1: 0x4000_0D3A ~36%, 0x4000_0D28 ~22%, 0x4000_0CD8 ~22%, 0x4000_0DD4 ~18%. Same order every boot | held: two disjoint sets |
+| T3b | STAGE 2 before and after; STEPS0 0xC828 --> 0x2F634, STEPS1 0xCC2F --> 0x2FA42 (boot 1) over the ~5.4 s `top`; NCF_S1 0x800 before and after | held: nothing halted, NCF 42 never set |
+| T3c | eTPU A readable and idle 500/500, IDLER counting | partly: not "as T1" (stock bus-errors, the module's off there); after `reset --halt` + `run-ram` it reads |
+
+T1's Core1 is a finding against `top`: the stock image never starts Core1, it sits in reset (OSR 0x241), and the
+OnCE still hands over its PC FIFO, which holds the last target from whatever ran before (dual-loop's 0x4001_01AA,
+from the earlier runs this morning). So `top` showed a busy core that wasn't running. Fixed in the next commit:
+a read with OSR RESET set isn't counted, `reset_reads` says how many, and the text says the core is held in
+reset. Fake `e200z7-c1reset` (Core1 held) and golden `e200z7-top-c1reset` cover it. The same thing broke
+gdb-flash.md F1 (the gdbserver couldn't halt a core in reset).
+
+A sample of both cores and the three eTPU words takes about 11 ms at 5 MHz (500 in 5.4 s).

@@ -35,3 +35,20 @@ image's sectors first, and each restore erases the blink's):
 | F1e | restore | `flash verify` stock matches; PC back in the idle loop 0x0081_AB2E-46 | none |
 
 If a restore fails, stop and say so: the board must not be left without its image.
+
+### Run F1 results (2026-12-06, `nexus-runs/gf-r1`): FAIL, before any flash write
+
+gdb died 0.6 s in, all 3 boots: "Remote communication error. Target disconnected". The server had quit with
+"halting at the start: core 1 after the parallel halt: no debug mode after 500ms (OSR 0x241 [MCLK RESET])". On
+the stock image Core1 is held in reset, and the gdbserver halts both cores of an MPC5777C when gdb connects, so it
+never served at all. Nothing was written: `flash verify` of the blink said 4852 bytes differ, the restore's plan
+said "same" (no erase, no program), and the stock image ran (OSR 0x201, SRAM 0x0081_1800) after every boot.
+
+Fix (next commit): the gdbserver reads Core1's OSR first; held in reset, it serves Core0 alone as thread 1 and
+says so (`"core1": "held in reset"`). The flash map doesn't depend on it. Test
+`e200_gdbserver_with_core1_in_reset` on the new fake `e200z7-c1reset` runs vFlash through that path.
+
+## Run F2, pre-registered before it ran
+
+F1 again with the fixed build (`gf1.sh` unchanged), and the same predictions table, plus: the server JSON says
+`"cores": 1` and `"core1": "held in reset"`, and gdb sees one thread.
