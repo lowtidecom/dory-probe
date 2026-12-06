@@ -1526,6 +1526,8 @@ impl FakeE200 {
                     self.debug = false;
                     self.run_pc = img.pc;
                 } else {
+                    // a Go loads the image's MSR, exit or not (the masked step, Q12, runs with EE/CE off)
+                    self.msr = img.msr;
                     // the z0h reads IR as Book E (which it hasn't) unless IRSTAT8 says VLE
                     match (img.ctl & ctl::IRSTAT8 != 0).then(|| self.execute(img.pc, img.ir, img.wbbr_lo, img.ctl & ctl::FFRA != 0)).flatten() {
                         Some((next, result, _)) => {

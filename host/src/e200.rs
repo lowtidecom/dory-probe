@@ -1831,6 +1831,30 @@ mod tests {
         }
     }
 
+    /// Q12: a masked step runs the instruction with MSR EE and CE off and hands them back after: the core's MSR
+    /// is masked while it steps, Dory's copy keeps both bits, and the next plain step puts them back on the core.
+    #[test]
+    fn z7_masked_step_takes_ee_ce_off_for_the_instruction_only() {
+        let mut f = FakeE200::new_z7();
+        f.msr = MSR_EE | MSR_CE;
+        let mut d = Dap::new(f);
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(d, true).unwrap();
+        o.halt().unwrap();
+        // se_nop pairs before it: set_pc's no-op step is at pc - 4, and the masked step reads that word
+        o.write_words(0x4000_00F8, &[0x4400_4400, 0x4400_4400, 0x7060_002A, 0x1863_8001, 0x1863_8001, 0x7800_0000]).unwrap();
+        o.set_pc(0x4000_0100).unwrap();
+        let c = o.step_masked().unwrap();
+        assert_eq!(c.pc, 0x4000_0100);
+        let c = o.step_masked().unwrap();
+        assert_eq!(o.j.transport.msr & (MSR_EE | MSR_CE), 0);
+        assert_eq!(c.msr & (MSR_EE | MSR_CE), MSR_EE | MSR_CE);
+        assert_eq!(o.read_gpr(3).unwrap(), 0x2A);
+        o.step().unwrap();
+        assert_eq!(o.j.transport.msr & (MSR_EE | MSR_CE), MSR_EE | MSR_CE);
+        assert_eq!(o.read_gpr(3).unwrap(), 0x2B);
+    }
+
     #[test]
     fn bam_mmu_writes_and_reads_back_tlb1() {
         let mut d = Dap::new(FakeE200::new_z7());

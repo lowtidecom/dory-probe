@@ -6725,6 +6725,12 @@
               "type": "number"
             },
             {
+              "help": "let interrupts in while stepping (--both always does)",
+              "how": "flag",
+              "name": "--ints",
+              "type": "text"
+            },
+            {
               "help": "an MPC5777C: both cores on one scan (ACCESS_AUX_PAR), not --cpu's",
               "how": "flag",
               "name": "--both",

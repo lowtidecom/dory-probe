@@ -165,3 +165,16 @@ writes one e_stw a word, as the z0h path does; SRAM keeps the pairs. A fake test
 Prediction: the old poke fails each boot as in RT1 run 1. The new pokes all exit 0 and Nexus reads MCR 0x1 and LDVAL
 0x1234_5678, TCTRL 0. `status` shows the core halted, no reset.
 
+## ST1, pre-registered (Q12)
+
+Q12 taken as proposed: `e200 step` masks MSR EE and CE for each instruction, as `Once::resume` does since G7883, and
+`--ints` lets interrupts in (the ARM `step`'s flag). The gdbserver's step and its step off a breakpoint mask too.
+`step --both` doesn't (both cores go in one scan, and there's no per-core MSR fix-up there yet). The fake now loads the
+image's MSR on a Go without exit, as the core does, and has a test that the step runs with EE/CE off and Dory's copy
+keeps them.
+
+`st1.sh`: SD5 again, 3 boots with a plain `e200 step` off the 0x0081_AE48 breakpoint, then 3 boots with `--ints`.
+Prediction: plain, the step lands at the next instruction (0x0081_AE4A or AE4C, whichever its length gives) and MSR
+reads 0x9000 after, SRR0 not 0x0081_AE48 (no interrupt taken). `--ints` (the control): as SD5, pc 0x0081_0040, MSR
+0x1000, SRR0 0x0081_AE48.
+

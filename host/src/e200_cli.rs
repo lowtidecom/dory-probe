@@ -864,11 +864,14 @@ pub fn step(ctx: &mut Ctx) -> Result<(), Fail> {
         return both(ctx, "step");
     }
     let n = ctx.num_or("N", 1);
+    // MSR EE/CE off for each instruction unless --ints, as the ARM `step` (Q12): otherwise a timer that kept
+    // running while halted has its interrupt taken, and the step lands in the handler
+    let ints = ctx.flag("--ints");
     attached(ctx, |ctx, o, _| {
         ensure_halted(o)?;
         let mut steps = vec![];
         for _ in 0..n {
-            let c = o.step()?;
+            let c = if ints { o.step()? } else { o.step_masked()? };
             print_cpuscr(ctx, &c);
             steps.push(cpuscr_json(&c));
         }
@@ -2247,7 +2250,7 @@ fn step_off_iac(o: &mut O) -> Result<(), Error> {
     }
     if at != 0 {
         o.set_dbcr0(en & !at)?;
-        let r = o.step();
+        let r = o.step_masked();
         o.set_dbcr0(en)?;
         match r {
             Ok(_) | Err(Error::Fault(_)) => {}
@@ -2294,7 +2297,7 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
 
     fn step(&mut self, t: usize) -> Result<(), String> {
         self.refuse_c1(t)?;
-        self.on(t, |o| match o.step() {
+        self.on(t, |o| match o.step_masked() {
             // an exception taken instead: the core is in its handler, which is where a step goes
             Ok(_) | Err(Error::Fault(_)) => Ok(()),
             Err(e) => Err(e),
