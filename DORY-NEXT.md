@@ -140,6 +140,9 @@ OpenOCD over SWD through Dory.
   exporter; a Rust one on dulse branch board-links `crates/boardlinks/src/export.rs`, never run against a probe yet).
   Later, not asked for yet: `--net NAME` on pin commands, and a probe panel in netlift through `dory serve`. A
   finding for part files: a per-pad "not a GPIO" fact (the RP2354A's QSPI pads came out as free).
+10. Host tests: `tests/session.rs` `serve_says_the_standing_facts_once_and_holds_a_halt` fails its timing check
+   (each command after the first under 45 ms) on the f4 fake's peek: 64 ms, every run on 2026-12-05 (branch
+   mpc5777c, Windows host). Master code, not touched by the MPC5777C work. Flaky timing, left as is.
 
 ## Pins (Pico and Pico 2, `firmware/include/board_pico_config.h`)
 
