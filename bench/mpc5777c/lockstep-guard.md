@@ -40,3 +40,36 @@ If B's slots show the arming didn't take (slot 6 not 1), that boot's B rows don'
 README) and at the end of the run: the board left on its stock image, flash untouched. No FCCU configuration write
 from Dory itself: only the OP3/OP10 reads, as H and C did. No reset reaction is armed anywhere, so the ALARM in
 L1-F can only interrupt (EE is off on both cores in P46: not even that).
+
+## Run 1 (2026-12-06, `nexus-runs/lg-r1`, 3 boots): the guard works, but something before the forced halt set NCF 42
+
+| # | Result |
+|---|---|
+| L1-A | PASS. Every halt that found Core1 running exited 0 with `ncf42` lockstep true, enabled false, words 0x1 then five 0s, and the G7398 warning; NCF_S1 0x800 before (NCF 43 only), 0xC00 after the first halt; the already-halted `halt --cpu 1` had no `ncf42` and no warning. X1 moved (0x5_3786 --> 0xD_C4BD on boot 1). |
+| L1-B | Half. All five commands refused on all 3 boots, exit 1, `refused_by_policy`, the reaction text as predicted, and gdbserver never listened; the slots show P46 armed (guard 1, the three words 0x400, NCF_TO 0xFA0, NCF_S1 0x800 after OP2); Core1 still counting after them. BUT NCF_S1 read 0xC00 (NCF 42 set) and IRQ_STAT 0x2 (ALARM) straight after them, on all 3 boots, where I predicted clear and 0. |
+| L1-F | Can't be scored: the FCCU was already in ALARM before the forced halt (and stayed there, NCF_S1 0xC00, IRQ_STAT 2 after it). The `--force` warning itself was as predicted. |
+
+H's P46 run (dulse-bench results/mpc5777c-errata-2026-12/probe/runs/p46-vle-vector-2026-12-05T204932-0400.json,
+dory 819cd22) read IRQ_STAT 0 before its halt on all three boots, after the same block and counter peeks I did. So
+one of the commands between my counter peek and the FCCU read set NCF 42 without halting Core1: a refused `halt
+--cpu 1`, `halt --both`, `step --cpu 1`, `break --cpu 1` or `gdbserver`, or the `clear --cpu 1` I put after them.
+That is the thing the guard is for, so it has to be found before the guard means anything.
+
+## Run 2, pre-registered before it ran: which command sets NCF 42
+
+`lg2.sh`, P46 set up as in run 1, one candidate a boot, 3 boots each. Each boot: the block peek, then the FCCU read
+H's way (`poke 0xc3f80000 0xa`, `peek 0xc3f80080 2`, `peek 0xc3f800e0`), the candidate, the FCCU read again, the
+counter twice (Core1 still running?), `reset`.
+
+| Candidate | What it does on the wire |
+|---|---|
+| s: `status --cpu 1` | attach Core1's OnCE, OSR, release (T3 found this leaves NCF 42 clear, stock FCCU) |
+| n: `nexus read` of the six guard words, through Core0 | Core0 (halted at `done`) Nexus RWA reads only |
+| h: `halt --cpu 1` (refused) | attach Core1, then the detour: Core1's OnCE let go, Core0's attached, the six Nexus reads, Core0 parked and let go, Core1's selected again, then the refusal |
+| b: `halt --both` (refused) | Core1's OSR, then Core0's Nexus reads, no detour |
+| c: `clear --cpu 1` | attach Core1, DBCR0/IAC writes on a running core |
+
+Prediction: s, n and b leave NCF 42 clear (bit 10 of NCF_S1 0, IRQ_STAT 0), since none of them touches Core1 beyond
+an attach. My guess for the one that sets it is c (a debug-register write on a running lockstep core) or h (the
+detour re-selects Core1's OnCE with the core running, which nothing did before tonight). Control: the read before the
+candidate on each boot must be clear, or that boot doesn't count.
