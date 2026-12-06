@@ -50,3 +50,36 @@ image halts both clocks: SIU_HLT2 read 0x8000_E333 with it running (bit 16 SIPI/
 HLTACK2 the same), and SIU_LFCLKCFG 0x2000 (LFCLKSEL 10, the PLL's peripheral clock). The script ran the fingerprint
 before its first `reset --halt`. Run 2 does `reset --halt` first and records SIU_HLT2 there. Nothing else changes and
 no prediction moves.
+
+## Run 2 (2026-12-05, `nexus-runs/sipi-r2`): 7 pass, 9 fail, and m77-sipi-1 answered
+
+Bases by fingerprint: SIPI at 0xFFE6_C000 (one row above where the map prints it, like the others), LFAST at its
+printed 0xFFFD_8000. SIU_HLT2 0 after the reset. The loopback works: every transfer came back.
+
+| # | Result, all three boots the same |
+|---|---|
+| C1 | PASS: loopback off, CSR3 0x10 (TID 1 only), CDR3 0, SIPI_ERR 0x0400_0000 (TOE3), and SIPI_ERR is w1c (0 after writing ones) |
+| T1 | FAIL on the ID only: RAR set (CSR3 0xA0, TID 2), no error, but CDR3 = 0x0837_701D. The JTAG IDCODE is 0x1837_701D, so the SIPI chip ID is the JTAG ID with the version nibble 0, not the JTAG ID as §44.1.1 says. Writing 0x80 cleared RAR (0xA0 -> 0x20) |
+| T2 | PASS: ACKR set (0x38, TID 3), 0x4001_0300 = 0xC0DE_0003. Writing 0x08 cleared ACKR (0x38 -> 0x30) |
+| T3 | FAIL: RAR set (0xC0, TID 4) with no error, but CDR3 read 0, not 0xC0DE_0003. Writing 0x88 cleared RAR |
+| K | FAIL on the ID only (0x0837_701D on channel 0 too). Channel 0's RAR and ACKR cleared on writing 1, and its write landed (0xC0DE_0000) |
+| m77-sipi-1 | PASS: CSR3's RAR and ACKR are w1c, the same as CSR0's. The CSR3 figure has lost its w1c marks |
+
+TID counted up by one per transfer (1, 2, 3, 4 on channel 3, then 5, 6 on channel 0) in every boot, so "a random
+number" in the CSR3 description isn't what this part does: it's a shared counter.
+
+## Added after run 2 (before run 3): where does a read answer's data go? (`sipi-read.sh`)
+
+T3's answer set RAR with CDR3 left at 0, which I had zeroed just before. Run 3 presets the data register to
+0xDEADBEEF before each read request, with the same set-up and the loopback on, three boots (R1-R3):
+
+| # | Read request | Prediction |
+|---|---|---|
+| a | channel 3, 0x4001_0300 (0x1111_1111, written over Nexus) | RAR set. My guess: CDR3 changes from 0xDEADBEEF to 0 (the answer is written, with 0 in it), not to 0x1111_1111 |
+| b | channel 3, 0x4001_0304 (0x1234_5678) | the same as a, whatever a shows |
+| c | channel 3, 0x0080_0000 (the flash RCHW, read over Nexus beside it) | the same as a |
+| d | channel 3, 0xC3F9_0004 (SIU MIDR1, read over Nexus beside it) | the same as a |
+| e | channel 0, 0x4001_0304 | the same as a, so it's not a channel 3 thing |
+
+If CDR3 keeps 0xDEADBEEF, the answer isn't written to CDRn at all; if it holds the real word, run 2's T3 was my own
+zeroing racing something, and I'd say so. All three boots must agree.
