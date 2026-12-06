@@ -1151,3 +1151,14 @@ Core1 stays in reset under the stock image (OSR 0x241). The image also halts the
 0x8000_E333), which any check of those blocks has to undo with a reset first. My EAR/SYN read (32 bytes at
 0xFFF6_0100) bus-errored at +0x108 every time.
 
+### SIPI talking to itself through LFAST's loopback (2026-12-05, branch mpc5777c)
+
+`bench/mpc5777c/sipi-loop.md`, runs 2-6, all Nexus writes with Core0 halted at its reset entry: LFAST as master at
+low speed (XOSC / 2 in SIU_LFCLKCFG, no LFAST PLL), TMCR LPMOD 010 + LPON, and the SIPI is its own target. ID, read
+and write requests all come back; with LPON 0 they time out (TOE3). That answers m77-sipi-1 without a link partner:
+CSR3's RAR and ACKR are w1c like CSR0's. On the way: SIPI is at 0xFFE6_C000 (the map's row-off again), the chip ID
+answer is 0x0837_701D (the IDCODE with version 0), TID is a shared 3-bit counter, and the stock image halts SIPI/LFAST
+in SIU_HLT2. One loose end: after a timed-out request, then an ID request, a write and a read on channel 3, the read
+sets RAR with no error but leaves CDR3 alone (6 of 6 boots). Neither the timeout nor the ACKR-only clear does it on
+its own (run 6).
+

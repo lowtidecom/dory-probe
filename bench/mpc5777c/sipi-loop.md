@@ -139,3 +139,18 @@ cleared, and T2's ACKR cleared by writing 0x08 alone (the others wrote 0xF8). Th
 |---|---|---|
 | V | the timed-out ID request, TOE3 cleared, loopback on, two reads of 0x4001_0300 (0x1111_1111) | my guess: the timeout is it. The first read sets RAR with CDR3 left at 0xDEADBEEF; the second I can't call |
 | W | no timeout: an ID request, a write of 0xC0DE_0003 with ACKR cleared by 0x08 alone, two reads | both reads 0xC0DE_0003 |
+
+## Run 6 (2026-12-05, `nexus-runs/sipi-r6`): neither on its own
+
+V1-V3: the timed-out ID request (CSR3 0x10, TOE3), then both reads correct (0x1111_1111, RAR, TIDs 2 and 3). My
+guess was wrong. W1-W3: ID 0x0837_701D, the write with ACKR cleared by 0x08 alone, then both reads correct
+(0xC0DE_0003, TIDs 3 and 4). So the lost read answer needs run 2's whole order: a timed-out request, then an ID
+request, a write and a read (TIDs 1-4), with RAR and ACKR each cleared alone. It came out the same in six boots
+(runs 2 and 5); runs 3, 4, 6 and Q never lost one. I've stopped narrowing it there.
+
+Where this leaves the model (m77-sipi-1 and around it):
+- SIPI_CSR3 RAR and ACKR are w1c, like CSR0-2; SIPI_ERR is w1c too.
+- The SIPI chip ID answer is 0x0837_701D: the JTAG IDCODE (0x1837_701D) with the version nibble 0.
+- TID is a 3-bit counter shared by all channels (1, 2, ... 7, 0), not random.
+- SIPI is at 0xFFE6_C000, LFAST at 0xFFFD_8000. The stock image halts both through SIU_HLT2 bit 16.
+- In one reproducible order a read answer sets RAR, with no SIPI_ERR bit, without writing CDRn.
