@@ -59,7 +59,7 @@
       "hit": false,
       "idcode": "0x1837701d",
       "ir_capture": "0b0001",
-      "polls": 4,
+      "polls": 0,
       "watch": {
         "access": "Write",
         "addr": "0x40010300",

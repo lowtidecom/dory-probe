@@ -19,7 +19,7 @@
       "latch": {
         "dc1": "0x00000000",
         "hit_s": null,
-        "polls": 2,
+        "polls": 0,
         "saw_halt": false
       },
       "range": {

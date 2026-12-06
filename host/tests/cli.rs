@@ -128,7 +128,8 @@ fn normalise(v: &mut Value) {
     match v {
         Value::Object(m) => {
             for (k, x) in m.iter_mut() {
-                let timing = ["elapsed_ms", "seconds", "us", "secs"].contains(&k.as_str()) || k.ends_with("_s") || k.ends_with("_ms") || k.ends_with("_us") || k.ends_with("_secs");
+                // polls: how many times a watch read its register in its time, so a count of wall-clock too
+                let timing = ["elapsed_ms", "seconds", "us", "secs", "polls"].contains(&k.as_str()) || k.ends_with("_s") || k.ends_with("_ms") || k.ends_with("_us") || k.ends_with("_secs");
                 if timing && x.is_number() {
                     *x = Value::from(0);
                 } else if timing && x.is_array() {
