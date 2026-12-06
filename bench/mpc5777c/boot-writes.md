@@ -61,3 +61,14 @@ register per pc. The SWT routine runs twice (SWT_B, then SWT_A), and the CMU set
 the sites list only the first instance. The walk does know about the rest: `peripherals_touched` has SWT_A and
 CMU_1-8. That's G7880, sent to C. The 55 'unreached' that ran are the budget's doing, which the full walk (item 3)
 should settle. I'll redo this comparison against it then.
+
+### Rerun against C's G7880 fix (2026-12-06 ~13:00)
+
+C fixed G7880 on dulse dev ee48ed17 (m77-core bbc3633b): `coverage.sites` is now keyed by (pc, register). I walked
+the same devb-stock2.elf again with that build (m77-core f20e56cd, which has it), DULSE_WALK_BUDGET=300000, as
+cov/stock2-walk-g7880.json, and scored the same BW1 captures with it (nexus-runs/bw1/score-walk300k-g7880.txt).
+
+All 92 distinct (store pc, register) pairs the boot makes are now sites, with nothing left as 'walk has this pc for
+another register': SWT_A.SR/CR sit next to SWT_B's at 0x0080_04EA/04F2/04FE, and CMU_0 to CMU_8 at
+0x0081_3800/3804. Of the 108 write sites in these blocks, 92 ran, every site the walk calls reached ran, and the
+same 55 marked unreached ran (still the budget). So G7880 is fixed as far as this image shows.
