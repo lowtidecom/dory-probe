@@ -12,6 +12,7 @@
       "addr": "0x00840100",
       "block": "Large 1",
       "cells": "ffffffff_fffffffc",
+      "cleared": [],
       "core_osr": "0x209 [MCLK DEBUG]",
       "core_read": "ffffffff_fffffffc",
       "fccu_reactions": [
@@ -95,6 +96,7 @@
       ],
       "first": "ffffffff_fffffffe",
       "idcode": "0x1837701d",
+      "ncf_left": [],
       "nexus_read": "ffffffff_fffffffc",
       "safety_after": {
         "cmu": [
@@ -273,6 +275,17 @@
           ],
           "pfcr3": "0x00000000",
           "step": "after the core read"
+        },
+        {
+          "c55_adr": "0x00000000",
+          "c55_mcr": "0x00000600",
+          "erm_sr": [
+            "0x00000000",
+            "0x00000000",
+            "0x00000000"
+          ],
+          "pfcr3": "0x00000000",
+          "step": "after clearing"
         }
       ]
     },

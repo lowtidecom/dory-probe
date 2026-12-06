@@ -1771,6 +1771,48 @@ pub fn ecc_inject(ctx: &mut Ctx) -> Result<(), Fail> {
         snap(o, "after the core read", &mut steps);
         let r1 = sf::read(o, &sfp)?;
         let (lines, sv) = sf::report(&r1, &sfp);
+        // 6. the flags this run set, cleared, so the part is as it was for whoever reads the FCCU next: the C55
+        // MCR's EER/RWE/SBC (write 1), the ERM's SR (write 1), MCSR (mtspr clears the bits written), and the FCCU
+        // NCF status bits that weren't set before (NCFK key, then write 1). NCF bits set before are left alone
+        let mut cleared = vec![];
+        let nx1 = |o: &mut O, a: u32| o.nexus_read_words(a, 1, crate::e200_nexus::Size::Word).map(|w| w[0]);
+        let nxw = |o: &mut O, a: u32, v: u32| o.nexus_write_words(a, &[v], crate::e200_nexus::Size::Word);
+        if let Ok(m) = nx1(o, c.regs) {
+            if m & 0xE000 != 0 {
+                nxw(o, c.regs, m & 0xE000)?;
+                cleared.push(format!("C55 MCR {:#06x}", m & 0xE000));
+            }
+        }
+        for k in 0..3 {
+            if let Ok(v) = nx1(o, 0xFFF6_0010 + 4 * k) {
+                if v != 0 {
+                    nxw(o, 0xFFF6_0010 + 4 * k, v)?;
+                    cleared.push(format!("ERM SR{k} {v:#010x}"));
+                }
+            }
+        }
+        if let Ok(m) = o.read_spr(572) {
+            if m != 0 {
+                o.write_spr(572, m)?;
+                cleared.push(format!("MCSR {m:#010x}"));
+            }
+        }
+        for k in 0..2 {
+            let new = r1.ncf_s[k].unwrap_or(0) & !r0.ncf_s[k].unwrap_or(0);
+            if new != 0 {
+                nxw(o, sfp.fccu + 0x90, 0xAB34_98FE)?;
+                nxw(o, sfp.fccu + 0x80 + 4 * k as u32, new)?;
+                cleared.push(format!("FCCU NCF_S{k} {new:#010x}"));
+            }
+        }
+        let r2 = sf::read(o, &sfp)?;
+        let left: Vec<String> = (0..2).filter_map(|k| {
+            let v = r2.ncf_s[k].unwrap_or(0) & !r0.ncf_s[k].unwrap_or(0);
+            (v != 0).then(|| format!("NCF_S{k} {v:#010x}"))
+        }).collect();
+        let mut v = ecc_snap(o, &c);
+        v["step"] = json!("after clearing");
+        steps.push(v);
         let expect = [first[0] & second[0], first[1] & second[1]];
         ctx.say(format!("cells should hold {:08x}_{:08x}", expect[0], expect[1]));
         ctx.say(format!("Nexus read: {nx_s}"));
@@ -1782,7 +1824,14 @@ pub fn ecc_inject(ctx: &mut Ctx) -> Result<(), Fail> {
         for l in lines {
             ctx.say(format!("  {l}"));
         }
+        ctx.say(format!("cleared: {}", if cleared.is_empty() { "nothing was set".to_string() } else { cleared.join(", ") }));
+        if !left.is_empty() {
+            ctx.say(format!("still set after the clear (new this run): {}", left.join(", ")));
+            ctx.findings.push(format!("FCCU status this run set didn't clear: {}", left.join(", ")));
+        }
         ctx.say(format!("{} left as it is (dory flash erase {:#010x} to clean it)", b.name, b.base));
+        ctx.put("cleared", &cleared);
+        ctx.put("ncf_left", &left);
         ctx.put("addr", hex(addr));
         ctx.put("block", &b.name);
         ctx.put("first", format!("{:08x}_{:08x}", first[0], first[1]));
