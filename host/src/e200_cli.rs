@@ -509,15 +509,15 @@ pub fn count(ctx: &mut Ctx) -> Result<(), Fail> {
     if kinds.iter().filter(|&&k| k).count() != 1 {
         return Err(Fail::usage("one of --dac ADDR, --iac ADDR, --insns, --irqs"));
     }
-    if (ctx.flag("--read") || ctx.flag("--write")) && !ctx.has("--dac") {
-        return Err(Fail::usage("--read and --write go with --dac"));
+    if (ctx.flag("--read") || ctx.flag("--write") || ctx.has("--end")) && !ctx.has("--dac") {
+        return Err(Fail::usage("--read, --write and --end go with --dac"));
     }
     let ev = if let Some(a) = ctx.num("--dac") {
         let (r, w) = match (ctx.flag("--read"), ctx.flag("--write")) {
             (false, false) => (true, true),
             x => x,
         };
-        watch::Event::Data { addr: a, read: r, write: w }
+        watch::Event::Data { addr: a, end: ctx.num("--end"), read: r, write: w }
     } else if let Some(a) = ctx.num("--iac") {
         if a & 1 != 0 {
             return Err(Fail::usage(format!("--iac {a:#010x}: instructions are halfword aligned")));

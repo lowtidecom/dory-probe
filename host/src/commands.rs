@@ -513,6 +513,7 @@ pub static TABLE: &[Cmd] = &[
         &["e200", "count"],
         &[
             opt("--dac", Addr, "ADDR", "loads and stores at this word (DAC1)"),
+            opt("--end", Addr, "ADDR", "with --dac: every access from ADDR up to this one, not included (DAC1-2 as a range)"),
             flag("--read", "with --dac: loads only"),
             flag("--write", "with --dac: stores only"),
             opt("--iac", Addr, "ADDR", "the instruction there completing (IAC1)"),

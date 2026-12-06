@@ -1132,7 +1132,9 @@ impl FakeE200 {
             let mut hit = self.dbcr3 & dbcr3::ICMPC1 != 0;
             if let Some((ea, store)) = self.last_ea {
                 let bit = if store { dbcr3::DAC1WC1 } else { dbcr3::DAC1RC1 };
-                hit |= self.dbcr3 & bit != 0 && self.dac[0] & !3 == ea & !3;
+                // DBCR2 DAC12M 0b10: DAC1's event is DAC1 <= EA < DAC2
+                let inside = if self.dbcr2 & 0x00C0_0000 == 0x0080_0000 { (self.dac[0]..self.dac[1]).contains(&ea) } else { self.dac[0] & !3 == ea & !3 };
+                hit |= self.dbcr3 & bit != 0 && inside;
             }
             hit |= self.dbcr3 & dbcr3::IAC1C1 != 0 && self.iac[0] & !1 == pc;
             if hit {

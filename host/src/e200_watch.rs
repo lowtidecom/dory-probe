@@ -139,8 +139,15 @@ pub fn fifo_profile<J: Jtag>(o: &mut Once<J>, samples: usize, gap: Duration) -> 
 /// What the debug counter counts
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
 pub enum Event {
-    /// DAC1 hits at the address: loads, stores, or both
-    Data { addr: u32, read: bool, write: bool },
+    /// DAC1 hits at the address: loads, stores, or both. With `end`, DAC1-2 as the range addr <= EA < end
+    /// (DBCR2 DAC12M 0b10)
+    Data {
+        addr: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        end: Option<u32>,
+        read: bool,
+        write: bool,
+    },
     /// IAC1 hits: the instruction at the address completing
     Insn { addr: u32 },
     /// Every completed instruction
@@ -215,13 +222,15 @@ pub fn count<J: Jtag>(o: &mut Once<J>, ev: Event, secs: f64, every: Duration, wo
     let was_running = !o.halted();
     o.halt()?;
     let en = o.read32(rs::DBCR0)?;
+    let range = matches!(ev, Event::Data { end: Some(_), .. });
     let (slot_rs, slot_bit) = match ev {
+        Event::Data { .. } if range => (Some(rs::DAC1), crate::e200::dbcr0::DAC1R | crate::e200::dbcr0::DAC1W | crate::e200::dbcr0::DAC2R | crate::e200::dbcr0::DAC2W),
         Event::Data { .. } => (Some(rs::DAC1), crate::e200::dbcr0::DAC1R | crate::e200::dbcr0::DAC1W),
         Event::Insn { .. } => (Some(rs::IAC1), crate::e200::dbcr0::IAC1),
         _ => (None, 0),
     };
     if en & slot_bit != 0 {
-        let r = Err(err(format!("{} is in use (dory e200 breaks): clear it first", if slot_rs == Some(rs::DAC1) { "DAC1" } else { "IAC1" })));
+        let r = Err(err(format!("{} is in use (dory e200 breaks): clear it first", if range { "DAC1 or DAC2" } else if slot_rs == Some(rs::DAC1) { "DAC1" } else { "IAC1" })));
         if was_running {
             o.resume()?;
         }
@@ -230,6 +239,7 @@ pub fn count<J: Jtag>(o: &mut Once<J>, ev: Event, secs: f64, every: Duration, wo
     let old3 = o.read32(rs::DBCR3)?;
     let oldcnt = o.read32(rs::DBCNT)?;
     let oldslot = slot_rs.map(|r| o.read32(r)).transpose()?;
+    let old_range = if range { Some((o.read32(rs::DAC2)?, o.read32(rs::DBCR2)?)) } else { None };
     let r = count_armed(o, ev, slot_rs, secs, every, words, each);
     // put it all back whatever happened (halted: the z7 takes these writes only then)
     if !o.halted() {
@@ -241,17 +251,37 @@ pub fn count<J: Jtag>(o: &mut Once<J>, ev: Event, secs: f64, every: Duration, wo
     if let (Some(r), Some(v)) = (slot_rs, oldslot) {
         o.write32(r, v)?;
     }
+    if let Some((d2, b2)) = old_range {
+        o.write32(rs::DAC2, d2)?;
+        o.write32(rs::DBCR2, b2)?;
+    }
     if was_running {
         o.resume()?;
     }
     r
 }
 
+/// DBCR2[DAC12M] (bits 8-9): 0b10 is DAC1 <= EA < DAC2
+const DBCR2_DAC12M: u32 = 0x00C0_0000;
+const DBCR2_DAC_RANGE: u32 = 0x0080_0000;
+
 fn count_armed<J: Jtag>(o: &mut Once<J>, ev: Event, slot_rs: Option<u16>, secs: f64, every: Duration, words: &[u32], each: &mut dyn FnMut(&Reading)) -> Result<Count, Error> {
     if let (Some(r), Event::Data { addr, .. } | Event::Insn { addr }) = (slot_rs, ev) {
         o.write32(r, addr)?;
         if o.read32(r)? != addr {
             return Err(err(format!("the compare register reads back {:#010x}, not {addr:#010x}", o.read32(r)?)));
+        }
+    }
+    if let Event::Data { addr, end: Some(end), .. } = ev {
+        if end <= addr {
+            return Err(err(format!("{addr:#010x}..{end:#010x}: the end must be above the start")));
+        }
+        let old = o.read32(rs::DBCR2)?;
+        o.write32(rs::DAC2, end)?;
+        o.write32(rs::DBCR2, old & !DBCR2_DAC12M | DBCR2_DAC_RANGE)?;
+        let back = (o.read32(rs::DAC2)?, o.read32(rs::DBCR2)? & DBCR2_DAC12M);
+        if back != (end, DBCR2_DAC_RANGE) {
+            return Err(err(format!("DAC2 {:#010x} DAC12M {:#x} read back: not the range asked for", back.0, back.1 >> 22)));
         }
     }
     // the words first: a read that faults leaves nothing counting
@@ -409,20 +439,35 @@ mod tests {
     #[test]
     fn counting_stores_matches_the_programs_own_counter_and_a_wrong_address_counts_nothing() {
         let mut o = z7_running_loop();
-        let c = count(&mut o, Event::Data { addr: VAR, read: false, write: true }, 0.0, Duration::ZERO, &[VAR], &mut |_| {}).unwrap();
+        let c = count(&mut o, Event::Data { addr: VAR, end: None, read: false, write: true }, 0.0, Duration::ZERO, &[VAR], &mut |_| {}).unwrap();
         assert!(o.halted(), "the core was halted at the start, so it's left halted");
         let delta = c.after[0].wrapping_sub(c.before[0]) as u64;
         assert!(delta > 100, "{delta}");
         assert_eq!(c.count, delta);
         // the loads at VAR+4: one a pass too
-        let r = count(&mut o, Event::Data { addr: VAR + 4, read: true, write: false }, 0.0, Duration::ZERO, &[VAR], &mut |_| {}).unwrap();
+        let r = count(&mut o, Event::Data { addr: VAR + 4, end: None, read: true, write: false }, 0.0, Duration::ZERO, &[VAR], &mut |_| {}).unwrap();
         assert_eq!(r.count, r.after[0].wrapping_sub(r.before[0]) as u64);
         // control: stores at VAR+4 (only loaded) count nothing
-        let n = count(&mut o, Event::Data { addr: VAR + 4, read: false, write: true }, 0.0, Duration::ZERO, &[VAR], &mut |_| {}).unwrap();
+        let n = count(&mut o, Event::Data { addr: VAR + 4, end: None, read: false, write: true }, 0.0, Duration::ZERO, &[VAR], &mut |_| {}).unwrap();
         assert_eq!(n.count, 0);
         assert!(n.after[0] != n.before[0], "the loop ran");
         // and DBCR3 is back to 0
         assert_eq!(o.read32(rs::DBCR3).unwrap(), 0);
+    }
+
+    #[test]
+    fn counting_loads_in_a_range_takes_in_the_word_and_puts_dac2_dbcr2_back() {
+        let mut o = z7_running_loop();
+        let one = count(&mut o, Event::Data { addr: VAR + 4, end: None, read: true, write: false }, 0.0, Duration::ZERO, &[VAR], &mut |_| {}).unwrap();
+        let per = one.count as f64 / one.after[0].wrapping_sub(one.before[0]) as f64;
+        // a range around VAR+4 counts the same loads, a pass each
+        let r = count(&mut o, Event::Data { addr: VAR, end: Some(VAR + 0x10), read: true, write: false }, 0.0, Duration::ZERO, &[VAR], &mut |_| {}).unwrap();
+        let rr = r.count as f64 / r.after[0].wrapping_sub(r.before[0]) as f64;
+        assert!(r.count > 0 && (rr - per).abs() < 0.05, "{rr} vs {per}");
+        // control: a range that leaves VAR+4 out counts nothing
+        let n = count(&mut o, Event::Data { addr: VAR + 8, end: Some(VAR + 0x10), read: true, write: false }, 0.0, Duration::ZERO, &[VAR], &mut |_| {}).unwrap();
+        assert_eq!(n.count, 0);
+        assert_eq!((o.read32(rs::DAC2).unwrap(), o.read32(rs::DBCR2).unwrap()), (0, 0), "DAC2 and DBCR2 put back");
     }
 
     #[test]
@@ -462,7 +507,7 @@ mod tests {
     fn a_dac_watchpoint_in_use_is_refused() {
         let mut o = z7_running_loop();
         crate::e200_debug::set_watch(&mut o, VAR, crate::e200_debug::Access::Write).unwrap();
-        assert!(count(&mut o, Event::Data { addr: VAR, read: false, write: true }, 0.0, Duration::ZERO, &[], &mut |_| {}).is_err());
+        assert!(count(&mut o, Event::Data { addr: VAR, end: None, read: false, write: true }, 0.0, Duration::ZERO, &[], &mut |_| {}).is_err());
         // DAC2 isn't the counter's
         crate::e200_debug::clear(&mut o, None).unwrap();
         assert!(count(&mut o, Event::Interrupts, 0.0, Duration::ZERO, &[], &mut |_| {}).is_ok());

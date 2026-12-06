@@ -8691,6 +8691,12 @@
               "type": "address"
             },
             {
+              "help": "with --dac: every access from ADDR up to this one, not included (DAC1-2 as a range)",
+              "how": "opt",
+              "name": "--end",
+              "type": "address"
+            },
+            {
               "help": "with --dac: loads only",
               "how": "flag",
               "name": "--read",
@@ -8959,6 +8965,12 @@
               "type": "text"
             },
             {
+              "help": "loads instead of stores (the loaded word is in the hit's GPRs, for a range)",
+              "how": "flag",
+              "name": "--read",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -9040,7 +9052,7 @@
           "command": "e200 capture",
           "level": "inspect",
           "level_note": "",
-          "summary": "a write watchpoint: pc, lr and the word at each hit (with --end, every store in a range)"
+          "summary": "a data watchpoint, stores (or loads with --read): pc, lr and the word at each hit (with --end, every access in a range)"
         },
         {
           "args": [
