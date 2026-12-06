@@ -65,7 +65,7 @@ def _r2(b):
     r = res(f"{b}-entry")["result"]
     p = int(r["cpuscr"]["pc"], 16)
     fifo = sorted(set(res(f"{b}-fifo")["result"]["targets"]))
-    check("R2", p == entry and (w[0] >> 16) & 0xFF == 0x5A and fifo == [hex(IDLE)], f"{b}: RCHW {w[0]:#010x} entry {entry:#010x}; stopped at {p:#010x} (rchw {r.get('rchw')}); FIFO after go {fifo}")
+    check("R2", p == entry and (w[0] >> 16) & 0xFF == 0x5A and [int(x, 16) for x in fifo] == [IDLE], f"{b}: RCHW {w[0]:#010x} entry {entry:#010x}; stopped at {p:#010x} (rchw {r.get('rchw')}); FIFO after go {fifo}")
     check("R2 control", pc(f"{b}-plain") == 0xFFFFFFFC, f"{b}: plain reset --halt at {pc(f'{b}-plain'):#010x}")
 
 

@@ -1,0 +1,15 @@
+R0           FAIL  breaks [(2, 0)]; wait: pc None still running after 3 s
+R1           FAIL  R1a: before the reset [(2, 0)], after []; wait: pc None still running after 3 s
+R1 control   PASS  R1a: after clear + reset []; wait: None still running after 3 s
+R1           FAIL  R1b: before the reset [(2, 0)], after []; wait: pc None still running after 3 s
+R1 control   PASS  R1b: after clear + reset []; wait: None still running after 3 s
+R1           FAIL  R1c: before the reset [(2, 0)], after []; wait: pc None still running after 3 s
+R1 control   PASS  R1c: after clear + reset []; wait: None still running after 3 s
+R2           PASS  R2a: RCHW 0x015a0000 entry 0x00800400; stopped at 0x00800400 (rchw {'at': '0x00800000', 'entry': '0x00800400', 'rchw': '0x015a'}); FIFO after go ['0x0081ab2e']
+R2 control   PASS  R2a: plain reset --halt at 0xfffffffc
+R2           PASS  R2b: RCHW 0x015a0000 entry 0x00800400; stopped at 0x00800400 (rchw {'at': '0x00800000', 'entry': '0x00800400', 'rchw': '0x015a'}); FIFO after go ['0x0081ab2e']
+R2 control   PASS  R2b: plain reset --halt at 0xfffffffc
+R2           PASS  R2c: RCHW 0x015a0000 entry 0x00800400; stopped at 0x00800400 (rchw {'at': '0x00800000', 'entry': '0x00800400', 'rchw': '0x015a'}); FIFO after go ['0x0081ab2e']
+R2 control   PASS  R2c: plain reset --halt at 0xfffffffc
+stock        -     after reset: 0x201, FIFO ['0x0081ab2e']
+9 pass, 4 fail

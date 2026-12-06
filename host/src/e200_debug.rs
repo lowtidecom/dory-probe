@@ -83,6 +83,9 @@ fn set_break_halted<J: Jtag>(o: &mut Once<J>, addr: u32) -> Result<usize, Error>
     for k in [1, 2, 3, 0] {
         let (r, bit) = IAC[k];
         if en & bit == 0 {
+            // EDM first: right after a reset EDM is clear and the z7 drops an IAC write (reads back 0, 2026-12-05
+            // R0/R1 on the DEVB), as run_until found
+            o.set_dbcr0(en)?;
             o.write32(r, addr)?;
             o.set_dbcr0(en | bit)?;
             if o.read32(r)? != addr {
@@ -1501,5 +1504,18 @@ mod tests {
         assert_eq!(mpc5777c_core_hz(0x3011, 0x1, pll0, pll1, 40_000_000).hz, Some(16_000_000));
         // PLL0 off
         assert_eq!(mpc5777c_core_hz(sd, 0, [0, 0x2004_200A], pll1, 40_000_000).hz, None);
+    }
+
+    #[test]
+    fn a_breakpoint_right_after_a_reset_halt_takes_on_the_z7() {
+        // the DEVB 2026-12-05 (R0): `reset --halt` then `break` got IAC2 reading back 0, EDM clear after the reset
+        let mut d = Dap::new(FakeE200::new_z7());
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(d, true).unwrap();
+        o.reset_halt(std::time::Duration::from_millis(1)).unwrap();
+        // a new command: on the board the JTAGC taking the TAP back between commands cleared EDM (the fake keeps it)
+        o.write32(rs::EDBCR0, 0).unwrap();
+        let k = set_break(&mut o, 0x0081_AB2E).unwrap();
+        assert_eq!(points(&mut o).unwrap().breaks, vec![(k, "0x0081ab2e".to_string())]);
     }
 }

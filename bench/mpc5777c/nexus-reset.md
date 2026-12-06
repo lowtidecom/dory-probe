@@ -21,3 +21,13 @@ leaned on that.
 | R2 | `reset --halt --entry`, 3 boots | stops at the word at 0x0080_0004 (read over Nexus first with `nexus read 0x00800000 8`, where the low byte of the upper half of the first word is 0x5A); then `go` and the FIFO is the idle loop again (the image ran normally from there) | plain `reset --halt`, 3 boots: pc 0xFFFF_FFFC, the reset vector |
 
 The board goes back to its stock image after (`clear`, `reset`), the flash untouched.
+
+## After run 1 (2026-12-05, before run 2)
+
+Run 1 (`nexus-runs/reset-r1`): R0 and R1 never armed. Every `break` right after `reset --halt` failed with "IAC2
+reads back 0x00000000": `set_break` wrote the IAC before DBCR0/EDBCR0, and with EDM clear the z7 drops an IAC write
+(the same thing run-ram's stop hit on 2026-12-04). Fixed: EDM first, with a test that fails on the old order. The R1
+controls passed, but with nothing armed they don't say anything. R2 stopped at 0x0080_0400 (the word at 0x0080_0004)
+in all three boots and the FIFO was the idle loop after; it scored FAIL only because the scorer compared '0x0081ab2e'
+with Python's hex() '0x81ab2e' (now compared as numbers). Run 2 is the same script with the fixed binary; the
+predictions don't change.
