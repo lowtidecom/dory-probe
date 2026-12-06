@@ -1,0 +1,18 @@
+b1 halted mcsr=0x00000000 mcsrr0=0x00000000 mcsrr1=0x00000000 mcar=0xffe74000 esr=0x00000000 srr0=0x0081ab2e srr1=0x00009000 
+b1 clean poke LDVAL rc=0 nexus 0x11111111
+b1 fault poke MCR rc=1 mcsr=0x0008a008 mcsrr0=0x0081ab42 mcsrr1=0x00001000 mcar=0xc3ff0004 esr=0x00000000 srr0=0x0081ab2e srr1=0x00009000 
+b1 after poke LDVAL rc=1 nexus 0x22222222
+b1 set-spr mcsr 0x0009a008 rc=0 mcsr=0x00000000 mcsrr0=0x0040800c mcsrr1=0x00000000 mcar=0xc3ff0004 esr=0x00000000 srr0=0x0081ab2e srr1=0x00009000 
+b1 cleared poke LDVAL rc=1 nexus 0x33333333
+b2 halted mcsr=0x00000000 mcsrr0=0x00000000 mcsrr1=0x00000000 mcar=0xc3ff0004 esr=0x00000000 srr0=0x0081ab2e srr1=0x00009000 
+b2 clean poke LDVAL rc=0 nexus 0x11111111
+b2 fault poke MCR rc=1 mcsr=0x0008a008 mcsrr0=0x0081ab2e mcsrr1=0x00001000 mcar=0xc3ff0004 esr=0x00000000 srr0=0x0081ab2e srr1=0x00009000 
+b2 after poke LDVAL rc=1 nexus 0x22222222
+b2 set-spr mcsr 0x0009a008 rc=0 mcsr=0x00000000 mcsrr0=0x0040800c mcsrr1=0x00000000 mcar=0xc3ff0004 esr=0x00000000 srr0=0x0081ab2e srr1=0x00009000 
+b2 cleared poke LDVAL rc=1 nexus 0x33333333
+b3 halted mcsr=0x00000000 mcsrr0=0x00000000 mcsrr1=0x00000000 mcar=0xc3ff0004 esr=0x00000000 srr0=0x0081ab2e srr1=0x00009000 
+b3 clean poke LDVAL rc=0 nexus 0x11111111
+b3 fault poke MCR rc=1 mcsr=0x0008a008 mcsrr0=0x0081ab42 mcsrr1=0x00001000 mcar=0xc3ff0004 esr=0x00000000 srr0=0x0081ab2e srr1=0x00009000 
+b3 after poke LDVAL rc=1 nexus 0x22222222
+b3 set-spr mcsr 0x0009a008 rc=0 mcsr=0x00000000 mcsrr0=0x0040800c mcsrr1=0x00000000 mcar=0xc3ff0004 esr=0x00000000 srr0=0x0081ab2e srr1=0x00009000 
+b3 cleared poke LDVAL rc=1 nexus 0x33333333

@@ -240,3 +240,32 @@ in MCSR is what pre-empts every later stuffed store. If the store still says ERR
 fault, that's the same effect on a stuffed mfspr, which tells me loads/moves are hit too, not only stores. Reads and
 writes of PIT only, the same as PK1/PK2.
 
+### PK3 results
+
+3/3 the same (nexus-runs/pk3), values as read:
+
+| Step | MCSR | MCSRR0 | MCSRR1 | MCAR | poke |
+| --- | --- | --- | --- | --- | --- |
+| halted after reset | 0 | 0 | 0 | 0xFFE7_4000 (b1), 0xC3FF_0004 (b2, b3: kept from the boot before) | clean LDVAL: exit 0, lands |
+| after the faulted load | 0x0008_A008 | 0x0081_AB42 or 0x0081_AB2E (the halted program's pc) | 0x0000_1000 | 0xC3FF_0004 | |
+| after the next LDVAL poke | 0x0009_A008 (0x0001_0000 more) | | | | exit 1 ERR, lands |
+| after `set-spr mcsr 0x0009_A008` | 0 | 0x0040_800C | 0 | 0xC3FF_0004 | exit 1 ERR, lands |
+
+ESR 0, SRR0/SRR1 unchanged throughout.
+
+So, what MCSR shows: the faulted debugger load is a real machine-check interrupt, not just a refused instruction.
+MCSR is set, MCAR has the address, and MCSRR0/1 save the program's halted pc and the debugger image's MSR (0x1000, ME
+only, EE masked as Dory's images are). The store after it sets one more MCSR bit, so every later stuffed store takes a
+machine check of its own and still completes. MCAR outlasts a reset (b2 and b3 start with b1's 0xC3FF_0004).
+
+Against my prediction, clearing MCSR doesn't end it: MCSR reads 0, and the next store still says ERR and still lands.
+The stuffed mfspr/mtspr reads and writes all ran clean after the fault, so it's stores, not every debugger
+instruction. MCSRR0 0x0040_800C after the clear is another machine check, taken during the `set-spr` sequence with
+MCSR left at 0 by the time it was read, which I can't place yet. I don't have the e200z759n3 CRM's MCSR bit table on
+disk (Q11's fetch problem again), so the bits stay raw here.
+
+G8061 narrowed: not MCSR. Something below the core's exception state (a sticky bus error on the store path, the
+peripheral bridge or the XBAR, my guess) stays set from the first fault until a reset. Next would be the same with an
+SRAM store after the fault (is it the store path or only the bridge), and reading the PBRIDGE/XBAR error registers over
+Nexus. Not run: this list's items 2 and 3 first.
+

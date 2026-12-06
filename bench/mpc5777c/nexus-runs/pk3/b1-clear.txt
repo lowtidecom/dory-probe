@@ -1,0 +1,1 @@
+mcsr (SPR 572) written 0x0009a008, reads 0x00000000

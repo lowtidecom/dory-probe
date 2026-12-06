@@ -75,3 +75,42 @@ the whole time. Not the FCCU, not the ERM, not the watchdogs. The walk had the s
 loop gets there, because it stops before the loop (sysdiv-truth.md). Which caller at 0x0081_4292 makes the call, and
 what the image does if the ISR isn't 0, I haven't looked at yet.
 
+## Who reads CMU_5's ISR, and what for (twelfth list item 2)
+
+From devb-stock2.elf (objdump -d, VLE):
+- f_0081aa2c, the loop's wait (called with 200 each pass, sysdiv-truth.md), starts with `f_00814784(26, &freq)`, a
+  stub for f_008141f4(clock, &freq), and turns the frequency into ticks a millisecond (freq / 1000, the mulhwu by
+  0x1062_4DD3 and >> 6). Then it clears PIT_MCR MDIS (0xC3FF_0000, bit 0x2) and loads PIT channel `3 - PIR` (3 on
+  Core0) with that: the loop's 200 ms timeout is PIT channel 3. If the call returns non-zero, or the frequency is 0,
+  it hits `se_illegal; e_b .` (an assert) at 0x0081_AA72 / 0x0081_AA8E.
+- f_008141f4 for clock 26 (20 < id <= 39) calls f_008135b8 (that's the LR 0x0081_4296 the capture saw), then, if that
+  returned 0, looks the clock up in a table at 0x0082_1134 (one CMU base per clock id, 0 for none). Clock 26's is
+  0xC3E6_C340, CMU_5 (the CMUs are 0x40 apart). It loads base + 0x10, the ISR (0x0081_4536), and switches on its low
+  4 bits through the table at 0x0082_0F60: 0 -> 0 (fine); 1 -> 0x1403; 2 -> 0x1402; 4 -> 0x1404; 8 -> 0x1401;
+  3, 5, 6, 7 -> 0 (fine); above 8 -> 0 (fine).
+- The program interrupt (IVOR6, the vector table's 0x0081_0060) goes to 0x0081_1B32, which saves ESR, calls
+  f_00811980, sets MSR SPE, then calls f_00811800, which is `e_b .` (0x7800_0000) and nothing else.
+
+So on a non-zero CMU_5 ISR with exactly one flag set, the next pass of the command loop asserts and the core spins in
+f_00811800 for good; the serial loop is dead until a reset. With two or more flags set at once (3, 5, 6, 7, or anything
+with bit 8 and another) the switch falls through to 'fine' and the loop carries on as if the clock were good. The ISR
+flags are never cleared here either (it only reads), so one event, once seen, stops it on the very next pass. That's
+the walk's site with a reason behind it: it isn't a safety check that reacts to anything, it's a clock driver
+asserting.
+
+That the switch passes combined flags is a finding about the image, not the part: G8062 (two CMU_5 events at once read
+as a good clock in the stock image's f_008141f4). Static only. CM1 below checks the one-flag path on the board without
+making any clock event: a breakpoint after the load and the pc moved to the case-1 arm.
+
+## CM1, pre-registered
+
+`cm1.sh`, 3 boots each way: reset, 5 s, break at 0x0081_453A (after the ISR load), wait. Control: clear, break at
+0x0081_AA78 (just past the assert check), go, wait 2 s. Case 1: the same with `set-pc 0x0081_455E` first (the arm for
+ISR & 0xF == 1, r3 = 0x1403). Then halt and read pc, LR, SRR0, SRR1, ESR, r3 each time; reset at the end.
+
+Prediction: the 0x0081_453A break hits within 3 s on every boot (once a pass). Control: the 0x0081_AA78 break hits
+(r3 0 at it, the call returned fine). Case 1: no hit in 2 s; the halt finds the pc at 0x0081_1800 (the `e_b .`), SRR0
+0x0081_AA72 (the se_illegal), ESR with the illegal-instruction bit (0x0800_0000, PIL, if I have the Book E layout
+right). No clock or CMU register is written by any of it, so nothing here can raise a clock event; the reset at the end
+puts the image back.
+
