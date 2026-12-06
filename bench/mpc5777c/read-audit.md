@@ -151,3 +151,15 @@ fetch, not the platform clock, so the reads shouldn't care. If a halt finds pc 0
 `wait` (an illegal instruction, into the image's spin) and the phase says nothing about sleep; I'll say so. The poke
 and set-pc change the program, not the hardware; the reset at the end puts the stock image back.
 
+NW1 run 1 (nexus-runs/nw1-run1, dory-n38) was a set-up miss, and a Dory bug. b1's loop phase read 60/60 equal (flash,
+SIU, SRAM). Once Core0 was in `wait`, every command failed: 'OnCE status 0x205 [MCLK] hasn't its fixed 0b001: the OnCE
+TAP didn't answer'. That includes the `reset` at the start of b2 and b3 and at the end, so the 'DIFF' counts after
+that are reads that never ran, and the board sat in my wait loop until I recovered it. OSR bit 2 is WAIT, as far as
+I can tell, and Dory took the low three bits for the fixed IR capture (0b001), where only the low two are fixed. So a
+core in `wait` (OSR 0x205) looked like no TAP at all. G8063, fixed in dory 7614914 (FIXED_MASK 0x3, WAIT named); with
+it `status` reads 'OSR 0x205 [MCLK WAIT]' and `reset` brought the board back to the stock loop (0x0081_AB36), at
+19:50. Between 19:44 and 19:50 any other session's Dory command would have failed the same way; the coordinator has
+that. The stock image never runs `wait`, so this didn't show before.
+
+Run 2: `nw1.sh` unchanged, dory-n39 (7614914).
+
