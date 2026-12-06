@@ -92,3 +92,26 @@ S3 again (S3 as the control).
 | X2a | U and S1: the second program refused again (PEG clear), the first taken | X1 |
 | X2b | after the refusal the cells still hold the first program's doubleword (5555_5555_5555_5555, and FFFF_FFFF_FFFF_FFFE), read clean both ways, no EER/SBC, ERM clean, no new NCF: the refused program wrote nothing | S3, taken, reads the AND |
 | X2c | every command rc 0; each boot ends on the stock image verified, `safety` as SF1a | X1e |
+
+## X2 results
+
+~/dory-n26, 3 boots, output on the bench in runs/x2. Same answers every boot, every command rc 0.
+
+| Variant | Second program | Cells after (Nexus and core) | Flags |
+|---|---|---|---|
+| U (5555.. then AAAA..) | refused: PEG clear, MCR 0x0000_0411, then 0x0000_0400 | 00000000_00000000, the AND | none: no EER/SBC, ERM SR 0, MCSR 0, no new NCF; C55 ADR latched 0x0804_0100 |
+| S1 | refused, the same | FFFFFFFF_FFFFFFFC, the AND | none, ADR the same |
+| S3 (control) | taken, MCR 0x600 | FFFF_FFFF_FFFF_FFF6 | none, ADR 0 |
+
+- X2a holds: U and S1 refused again, S3 taken.
+- X2b FAILS: the refused program wasn't a no-op. The cells hold the AND of both doublewords, as if it had been
+  taken, and they read clean both ways. So the C55 wrote the data and (I'd guess) check bits that match it,
+  then said PEG clear. Either way nothing is left for the ECC to catch.
+- X2c holds: Large 1 erased each boot, stock verified (143360 bytes, 1.2 s), `safety` NCF 42+43 only and the
+  ERM clean, `status` OSR 0x201 at the end.
+
+So between X1 and X2: on this part I can't make a flash ECC error, single or double, by over-programming.
+A refused program still writes clean, and an accepted one is clean by construction. The other ways I know of
+to get one (UTEST ECC logic check, the flash's own ECC-inject test mode, an aborted program) are all UTEST or
+self-test territory, which G4 rules out, so item 1 stops here. ecc-inject stays as a tool: it says plainly
+when a program was refused and what the cells hold after.

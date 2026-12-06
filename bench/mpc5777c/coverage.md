@@ -104,3 +104,28 @@ Stock: `e200 reset`, 1 s, 20 s of `coverage` twice (text, then JSON).
 | C1f | ran but unreachable: at least one function. The walk roots no INTC handler ("INTC: no vector given a priority (PSRn), so no INTC handler rooted"), so anything the INTC dispatches through IVOR4's software-vector call (the 0x0081_A914 and 0x0081_0040 targets `top` saw are my guesses) the walk can't reach | C1c (an image whose walk has no such gap) |
 | C1g | reachable but never seen: most of the 75 the walk reaches, as most are start-up or error paths | none |
 | C1h | every command rc 0; OSR 0x201 at each boot's end | none |
+
+### C1s results
+
+~/dory-n25, 3 boots, output on the bench in nexus-runs/c1s. Every command rc 0.
+
+| Boot | Core0 reads | ran | reachable, never seen | ran but the walk says unreachable |
+|---|---|---|---|---|
+| 1 (text) | 3769 | 12 | 109 | 6 |
+| 1 (JSON) | 3823 | 8 | 110 | 3 |
+| 2 (JSON) | 3739 | 11 | 108 | 4 |
+| 3 (JSON) | 3771 | 7 | 110 | 2 |
+
+Core1 sat in reset every time (0 reads). Nothing was ever outside a function.
+
+- C1e holds: `_start`, IVOR4 (0x0081_1AB0) and f_0081aa2c (holds the idle loop at 0x0081_AB2E, ~3800 of the
+  reads) ran in every sample, Core1 in reset throughout.
+- C1f holds as written (at least one), but not for the reason I gave. All six ran-but-unreachable functions
+  (f_008132ec, f_00813574, f_00819958, f_00819a38, f_0081a8c8, f_0081aa2c) have direct `e_bl` callers in
+  the ELF (powerpc-linux-gnu-objdump -M vle). Four of the callers the walk did reach (f_008135b8, f_00813736,
+  f_008141f4, f_0081abcc), so the 300k budget ran out before it followed the call; the other callers are
+  themselves past the budget. So all six are the budget, none is the INTC gap I'd guessed, and nothing ran
+  through IVOR4's software-vector call that the walk can't see. A full-budget walk is the proper control (and
+  takes hours here).
+- C1g holds: 108-110 of the 118 reached never showed up in 20 s, mostly IVORs, start-up and error paths.
+- C1h holds: rc 0 throughout, OSR 0x201 at each boot's end.
