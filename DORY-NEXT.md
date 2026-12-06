@@ -1203,5 +1203,26 @@ DEVB with the eTPU session's P101 and P104 images, three boots each, every boot 
 - Breakpoint (BWC1 0x4002_0000 = BWE 01, BWO 100, any channel; BWA1 0xFFFC_0000 | byte address): halts before the
   word, DS HWB + BP:BWC1, MPC the breakpoint's address; a word that never runs never halts (the 0x804 control).
 
-Not done: a register dump (forced instructions storing to SDM, ERR005642 in mind), SCMSK/SCMV channel breakpoints,
-watchpoints (BWD), run to a microPC.
+`e200 etpu regs --cpba N` (the eTPU session's 20 B2 words forced into the frame, read from SDM) is in but doesn't
+work yet: on P104 every register read 0, and still 0 after a forced A1 `p = 0x123456` (runs 4-5). Run 6 looks for
+where the stores go. Also not done: SCMSK/SCMV channel breakpoints, watchpoints (BWD), run to a microPC.
+
+## `e200 gdbserver` for the z7 (2026-12-06)
+
+GDB's remote protocol on 127.0.0.1 for one connection (`host/src/gdb_rsp.rs`, the cores in `e200_cli.rs`). An
+MPC5777C's two cores are threads 1 and 2, all-stop, resumed together through ACCESS_AUX_PAR. Registers r0-r31, pc,
+msr, cr, lr, ctr, xer; memory through the halted path; Z0/Z1 as IACs on both cores; stepi on one core. Run G2 on
+the DEVB with dual-loop.bin (`bench/mpc5777c/gdb-z7.md`, three boots): threads, registers (Core0's r6 0xC3F9_09B0,
+Core1's 0x4E20), stepi, a breakpoint on each core, a register write stored by the program (X0 = 0x1000), detach with
+both running after. gdb-multiarch 17.1 on bench-d9:
+
+```
+dory e200 gdbserver --port 3333 --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 5000
+gdb-multiarch -ex 'set endian big' -ex 'target remote :3333'
+```
+
+- `set endian big` is needed: target.xml can't say it, and with no ELF gdb guessed little (G1 failed on that).
+- No VLE disassembly: gdb 17 lists powerpc:vle but won't use it as the target architecture, and the disassembler
+  option doesn't take on powerpc:common. Maybe with a VLE ELF loaded; not tried.
+- A step of one core, and a resume of a core sitting on its own IAC, are ERR009856's case (both SWTs start).
+- Not done: watchpoints (Z2-Z4), monitor reset, vCont/non-stop, a single-core part beyond the fake.
