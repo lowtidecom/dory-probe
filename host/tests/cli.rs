@@ -793,6 +793,7 @@ fn e200_gdbserver_core1_read_only() {
         String::from_utf8(r).unwrap()
     };
     assert_eq!(ask("qfThreadInfo"), "m1");
+    assert_eq!(String::from_utf8(unhex_t(&ask("qThreadExtraInfo,1"))).unwrap(), "Core1, read-only");
     assert_eq!(ask("?"), "T05thread:1;");
     let g = ask("g");
     assert_eq!(g.len(), 38 * 8, "{g}");

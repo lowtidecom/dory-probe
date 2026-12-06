@@ -65,6 +65,10 @@ pub trait Target {
     fn detach(&mut self) -> Result<(), String> {
         self.resume_all()
     }
+    /// What gdb's `info threads` shows for core `t`
+    fn thread_name(&self, t: usize) -> String {
+        format!("Core{t}")
+    }
     /// What `monitor` passes on; the reply is shown to the user
     fn monitor(&mut self, _cmd: &str) -> Result<String, String> {
         Err("no monitor commands".into())
@@ -426,7 +430,7 @@ impl<T: Target> Session<T> {
         }
         if let Some(t) = s.strip_prefix("qThreadExtraInfo,") {
             return match self.thread(t) {
-                Some(n) => hexs(format!("Core{n}").as_bytes()),
+                Some(n) => hexs(self.t.thread_name(n).as_bytes()),
                 None => "E01".into(),
             };
         }

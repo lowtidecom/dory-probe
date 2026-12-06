@@ -55,3 +55,20 @@ So: on this board, only halting Core1 sets NCF 42. Its OnCE status, Nexus RWA re
 and `top` don't. Those are already what `--cpu 1` does for reads on a running z7 (`peek`/`read` go over Nexus when
 the core runs, `profile` uses the PC FIFO unless `--halt`), so nothing in the code changes. The lockstep guard's
 notes now say these are safe.
+
+## N9/N10, pre-registered: gdb on Core1 without a halt
+
+Seventh list item 3: `e200 gdbserver --cpu 1` is now read-only by default (memory over Core1's Nexus, the pc from
+the PC FIFO, every other register unavailable, every halt refused), and `--allow-ncf42` gives the old halting
+session. `gr1.sh` on dual-loop.bin, 3 boots:
+
+- N9: `gdbserver --cpu 1` with gdb-multiarch running `gr1.gdb`: info threads, pc, r6, X1 read twice 0.5 s apart,
+  then continue, stepi, a memory write and a register write (each inside a Python try, so one refusal doesn't end
+  the script), `monitor status`, detach. Then `safety` and X1.
+- N10 (control): `gdbserver --cpu 1 --allow-ncf42` with `gr1c.gdb` (connect, which halts both cores, read thread 2,
+  detach). Then `safety` and X1.
+
+Prediction: N9 leaves NCF 42 clear 3/3 and X1 counting. gdb shows the pc inside dual-loop (0x4001_0xxx), r6
+`<unavailable>`, the two X1 reads differ, all four commands are refused with 'read-only', and `monitor status`
+shows an OSR without DEBUG. N10 sets NCF 42 3/3 (N7 did the same with a plain halt) and X1 counts again after the
+detach. If N10 doesn't set it, the check can't see it, and N9 says nothing.

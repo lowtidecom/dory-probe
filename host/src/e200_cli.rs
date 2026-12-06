@@ -2562,6 +2562,9 @@ impl dory_probe::gdb_rsp::Target for GdbCore1Ro {
     fn threads(&self) -> usize {
         1
     }
+    fn thread_name(&self, _t: usize) -> String {
+        "Core1, read-only".into()
+    }
     fn halt_all(&mut self) -> Result<(), String> {
         Err(CORE1_RO.into())
     }
