@@ -31,3 +31,18 @@ exit code and times go in `cycles.tsv`, a failed one's output is kept.
 | E6 | FCCU state | IRQ_STAT 0 and STAT & 7 = 0 at every batch: NCF 42 has no reaction at the reset configuration | lockstep-guard.md run 3 (armed: IRQ_STAT 2) |
 
 Every kind ends with `e200 reset` and a `status`: the stock image, flash untouched.
+
+## Added during run 1 (c0 and part of c1 done), before run 2: where the NCF 9 comes from (E7)
+
+c0 (the stock image) logged NCF_S0 0x200 (NCF 9) at batch 100 and every batch after; batch 0 was 0. c1 the same
+from batch 200. The Dory is on 2b756e6 (the PINDRIVE build, ncf9-r9's info.json). So E2 has failed already, and
+ncf9.md's "0 in 450" covered a core left halted the whole time, not halt/go in turn. E3 for c0 was also wrong: the
+stock image holds Core1 in reset (OSR 0x241 RESET in `status --both`), so NCF 42 is set from boot, as H's README says.
+
+Run 2 (`en2.sh`, the stock image): 300 cycles of `halt`, NCF read, `go`, NCF read, with NCF 9 cleared (NCFK key, w1c)
+whenever it reads set, then 300 `status` with the same read after each. The reads and clears are Nexus commands with
+the core running, the kind ncf9.md runs 1-3 found clean.
+
+| # | Check | Prediction | Control |
+|---|---|---|---|
+| E7 | which command an NCF 9 follows | my guess: after `go` only, because `go` is the one process that starts with JCOMP held high over a halted core and ends with it dropped, so the TAP goes from Dory's drive to reset with the core coming out of debug. About 2-3 events in 300 cycles (c0's rate, at least one in 100) | the 300 `status` commands: none |
