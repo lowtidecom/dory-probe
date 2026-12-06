@@ -42,3 +42,11 @@ expected 0 after reset), LFAST GSR and DFSR after each transfer, SIPI_SR, and th
 
 Nothing here touches flash, the pads (PCR208/209 stay as they are) or any lock. The board goes back to its stock image
 after (`e200 reset`).
+
+## Added after run 1 (2026-12-05, before run 2): fingerprint after a reset
+
+Run 1 stopped at the fingerprint: every SIPI candidate gave a bus error and no LFAST candidate matched. The stock
+image halts both clocks: SIU_HLT2 read 0x8000_E333 with it running (bit 16 SIPI/LFAST and bit 0 FEC among them,
+HLTACK2 the same), and SIU_LFCLKCFG 0x2000 (LFCLKSEL 10, the PLL's peripheral clock). The script ran the fingerprint
+before its first `reset --halt`. Run 2 does `reset --halt` first and records SIU_HLT2 there. Nothing else changes and
+no prediction moves.

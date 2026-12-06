@@ -26,7 +26,9 @@ rd() { run "$1" e200 nexus read $(h $2 $3) 4; }
 wr() { run "$1" e200 nexus write $(h $2 $3) $4 --no-readback; }
 wrb() { run "$1" e200 nexus write $(h $2 $3) $4; }
 
-# fingerprints: the printed bases and a row either side
+# fingerprints after a reset (the stock image halts SIPI/LFAST in SIU_HLT2): the printed bases and a row either side
+run fp-reset e200 reset --halt
+rd fp-hlt2 $SIU 0x9BC
 SB=""; LB=""
 for c in 0xFFE6C000 0xFFE70000 0xFFE74000; do
   rd fp-sipi-$c-ctor0 $c 0x10; a=$(word)
