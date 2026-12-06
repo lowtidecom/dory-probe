@@ -1299,3 +1299,5 @@ Things these turned up:
   eQADC_A); H's probes and the part file use the silicon's addresses.
 - `e200 trace` on the z7 never mapped SRAM (it was only run on z4 parts before), so it failed with OSR ERR at the
   image write. Now it sets the BAM map like `run-ram` (c3144e4).
+- The stock half of coverage C1 is parked: dulsec's walk of devb-stock2.elf doesn't end (C is on it). Run cov1.sh with
+  PART=stock on C's fixed build.

@@ -77,6 +77,12 @@ The targets per boot are the same four on each core: Core0 0x4000_0320/0344/0356
 So on an image with no interrupts and a walk with nothing missing, the second list comes out empty, which is the
 control the stock run needs.
 
+### Stock half: parked
+
+Not run. dulsec's walk of devb-stock2.elf didn't finish: 2h13m on the m77-core build of the time (stopped 06:55),
+and over 20 min on C's 06:29 build (9a467c67). C is profiling it (it re-walks after the step budget and walks the
+INTC setup about 2,569 times). C1e-C1h stay as pre-registered and run on C's fixed build when there is one.
+
 Stock: `e200 reset`, 1 s, 20 s of `coverage` twice (text, then JSON).
 
 | # | Prediction | Control |
