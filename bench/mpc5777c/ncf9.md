@@ -61,3 +61,23 @@ SRAM, so after each one the host reads NCF_S0/S1 (OP10, then the read).
 | F | B1-B3, the watcher running: NCFF = 9, three times 2 s apart | 3 events per boot, each within 0.5 s of its write. If not, run 1 says nothing |
 | C-run | `e200 reset` (stock image), NCF read 1 s, 6 s and 26 s after, 3 times | my guess, given run 1: Dory's reset is where it comes from (JCOMP held high through the reset). NCF 9 set at 1 s. Whether it's still set at 6 s and 26 s says whether the stock image clears it: no guess |
 | C-halt | `e200 reset --halt`, NCF read right after and 5 s later | set (the same reset), and still set 5 s later (nothing runs) |
+
+## Run 2 (2026-12-05, `nexus-runs/ncf9-r2`): the watcher works, and resets don't set it
+
+F: 3 events per boot, one per fake, about 2.3 s apart in TBL, each NCF_S0 = 0x200. So the watcher sees NCF 9 and run 1
+stands: none of those operations sets it. C-run and C-halt: NCF_S0 0 after every `e200 reset` and `reset --halt`, at
+1, 6 and 26 s (NCF_S1 0xC00, 42 and 43, as after every reset). My guess was wrong. Since it never got set, this says
+nothing about whether the stock image clears it.
+
+## Added after run 2 (before run 3): what the soak and H ran that runs 1-2 didn't (`ncf9c.sh`)
+
+The soak's samples also ran `e200 nexus watch` and `profile --samples 200`. H runs an older Dory (819cd22, in
+~/h-probe) without `--khz`, so its clock check runs. With the watcher, three of each, 2 s apart (D1-D3): W `nexus watch
+--seconds 2`, Pr `profile --samples 200`, Q `e200 status --rescan` with no `--khz` (the clock check), Ts `tck-scan`, O
+the old 819cd22 `e200 status` with no `--khz`, and F the fake again (the control). Then E: a fake NCF 9 under the stock
+image (after `e200 reset`), read 1, 6 and 26 s later.
+
+| # | Prediction |
+|---|---|
+| D | F: 3 events (control). My guess for the rest: W sets it, once per command (a Nexus watchpoint arming is "debug functionality"; the soak saw it right after a sample with a watch). None from Pr, Q, Ts, O |
+| E | no guess: set at 1 s; cleared by 26 s if the stock image clears it |
