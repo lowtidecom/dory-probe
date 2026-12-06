@@ -2244,14 +2244,17 @@ pub fn etpu_regs(ctx: &mut Ctx) -> Result<(), Fail> {
                 return Err(Fail::usage(format!("regs: the engine must be halted inside a thread (DS {:#010x}: {})", st.ds, et::ds_names(st.ds).join(" "))));
             }
             let (_, p_word) = et::DUMP[0];
+            // DBR held for the forced words (G7706), DC put back after them all
+            let dc0 = et::hold(&mut o.j)?;
             et::write(&mut o.j, et::reg::INST, p_word | aid)?;
             et::write(&mut o.j, et::reg::INST, et::a1_p(nonce))?;
             et::write(&mut o.j, et::reg::INST, p_word | (aid + n))?;
             for (i, (_, w)) in et::DUMP.iter().enumerate().skip(1) {
                 et::write(&mut o.j, et::reg::INST, w | (aid + i as u32))?;
             }
-            Ok(st)
+            Ok((st, dc0))
         })?;
+        let (st, dc0) = st;
         let tb_after = o.read_words(tb, 2)?;
         // the frame: given, or the enabled channel whose slot AID + 20 holds the nonce
         let cncr: Vec<u32> = o.read_words(cncr0, 32 * 4)?.chunks(4).map(|c| c[0]).collect();
@@ -2280,7 +2283,10 @@ pub fn etpu_regs(ctx: &mut Ctx) -> Result<(), Fail> {
                 match found {
                     Some((_, c)) => c,
                     None => {
-                        return Err(Fail::new("target_fault", format!("the nonce {nonce:#08x} isn't in any channel's frame (CPBAs {})", seen.iter().map(|c| format!("{c:#x}")).collect::<Vec<_>>().join(" "))).hint("give --cpba, the serviced channel's"))
+                        // P is the nonce now: back to what the frame-less read can't give, so DC only (the engine
+                        // stays halted); P's old value is lost with the frame
+                        let _ = etpu_on(o, e, |o| Ok(et::write(&mut o.j, et::reg::DC, dc0)?));
+                        return Err(Fail::new("target_fault", format!("the nonce {nonce:#08x} isn't in any channel's frame (CPBAs {}); P holds it now", seen.iter().map(|c| format!("{c:#x}")).collect::<Vec<_>>().join(" "))).hint("give --cpba, the serviced channel's"))
                     }
                 }
             }
@@ -2289,7 +2295,9 @@ pub fn etpu_regs(ctx: &mut Ctx) -> Result<(), Fail> {
         let words = o.read_words(slot0, n as usize + 1)?;
         let p0 = words[0] & 0xFF_FFFF;
         let after = etpu_on(o, e, |o| {
+            et::hold(&mut o.j)?;
             et::write(&mut o.j, et::reg::INST, et::a1_p(p0))?;
+            et::write(&mut o.j, et::reg::DC, dc0)?;
             Ok(et::status(&mut o.j)?)
         })?;
         let chan = words[17] & 0x1F;

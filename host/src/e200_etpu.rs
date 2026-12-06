@@ -257,8 +257,24 @@ pub fn force<J: Jtag>(j: &mut J, word: u32) -> Result<Status, Error> {
     if d & ds::DBS == 0 {
         return Err(err(format!("DS {d:#010x}: not halted, so no forced instruction (halt first)")));
     }
-    write(j, reg::INST, word)?;
+    let dc0 = hold(j)?;
+    let r = write(j, reg::INST, word);
+    let back = write(j, reg::DC, dc0);
+    r?;
+    back?;
     status(j)
+}
+
+/// Before forced instructions: DC DBE and DBR set (the other bits kept), so the engine stays halted after each
+/// one. Halted by a breakpoint or a step, DBR is clear, and the first forced word let the thread run on (G7706,
+/// m77-etpu's P139/P140); `etpu halt` sets DBR, which is why run 8 (P104) worked. Returns DC as it was, for
+/// putting back after (CBR reads 0, so writing it back resumes nothing).
+pub fn hold<J: Jtag>(j: &mut J) -> Result<u32, Error> {
+    let d = read(j, reg::DC)?;
+    if d & (dc::DBE | dc::DBR) != dc::DBE | dc::DBR {
+        write(j, reg::DC, (d & !dc::CBR) | dc::DBE | dc::DBR)?;
+    }
+    Ok(d & !dc::CBR)
 }
 
 /// Breakpoint `slot` (1 or 2) on byte address `mpc`, or off with None. §60.6.1.7: BWE to 0 first, then the other

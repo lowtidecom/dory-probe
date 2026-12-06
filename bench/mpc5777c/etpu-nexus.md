@@ -285,3 +285,23 @@ So `e200 etpu regs` works. What's left unchecked is the value of each register a
 here, through the A1): A-D after forced loads, TCR1/TCR2 on an image that runs the time base. The eTPU session saw
 TCR1 counting while the engine is Nexus-halted (their P137), so a TCR1 read is a moment, not a frozen value.
 
+
+## Run 9, pre-registered before it ran: `regs` against known values (P141), and G7706
+
+N's third list, item 2, and m77-etpu's G7706 (dulse-bench ee442e18e): on Set 2, `regs` at a breakpoint halt (P139)
+or after a step (P140) found no nonce, and the engine then ran on to the end of the thread. My reading: halted by
+a breakpoint or a step, DC DBR is clear, and with no halt request standing the first forced instruction lets the
+thread go on; run 8's halt was `etpu halt`, which sets DBR. Fix (this commit): `et::hold` sets DBE|DBR before the
+forced words and DC goes back after (also in `etpu force`); the not_found path now puts DC back and says P holds the
+nonce.
+
+m77-etpu's P141 (dulse-bench fd37168e8): engine A, channel 0 (CnCR 0x30000020, CPBA 0x20), a thread that loads
+known constants and spins on a jump-to-self at byte 0x868. `etpu9.sh`, 3 boots: `reset --halt`, `run-ram p141
+--stop 0x4007e342`, then (a) `etpu halt`, `etpu status`, `etpu regs`, `etpu status`; (b) `etpu step 1`, `etpu
+status`, `etpu regs`, `etpu status`; `etpu go`; `reset`.
+
+| # | Check | Prediction | Control |
+|---|---|---|---|
+| R9a | `regs` after `etpu halt` | frame CPBA 0x20 found by the nonce; A 0x110A01, SR 0x220B02, DIOB 0x330C03, ERTA 0x440D04, ERTB 0x550E05, TRR 0x660F06, C 0x771007, B 0x991209, D 0xAA130A, MACH 0xBB150C, MACL 0xCC160D, P[31:24] 0xEE, P[23:0] 0xDD170E; TPR's and RAR's low bits as 0x881108 and 0x00140B (their widths may cut the top); CHAN 0. TCR1 differs between before and after | each value against the others: a register read from the wrong source would show another register's top byte |
+| R9b | the same after `etpu step 1` (DBR clear, the G7706 case) | the same values; status after `regs` still DBS with HAT, microPC 0x868 (the spin), so the engine didn't run on | P140 on the old Dory: not_found, and the engine ran to the thread's end |
+| R9c | P put back | the status/regs after show P[23:0] 0xDD170E again in (b), after (a)'s regs put it back | none |
