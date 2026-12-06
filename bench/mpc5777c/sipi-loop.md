@@ -122,3 +122,20 @@ each.
 |---|---|
 | P T3 | my guess: CDR3 keeps 0xDEADBEEF, i.e. in run 2 the answer set RAR without writing CDR3. If it reads 0 the answer carried 0; if 0xC0DE_0003, run 2 doesn't repeat |
 | Q b | 0x1111_1111: the ID request isn't what does it. If b is wrong and c right, it's the first read after an ID request |
+
+## Run 5 (2026-12-05, `nexus-runs/sipi-r5`): run 2 repeats
+
+P1-P3: C1, T1, T2 as in run 2 (TOE3, then the ID 0x0837_701D, then ACKR and 0xC0DE_0003), and T3 set RAR (0xC0, TID 4)
+with no error while CDR3 kept its 0xDEADBEEF, in all three. So in that order a read answer sets RAR without writing
+the data register; my guess was right. Q1-Q3: an ID request, then two reads, all correct (0x0837_701D,
+0x1111_1111, 0x1111_1111).
+
+## Added after run 5 (before run 6): the timeout, or the ACKR-only clear? (`sipi-split.sh`)
+
+What run 2's order has that runs 3, 4 and Q don't: C1's ID request that timed out (loopback off) with its TOE3 then
+cleared, and T2's ACKR cleared by writing 0x08 alone (the others wrote 0xF8). Three boots each:
+
+| # | Steps | Prediction |
+|---|---|---|
+| V | the timed-out ID request, TOE3 cleared, loopback on, two reads of 0x4001_0300 (0x1111_1111) | my guess: the timeout is it. The first read sets RAR with CDR3 left at 0xDEADBEEF; the second I can't call |
+| W | no timeout: an ID request, a write of 0xC0DE_0003 with ACKR cleared by 0x08 alone, two reads | both reads 0xC0DE_0003 |
