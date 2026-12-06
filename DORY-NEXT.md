@@ -1376,3 +1376,47 @@ Things these turned up:
 | an hour of it on stock (W1) | 3410 polls, 0 failed; nothing moved but FCCU_STAT[5:4], the EOUT pins toggling in dual-rail (FCCU_CFG 0), 2287 times. Now masked; W2, 10 min: 0 changes | safety-watch.md W1/W2 |
 | C1s on the 4M walk | 4 h 18 min, ended on its budget, 121 functions vs 118; the six C1s saw run are still unreached, and the 55 boot store sites too. Their reached callers branch on SIU_SYSDIV (jump table at 0x0082_0E28, case 3 on the board) | coverage.md, G7882 to C |
 | G7880 rerun | with C's (pc, register) sites every boot store is a site | boot-writes.md |
+
+## N's tenth list: SYSDIV ground truth, hang recovery, debug errata, read audit (2026-12-06, paused)
+
+| What | Result | Where |
+|---|---|---|
+| G7882 ground truth for C | SYSDIV is 0x0400_3110 after the boot's RMW chain; case 3 of f_008135b8's switch, so f_008132ec from 0x0081_361C and f_00813574 from 0x0081_3646. The other four (f_0081a87c's chain) are the serial command loop in f_0081ad5c (0x0081_AF54, bytes 'g'/'p'), not SYSDIV: the walk reaches f_0081ad5c and drops before the call at 0x0081_AF60 (f_00817698 returns 0 twice on the board). Values and pcs sent to C | sysdiv-truth.md SD1-SD6 |
+| G7883 (Dory bug) | `e200 go` from an IAC hit came straight back to it: the step off the breakpoint took the interrupt that went pending during the halt (stock timer, MSR EE), and rfi returned to the breakpoint. Fixed d8827ce: `Once::step_masked` clears EE/CE for that one step unless the instruction writes the MSR; SRR1/CSRR1 patched if an exception is taken anyway. SD5 3/3 showed it, SD6 3/3 fixed | sysdiv-truth.md SD5/SD6 |
+| Hang recovery | already there: since 387f5b8 `e200 reset` needs no TCK check. HG1 repeated P217 (EIM ch1 two-bit, PRAMC_1) 3/3: `status` ok, `peek` fails the check, old dory-819cd22's reset fails, today's reset recovers (OSR 0x201). Only the warning text changed (points at `e200 reset`). H confirms their stuck-state commands were all 819cd22 | hang-reset.md |
+| ERR001279 (G7884) | core Nexus RWA cleared by the RESET_B pin (JCOMP held), kept across an SSR from Nexus or the core (RSR SSRS seen). RWD reads 0 whatever was written, RWCS as written | errata-debug.md RW1/RW2 |
+| ERR007545 | 6 and 18.75 MHz 50/50; 37.5 MHz 0/50, the IR capture reads 0b00011 (a bit late). Fits the 14 ns, not proof (wiring delay unmeasured) | errata-debug.md TK1 |
+| ERR002996 | RT1 run 2 in flight at the pause (run 1 a set-up miss, see below) | errata-debug.md RT1 |
+| `e200 count --dac A --end B` | DAC1-2 as a range (DBCR2 DAC12M 0b10), DAC2/DBCR2 put back; fake-z7 test | 546a704 |
+| Read audit RA1 | pre-registered (read-audit.md, ra1.sh, ra1long.sh), NOT run: the walk has CMU reads in boot code only and none of FCCU/ERM/SWT; prediction 0 loads at run time | read-audit.md |
+
+Not run, with why: the IAC/DAC, step/halt, OnCE status and PC FIFO items of an e200z7 core errata document (none in
+hw/vendor-docs; Q11); ERR006990 (cJTAG, Dory is 4-wire), ERR008340 (EVTO not wired), the trace-message ones (no
+MDO/MSEO). ERR009856, ERR010610, ERR050782 were already run (T4/T6, P152, P3/P12).
+
+In flight at the pause: RT1 run 2 on the bench, `rt1.sh` under ~/dory-n34/bench/mpc5777c (bench PIDs 552371/552372),
+results to nexus-runs/rt1/rt1.txt, board lock held by it; about 20 min left at 19:55, ends with `e200 reset` (stock
+running). Nothing else.
+
+Next, in order: write up RT1 (lines R1-R3 in errata-debug.md; copy nexus-runs/rt1 back); run RA1 (`ra1.sh DORY OUT 0`,
+then `ra1long.sh` once per block, a lock each, ~1 h 20 min all told) with dory n35 (546a704 + scripts); then the poke
+question below.
+
+Things only this session knew:
+- `e200 poke` to PIT_MCR (0xC3FF_0000), LDVAL (0xF0) and TCTRL (0xF8) failed with "read at ADDR+4 ... pre-empted by an
+  exception" (RT1 run 1, nexus-runs/rt1-run1/b*.err). `poke` writes then `read_words(a, n)`; with n = 1 that's one
+  e_lwz at `a`, so the +4 is unexplained. Could be the write's own machine check reported late. Nexus write/read of
+  the same registers is fine (run 2). Unresolved; worth a look on the fake with a hole after the word.
+- With JCOMP held (the default since 72a2c04) a PIT/STM with FRZ 1 is frozen the whole session, not just while halted
+  (FZ5). Anything that needs a freeze edge per halt has to `go --tap-release`.
+- RWD (Nexus reg 0xA) never reads back what was written; use RWA (0x9) as the marker.
+- `e200 nexus reg INDEX [VALUE]` is the command (not `nexus-reg`); RW1 run 1 lost a run to that.
+- Repeated identical hits from any IAC run before d8827ce (SD3, SD4, older probes) only prove one hit.
+- The stock image's command loop: f_0081a87c(obj 0x0081_D528, buf 0x4000_1F18, 1, 200) returns 3 (timeout?) with
+  the byte 0 every pass; f_0081aa2c is the wait (0x0081_AB2E), called with 200.
+
+Owner questions:
+- Q11 summary: the e200z7 core errata the list names aren't on disk. Proposed: fetch NXP's e200z759n3 core errata
+  (a download, so G1 applies) and run its IAC/DAC, step/halt, OnCE status and PC FIFO items. Decision: open.
+- Q12 summary: `e200 step` still takes a pending interrupt (only the step off a breakpoint masks now). Proposed: mask
+  EE/CE on every step by default, `--ints` to let them in, as Dory's ARM `step` already does. Decision: open.
