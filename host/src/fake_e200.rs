@@ -44,6 +44,9 @@ pub struct FakeE200 {
     client_nexus: bool,
     client_sel: Option<(u8, bool)>,
     client_regs: BTreeMap<(u32, u8), u32>,
+    /// The eTPU Nexus (NDEDI, NSEDI): CSC per interface, and each engine's state by (interface, CSC value)
+    etpu_csc: BTreeMap<u32, u8>,
+    pub etpu: BTreeMap<(u32, u8), FakeEtpu>,
     /// (client, address, write): that client's master makes this access again and again, so an armed watchpoint #1
     /// with WT DTS 0b101 on it starts data trace (DC1 TM's data bit) at the next register read
     pub client_bus: Option<(u32, u32, bool)>,
@@ -247,6 +250,8 @@ impl FakeE200 {
             client_nexus: false,
             client_sel: None,
             client_regs: BTreeMap::new(),
+            etpu_csc: BTreeMap::new(),
+            etpu: [((crate::e200_etpu::IR_NDEDI, 2), FakeEtpu::running(0x0200)), ((crate::e200_etpu::IR_NDEDI, 3), FakeEtpu::running(0)), ((crate::e200_etpu::IR_NSEDI, 0xA), FakeEtpu::running(0))].into_iter().collect(),
             client_bus: None,
             paused: false,
             jtagc_ir: e200::IR_IDCODE,
@@ -1273,6 +1278,15 @@ impl FakeE200 {
     fn capture_dr(&mut self) {
         self.paused = false;
         if let Some(c) = self.client {
+            if Self::is_etpu(c) {
+                self.shift = match (self.client_nexus, self.client_sel) {
+                    (false, _) => vec![false],
+                    (true, Some((idx, false))) => bits(self.etpu_read(c, idx) as u128, 32),
+                    (true, Some((idx, true))) => vec![false; if idx == crate::e200_etpu::reg::CSC { 8 } else { 32 }],
+                    (true, None) => vec![false; 8],
+                };
+                return;
+            }
             self.client_hit();
             self.shift = match (self.client_nexus, self.client_sel) {
                 (false, _) => vec![false],
@@ -1322,12 +1336,39 @@ impl FakeE200 {
         }
     }
 
+    fn is_etpu(c: u32) -> bool {
+        c == crate::e200_etpu::IR_NDEDI || c == crate::e200_etpu::IR_NSEDI
+    }
+
+    fn etpu_read(&mut self, c: u32, idx: u8) -> u32 {
+        use crate::e200_etpu::{reg, DID_NDEDI, DID_NSEDI, IR_NDEDI};
+        let src = self.etpu_csc.get(&c).copied().unwrap_or(0);
+        match idx {
+            reg::DID => if c == IR_NDEDI { DID_NDEDI } else { DID_NSEDI },
+            reg::CSC => src as u32,
+            _ => self.etpu.get_mut(&(c, src)).map_or(0, |e| e.read(idx)),
+        }
+    }
+
+    fn etpu_write(&mut self, c: u32, idx: u8, v: u32) {
+        use crate::e200_etpu::reg;
+        if idx == reg::CSC {
+            self.etpu_csc.insert(c, v as u8);
+            return;
+        }
+        let src = self.etpu_csc.get(&c).copied().unwrap_or(0);
+        if let Some(e) = self.etpu.get_mut(&(c, src)) {
+            e.write(idx, v);
+        }
+    }
+
     fn update_dr(&mut self) {
         if let Some(c) = self.client {
             if self.client_nexus {
                 let v = value(&self.shift) as u32;
                 match self.client_sel.take() {
                     None => self.client_sel = Some(((v >> 1 & 0x7F) as u8, v & 1 != 0)),
+                    Some((idx, true)) if Self::is_etpu(c) => self.etpu_write(c, idx, v),
                     Some((idx, true)) => {
                         self.client_regs.insert((c, idx), v);
                     }
@@ -1487,7 +1528,7 @@ impl FakeE200 {
                             self.par = true;
                             self.once_owns = true;
                         }
-                        crate::e200_client::IR_NXDM | crate::e200_client::IR_NXDM_B | crate::e200_client::IR_SIPI if self.z7 => {
+                        crate::e200_client::IR_NXDM | crate::e200_client::IR_NXDM_B | crate::e200_client::IR_SIPI | crate::e200_etpu::IR_NDEDI | crate::e200_etpu::IR_NSEDI if self.z7 => {
                             self.client = Some(self.jtagc_ir);
                             self.client_nexus = false;
                             self.client_sel = None;
@@ -1642,5 +1683,63 @@ mod tests {
         assert_eq!(f.dbcr0, dbcr0::EDM);
         f.update_dr();
         assert_eq!(f.dbcr0, 0xFFFF_FFFF);
+    }
+}
+
+/// An eTPU engine as its Nexus sees it: a microPC that moves 4 a microcycle (the fake's own guess; P104's F0 spins on
+/// one word), DC as written, halt/step/resume as §60.8.3 has them
+#[derive(Clone, Debug)]
+pub struct FakeEtpu {
+    pub dc: u32,
+    pub halted: bool,
+    pub mpc: u32,
+    pub stepped: bool,
+    /// microcycles run while not halted, at each register read (stands in for time)
+    pub per_read: u32,
+}
+
+impl FakeEtpu {
+    pub fn running(mpc: u32) -> FakeEtpu {
+        FakeEtpu { dc: 0, halted: false, mpc, stepped: false, per_read: 1 }
+    }
+
+    fn read(&mut self, idx: u8) -> u32 {
+        use crate::e200_etpu::{ds, reg};
+        if !self.halted {
+            self.mpc = (self.mpc + 4 * self.per_read) & 0x3FFF;
+        }
+        match idx {
+            reg::DC => self.dc,
+            reg::DS => {
+                if self.halted {
+                    ds::DBS | if self.stepped { ds::SSS } else { 0 } | ds::HAT
+                } else {
+                    0
+                }
+            }
+            reg::MPC if self.halted => self.mpc,
+            // halted: Z and the channel's FLAG0, HSR 0b011 (made up)
+            reg::CFSR if self.halted => 1 << 28 | 0b011 << 12 | 1 << 11,
+            _ => 0,
+        }
+    }
+
+    fn write(&mut self, idx: u8, v: u32) {
+        use crate::e200_etpu::{dc, reg};
+        if idx != reg::DC {
+            return;
+        }
+        let dbe = v & dc::DBE != 0;
+        if dbe && v & dc::DBR != 0 {
+            self.halted = true;
+            self.stepped = false;
+        } else if self.halted && dbe && v & dc::SS != 0 && v & dc::CBR != 0 {
+            self.mpc = (self.mpc + 4) & 0x3FFF;
+            self.stepped = true;
+        } else if self.halted && (v & dc::CBR != 0 || !dbe) {
+            self.halted = false;
+            self.stepped = false;
+        }
+        self.dc = v & !dc::CBR;
     }
 }

@@ -1,0 +1,47 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 etpu id",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "clients": [
+        {
+          "did": "0x4822401d",
+          "ir": "0b10010",
+          "ir_capture": "0b0001",
+          "is": "NDEDI (eTPU_A/B)",
+          "name": "ACCESS_AUX_eTPU"
+        },
+        {
+          "did": "0x00000000",
+          "ir": "0b10011",
+          "ir_capture": "0b0001",
+          "is": "not an eTPU Nexus",
+          "name": "ACCESS_AUX_NXDM"
+        },
+        {
+          "did": "0x4812401d",
+          "ir": "0b10110",
+          "ir_capture": "0b0001",
+          "is": "NSEDI (eTPU_C)",
+          "name": "ACCESS_AUX_eTPU_Secondary"
+        },
+        {
+          "did": "0x00000000",
+          "ir": "0b10111",
+          "ir_capture": "0b0001",
+          "is": "not an eTPU Nexus",
+          "name": "ACCESS_AUX_NXDM_B"
+        }
+      ],
+      "idcode": "0x1837701d"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

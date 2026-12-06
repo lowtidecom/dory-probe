@@ -8209,6 +8209,430 @@
         {
           "args": [
             {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-vector|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 etpu id",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "an MPC5777C: which JTAGC instruction reaches the eTPU Nexus (NDEDI, NSEDI): each candidate client's DID"
+        },
+        {
+          "args": [
+            {
+              "help": "eTPU_A (a, the default), eTPU_B or eTPU_C",
+              "how": "opt",
+              "name": "--engine",
+              "type": "one of a|b|c"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-vector|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 etpu status",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "an MPC5777C eTPU engine through its Nexus (NDEDI): running or halted, DC, DS, and when halted the microPC and CFSR (flags, channel)"
+        },
+        {
+          "args": [
+            {
+              "help": "eTPU_A (a, the default), eTPU_B or eTPU_C",
+              "how": "opt",
+              "name": "--engine",
+              "type": "one of a|b|c"
+            },
+            {
+              "help": "how long to wait for DS DBS (1)",
+              "how": "opt",
+              "name": "--seconds",
+              "type": "decimal"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-vector|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 etpu halt",
+          "level": "debug",
+          "level_note": "",
+          "summary": "halt an MPC5777C eTPU engine (DC DBE + DBR) at the end of its microcycle; the halt lasts while the TAP enable does (a session)"
+        },
+        {
+          "args": [
+            {
+              "help": "microcycles (1)",
+              "how": "posopt",
+              "name": "N",
+              "type": "number"
+            },
+            {
+              "help": "eTPU_A (a, the default), eTPU_B or eTPU_C",
+              "how": "opt",
+              "name": "--engine",
+              "type": "one of a|b|c"
+            },
+            {
+              "help": "how long to wait for each halt (1)",
+              "how": "opt",
+              "name": "--seconds",
+              "type": "decimal"
+            },
+            {
+              "help": "resume at the end (DBE off)",
+              "how": "flag",
+              "name": "--go",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-vector|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 etpu step",
+          "level": "debug",
+          "level_note": "",
+          "summary": "single-step an MPC5777C eTPU engine (halted first if running): the microPC, DS and CFSR after each microcycle"
+        },
+        {
+          "args": [
+            {
+              "help": "eTPU_A (a, the default), eTPU_B or eTPU_C",
+              "how": "opt",
+              "name": "--engine",
+              "type": "one of a|b|c"
+            },
+            {
+              "help": "leave DC DBE set, so a breakpoint still halts",
+              "how": "flag",
+              "name": "--keep-debug",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-vector|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 etpu go",
+          "level": "debug",
+          "level_note": "",
+          "summary": "resume an MPC5777C eTPU engine (DBR, SS clear, CBR; DBE off unless --keep-debug)"
+        },
+        {
+          "args": [
+            {
               "help": "the first word",
               "how": "pos",
               "name": "ADDR",

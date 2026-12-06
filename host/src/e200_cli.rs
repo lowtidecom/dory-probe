@@ -1581,3 +1581,164 @@ pub fn c55_flash_plan(ctx: &mut Ctx, c: &crate::flash_c55::C55) -> Result<(), Fa
         Ok(())
     })
 }
+
+// ---- the eTPU Nexus (NDEDI/NSEDI), e200_etpu.rs
+
+fn etpu_pick(ctx: &Ctx) -> Result<dory_probe::e200_etpu::Engine, Fail> {
+    let n = ctx.get("--engine").unwrap_or("a").to_string();
+    dory_probe::e200_etpu::engine(&n).ok_or_else(|| Fail::usage(format!("--engine {n}: a, b or c")))
+}
+
+/// The OnCE back on the JTAGC, whatever the eTPU access did
+fn etpu_back(o: &mut O) -> Result<(), Fail> {
+    use dory_probe::e200::Jtag;
+    o.j.pause_dr()?;
+    o.j.scans(&[e200::Scan::ir(o.aux_ir as u64, e200::JTAGC_IR_LEN)])?;
+    Ok(())
+}
+
+/// Run `f` on engine `e`'s interface (entered, CSC set), then hand the TAP back to the OnCE
+fn etpu_on<T>(o: &mut O, e: dory_probe::e200_etpu::Engine, f: impl FnOnce(&mut O) -> Result<T, Fail>) -> Result<T, Fail> {
+    let r = (|| -> Result<T, Fail> {
+        dory_probe::e200_etpu::open(&mut o.j, e)?;
+        f(o)
+    })();
+    let b = etpu_back(o);
+    let v = r?;
+    b?;
+    Ok(v)
+}
+
+fn etpu_say(ctx: &mut Ctx, e: &dory_probe::e200_etpu::Engine, s: &dory_probe::e200_etpu::Status) {
+    use dory_probe::e200_etpu as et;
+    ctx.say(format!("{}: {}", e.name, if s.halted { "halted" } else { "running" }));
+    ctx.say(format!("DC {:#010x} {}", s.dc, et::dc_names(s.dc).join(" ")));
+    ctx.say(format!("DS {:#010x} {}", s.ds, et::ds_names(s.ds).join(" ")));
+    if s.halted {
+        ctx.say(format!("microPC {:#06x}", s.mpc));
+        let f = et::cfsr_fields(s.cfsr);
+        let line = f.iter().map(|(n, v)| format!("{n} {v}")).collect::<Vec<_>>().join(" ");
+        ctx.say(format!("CFSR {:#010x}: {line}", s.cfsr));
+    } else {
+        ctx.say("(microPC and CFSR read 0 unless halted)");
+    }
+    ctx.put("engine", e.name);
+    ctx.put("halted", s.halted);
+    ctx.put("dc", hex(s.dc));
+    ctx.put("dc_fields", et::dc_names(s.dc));
+    ctx.put("ds", hex(s.ds));
+    ctx.put("ds_fields", et::ds_names(s.ds));
+    ctx.put("mpc", hex(s.mpc));
+    ctx.put("cfsr", hex(s.cfsr));
+    ctx.put("cfsr_fields", et::cfsr_fields(s.cfsr).into_iter().map(|(n, v)| (n.to_string(), json!(v))).collect::<serde_json::Map<_, _>>());
+}
+
+fn etpu_check(id: u32) -> Result<(), Fail> {
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage("etpu: the MPC5777C's NDEDI/NSEDI; this isn't one"));
+    }
+    Ok(())
+}
+
+/// `e200 etpu id`: each candidate JTAGC instruction's client DID (which one is the eTPU's)
+pub fn etpu_id(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_etpu as et;
+    attached(ctx, |ctx, o, id| {
+        etpu_check(id)?;
+        let mut rows = Vec::new();
+        for (ir, what) in [(0b10010u32, "ACCESS_AUX_eTPU"), (0b10011, "ACCESS_AUX_NXDM"), (0b10110, "ACCESS_AUX_eTPU_Secondary"), (0b10111, "ACCESS_AUX_NXDM_B")] {
+            let r = (|| -> Result<(u32, u32), Fail> {
+                let cap = et::enter(&mut o.j, ir)?;
+                Ok((cap, et::read(&mut o.j, et::reg::DID)?))
+            })();
+            etpu_back(o)?;
+            let (cap, did) = r?;
+            let says = match did {
+                et::DID_NDEDI => "NDEDI (eTPU_A/B)",
+                et::DID_NSEDI => "NSEDI (eTPU_C)",
+                _ => "not an eTPU Nexus",
+            };
+            ctx.say(format!("IR {ir:#07b} {what:26} client IR captured {cap:#06b}, DID {did:#010x}: {says}"));
+            rows.push(json!({"ir": format!("{ir:#07b}"), "name": what, "ir_capture": format!("{cap:#06b}"), "did": hex(did), "is": says}));
+        }
+        ctx.put("clients", rows);
+        Ok(())
+    })
+}
+
+pub fn etpu_status(ctx: &mut Ctx) -> Result<(), Fail> {
+    let e = etpu_pick(ctx)?;
+    attached(ctx, |ctx, o, id| {
+        etpu_check(id)?;
+        let s = etpu_on(o, e, |o| Ok(dory_probe::e200_etpu::status(&mut o.j)?))?;
+        etpu_say(ctx, &e, &s);
+        Ok(())
+    })
+}
+
+pub fn etpu_halt(ctx: &mut Ctx) -> Result<(), Fail> {
+    let e = etpu_pick(ctx)?;
+    let secs = ctx.float_or("--seconds", 1.0);
+    attached(ctx, |ctx, o, id| {
+        etpu_check(id)?;
+        let s = etpu_on(o, e, |o| {
+            dory_probe::e200_etpu::halt(&mut o.j, secs)?;
+            Ok(dory_probe::e200_etpu::status(&mut o.j)?)
+        })?;
+        etpu_say(ctx, &e, &s);
+        Ok(())
+    })
+}
+
+/// `e200 etpu step N`: halt if running, N microcycles, the microPC after each; halted at the end unless --go
+pub fn etpu_step(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_etpu as et;
+    let e = etpu_pick(ctx)?;
+    let n = ctx.num_or("N", 1) as usize;
+    let secs = ctx.float_or("--seconds", 1.0);
+    let resume = ctx.flag("--go");
+    attached(ctx, |ctx, o, id| {
+        etpu_check(id)?;
+        let (first, trail, s, after) = etpu_on(o, e, |o| {
+            let was = et::status(&mut o.j)?;
+            if !was.halted {
+                et::halt(&mut o.j, secs)?;
+            }
+            let first = et::read(&mut o.j, et::reg::MPC)?;
+            let mut trail = Vec::with_capacity(n);
+            for _ in 0..n {
+                let (d, m) = et::step(&mut o.j, secs)?;
+                trail.push((m, d, et::read(&mut o.j, et::reg::CFSR)?));
+            }
+            let s = et::status(&mut o.j)?;
+            let after = if resume { Some(et::go(&mut o.j, false)?) } else { None };
+            Ok((first, trail, s, after))
+        })?;
+        ctx.say(format!("from microPC {first:#06x}"));
+        for (i, (m, d, c)) in trail.iter().enumerate() {
+            ctx.say(format!("step {:4}: microPC {m:#06x}  DS {d:#010x}  CFSR {c:#010x}", i + 1));
+        }
+        etpu_say(ctx, &e, &s);
+        ctx.put("from_mpc", hex(first));
+        ctx.put("steps", trail.iter().map(|(m, d, c)| json!({"mpc": hex(*m), "ds": hex(*d), "cfsr": hex(*c)})).collect::<Vec<_>>());
+        if let Some(d) = after {
+            ctx.say(format!("resumed: DS {d:#010x}"));
+            ctx.put("resumed_ds", hex(d));
+        }
+        Ok(())
+    })
+}
+
+pub fn etpu_go(ctx: &mut Ctx) -> Result<(), Fail> {
+    let e = etpu_pick(ctx)?;
+    let keep = ctx.flag("--keep-debug");
+    attached(ctx, |ctx, o, id| {
+        etpu_check(id)?;
+        let s = etpu_on(o, e, |o| {
+            dory_probe::e200_etpu::go(&mut o.j, keep)?;
+            Ok(dory_probe::e200_etpu::status(&mut o.j)?)
+        })?;
+        etpu_say(ctx, &e, &s);
+        Ok(())
+    })
+}
