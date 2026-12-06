@@ -134,3 +134,33 @@ control.
 | m60 | my guess: time, not the peek, so when it shows up it's already there at b2. Some boots clean, as in run 4. When it shows up, cleared at d2 in most boots |
 | m60 at 5000 kHz | same as 6000 (I don't think the clock has anything to do with it) |
 | m81 | no NCF 9 (control); 0x0018_0000 at b, gone at d2 |
+
+## Run 5 (2026-12-05, `nexus-runs/ncf9-r5`): it's the peek, not time
+
+| boot | a | b | b2 | c | c2 | d | d2 |
+|---|---|---|---|---|---|---|---|
+| m60-1..5 (6000 kHz) | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| m60-6 | 0 | 0 | 0 | 0x200 | 0x200 | 0 | 0 |
+| m60-k1..k3 (5000 kHz) | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| m81-1..3 | 0 | 0x0018_0000 | same | same | same | 0 | 0 |
+
+Only once in 9 m60 boots this time, but where it showed up, it was clean 1 s after run-ram (b2) and set straight after
+the peek (c). So my "time" guess was wrong. The reset cleared it at d both times this run. m81 as predicted. Counting
+runs 4 and 5, it's 3 of 12 m60 boots, always right after the peek, and 0 of 6 for m81, which isn't enough to say m81
+is different.
+
+With the core halted (run-ram leaves it stopped at `--stop`), `e200 peek` doesn't use Nexus RWA, it uses stuffed loads
+through the core (OCR D_DMDIS + D_DI + D_DG). Run 1's peeks were all with the core running, so Nexus. So a halted-core
+stuffed read is the new suspect.
+
+## Added after run 5 (before run 6): stuffed vs Nexus peeks, halted (`ncf9f.sh`)
+
+Each block: `reset --halt`, then 15 x (`peek 0x4007e800 391`, NCF read, clear NCF 9 with the key and w1c if set),
+then a reset. S: plain peek, so stuffed loads. N: `peek --view nexus`, the same words by Nexus RWA, core still halted.
+MS: m60 run first (as M runs it), then the 15 stuffed peeks. Two of each, all at 6000 kHz.
+
+| # | Prediction |
+|---|---|
+| S | my guess: NCF 9 after some peeks, a few in 30 |
+| N | none in 30 |
+| MS | about the same rate as S (m60 itself doesn't matter) |
