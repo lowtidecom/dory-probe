@@ -1203,9 +1203,16 @@ DEVB with the eTPU session's P101 and P104 images, three boots each, every boot 
 - Breakpoint (BWC1 0x4002_0000 = BWE 01, BWO 100, any channel; BWA1 0xFFFC_0000 | byte address): halts before the
   word, DS HWB + BP:BWC1, MPC the breakpoint's address; a word that never runs never halts (the 0x804 control).
 
-`e200 etpu regs --cpba N` (the eTPU session's 20 B2 words forced into the frame, read from SDM) is in but doesn't
-work yet: on P104 every register read 0, and still 0 after a forced A1 `p = 0x123456` (runs 4-5). Run 6 looks for
-where the stores go. Also not done: SCMSK/SCMV channel breakpoints, watchpoints (BWD), run to a microPC.
+- Registers: `e200 etpu regs` forces the eTPU session's 20 B2 words (`p = REG; chan_prm[AID] = p`, P first) into the
+  serviced channel's frame and reads them from SDM, then puts P[23:0] back with A1 `p = imm`. The frame is found with
+  a nonce stored in an extra slot (runs 4-5 read CPBA 0x40 while P104's thread was channel 3's at CPBA 0, so every
+  register read 0 there; P104 leaves every CnCR 0, so the search covers disabled channels too). Run 8, three boots:
+  CHAN 3, RAR 0x3FFF, the rest 0, MCR, CFSR and the halt untouched. Only P checked against a known value so far.
+- Reading SDM nobody wrote fails its ECC check and sets MCR SDMERR (run 6): `regs` reads only the frames it searches.
+- The eTPU session stepped P130's thread with these (their P137): step 64 from a breakpoint at 0x800, SDM writes on
+  the steps dulse's listing says, HAT gone after the END, and TCR1 kept counting while halted (reset TBCR, no freeze).
+
+Not done: SCMSK/SCMV channel breakpoints, watchpoints (BWD), run to a microPC, register values checked one by one.
 
 ## `e200 gdbserver` for the z7 (2026-12-06)
 

@@ -274,3 +274,14 @@ CnCR words in its result.
 Same script and predictions as run 7. Added: the CnCR words are recorded, and the frame found is CPBA 0 by the second
 pass (a disabled channel's), unless channel 3's CnCR reads something else, in which case the CnCR list says why.
 
+### Run 8 results (2026-12-06, `nexus-runs/etpu-r8`): PASS
+
+All rc 0, three boots alike. `regs` found the frame at CPBA 0 by the second pass (every CnCR reads 0 at the halt,
+so channel 3 is disabled and its CPBA field is 0, which agrees). Both dumps on each boot: CHAN 3, RAR 0x3FFF, P[23:0]
+0, every other register 0; the nonce read back; MCR 0x000B_0000 throughout; CFSR 0x9000 and MPC 0x800 with HAT
+unchanged; `--cpba 0x40` gave nonce_ok false (the control); go ran the engine.
+
+So `e200 etpu regs` works. What's left unchecked is the value of each register against something known (only P
+here, through the A1): A-D after forced loads, TCR1/TCR2 on an image that runs the time base. The eTPU session saw
+TCR1 counting while the engine is Nexus-halted (their P137), so a TCR1 read is a moment, not a frozen value.
+
