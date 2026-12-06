@@ -64,6 +64,19 @@ The targets per boot are the same four on each core: Core0 0x4000_0320/0344/0356
 | C1r2a | the trace rc 0 every boot, and the 20 s `coverage --trace` rc 0 | C1's failure |
 | C1r2b | __reset in ran, stepped (and probably the start of main, as 2000 steps reach it); the rest as C1a-C1d | C1 |
 
+### C1r2: results
+
+~/dory-n23 (c3144e4), 3 boots, output nexus-runs/c1r2.
+
+- C1r2a: holds. The trace rc 0 every boot (2000 steps, 12.7-12.8 ms a step), the 20 s `coverage --trace` rc 0.
+- C1r2b: holds for __reset, which is now in ran, stepped, and drops off the never-seen list (22 left: __exception,
+  __dulse_ivpr, the 19 IVORn stubs, core1_40001140). The start of main isn't stepped: all 2000 steps stay in
+  __reset (the last at 0x4000_006C, 29 distinct start-up PCs), so its loop is longer than that. C1c and C1d the same
+  as C1, ran-but-unreachable empty, DONE 3.
+
+So on an image with no interrupts and a walk with nothing missing, the second list comes out empty, which is the
+control the stock run needs.
+
 Stock: `e200 reset`, 1 s, 20 s of `coverage` twice (text, then JSON).
 
 | # | Prediction | Control |

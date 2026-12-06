@@ -1286,6 +1286,8 @@ by the gdbserver (it serves Core0 alone); `p`/`P` use gdb's register numbers (pc
 | `e200 edma` after H's P66, halted then running | the same JSON both ways; ch0-ch5 as P66 left them (ELINK mismatch on ch4, ch5's mapped word read in the MLNO view with the MLOFFYES reading beside it, ES 0x508 kept with VLD clear); 2 block reads, 64 TCDs | edma.md E1 |
 | `e200 edma` on stock | eDMA_A EMLM on, ch0 512 commands into eQADC_A CFPR0 (done), ch3 results from RFPR1 (ERQ on); eDMA_B idle | edma.md E1j |
 | `e200 dis` / `monitor dis` | VLE by objdump 2.46 (bench) on a VLE-flagged ELF of the bytes; idle loop at 0x0081_AB2E, `wrteei 0` at the entry | vle-dis.md D1 |
+| a core on 1 MHz (SIU_SYSDIV /16) | old build: status, regs and `reset` all fail on the stuffing check, 3/3. Now `reset`/`status` skip the check, the rest warn and go on at 1000 kHz: `reset --halt` with no `--khz` recovers (SYSDIV back to 0x10, stock runs) 3/3 | sick.md K1 |
+| `e200 coverage` on devb_dual, 20 s + 5 s, with a 2000-step trace | 3728 reads a core in 20 s; ran main (Core0) + core1 (Core1) + __reset (stepped); never seen: 22 (exception stubs, core1's start); ran-but-unreachable: none; DONE 3 | coverage.md C1, C1r2 |
 
 Things these turned up:
 - FCCU_STAT's state is only refreshed by OP3 (C's guess, now seen): S6r3c is in FAULT while STAT read after OP10
@@ -1295,3 +1297,5 @@ Things these turned up:
   that I can see; for H.
 - The extracted memory map table in RM chapter 2 reads a row late around 0xFFF4_xxxx-0xFFF8_xxxx (eDMA_A, ERM,
   eQADC_A); H's probes and the part file use the silicon's addresses.
+- `e200 trace` on the z7 never mapped SRAM (it was only run on z4 parts before), so it failed with OSR ERR at the
+  image write. Now it sets the BAM map like `run-ram` (c3144e4).
