@@ -69,6 +69,8 @@ pub struct FakeE200 {
     /// The MPC5777C's SIU pads (z7 only): PCR and GPDO bytes as written, GPDI (0xE00 + n) read from them (OBE: the GPDO
     /// level; else WPE: the pull, WPS; else 0, a floating pad read low). `siu_held` pins a pad's level, a board net.
     pub siu: BTreeMap<u32, u8>,
+    /// The FCCU's words (0xC3F8_0000..0xC3F8_0200), plain read/write: no CONFIG state or keys. All 0, as reset
+    pub fccu: BTreeMap<u32, u32>,
     pub siu_held: BTreeMap<u32, bool>,
     /// The z7's STM: STM_CR as written, and the count as (the count at `stm_t0`, when it last started or was written)
     pub stm_cr: u32,
@@ -301,7 +303,9 @@ impl FakeE200 {
             halts: 0,
             iac_refused: false,
             tlb1: BTreeMap::new(),
-            siu: BTreeMap::new(),
+            // SIU_LOCKSTEP LSE 1: the DEVB's DCF turns lockstep on (session H's P40)
+            siu: BTreeMap::from([(0xC3F9_09D7, 1)]),
+            fccu: BTreeMap::new(),
             siu_held: BTreeMap::new(),
             stm_cr: 0,
             stm_cnt: (0, crate::clock::Instant::now()),
@@ -605,6 +609,9 @@ impl FakeE200 {
             if let Some(v) = self.siu_load(a, n) {
                 return Some(v);
             }
+            if (0xC3F8_0000..0xC3F8_0200).contains(&a) {
+                return (n == 4 && a.is_multiple_of(4)).then(|| self.fccu.get(&a).copied().unwrap_or(0));
+            }
             if let Some(v) = self.z7_clock_load(a, n) {
                 return v;
             }
@@ -669,6 +676,13 @@ impl FakeE200 {
                 for i in 0..n {
                     self.siu.insert(a + i, (v >> (8 * (n - 1 - i))) as u8);
                 }
+                return true;
+            }
+            if (0xC3F8_0000..0xC3F8_0200).contains(&a) {
+                if n != 4 || !a.is_multiple_of(4) {
+                    return false;
+                }
+                self.fccu.insert(a, v);
                 return true;
             }
             if n == 4 && a == 0xFFF3_C000 {

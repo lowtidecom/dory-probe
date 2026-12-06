@@ -320,6 +320,32 @@ pub trait Jtag {
     }
 }
 
+/// A borrowed engine is one too: a command holding one core's OnCE can reach the other core's through it
+/// ([`Once::detour`])
+impl<T: Jtag + ?Sized> Jtag for &mut T {
+    fn scans(&mut self, s: &[Scan]) -> Result<Vec<Vec<bool>>, Error> {
+        (**self).scans(s)
+    }
+    fn tlr(&mut self) -> Result<(), Error> {
+        (**self).tlr()
+    }
+    fn pause_dr(&mut self) -> Result<(), Error> {
+        (**self).pause_dr()
+    }
+    fn set_reset(&mut self, asserted: bool) -> Result<(), Error> {
+        (**self).set_reset(asserted)
+    }
+    fn bulk(&mut self, cmds: &[(Vec<u8>, u32)]) -> Option<Result<Vec<Vec<u8>>, Error>> {
+        (**self).bulk(cmds)
+    }
+    fn script(&mut self, s: &[u8]) -> Option<Result<Vec<Vec<u8>>, Error>> {
+        (**self).script(s)
+    }
+    fn tck_hz(&self) -> u32 {
+        (**self).tck_hz()
+    }
+}
+
 /// The engine's DAP request buffer (firmware RBUF 1040) less some room
 pub const BULK_CMD_MAX: usize = 1024;
 
@@ -567,6 +593,28 @@ impl<J: Jtag> Once<J> {
             o.entry = Some(o.read_cpuscr()?);
         }
         Ok(o)
+    }
+
+    /// Let the TAP go to the JTAGC, run `f` on the bare engine (another core's OnCE, say), then select this OnCE
+    /// again, EDM set again as [`Once::attach_core`] does. The core's state is its own throughout: nothing here
+    /// halts or resumes it.
+    pub fn detour<T>(&mut self, f: impl FnOnce(&mut J) -> Result<T, Error>) -> Result<T, Error> {
+        self.cmd(OCMD_READ | rs::NONE)?;
+        self.j.pause_dr()?;
+        let r = f(&mut self.j);
+        self.j.pause_dr()?;
+        let c = self.j.scans(&[Scan::ir(self.aux_ir as u64, JTAGC_IR_LEN)])?;
+        if value(&c[0]) as u32 & 0b11 != 0b01 {
+            return Err(err("the JTAGC's IR capture was wrong coming back from a detour"));
+        }
+        let s = self.status()?;
+        if !s.valid() {
+            return Err(err(format!("OnCE status {s} hasn't its fixed 0b001 coming back from a detour")));
+        }
+        if self.has_edbsr() && self.read32(rs::DBCR0)? & dbcr0::USER != 0 {
+            self.write32(rs::EDBCR0, edbcr0::EDM | edbcr0::DNH_EN)?;
+        }
+        r
     }
 
     /// Back to the JTAGC (so `dory scan` and IDCODE see the chip again); the OnCE keeps its state

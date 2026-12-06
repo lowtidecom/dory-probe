@@ -66,6 +66,10 @@ fn both(ctx: &mut Ctx, what: &str) -> Result<(), Fail> {
         return Err(Fail::usage(format!("--both: an MPC5777C (IDCODE {id:#010x} isn't one)")));
     }
     let tb = ctx.flag("--tb");
+    // step --both wants both halted already, so only halt can halt Core1 here
+    if what == "halt" {
+        j = ncf42_guard_j(ctx, j)?;
+    }
     let (_j, cores) = match what {
         "status" => multi::status_both(j, tb)?,
         "halt" => {
@@ -135,11 +139,53 @@ fn finish(ctx: &mut Ctx, mut o: O) -> Result<(), Fail> {
     Ok(())
 }
 
+/// G7398, before this command halts a running Core1: refused when the FCCU would react to NCF 42 (unless
+/// `--force`), else a warning, once a bench. Lockstep off: nothing to say.
+fn ncf42_decide(ctx: &mut Ctx, n: dory_probe::e200_multi::Ncf42) -> Result<(), Fail> {
+    ctx.put("ncf42", json!({"lockstep": n.lockstep, "enabled": n.enabled, "reaction": n.reaction(), "words": n.words.iter().map(|w| hex(*w)).collect::<Vec<_>>()}));
+    if !n.lockstep {
+        return Ok(());
+    }
+    if n.enabled {
+        if !ctx.flag("--force") {
+            return Err(Fail::new(
+                "refused_by_policy",
+                format!("Core1 runs in lockstep and the FCCU has NCF 42 enabled: halting Core1 sets NCF 42 (G7398), and the FCCU would react: {}", n.reaction()),
+            )
+            .hint("--force halts it anyway"));
+        }
+        ctx.warn(format!("--force: this halt of Core1 sets NCF 42 (G7398), and the FCCU reacts: {}", n.reaction()));
+    } else if !ctx.bench.ncf42_warned {
+        ctx.bench.ncf42_warned = true;
+        ctx.warn("halting Core1 in lockstep sets NCF 42 (G7398); no reaction is armed, so it only latches in NCF_S1");
+    }
+    Ok(())
+}
+
+/// [`ncf42_decide`] for a command on Core1's OnCE that is about to halt it: the words read through Core0's Nexus
+fn ncf42_guard(ctx: &mut Ctx, o: &mut O) -> Result<(), Fail> {
+    if o.aux_ir != e200::IR_ACCESS_AUX_ONCE_1 || o.halted() {
+        return Ok(());
+    }
+    let n = o.detour(|j| dory_probe::e200_multi::on_core(j, 0, dory_probe::e200_multi::read_ncf42).map(|(_, n)| n))?;
+    ncf42_decide(ctx, n)
+}
+
+/// [`ncf42_decide`] before an MPC5777C command halts both cores (`--both`, gdbserver), if Core1 is running
+fn ncf42_guard_j(ctx: &mut Ctx, j: J) -> Result<J, Fail> {
+    let (j, halted, n) = dory_probe::e200_multi::core1_ncf42(j)?;
+    if !halted {
+        ncf42_decide(ctx, n)?;
+    }
+    Ok(j)
+}
+
 /// Halt if running; true if this command did, so it resumes after
-fn ensure_halted(o: &mut O) -> Result<bool, Fail> {
+fn ensure_halted(ctx: &mut Ctx, o: &mut O) -> Result<bool, Fail> {
     if o.halted() {
         return Ok(false);
     }
+    ncf42_guard(ctx, o)?;
     o.halt()?;
     Ok(true)
 }
@@ -167,7 +213,7 @@ fn for_read<T>(ctx: &mut Ctx, nexus_ok: bool, f: impl FnOnce(&mut Ctx, &mut O, b
         d?;
         return Ok(v);
     }
-    let was = ensure_halted(&mut o)?;
+    let was = ensure_halted(ctx, &mut o)?;
     let r = f(ctx, &mut o, false);
     let d = done_with(ctx, o, was);
     let v = r?;
@@ -178,7 +224,7 @@ fn for_read<T>(ctx: &mut Ctx, nexus_ok: bool, f: impl FnOnce(&mut Ctx, &mut O, b
 /// Run `f` with the core halted (halted here if it was running, and resumed after), then let the OnCE go
 fn halted<T>(ctx: &mut Ctx, f: impl FnOnce(&mut Ctx, &mut O) -> Result<T, Fail>) -> Result<T, Fail> {
     let (mut o, _) = connect(ctx)?;
-    let was = ensure_halted(&mut o)?;
+    let was = ensure_halted(ctx, &mut o)?;
     let r = f(ctx, &mut o);
     let d = done_with(ctx, o, was);
     let v = r?;
@@ -254,6 +300,8 @@ pub fn clocks(ctx: &mut Ctx) -> Result<(), Fail> {
 pub fn set_break(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     attached(ctx, |ctx, o, _| {
+        // a hit halts the core: the same check as a halt
+        ncf42_guard(ctx, o)?;
         let k = dbg::set_break(o, a)?;
         ctx.say(format!("breakpoint {k} (IAC{k}) at {a:#010x}"));
         ctx.say("(kept by every dory e200 command until dory e200 clear, or a --tlr)");
@@ -275,6 +323,7 @@ pub fn watchpoint(ctx: &mut Ctx) -> Result<(), Fail> {
         dbg::Access::Any
     };
     attached(ctx, |ctx, o, _| {
+        ncf42_guard(ctx, o)?;
         let k = dbg::set_watch(o, a, acc)?;
         ctx.say(format!("watchpoint {k} (DAC{k}) on {acc:?} accesses at {a:#010x}"));
         ctx.say("(kept by every dory e200 command until dory e200 clear, or a --tlr)");
@@ -486,7 +535,7 @@ pub fn pmc(ctx: &mut Ctx) -> Result<(), Fail> {
             return Err(Fail::new("target_fault", "the performance monitor is the e200z759n3's (MPC5777C): this core hasn't one"));
         }
         if events.is_empty() {
-            let was = ensure_halted(o)?;
+            let was = ensure_halted(ctx, o)?;
             let p = match pm::read_all(o) {
                 Ok(p) => p,
                 Err(e) => {
@@ -673,7 +722,7 @@ pub fn id(ctx: &mut Ctx) -> Result<(), Fail> {
     let (mut o, idcode) = connect(ctx)?;
     let core_id = o.read32(e200::rs::JTAG_ID)?;
     let osr = o.status()?;
-    let was = ensure_halted(&mut o)?;
+    let was = ensure_halted(ctx, &mut o)?;
     let r = (|| -> Result<_, Error> { Ok((o.read32_mem(e200::SIUL_MIDR1)?, o.read32_mem(e200::SIUL_MIDR2)?, o.read32_mem(e200::PFLASH_PFCR0)?)) })();
     let (m1, m2, pfcr0) = match r {
         Ok(v) => v,
@@ -724,6 +773,9 @@ pub fn halt(ctx: &mut Ctx) -> Result<(), Fail> {
         return both(ctx, "halt");
     }
     attached(ctx, |ctx, o, _| {
+        if !o.halted() {
+            ncf42_guard(ctx, o)?;
+        }
         let e = o.halt()?;
         print_cpuscr(ctx, &e);
         ctx.put("cpuscr", cpuscr_json(&e));
@@ -755,7 +807,7 @@ pub fn step(ctx: &mut Ctx) -> Result<(), Fail> {
     }
     let n = ctx.num_or("N", 1);
     attached(ctx, |ctx, o, _| {
-        ensure_halted(o)?;
+        ensure_halted(ctx, o)?;
         let mut steps = vec![];
         for _ in 0..n {
             let c = o.step()?;
@@ -770,7 +822,7 @@ pub fn step(ctx: &mut Ctx) -> Result<(), Fail> {
 pub fn set_pc(ctx: &mut Ctx) -> Result<(), Fail> {
     let pc = ctx.num("ADDR").unwrap();
     attached(ctx, |ctx, o, _| {
-        ensure_halted(o)?;
+        ensure_halted(ctx, o)?;
         o.set_pc(pc)?;
         ctx.say(format!("pc {pc:#010x} (a no-op at pc - 4 runs first, then fetch resumes at pc)"));
         ctx.put("pc", hex(pc));
@@ -967,7 +1019,7 @@ fn peek_view(ctx: &mut Ctx, a: u32, n: usize, view: &str) -> Result<(), Fail> {
         r?;
         return d;
     }
-    let was = ensure_halted(&mut o)?;
+    let was = ensure_halted(ctx, &mut o)?;
     let session = o.ocr_session();
     let (ocr, how) = match view {
         "bypass" => (session, "(stuffed load, OCR D_DMDIS + D_DI + D_DG: 1:1, cache inhibited, guarded; dory's usual way)"),
@@ -1149,7 +1201,7 @@ pub fn run_ram(ctx: &mut Ctx) -> Result<(), Fail> {
     let bytes = ctx.read_file(&path)?;
     let words = be_words(&bytes);
     attached(ctx, |ctx, o, _| {
-        ensure_halted(o)?;
+        ensure_halted(ctx, o)?;
         if ctx.flag("--swt-off") {
             let cr = e200::swt_off(o)?;
             ctx.say(format!("SWT off (SWT_CR {cr:#010x})"));
@@ -1193,7 +1245,7 @@ pub fn stub(ctx: &mut Ctx) -> Result<(), Fail> {
     let calls = ctx.all("CALL").iter().map(|c| crate::arm_cli::stub_call(c).map(|x| (c.to_string(), x))).collect::<Result<Vec<_>, _>>()?;
     crate::arm_cli::known_calls(&img, &calls)?;
     attached(ctx, |ctx, o, _| {
-        ensure_halted(o)?;
+        ensure_halted(ctx, o)?;
         if ctx.flag("--swt-off") {
             let cr = e200::swt_off(o)?;
             ctx.say(format!("SWT off (SWT_CR {cr:#010x})"));
@@ -1311,7 +1363,7 @@ fn allow(ctx: &Ctx) -> dory_probe::flash_mpc56::Allow {
 /// Write and erase start from a reset into debug, SWT off, unless --no-reset
 fn fresh(ctx: &mut Ctx, o: &mut O) -> Result<(), Fail> {
     if ctx.flag("--no-reset") {
-        ensure_halted(o)?;
+        ensure_halted(ctx, o)?;
     } else {
         o.reset_halt(Duration::from_millis(20))?;
     }
@@ -2034,18 +2086,21 @@ pub fn gdbserver(ctx: &mut Ctx) -> Result<(), Fail> {
     let id = e200::idcode(&mut j)?;
     ctx.put("idcode", hex(id));
     let cores = if id & 0x0FFF_FFFF == 0x0837_701D { 2 } else { 1 };
-    let l = std::net::TcpListener::bind(("127.0.0.1", port)).map_err(|e| Fail::new("io", format!("127.0.0.1:{port}: {e}")))?;
+    if cores == 2 {
+        j = ncf42_guard_j(ctx, j)?;
+    }
+    let l = std::net::TcpListener::bind(("127.0.0.1", port)).map_err(|e| Fail::usage(format!("127.0.0.1:{port}: {e}")))?;
     let port = l.local_addr().map(|a| a.port()).unwrap_or(port);
     // on stderr at once, so a script can wait for it (stdout is the result at the end)
     eprintln!("dory: gdbserver on 127.0.0.1:{port}, {cores} core{} (target remote :{port})", if cores == 2 { "s as threads 1 and 2" } else { "" });
-    let (mut c, peer) = l.accept().map_err(|e| Fail::new("io", format!("accept: {e}")))?;
+    let (mut c, peer) = l.accept().map_err(|e| Fail::new("wire_error", format!("accept: {e}")))?;
     c.set_nodelay(true).ok();
     let mut s = g::Session::new(GdbCores { j: Some(j), cores, breaks: vec![], set_pc: [None, None] }, "powerpc:common");
     if log {
         s.log = Some(Box::new(|m: &str| eprintln!("{m}")));
     }
     let start = s.t.halt_all().map_err(|m| Fail::new("wire_error", format!("halting at the start: {m}")));
-    let served = start.and_then(|()| s.serve(&mut c).map_err(|e| Fail::new("io", format!("gdb connection: {e}"))));
+    let served = start.and_then(|()| s.serve(&mut c).map_err(|e| Fail::new("wire_error", format!("gdb connection: {e}"))));
     // whatever happened: our breakpoints off; a detach resumed (it answered OK), a kill or a dropped line leaves them
     let mut t = s.t;
     for a in t.breaks.clone() {
@@ -2128,7 +2183,7 @@ pub fn etpu_regs(ctx: &mut Ctx) -> Result<(), Fail> {
                 match found {
                     Some((_, c)) => c,
                     None => {
-                        return Err(Fail::new("not_found", format!("the nonce {nonce:#08x} isn't in any channel's frame (CPBAs {})", seen.iter().map(|c| format!("{c:#x}")).collect::<Vec<_>>().join(" "))).hint("give --cpba, the serviced channel's"))
+                        return Err(Fail::new("target_fault", format!("the nonce {nonce:#08x} isn't in any channel's frame (CPBAs {})", seen.iter().map(|c| format!("{c:#x}")).collect::<Vec<_>>().join(" "))).hint("give --cpba, the serviced channel's"))
                     }
                 }
             }

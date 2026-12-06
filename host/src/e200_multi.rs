@@ -228,3 +228,101 @@ mod tests {
         assert!(j.transport.debug && j.transport.core1().debug);
     }
 }
+
+/// SIU_LOCKSTEP (RM §8.2.50): LSE, bit 0, is DCF's LOCKSTEP_EN
+pub const SIU_LOCKSTEP: u32 = 0xC3F9_09D4;
+/// The FCCU (RM ch. 62), and the words that say what NCF 42 does when it sets
+pub const FCCU: u32 = 0xC3F8_0000;
+pub const FCCU_NCFS_CFG2: u32 = FCCU + 0x54;
+pub const FCCU_NCF_E1: u32 = FCCU + 0x98;
+pub const FCCU_NCF_TOE1: u32 = FCCU + 0xA8;
+pub const FCCU_IRQ_ALARM_EN1: u32 = FCCU + 0x100;
+pub const FCCU_NMI_EN1: u32 = FCCU + 0x110;
+/// NCF 42, "disabled Checker Core or RCCUs": bit 10 of the NCF_x1 words; its NCFS_CFG2 field is bits 21:20
+pub const NCF42: u32 = 1 << 10;
+
+/// G7398: a debug halt of Core1 in lockstep sets NCF 42 (session H's P44, every halt order: nexus-two-core.md T3),
+/// and with NCF 42 enabled the FCCU leaves NORMAL (P46: ALARM with the alarm IRQ). What this part's FCCU would do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct Ncf42 {
+    pub lockstep: bool,
+    /// NCF_E1: NCF 42 moves the FCCU out of NORMAL
+    pub enabled: bool,
+    /// NCF_TOE1: to ALARM first (FAULT after NCF_TO), not FAULT at once
+    pub timeout: bool,
+    pub alarm_irq: bool,
+    pub nmi: bool,
+    /// NCFS_CFG2's field for NCF 42: FAULT's reset reaction (0 none)
+    pub reset: u32,
+    /// SIU_LOCKSTEP, NCFS_CFG2, NCF_E1, NCF_TOE1, IRQ_ALARM_EN1, NMI_EN1 as read
+    pub words: [u32; 6],
+}
+
+impl Ncf42 {
+    pub fn from_words(w: [u32; 6]) -> Ncf42 {
+        Ncf42 { lockstep: w[0] & 1 != 0, reset: w[1] >> 20 & 3, enabled: w[2] & NCF42 != 0, timeout: w[3] & NCF42 != 0, alarm_irq: w[4] & NCF42 != 0, nmi: w[5] & NCF42 != 0, words: w }
+    }
+
+    /// Lockstep on and NCF 42 enabled: a Core1 halt takes the FCCU out of NORMAL
+    pub fn armed(&self) -> bool {
+        self.lockstep && self.enabled
+    }
+
+    /// What the FCCU does when NCF 42 sets, in words
+    pub fn reaction(&self) -> String {
+        if !self.enabled {
+            return "none (NCF 42 not enabled: it latches in NCF_S1 only)".into();
+        }
+        let mut r = vec![if self.timeout { "ALARM, then FAULT after NCF_TO" } else { "FAULT at once" }.to_string()];
+        if self.timeout && self.alarm_irq {
+            r.push("the alarm interrupt".into());
+        }
+        if self.nmi {
+            r.push("an NMI in FAULT".into());
+        }
+        if self.reset != 0 {
+            r.push(format!("a reset in FAULT (NCFS_CFG2 field {})", self.reset));
+        }
+        r.join(", ")
+    }
+}
+
+/// The NCF 42 words, over this core's Nexus (no halt, whatever the core is doing)
+pub fn read_ncf42<J: Jtag>(o: &mut Once<J>) -> Result<Ncf42, Error> {
+    let mut w = [0u32; 6];
+    for (i, a) in [SIU_LOCKSTEP, FCCU_NCFS_CFG2, FCCU_NCF_E1, FCCU_NCF_TOE1, FCCU_IRQ_ALARM_EN1, FCCU_NMI_EN1].into_iter().enumerate() {
+        w[i] = o.nexus_read_words(a, 1, crate::e200_nexus::Size::Word)?[0];
+    }
+    Ok(Ncf42::from_words(w))
+}
+
+/// Core1's state (halted or not) and the NCF 42 words read through Core0's Nexus; neither core's state changes
+pub fn core1_ncf42<J: Jtag>(j: J) -> Result<(J, bool, Ncf42), Error> {
+    let (j, halted) = on_core(j, 1, |o| Ok(o.halted()))?;
+    let (j, n) = on_core(j, 0, read_ncf42)?;
+    Ok((j, halted, n))
+}
+
+#[cfg(test)]
+mod ncf42_tests {
+    use super::*;
+
+    #[test]
+    fn ncf42_words() {
+        // stock: lockstep on, NCF 42 not enabled
+        let s = Ncf42::from_words([1, 0, 0, 0, 0, 0]);
+        assert!(s.lockstep && !s.armed());
+        // C's S6 (P46): NCF_E1, NCF_TOE1, IRQ_ALARM_EN1 each 0x400, no reset
+        let a = Ncf42::from_words([1, 0, 0x400, 0x400, 0x400, 0]);
+        assert!(a.armed());
+        assert_eq!(a.reaction(), "ALARM, then FAULT after NCF_TO, the alarm interrupt");
+        // NCF 42's field only: NCF 41's (bits 19:18) and 43's (bits 23:22) aren't it
+        assert_eq!(Ncf42::from_words([1, 0x00CC_0000, 0x400, 0, 0, 0]).reset, 0);
+        assert_eq!(Ncf42::from_words([1, 0x0020_0000, 0x400, 0, 0, 0]).reset, 2);
+        // lockstep off: nothing to guard
+        assert!(!Ncf42::from_words([0, 0, 0x400, 0, 0, 0]).armed());
+        // NCF 43 (bit 11) enabled is not 42
+        assert!(!Ncf42::from_words([1, 0, 0x800, 0, 0, 0]).enabled);
+    }
+}
+

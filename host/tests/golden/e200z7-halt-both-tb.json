@@ -26,10 +26,25 @@
         }
       ],
       "idcode": "0x1837701d",
+      "ncf42": {
+        "enabled": false,
+        "lockstep": true,
+        "reaction": "none (NCF 42 not enabled: it latches in NCF_S1 only)",
+        "words": [
+          "0x00000001",
+          "0x00000000",
+          "0x00000000",
+          "0x00000000",
+          "0x00000000",
+          "0x00000000"
+        ]
+      },
       "par_osr": "0x209",
       "tb_skew": 0
     },
     "tck_khz": 1000,
-    "warnings": []
+    "warnings": [
+      "halting Core1 in lockstep sets NCF 42 (G7398); no reaction is armed, so it only latches in NCF_S1"
+    ]
   }
 }
