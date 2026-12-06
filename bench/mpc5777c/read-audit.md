@@ -114,6 +114,22 @@ Prediction: the 0x0081_453A break hits within 3 s on every boot (once a pass). C
 right). No clock or CMU register is written by any of it, so nothing here can raise a clock event; the reset at the end
 puts the image back.
 
+### CM1 results
+
+3/3 each way (nexus-runs/cm1, dory-n38).
+- The 0x0081_453A break hits on every boot (r3 0x68, 26 x 4, as the RA1 capture had), so the read runs each pass.
+- Control: the 0x0081_AA78 break hits (IAC2), r3 0: the frequency call came back fine.
+- Case 1: r3 0x1403 back from f_008141f4 (5123, the case-1 code), and the core stops at 0x0081_AA74, just past the
+  se_illegal at 0x0081_AA72, with no DBSR event, ESR 0 and SRR0/SRR1 not those of a program interrupt. Not in
+  f_00811800 as I predicted.
+
+The error path is as worked out; the last hop isn't, and that's Dory's doing. Dory keeps OCR[FDB] set (e200.rs: 'FDB,
+se_illegal breaks'), which turns any se_illegal into a debug entry, and it stays set while the core runs. So with Dory
+attached the image's asserts halt the core where they are (a `wait` says 'no DBSR event (OCR[DR], or se_illegal with
+FDB)') instead of going through IVOR6 into the `e_b .` at 0x0081_1800. Without a debugger the static reading stands
+(program interrupt, then the spin), but I haven't seen that, as anything that watches it is a debugger. Worth knowing
+for anyone reading a stock-image stop under Dory: a stop with no DBSR event at an se_illegal is the image's own assert.
+
 ## NW1, pre-registered (twelfth list item 3: G7100 on this part)
 
 G7100 was an F4 thing: running reads of flash came back wrong while the core slept with DBGMCU_CR 0. The question here
