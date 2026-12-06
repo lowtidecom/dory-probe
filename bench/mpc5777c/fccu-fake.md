@@ -66,3 +66,22 @@ NCF 6 again with NCFF read before and after the write (readback on, so the write
 Prediction: I don't know the delay. If the reset shows up during the polling, the reaction is just slow (and I'll
 give the time); if it never does in ~5 s, FAULT holds until something clears it and my clear was the trigger. For
 NCF 6 I expect the same nothing; NCFF reading back 6 would show the write landed and the fake was ignored.
+
+FF2 results (nexus-runs/ff2, 3/3 the same, stock at the end): NCF 12 faked with nothing read first. SIU_RSR already
+read 0x0008_8080 (FCCURS) at the first read, 0.18 s after the fake, and from there to 6.5 s the FCCU stayed in FAULT
+with NCF_S0 0x1000, no clear. A pin `reset` (ERS) then put it back to NORMAL with NCF_S0 0. NCF 6: NCFF read 0
+before, `nexus write` read back 0 after writing 6, and nothing latched, 3/3. So the NCFF write is taken but NCF 6's
+fake is ignored. (NCFF isn't meant to hold its value, I think, which would make that readback say nothing.)
+
+So the reaction is one functional reset, near-enough at once, and the FCCU stays in FAULT after it (a functional
+reset doesn't reset the FCCU), until a pin reset or a clear. That disagrees with FF1b, where the read 0.5 s after the
+fake still had the pin as the reset source. The only difference before the fake is that FF1b did a `safety` and an
+EINOUT read first.
+
+### FF3, pre-registered (ff3.sh)
+
+FF1b's order (a `safety`, an EINOUT read, the fake, 0.5 s), then RSR, the FCCU state and Core0's PC FIFO every
+~0.5 s, eight times, 3 boots. The PC FIFO says where the core is: the stock image's idle loop, or its boot code
+(0x0080_04xx), which it would keep showing if FAULT kept resetting the part. Prediction: FCCURS at every read, as in
+FF2, and the idle loop. If RSR shows ERS at first and then FCCURS, the reset waits on something; if the FIFO keeps
+showing boot code, the part is in a reset loop and I stop and say so.
