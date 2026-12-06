@@ -300,3 +300,23 @@ Two reads with `ro` (0xF8 clears) after:
 | P3 | no C1, loopback on, `iq80` | correct |
 | P4 | C1 timed out, loopback on, a bare CSR3 write of 0x80 (nothing pending) | my guess: lost (it's the write with TID 0, not the ID) |
 | P5 | no C1, loopback on, the same bare write | correct |
+
+## Run 13 (2026-12-06, `nexus-runs/sipi-r13`): all correct again, and that doesn't add up
+
+All 15 boots correct, both reads, P1 and P4 included. So my P1 and P4 guesses were wrong.
+
+But P1 and run 11's N3 send the same commands. I replayed both scripts against a stub `dory` that logs its arguments
+(timing aside): N3a and P1a are identical up to and including the read that came back lost in N3. They only differ
+after it, in the w1c value (0x88 vs 0xF8) and a CSR3 read. Those can't reach back. So the lost read isn't decided by
+the sequence I send, at least not alone. Each run so far came out all lost (2, 5's P, 7, 11) or all correct (3, 4, 5's
+Q, 6, 8, 9, 10, 12, 13), and the start-of-boot reads (SIU_HLT2, LFCLKCFG, LFAST MCR, SIPI MCR, GSR, CSR3, ERR) are the
+same in every boot of every run.
+
+## Added after run 13 (before run 14): runs 11 and 13 again, back to back (`sipi-hold.sh` then `sipi-w1c.sh`)
+
+One lock hold, no other session in between.
+
+| # | Prediction |
+|---|---|
+| run 11 again | no real guess. If it's something outside the commands (time, what ran on the board before), both come out the same this time |
+| run 13 again | same as run 11 again |
