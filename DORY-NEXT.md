@@ -1096,6 +1096,12 @@ The 12 fails in each two-core run are the six T4 controls (SWT clock) and the si
 Plain, it reads them all. With `--events` (names or numbers, up to four) it halts, saves, counts for `--seconds`,
 halts, reads and puts every PMR back. Checks in `nexus-pmc.md`. ERR007305 (JTAG reads of PMCs unreliable) is H's.
 
+`nexus-runs/pmc-r1`, 13 pass 0 fail. On `nexus-loop.bin` after `reset --halt` (3 boots): stores and loads equal the
+counter's change exactly, instructions within 3 of 6x, taken branches within 2 of 3x, branches 3x, simple integer 1x.
+Event 0 counts 0. Cycles: 15.82M in 1.00 s, so the core is on the 16 MHz IRC after `reset --halt`, at 11.67 cycles an
+instruction from cache-inhibited SRAM. Stock image: PMC 9,446,815 instructions/s against the debug counter's
+9,447,165 (1.0000), cycles 50.0M/s. P3 (PMRs put back) passed but is weak: they were all 0 both times.
+
 `e200 reset --halt --entry` (z7): after the reset halt, finds the first valid RCHW (0x0080_0000, 0x2_0000, 0x3_0000,
 0, 0x1_0000) over Nexus and runs to the start address it names, so the halt is on the image's first instruction
 instead of the reset vector. Fake bench `e200z7-vector` for it.
