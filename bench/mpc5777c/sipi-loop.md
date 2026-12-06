@@ -153,7 +153,8 @@ Where this leaves the model (m77-sipi-1 and around it):
 - The SIPI chip ID answer is 0x0837_701D: the JTAG IDCODE (0x1837_701D) with the version nibble 0.
 - TID is a 3-bit counter shared by all channels (1, 2, ... 7, 0), not random.
 - SIPI is at 0xFFE6_C000, LFAST at 0xFFFD_8000. The stock image halts both through SIU_HLT2 bit 16.
-- In one reproducible order a read answer sets RAR, with no SIPI_ERR bit, without writing CDRn.
+- In one reproducible order a read answer sets RAR, with no SIPI_ERR bit, without writing CDRn. (WITHDRAWN 2026-12-06:
+  a scoring mistake, see run 14.)
 
 ## Added after run 6 (before run 7): one change at a time from run 5's P (`sipi-min.sh`)
 
@@ -320,3 +321,18 @@ One lock hold, no other session in between.
 |---|---|
 | run 11 again | no real guess. If it's something outside the commands (time, what ran on the board before), both come out the same this time |
 | run 13 again | same as run 11 again |
+
+## Run 14 (2026-12-06, `nexus-runs/sipi-r14a`, `-r14b`): there never was a lost read
+
+Run 11's script again lost all 24 reads by my table, and run 13's got all 30 right, back to back, so each repeats.
+Timings around the read were the same to a few ms. Then I listed the files: run 2's T3 lines (and my T4 copy of them)
+name two steps `t3-cdr3`, the CDR3 preset write (`wrb`, which reads back) and the read. `sipi-loop-score.py` and my
+tables took the first match, which is the preset's readback. The read itself, the second `t3-cdr3`, returned the
+right word in every boot: 0xC0DE_0003 in runs 2 (B1-B3) and 5 (P1-P3) and run 7's A, C, D, E; 0x1111_1111 in run 7's
+B and runs 11 and 14a. The duplicate names are in runs 2, 5, 7 and 11 only, which is exactly the "lost" set.
+
+So nothing happened in the SIPI. Run 2's T3 passes with the scorer fixed (the later step when a name repeats). Every
+"lost" result from runs 2, 5, 7 and 11, and the conclusions I drew from them in runs 5-13, are void. What stands from
+these runs is what the reads and writes showed directly: answers land in CDRn on both channels, after timeouts, ID
+requests, writes, any w1c value, with or without channel 0 touched. No G-number, no rule, no NXP question. My mistake,
+and it cost eight runs.

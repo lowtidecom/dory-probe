@@ -11,7 +11,9 @@ out = []
 
 
 def res(name):
-    return json.loads(next(o.glob(f"*-{name}.json")).read_text())
+    # a name can repeat (run 2's T3 named both its CDR3 preset write and the read `t3-cdr3`): the later step is the
+    # read. The first match was the preset's readback, which made run 2's T3 look lost (sipi-loop.md, run 14)
+    return json.loads(sorted(o.glob(f"*-{name}.json"))[-1].read_text())
 
 
 def w(name):

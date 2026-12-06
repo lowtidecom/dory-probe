@@ -1159,9 +1159,10 @@ low speed (XOSC / 2 in SIU_LFCLKCFG, no LFAST PLL), TMCR LPMOD 010 + LPON, and t
 and write requests all come back; with LPON 0 they time out (TOE3). That answers m77-sipi-1 without a link partner:
 CSR3's RAR and ACKR are w1c like CSR0's. On the way: SIPI is at 0xFFE6_C000 (the map's row-off again), the chip ID
 answer is 0x0837_701D (the IDCODE with version 0), TID is a shared 3-bit counter, and the stock image halts SIPI/LFAST
-in SIU_HLT2. One loose end: after a timed-out request, then an ID request, a write and a read on channel 3, the read
-sets RAR with no error but leaves CDR3 alone (6 of 6 boots). Neither the timeout nor the ACKR-only clear does it on
-its own (run 6).
+in SIU_HLT2. The "loose end" I reported here (a read that set RAR but left CDR3 alone) was my scoring, not the SIPI:
+run 2's lines name both the CDR3 preset write and the read `t3-cdr3`, and the scorer took the preset's readback. The
+read returned the right word every time (runs 2, 5, 7, 11, 14). Withdrawn 2026-12-06, sipi-loop.md run 14;
+`sipi-loop-score.py` now takes the later step when a name repeats.
 
 ## NCF 9 was Dory's PINDRIVE (G7399, 2026-12-06)
 
