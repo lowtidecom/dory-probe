@@ -1183,3 +1183,25 @@ The stock image doesn't clear NCF 9; a reset does (run 3). So: no Dory command s
 pin re-drive at a process start did, only over a halt. Fixed in 2b756e6 (PINDRIVE sets the level, then the
 direction, then the function, never an input in between) and on 1C3EB85637B5D9F5. Other Dorys keep the old
 behaviour until reflashed, which only matters with a tap-enable pin held over a halt (the MPC parts).
+
+## eTPU Nexus: `e200 etpu` (NDEDI/NSEDI, 2026-12-06)
+
+`dory e200 etpu id|status|halt|step|force|break|go` reach an MPC5777C's eTPU engines through the NDEDI (JTAGC IR
+0b10010, engines A and B by CSC 2 and 3) and the NSEDI (0b10110, engine C, CSC 0xA). Code in
+`host/src/e200_etpu.rs`; runs in `bench/mpc5777c/etpu-nexus.md`, data in `nexus-runs/etpu-r1..r3`. All on the
+DEVB with the eTPU session's P101 and P104 images, three boots each, every boot alike.
+
+- Table 58-2's description column is one row low here too: 0b10010/0b10110 are the eTPU's (DID 0x4822_401D and
+  0x4812_401D, Table 60-1's, read with the eTPU running), and 0b10011/0b10111 are the eDMA Nexus clients (DID 1, 7).
+- Under the stock image the DID reads 0 on both: the eTPU is in MDIS there. `status` prints the DID now.
+- Halt (DC DBE+DBR) takes one status poll; MPC and CFSR read 0 while running, as the RM says.
+- MPC is a byte address (word x 4) and reads as the next word to run; while idle it stays one word past the last END.
+- Step: CBR is DC bit 24 (the figure's ambiguity). From a forced jump inside a thread, one word a step, and the END
+  clears DS HAT. No step from halt_idle (§37.15.11.6).
+- Forced instructions (INST, index 69): a jump with flush moves the MPC inside a thread. In halt_idle a forced jump
+  did nothing visible (MPC unchanged), which §37.15.11.7 doesn't say.
+- Breakpoint (BWC1 0x4002_0000 = BWE 01, BWO 100, any channel; BWA1 0xFFFC_0000 | byte address): halts before the
+  word, DS HWB + BP:BWC1, MPC the breakpoint's address; a word that never runs never halts (the 0x804 control).
+
+Not done: a register dump (forced instructions storing to SDM, ERR005642 in mind), SCMSK/SCMV channel breakpoints,
+watchpoints (BWD), run to a microPC.

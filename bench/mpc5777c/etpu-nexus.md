@@ -85,6 +85,36 @@ end`.
 
 If the microPC never leaves 0x80C, the step is broken (most likely CBR is bit 25), and run 3 tries that.
 
+### Run 2 results (2026-12-06, `nexus-runs/etpu-r2`)
+
+All 35 commands rc 0; the three boots identical.
+
+| # | Got | Prediction |
+|---|---|---|
+| id (eTPU on) | 10010 DID 0x4822_401D, 10110 0x4812_401D; 10011/10111 1 and 7 as before | held |
+| status | running, its DID 0x4822_401D | held |
+| halt | MPC 0x800, DS 0x1000_0020 (HAT) | held |
+| force jump 0x203 | MPC 0x80C, still halted, HAT | held |
+| step 3 | 0x810 (HAT), 0x814 (HAT gone), 0x814 | held: the step works with CBR at bit 24 |
+| force jump 0x200 | MPC stays 0x814 | FAILED |
+| step 2 | 0x814, 0x814 | (the control, but from 0x814, not 0x800) |
+| go, status | running | held |
+
+So the DID read 0 in run 1 because the stock image leaves the eTPU in MDIS: with the engine on, both DIDs are
+Table 60-1's. The step works, and CBR at bit 24 is right.
+
+Reading the step trail against P104's code: from the forced 0x80C, the first step left MPC at 0x810 and the second
+at 0x814 with HAT clear. Word 0x204 is `link = chan; end`, so the second step ran it and ended the thread, and MPC
+stays one word past the END while idle (as P101's 0x868 was). So MPC reads as the next word to run, and the NOP the
+flushed jump left in the pipeline didn't cost a step of its own (or the first step ran it and 0x203 together; the
+trail can't tell those apart, and 0x203 is a NOP anyway).
+
+The failure: a forced `jump 0x200` with the engine in halt_idle left MPC at 0x814. §37.15.11.7 says forced
+instructions work in halt_idle too, and only the ones that depend on the serviced channel are unspecified there; a
+jump doesn't. Either the jump didn't load the PC in halt_idle, or MPC doesn't show it until a thread starts. Not
+chased further: the eTPU session's uses all halt inside a thread (breakpoints), where it worked. The step 2 control
+then ran in halt_idle, so it only repeats run 1's P101 result (no step from halt_idle, as §37.15.11.6 says).
+
 ## Run 3 (pre-registered): `etpu3.sh`, the instruction breakpoint
 
 `e200 etpu break MPC` writes BWC1 0 (§60.6.1.7 wants BWE off while other fields change), BWA1 = BWAM all ones |
@@ -103,3 +133,19 @@ P104 again, three boots. Its WMO 1 thread sits in `jump 0x200` (byte 0x800), so 
 | clear, go, status | running |
 
 If 0x800 doesn't halt either, the field positions are wrong (the first suspect is BWO, then BWE).
+
+### Run 3 results (2026-12-06, `nexus-runs/etpu-r3`)
+
+All as predicted, three boots identical:
+
+| # | Got |
+|---|---|
+| break 0x804 --wait 1 | no halt (exit 3); BWC1 0x4002_0000, BWA1 0xFFFC_0804 read back as written; DC DBE |
+| clear | BWC1 0 |
+| break 0x800 --wait 1 | halted: DS 0x1000_4024 = HAT, DBS, HWB, BP:BWC1; MPC 0x800 |
+| status | the same |
+| clear, go, status | running, DC 0 |
+
+So my reading of Figures 60-7 and 60-9 is right for BWE, BWO and the address (a byte microPC in BWA 15:2, the mask in
+31:18), and a breakpoint halts before the word runs (MPC is the breakpoint's own address). SCMSK/SCMV (a breakpoint
+on one channel only) are untested: `break` always sets SCMSK 0.
