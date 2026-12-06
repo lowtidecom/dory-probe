@@ -1300,5 +1300,20 @@ Things these turned up:
   eQADC_A); H's probes and the part file use the silicon's addresses.
 - `e200 trace` on the z7 never mapped SRAM (it was only run on z4 parts before), so it failed with OSR ERR at the
   image write. Now it sets the BAM map like `run-ram` (c3144e4).
-- The stock half of coverage C1 is parked: dulsec's walk of devb-stock2.elf doesn't end (C is on it). Run cov1.sh with
-  PART=stock on C's fixed build.
+- The stock half of coverage C1 was parked: dulsec's walk of devb-stock2.elf doesn't end on its 4M-step default
+  budget. Ran as C1s with DULSE_WALK_BUDGET=300000 (C's advice), below.
+
+## N's fifth list: flash ECC inject, gdb `monitor`, the README guide, C1 stock (2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| `e200 ecc-inject` on Large 1, 9 over-programs (U = two-bit-plus, S1-S8 one bit each) | the C55 refused 7 (PEG clear, MCR 0x411), took S3 and S8; every read clean (no EER/SBC, ERM SR 0, MCSR 0, no new NCF); same 3/3 | ecc.md X1 |
+| the cells after a refused over-program (U, S1; S3 control) | the AND of both doublewords (U 0000_0000_0000_0000, S1 FFFF_FFFF_FFFF_FFFC), clean both ways; MCR 0x400 after, C55 ADR latched 0x0804_0100; 3/3 | ecc.md X2 |
+| `e200 coverage` on stock, 20 s x 3 boots, 300k-step walk (118 of 228 reached) | ran 7-12 functions (_start, IVOR4, the idle loop's f_0081aa2c ~3800 reads); never seen 108-110; ran-but-unreachable 2-6, all with direct e_bl callers the budget cut off | coverage.md C1s |
+| gdb `monitor reset`/`reset halt` on a sick core (fake) and stock | 1 MHz pin reset then the session clock back; Core1 dropped if in reset, else halted | monitor.md GM1 |
+
+Things these turned up:
+- No flash ECC error can be made by over-programming on this part. A refused program still writes the AND, and the
+  ECC with it (it reads clean), so the only ways left are UTEST/self-test ones, which are off limits. ecc-inject
+  stays as a tool that says so.
+- C's fault record and ERM handling (item 1's other half) have nothing to see as a result.
