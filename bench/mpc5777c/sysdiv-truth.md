@@ -34,3 +34,28 @@ SD2's groups never got to the idle-loop chain in 16 hits: the clock functions (f
 one. SD3 is SD2 with one group, the four the clock functions crowded out: f_0081aa2c, f_00819a38, f_00819958,
 f_0081a8c8. `sd3.sh`, 3 boots. Prediction: f_0081aa2c with LR 0x0081_9822 or 0x0081_9AD6, f_00819a38 with LR
 0x0081_A8B8, f_00819958 with LR 0x0081_99FC or 0x0081_9AE2, f_0081a8c8 with LR 0x0081_AC5A; the same on all 3.
+
+## SD4, pre-registered (after SD3, before it ran)
+
+SD3 got 16 hits on f_00819a38, all with LR 0x0081_A8B8, and none on the other three. Reading the ELF around it: f_0081ad5c
+(called from 0x0080_0614) calls f_00817698 twice (0x0081_AE44, 0x0081_AF0C) and halts on `se_illegal` unless the second
+returns 0; then it loops at 0x0081_AF54: `f_0081a87c(r2-32664, buf, 1, 200)` at 0x0081_AF60, then compares the byte at
+buf with 'g' (103) and 'p' (112). So it is a command loop reading one byte with a 200 timeout. f_0081a87c calls
+f_00819a38 when the object's type word is 3; f_00819a38 calls f_0081984c, and only if that returns 0 calls
+f_0081aa2c (the wait, 0x0081_AB2E) and then f_00819958 if that returns 3. f_0081a8c8 is called from 0x0081_AC56, inside
+f_0081aa2c.
+
+SD3's breakpoints were all set at once, and all 16 hits being identical (no r1 recorded) means I can't tell 16 calls from
+one breakpoint `go` didn't get past. SD4 takes them one at a time: `sd4.sh`, 3 boots, for each of 0x0081_AE48 and
+0x0081_AF10 (after each f_00817698 call), 0x0081_AF60, 0x0081_AF64 (after f_0081a87c), 0x0081_9AC6 in f_00819a38 (after
+f_0081984c), f_0081aa2c, f_00819958, f_0081a8c8: `reset --halt`, one breakpoint, up to 4 `go`/`wait 5 s`/`regs` (pc,
+LR, r1, r3, r4, r31).
+
+Predictions:
+- 0x0081_AE48 and 0x0081_AF10 hit once each per boot with r3 = 0 (so f_00817698 is the step past which the walk may
+  stop: it's the UART-ish set-up that could take the clock from SYSDIV; I haven't read it through).
+- 0x0081_AF60 hits 4 times with the same r1 (the loop) and r3 = r2-32664.
+- f_0081aa2c hits with LR 0x0081_9AD6, r4 = 200. If it never hits, f_0081984c returns non-zero every time (0x0081_9AC6
+  r3 != 0) and the 3800 idle-loop samples in C1e were a different reading of the same pcs; I'll say which.
+- f_00819958 and f_0081a8c8: no prediction on whether they hit within 5 s (they wait on a byte or a timeout).
+- Same on all 3 boots, every command rc 0, OSR 0x201 at the end.
