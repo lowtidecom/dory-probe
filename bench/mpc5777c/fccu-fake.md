@@ -108,6 +108,6 @@ Nothing here needed CONFIG. Findings:
   so it runs on in FAULT with the fault latched, and nothing else happens. That's worth knowing for anyone reading
   'reset' as 'it recovers': it resets, but the FCCU doesn't recover until software or a pin reset clears it. This is
   RM behaviour as far as I can tell, not a defect. Sent as a note, no G number.
-- NCF 42 was set at every reset in these runs (NCF_S1 0xC00), not enabled, so no reaction. It's sticky over
-  functional resets, so I take it to be from a Core1 halt earlier today (not mine: N9 was clean, N10 set it and I
-  haven't cleared it since). Left as is.
+- NCF 42 was set at every reset in these runs (NCF_S1 0xC00), not enabled, so no reaction. That's the stock image's
+  normal state (the README's `safety` example says NCF 42 and 43 are always set on it); with dual-loop after
+  `reset --halt` it reads clear. A pin reset clears NCF_S (FF2), so this is set fresh each boot, not left over.
