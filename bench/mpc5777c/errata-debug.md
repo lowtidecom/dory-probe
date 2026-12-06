@@ -79,6 +79,18 @@ don't know if a Nexus write to SRCR resets the part; if RSR shows SSRS (bit 17, 
 0xC3F9_0010, the SSR leaves RWA alone. The core store: RSR shows SSRS, and RWA reads 0x4001_2340 if a software system
 reset doesn't clear it, 0 if it does. My guess is that it does clear it, as the pin did.
 
+### RW2 results
+
+3/3 identical (nexus-runs/rw2). SIU_RSR after RESET_B 0x4000_8080 (ERS). The Nexus-written SSR does reset the part:
+RSR 0x0002_8080 (SSRS) after it, and RWA still reads 0xC3F9_0010. The core-store SSR resets it too (the `poke` itself
+fails with OSR 0x241 [MCLK RESET] as the reset lands, then RSR 0x0002_8080 again) and RWA still reads 0x4001_2340, as
+set before it. So my guess was wrong for the software reset.
+
+G7884: on this part ERR001279 (a 5674F item, on neither MPC5777C sheet) shows for the external reset and not for the
+software system reset. RESET_B with JCOMP held clears the core Nexus RWA (RW1, 3/3); an SSR from Nexus or from the
+core leaves it (and RWCS) alone (RW2, 3/3 each). A tool that sets RWA before a pin reset has to set it again after,
+which Dory does anyway (every access writes RWA first). The sheet's workaround covers it.
+
 ## RT1, pre-registered (ERR002996)
 
 `rt1.sh`, each boot: `e200 reset`, halt, record the stock PIT_MCR/RTI registers, then MCR MDIS_RTI 0 and FRZ 1 (the
