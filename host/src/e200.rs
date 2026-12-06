@@ -33,6 +33,10 @@ pub const IR_ACCESS_AUX_ONCE_1: u32 = 0b11001;
 /// The OnCE JTAG IDs of the cores whose debug events go to EDBSR0 while DBCR0[EDM] is set (the e200z759n3:
 /// CRM Rev. 2 §12.4.1.2), not to DBSR as on the z0h
 pub const EDBSR_ONCE_IDS: [u32; 1] = [0x07C4_601D];
+/// On a z7, [`Once::write_words`] from here up is word stores, not doubleword pairs: the MPC5777C's peripheral
+/// bridges (PBRIDGE_B 0xC3F8_0000 on, eTPU at 0xC3FC_0000, PBRIDGE_A 0xFFE0_0000 on) have no 64-bit ECC to keep and
+/// holes next to real registers. SRAM (0x4000_0000) and everything else below keep the pairs.
+pub const PERIPH_64_OFF: u32 = 0xC000_0000;
 /// The JTAGC's Capture-IR value as read on the MPC5606BK (0N13E) 2026-11-29. RM rev 2 §35.7.1 says
 /// 0b10101; the silicon gives the plain 1149.1 0b00001. Only the `..01` is checked.
 pub const JTAGC_IR_CAPTURE: u32 = 0b00001;
@@ -1075,7 +1079,9 @@ impl<J: Jtag> Once<J> {
     /// checked through the OSR the next scan captures
     pub fn write_words(&mut self, addr: u32, words: &[u32]) -> Result<(), Error> {
         if self.has_edbsr() {
-            return self.write_words_64(addr, words);
+            // peripherals one word at a time: padding to a doubleword reads and rewrites the word next door, which
+            // on PIT_MCR is a hole that machine-checks (G8060)
+            return if addr >= PERIPH_64_OFF { self.write_words_slow(addr, words) } else { self.write_words_64(addr, words) };
         }
         if words.len() >= crate::e200_fast::MIN_WORDS {
             if let Some(r) = crate::e200_fast::write_words(self, addr, words) {
@@ -1122,7 +1128,8 @@ impl<J: Jtag> Once<J> {
     /// narrower store is a read-modify-write that faults on a doubleword never written (RM Rev. 8.1 §24.4.2.2,
     /// §24.5; a stuffed e_stw into the DEVB's unused SRAM took an exception, 2026-12-04). A word that shares a
     /// doubleword with the range but isn't in it is read first, so that doubleword must hold valid ECC already:
-    /// start and end on 8-byte boundaries to write SRAM nothing has written.
+    /// start and end on 8-byte boundaries to write SRAM nothing has written. [`Once::write_words`] sends nothing from
+    /// [`PERIPH_64_OFF`] up here.
     pub fn write_words_64(&mut self, addr: u32, words: &[u32]) -> Result<(), Error> {
         if addr & 3 != 0 {
             return Err(err(format!("{addr:#010x} isn't word aligned")));
@@ -1627,6 +1634,23 @@ mod tests {
         assert_eq!(o.read_words(0x4000_0100, 2).unwrap(), [0x1111_1111, 0xABCD_0000]);
         // control: word stores into SRAM never written fail on this core
         assert!(o.write_words_slow(0x4000_0200, &[1, 2]).is_err());
+    }
+
+    /// G8060: a one-word write to a z7 peripheral is one e_stw, with no load of the word after it. The fake's PIT has
+    /// MCR at 0xC3FF_0000 and a hole at 0xC3FF_0004, as the board: the doubleword path's padding read faults there
+    /// (control), the word path doesn't, and the write reads back.
+    #[test]
+    fn z7_writes_a_peripheral_word_without_touching_the_next() {
+        let mut d = Dap::new(FakeE200::new_z7());
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(d, true).unwrap();
+        o.halt().unwrap();
+        assert!(o.write_words_64(0xC3FF_0000, &[1]).is_err());
+        o.write_words(0xC3FF_0000, &[1]).unwrap();
+        assert_eq!(o.read_words(0xC3FF_0000, 1).unwrap(), [1]);
+        o.write_words(0xC3FF_00F0, &[0xFFFF_FFFF, 0, 1]).unwrap();
+        assert_eq!(o.read_words(0xC3FF_00F0, 3).unwrap(), [0xFFFF_FFFF, 0, 1]);
+        assert!(o.read_words(0xC3FF_0004, 1).is_err());
     }
 
     fn once() -> Once<Dap<FakeE200>> {

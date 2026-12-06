@@ -76,6 +76,9 @@ pub struct FakeE200 {
     pub siu_held: BTreeMap<u32, bool>,
     /// The z7's STM: STM_CR as written, and the count as (the count at `stm_t0`, when it last started or was written)
     pub stm_cr: u32,
+    /// The z7's PIT words: MCR (0xC3FF_0000) and the RTI and timer registers (0xC3FF_00F0..0xC3FF_0140), plain
+    /// read/write. 0xC3FF_0004..0xC3FF_00F0 is a hole (a bus error), as on the board (RT1 run 1)
+    pub pit: BTreeMap<u32, u32>,
     pub stm_cnt: (u32, crate::clock::Instant),
     pub msr: u32,
     pub cr: u32,
@@ -319,6 +322,7 @@ impl FakeE200 {
             fccu: BTreeMap::new(),
             siu_held: BTreeMap::new(),
             stm_cr: 0,
+            pit: BTreeMap::new(),
             stm_cnt: (0, crate::clock::Instant::now()),
             c55: C55::default(),
             pcfifo: [0; 8],
@@ -626,6 +630,9 @@ impl FakeE200 {
             if (0xC3F8_0000..0xC3F8_0200).contains(&a) {
                 return (n == 4 && a.is_multiple_of(4)).then(|| self.fccu.get(&a).copied().unwrap_or(0));
             }
+            if (0xC3FF_0000..0xC3FF_4000).contains(&a) {
+                return (n == 4 && Self::pit_reg(a)).then(|| self.pit.get(&a).copied().unwrap_or(0));
+            }
             // eDMA_A/B as after reset (e200 edma): CR's group priorities, everything else 0
             if (0xFFF4_4000..0xFFF4_5800).contains(&a) || (0xFFF5_4000..0xFFF5_5800).contains(&a) {
                 return (n == 4 && a.is_multiple_of(4)).then_some(if a & 0xFFFF == 0x4000 { 0xE400 } else { 0 });
@@ -683,6 +690,11 @@ impl FakeE200 {
         Some(v)
     }
 
+    /// A PIT word that answers (see [`FakeE200::pit`])
+    fn pit_reg(a: u32) -> bool {
+        a == 0xC3FF_0000 || (0xC3FF_00F0..0xC3FF_0140).contains(&a) && a.is_multiple_of(4)
+    }
+
     fn sram_dw(&self, a: u32) -> bool {
         (SRAM..SRAM + SRAM_LEN).contains(&a)
     }
@@ -709,6 +721,13 @@ impl FakeE200 {
                 }
                 // an operation on CTRL finishes at once: OPS 3 (successful)
                 self.fccu.insert(a, if a == 0xC3F8_0000 { (v & !0xC0) | 0xC0 } else { v });
+                return true;
+            }
+            if (0xC3FF_0000..0xC3FF_4000).contains(&a) {
+                if n != 4 || !Self::pit_reg(a) {
+                    return false;
+                }
+                self.pit.insert(a, v);
                 return true;
             }
             if n == 4 && a == 0xFFF3_C000 {

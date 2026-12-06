@@ -148,3 +148,20 @@ level-shifter delays are in the same 13.3 ns and I haven't measured them. Dory's
 
 ERR002996 not seen, as predicted; a bound on a 'rare' item, nothing more. NCF 9 set on each boot (170 JCOMP rises
 each, G7399's 1 in 280 says 0-2), no reaction enabled; FCCU NORMAL.
+
+## PK1, pre-registered (the poke question, G8060)
+
+RT1 run 1's `e200 poke` to PIT_MCR machine-checked on a load at 0xC3FF_0004. The cause is Dory's: on a z7
+`Once::write_words` writes aligned doubleword pairs with e_stmw (SRAM's ECC is per 64 bits), so a one-word write
+reads the other word of its doubleword first and stores both. At PIT_MCR that's a load of the hole after it, and on
+any peripheral it's a store to a register nobody asked to write. Fixed in Dory (G8060): from 0xC000_0000 up the z7
+writes one e_stw a word, as the z0h path does; SRAM keeps the pairs. A fake test has a PIT with the same hole.
+
+`pk1.sh`, 3 boots, each: `e200 reset`, halt, read stock PIT_MCR and RTI_LDVAL over Nexus. Control: the old build
+(dory-n35, 546a704) pokes MCR 0x1. Then MCR back to 0 over Nexus, and the new build pokes MCR 0x1, RTI_LDVAL
+0x1234_5678 and RTI_TCTRL 0 (as stock, so the RTI stays off), each read back over Nexus, then
+`e200 status`. MCR and LDVAL back to 0, and a reset at the end.
+
+Prediction: the old poke fails each boot as in RT1 run 1. The new pokes all exit 0 and Nexus reads MCR 0x1 and LDVAL
+0x1234_5678, TCTRL 0. `status` shows the core halted, no reset.
+
