@@ -46,18 +46,17 @@ The stock image leaves the reset enables: NCF_E0 6, 12, 14, NCFS_CFG0 0x2200_200
 | NCF | After the fake (0.5 s) | `safety` says | After the clear |
 |---|---|---|---|
 | 6 STCU_UF | nothing: NCF_S0 0, NORMAL, 3/3 | (nothing set) | - |
-| 12 WDRS_DBRC0 | FAULT, STAT 0x0B/0x3B, NCF_S0 0x1000, IRQ_STAT 0, core still running (OSR 0x201), SIU_RSR still the pin | 12 WDRS_DBRC0 "FAULT at once, a reset in FAULT (NCFS_CFG0 field 2)" | NORMAL, NCF_S0 0, SIU_RSR 0x0008_8080 = FCCURS: the part had reset |
-| 14 SWTRS0 | the same with NCF_S0 0x4000 | 14 SWTRS0, same reaction | the same, FCCURS |
+| 12 WDRS_DBRC0 | FAULT, STAT 0x0B/0x3B, NCF_S0 0x1000, IRQ_STAT 0, SIU_RSR 0x0008_8080 = FCCURS (the part had reset), the stock image running again (OSR 0x201) | 12 WDRS_DBRC0 "FAULT at once, a reset in FAULT (NCFS_CFG0 field 2)", reset source FCCURS | NORMAL, NCF_S0 0, no second reset |
+| 14 SWTRS0 | the same with NCF_S0 0x4000 | 14 SWTRS0, same reaction, FCCURS | the same |
 | 30 (control) | NCF_S0 0x4000_0000, NORMAL | 30 EDC_ECC_FLASH_C, "none (not enabled)" | NCF_S0 0, no reset |
 
 EINOUT read 0 throughout. `safety` decoded every one right: the name, the state, the reaction from NCFS_CFG, and
-FCCURS as the reset source once there was one. Two things weren't as I predicted:
-- NCF 6's fake does nothing on the running stock image, 3/3, where P49 had every channel 0-46 latch from the reset
-  vector.
-- The reset reaction isn't at once. 0.5 s plus a `safety` and a `status` after the fake, the core was still
-  running the stock image in FAULT state. The reset (FCCURS) had happened by the time of the read after my clear,
-  so either it takes longer, or leaving FAULT (my NCFK + w1c) is what lets it through. After the reset NCF_S0 was
-  0, which my clear and the reset would both explain.
+FCCURS as the reset source. One thing wasn't as I predicted: NCF 6's fake does nothing on the running stock image,
+3/3, where P49 had every channel 0-46 latch from the reset vector.
+
+**NOTE:** the first version of this table (commit before this one) said SIU_RSR still showed the pin at the 0.5 s
+read and that the reset came only after my clear. That was me misreading a score line cut off before the RSR field.
+The raw `n12-b1-post.json` says FCCURS. FF2 and FF3 below were run to chase that, and they agree with the raw file.
 
 ### FF2, pre-registered (ff2.sh)
 
@@ -85,3 +84,30 @@ FF1b's order (a `safety`, an EINOUT read, the fake, 0.5 s), then RSR, the FCCU s
 (0x0080_04xx), which it would keep showing if FAULT kept resetting the part. Prediction: FCCURS at every read, as in
 FF2, and the idle loop. If RSR shows ERS at first and then FCCURS, the reset waits on something; if the FIFO keeps
 showing boot code, the part is in a reset loop and I stop and say so.
+
+FF3 results (nexus-runs/ff3, 3/3 the same, stock at the end OSR 0x201): FCCURS and FAULT from the first read
+(0.69 s) to the last (7.5 s), NCF_S0 0x1000 throughout, and all eight PC FIFO targets at 0x0081_AB2E (the stock
+image's idle loop) at every read, before the fake and after. So there's no reset loop. The part resets once, the
+stock image boots and idles, and the FCCU sits in FAULT the whole time.
+
+## What it comes to
+
+| NCF | Enabled on stock | Fake (NCFF) | Reaction seen | `safety` |
+|---|---|---|---|---|
+| 6 STCU_UF | yes, NCFSC 2 | ignored: nothing latches, 3/3 (FF1b, FF2) | none | nothing to show (right) |
+| 12 WDRS_DBRC0 | yes, NCFSC 2 | latches | FAULT; one functional reset, FCCURS, within ~0.5 s; FAULT and NCF_S hold after it; no second reset in 7.5 s; NCFK + w1c gives NORMAL with no reset; a pin reset clears it too | right: name, FAULT, reaction, FCCURS |
+| 14 SWTRS0 | yes, NCFSC 2 | latches | the same | right |
+| 30 (control) | no | latches | none, stays NORMAL, one w1c clears | right: 'none (not enabled)' |
+
+Nothing here needed CONFIG. Findings:
+- G7881: NCF 6 (STCU_UF) can't be faked through NCFF on the running stock image (3/3, twice), where P49 latched every
+  channel 0-46 from the reset vector. So an NCFF path test of STCU_UF's reaction doesn't test anything on this part
+  in this state. Why isn't settled: either STCU_UF's fake is gated by the STCU's state after boot, or P49's channel 6
+  was read differently. To M (model) and C.
+- A reset reaction (NCFSC 2) resets the part once and leaves the FCCU in FAULT. The stock image never reads the FCCU,
+  so it runs on in FAULT with the fault latched, and nothing else happens. That's worth knowing for anyone reading
+  'reset' as 'it recovers': it resets, but the FCCU doesn't recover until software or a pin reset clears it. This is
+  RM behaviour as far as I can tell, not a defect. Sent as a note, no G number.
+- NCF 42 was set at every reset in these runs (NCF_S1 0xC00), not enabled, so no reaction. It's sticky over
+  functional resets, so I take it to be from a Core1 halt earlier today (not mine: N9 was clean, N10 set it and I
+  haven't cleared it since). Left as is.

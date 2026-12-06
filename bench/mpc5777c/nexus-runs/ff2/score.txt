@@ -1,0 +1,45 @@
+b1 n12 t+.1808 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b1 n12 t+.7642 {"state":"FAULT","stat":"0x0000000b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b1 n12 t+1.321 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b1 n12 t+1.886 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b1 n12 t+2.454 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b1 n12 t+3.016 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b1 n12 t+3.602 {"state":"FAULT","stat":"0x0000000b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b1 n12 t+4.194 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b1 n12 t+4.759 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b1 n12 t+5.332 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b1 n12 t+5.905 {"state":"FAULT","stat":"0x0000000b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b1 n12 t+6.471 {"state":"FAULT","stat":"0x0000000b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b1 n6 NCFF before 0x00000000
+b1 n6 write: 0xc3f800dc: 0x00000000 (wrote 0x00000006)
+b1 n6 after {"state":"NORMAL","stat":"0x00000010","ncf_s0":"0x00000000","rsr":"0x40008080"} NCFF 0x00000000
+b2 n12 t+.1978 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b2 n12 t+.7667 {"state":"FAULT","stat":"0x0000000b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b2 n12 t+1.340 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b2 n12 t+1.928 {"state":"FAULT","stat":"0x0000000b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b2 n12 t+2.497 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b2 n12 t+3.051 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b2 n12 t+3.637 {"state":"FAULT","stat":"0x0000000b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b2 n12 t+4.226 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b2 n12 t+4.809 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b2 n12 t+5.369 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b2 n12 t+5.959 {"state":"FAULT","stat":"0x0000000b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b2 n12 t+6.549 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b2 n6 NCFF before 0x00000000
+b2 n6 write: 0xc3f800dc: 0x00000000 (wrote 0x00000006)
+b2 n6 after {"state":"NORMAL","stat":"0x00000010","ncf_s0":"0x00000000","rsr":"0x40008080"} NCFF 0x00000000
+b3 n12 t+.1807 {"state":"FAULT","stat":"0x0000000b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b3 n12 t+.7373 {"state":"FAULT","stat":"0x0000000b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b3 n12 t+1.305 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b3 n12 t+1.874 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b3 n12 t+2.437 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b3 n12 t+3.029 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b3 n12 t+3.620 {"state":"FAULT","stat":"0x0000000b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b3 n12 t+4.203 {"state":"FAULT","stat":"0x0000000b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b3 n12 t+4.770 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b3 n12 t+5.338 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b3 n12 t+5.907 {"state":"FAULT","stat":"0x0000003b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b3 n12 t+6.465 {"state":"FAULT","stat":"0x0000000b","ncf_s0":"0x00001000","rsr":"0x00088080"}
+b3 n6 NCFF before 0x00000000
+b3 n6 write: 0xc3f800dc: 0x00000000 (wrote 0x00000006)
+b3 n6 after {"state":"NORMAL","stat":"0x00000010","ncf_s0":"0x00000000","rsr":"0x40008080"} NCFF 0x00000000
