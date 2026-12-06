@@ -190,3 +190,27 @@ as requests in one `dory serve` session, which holds the probe (and JCOMP) the w
 | P | a few events in 300 samples (runs 4-6 work out to around 1 in 100-300 commands) |
 | S | none in 300 |
 | both | core still halted at the end (status), no errors |
+
+## Run 7 (2026-12-05, `nexus-runs/ncf9-r7`): processes yes, one session no
+
+| boot | samples | NCF 9 events (sample index) | s/sample | OSR at end |
+|---|---|---|---|---|
+| P1 | 150 | 59, 128 | 0.358 | 0x209 (halted) |
+| S1 | 150 | none | 0.009 | 0x209 |
+| P2 | 150 | 40, 69, 83 | 0.361 | 0x209 |
+| S2 | 150 | none | 0.009 | 0x209 |
+
+5 in 600 processes (about 1 in 120, as I guessed), none in the serve session, no errors, core halted throughout.
+But S went 40 times faster, so it spent 1.4 s halted to P's 54 s. If it's time halted rather than process gaps, S
+would expect well under one event anyway. So this doesn't separate the two yet.
+
+## Added after run 7 (before run 8): same time, no process gaps (`ncf9h.sh`)
+
+SS: the serve session again, but with 0.35 s sleep after each sample, so about the same 54 s halted as P, with the
+probe open and (I think) the pins still driven between requests. I: separate processes, 12 samples with 5 s idle
+between them (60 s halted, 24 process gaps). SS1, I1, SS2, I2.
+
+| # | Prediction |
+|---|---|
+| SS | none in 300 (it's the process gaps, not the time) |
+| I | none or one in 24 samples (the gaps' count, not their length) |

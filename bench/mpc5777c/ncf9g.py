@@ -1,11 +1,12 @@
 """Run 7 of ncf9.md: NCF reads with the core halted, one process each (proc) or all in one `dory serve` (serve).
-Usage: python3 -I ncf9g.py DORY MODE N OUT.jsonl"""
+Usage: python3 -I ncf9g.py DORY MODE N OUT.jsonl [SLEEP_S]"""
 import json
 import subprocess
 import sys
 import time
 
 dory, mode, n, out = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
+pause = float(sys.argv[5]) if len(sys.argv) > 5 else 0.0
 PROBE = ["--probe", "1C3EB85637B5D9F5", "--tap-enable", "GP8"]
 KHZ = ["--khz", "5000"]
 OPS = {
@@ -47,6 +48,7 @@ with open(out, "w") as f:
             rec["cleared"] = [run("key").get("ok"), run("w1c").get("ok")]
         f.write(json.dumps(rec) + "\n")
         f.flush()
+        time.sleep(pause)
 if mode == "serve":
     sv.stdin.close()
     sv.wait()
