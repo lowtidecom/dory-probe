@@ -373,7 +373,6 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-halt-cpu1-ncf42-force", &["e200", "halt", "--cpu", "1", "--force", "--fake", "e200z7-ncf42", "--khz", "1000"]),
     ("e200z7-halt-both-ncf42", &["e200", "halt", "--both", "--fake", "e200z7-ncf42", "--khz", "1000"]),
     ("e200z7-break-cpu1-ncf42", &["e200", "break", "0x40010800", "--cpu", "1", "--fake", "e200z7-ncf42", "--khz", "1000"]),
-    ("e200z7-gdbserver-ncf42", &["e200", "gdbserver", "--port", "0", "--fake", "e200z7-ncf42", "--khz", "1000"]),
     ("e200z7-gdbserver-cpu1-c1reset", &["e200", "gdbserver", "--cpu", "1", "--port", "0", "--fake", "e200z7-c1reset", "--khz", "1000"]),
     ("e200z7-gdbserver-cpu2", &["e200", "gdbserver", "--cpu", "2", "--port", "0", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-halt-cpu0-ncf42", &["e200", "halt", "--fake", "e200z7-ncf42", "--khz", "1000"]),
@@ -627,14 +626,14 @@ fn unhex_t(s: &str) -> Vec<u8> {
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
 }
 
-/// `e200 gdbserver` on the fake z7, driven over TCP as gdb would: both cores as threads, registers, memory, a
-/// breakpoint, flash through vFlash, a step, detach
+/// `e200 gdbserver --allow-ncf42` on the fake z7, driven over TCP as gdb would: both cores as threads, both halted,
+/// registers, memory, a breakpoint, flash through vFlash, a step, detach
 #[test]
 fn e200_gdbserver_on_the_fake_z7() {
     use std::io::{BufRead, BufReader, Read, Write};
     use std::process::Stdio;
     let mut child = Command::new(DORY)
-        .args(["e200", "gdbserver", "--port", "0", "--fake", "e200z7", "--khz", "1000", "--json"])
+        .args(["e200", "gdbserver", "--allow-ncf42", "--port", "0", "--fake", "e200z7", "--khz", "1000", "--json"])
         .current_dir(fixtures())
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -740,6 +739,117 @@ fn e200_gdbserver_on_the_fake_z7() {
     child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
     assert!(child.wait().unwrap().success(), "{out}");
     assert!(out.contains("\"cores\":2"), "{out}");
+}
+
+/// `e200 safety --watch` on the fake: the report once, polls at the interval, nothing changes on a fake that holds
+/// still, and the JSON says how many polls and none failed
+#[test]
+fn e200_safety_watch_on_the_fake() {
+    let o = dory(&["e200", "safety", "--watch", "--seconds", "0.5", "--interval-ms", "100", "--fake", "e200z7", "--khz", "1000", "--json"]);
+    assert_eq!(o.code, 0, "{}", o.stdout);
+    let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+    let r = &j["result"];
+    assert!(r["polls"].as_u64().unwrap() >= 3, "{r}");
+    assert_eq!(r["failed_polls"], 0, "{r}");
+    assert_eq!(r["changes"].as_array().unwrap().len(), 0, "{r}");
+    assert!(r["last"]["fccu"]["state"].is_string(), "{r}");
+    let t = dory(&["e200", "safety", "--watch", "--seconds", "0.3", "--interval-ms", "100", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("watching every 100 ms for 0.3 s; only changes from here"), "{}", t.stdout);
+}
+
+/// `e200 gdbserver` with Core1 running: Core0 is thread 1 with everything, Core1 thread 2 read-only (as --cpu 1).
+/// Core0 halts, steps, takes writes and a breakpoint; on thread 2 the pc comes from the PC FIFO, memory over Nexus,
+/// and a step or write is refused; a continue runs Core0 alone; Core1 is never halted (no DEBUG in its OSR)
+#[test]
+fn e200_gdbserver_core0_full_core1_read_only() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::process::Stdio;
+    let mut child = Command::new(DORY)
+        .args(["e200", "gdbserver", "--port", "0", "--fake", "e200z7", "--khz", "1000", "--json"])
+        .current_dir(fixtures())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut err = BufReader::new(child.stderr.take().unwrap());
+    let mut line = String::new();
+    let port: u16 = loop {
+        line.clear();
+        assert!(err.read_line(&mut line).unwrap() > 0, "dory ended before it listened");
+        if let Some(p) = line.split("127.0.0.1:").nth(1) {
+            break p.split(|c: char| !c.is_ascii_digit()).next().unwrap().parse().unwrap();
+        }
+    };
+    assert!(line.contains("Core0 as thread 1, Core1 read-only as thread 2"), "{line}");
+    let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let mut ask = |body: &str| -> String {
+        let sum = body.bytes().fold(0u8, |a, b| a.wrapping_add(b));
+        write!(c, "${body}#{sum:02x}").unwrap();
+        let mut b = [0u8; 1];
+        c.read_exact(&mut b).unwrap();
+        assert_eq!(b[0], b'+', "{body}: not acked");
+        let mut r = Vec::new();
+        loop {
+            c.read_exact(&mut b).unwrap();
+            if b[0] == b'$' {
+                break;
+            }
+        }
+        loop {
+            c.read_exact(&mut b).unwrap();
+            if b[0] == b'#' {
+                break;
+            }
+            r.push(b[0]);
+        }
+        let mut cs = [0u8; 2];
+        c.read_exact(&mut cs).unwrap();
+        c.write_all(b"+").unwrap();
+        String::from_utf8(r).unwrap()
+    };
+    assert_eq!(ask("qfThreadInfo"), "m1,2");
+    assert_eq!(String::from_utf8(unhex_t(&ask("qThreadExtraInfo,1"))).unwrap(), "Core0");
+    assert_eq!(String::from_utf8(unhex_t(&ask("qThreadExtraInfo,2"))).unwrap(), "Core1, read-only");
+    assert_eq!(ask("?"), "T05thread:1;");
+    // thread 1: Core0, halted, everything there and writable
+    let g0 = ask("g");
+    assert_eq!(g0.len(), 38 * 8, "{g0}");
+    assert!(!g0.contains('x'), "{g0}");
+    assert_eq!(ask("P5=12345678"), "OK");
+    assert_eq!(ask("p5"), "12345678");
+    assert_eq!(ask("M40000100,8:0102030405060708"), "OK");
+    assert_eq!(ask("m40000100,8"), "0102030405060708");
+    // thread 2: Core1, the pc only, memory over its Nexus, nothing changed or stopped
+    assert_eq!(ask("Hg2"), "OK");
+    let g1 = ask("g");
+    assert_eq!(&g1[..8], "xxxxxxxx", "r0 should be unavailable: {g1}");
+    assert!(!g1[32 * 8..33 * 8].contains('x'), "the pc should be there: {g1}");
+    let m = ask("m40010800,8");
+    assert_eq!(m.len(), 16, "{m}");
+    for p in ["P5=12345678", "M40000100,4:01020304"] {
+        let r = ask(p);
+        assert!(r.starts_with("E.") && r.contains("read-only"), "{p}: {r}");
+    }
+    assert_eq!(ask("Hc2"), "OK");
+    let r = ask("s");
+    assert!(r.starts_with("E.") && r.contains("read-only"), "s on thread 2: {r}");
+    // a breakpoint goes on Core0 alone
+    assert_eq!(ask("Hg1"), "OK");
+    assert_eq!(ask("Hc1"), "OK");
+    assert_eq!(ask("Z0,40000200,4"), "OK");
+    assert_eq!(ask("z0,40000200,4"), "OK");
+    assert_eq!(ask("s"), "T05thread:1;");
+    let st = String::from_utf8(unhex_t(&ask("qRcmd,737461747573"))).unwrap();
+    assert!(st.contains("core 0: OSR") && st.contains("core 1: OSR") && st.contains("read-only"), "{st}");
+    let c1 = st.lines().find(|l| l.starts_with("core 1")).unwrap();
+    assert!(!c1.contains("DEBUG"), "{st}");
+    assert!(st.contains("breakpoints (IAC, on Core0)"), "{st}");
+    assert_eq!(ask("D"), "OK");
+    let mut out = String::new();
+    child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+    assert!(child.wait().unwrap().success(), "{out}");
+    assert!(out.contains("\"core1\":\"read-only\""), "{out}");
 }
 
 /// `e200 gdbserver --cpu 1`: Core1 read-only. gdb gets memory and the pc (the rest 'x', unavailable); a continue, a

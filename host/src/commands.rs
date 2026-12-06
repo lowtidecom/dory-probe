@@ -458,7 +458,11 @@ pub static TABLE: &[Cmd] = &[
     ),
     c(
         &["e200", "safety"],
-        &[],
+        &[
+            flag("--watch", "keep polling and print only what changes, each with the time"),
+            opt("--interval-ms", Num, "MS", "--watch: time between polls (1000)"),
+            opt("--seconds", Float, "", "--watch: how long (0: until Ctrl-C)"),
+        ],
         JT,
         Debug,
         "an MPC5777C: lockstep, the FCCU (state by OP3, NCF status by OP10, each set NCF named and its reaction), the ERM channels, PMC and CMU events, SIU_RSR; over Core0's Nexus, nothing halted",
@@ -598,11 +602,11 @@ pub static TABLE: &[Cmd] = &[
             opt("--port", Num, "PORT", "on 127.0.0.1 (3333; 0 picks one, said on stderr)"),
             flag("--log", "each packet and reply on stderr"),
             opt("--cpu", Num, "N", "1: an MPC5777C's Core1 read-only, never halted (memory over Nexus, the pc from the PC FIFO, nothing else)"),
-            flag("--allow-ncf42", "with --cpu 1: the normal halting two-core session instead, NCF 42 or not (G7398)"),
+            flag("--allow-ncf42", "a session that halts Core1 too (both cores halted and resumed together), NCF 42 or not (G7398)"),
         ],
         JT,
         Debug,
-        "GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2, halted and resumed together (--cpu 1: Core1 read-only, never halted); `monitor` status, flash, reset [halt], dis, safety, edma [a|b], etpu status [a|b|c]",
+        "GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2: Core0 halted and run as usual, Core1 read-only and never halted (--allow-ncf42: both halted and resumed together; --cpu 1: Core1 alone, read-only); `monitor` status, flash, reset [halt], dis, safety, edma [a|b], etpu status [a|b|c]",
         e2::gdbserver,
     ),
     c(

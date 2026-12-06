@@ -87,3 +87,26 @@ continue and stepi gdb takes the E reply as a warning ("Remote failure reply: E.
 stopped.") rather than an error, so my Python try printed 'NOT REFUSED'. For the memory write gdb drops the server's
 text and says only "Cannot access memory at address 0x40010300". The register write shows the read-only reply in
 full. Nothing ran or stopped either way: the OSR and NCF 42 say so.
+
+## N11/N12, pre-registered: one gdb session, Core0 full and Core1 read-only
+
+Ninth list item 2. `e200 gdbserver` on an MPC5777C with Core1 running now serves Core0 as thread 1 (halted at
+connect, full control) and Core1 as thread 2, read-only as `--cpu 1`: never halted, stepped or written, the pc from
+the PC FIFO, memory over Core1's Nexus, and breakpoints (IACs) on Core0 alone. `--allow-ncf42` gives the old session
+that halts both. `gr2.sh` on dual-loop.bin, 3 boots:
+
+- N11: `gdbserver` with gdb-multiarch running `gr2.gdb`: info threads; thread 1's pc, r3 and X0 read twice 0.5 s
+  apart; thread 2's pc, r3 and X1 read twice; on thread 2 a stepi, a memory write and a register write (Python try
+  each); on thread 1 a stepi, a memory write (0x5A5A_1234 at 0x4001_0300) read back, a breakpoint at 0x4001_0060
+  (Core0's store in loop0) and continue; `monitor status`; detach. Then `safety`, X0 and X1.
+- N12 (control): `gdbserver --allow-ncf42` with `gr1c.gdb` (connect halts both, read thread 2, detach). Then the
+  same reads.
+
+Prediction for N11, all 3 boots: two threads, thread 2 named 'Core1, read-only'. Thread 1's pc in loop0
+(0x4001_005C-0064) and r3 a number; X0 the same in both reads (Core0 halted). Thread 2's pc 0x4001_01AA (as N9), r3
+`<unavailable>`, the two X1 reads differ. On thread 2 the register write is refused with 'read-only'; the stepi shows
+gdb's 'Remote failure reply' warning (as N9 found) and the memory write 'Cannot access memory'. On thread 1 the
+stepi moves the pc within loop0, the write reads back 0x5A5A_1234, and the continue stops at 'Breakpoint 1' with pc
+0x4001_0060 on thread 1. `monitor status` shows core 0 halted and core 1 'read-only' with an OSR without DEBUG.
+After the detach: NCF 42 clear, X0 and X1 both counting. N12 sets NCF 42 3/3 (as N10). If N12 doesn't set it,
+`safety` can't see a Core1 halt here and N11 says nothing about NCF 42.

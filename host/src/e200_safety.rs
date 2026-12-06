@@ -250,9 +250,111 @@ pub fn report(r: &Raw, s: &Safety) -> (Vec<String>, Value) {
     (l, v)
 }
 
+/// `safety --watch`: each poll's words by name. FCCU_CTRL (the OP status) is left out, as every read moves it
+pub fn watched(r: &Raw) -> Vec<(String, Option<u32>)> {
+    let mut v = vec![("SIU_LOCKSTEP".to_string(), r.lockstep), ("SIU_RSR".into(), r.rsr)];
+    for i in 0..2 {
+        v.push((format!("FCCU_NCF_S{i}"), r.ncf_s[i]));
+    }
+    v.push(("FCCU_STAT".into(), r.stat));
+    v.push(("FCCU_IRQ_STAT".into(), r.irq_stat));
+    v.push(("FCCU_N2AF".into(), r.n2af));
+    for i in 0..2 {
+        v.push((format!("FCCU_NCF_E{i}"), r.ncf_e[i]));
+        v.push((format!("FCCU_NCF_TOE{i}"), r.ncf_toe[i]));
+        v.push((format!("FCCU_IRQ_ALARM_EN{i}"), r.irq_alarm_en[i]));
+        v.push((format!("FCCU_NMI_EN{i}"), r.nmi_en[i]));
+    }
+    for i in 0..3 {
+        v.push((format!("FCCU_NCFS_CFG{i}"), r.ncfs_cfg[i]));
+    }
+    v.push(("FCCU_NCF_TO".into(), r.ncf_to));
+    for i in 0..3 {
+        v.push((format!("ERM_CR{i}"), r.erm_cr[i]));
+        v.push((format!("ERM_SR{i}"), r.erm_sr[i]));
+    }
+    v.push(("PMC_ESR_TD".into(), r.pmc_esr_td));
+    for (n, (c, i)) in r.cmu_csr.iter().zip(&r.cmu_isr).enumerate() {
+        v.push((format!("CMU_{n}_CSR"), *c));
+        v.push((format!("CMU_{n}_ISR"), *i));
+    }
+    v
+}
+
+/// What changed between two polls, a line each: the word, old --> new, and what that means where it's an NCF, the
+/// FCCU state, a reset source or an ERM channel
+pub fn changes(a: &Raw, b: &Raw, s: &Safety) -> Vec<String> {
+    let h = |v: Option<u32>| v.map(|v| format!("{v:#010x}")).unwrap_or_else(|| "not read".into());
+    let name = |n: u32| s.ncf.get(n as usize).cloned().unwrap_or_else(|| format!("NCF {n}"));
+    let mut out = vec![];
+    for ((k, x), (_, y)) in watched(a).into_iter().zip(watched(b)) {
+        if x == y {
+            continue;
+        }
+        let mut why = vec![];
+        if let (Some(x), Some(y)) = (x, y) {
+            let (up, down) = (y & !x, x & !y);
+            if let Some(i) = k.strip_prefix("FCCU_NCF_S").and_then(|i| i.parse::<u32>().ok()) {
+                for n in 0..32 {
+                    if up >> n & 1 != 0 {
+                        why.push(format!("NCF {} {} set", 32 * i + n, name(32 * i + n)));
+                    }
+                    if down >> n & 1 != 0 {
+                        why.push(format!("NCF {} cleared", 32 * i + n));
+                    }
+                }
+            } else if k == "FCCU_STAT" {
+                why.push(format!("{} --> {}", fccu_state(x), fccu_state(y)));
+            } else if k == "SIU_RSR" {
+                let r: Vec<&str> = RSR_BITS.iter().filter(|(n, _)| y >> n & 1 != 0).map(|(_, w)| *w).collect();
+                why.push(format!("last reset {}", if r.is_empty() { "-".to_string() } else { r.join(", ") }));
+            } else if let Some(i) = k.strip_prefix("ERM_SR").and_then(|i| i.parse::<u32>().ok()) {
+                for ch in 8 * i..8 * i + 8 {
+                    let sh = 28 - 4 * (ch % 8);
+                    for (bit, what) in [(3, "single-bit corrected"), (2, "non-correctable")] {
+                        if up >> (sh + bit) & 1 != 0 {
+                            let n = s.erm_names.get(ch as usize).cloned().unwrap_or_default();
+                            why.push(format!("ERM channel {ch} ({n}) {what}"));
+                        }
+                    }
+                }
+            }
+        }
+        out.push(format!("{k} {} --> {}{}", h(x), h(y), if why.is_empty() { String::new() } else { format!(": {}", why.join(", ")) }));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn watch_says_what_moved() {
+        let s = safety();
+        let mut a = Raw { ncf_s: [Some(0), Some(0x800)], stat: Some(0), rsr: Some(0x8000_0000), erm_sr: [Some(0), Some(0), Some(0)], ..Default::default() };
+        assert!(changes(&a, &a.clone(), &s).is_empty());
+        let mut b = a.clone();
+        b.ncf_s = [Some(1 << 12), Some(0xC00)];
+        b.stat = Some(3);
+        b.rsr = Some(0x0008_8080);
+        let c = changes(&a, &b, &s);
+        assert_eq!(c.len(), 4, "{c:?}");
+        assert!(c[0].starts_with("SIU_RSR 0x80000000 --> 0x00088080: last reset FCCURS"), "{}", c[0]);
+        assert!(c[1].starts_with("FCCU_NCF_S0 0x00000000 --> 0x00001000: NCF 12 "), "{}", c[1]);
+        assert!(c[2].starts_with("FCCU_NCF_S1 0x00000800 --> 0x00000c00: NCF 42 "), "{}", c[2]);
+        assert_eq!(c[3], "FCCU_STAT 0x00000000 --> 0x00000003: NORMAL --> FAULT");
+        // a cleared NCF, an ERM flag and a word that stopped reading
+        a = b.clone();
+        b.ncf_s[0] = Some(0);
+        b.erm_sr[0] = Some(1 << 31);
+        b.stat = None;
+        let c = changes(&a, &b, &s);
+        assert_eq!(c[0], "FCCU_NCF_S0 0x00001000 --> 0x00000000: NCF 12 cleared");
+        assert_eq!(c[1], "FCCU_STAT 0x00000003 --> not read");
+        assert!(c[2].starts_with("ERM_SR0 0x00000000 --> 0x80000000: ERM channel 0 ("), "{}", c[2]);
+        assert!(c[2].ends_with("single-bit corrected"), "{}", c[2]);
+    }
 
     fn safety() -> Safety {
         let p = crate::parts::active();

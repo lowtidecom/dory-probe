@@ -304,7 +304,7 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory e200 top` | `[--samples N] [--gap-ms MS] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an MPC5777C: both cores' latest branch targets (PC FIFO) and eTPU engine A's channel in service (CSSR), sampled together, nothing halted |
 | `dory e200 pmc` | `[--events E,..] [--seconds S] [--word ADDR] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an e200z7's performance monitor: its registers, or with --events a count with the core running (halts only to set up and to read the end) |
 | `dory e200 ecc-inject` | `ADDR [--first DW] [--second DW] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | an MPC5777C: an ECC error in code flash on purpose, by programming a doubleword twice, then read over Nexus and from Core0 with the C55, ERM and FCCU read around each step; refused outside Large 1-31, on a block that isn't blank, or if an FCCU flash/ERM fault would reset the part |
-| `dory e200 safety` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | an MPC5777C: lockstep, the FCCU (state by OP3, NCF status by OP10, each set NCF named and its reaction), the ERM channels, PMC and CMU events, SIU_RSR; over Core0's Nexus, nothing halted |
+| `dory e200 safety` | `[--watch] [--interval-ms MS] [--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | an MPC5777C: lockstep, the FCCU (state by OP3, NCF status by OP10, each set NCF named and its reaction), the ERM channels, PMC and CMU events, SIU_RSR; over Core0's Nexus, nothing halted |
 | `dory e200 coverage` | `[--seconds S] [--gap-ms MS] [--elf FILE] [--walk WALK.json] [--trace TRACE.json] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an MPC5777C: which code runs, from both cores' PC FIFOs (all eight targets a read) sampled with nothing halted, by function, against dulse's walk of the image |
 | `dory e200 edma` | `[--instance A\|B] [--channel N,..] [--all] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an MPC5777C's eDMA: CR, ES with the error channel, the ERQ/INT/ERR/HRS sets and each channel's TCD decoded in the view its bits pick (NBYTES MLNO/MLOFFNO/MLOFFYES, CITER/BITER ELINKNO/YES); over Core0's Nexus, nothing halted |
 | `dory e200 dis` | `[ADDR] [--count N] [--before BYTES] [--booke] [--objdump PATH] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | VLE disassembly around the pc, read over Nexus (the core keeps running), by binutils' objdump |
@@ -317,7 +317,7 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory e200 nexus reg` | `INDEX [VALUE] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | one Nexus 3 register through the OnCE (NEXUS3-ACCESS), raw: read, or write and read back; the core isn't stopped |
 | `dory e200 nexus watch` | `ADDR [--end ADDR] [--read] [--write] [--seconds S] [--every-ms MS] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an e200z7: Nexus data-trace range 1 as a watchpoint, latched in DC1 through WT/DTSTC; the core never stopped (exit 3 if no hit) |
 | `dory e200 nexus bus-watch` | `ADDR [--client WORD] [--read] [--write] [--seconds S] [--every-ms MS] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an MPC5777C: a bus Nexus client's watchpoint #1 starting data trace (WT), its registers polled for anything that moves (exit 3 if nothing) |
-| `dory e200 gdbserver` | `[--port PORT] [--log] [--cpu N] [--allow-ncf42] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2, halted and resumed together (--cpu 1: Core1 read-only, never halted); `monitor` status, flash, reset [halt], dis, safety, edma [a\|b], etpu status [a\|b\|c] |
+| `dory e200 gdbserver` | `[--port PORT] [--log] [--cpu N] [--allow-ncf42] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2: Core0 halted and run as usual, Core1 read-only and never halted (--allow-ncf42: both halted and resumed together; --cpu 1: Core1 alone, read-only); `monitor` status, flash, reset [halt], dis, safety, edma [a\|b], etpu status [a\|b\|c] |
 | `dory e200 etpu id` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an MPC5777C: which JTAGC instruction reaches the eTPU Nexus (NDEDI, NSEDI): each candidate client's DID |
 | `dory e200 etpu status` | `[--engine WORD] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an MPC5777C eTPU engine through its Nexus (NDEDI): running or halted, DC, DS, and when halted the microPC and CFSR (flags, channel) |
 | `dory e200 etpu halt` | `[--engine WORD] [--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | halt an MPC5777C eTPU engine (DC DBE + DBR) at the end of its microcycle; the halt lasts while the TAP enable does (a session) |
@@ -573,6 +573,12 @@ every other register shows as `<unavailable>`. A continue, step, breakpoint or w
 core is never halted. gdb still thinks it's stopped, as it has to. `--allow-ncf42` gives the normal halting two-core
 session instead.
 
+Plain `dory e200 gdbserver` on an MPC5777C with Core1 running gives you both in one session: Core0 is thread 1 with
+everything (halted at connect, step, breakpoints, writes, `load`), and Core1 is thread 2 read-only, as above.
+Breakpoints go on Core0 alone (an IAC hit on Core1 would halt it), and a continue runs Core0, as Core1 never
+stopped. `--allow-ncf42` is the old session where both halt and resume together. With Core1 held in reset (the
+stock image) it's Core0 alone either way.
+
 ### eTPU
 
 The eTPU engines' debug state over their own Nexus. `--engine a|b|c`:
@@ -612,7 +618,12 @@ CMU_0-8: all off, no events
 ```
 
 NCF 42 and 43 are always set on this image (the lockstep-mode flag, and ERROR_IN with nothing on the pin). Nothing
-is cleared, it only reads.
+is cleared, it only reads (well, it does write FCCU_CTRL with OP10 and OP3, the FCCU's 'read the status' ops).
+
+`--watch` keeps going: the same report once, then a poll every `--interval-ms` (1000) for `--seconds` (or until
+Ctrl-C), printing only what changed, each line with the UTC time of day and the seconds since it started. A part in
+reset (or a probe gone) is one 'reads failing' line and one 'reads back' line, not a flood of 'not read'. It holds
+the probe the whole time, so you can't run another dory command on it meanwhile.
 
 ### eDMA
 

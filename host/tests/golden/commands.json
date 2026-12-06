@@ -8159,6 +8159,24 @@
         {
           "args": [
             {
+              "help": "keep polling and print only what changes, each with the time",
+              "how": "flag",
+              "name": "--watch",
+              "type": "text"
+            },
+            {
+              "help": "--watch: time between polls (1000)",
+              "how": "opt",
+              "name": "--interval-ms",
+              "type": "number"
+            },
+            {
+              "help": "--watch: how long (0: until Ctrl-C)",
+              "how": "opt",
+              "name": "--seconds",
+              "type": "decimal"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -9607,7 +9625,7 @@
               "type": "number"
             },
             {
-              "help": "with --cpu 1: the normal halting two-core session instead, NCF 42 or not (G7398)",
+              "help": "a session that halts Core1 too (both cores halted and resumed together), NCF 42 or not (G7398)",
               "how": "flag",
               "name": "--allow-ncf42",
               "type": "text"
@@ -9694,7 +9712,7 @@
           "command": "e200 gdbserver",
           "level": "debug",
           "level_note": "",
-          "summary": "GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2, halted and resumed together (--cpu 1: Core1 read-only, never halted); `monitor` status, flash, reset [halt], dis, safety, edma [a|b], etpu status [a|b|c]"
+          "summary": "GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2: Core0 halted and run as usual, Core1 read-only and never halted (--allow-ncf42: both halted and resumed together; --cpu 1: Core1 alone, read-only); `monitor` status, flash, reset [halt], dis, safety, edma [a|b], etpu status [a|b|c]"
         },
         {
           "args": [

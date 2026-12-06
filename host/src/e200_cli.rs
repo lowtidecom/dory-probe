@@ -2172,6 +2172,9 @@ fn gdb_pc(c: &e200::Cpuscr) -> u32 {
 struct GdbCores {
     j: Option<J>,
     cores: usize,
+    /// Core1 served read-only (the default on an MPC5777C with Core1 running): it's thread 2 but never halted,
+    /// stepped or written, its pc from the PC FIFO and its memory over its Nexus, as `--cpu 1` alone
+    c1_ro: bool,
     breaks: Vec<u32>,
     /// A pc gdb set, and the jump image that holds it (a no-op at pc - 4): reported while the core still holds
     /// that image, since the image's own PC is the no-op's
@@ -2196,6 +2199,9 @@ impl GdbCores {
     fn on<T>(&mut self, cpu: usize, f: impl FnOnce(&mut O) -> Result<T, Error>) -> Result<T, String> {
         let j = self.j.take().ok_or("the JTAG engine was lost on an earlier error")?;
         let mut o = gs(Once::attach_core(j, false, dory_probe::e200_multi::CORES[cpu]))?;
+        if cpu == 1 && self.c1_ro {
+            o.halt_gate = Some(CORE1_RO.into());
+        }
         let r = f(&mut o);
         let parked = o.park();
         self.j = Some(gs(o.release())?);
@@ -2209,6 +2215,18 @@ impl GdbCores {
         let (j, v) = gs(f(j))?;
         self.j = Some(j);
         Ok(v)
+    }
+
+    /// The cores this session halts, steps and sets breakpoints on: Core0 alone when Core1 is read-only
+    fn halting(&self) -> usize {
+        if self.c1_ro { 1 } else { self.cores }
+    }
+
+    fn refuse_c1(&self, t: usize) -> Result<(), String> {
+        if t == 1 && self.c1_ro {
+            return Err(CORE1_RO.into());
+        }
+        Ok(())
     }
 }
 
@@ -2242,25 +2260,29 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
         self.cores
     }
 
+    fn thread_name(&self, t: usize) -> String {
+        if t == 1 && self.c1_ro { "Core1, read-only".into() } else { format!("Core{t}") }
+    }
+
     fn halt_all(&mut self) -> Result<(), String> {
-        if self.cores == 2 {
+        if self.halting() == 2 {
             return self.both(|j| dory_probe::e200_multi::halt_both(j, false).map(|(j, _, _)| (j, ())));
         }
         self.on(0, |o| o.halt().map(|_| ()))
     }
 
     fn resume_all(&mut self) -> Result<(), String> {
-        for cpu in 0..self.cores {
+        for cpu in 0..self.halting() {
             self.on(cpu, step_off_iac)?;
         }
-        if self.cores == 2 {
+        if self.halting() == 2 {
             return self.both(|j| dory_probe::e200_multi::go_both(j).map(|(j, _, _)| (j, ())));
         }
         self.on(0, |o| o.resume())
     }
 
     fn stopped(&mut self) -> Result<Option<usize>, String> {
-        for cpu in 0..self.cores {
+        for cpu in 0..self.halting() {
             if self.on(cpu, |o| Ok(o.halted()))? {
                 return Ok(Some(cpu));
             }
@@ -2269,6 +2291,7 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
     }
 
     fn step(&mut self, t: usize) -> Result<(), String> {
+        self.refuse_c1(t)?;
         self.on(t, |o| match o.step() {
             // an exception taken instead: the core is in its handler, which is where a step goes
             Ok(_) | Err(Error::Fault(_)) => Ok(()),
@@ -2278,6 +2301,9 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
 
     fn read_regs(&mut self, t: usize) -> Result<[u32; dory_probe::gdb_rsp::NREGS], String> {
         use dory_probe::gdb_rsp as g;
+        if t == 1 && self.c1_ro {
+            return Err("only the pc can be read without a halt".into());
+        }
         let (mut r, e) = self.on(t, |o| {
             let e = o.entry.ok_or_else(|| Error::Transport("the core isn't halted".into()))?;
             let mut r = [0u32; g::NREGS];
@@ -2300,8 +2326,20 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
         Ok(r)
     }
 
+    /// A read-only Core1: the newest PC FIFO entry as the pc, the rest unavailable
+    fn read_regs_opt(&mut self, t: usize) -> Result<[Option<u32>; dory_probe::gdb_rsp::NREGS], String> {
+        if t == 1 && self.c1_ro {
+            let f = self.on(1, watch::pcfifo)?;
+            let mut r = [None; dory_probe::gdb_rsp::NREGS];
+            r[dory_probe::gdb_rsp::REG_PC] = Some(f[7]);
+            return Ok(r);
+        }
+        self.read_regs(t).map(|r| r.map(Some))
+    }
+
     fn write_reg(&mut self, t: usize, n: usize, v: u32) -> Result<(), String> {
         use dory_probe::gdb_rsp as g;
+        self.refuse_c1(t)?;
         let mut set = None;
         self.on(t, |o| match n {
             0..=31 => o.write_gpr(n as u32, v),
@@ -2325,11 +2363,15 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
     }
 
     fn read_mem(&mut self, t: usize, addr: u32, len: usize) -> Result<Vec<u8>, String> {
+        if t == 1 && self.c1_ro {
+            return self.on(1, |o| nexus_bytes(o, addr, len));
+        }
         self.on(t, |o| o.read_bytes(addr, len))
     }
 
     /// Whole words written as they are; a part word is read, merged and written back
     fn write_mem(&mut self, t: usize, addr: u32, data: &[u8]) -> Result<(), String> {
+        self.refuse_c1(t)?;
         self.on(t, |o| {
             let start = addr & !3;
             let end = (addr as u64 + data.len() as u64 + 3) & !3;
@@ -2341,8 +2383,9 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
         })
     }
 
+    /// An IAC on each core this session halts (Core0 alone when Core1 is read-only: an IAC hit would halt it)
     fn set_break(&mut self, addr: u32) -> Result<(), String> {
-        for cpu in 0..self.cores {
+        for cpu in 0..self.halting() {
             self.on(cpu, |o| dbg::set_break(o, addr).map(|_| ()))?;
         }
         if !self.breaks.contains(&addr) {
@@ -2352,7 +2395,7 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
     }
 
     fn clear_break(&mut self, addr: u32) -> Result<(), String> {
-        for cpu in 0..self.cores {
+        for cpu in 0..self.halting() {
             self.on(cpu, |o| dbg::clear(o, Some(addr)).map(|_| ()))?;
         }
         self.breaks.retain(|&a| a != addr);
@@ -2421,7 +2464,7 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
 
     fn detach(&mut self) -> Result<(), String> {
         for a in std::mem::take(&mut self.breaks) {
-            for cpu in 0..self.cores {
+            for cpu in 0..self.halting() {
                 self.on(cpu, |o| dbg::clear(o, Some(a)).map(|_| ()))?;
             }
         }
@@ -2433,10 +2476,15 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
             "status" | "" => {
                 let mut out = String::new();
                 for cpu in 0..self.cores {
+                    if cpu == 1 && self.c1_ro {
+                        let (osr, f) = self.on(1, |o| Ok((o.status()?.to_string(), watch::pcfifo(o)?)))?;
+                        out += &format!("core 1: OSR {osr}, read-only (never halted here), last branch target {:#010x}\n", f[7]);
+                        continue;
+                    }
                     let (osr, pc) = self.on(cpu, |o| Ok((o.status()?.to_string(), o.entry.map(|e| gdb_pc(&e)))))?;
                     out += &format!("core {cpu}: OSR {osr}{}\n", pc.map(|p| format!(" pc {p:#010x}")).unwrap_or_default());
                 }
-                out += &format!("breakpoints (IAC, on every core): {}\n", self.breaks.iter().map(|a| format!("{a:#010x}")).collect::<Vec<_>>().join(" "));
+                out += &format!("breakpoints (IAC, on {}): {}\n", if self.c1_ro { "Core0" } else { "every core" }, self.breaks.iter().map(|a| format!("{a:#010x}")).collect::<Vec<_>>().join(" "));
                 Ok(out)
             }
             "flash" => Ok(if self.flashed.is_empty() { "no flash written this session
@@ -2465,6 +2513,8 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
                     if self.on(1, |o| Ok(o.status()?.0 & e200::osr::RESET != 0))? {
                         self.cores = 1;
                         c1 = " (gdb's thread 2 is gone: Core1 is in reset)".into();
+                    } else if self.c1_ro {
+                        c1 = " (Core1 isn't in reset here: left running, read-only)".into();
                     } else {
                         self.on(1, |o| o.halt().map(|_| ()))?;
                         c1 = " (Core1 isn't in reset here: halted)".into();
@@ -2485,6 +2535,7 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
                 let (at, words) = self.on(cpu, |o| {
                     let at = match addr {
                         Some(a) => a,
+                        None if cpu == 1 && o.entry.is_none() && o.halt_gate.is_some() => watch::pcfifo(o)?[7],
                         None => o.entry.map(|e| gdb_pc(&e)).ok_or_else(|| Error::Transport("the core isn't halted".into()))?,
                     };
                     Ok((at, o.nexus_read_words(at & !3, 13, dory_probe::e200_nexus::Size::Word)?))
@@ -2548,8 +2599,91 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
     }
 }
 
+/// LEN bytes at ADDR over the core's Nexus read access, whole words read, the core never stopped
+fn nexus_bytes(o: &mut O, addr: u32, len: usize) -> Result<Vec<u8>, Error> {
+    let start = addr & !3;
+    let end = (addr as u64 + len as u64 + 3) & !3;
+    let n = ((end - start as u64) / 4) as usize;
+    let w = o.nexus_read_words(start, n, dory_probe::e200_nexus::Size::Word)?;
+    let b: Vec<u8> = w.iter().flat_map(|x| x.to_be_bytes()).collect();
+    let off = (addr - start) as usize;
+    Ok(b[off..off + len].to_vec())
+}
+
 /// What a read-only Core1 session says when gdb asks for anything that would stop the core or change it
 const CORE1_RO: &str = "read-only: this session never halts Core1 (a Core1 halt in lockstep sets NCF 42, G7398); start it with --allow-ncf42 for one that halts";
+
+/// `e200 safety --watch`: the report once, then a poll every --interval-ms with only what changed, each line with the
+/// time of day (UTC) and the seconds since the start. A poll that fails (or reads nothing, as in a reset) is one line
+/// when it starts failing and one when reads come back; the words are then set against the last good poll.
+fn safety_watch(ctx: &mut Ctx, mut j: J, s: &dory_probe::parts::Safety, first: dory_probe::e200_safety::Raw) -> Result<(), Fail> {
+    use dory_probe::e200_multi::on_core;
+    use dory_probe::e200_safety as sf;
+    let secs = ctx.float_or("--seconds", 0.0);
+    let gap = Duration::from_millis(ctx.num_or("--interval-ms", 1000).max(10) as u64);
+    let _ctrl_c = dory_probe::interrupt::arm();
+    for l in sf::report(&first, s).0 {
+        ctx.say(l);
+    }
+    ctx.say(format!("watching every {} ms{}; only changes from here", gap.as_millis(), if secs > 0.0 { format!(" for {secs} s") } else { " until Ctrl-C".into() }));
+    let t = Instant::now();
+    let stamp = |el: f64| {
+        let ms = crate::clock::unix_secs() * 1000 + crate::clock::unix_subsec_nanos() as u64 / 1_000_000;
+        let d = ms % 86_400_000;
+        format!("{:02}:{:02}:{:02}.{:03}Z +{el:.1} s", d / 3_600_000, d / 60_000 % 60, d / 1000 % 60, d % 1000)
+    };
+    let mut good = first;
+    let (mut polls, mut failed, mut failing) = (1usize, 0usize, None::<String>);
+    let mut seen = vec![];
+    loop {
+        crate::clock::sleep(gap);
+        let el = t.elapsed().as_secs_f64();
+        if dory_probe::interrupt::hit() || (secs > 0.0 && el >= secs) {
+            break;
+        }
+        polls += 1;
+        let r = on_core(&mut j, 0, |o| sf::read(o, s)).map(|(_, r)| r);
+        // a poll that read none of the words is a failed one (the part in reset, the probe gone), not a change
+        let bad = match &r {
+            Ok(r) if r.errors.is_empty() => None,
+            Ok(r) if sf::watched(r).iter().any(|(_, v)| v.is_some()) => None,
+            Ok(r) => Some(r.errors.first().cloned().unwrap_or_default()),
+            Err(e) => Some(e.to_string()),
+        };
+        if let Some(e) = bad {
+            failed += 1;
+            if failing.is_none() {
+                let l = format!("{} reads failing: {e}", stamp(el));
+                ctx.say(&l);
+                seen.push(json!({"seconds": (el * 10.0).round() / 10.0, "line": l}));
+                failing = Some(e);
+            }
+            continue;
+        }
+        let r = r.map_err(Fail::from)?;
+        if failing.take().is_some() {
+            let l = format!("{} reads back", stamp(el));
+            ctx.say(&l);
+            seen.push(json!({"seconds": (el * 10.0).round() / 10.0, "line": l}));
+        }
+        for c in sf::changes(&good, &r, s) {
+            let l = format!("{} {c}", stamp(el));
+            ctx.say(&l);
+            seen.push(json!({"seconds": (el * 10.0).round() / 10.0, "line": l}));
+        }
+        good = r;
+    }
+    let el = t.elapsed().as_secs_f64();
+    ctx.say(format!("{el:.1} s, {polls} polls ({failed} failed), {} change lines", seen.len()));
+    ctx.put("seconds", (el * 10.0).round() / 10.0);
+    ctx.put("polls", polls);
+    ctx.put("failed_polls", failed);
+    ctx.put("changes", seen);
+    if let serde_json::Value::Object(m) = sf::report(&good, s).1 {
+        ctx.put("last", serde_json::Value::Object(m));
+    }
+    Ok(())
+}
 
 /// `e200 gdbserver --cpu 1`: an MPC5777C's Core1 seen and never stopped. Memory over Core1's Nexus read access,
 /// the pc as the newest PC FIFO entry (the last branch target, so a little behind), every other register
@@ -2602,13 +2736,7 @@ impl dory_probe::gdb_rsp::Target for GdbCore1Ro {
         Err(CORE1_RO.into())
     }
     fn read_mem(&mut self, _t: usize, addr: u32, len: usize) -> Result<Vec<u8>, String> {
-        let start = addr & !3;
-        let end = (addr as u64 + len as u64 + 3) & !3;
-        let n = ((end - start as u64) / 4) as usize;
-        let w = self.on(|o| o.nexus_read_words(start, n, dory_probe::e200_nexus::Size::Word))?;
-        let b: Vec<u8> = w.iter().flat_map(|x| x.to_be_bytes()).collect();
-        let off = (addr - start) as usize;
-        Ok(b[off..off + len].to_vec())
+        self.on(|o| nexus_bytes(o, addr, len))
     }
     fn write_mem(&mut self, _t: usize, _addr: u32, _data: &[u8]) -> Result<(), String> {
         Err(CORE1_RO.into())
@@ -2690,14 +2818,19 @@ pub fn gdbserver(ctx: &mut Ctx) -> Result<(), Fail> {
     ctx.put("idcode", hex(id));
     let mpc5777c = id & 0x0FFF_FFFF == 0x0837_701D;
     let mut cores = if mpc5777c { 2 } else { 1 };
+    // Core1 read-only unless --allow-ncf42 asks for a session that halts it too
+    let mut c1_ro = mpc5777c && !ctx.flag("--allow-ncf42");
     if mpc5777c {
         // Core1 held in reset (the stock image never starts it) can't be halted: serve Core0 alone
         let (j1, c1_reset) = dory_probe::e200_multi::on_core(j, 1, |o| Ok(o.status()?.0 & e200::osr::RESET != 0))?;
         j = j1;
         if c1_reset {
             cores = 1;
+            c1_ro = false;
             ctx.put("core1", "held in reset");
             ctx.note("Core1 is held in reset (OSR RESET), so only Core0 is served (thread 1)");
+        } else if c1_ro {
+            ctx.put("core1", "read-only");
         } else {
             j = ncf42_guard_j(ctx, j)?;
         }
@@ -2707,10 +2840,15 @@ pub fn gdbserver(ctx: &mut Ctx) -> Result<(), Fail> {
     let l = std::net::TcpListener::bind(("127.0.0.1", port)).map_err(|e| Fail::usage(format!("127.0.0.1:{port}: {e}")))?;
     let port = l.local_addr().map(|a| a.port()).unwrap_or(port);
     // on stderr at once, so a script can wait for it (stdout is the result at the end)
-    eprintln!("dory: gdbserver on 127.0.0.1:{port}, {cores} core{} (target remote :{port})", if cores == 2 { "s as threads 1 and 2" } else { "" });
+    let what = match (cores, c1_ro) {
+        (2, true) => "Core0 as thread 1, Core1 read-only as thread 2 (never halted)",
+        (2, false) => "2 cores as threads 1 and 2",
+        _ => "1 core",
+    };
+    eprintln!("dory: gdbserver on 127.0.0.1:{port}, {what} (target remote :{port})");
     let (mut c, peer) = l.accept().map_err(|e| Fail::new("wire_error", format!("accept: {e}")))?;
     c.set_nodelay(true).ok();
-    let mut s = g::Session::new(GdbCores { j: Some(j), cores, breaks: vec![], set_pc: [None, None], c55, erased: vec![], written: vec![], flashed: vec![] }, "powerpc:common");
+    let mut s = g::Session::new(GdbCores { j: Some(j), cores, c1_ro, breaks: vec![], set_pc: [None, None], c55, erased: vec![], written: vec![], flashed: vec![] }, "powerpc:common");
     if log {
         s.log = Some(Box::new(|m: &str| eprintln!("{m}")));
     }
@@ -3195,6 +3333,9 @@ pub fn safety(ctx: &mut Ctx) -> Result<(), Fail> {
         return Err(Fail::usage(format!("safety: an MPC5777C (IDCODE {id:#010x} isn't one)")));
     }
     let (_, r) = on_core(&mut j, 0, |o| dory_probe::e200_safety::read(o, &s))?;
+    if ctx.flag("--watch") {
+        return safety_watch(ctx, j, &s, r);
+    }
     let (lines, v) = dory_probe::e200_safety::report(&r, &s);
     for l in lines {
         ctx.say(l);
