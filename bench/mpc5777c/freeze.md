@@ -140,3 +140,36 @@ command (`FZ_EXTRA=--tap-release fz2.sh`), A, B and C, 3 boots each.
 | FZ5-C | dual-loop, halt Core1 only | stops too (my guess: either core's debug mode asserts the freeze) | ratio 0.8-1.2 |
 
 NCF 9 will set now and then with the pin released (G7399, 5 in 1400); nothing is armed for it on these images.
+
+## FZ5 results (runs/fz5, `--tap-release` on every command, 3 boots of A, B, C, the same each boot, all rc 0)
+
+| Set-up | FRZ 1: running / halted | FRZ 0: ratio |
+|---|---|---|
+| A nexus-loop, halt Core0 | PIT 7.8-8.0 M/s, STM 7.8-7.9 M/s, SWT_A 15.8-15.9 M/s / all 0 | 0.99-1.01 |
+| B dual-loop, halt Core0 | the same / all 0 | 0.99-1.02 |
+| C dual-loop, halt Core1 | the same / still counting, ratio 0.85-0.87 | 0.99-1.02 |
+
+FZ5-A and B hold. FZ5-C fails: halting Core1 doesn't freeze anything. The ratio of 0.85 is my own reads: each
+`nexus read` raises JCOMP for its ~0.15 s, so the timer misses that while the command runs. (7.97 M counted in a
+window where 9.37 M were due, about 0.17 s lost to the two reads.)
+
+## What it comes to
+
+On this 3N45H, with Core1 in lockstep:
+
+| Module | Debug freeze on? | Measured |
+|---|---|---|
+| PIT (MCR.FRZ 1) | Core0 in debug, or JCOMP up | stops, 3/3; FRZ 0 never stops |
+| STM (CR.FRZ 1) | the same | the same |
+| SWT_A (CR.FRZ 1, its reset value) | the same | the same |
+| eTPU_A TCR1 (no FRZ bit) | never | counts through a Core0 halt with JCOMP up (FZ1, ratio 1.00) |
+| eMIOS_0 (MCR.FRZ + FREN) | not measured | my set-up never counted (writes read back, CNT0 stayed 0) |
+| DECFILTER | not measured | no free-running counter to watch |
+
+A halt of Core1 alone doesn't freeze PIT, STM or SWT_A. JCOMP up does, with both cores running. What dulse's
+model says ('stopped when the device enters debug mode') is right, if 'debug mode' means Core0 halted or the JTAG
+port enabled. The model doesn't say what debug mode is on this part, and the walk can't see either one.
+
+And for Dory: since 72a2c04, `--tap-enable` keeps JCOMP up after each command, so a board Dory has touched stays
+frozen (its watchdog included) until `--tap-release`, a power cycle or the probe letting go. That trades NCF 9 for
+a frozen target. It's the coordinator's and the owner's call which matters more; README now says so.

@@ -71,6 +71,9 @@ level it needs (the lock of dulse-design docs/148, `dory lock status`) and the f
   about 1 time in 280 (G7399; bench/mpc5777c/ncf9.md). `--tap-release` lets it go at the end instead, as an input,
   so the board's pull decides; never while a command leaves a core halted. `dory scan` names the parts that need
   one when nothing answers.
+  **NOTE:** on the MPC5777C, JCOMP up also holds the chip's debug freeze, so every module with FRZ set (PIT,
+  STM, and SWT_A, whose reset value has FRZ) stops counting while the pin is kept up, with the cores running and
+  after Dory has exited. Use `--tap-release` if the target's timers matter (bench/mpc5777c/freeze.md).
 - On an e200z759n3 (MPC5777C) that is running, `e200 peek`, `e200 read` and the `--khz` check read memory over
   the core's Nexus 3 read/write access (`e200 nexus`, host/src/e200_nexus.rs), so the core isn't stopped. On the
   MPC5777C-DEVB it read 172 KB/s in 64-bit accesses and 91 KB/s in 32-bit ones, the same bytes as halted reads
