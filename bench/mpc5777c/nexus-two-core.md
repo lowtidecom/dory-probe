@@ -31,3 +31,15 @@ prints each name one row low (as its JTAG table does). FCCU at 0xC3F8_0000: OP10
 The board goes back to its stock image after (`e200 reset`), the flash untouched. SWT timeouts can't fire: TO
 0xFFFF_FFFF at 40 MHz is 107 s and each SWT is on for under 10 s; with ITR the first timeout would only be an
 interrupt.
+
+## Added after run 1 (2026-12-05, before run 2): T6, ERR009856 with the SWTs started while the cores run
+
+Run 1's SWTs counted at 16 MHz with both cores running (62.3M ticks in 3.76-4.13 s, the IRC, not the crystal: my
+T4 control prediction was wrong), and a one-core step changed nothing: about 70 ticks, like doing nothing. But T4
+turned the SWTs on while both cores were already halted. The sheet says the SWTs "start and then continue to run",
+so T6 turns them on with both cores running, then halts both, then the action. Run by `nexus-err009856.sh`, 3 boots,
+each going through every variant (`go --both`, SWTs on, `halt --both`, action, 3 s, SWTs off, CO read).
+
+| # | Check | Prediction | Control |
+|---|---|---|---|
+| T6 | ticks against the host times: on (t0, the CR write), `halt --both` (t1), action, off (t2) | no action, and `step --both`: ticks <= 16.5 MHz x (t1 end - t0 start), the counters stopped at the halt. My guess after run 1 is that a one-core step (`step`, `step 10`, `step --cpu 1`) doesn't show the erratum here either: same bound | the same with no halt at all (both running throughout): ticks >= 15.5 MHz x (t2 start - t0 end) |
