@@ -1,0 +1,436 @@
+The target is set to big endian.
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0x0081ab2e in ?? ()
+==R1 set: Hardware watchpoint 1: *(char(*)[8])0x40002fac
+
+Hardware watchpoint 1: *(char(*)[8])0x40002fac
+
+Old value = "\000\201\253B\000\000\220"
+New value = "\000\201\2532\000\000\220"
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(char(*)[8])0x40002fac
+
+Old value = "\000\201\2532\000\000\220"
+New value = "\000\201\2536\000\000\220"
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(char(*)[8])0x40002fac
+
+Old value = "\000\201\2536\000\000\220"
+New value = "\000\201\253B\000\000\220"
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(char(*)[8])0x40002fac
+
+Old value = "\000\201\253B\000\000\220"
+New value = "\000\201\2536\000\000\220"
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(char(*)[8])0x40002fac
+
+Old value = "\000\201\2536\000\000\220"
+New value = "\000\201\253B\000\000\220"
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(char(*)[8])0x40002fac
+
+Old value = "\000\201\253B\000\000\220"
+New value = "\000\201\253.\000\000\220"
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(char(*)[8])0x40002fac
+
+Old value = "\000\201\253.\000\000\220"
+New value = "\000\201\2536\000\000\220"
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(char(*)[8])0x40002fac
+
+Old value = "\000\201\2536\000\000\220"
+New value = "\000\201\253.\000\000\220"
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(char(*)[8])0x40002fac
+
+Old value = "\000\201\253.\000\000\220"
+New value = "\000\201\2536\000\000\220"
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(char(*)[8])0x40002fac
+
+Old value = "\000\201\2536\000\000\220"
+New value = "\000\201\253.\000\000\220"
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(char(*)[8])0x40002fac
+
+Old value = "\000\201\253.\000\000\220"
+New value = "\000\201\2536\000\000\220"
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(char(*)[8])0x40002fac
+
+Old value = "\000\201\2536\000\000\220"
+New value = "\000\201\253.\000\000\220"
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(char(*)[8])0x40002fac
+
+Old value = "\000\201\253.\000\000\220"
+New value = "\000\201\2536\000\000\220"
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(char(*)[8])0x40002fac
+
+Old value = "\000\201\2536\000\000\220"
+New value = "\000\201\253.\000\000\220"
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(char(*)[8])0x40002fac
+
+Old value = "\000\201\253.\000\000\220"
+New value = "\000\201\2536\000\000\220"
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(char(*)[8])0x40002fac
+
+Old value = "\000\201\2536\000\000\220"
+New value = "\000\201\253B\000\000\220"
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(char(*)[8])0x40002fac
+
+Old value = "\000\201\253B\000\000\220"
+New value = "\000\201\253.\000\000\220"
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(char(*)[8])0x40002fac
+
+Old value = "\000\201\253.\000\000\220"
+New value = "\000\201\253<\000\000\220"
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(char(*)[8])0x40002fac
+
+Old value = "\000\201\253<\000\000\220"
+New value = "\000\201\2536\000\000\220"
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(char(*)[8])0x40002fac
+
+Old value = "\000\201\2536\000\000\220"
+New value = "\000\201\253.\000\000\220"
+0x00811ab8 in ?? ()
+==R1 stops 20 in 2.85 s; pcs {'0x811ab8': 20}
+==R1 status: 
+==R2 set: Hardware read watchpoint 2: *(char(*)[8])0x40002fae
+
+Hardware read watchpoint 2: *(char(*)[8])0x40002fae
+
+Value = "\253.\000\000\220\000B "
+0x00811ad8 in ?? ()
+
+Hardware read watchpoint 2: *(char(*)[8])0x40002fae
+
+Value = "\253.\000\000\220\000B "
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(char(*)[8])0x40002fae
+
+Value = "\253.\000\000\220\000B "
+0x00811ad8 in ?? ()
+
+Hardware read watchpoint 2: *(char(*)[8])0x40002fae
+
+Value = "\253.\000\000\220\000B "
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(char(*)[8])0x40002fae
+
+Value = "\253.\000\000\220\000B "
+0x00811ad8 in ?? ()
+
+Hardware read watchpoint 2: *(char(*)[8])0x40002fae
+
+Value = "\253.\000\000\220\000B "
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(char(*)[8])0x40002fae
+
+Value = "\253.\000\000\220\000B "
+0x00811ad8 in ?? ()
+
+Hardware read watchpoint 2: *(char(*)[8])0x40002fae
+
+Value = "\253.\000\000\220\000B "
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(char(*)[8])0x40002fae
+
+Value = "\253.\000\000\220\000B "
+0x00811ad8 in ?? ()
+
+Hardware read watchpoint 2: *(char(*)[8])0x40002fae
+
+Value = "\253.\000\000\220\000B "
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(char(*)[8])0x40002fae
+
+Value = "\253.\000\000\220\000B "
+0x00811ad8 in ?? ()
+
+Hardware read watchpoint 2: *(char(*)[8])0x40002fae
+
+Value = "\253.\000\000\220\000B "
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(char(*)[8])0x40002fae
+
+Value = "\253.\000\000\220\000B "
+0x00811ad8 in ?? ()
+
+Hardware read watchpoint 2: *(char(*)[8])0x40002fae
+
+Value = "\253.\000\000\220\000B "
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(char(*)[8])0x40002fae
+
+Value = "\253.\000\000\220\000B "
+0x00811ad8 in ?? ()
+
+Hardware read watchpoint 2: *(char(*)[8])0x40002fae
+
+Value = "\253.\000\000\220\000B "
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(char(*)[8])0x40002fae
+
+Value = "\253.\000\000\220\000B "
+0x00811ad8 in ?? ()
+
+Hardware read watchpoint 2: *(char(*)[8])0x40002fae
+
+Value = "\253.\000\000\220\000B "
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(char(*)[8])0x40002fae
+
+Value = "\253.\000\000\220\000B "
+0x00811ad8 in ?? ()
+
+Hardware read watchpoint 2: *(char(*)[8])0x40002fae
+
+Value = "\253.\000\000\220\000B "
+0x00811af2 in ?? ()
+==R2 stops 20 in 2.51 s; pcs {'0x811ad8': 10, '0x811af2': 10}
+==R3 set: Hardware access (read/write) watchpoint 3: *(char(*)[16])0x40002fa0
+
+Hardware access (read/write) watchpoint 3: *(char(*)[16])0x40002fa0
+
+Value = "@\000/\360\000\2016\342\377\364\2010\000\201\253."
+0x00811ab4 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(char(*)[16])0x40002fa0
+
+Value = "@\000/\360\000\2016\342\377\364\2010\000\201\253."
+0x00811ab8 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(char(*)[16])0x40002fa0
+
+Value = "@\000/\360\000\2016\342\377\364\2010\000\201\253."
+0x00811aba in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(char(*)[16])0x40002fa0
+
+Value = "@\000/\360\000\2016\342\377\364\2010\000\201\253."
+0x00811aee in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(char(*)[16])0x40002fa0
+
+Value = "@\000/\360\000\2016\342\377\364\2010\000\201\253."
+0x00811af2 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(char(*)[16])0x40002fa0
+
+Value = "@\000/\360\000\2016\342\377\364\2010\000\201\253."
+0x00811ab4 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(char(*)[16])0x40002fa0
+
+Value = "@\000/\360\000\2016\342\377\364\2010\000\201\253."
+0x00811ab8 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(char(*)[16])0x40002fa0
+
+Value = "@\000/\360\000\2016\342\377\364\2010\000\201\253."
+0x00811aba in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(char(*)[16])0x40002fa0
+
+Value = "@\000/\360\000\2016\342\377\364\2010\000\201\253."
+0x00811aee in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(char(*)[16])0x40002fa0
+
+Value = "@\000/\360\000\2016\342\377\364\2010\000\201\253."
+0x00811af2 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(char(*)[16])0x40002fa0
+
+Value = "@\000/\360\000\2016\342\377\364\2010\000\201\253."
+0x00811ab4 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(char(*)[16])0x40002fa0
+
+Value = "@\000/\360\000\2016\342\377\364\2010\000\201\253."
+0x00811ab8 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(char(*)[16])0x40002fa0
+
+Value = "@\000/\360\000\2016\342\377\364\2010\000\201\253."
+0x00811aba in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(char(*)[16])0x40002fa0
+
+Value = "@\000/\360\000\2016\342\377\364\2010\000\201\253."
+0x00811aee in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(char(*)[16])0x40002fa0
+
+Value = "@\000/\360\000\2016\342\377\364\2010\000\201\253."
+0x00811af2 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(char(*)[16])0x40002fa0
+
+Value = "@\000/\360\000\2016\342\377\364\2010\000\201\253."
+0x00811ab4 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(char(*)[16])0x40002fa0
+
+Value = "@\000/\360\000\2016\342\377\364\2010\000\201\253."
+0x00811ab8 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(char(*)[16])0x40002fa0
+
+Value = "@\000/\360\000\2016\342\377\364\2010\000\201\253."
+0x00811aba in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(char(*)[16])0x40002fa0
+
+Value = "@\000/\360\000\2016\342\377\364\2010\000\201\253."
+0x00811aee in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(char(*)[16])0x40002fa0
+
+Value = "@\000/\360\000\2016\342\377\364\2010\000\201\253."
+0x00811af2 in ?? ()
+==R3 stops 20 in 2.22 s; pcs {'0x811ab4': 4, '0x811ab8': 4, '0x811aba': 4, '0x811aee': 4, '0x811af2': 4}
+==R4 set: Hardware read watchpoint 4: *(unsigned int *)0x40002fac
+
+Hardware read watchpoint 4: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 4: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 4: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 4: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 4: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 4: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 4: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 4: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 4: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 4: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 4: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 4: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 4: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 4: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 4: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 4: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 4: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 4: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 4: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 4: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+==R4 stops 20 in 2.27 s; pcs {'0x811af2': 20}
+core 0: OSR 0x209 [MCLK DEBUG] pc 0x00811af2
+breakpoints (IAC, on every core): 
+[Inferior 1 (Remote target) detached]

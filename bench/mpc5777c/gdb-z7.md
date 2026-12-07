@@ -241,3 +241,29 @@ refusals.
 If gdb splits the 8- or 16-byte watches into words itself, I'd see `Z2,...,4` packets instead, R1 would work on
 two single DACs, and R3 (four words) would get a refusal at its third word and 'Could not insert'. I don't expect
 that (remote targets get the whole length unless `remote hardware-watchpoint-length-limit` is set).
+
+### Run GW2 results (2026-12-06, `nexus-runs/gw2`, dory 1c4091f in ~/dory-n44)
+
+As predicted, 3 boots of 3, except one pc I hadn't thought of in R2. gdb rc 0, server rc 0, every CLI command rc 0
+(14 of 14).
+
+| | Boot 1 | Boot 2 | Boot 3 |
+|---|---|---|---|
+| R1 `watch` 8 bytes at 0x2FAC: stops / DAC hits / time | 20 / 28 / 3.28 s | 20 / 26 / 2.85 s | 20 / 31 / 3.27 s |
+| R2 `rwatch` 8 bytes at 0x2FAE: stops / time | 20 / 2.33 s | 20 / 2.51 s | 20 / 2.23 s |
+| R3 `awatch` 16 bytes at 0x2FA0: stops / time | 20 / 2.21 s | 20 / 2.22 s | 20 / 2.30 s |
+| R4 `rwatch` one word at 0x2FAC, after: stops / time | 20 / 2.12 s | 20 / 2.27 s | 20 / 2.14 s |
+
+- gdb sent each watch whole (`Z2,40002fac,8`, `Z3,40002fae,8`, `Z4,40002fa0,10`), never split into words, and every
+  stop reply named the range's low end with the right kind (`watch:40002fac`, `rwatch:40002fae`, `awatch:40002fa0`).
+- R1 stopped at 0x0081_1AB8 every time, as GW1.
+- R2 (the miss): 10 stops at 0x0081_1AF2, as predicted, and 10 at 0x0081_1AD8. The instruction before that is
+  `e_lmvsprw 20(r1)` at 0x0081_1AD4, the ISR's restore of CR, LR, CTR and XER, which reads 0x2FB4 first. That's inside
+  0x2FAE-0x2FB6 and I'd left it out. So the hit is right and my prediction was wrong.
+- R3's 20 stops were spread evenly, 4 at each of five pcs, and each is an access inside 0x2FA0-0x2FB0: 0x0081_1AB4
+  (after the `e_stwu` back chain), 0x0081_1AB8 (after `e_stmvsrrw`), 0x0081_1ABA (after `se_stw r3,8(r1)`),
+  0x0081_1AEE (after `se_lwz r3,8(r1)`) and 0x0081_1AF2 (after `e_lmvsrrw`).
+- R4, a single word after three ranges, worked as in GW1: clearing a range puts DBCR2 back to exact compares.
+- `monitor status` from inside gdb's Python printed nothing (gdb writes a monitor reply to its console, not to the
+  string), so the range's status line wasn't seen on the board. The fake test checks that line.
+- After detach: `clear` found 0, OSR 0x201, FCCU NORMAL, all 3 boots.
