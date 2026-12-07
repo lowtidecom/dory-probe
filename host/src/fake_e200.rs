@@ -321,7 +321,8 @@ impl FakeE200 {
             tlb1: BTreeMap::new(),
             // SIU_LOCKSTEP LSE 1: the DEVB's DCF turns lockstep on (session H's P40)
             siu: BTreeMap::from([(0xC3F9_09D7, 1)]),
-            fccu: BTreeMap::new(),
+            // NCF_S1 as the DEVB reads after a reset: NCF 42 (Core1 held in reset) and 43 (ERROR_IN, always)
+            fccu: [(0xC3F8_0084, 0x0000_0C00)].into_iter().collect(),
             siu_held: BTreeMap::new(),
             stm_cr: 0,
             pit: BTreeMap::new(),
@@ -752,7 +753,13 @@ impl FakeE200 {
                     return false;
                 }
                 // an operation on CTRL finishes at once: OPS 3 (successful)
-                self.fccu.insert(a, if a == 0xC3F8_0000 { (v & !0xC0) | 0xC0 } else { v });
+                // NCF_S0/1 are write 1 to clear (after the NCFK key, which the fake doesn't check)
+                if a == 0xC3F8_0080 || a == 0xC3F8_0084 {
+                    let old = self.fccu.get(&a).copied().unwrap_or(0);
+                    self.fccu.insert(a, old & !v);
+                } else {
+                    self.fccu.insert(a, if a == 0xC3F8_0000 { (v & !0xC0) | 0xC0 } else { v });
+                }
                 return true;
             }
             if (0xC3FF_0000..0xC3FF_4000).contains(&a) {

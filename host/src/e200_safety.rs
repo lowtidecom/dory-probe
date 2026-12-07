@@ -148,8 +148,43 @@ pub fn fccu_state(stat: u32) -> &'static str {
 
 const RSR_BITS: &[(u32, &str)] = &[(31, "PORS (power-on)"), (30, "ERS (external pin)"), (22, "CPURS (software)"), (20, "FOSURS (FOSU)"), (19, "FCCURS (FCCU)"), (18, "STCURS (self-test)"), (17, "SSRS (software system)"), (16, "SERF (soft external)")];
 
+/// One NCF as M's ledger has it (dulse hw/docs/mpc5777c/ledger/fccu_ncf.toml, G8009): what was seen on the
+/// board, with the run that saw it
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
+pub struct NcfFact {
+    pub n: u32,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub latches: Option<String>,
+    #[serde(default)]
+    pub clears: Option<String>,
+    #[serde(default)]
+    pub run: Option<String>,
+    #[serde(default)]
+    pub cite: Option<String>,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+/// The ledger's `[[ncf]]` entries by number
+pub fn ncf_facts(text: &str) -> Result<std::collections::BTreeMap<u32, NcfFact>, String> {
+    #[derive(serde::Deserialize)]
+    struct File {
+        #[serde(default)]
+        ncf: Vec<NcfFact>,
+    }
+    let f: File = toml::from_str(text).map_err(|e| e.to_string())?;
+    Ok(f.ncf.into_iter().map(|x| (x.n, x)).collect())
+}
+
 /// The report: lines for a person and the JSON result
 pub fn report(r: &Raw, s: &Safety) -> (Vec<String>, Value) {
+    report_with(r, s, None)
+}
+
+/// [`report`], with each set NCF's observed behaviour from M's ledger under its line when `facts` has it
+pub fn report_with(r: &Raw, s: &Safety, facts: Option<&std::collections::BTreeMap<u32, NcfFact>>) -> (Vec<String>, Value) {
     let mut l = vec![];
     let h = |v: Option<u32>| v.map(|v| format!("{v:#010x}")).unwrap_or_else(|| "not read".into());
     let name = |n: u32| s.ncf.get(n as usize).cloned().unwrap_or_else(|| format!("NCF {n}"));
@@ -193,7 +228,26 @@ pub fn report(r: &Raw, s: &Safety) -> (Vec<String>, Value) {
         }
         let reaction = if en { re.join(", ") } else { "none (not enabled)".into() };
         l.push(format!("  NCF {n:>2} {:<32} set; reaction: {reaction}", name(n)));
-        set.push(json!({"ncf": n, "name": name(n), "enabled": en, "reaction": reaction}));
+        let fact = facts.and_then(|f| f.get(&n));
+        if let Some(f) = fact {
+            if let Some(m) = f.name.as_deref().filter(|m| !m.eq_ignore_ascii_case(&name(n))) {
+                l.push(format!("         the ledger calls it {m}"));
+            }
+            let mut seen = vec![];
+            if let Some(x) = &f.latches {
+                seen.push(x.clone());
+            }
+            if let Some(x) = &f.clears {
+                seen.push(format!("clears: {x}"));
+            }
+            if !seen.is_empty() {
+                l.push(format!("         seen: {}{}", seen.join("; "), f.run.as_deref().map(|r| format!(" ({r})")).unwrap_or_default()));
+            }
+            if let Some(x) = &f.note {
+                l.push(format!("         note: {x}"));
+            }
+        }
+        set.push(json!({"ncf": n, "name": name(n), "enabled": en, "reaction": reaction, "ledger": fact}));
     }
     if set.is_empty() && r.ncf_s.iter().all(Option::is_some) {
         l.push("  no NCF set".into());

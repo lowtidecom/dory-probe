@@ -473,6 +473,7 @@ pub static TABLE: &[Cmd] = &[
             opt("--interval-ms", Num, "MS", "--watch: time between polls (1000)"),
             opt("--seconds", Float, "", "--watch: how long (0: until Ctrl-C)"),
             opt("--clear-ncf", Text, "N,..", "clear these NCF status bits first (NCFK key, then 1 to each), and say which stayed clear"),
+            opt("--ncf-table", File, "", "M's per-NCF ledger (dulse hw/docs/mpc5777c/ledger/fccu_ncf.toml; else DORY_NCF_TABLE): each set NCF's observed behaviour under its line"),
         ],
         JT,
         Debug,

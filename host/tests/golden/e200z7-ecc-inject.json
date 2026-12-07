@@ -194,7 +194,7 @@
           ],
           "ncf_s": [
             "0x00000000",
-            "0x00000000"
+            "0x00000c00"
           ],
           "ncf_to": 0,
           "ncf_toe": [
@@ -210,7 +210,22 @@
             "0x00000000",
             "0x00000000"
           ],
-          "set": [],
+          "set": [
+            {
+              "enabled": false,
+              "ledger": null,
+              "name": "LOCKSTEP_MODE",
+              "ncf": 42,
+              "reaction": "none (not enabled)"
+            },
+            {
+              "enabled": false,
+              "ledger": null,
+              "name": "ERROR_IN",
+              "ncf": 43,
+              "reaction": "none (not enabled)"
+            }
+          ],
           "stat": "0x00000000",
           "state": "NORMAL"
         },

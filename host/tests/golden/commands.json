@@ -8471,6 +8471,12 @@
               "type": "text"
             },
             {
+              "help": "M's per-NCF ledger (dulse hw/docs/mpc5777c/ledger/fccu_ncf.toml; else DORY_NCF_TABLE): each set NCF's observed behaviour under its line",
+              "how": "opt",
+              "name": "--ncf-table",
+              "type": "file"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",

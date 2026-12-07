@@ -774,6 +774,50 @@ fn e200_etpu_profile_on_the_fake() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `e200 safety --ncf-table` and `--clear-ncf` on the fake: NCF 42 and 43 set as after a DEVB reset; the ledger's
+/// line printed under 42, a name it disagrees on said, an entry for an NCF that isn't set left out; then 42 cleared
+#[test]
+fn e200_safety_ncf_table_and_clear() {
+    let dir = std::env::temp_dir().join(format!("dory-ncf-table-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("fccu_ncf.toml");
+    std::fs::write(
+        &f,
+        "[[ncf]]
+n = 42
+name = \"LOCKSTEP_MODE\"
+latches = \"set after every reset while Core1 is in reset\"
+clears = \"unsafe\"
+run = \"P41-P43\"
+
+         [[ncf]]
+n = 43
+name = \"ERROR_IN_PIN\"
+clears = \"unsafe\"
+note = \"always set on this board\"
+
+         [[ncf]]
+n = 10
+name = \"RCCU_0\"
+latches = \"needs Core1 started\"
+run = \"P274\"
+",
+    )
+    .unwrap();
+    let t = dory(&["e200", "safety", "--ncf-table", f.to_str().unwrap(), "--fake", "e200z7", "--khz", "1000"]);
+    assert_eq!(t.code, 0, "{}{}", t.stdout, t.stderr);
+    assert!(t.stdout.contains("seen: set after every reset while Core1 is in reset; clears: unsafe (P41-P43)"), "{}", t.stdout);
+    assert!(t.stdout.contains("the ledger calls it ERROR_IN_PIN"), "{}", t.stdout);
+    assert!(t.stdout.contains("note: always set on this board"), "{}", t.stdout);
+    assert!(!t.stdout.contains("RCCU_0"), "{}", t.stdout);
+    let c = dory(&["e200", "safety", "--clear-ncf", "42,43", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(c.stdout.contains("NCF 42: cleared") && c.stdout.contains("NCF 43: cleared"), "{}", c.stdout);
+    assert!(c.stdout.contains("no NCF set"), "{}", c.stdout);
+    let bad = dory(&["e200", "safety", "--clear-ncf", "64", "--fake", "e200z7", "--khz", "1000"]);
+    assert_ne!(bad.code, 0);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `e200 safety --watch` on the fake: the report once, polls at the interval, nothing changes on a fake that holds
 /// still, and the JSON says how many polls and none failed
 #[test]

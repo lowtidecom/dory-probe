@@ -3828,7 +3828,17 @@ pub fn safety(ctx: &mut Ctx) -> Result<(), Fail> {
     if ctx.flag("--watch") {
         return safety_watch(ctx, j, &s, r);
     }
-    let (lines, v) = dory_probe::e200_safety::report(&r, &s);
+    // M's per-NCF ledger (G8009): --ncf-table, else DORY_NCF_TABLE
+    let table = ctx.get("--ncf-table").map(str::to_string).or_else(|| std::env::var("DORY_NCF_TABLE").ok().filter(|p| !p.is_empty()));
+    let facts = match &table {
+        Some(p) => {
+            let f = dory_probe::e200_safety::ncf_facts(&ctx.read_text(p)?).map_err(|e| Fail::usage(format!("--ncf-table {p}: {e}")))?;
+            ctx.put("ncf_table", json!({"path": p, "entries": f.len()}));
+            Some(f)
+        }
+        None => None,
+    };
+    let (lines, v) = dory_probe::e200_safety::report_with(&r, &s, facts.as_ref());
     for l in lines {
         ctx.say(l);
     }
