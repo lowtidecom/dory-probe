@@ -4139,7 +4139,9 @@ pub fn audit(ctx: &mut Ctx) -> Result<(), Fail> {
     // the halt gates first: a halted block's accesses aren't served, so it isn't read
     let gates: BTreeSet<String> = blocks.iter().filter_map(|b| m.halt_gate.get(b)).map(|g| au::reg_of(g)).collect();
     let (gate_words, _) = m.words_for(&gates);
-    let read = |j: J, ws: Vec<u32>| -> Result<(J, (BTreeMap<u32, u32>, Vec<u32>)), Error> {
+    // the words, and whether Core0 was halted after them (AU25 run 1 audited a core `reset --halt` left halted, and
+    // the line said "running")
+    let read = |j: J, ws: Vec<u32>| -> Result<(J, (BTreeMap<u32, u32>, Vec<u32>, bool)), Error> {
         on_core(j, 0, |o| {
             let (mut got, mut failed) = (BTreeMap::new(), vec![]);
             for w in ws {
@@ -4150,16 +4152,17 @@ pub fn audit(ctx: &mut Ctx) -> Result<(), Fail> {
                     Err(_) => failed.push(w),
                 }
             }
-            Ok((got, failed))
+            let halted = o.status()?.debug();
+            Ok((got, failed, halted))
         })
     };
-    let (j2, (gw, _)) = read(j, gate_words.into_iter().collect())?;
+    let (j2, (gw, _, _)) = read(j, gate_words.into_iter().collect())?;
     j = j2;
     let halted: BTreeSet<String> = blocks.iter().filter(|b| m.halt_gate.get(*b).is_some_and(|g| m.field_value(g, &gw) == Some(1))).cloned().collect();
     let regs: BTreeSet<String> = judged.iter().flat_map(|(_, need)| need.iter()).filter(|q| !halted.contains(au::block_of(q))).map(|q| au::reg_of(q)).collect();
     let (words, refused) = m.words_for(&regs);
     let n_words = words.len();
-    let (_j, (mut got, failed)) = read(j, words.into_iter().collect())?;
+    let (_j, (mut got, failed, core_halted)) = read(j, words.into_iter().collect())?;
     got.extend(gw);
     let mut fb = BTreeMap::new();
     for w in &failed {
@@ -4182,9 +4185,10 @@ pub fn audit(ctx: &mut Ctx) -> Result<(), Fail> {
         k("Unreadable")
     ));
     ctx.say(format!(
-        "read {} words over Nexus ({} bus errors), the core running; {:.1} s{}",
+        "read {} words over Nexus ({} bus errors), the core {}; {:.1} s{}",
         rep.words_read,
         rep.words_failed,
+        if core_halted { "halted" } else { "running" },
         secs,
         if rep.halted_blocks.is_empty() { String::new() } else { format!("; not read, halted by their SIU_HLTn bit: {}", rep.halted_blocks.join(" ")) }
     ));

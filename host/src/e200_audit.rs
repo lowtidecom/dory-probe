@@ -611,11 +611,22 @@ impl Model {
 pub fn plan(m: &Model, want: &[String]) -> (Vec<(usize, Vec<String>)>, BTreeMap<String, usize>) {
     let mut kinds = BTreeMap::new();
     let mut judged = vec![];
+    // fields every value of which an unconditional `never` names (an input-only pad's GPDO, 0 and 1 both): the rule is
+    // against any store, so a snapshot fails it whatever it reads (AU25: GPDO440-491 on every image)
+    let mut nevers: BTreeMap<&str, BTreeSet<u64>> = BTreeMap::new();
+    for r in &m.rules {
+        if let (true, Some(v), None, None) = (r.never, r.when_value, &r.requires, &r.unless) {
+            nevers.entry(r.key.as_str()).or_default().insert(v);
+        }
+    }
+    let any_store = |r: &Rule| {
+        r.never && m.field(&r.key).is_some_and(|(_, f)| f.width <= 8 && nevers.get(r.key.as_str()).is_some_and(|s| s.len() as u64 == 1u64 << f.width))
+    };
     for (i, r) in m.rules.iter().enumerate() {
         if !want.is_empty() && !want.iter().any(|w| block_of(&r.key).eq_ignore_ascii_case(w)) {
             continue;
         }
-        let (k, need) = m.triage(r);
+        let (k, need) = if any_store(r) { (Kind::StoreOrder, vec![]) } else { m.triage(r) };
         *kinds.entry(format!("{k:?}")).or_insert(0) += 1;
         if k == Kind::Judged {
             judged.push((i, need));
@@ -711,6 +722,23 @@ mod tests {
         m.rules.push(Rule { key: "CRC.CFG1.INV".into(), requires: Some("CFG1.POLYG==1".into()), ..Default::default() });
         m.rules.push(Rule { key: "CRC.CFG1.INV".into(), as_stored: true, requires: Some("old.CFG1.INV==0".into()), ..Default::default() });
         m
+    }
+
+    /// AU25: a field every value of which is `never` (an input-only pad's GPDO) is a rule against any store, not
+    /// judged on a snapshot. Control: never on one of INV's two values stays judged.
+    #[test]
+    fn never_every_value_is_about_stores() {
+        let mut m = model();
+        let (_, before) = plan(&m, &[]);
+        for v in [0, 1] {
+            m.rules.push(Rule { key: "CRC.CFG1.INV".into(), when_value: Some(v), never: true, warning: true, ..Default::default() });
+        }
+        let (_, after) = plan(&m, &[]);
+        assert_eq!(after.get("Judged"), before.get("Judged"), "{after:?}");
+        assert_eq!(after.get("StoreOrder").copied(), before.get("StoreOrder").map(|n| n + 2));
+        m.rules.pop();
+        let (_, one) = plan(&m, &[]);
+        assert_eq!(one.get("Judged").copied(), before.get("Judged").map(|n| n + 1));
     }
 
     #[test]
