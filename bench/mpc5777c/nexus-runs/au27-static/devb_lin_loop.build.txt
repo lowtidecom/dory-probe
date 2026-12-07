@@ -1,0 +1,37 @@
+dulsec 0.0.1-poc  project devb_lin_loop  device MPC5777C  board MPC5777C-DEVB
+
+module devb_lin_loop  functions 4
+  pads           uses siu.write(IMUX4), siu.write(PCR462), siu.write(PCR463)       [predictable]
+  wait           uses esci_b.read(IFSR2)                                           [predictable]
+  ltr            uses esci_b.*, esci_b.write(IFSR2), esci_b.write(LTR)             [predictable]
+  main           uses esci_b.*, esci_b.read(IFSR1), esci_b.read(IFSR2), esci_b.write(BRR), esci_b.write(CR1), esci_b.write(CR2), esci_b.write(CR3), esci_b.write(IFSR1), esci_b.write(IFSR2), esci_b.write(LCR1), shared(FLAGS), shared(STAGE), shared(STEPS), shared(WAITS), siu.* [predictable]
+
+stack   worst case 80 B via main -> ltr -> wait  (budget 4096 B)  OK
+code    PowerPC VLE Tier P, 4924 B from 0x40000004, big-endian; 0 B of `const` data from 0x40000004
+image   4928 B at 0x40000000 (SRAM: `dory e200 run-ram NAME.bin --at BASE` starts it), entry __reset 0x40000004, IVPR 0x40001000; fault record 0x4007ffa0 (16 words + 8 VLE words at 0x4007ffe0), initial r1 0x4007ff98
+mpu     8 of 32 descriptors (MPU_0 and MPU_1, supervisor rights), from the table at 0x40001140; stack guard 64 B at 0x4007ef60 (for `main`'s frame, 40 B, out to the 32 B granule)
+        0 MPU_0 0x40000000..0x4000133f  RX  image
+        1 MPU_1 0x40040000..0x4007ef5f  RW  RAM below the guard
+        2 MPU_1 0x4007efa0..0x4007ffff  RW  RAM above the guard
+        3 MPU_1 0xfff0c000..0xfff1083f   R  MPU
+        4 MPU_0 0xc3f90000..0xc3f9123f  RW  SIU
+        5 MPU_1 0xffe74000..0xffe7403f   R  PLLDIG
+        6 MPU_1 0xfff38000..0xfff3801f   R  SWT_A
+        7 MPU_1 0xfffb4000..0xfffb401f  RW  ESCI_B
+fault   policy halt, record on; a machine check, data or instruction storage interrupt reaches the record (docs/146 Q14)
+timing  not modelled: no [vle_timing] in the MPC5777C-DEVB board file: nothing is timed
+
+obligations: 28 total | proved 23  runtime 1  assumed 3  enforced 1
+  OB-0037 assumed  mpu              RAM is never executed  (0:0)  -> the MPU table `__reset` writes last, before `main`; the MPU has no lock bit, so this holds while the code after `__reset` is the code built here (docs/146 §146.6)
+  OB-0038 assumed  mpu              the code and `const`s are never written  (0:0)  -> the MPU table `__reset` writes last, before `main`; the MPU has no lock bit, so this holds while the code after `__reset` is the code built here (docs/146 §146.6)
+  OB-0039 assumed  mpu              nothing outside the code, RAM, the MPU's registers (read only) and SIU, PLLDIG, SWT_A, ESCI_B is reached  (0:0)  -> the MPU table `__reset` writes last, before `main`; the MPU has no lock bit, so this holds while the code after `__reset` is the code built here (docs/146 §146.6)
+  OB-0042 runtime  mpu.readback     the MPU is on when `main` runs, with this table: `__reset` reads every descriptor word back, then MPU_CESR[VLD] after the enable (one store turns it on, and the MPU has no lock bit)  (0:0)  -> `__reset`'s read-back of every MPU's descriptors and CESR
+grants: static 1  enforced 0  assumed 0
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au27/devb_lin_loop\diagnostics.json
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au27/devb_lin_loop\obligations.json
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au27/devb_lin_loop\devb_lin_loop.lst
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au27/devb_lin_loop\devb_lin_loop.bin
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au27/devb_lin_loop\devb_lin_loop.elf
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au27/devb_lin_loop\symbols.json
+
+result: 0 error(s), 0 warning(s); relies on 7 condition(s), no signed baseline to compare (`dulsec report --sign`)

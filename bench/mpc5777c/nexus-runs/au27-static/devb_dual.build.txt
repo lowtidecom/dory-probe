@@ -1,0 +1,24 @@
+dulsec 0.0.1-poc  project devb_dual  device MPC5777C  board MPC5777C-DEVB
+
+module devb_dual  functions 2
+  main           uses shared(COUNT), shared(DONE), shared(STEPS0)                  [predictable]
+  core1          uses shared(COUNT), shared(DONE), shared(STEPS1)                  [predictable]
+
+stack   worst case 24 B via main  (budget 4096 B)  OK
+code    PowerPC VLE Tier P, 4860 B from 0x40000004, big-endian; 0 B of `const` data from 0x40000004
+image   4864 B at 0x40000000 (SRAM: `dory e200 run-ram NAME.bin --at BASE` starts it), entry __reset 0x40000004, IVPR 0x40001000; fault record 0x4007ffa0 (16 words + 8 VLE words at 0x4007ffe0), initial r1 0x4007ff98
+core1   started by `__reset` (the part's [boot] second_core_vector) at __reset1 0x40001140, which writes its TLB and vectors; r1 0x4007ef98, 4096 B of stack below Core0's; `critical` also holds SEMA4 gate 0
+mpu     off: this part's MPU isn't the crossbar MPU src/vlempu.rs models
+fault   policy halt, record on; a machine check, data or instruction storage interrupt reaches the record (docs/146 Q14)
+timing  not modelled: no [vle_timing] in the MPC5777C-DEVB board file: nothing is timed
+
+obligations: 2 total | proved 2  runtime 0  assumed 0  enforced 0
+grants: static 1  enforced 0  assumed 0
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au27/devb_dual\diagnostics.json
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au27/devb_dual\obligations.json
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au27/devb_dual\devb_dual.lst
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au27/devb_dual\devb_dual.bin
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au27/devb_dual\devb_dual.elf
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au27/devb_dual\symbols.json
+
+result: 0 error(s), 0 warning(s); relies on 4 condition(s), no signed baseline to compare (`dulsec report --sign`)

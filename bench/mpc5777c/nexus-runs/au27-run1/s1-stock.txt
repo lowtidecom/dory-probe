@@ -1,0 +1,42 @@
+$ dory e200 audit --model /home/bench/dulse-hw-n25
+36242 field rules: 3441 judged on the registers as they stand; 29111 are about the order of stores, 3139 on fields that don't hold what was stored, 405 enforced by the hardware or keys, 146 name something this can't read
+read 490 words over Nexus (83 bus errors), the core running; 1.1 s; not read, halted by their SIU_HLTn bit: CRC DECFILTER_A DECFILTER_B DECFILTER_C DECFILTER_D DECFILTER_E DECFILTER_F DECFILTER_G DECFILTER_H DECFILTER_I DECFILTER_J DECFILTER_K DECFILTER_L DSPI_A DSPI_B DSPI_C DSPI_D DSPI_E EMIOS_0 EMIOS_1 ETPU_AB ETPU_C FEC FLEXCAN_A FLEXCAN_B FLEXCAN_C FLEXCAN_D LFAST M_CAN_0 M_CAN_1 PSI5_0 PSI5_1 REACM2 SIPI SRX_0 SRX_1
+bus errors by block: CSE 2, EBI 8, IGF_1 1, STCU2 72
+2328 passed, 2 failed (0 errors, 2 warnings), 1101 unknown (a value not read), 10 at the field's reset value (listed last)
+  warning FCCU.CFG_TO.TO at 0xc3f800b8: holds 6, and as the registers stand this doesn't hold: CFG_TO.TO<=2
+    fix: CFG_TO.TO at most 2 (256 µs)
+    MPC5777C RM Rev. 8.1 §62.10.11 pp.3109-3110 (Configuration-State Timer Interval (FCCU_CFG_TO)); §62.1.1 pp.3063-3064 (FCCU register default values) [T_max = T16MHz x 2^(TO + 10): TO 2 is 4096 cycles, TO 3 8192, above FOSU_COUNT 8000. The reset value 6 (Table 62-1) is above it too (notes)]
+  warning FCCU.NCF_TO.TO at 0xc3f800b4: holds 65535, and as the registers stand this doesn't hold: NCF_TO.TO<8000
+    fix: NCF_TO.TO below 8000 (500 µs)
+    MPC5777C RM Rev. 8.1 §62.10.10 p.3109 (Noncritical Fault Timeout (FCCU_NCF_TO)); §62.1.1 pp.3063-3064 (FCCU register default values) [FOSU_COUNT is 8000 IRCOSC cycles (§62.1.1); TO counts T RC16MHz, the same clock. The reset value 0000_FFFFh is above it]
+at the SVD's reset value (nothing seen stored it: a block not set up, or a value the boot or the hardware put there):
+  warning SDADC_1.OSDR.OSD at 0xffe44014: holds 0, and as the registers stand this doesn't hold: OSDR.OSD>=23
+    fix: write OSDR.OSD >= 23
+    MPC5777C_3N45H Rev. 13 ERR006906 p.11 (SDADC: Invalid conversion data when output settling delay value is less than 23)
+  warning SDADC_2.OSDR.OSD at 0xc3e44014: holds 0, and as the registers stand this doesn't hold: OSDR.OSD>=23
+    fix: write OSDR.OSD >= 23
+    MPC5777C_3N45H Rev. 13 ERR006906 p.11 (SDADC: Invalid conversion data when output settling delay value is less than 23)
+  warning SDADC_3.OSDR.OSD at 0xffe48014: holds 0, and as the registers stand this doesn't hold: OSDR.OSD>=23
+    fix: write OSDR.OSD >= 23
+    MPC5777C_3N45H Rev. 13 ERR006906 p.11 (SDADC: Invalid conversion data when output settling delay value is less than 23)
+  warning SDADC_4.OSDR.OSD at 0xc3e48014: holds 0, and as the registers stand this doesn't hold: OSDR.OSD>=23
+    fix: write OSDR.OSD >= 23
+    MPC5777C_3N45H Rev. 13 ERR006906 p.11 (SDADC: Invalid conversion data when output settling delay value is less than 23)
+  error SDADC_1.MCR.TRIGSEL at 0xffe44000: holds 0, not one of [1, 2, 3, 8, 9, 10, 11, 12, 13]
+    MPC5777C RM Rev. 8.1 §29.1.1 pp.1051-1053 (SDADC triggers and synchronous start) [Table 29-2: TRIGSEL 0000 is Reserved for SDADC_1 (its own trigger output), 0100-0111 and 1110-1111 for every instance]
+  error PASS.LOCK3_PG0.PGL at 0xffff410c: holds 0, which the rule says never
+    fix: unlock the group with the password challenge (CHSEL, CIN0-CIN7), not by writing PGL
+    MPC5777C RM Rev. 8.1 §67.3.8 pp.3310-3313 (Password Group n - Lock 3 Status Register (PASS_LOCK3_PGn)) [a written 0 is dropped (only the challenge clears it); 'This bit may be set in software to lock the password group']
+  error PASS.LOCK3_PG1.PGL at 0xffff411c: holds 0, which the rule says never
+    fix: unlock the group with the password challenge (CHSEL, CIN0-CIN7), not by writing PGL
+    MPC5777C RM Rev. 8.1 §67.3.8 pp.3310-3313 (Password Group n - Lock 3 Status Register (PASS_LOCK3_PGn)) [a written 0 is dropped (only the challenge clears it); 'This bit may be set in software to lock the password group']
+  error PASS.LOCK3_PG2.PGL at 0xffff412c: holds 0, which the rule says never
+    fix: unlock the group with the password challenge (CHSEL, CIN0-CIN7), not by writing PGL
+    MPC5777C RM Rev. 8.1 §67.3.8 pp.3310-3313 (Password Group n - Lock 3 Status Register (PASS_LOCK3_PGn)) [a written 0 is dropped (only the challenge clears it); 'This bit may be set in software to lock the password group']
+  error PASS.LOCK3_PG3.PGL at 0xffff413c: holds 0, which the rule says never
+    fix: unlock the group with the password challenge (CHSEL, CIN0-CIN7), not by writing PGL
+    MPC5777C RM Rev. 8.1 §67.3.8 pp.3310-3313 (Password Group n - Lock 3 Status Register (PASS_LOCK3_PGn)) [a written 0 is dropped (only the challenge clears it); 'This bit may be set in software to lock the password group']
+  error PIT.RTI_LDVAL.TSV at 0xc3ff00f0: holds 0, and as the registers stand this doesn't hold: RTI_LDVAL.TSV>=32
+    fix: load RTI_LDVAL with 32 or more
+    MPC5777C RM Rev. 8.1 §35.4.4 pp.1372-1373 (Timer Load Value Register (PIT_RTI_LDVAL)); §35.5 pp.1377-1379 (Functional description) ['a minimum load value of 32 must be maintained' (§35.5: clearing the RTI interrupt crosses clock domains); as stored (m77-corpus G7814; G7647)]
+(rc 0)
