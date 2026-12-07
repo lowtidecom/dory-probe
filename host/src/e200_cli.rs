@@ -3359,6 +3359,68 @@ pub fn edma(ctx: &mut Ctx) -> Result<(), Fail> {
     Ok(())
 }
 
+/// The SIU_IMUX registers the MPC5777C has (SVD: 0x1200 + 4n, no 6, 8, 9 or 11)
+const IMUX: [u32; 9] = [0, 1, 2, 3, 4, 5, 7, 10, 12];
+
+/// A pad by number, or by a pin name from the part file: its GPDI byte (0xE00 + n) is where `read` and `bit` point
+fn pad_of(name: &str) -> Result<u32, Fail> {
+    if let Ok(n) = crate::cli::num(name) {
+        return if n < 512 { Ok(n) } else { Err(Fail::usage(format!("pad {n}: the SIU has pads 0-511"))) };
+    }
+    let p = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.pins.clone());
+    let d = p.as_ref().and_then(|p| p.pin.iter().find(|d| d.name.eq_ignore_ascii_case(name)));
+    match d {
+        Some(d) if (0xC3F9_0E00..0xC3F9_1000).contains(&d.read) => Ok(d.read - 0xC3F9_0E00 + 3 - d.bit as u32 / 8),
+        _ => Err(Fail::usage(format!("{name}: not a pad number or a pin name in the mpc5777c part file"))),
+    }
+}
+
+pub fn pins(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_nexus::Size;
+    let names: Vec<String> = ctx.get("PADS").unwrap_or_default().split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
+    let pads = names.iter().map(|n| pad_of(n)).collect::<Result<Vec<_>, _>>()?;
+    attached(ctx, |ctx, o, id| {
+        if id & 0x0FFF_FFFF != 0x0837_701D {
+            return Err(Fail::usage(format!("pins: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+        }
+        let mut rd = |a: u32| -> Result<u32, Fail> { Ok(o.nexus_read_words(a & !3, 1, Size::Word)?[0]) };
+        let mut rows = vec![];
+        ctx.say("pad  name       PCR     PA OBE IBE ODE pull       GPDO GPDI".to_string());
+        let part = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.pins.clone());
+        let known = |n: u32| part.as_ref().and_then(|p| p.pin.iter().find(|d| (0xC3F9_0E00..0xC3F9_1000).contains(&d.read) && d.read - 0xC3F9_0E00 + 3 - d.bit as u32 / 8 == n)).map(|d| d.name.clone());
+        for (given, &n) in names.iter().zip(&pads) {
+            let name = known(n).unwrap_or_else(|| if crate::cli::num(given).is_ok() { "-".into() } else { given.clone() });
+            let a = 0xC3F9_0040 + 2 * n;
+            let w = rd(a)?;
+            let pcr = if a & 2 == 0 { w >> 16 } else { w & 0xFFFF };
+            let byte = |a: u32, w: u32| (w >> (8 * (3 - (a & 3)))) & 0xFF;
+            let (go, gi) = (0xC3F9_0600 + n, 0xC3F9_0E00 + n);
+            let gpdo = byte(go, rd(go)?) & 1;
+            let gpdi = byte(gi, rd(gi)?) & 1;
+            let pa = (pcr >> 10) & 0xF;
+            let bit = |b: u32| (pcr >> b) & 1;
+            let pull = match (bit(1), bit(0)) {
+                (0, _) => "none",
+                (_, 1) => "up",
+                _ => "down",
+            };
+            ctx.say(format!("{n:<4} {name:<10} {pcr:#06x} {pa:<2} {:<3} {:<3} {:<3} {pull:<10} {gpdo:<4} {gpdi}", bit(9), bit(8), bit(5)));
+            rows.push(serde_json::json!({"pad": n, "name": name, "pcr": format!("{pcr:#06x}"), "pa": pa, "obe": bit(9) == 1, "ibe": bit(8) == 1, "ode": bit(5) == 1, "pull": pull, "gpdo": gpdo, "gpdi": gpdi}));
+        }
+        let mut imux = serde_json::Map::new();
+        let mut line = vec![];
+        for n in IMUX {
+            let v = rd(0xC3F9_1200 + 4 * n)?;
+            imux.insert(format!("imux{n}"), hex(v).into());
+            line.push(format!("IMUX{n} {v:#010x}"));
+        }
+        ctx.say(line.join("  "));
+        ctx.put("pads", rows);
+        ctx.put("imux", imux);
+        Ok(())
+    })
+}
+
 pub fn safety(ctx: &mut Ctx) -> Result<(), Fail> {
     use dory_probe::e200_multi::on_core;
     let s = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.safety.clone()).ok_or_else(|| Fail::new("unsupported", "no [safety] in the mpc5777c part file"))?;

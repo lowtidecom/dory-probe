@@ -466,7 +466,8 @@ impl FakeE200 {
     /// The C55's registers, PASS_LCSTAT and TDM_LFPAR, and reads of the array during a program; None: not the C55's
     /// The SIU's PCR (0x40 + 2n), GPDO (0x600 + n) and GPDI (0xE00 + n) for pad n, z7 only
     fn siu_load(&mut self, a: u32, n: u32) -> Option<u32> {
-        if !(0xC3F9_0000..0xC3F9_1000).contains(&a) {
+        // up to the IMUX registers (0x1200-0x1230), which read 0 as after reset
+        if !(0xC3F9_0000..0xC3F9_1234).contains(&a) {
             return None;
         }
         let mut v = 0u32;

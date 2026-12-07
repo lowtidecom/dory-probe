@@ -459,6 +459,14 @@ pub static TABLE: &[Cmd] = &[
         e2::ecc_inject,
     ),
     c(
+        &["e200", "pins"],
+        &[pos("PADS", Text, "pad numbers or pin names from the part file, comma separated (445,440,EMIOS14)")],
+        JT,
+        Inspect,
+        "an MPC5777C: each pad's SIU PCR (function, buffers, pulls), GPDO and GPDI, and the SIU_IMUX registers; over Nexus, nothing halted, nothing written",
+        e2::pins,
+    ),
+    c(
         &["e200", "safety"],
         &[
             flag("--watch", "keep polling and print only what changes, each with the time"),

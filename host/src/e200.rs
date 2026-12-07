@@ -1119,7 +1119,7 @@ impl<J: Jtag> Once<J> {
                     self.last_osr = s;
                     if !s.debug() || s.err() {
                         let a = addr.wrapping_add(4 * (ci * per + j) as u32);
-                        return Err(err(format!("write at {a:#010x}: {what} didn't complete (OSR {s})")));
+                        return Err(err(format!("write at {a:#010x}: {what} didn't complete (OSR {s}){}", self.g8061())));
                     }
                 }
             }
@@ -1172,11 +1172,21 @@ impl<J: Jtag> Once<J> {
                 self.last_osr = s;
                 if !s.debug() || s.err() {
                     let a = start.wrapping_add(8 * (ci * per + k / 3) as u32);
-                    return Err(err(format!("write at {a:#010x}: {} didn't complete (OSR {s})", ["e_ori r30", "e_ori r31", "e_stmw"][k % 3])));
+                    return Err(err(format!("write at {a:#010x}: {} didn't complete (OSR {s}){}", ["e_ori r30", "e_ori r31", "e_stmw"][k % 3], self.g8061())));
                 }
             }
         }
         Ok(())
+    }
+
+    /// On the z7 a debugger access that machine-checked leaves later debugger stores saying ERR, landing anyway, until
+    /// the core steps or runs (G8061: PK1-PK5, MPC5777C-DEVB 2026-12-06). Said with a failed store, as it may be that
+    fn g8061(&self) -> &'static str {
+        if self.has_edbsr() {
+            "; if a debugger access faulted since the core last ran, the word may have landed anyway (G8061: read it back; a step or go clears this)"
+        } else {
+            ""
+        }
     }
 
     pub fn write32_mem(&mut self, addr: u32, v: u32) -> Result<(), Error> {
