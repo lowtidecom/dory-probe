@@ -200,3 +200,15 @@ As predicted, 3 boots of 3: gdb rc 0, server rc 0, every CLI command rc 0 (17 of
   with NCF_S1 0xC00, as SF2. No `go` was needed.
 
 G8064 closed: gdb watch, rwatch and awatch work on Core0, two at once, from a real gdb on the stock image.
+
+## Run GD4 (pre-registered, sixteenth list item 1): `--cpu 1` on stock tells gdb why
+
+GD3 found `gdbserver --cpu 1` on the stock image refusing before it listened, so gdb only got a connect time-out.
+Now (dory 6f9d541, 5995095) it listens anyway for `--wait-s` (10 s), answers gdb's qSupported with `E.<reason>` and
+'?' with W00, then fails with the reason. Tried against gdb 17 on the bench with a stub first: an error reply to '?'
+is taken as a stop and gdb goes on and hangs, which is why '?' gets W00 instead.
+
+`gd4.sh`, 3 boots: `e200 reset`, 3 s, `gdbserver --cpu 1 --log`, gdb-multiarch `target remote`, then `status`.
+Prediction: gdb prints 'Remote failure reply: Core1 is held in reset (OSR 0x241 [MCLK RESET]) ...' and 'The target
+is not running', and ends within a second or two; the server ends rc 1 with the same reason; OSR 0x201 after (Core1
+was never touched beyond the OSR read, Core0 never halted).
