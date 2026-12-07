@@ -226,6 +226,9 @@ pub struct Session<T: Target> {
     /// what each packet and reply was, when asked (dory e200 gdbserver --log)
     pub log: Option<Box<dyn FnMut(&str)>>,
     pub poll: Duration,
+    /// A session that can't serve anything (the core it was asked for isn't there): every packet that would touch
+    /// the target is answered `E.<this>`, which gdb shows as the reason, instead of the server not listening at all
+    pub refuse: Option<String>,
 }
 
 pub enum Next {
@@ -238,7 +241,7 @@ pub enum Next {
 
 impl<T: Target> Session<T> {
     pub fn new(t: T, arch: &str) -> Session<T> {
-        Session { t, arch: arch.into(), cur: 0, cont: None, last: 0, hit: None, no_ack: false, log: None, poll: Duration::from_millis(20) }
+        Session { t, arch: arch.into(), cur: 0, cont: None, last: 0, hit: None, no_ack: false, log: None, poll: Duration::from_millis(20), refuse: None }
     }
 
     fn stop_reply(&self) -> String {
@@ -268,6 +271,15 @@ impl<T: Target> Session<T> {
     pub fn handle(&mut self, p: &[u8]) -> Next {
         let s = String::from_utf8_lossy(p).into_owned();
         let e = |m: String| -> String { format!("E.{m}") };
+        if let Some(why) = &self.refuse {
+            let r = match s.as_bytes().first() {
+                Some(b'q') | Some(b'Q') if s.starts_with("qSupported") || s == "QStartNoAckMode" || s == "qAttached" => self.query(&s),
+                Some(b'D') | Some(b'k') => return Next::End("OK".into()),
+                Some(b'q') | Some(b'Q') | Some(b'v') => String::new(),
+                _ => format!("E.{why}"),
+            };
+            return Next::Reply(r);
+        }
         let r = match s.as_bytes().first() {
             Some(b'?') => self.stop_reply(),
             Some(b'g') => match self.t.read_regs_opt(self.cur) {
@@ -783,6 +795,18 @@ mod tests {
         s.t.watches = vec![(3, 0x4000_3004)];
         s.t.stops.push_back(Some(0));
         assert_eq!(s.run(&mut p).unwrap(), "T05rwatch:40003004;thread:1;");
+    }
+
+    #[test]
+    fn a_refusing_session_says_why() {
+        let mut s = Session::new(Mock::default(), "powerpc:vle");
+        s.refuse = Some("Core1 is held in reset".into());
+        assert!(reply(&mut s, "qSupported:multiprocess+").contains("PacketSize"));
+        assert_eq!(reply(&mut s, "?"), "E.Core1 is held in reset");
+        assert_eq!(reply(&mut s, "g"), "E.Core1 is held in reset");
+        assert_eq!(reply(&mut s, "qfThreadInfo"), "");
+        assert_eq!(reply(&mut s, "D"), "OK");
+        assert!(s.t.calls.is_empty());
     }
 
     /// A byte pipe: what gdb sends queued up front, what the server writes kept

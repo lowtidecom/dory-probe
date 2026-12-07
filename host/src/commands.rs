@@ -615,6 +615,7 @@ pub static TABLE: &[Cmd] = &[
             flag("--log", "each packet and reply on stderr"),
             opt("--cpu", Num, "N", "1: an MPC5777C's Core1 read-only, never halted (memory over Nexus, the pc from the PC FIFO, nothing else)"),
             flag("--allow-ncf42", "a session that halts Core1 too (both cores halted and resumed together), NCF 42 or not (G7398)"),
+            opt("--wait-s", Float, "", "when it can't serve (--cpu 1 with Core1 in reset): how long to listen anyway, so gdb gets the reason (10; 0 doesn't listen)"),
         ],
         JT,
         Debug,

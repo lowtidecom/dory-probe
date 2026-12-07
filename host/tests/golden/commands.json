@@ -9931,6 +9931,12 @@
               "type": "text"
             },
             {
+              "help": "when it can't serve (--cpu 1 with Core1 in reset): how long to listen anyway, so gdb gets the reason (10; 0 doesn't listen)",
+              "how": "opt",
+              "name": "--wait-s",
+              "type": "decimal"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
