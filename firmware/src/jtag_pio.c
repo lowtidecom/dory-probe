@@ -20,6 +20,7 @@
 
 #include "hardware/pio.h"
 #include "jtag_seq.pio.h"
+#include "jtag_ms.h"
 
 #define JPIO pio1
 static int sm = -1;
@@ -193,6 +194,106 @@ void dory_jtag_idle(uint32_t n, uint32_t half)
     const bool own = take(half);
     js_run(n, false, true);
     give(own);
+}
+
+/* ---- a whole DAP_JTAG_Sequence command, TMS on the PIO (src/jtag_ms.h) */
+
+static int ms_w = -1;            /* the W the loaded copy has, -1: none */
+static uint ms_offset;
+static uint16_t ms_insn[8];
+static pio_program_t ms_prog;
+static ms_cmd ms_c;
+static uint32_t ms_tdo[MS_MAX_BITS / 32 + 1];
+
+/* jtag_seq with its `out pins, 1` made `out pins, w`: the same cycle, W pins a TCK */
+static bool ms_load(uint32_t w)
+{
+    if (ms_w == (int)w) return true;
+    if (ms_w >= 0) {
+        pio_remove_program(JPIO, &ms_prog, ms_offset);
+        ms_w = -1;
+    }
+    if (jtag_seq_program.length > 8) return false;
+    memcpy(ms_insn, jtag_seq_program.instructions, jtag_seq_program.length * sizeof(uint16_t));
+    /* instruction 2 is the OUT to PINS (OUT: 011, destination 000 in bits 7:5, the bit count in 4:0) */
+    const uint16_t o = ms_insn[2];
+    if ((o >> 13) != 3 || ((o >> 5) & 7) != 0) return false;
+    ms_insn[2] = (uint16_t)((o & ~0x1Fu) | (w & 0x1Fu));
+    ms_prog = jtag_seq_program;
+    ms_prog.instructions = ms_insn;
+    if (!pio_can_add_program(JPIO, &ms_prog)) return false;
+    ms_offset = pio_add_program(JPIO, &ms_prog);
+    ms_w = (int)w;
+    return true;
+}
+
+uint32_t dory_jtag_sequences(const uint8_t *request, uint8_t *response, uint32_t half)
+{
+    const uint tck = PROBE_PIN_SWCLK, tms = PROBE_PIN_SWDIO, tdi = PROBE_PIN_TDI, tdo = PROBE_PIN_TDO;
+    if (batch || tms == tdi) return 0;
+    const uint base = tms < tdi ? tms : tdi, w = (tms < tdi ? tdi - tms : tms - tdi) + 1;
+    if (w > 32 || (tck >= base && tck < base + w)) return 0;
+    if (!ms_parse(request, &ms_c)) return 0;
+    if (sm < 0) {
+        sm = pio_claim_unused_sm(JPIO, true);
+        offset = pio_add_program(JPIO, &jtag_seq_program);
+    }
+    if (!ms_load(w)) return 0;
+
+    /* jtag_seq_program_init, with the OUT group TMS..TDI and the pull threshold a whole number of TCKs */
+    ms_feed f = ms_feed_of(&ms_c, w, tms - base, tdi - base);
+    pio_sm_config c = jtag_seq_program_get_default_config(ms_offset);
+    sm_config_set_sideset_pins(&c, tck);
+    sm_config_set_out_pins(&c, base, w);
+    sm_config_set_in_pins(&c, tdo);
+    sm_config_set_out_shift(&c, true, true, f.per * w);
+    sm_config_set_in_shift(&c, true, true, 32);
+    pio_sm_init(JPIO, sm, ms_offset, &c);
+    uint32_t div = (half + 2) / 2;
+    if (div < 1) div = 1;
+    pio_sm_set_clkdiv_int_frac(JPIO, sm, div > 65535 ? 65535 : div, 0);
+    if (div <= 4) hw_set_bits(&JPIO->input_sync_bypass, 1u << tdo);
+    else hw_clear_bits(&JPIO->input_sync_bypass, 1u << tdo);
+    const uint32_t mask = (1u << tck) | (1u << tdi) | (1u << tms);
+    pio_sm_set_pins_with_mask(JPIO, sm, (1u << tck) | (gpio_get(tdi) ? 1u << tdi : 0) | (gpio_get(tms) ? 1u << tms : 0), mask);
+    pio_sm_set_pindirs_with_mask(JPIO, sm, mask, mask);
+    gpio_set_function(tck, GPIO_FUNC_PIO1);
+    gpio_set_function(tdi, GPIO_FUNC_PIO1);
+    gpio_set_function(tms, GPIO_FUNC_PIO1);
+    pio_sm_set_enabled(JPIO, sm, true);
+
+    const uint32_t n = ms_c.bits, words = (n + f.per - 1) / f.per, tdo_words = (n + 31) / 32, pushes = n / 32 + 1;
+    pio_sm_put_blocking(JPIO, sm, n - 1);
+    uint32_t put = 0, got = 0;
+    while (got < pushes) {
+        if (put < words && !pio_sm_is_tx_fifo_full(JPIO, sm)) {
+            pio_sm_put(JPIO, sm, ms_next_word(&f));
+            put++;
+        }
+        if (!pio_sm_is_rx_fifo_empty(JPIO, sm)) {
+            uint32_t v = pio_sm_get(JPIO, sm);
+            if (got < tdo_words) ms_tdo[got] = v;
+            got++;
+        }
+    }
+    if (n % 32) ms_tdo[n / 32] >>= 32 - n % 32;
+
+    /* back to SIO at the levels the stream left */
+    bool last_tdi, last_tms;
+    ms_last(&ms_c, &last_tdi, &last_tms);
+    if (last_tdi) sio_hw->gpio_set = 1u << tdi;
+    else sio_hw->gpio_clr = 1u << tdi;
+    if (last_tms) sio_hw->gpio_set = 1u << tms;
+    else sio_hw->gpio_clr = 1u << tms;
+    sio_hw->gpio_set = 1u << tck;
+    gpio_set_function(tck, GPIO_FUNC_SIO);
+    gpio_set_function(tdi, GPIO_FUNC_SIO);
+    gpio_set_function(tms, GPIO_FUNC_SIO);
+    pio_sm_set_enabled(JPIO, sm, false);
+    js_tdi = last_tdi;
+
+    ms_response(&ms_c, ms_tdo, response);
+    return (ms_c.req_bytes << 16) | (1u + ms_c.resp_bytes);
 }
 
 uint32_t dory_jtag_read_idcode(uint32_t index, uint32_t half)

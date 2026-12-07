@@ -81,6 +81,12 @@ void dory_jtag_sequence_fast(uint32_t n, bool tms, const uint8_t *tdi, uint8_t *
 void dory_jtag_batch_begin(uint32_t half);
 void dory_jtag_batch_end(void);
 
+/* A whole DAP_JTAG_Sequence command (request after the ID byte, response after the status byte) as one PIO
+ * stream with TMS on the PIO too (src/jtag_ms.h). Returns DAP.c's (request bytes << 16 | response bytes), the
+ * count and status bytes included, or 0 when it can't (TCK among the pins between TMS and TDI, the program
+ * memory full, a command too long): then DAP.c does it a sequence at a time */
+uint32_t dory_jtag_sequences(const uint8_t *request, uint8_t *response, uint32_t half);
+
 /* ARM's JTAG_IR / JTAG_Transfer / JTAG_ReadIDCode / JTAG_WriteAbort (JTAG_DP.c) on the PIO, scan for scan.
  * dory_jtag_transfer stops after the Run-Test/Idle TCK; the idle cycles are dory_jtag_idle. */
 void dory_jtag_ir(uint32_t ir, uint32_t before, uint32_t len, uint32_t after, uint32_t half);
