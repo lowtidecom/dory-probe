@@ -573,7 +573,8 @@ mod tests {
     fn a_counter_that_moves_between_reads_is_read_running() {
         let mut o = z7_running_loop();
         o.j.transport.dbcnt_tick_on_read = 3;
-        let c = count(&mut o, Event::Instructions, 0.02, Duration::from_millis(5), &[VAR], &mut |_| {}).unwrap();
+        // 0.2 s, not 0.02: a Windows sleep rounds up to ~15.6 ms, and two of them used to end the count with no reading
+        let c = count(&mut o, Event::Instructions, 0.2, Duration::from_millis(5), &[VAR], &mut |_| {}).unwrap();
         assert!(!c.readings.is_empty());
         assert!(c.readings.windows(2).all(|w| w[0].count <= w[1].count), "{:?}", c.readings);
         // control: a counter that goes up between reads is refused
