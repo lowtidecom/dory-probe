@@ -1,0 +1,162 @@
+$ dory e200 reset --khz 6000
+(JCOMP is up from here on. On the MPC5777C, once a core has halted (reset --halt counts), that holds the debug freeze through any go: SWT_A, PIT, STM, eMIOS channels with FREN and the other FRZ peripherals stay stopped until it goes (TR1); --tap-release lets it go at the end, which sets NCF 9 about 1 rise in 280)
+reset, running (OSR 0x000 [])
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 6000
+4000 PC FIFO reads in 1.00 s, looped on the probe, the core never halted; 3881 the same as the read before
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3962   99.0%  Large
+  0x0081a914     13    0.3%  Large
+  0x00811ab0     11    0.3%  Large
+  0x00811ad4      9    0.2%  Large
+  0x00810040      1    0.0%  Large
+  0x00813364      1    0.0%  Large
+  0x008145a0      1    0.0%  Large
+  0x00819a38      1    0.0%  Large
+  0x0081a89e      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 6000
+4000 PC FIFO reads in 1.00 s, looped on the probe, the core never halted; 3861 the same as the read before
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3949   98.7%  Large
+  0x0081a914     17    0.4%  Large
+  0x00811ab0     13    0.3%  Large
+  0x00811ad4     11    0.3%  Large
+  0x00810040      5    0.1%  Large
+  0x008198c4      1    0.0%  Large
+  0x0081a2ba      1    0.0%  Large
+  0x0081aa2c      1    0.0%  Large
+  0x0081aaca      1    0.0%  Large
+  0x0081ab42      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 6000
+4000 PC FIFO reads in 1.00 s, looped on the probe, the core never halted; 3843 the same as the read before
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3950   98.8%  Large
+  0x00811ad4     14    0.3%  Large
+  0x00811ab0     12    0.3%  Large
+  0x0081a914     12    0.3%  Large
+  0x00810040      5    0.1%  Large
+  0x0081ab42      3    0.1%  Large
+  0x00813646      1    0.0%  Large
+  0x008136e2      1    0.0%  Large
+  0x008141f4      1    0.0%  Large
+  0x00819ae2      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 3000
+4000 PC FIFO reads in 1.23 s, looped on the probe, the core never halted; 3879 the same as the read before
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3964   99.1%  Large
+  0x00811ad4     14    0.3%  Large
+  0x00811ab0      9    0.2%  Large
+  0x0081a914      8    0.2%  Large
+  0x00810040      1    0.0%  Large
+  0x008136e2      1    0.0%  Large
+  0x00819972      1    0.0%  Large
+  0x0081a87c      1    0.0%  Large
+  0x0081aaca      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 3000
+4000 PC FIFO reads in 1.23 s, looped on the probe, the core never halted; 3891 the same as the read before
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3968   99.2%  Large
+  0x00811ab0     11    0.3%  Large
+  0x00811ad4     10    0.2%  Large
+  0x0081a914      5    0.1%  Large
+  0x0081ab42      3    0.1%  Large
+  0x00810040      1    0.0%  Large
+  0x00813574      1    0.0%  Large
+  0x00819fa4      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 3000
+4000 PC FIFO reads in 1.23 s, looped on the probe, the core never halted; 3883 the same as the read before
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3965   99.1%  Large
+  0x00811ad4     14    0.3%  Large
+  0x0081a914      8    0.2%  Large
+  0x00811ab0      6    0.1%  Large
+  0x0081ab42      2    0.1%  Large
+  0x00810040      1    0.0%  Large
+  0x008132ec      1    0.0%  Large
+  0x0081451a      1    0.0%  Large
+  0x00819ab0      1    0.0%  Large
+  0x0081a30a      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 1500
+4000 PC FIFO reads in 2.02 s, looped on the probe, the core never halted; 3997 the same as the read before
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3999  100.0%  Large
+  0x0081a1bc      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 1500
+4000 PC FIFO reads in 2.01 s, looped on the probe, the core never halted; 3835 the same as the read before
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3945   98.6%  Large
+  0x00811ad4     18    0.5%  Large
+  0x00811ab0     14    0.3%  Large
+  0x0081a914     13    0.3%  Large
+  0x00810040      8    0.2%  Large
+  0x0081ab42      2    0.1%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 1500
+4000 PC FIFO reads in 2.02 s, looped on the probe, the core never halted; 3825 the same as the read before
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3944   98.6%  Large
+  0x00811ad4     19    0.5%  Large
+  0x0081a914     14    0.3%  Large
+  0x00811ab0     12    0.3%  Large
+  0x00810040      5    0.1%  Large
+  0x0081ab42      3    0.1%  Large
+  0x0081376c      1    0.0%  Large
+  0x008141f4      1    0.0%  Large
+  0x008199ca      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 750
+4000 PC FIFO reads in 3.22 s, looped on the probe, the core never halted; 3907 the same as the read before
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3967   99.2%  Large
+  0x00811ab0     11    0.3%  Large
+  0x00811ad4      9    0.2%  Large
+  0x0081a914      7    0.2%  Large
+  0x00810040      5    0.1%  Large
+  0x0081ab42      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 750
+4000 PC FIFO reads in 3.22 s, looped on the probe, the core never halted; 3931 the same as the read before
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3984   99.6%  Large
+  0x00811ad4      9    0.2%  Large
+  0x00811ab0      3    0.1%  Large
+  0x0081a914      3    0.1%  Large
+  0x00810040      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 750
+4000 PC FIFO reads in 3.22 s, looped on the probe, the core never halted; 3909 the same as the read before
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3974   99.3%  Large
+  0x00811ad4     12    0.3%  Large
+  0x00811ab0      6    0.1%  Large
+  0x0081a914      5    0.1%  Large
+  0x00819890      1    0.0%  Large
+  0x00819ae2      1    0.0%  Large
+  0x0081ab42      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 400 --gap-ms 0 --host-loop --khz 6000
+400 PC FIFO reads in 0.54 s, looped on the host, the core never halted; 399 the same as the read before
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e    400  100.0%  Large
+(rc 0)
+$ dory e200 status --khz 6000
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+(rc 0)
+$ dory e200 safety --khz 6000
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+(rc 0)
