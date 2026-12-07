@@ -1453,3 +1453,17 @@ freeze) waits on eTPU asking.
 Next: G8061 on SRAM stores after the fault (store path or only the bridge) and the PBRIDGE/XBAR error registers over
 Nexus; the e200z759n3 CRM's MCSR bit table (on disk it isn't: the owner's, with Q11).
 
+## N's thirteenth list: G8061 settled, `e200 pins`, safety on the wired board (2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| G8061 after a run (PK4) | not 'until a reset': a 2 s run clears it, 3/3, with MCSR still 0x0009_A008. SRAM stores hit too, 1/3 (PIT 3/3). Every store lands, ERR or not | errata-debug.md PK4 |
+| G8061 after a step (PK5) | one masked `e200 step` clears it, 3/3, and it stays clean after ten more. Dory doesn't step on its own (that moves the program on); a z7 store error now ends with the G8061 hint 'read it back; a step or go clears this' | errata-debug.md PK5, 2c14ef1 |
+| XBIC over Nexus | a 32-byte read of 0xFFF0_8000 bus-errors at +0x10 (RWCS 0x1000_0022), before and after the fault; nothing learned about the fault from it | errata-debug.md PK5 |
+| `e200 pins PADS` | per pad: SIU PCR decoded (PA, OBE, IBE, ODE, pull), GPDO, GPDI, plus the nine SIU_IMUX words; pads by number or part-file pin name. Read only, over Nexus | 2c14ef1, 4c605e6 |
+| `e200 safety` on the wired board (SF2) | same as SF1a 3/3: FCCU NORMAL, NCF_S1 0xC00 (42, 43, not enabled), ERM/PMC/CMU 0. The 16 wired pads read PCR 0x0003 (pull-up, PA 0, buffers off), IMUX all 0, the same 3/3: the stock image doesn't touch them. IMUX4 reads 0, not H's 01 | safety.md SF2 |
+| eTPU help | m77-etpu didn't ask | |
+
+Next: the PBRIDGE/XBAR error registers over Nexus, if anyone still wants G8061's cause (its behaviour is settled).
+The MCSR bit table stays with the owner (Q11).
+
