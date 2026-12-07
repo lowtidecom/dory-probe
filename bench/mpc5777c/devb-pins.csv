@@ -1,6 +1,6 @@
 # The MPC5777C-DEVB (SCH-29962 Rev A2) for `dory check --pins --board`: the pins with something on them, from the
-# dulse board file hw/boards/mpc5777c-devb.toml (dulse ff09f3cb). Every row is "pull": never driven, the walk only
-# pulls them. Pins not listed are taken as headers only (the eTPU/eMIOS/DSPI headers, the motor connector with
+# dulse board file hw/boards/mpc5777c-devb.toml (dulse ff09f3cb). Every row but ETPUC8 is "pull": never driven, the
+# walk only pulls them. ETPUC8 is "yes", a pin like the unlisted ones, kept for its note. Pins not listed are taken as headers only (the eTPU/eMIOS/DSPI headers, the motor connector with
 # nothing plugged in, J35's MDO): a pin the pull pass finds floating is driven, one at a time.
 pin,test,net,expect,why
 SCKB,pull,SBC_SPI,,"DSPI_B to U3 (FS65 SBC) through J43, shunts drawn closed, and SCKB/SOUTB/SINB also to U6's SPI: a stray frame could reconfigure the SBC that powers the MCU, so never driven (sheet 6, 8)"
@@ -45,7 +45,7 @@ WKPCFG,pull,SIPI_RX_N,,SIPI_RX_N and through R11 NMI_B (J46 open): pulled only
 EMIOS14,pull,M_IRQ,,"motor-board IRQ nets (sheet 10), J30/J31 to the header drawn open: pulled only"
 EMIOS15,pull,M_IRQ,,"motor-board IRQ nets (sheet 10), J30/J31 to the header drawn open: pulled only"
 ETPUC4,pull,P5C_C5_C12,,"owner's wire 2026-12-06 ~19:20: P5C C5 (eTPUC4, pad 445) to C12 (TCRCLKC, pad 440, which has no GPIO and must never be driven): pulled only (N, 2026-12-07)"
-ETPUC8,pull,P5C_C9_GND,,"P5C C9 fitted to C15 (GND) by the first, wrong jumper list: never drive eTPUC8 (MPC5777C-HANDOFF)"
+ETPUC8,yes,,,"unwired: the owner confirmed 2026-12-07 that the P5C C9-C15 jumper is off (dulse devb-wiring.toml G8544); listed only to say so, as the first, wrong jumper list had it to GND"
 ETPUC10,pull,SENT_LOOP,,"SENT loop P5C C10-C11: eTPUC10 (pad 451) drives eTPUC9 (pad 450, input only): pulled only"
 ETPUC21,pull,LIN_LOOP,,"eSCI_B LIN loop P5C C22-C23 (pad 462 TXDB alt): pulled only"
 ETPUC22,pull,LIN_LOOP,,"eSCI_B LIN loop P5C C22-C23 (pad 463 RXDB alt): pulled only"
