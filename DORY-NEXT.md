@@ -937,34 +937,27 @@ gdbserver with watchpoints, `monitor` commands and Core1 as a read-only thread (
 along the way: G7376, G7398, G7399, G7412, G7413, G7900, G8061 (behaviour; the cause is item 6), G8064, G8066-G8068,
 G8360-G8371, G8375-G8377, Q12, Q13 (as proposed, owner to confirm), RA1, the poke fault.
 
-Open, most useful first (re-ranked 2026-12-07, twenty-sixth list; unchanged in order, item 5 narrowed):
+Open, most useful first (re-ranked 2026-12-07, twenty-seventh list: the old 1 and 2 closed, G8770, G8771):
 
-1. The audit can't see most of a Dulse image (G8764). Dulse's `__reset` MPU table is also the debugger's (Nexus has
-   Core0's rights, G8082), so AU25 read 175 of 896 words under devb_blink and 68 under devb_crc, and SWT_A, which
-   every one of them writes, bus-errors in all five with a table. Either dulse grants a debug read over what an image
-   configures (a dulse question, C), or the audit runs from a `reset --halt` stop before `__reset`'s table (no image
-   state then). Nothing to build in Dory until that's decided.
-2. gdb: vCont and non-stop done (G8462). Still: gdb's batch mode doesn't take a stop notification unless a
-   foreground command waits for one, so scripted checks of `interrupt` read the server log. (VLE disassembly in gdb
-   itself can't come from the server: G8378, `monitor dis` stays.)
-3. The probe loop's pacing (G8470, G8472, G8478). A PC FIFO pass at 6 MHz is now 125 us in the DAP command + 50 us
+1. The probe loop's pacing (G8470, G8472, G8478). A PC FIFO pass at 6 MHz is now 125 us in the DAP command + 50 us
    for its record, from 191 + 50: the command is one PIO stream, packed as the FIFO drains (25c4318). What's left of
    the command is ~73 us of TCK and ~50 us fixed (parse, PIO set-up, pins back to SIO, DAP.c); the record is flat.
    Worth more only if a loop has to be faster than ~5700 passes a second.
-4. BSDL: mapped as far as SAMPLE goes (G8469). The 560 cells are 280 pairs of control and output-path data, with no
+2. BSDL: mapped as far as SAMPLE goes (G8469). The 560 cells are 280 pairs of control and output-path data, with no
    pad capture, so a pin's level can't be read by boundary scan here; 190 pads mapped, written as a measured BSDL.
    EXTEST stays off on the DEVB (coordinator, 2026-12-07). ETPUA26, ETPUC5 and ETPUC6 are pull-only rows in
    devb-pins.csv, nets still unknown; ETPUC8 is unwired (G8477).
-5. On hold (coordinator, 2026-12-06): G8082, an MPU that gives the debugger nothing. AU25 and MP25 narrowed it: a
+3. On hold (coordinator, 2026-12-06): G8082, an MPU that gives the debugger nothing. AU25 and MP25 narrowed it: a
    table without SIU and PLLDIG costs those reads (G8762), and `--khz auto` under one warns and goes on at 1000
-   (G8765). What's left is the audit's view, item 1.
-6. On hold: an ECC error made some other way (the C55 refuses the double program), if one is wanted, before
+   (G8765). Dulse's `[debug] mpu = "audit"` (G8783) is the answer for its images; whether it becomes the default or
+   the DEVB examples switch to it is C's Q1/Q2, not Dory's.
+4. On hold: an ECC error made some other way (the C55 refuses the double program), if one is wanted, before
    `flash verify`'s error path is touched.
-7. The owner's: Q11, the e200z759n3 core errata, which nxp.com won't give a script.
-8. Not wired on the DEVB, so not doable: EVTO/EVTI, the Nexus message queue (MDO/MSEO). PMC watchpoints into WT
+5. The owner's: Q11, the e200z759n3 core errata, which nxp.com won't give a script.
+6. Not wired on the DEVB, so not doable: EVTO/EVTI, the Nexus message queue (MDO/MSEO). PMC watchpoints into WT
    could be built but nobody has asked.
 
-Settled and off the list: eTPU data breakpoints (G8460), the C55 erased check (G8463: 2.17 s a 256 KB block at
+Settled and off the list: the audit's view of a Dulse image (G8764: dulse's `mpu = "audit"`, AU27 and the audit's hint, G8771), gdb's `continue &`/`interrupt` from a script (a pipe, not -batch: G8770), eTPU data breakpoints (G8460), the C55 erased check (G8463: 2.17 s a 256 KB block at
 6000 kHz, the probe tops out near 3.9M TCK a second, not worth the DV guard), G8061's cause (unreadable, G8467),
 eTPU halt against the debug freeze (G8471).
 
@@ -1729,3 +1722,13 @@ running (OSR 0x201).
 | G8768 | What failed for m77-etpu at 12:45-13:05 (P259, bae2508fd): its `e200 reset` and `e200 status` steps, run with its pinned host ~/h-probe/dory-819cd22 (2026-12-05), which ran the TCK check on every command and failed on "Nexus read at 0xffe74000: bus error" (PLLDIG under devb_etpu_safe's MPU table). 387f5b8 (2026-12-06) made reset and status skip it. Its 12:31 run 1 ("e_ori r30 didn't complete") was G8760: 25c4318 against a host before 1c5e97c. Neither is current Dory's; G8766 makes the next one a refusal | results/mpc5777c-etpu-2026-12 p259 run files |
 
 Firmware de25ab9 (level 2) is on the MPC Dory only. Board left on stock.
+
+## N's twenty-seventh list (G8769-G8771, 2026-12-07)
+
+| What | Result | Where |
+|---|---|---|
+| G8769 | docs/mpc5777c.md "Host & Firmware": which host each firmware needs (level 0 none, 1 d245dbb on, the 1-level stream builds 1c5e97c for loads at 6000, 2 de25ab9 on) and the three refusals by who wrote them, including the pre-de25ab9 host's "reflash this Dory", which is wrong advice for a level-2 Dory | f9a9e85 |
+| G8770 | Open item 2: `continue &` and `interrupt` from a script. GC27, pre-registered, gdb reading its commands from a pipe (not -batch, not gdb.execute), devb_dual, non-stop, 3 rounds of two pairs: every pair vCont;c:1, vCont;t:1, %Stop:T00, vStopped, "Thread 1 stopped." and Core0's address in `info threads`, $pc read, Core0 OSR 0x209; detach, gdb and server rc 0, NCF 42 clear, stock after. One prediction failed: STEPS1 moved in only 2 of 6 stops. The other 4 halted Core0 at 0x35a-0x386, inside devb_dual_long's SEMA4 gate 0 (taken at 0x348, freed after the msync at 0x386), so Core1 waits on the gate: the image, not the debugger. The guide's gotcha now gives the pipe recipe. Nothing to change in the server | 3582d2e; gc27.sh, nexus-runs/gc27-n27a |
+| G8771 | Open item 1 / list item 2: C landed G8764 as dulse G8783 (dev 31455107): `[debug] mpu = "audit"`, opt-in, default table unchanged. AU27, pre-registered: AU25 again with the six examples built from dev 113057ff with "audit". Words read, AU25 on today's 888-word plan (56455be dropped 8 GPDO words since) to AU27: blink 167-168, dspi_loop 187-188, lin_loop 168-169, sent_rx 181-182 (SWT_A each), crc 60-236 (SIU, PLLDIG, SWT_A), dual 888 both. "Up" held on the same plan; as written (against 175-195) it was wrong for four, as I missed the plan change. No bus error in any block a table lists; only reset-value findings in the five, devb_dual's five non-reset as AU25's, in blocks the walk doesn't claim: no disagreement. `dulsec check` is now clean on all six (G8761 gone). In Dory: the audit says when more words bus-error than read that an MPU table is the likely reason and names `mpu = "audit"` (fake `e200z7-mpu-all`, test with the plain z7 as control); the guide's Audit section says the same | 031735a, 0a91d43; au27.sh, nexus-runs/au27-run1, au27-static |
+
+MPC Dory on de25ab9. Board left on stock.
