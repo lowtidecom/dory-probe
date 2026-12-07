@@ -364,6 +364,8 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-etpu-step-go", &["e200", "etpu", "step", "--engine", "b", "--go", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-cbi", &["e200", "etpu", "cbi", "on", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-go", &["e200", "etpu", "go", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-etpu-go-to", &["e200", "etpu", "go", "--to", "0x80c", "--engine", "c", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-etpu-go-to-odd", &["e200", "etpu", "go", "--to", "0x80e", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-break", &["e200", "etpu", "break", "0x80c", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-break-neither", &["e200", "etpu", "break", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-gdbserver-bad-port", &["e200", "gdbserver", "--port", "70000", "--fake", "e200z7", "--khz", "1000"]),

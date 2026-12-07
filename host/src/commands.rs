@@ -705,10 +705,15 @@ pub static TABLE: &[Cmd] = &[
     ),
     c(
         &["e200", "etpu", "go"],
-        &[opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C"), flag("--keep-debug", "leave DC DBE set, so a breakpoint still halts")],
+        &[
+            opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C"),
+            flag("--keep-debug", "leave DC DBE set, so a breakpoint still halts"),
+            opt("--to", Addr, "MPC", "run to this microPC (a byte address): a breakpoint in a free slot, resume, wait for the halt, the slot cleared"),
+            opt("--wait", Float, "S", "with --to: how long to wait for it (1)"),
+        ],
         JT,
         Debug,
-        "resume an MPC5777C eTPU engine (DBR, SS clear, CBR; DBE off unless --keep-debug)",
+        "resume an MPC5777C eTPU engine (DBR, SS clear, CBR; DBE off unless --keep-debug), or run it to a microPC (--to)",
         e2::etpu_go,
     ),
     c(

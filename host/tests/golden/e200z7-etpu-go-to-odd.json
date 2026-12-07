@@ -1,0 +1,20 @@
+{
+  "exit": 2,
+  "json": {
+    "command": "e200 etpu go",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "usage",
+      "message": "--to 0x80e: a microinstruction's byte address (a multiple of 4, below 0x4000)"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": null,
+    "result": {},
+    "tck_khz": null,
+    "warnings": []
+  }
+}

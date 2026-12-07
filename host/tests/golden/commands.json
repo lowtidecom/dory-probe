@@ -10989,6 +10989,18 @@
               "type": "text"
             },
             {
+              "help": "run to this microPC (a byte address): a breakpoint in a free slot, resume, wait for the halt, the slot cleared",
+              "how": "opt",
+              "name": "--to",
+              "type": "address"
+            },
+            {
+              "help": "with --to: how long to wait for it (1)",
+              "how": "opt",
+              "name": "--wait",
+              "type": "decimal"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -11070,7 +11082,7 @@
           "command": "e200 etpu go",
           "level": "debug",
           "level_note": "",
-          "summary": "resume an MPC5777C eTPU engine (DBR, SS clear, CBR; DBE off unless --keep-debug)"
+          "summary": "resume an MPC5777C eTPU engine (DBR, SS clear, CBR; DBE off unless --keep-debug), or run it to a microPC (--to)"
         },
         {
           "args": [

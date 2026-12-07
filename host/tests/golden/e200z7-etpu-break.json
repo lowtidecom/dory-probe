@@ -11,13 +11,13 @@
     "result": {
       "bwa": "0xfffc080c",
       "bwc": "0x40020000",
-      "cfsr": "0x00000000",
+      "cfsr": "0x10003800",
       "cfsr_fields": {
         "C": 0,
-        "FLAG0": 0,
+        "FLAG0": 1,
         "FLAG1": 0,
         "FM": 0,
-        "HSR": 0,
+        "HSR": 3,
         "IMRL1": 0,
         "IMRL2": 0,
         "ITDL1": 0,
@@ -41,18 +41,23 @@
         "TDL1": 0,
         "TDL2": 0,
         "V": 0,
-        "Z": 0
+        "Z": 1
       },
       "dc": "0x00002000",
       "dc_fields": [
         "DBE"
       ],
-      "ds": "0x00000000",
-      "ds_fields": [],
+      "ds": "0x10004024",
+      "ds_fields": [
+        "HAT",
+        "DBS",
+        "HWB",
+        "BP:BWC1"
+      ],
       "engine": "eTPU_A (NDEDI ENGINE1)",
-      "halted": false,
+      "halted": true,
       "idcode": "0x1837701d",
-      "mpc": "0x00000000",
+      "mpc": "0x0000080c",
       "slot": 1
     },
     "tck_khz": 1000,

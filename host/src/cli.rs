@@ -478,9 +478,14 @@ impl Bench {
         }
         let mut l = self.link()?;
         let before = Self::drive_tap_enable(&mut *l, pin, high)?;
+        self.raised(before, high);
+        Ok(())
+    }
+
+    /// The TAP-enable pin is driven now; `before` is PINDRIVE's answer (None from firmware that doesn't say)
+    fn raised(&mut self, before: Option<u8>, high: bool) {
         self.tap_enable_on = true;
         self.tap_rose = before != Some(if high { 2 } else { 1 });
-        Ok(())
     }
 
     /// Leave the `--tap-enable` pin driven when the command ends (a core left halted); true if there is one
@@ -540,8 +545,8 @@ impl Bench {
                 // the interface can be opened once at a time: a command holding it while it opens CMSIS-DAP
                 // can't have the pin raised then, so it's raised here, on the first open
                 if let (Some((pin, high)), false, None) = (self.tap_enable, self.tap_enable_on, &self.tap_enable_bad) {
-                    Self::drive_tap_enable(&mut d, pin, high)?;
-                    self.tap_enable_on = true;
+                    let before = Self::drive_tap_enable(&mut d, pin, high)?;
+                    self.raised(before, high);
                 }
                 Box::new(d)
             }

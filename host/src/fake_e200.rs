@@ -1821,15 +1821,33 @@ pub struct FakeEtpu {
     pub per_read: u32,
     /// the breakpoint registers etc., as written
     pub regs: std::collections::BTreeMap<u8, u32>,
+    /// halted by instruction breakpoint 1 or 2 (DS HWB and its BP bit)
+    pub hit: Option<u8>,
+    /// resumed since the last read: a breakpoint at the microPC it resumed from doesn't halt it again at once
+    pub resumed: bool,
 }
 
 impl FakeEtpu {
     pub fn running(mpc: u32) -> FakeEtpu {
-        FakeEtpu { dc: 0, halted: false, mpc, stepped: false, per_read: 1, regs: Default::default() }
+        FakeEtpu { dc: 0, halted: false, mpc, stepped: false, per_read: 1, regs: Default::default(), hit: None, resumed: false }
     }
 
     fn read(&mut self, idx: u8) -> u32 {
-        use crate::e200_etpu::{ds, reg};
+        use crate::e200_etpu::{bw, dc, ds, reg};
+        if !self.halted && self.dc & dc::DBE != 0 && !std::mem::take(&mut self.resumed) {
+            // an armed instruction breakpoint: the running thread gets there between two reads (time stands still
+            // otherwise), and halts before the word runs, as on the DEVB (etpu-nexus.md run 3)
+            for (slot, c, a) in [(1u8, reg::BWC1, reg::BWA1), (2, reg::BWC2, reg::BWA2)] {
+                let bwc = self.regs.get(&c).copied().unwrap_or(0);
+                if bwc & (0b11 << 30) == bw::BWE_BREAK && bwc & (0b111 << 15) == bw::BWO_INSN {
+                    self.mpc = self.regs.get(&a).copied().unwrap_or(0) & 0xFFFC;
+                    self.halted = true;
+                    self.stepped = false;
+                    self.hit = Some(slot);
+                    break;
+                }
+            }
+        }
         if !self.halted {
             self.mpc = (self.mpc + 4 * self.per_read) & 0x3FFF;
         }
@@ -1837,7 +1855,8 @@ impl FakeEtpu {
             reg::DC => self.dc,
             reg::DS => {
                 if self.halted {
-                    ds::DBS | if self.stepped { ds::SSS } else { 0 } | ds::HAT
+                    let bp = self.hit.map_or(0, |s| ds::HWB | (0x40 >> (s - 1)) << ds::BP_SHIFT);
+                    ds::DBS | if self.stepped { ds::SSS } else { 0 } | ds::HAT | bp
                 } else {
                     0
                 }
@@ -1873,6 +1892,8 @@ impl FakeEtpu {
         } else if self.halted && (v & dc::CBR != 0 || !dbe) {
             self.halted = false;
             self.stepped = false;
+            self.hit = None;
+            self.resumed = true;
         }
         self.dc = v & !dc::CBR;
     }

@@ -2132,6 +2132,10 @@ pub fn etpu_step(ctx: &mut Ctx) -> Result<(), Fail> {
 pub fn etpu_go(ctx: &mut Ctx) -> Result<(), Fail> {
     let e = etpu_pick(ctx)?;
     let keep = ctx.flag("--keep-debug");
+    if let Some(to) = ctx.num("--to") {
+        let wait = ctx.get("--wait").map_or(1.0, |v| v.parse::<f64>().expect("checked by the parser"));
+        return etpu_run_to(ctx, e, to as u32, wait, keep);
+    }
     attached(ctx, |ctx, o, id| {
         etpu_check(id)?;
         let s = etpu_on(o, e, |o| {
@@ -2139,6 +2143,49 @@ pub fn etpu_go(ctx: &mut Ctx) -> Result<(), Fail> {
             Ok(dory_probe::e200_etpu::status(&mut o.j)?)
         })?;
         etpu_say(ctx, &e, &s);
+        Ok(())
+    })
+}
+
+/// `e200 etpu go --to MPC`: an instruction breakpoint at MPC in a free slot (2, else 1; refused if both are set),
+/// resume with DBE, wait for the halt, then the slot cleared whatever happened. Exit 3 if it doesn't halt in time; DBE
+/// is then put back off unless --keep-debug, so the engine runs on as after a plain `go`
+fn etpu_run_to(ctx: &mut Ctx, e: dory_probe::e200_etpu::Engine, to: u32, wait: f64, keep: bool) -> Result<(), Fail> {
+    use dory_probe::e200_etpu as et;
+    if to & 3 != 0 || to > 0x3FFF {
+        return Err(Fail::usage(format!("--to {to:#x}: a microinstruction's byte address (a multiple of 4, below 0x4000)")));
+    }
+    attached(ctx, |ctx, o, id| {
+        etpu_check(id)?;
+        let (slot, hit, s) = etpu_on(o, e, |o| {
+            let used = |o: &mut O, r| et::read(&mut o.j, r).map(|v| v & (0b11 << 30) != 0);
+            let slot = if !used(o, et::reg::BWC2)? {
+                2
+            } else if !used(o, et::reg::BWC1)? {
+                1
+            } else {
+                return Err(Fail::new("refused", "both eTPU breakpoint slots are set (`e200 etpu break --clear --slot N` frees one)"));
+            };
+            et::set_break(&mut o.j, slot, Some(to))?;
+            et::go(&mut o.j, true)?;
+            let hit = et::wait_dbs(&mut o.j, true, wait).ok();
+            et::set_break(&mut o.j, slot, None)?;
+            if hit.is_none() && !keep {
+                let d = et::read(&mut o.j, et::reg::DC)?;
+                et::write(&mut o.j, et::reg::DC, d & !(et::dc::DBE | et::dc::CBR))?;
+            }
+            Ok((slot, hit, et::status(&mut o.j)?))
+        })?;
+        ctx.put("slot", slot);
+        ctx.put("hit", hit.is_some());
+        match hit {
+            Some(_) => ctx.say(format!("halted at microPC {:#06x} (breakpoint {slot}, cleared)", s.mpc)),
+            None => ctx.say(format!("no halt at {to:#06x} in {wait} s (breakpoint {slot} cleared, the engine left running)")),
+        }
+        etpu_say(ctx, &e, &s);
+        if hit.is_none() {
+            return Err(Fail::new("timeout", format!("no halt at microPC {to:#06x} in {wait} s")));
+        }
         Ok(())
     })
 }
