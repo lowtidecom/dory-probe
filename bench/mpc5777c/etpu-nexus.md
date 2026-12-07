@@ -365,3 +365,17 @@ P190/P191). Names from `etpu_set2.h`'s defines.
 
 m77-etpu has no probe that keeps all five functions running (P185/P186 end and put the pads back). It offered to
 make one if the profile is wanted on the whole set.
+
+### EP2, pre-registered: the burst sampler on P191 (eighteenth list, 2026-12-07)
+
+`etpu profile` now reads 0x280-0x297 of each eTPU block (CPSSR_A, CPSSR_B, two reserved words, CSSR_A, CSSR_B) as
+one 6-word Nexus burst a sample, not two single reads an engine; `--no-burst` keeps the old way. `ep2.sh` on
+P191, one boot: one `--no-burst` run, three burst runs, one `--engine c` run, 2000 samples each, then reset.
+
+| # | Prediction |
+|---|---|
+| burst reads | no bus error on the reserved words 0x288-0x28F (EP1's CnCR reads crossed reserved channel words fine); `burst` true in the JSON |
+| speed | the no-burst run about 12 s, as EP1; burst about 2.5x faster, 4-6 s (2 bursts a sample instead of 6 reads) |
+| answers | the same as EP1: ETPU_C ch0 CRANK 1-2% busy, A and B idle, in every run |
+| `--engine c` | one burst a sample, so faster again, about 2-3 s |
+| after | Core0 OSR 0x201 throughout; reset to stock |
