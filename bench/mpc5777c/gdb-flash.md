@@ -139,3 +139,27 @@ stock verified again, `status`, `safety`.
 | erase | rc 0; Large 1 all 0xFF again; stock verify same; OSR 0x201; FCCU NORMAL (NCF 17 sets on the erase and program, as H found, and the reset clears it, I think) |
 
 Three erase cycles on Large 1, on top of X1/X2's.
+
+### Run FS1 results (2026-12-06, `nexus-runs/fs1`, dory 696695d in ~/dory-n44)
+
+As predicted, 3 rounds of 3, except one check of mine that never ran. 39 of 42 commands rc 0. The three rc 2s were
+the "16 bytes after the image" read: my script passed its address in decimal, which `nexus read` refuses (fixed in
+fs1.sh since, not re-run). So that check is missing.
+
+| | Round 1 | Round 2 | Round 3 |
+|---|---|---|---|
+| before: OSR, SRAM, stock verify, Large 1 | 0x201, 0x0081_1800 x4, same (143360 bytes, 1.2 s), 0 bytes not 0xFF | same | same |
+| plan | program only, Large 1, 616 doublewords | same | same |
+| flash | 0.2 s: read 0.05, erase 0, program 0.15 (39 quad pages), read back 0.05; verified | same | same |
+| verify / read back | same / identical (sha256 77281888...) | same / identical | same / identical |
+| after flash: OSR, SRAM | 0x201, 0x0081_1800 | same | same |
+| erase --reset-after | 3.06 s, MCR 0x600 | 3.04 s | 3.12 s |
+| Large 1 after / stock verify / OSR | 0 not 0xFF / same / 0x201 | same | same |
+| FCCU | NORMAL; NCF 42 and 43 only, as SF2 | same | same |
+
+- The stock image was never touched: its 143,360 bytes verified the same before and after every round, and it ran
+  (OSR 0x201, its data in SRAM) after each `flash` and each `erase`, both of which reset into debug first and reset
+  running at the end.
+- No NCF 17 by the time `safety` read, after the erase. The reset after clears it, I think; nothing here shows
+  whether it set, since `safety` only ran at the end.
+- The image is a RAM build, so it only went in as bytes. A Dulse image that boots from flash is F1-F3.

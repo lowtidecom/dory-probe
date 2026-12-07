@@ -41,7 +41,7 @@ for b in 1 2 3; do
   n=$((n + 1)); f=$(printf "%s/%03d-b%s-readback.bin" "$O" $n $b)
   timeout 120 "$D" e200 read $A $size --out "$f" $P > "$f.txt" 2>&1
   echo "b$b-readback: rc $? $(cmp -s "$f" "$I" && echo SAME || echo DIFFERENT) $(sha256sum "$f" | cut -c1-16)" >> "$O/score.txt"
-  run b$b-after e200 nexus read $((A + size)) 16
+  run b$b-after e200 nexus read $(printf 0x%08x $((A + size))) 16
   run b$b-status1 e200 status
   run b$b-sram1 e200 nexus read 0x40000000 16
   run b$b-erase flash erase $A --reset-after

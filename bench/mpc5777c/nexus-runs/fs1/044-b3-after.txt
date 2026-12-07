@@ -1,0 +1,4 @@
+$ dory e200 nexus read 8655680 16 --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+dory e200 nexus read: ADDR: address `8655680`: write `0x8655680` (hex) or `0d8655680` (decimal)
+usage: dory e200 nexus read ADDR BYTES [--out FILE] [--double] [--probe SERIAL] [--fake BENCH] [--part NAME] [--parts DIR] [--tap-enable GPn[=high|low]] [--tap-release] [--khz N|auto|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force] [--json]
+(rc 2)

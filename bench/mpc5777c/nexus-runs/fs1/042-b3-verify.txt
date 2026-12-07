@@ -1,0 +1,4 @@
+$ dory flash verify devb_crc-c1.bin 0x00840000 --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+part mpc5777c (IDCODE 0x1837701d)
+4928 bytes at 0x00840000 are the file's (0.0 s, over Nexus)
+(rc 0)
