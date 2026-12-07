@@ -1,0 +1,9 @@
+[flash (Large 1)] $ dory flash devb_crc-c1.bin 0x00840000 --reset-after
+core halted at reset, SWT off (SWT_CR 0xff00010a)
+mpc5777c: 4928 bytes at 0x00840000 in 0.2 s
+  0x00840000  256 KB  program   Large 1
+  read 0.05 s, erase 0.00 s, program 0.15 s (4928 bytes, 39 quad pages), read back 0.05 s (9856 bytes read in all)
+  verified (the image read back, and an erased block whole)
+reset, running (OSR 0x000 [])
+part mpc5777c (IDCODE 0x1837701d)
+(rc 0, 0.57 s)

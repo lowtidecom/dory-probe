@@ -1,0 +1,4 @@
+[eTPU on P104 (eTPU_A's thread at 0x800)] $ dory e200 etpu regs --cpba 0x40
+dory e200 etpu regs: the nonce slot at CPBA 0x40 reads 0x00000000, not 0xa5de23: that isn't the halted thread's frame (or the stores didn't land), so its words aren't the registers; P holds the nonce now
+  (leave --cpba out: the frame is found by the nonce)
+(rc 1, 0.21 s)

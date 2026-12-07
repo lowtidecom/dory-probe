@@ -1,0 +1,3 @@
+[devb_dual] $ dory e200 go
+resumed (OSR 0x201 [MCLK])
+(rc 0, 0.18 s)

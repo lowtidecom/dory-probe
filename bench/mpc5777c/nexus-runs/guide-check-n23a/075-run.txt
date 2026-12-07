@@ -1,0 +1,4 @@
+[devb_dual] $ dory e200 trace devb_dual_long.bin --at 0x40000000 --steps 8 --out trace.json
+8 steps recorded to trace.json: 8 steps (13.0 ms a step)
+(the part was reset and left running)
+(rc 0, 1.10 s)

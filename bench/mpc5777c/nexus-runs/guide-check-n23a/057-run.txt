@@ -1,0 +1,5 @@
+[flash (Large 1)] $ dory flash crc 4096 --at 0x00800000 --file large-0x800000-0x823000.bin --reset-after
+part mpc5777c (IDCODE 0x1837701d)
+dory flash crc: dory flash crc runs the MPC56xx routine's CRC-32; mpc5777c's C55 has no routine
+  (dory flash verify FILE ADDR reads it over Nexus, the core left running)
+(rc 1, 0.05 s)

@@ -1,0 +1,7 @@
+[eTPU on P210 (Set 2 on eTPU_C)] $ dory e200 etpu cbi on --engine c
+DC 0x00000000 --> 0x00004000: CBI on
+eTPU_C (NSEDI ENGINE1): running
+DC 0x00004000 CBI
+DS 0x00000000 
+(microPC and CFSR read 0 unless halted)
+(rc 0, 0.19 s)

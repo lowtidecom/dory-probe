@@ -1,0 +1,25 @@
+[flash (Large 1)] $ dory e200 ecc-inject 0x00840100 --first 55555555_55555555 --second AAAAAAAA_AAAAAAAA
+FCCU: none of the 11 flash/ERM faults resets the part (0 enabled)
+Large 1 0x00840100: programmed 55555555_55555555 (MCR 0x00000600), then aaaaaaaa_aaaaaaaa over it (REFUSED: transport: program of the quad page at 0x00840100: MCR 0x00000411, PEG clear)
+cells should hold 00000000_00000000 if the second program had been taken
+Nexus read: 00000000_00000000
+core read:  00000000_00000000 (OSR 0x209 [MCLK DEBUG]); MCSR 0x00000000, MCAR 0xc3e6004c, MCSRR0 0x00000000
+  before                 MCR 0x00000600 [PEG DONE], ADR 0x00000000, ERM SR 0x00000000 0x00000000 0x00000000, PFCR3 0x00000000
+  programmed             MCR 0x00000400 [DONE], ADR 0x08040100, ERM SR 0x00000000 0x00000000 0x00000000, PFCR3 0x00000000
+  after the Nexus read   MCR 0x00000400 [DONE], ADR 0x08040100, ERM SR 0x00000000 0x00000000 0x00000000, PFCR3 0x00000000
+  after the core read    MCR 0x00000400 [DONE], ADR 0x08040100, ERM SR 0x00000000 0x00000000 0x00000000, PFCR3 0x00000000
+  after clearing         MCR 0x00000400 [DONE], ADR 0x08040100, ERM SR 0x00000000 0x00000000 0x00000000, PFCR3 0x00000000
+after:
+  lockstep: on (SIU_LOCKSTEP LSE 1)
+  SIU_RSR 0x40008080: last reset ERS (external pin)
+  FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+    NCF 17 FLASH_INIT                       set; reaction: none (not enabled)
+    NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+    NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+    enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+  ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+  PMC ESR_TD 0x00000000: no temperature event
+  CMU_0-8: all off, no events
+cleared: FCCU NCF_S0 0x00020000
+Large 1 left as it is (dory flash erase 0x00840000 to clean it)
+(rc 0, 2.65 s)

@@ -1,0 +1,6 @@
+[stock] $ dory e200 count --insns --seconds 1
+   0.251 s       2375171  (read with the core running)
+   0.503 s       4754277  (read with the core running)
+   0.754 s       7133778  (read with the core running)
+9472999 events in 1.004 s (9436713 a second), the core halted only to set up and to read the end
+(rc 0, 1.20 s)

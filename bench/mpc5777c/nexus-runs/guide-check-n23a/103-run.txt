@@ -1,0 +1,8 @@
+[eTPU on P104 (eTPU_A's thread at 0x800)] $ dory e200 etpu go --to 0x804 --wait 1
+no halt for microPC 0x0804 in 1 s (breakpoint 2 cleared, the engine left running)
+eTPU_A (NDEDI ENGINE1): running
+DC 0x00000000 
+DS 0x00000000 
+(microPC and CFSR read 0 unless halted)
+dory e200 etpu go: no halt for microPC 0x0804 in 1 s
+(rc 3, 1.19 s)

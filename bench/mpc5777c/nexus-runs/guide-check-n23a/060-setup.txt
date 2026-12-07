@@ -1,0 +1,6 @@
+[flash (Large 1)] $ dory flash erase 0x00840000 --reset-after
+core halted at reset, SWT off (SWT_CR 0xff00010a)
+erased Large 1 0x00840000 in 3.12 s, reads blank (MCR 0x00000600)
+reset, running (OSR 0x000 [])
+part mpc5777c (IDCODE 0x1837701d)
+(rc 0, 3.43 s)

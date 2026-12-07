@@ -1,0 +1,134 @@
+# guide-check.py's plan for docs/mpc5777c.md: the state each example needs, in scenarios.
+# `run CMD` is the guide's next unused example with that exact command; `setup CMD` runs without being compared;
+# `skip CMD -- why`; `sleep S`. ${P104} and ${P210} are m77-etpu's eTPU images (--var).
+# Flash: only Large 1 (0x00840000), the guide's scratch block, is programmed and erased.
+
+scenario stock
+setup e200 reset
+sleep 1
+run e200 doctor
+run e200 status
+run e200 id
+run e200 clocks
+run e200 pins 193,445,EMIOS14
+run e200 peek 0x00800000 4
+run e200 nexus read 0x40000000 16
+run e200 nexus reg 9
+run e200 safety
+run e200 safety --ncf-table fccu_ncf-64a9b99f.toml
+run e200 safety --watch --seconds 3
+run e200 count --insns --seconds 1
+run e200 count --irqs --seconds 1
+run e200 pmc --events cycles,insns,loads,stores --seconds 1
+run e200 pcfifo
+run e200 profile --samples 2000 --gap-ms 0
+run e200 top --samples 100
+run e200 dis --count 8
+run e200 nexus bus-watch 0x400019b4 --write --seconds 2
+run e200 edma
+run e200 coverage --elf bench/mpc5777c/cov/devb-stock2.elf --walk bench/mpc5777c/cov/stock2-walk.json --seconds 5
+run e200 etpu profile --engine c --samples 100
+
+scenario stock, halted
+run e200 halt
+run e200 regs
+run e200 spr srr1
+run e200 faults
+run e200 step 3
+run e200 once 0x02
+run e200 exec 0x1BFFD000
+run e200 break 0x0081ab2e
+run e200 breaks
+run e200 go
+run e200 wait --seconds 2
+run e200 clear
+run e200 go
+
+scenario safety inject (halted)
+setup e200 reset --halt
+run e200 safety inject 0 --reaction alarm
+run e200 safety inject 0
+
+scenario SRAM
+run e200 reset --halt
+run e200 reset
+setup e200 reset --halt
+run e200 poke 0x4007f000 0x11223344 0x55667788 0xcafef00d
+run e200 peek 0x4007f000 3
+run e200 nexus write 0x4007f000 0x01020304 0x05060708
+run e200 load devb_dual_long.bin --at 0x40000000
+run e200 read 0x40000000 32
+run e200 set-spr sprg0 0x12345678
+run e200 spr sprg0
+run e200 set-pc 0x40000000
+setup e200 reset --halt
+run e200 stub --image stub_devb_img.json rsr sysdiv stm:1000
+
+scenario flash (Large 1)
+run flash verify large-0x800000-0x823000.bin 0x00800000
+run flash plan devb_crc-c1.bin 0x00840000
+run flash devb_crc-c1.bin 0x00840000 --reset-after
+run flash erase 0x00840000 --reset-after
+run flash crc 4096 --at 0x00800000 --file large-0x800000-0x823000.bin --reset-after
+run e200 reset --halt
+run e200 ecc-inject 0x00840100 --first 55555555_55555555 --second AAAAAAAA_AAAAAAAA
+setup flash erase 0x00840000 --reset-after
+
+scenario devb_dual
+setup e200 reset --halt
+run e200 run-ram devb_dual_long.bin --at 0x40000000 --swt-off
+sleep 0.5
+run e200 status --both
+run e200 safety --clear-ncf 42
+run e200 profile --cpu 1 --samples 500
+run e200 nexus read 0x40040000 16 --cpu 1
+run e200 top --samples 100
+run e200 nexus watch 0x40040004 --write --seconds 2
+run e200 sample 0x40040004 0x40040008 --count 4 --seconds 1
+run e200 capture 0x40040000 --count 4 --seconds 5
+run e200 watchpoint 0x40040000 --write
+run e200 wait --seconds 2
+setup e200 clear
+setup e200 go
+run e200 trace devb_dual_long.bin --at 0x40000000 --steps 8 --out trace.json
+
+scenario eTPU on P210 (Set 2 on eTPU_C)
+setup e200 reset --halt
+setup e200 run-ram ${P210} --at 0x4007b000 --entry 0x4007e000 --stop 0x4007e6ee --seconds 30 --swt-off
+run e200 etpu id
+run e200 etpu status --engine c
+run e200 etpu profile --engine c --samples 5000 --names set2_names.h
+run e200 etpu halt --engine c
+run e200 etpu go --engine c
+run e200 etpu go --data 0xffe08180 --engine c --wait 2
+setup e200 etpu go --engine c
+run e200 etpu go --data 0x18c --engine c --wait 2
+setup e200 etpu halt --engine c
+run e200 etpu force 0xf7c0407f --engine c
+setup e200 etpu go --engine c
+run e200 etpu cbi on --engine c
+run e200 etpu cbi off --engine c
+
+scenario eTPU on P104 (eTPU_A's thread at 0x800)
+setup e200 reset --halt
+setup e200 run-ram ${P104} --at 0x4007e000 --entry 0x4007e000 --stop 0x4007e472 --seconds 5.0 --swt-off
+sleep 0.5
+run e200 etpu break 0x804 --wait 1
+run e200 etpu break --clear
+run e200 etpu break 0x800 --wait 1
+run e200 etpu step 3
+run e200 etpu regs --cpba 0x40
+run e200 etpu regs
+setup e200 etpu break --clear
+setup e200 etpu go
+run e200 etpu go --to 0x800 --wait 1
+setup e200 etpu go
+run e200 etpu go --to 0x804 --wait 1
+
+scenario back to stock
+skip e200 status -- Sick Core: needs a core left on a slow clock, which the guide says wasn't redone
+skip e200 reset --halt -- Sick Core, as above
+setup e200 reset
+sleep 1
+setup e200 status
+setup e200 safety

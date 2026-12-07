@@ -821,7 +821,9 @@ pub fn id(ctx: &mut Ctx) -> Result<(), Fail> {
         dory_probe::jtag::known_part(idcode).map(|n| format!(": {n}")).unwrap_or_default()
     ));
     ctx.say(format!("OnCE JTAG ID {core_id:#010x}, OSR {osr}"));
-    ctx.say(format!("SIUL MIDR1 {m1:#010x} MIDR2 {m2:#010x}: {}, {}, {} KB flash{}, major mask {} minor mask {}", m.part, m.package, m.flash_kb, if m.data_flash { " + data flash" } else { "" }, m.major_mask, m.minor_mask));
+    // the same two words at the same address; the MPC5777C's RM calls the block SIU, the MPC560xB's SIUL
+    let siu = if dory_probe::jtag::known_part(idcode).is_some_and(|n| n.contains("MPC5777C")) { "SIU" } else { "SIUL" };
+    ctx.say(format!("{siu} MIDR1 {m1:#010x} MIDR2 {m2:#010x}: {}, {}, {} KB flash{}, major mask {} minor mask {}", m.part, m.package, m.flash_kb, if m.data_flash { " + data flash" } else { "" }, m.major_mask, m.minor_mask));
     ctx.say(format!("PFLASH PFCR0 {pfcr0:#010x}"));
     ctx.put("known_part", dory_probe::jtag::known_part(idcode));
     ctx.put("once_jtag_id", hex(core_id));
@@ -2217,13 +2219,18 @@ fn etpu_run_to(ctx: &mut Ctx, e: dory_probe::e200_etpu::Engine, stop: Stop, wait
             ctx.put("bwd", hex(armed.2));
         }
         ctx.put("hit", hit.is_some());
+        // a run-to says where it stopped; a data breakpoint says where, then what it stopped before
+        let (at, none, fail) = match &stop {
+            Stop::Insn(to) => (String::new(), format!("at {to:#06x}"), format!("at {what}")),
+            Stop::Data(_) => (format!(", before {what}"), format!("for {what}"), format!("for {what}")),
+        };
         match hit {
-            Some(_) => ctx.say(format!("halted at microPC {:#06x}, before {what} (breakpoint {slot}, cleared)", s.mpc)),
-            None => ctx.say(format!("no halt for {what} in {wait} s (breakpoint {slot} cleared, the engine left running)")),
+            Some(_) => ctx.say(format!("halted at microPC {:#06x}{at} (breakpoint {slot}, cleared)", s.mpc)),
+            None => ctx.say(format!("no halt {none} in {wait} s (breakpoint {slot} cleared, the engine left running)")),
         }
         etpu_say(ctx, &e, &s);
         if hit.is_none() {
-            return Err(Fail::new("timeout", format!("no halt for {what} in {wait} s")));
+            return Err(Fail::new("timeout", format!("no halt {fail} in {wait} s")));
         }
         Ok(())
     })

@@ -1,0 +1,3 @@
+[devb_dual] $ dory e200 wait --seconds 2
+halted at 0x4000037e: DAC1W (DBSR 0x00040010)
+(rc 0, 0.18 s)

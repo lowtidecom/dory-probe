@@ -1,0 +1,6 @@
+[devb_dual] $ dory e200 sample 0x40040004 0x40040008 --count 4 --seconds 1
+   0.006 s  0x00028e33  0x00028e31
+   0.266 s  0x0002bea3  0x0002bfcd
+   0.525 s  0x0002ef1b  0x0002f0fa
+   0.786 s  0x00031f8f  0x000322ab
+(rc 0, 1.21 s)

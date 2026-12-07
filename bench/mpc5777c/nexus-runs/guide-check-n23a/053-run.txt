@@ -1,0 +1,4 @@
+[flash (Large 1)] $ dory flash verify large-0x800000-0x823000.bin 0x00800000
+143360 bytes at 0x00800000 are the file's (1.2 s, over Nexus)
+part mpc5777c (IDCODE 0x1837701d)
+(rc 0, 1.42 s)

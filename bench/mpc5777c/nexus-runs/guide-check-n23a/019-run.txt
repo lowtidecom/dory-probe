@@ -1,0 +1,11 @@
+[stock] $ dory e200 dis --count 8
+0x0081ab2e, the newest PC FIFO target (running, not stopped for this); VLE by powerpc-linux-gnu-objdump:
+=> 0x0081ab2e  50 ed 80 30  e_lwz r7,-32720(r13)
+   0x0081ab32  7a 12 00 0e  e_beq 0x81ab40
+   0x0081ab36  06 67        se_sub r7,r6
+   0x0081ab38  7c 9d 38 40  cmplw cr1,r29,r7
+   0x0081ab3c  7a 14 00 12  e_blt cr1,0x81ab4e
+   0x0081ab40  80 7f        se_lbz r7,0(r31)
+   0x0081ab42  18 27 a8 00  e_cmpi cr1,r7,0
+   0x0081ab46  7a 16 ff e8  e_beq cr1,0x81ab2e
+(rc 0, 0.21 s)
