@@ -135,12 +135,23 @@ fn both(ctx: &mut Ctx, what: &str) -> Result<(), Fail> {
     Ok(())
 }
 
+/// Q13: once, when this command raised the TAP-enable pin (JCOMP) from an input and leaves it up. The MPC5777C's
+/// debug freeze holds from then until the pin goes (--tap-release)
+fn freeze_notice(ctx: &mut Ctx) {
+    if !std::mem::take(&mut ctx.bench.tap_rose) || ctx.bench.tap_release {
+        return;
+    }
+    ctx.note("(JCOMP is up from here on, which on the MPC5777C holds the debug freeze: SWT_A, PIT, STM and the other FRZ-1 timers stop until it goes; --tap-release lets it go at the end, which sets NCF 9 about 1 rise in 280)");
+    ctx.put("freeze_started", true);
+}
+
 /// The probe, flushed, in JTAG at `--khz`, the OnCE not yet attached
 fn engine(ctx: &mut Ctx) -> Result<J, Fail> {
     // a script left running by an earlier host would share the wire (as main.rs's connect)
     let mut iface = ctx.bench.link()?;
     crate::base_cli::settle(&mut ctx.bench, &mut *iface)?;
     let mut dap: DapB = ctx.bench.dap()?;
+    freeze_notice(ctx);
     let _ = dap.disconnect();
     dap.connect(Port::Jtag)?;
     // auto: start at 1 MHz; connect() picks the clock once the OnCE is attached

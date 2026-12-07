@@ -143,6 +143,8 @@ thread_local! {
     pub static PINMAP: std::cell::Cell<[u8; 4]> = const { std::cell::Cell::new([2, 3, 6, 7]) };
     /// Pins the fake probe has driven low (PINDRIVE) since [`Wired`] last looked: one bit per GP
     pub static PULLED_LOW: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+    /// each pin's PINDRIVE mode (2 bits a pin: 0 input, 1 low, 2 high), for PINDRIVE's 'mode before'
+    pub static DRIVEN: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
 /// A target that answers only on the pins it is wired to (SWCLK/TCK, SWDIO/TMS, TDI, TDO), as a real one does:

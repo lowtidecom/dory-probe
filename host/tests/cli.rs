@@ -825,6 +825,24 @@ fn e200z7_top_on_the_probe_matches_the_host_loop() {
     assert_eq!(p["result"]["etpu_a"]["serviced"]["ch1"], 4);
 }
 
+/// Q13: the debug-freeze notice comes when the command raises JCOMP (--tap-enable) and leaves it up; not with
+/// --tap-release, nor without --tap-enable
+#[test]
+fn e200z7_freeze_notice_when_jcomp_goes_up() {
+    let run = |extra: &[&str]| {
+        let mut a = vec!["e200", "status", "--fake", "e200z7", "--khz", "1000"];
+        a.extend_from_slice(extra);
+        let t = dory(&a);
+        assert_eq!(t.code, 0, "{}{}", t.stdout, t.stderr);
+        t.stdout + &t.stderr
+    };
+    let says = |o: &str| o.contains("JCOMP is up from here on");
+    let o = run(&["--tap-enable", "GP8"]);
+    assert!(says(&o) && o.matches("JCOMP is up").count() == 1, "{o}");
+    assert!(!says(&run(&["--tap-enable", "GP8", "--tap-release"])));
+    assert!(!says(&run(&[])));
+}
+
 /// `e200 clocks` on the MPC5777C fake: its measured clock follows the host's own timing, so not a golden; the
 /// register reading is fixed (PLL0, 50 MHz from a 40 MHz crystal) and the measurement agrees with it roughly
 #[test]

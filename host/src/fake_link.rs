@@ -236,7 +236,14 @@ impl<T: Transport + ?Sized> FakeDory<T> {
                 if p[2] == 1 && p[1] < 30 {
                     crate::fake_bench::PULLED_LOW.with(|m| m.set(m.get() | 1 << p[1]));
                 }
-                vec![0x05]
+                // the mode before, as the firmware answers it: the fake's pins start as inputs each process
+                let before = crate::fake_bench::DRIVEN.with(|m| {
+                    let sh = 2 * (p[1] as u64 % 30);
+                    let v = m.get();
+                    m.set(v & !(3 << sh) | (p[2] as u64 & 3) << sh);
+                    (v >> sh & 3) as u8
+                });
+                vec![0x05, before]
             }
 
             0x03 if p.len() >= 6 => {

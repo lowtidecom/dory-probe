@@ -18,7 +18,7 @@
  *   0x03 PADS mask u32, pull u8 (0 none 1 up 2 down), settle_us u16
  *                                                     -> 0x03 levels u32 (GPIO 0-31 inputs)
  *   0x04 PADCFG pin u8, drive u8 (0-3: 2/4/8/12 mA), slew_fast u8, schmitt u8   -> 0x04
- *   0x05 PINDRIVE pin u8, mode u8 (0 input, 1 low, 2 high)                       -> 0x05
+ *   0x05 PINDRIVE pin u8, mode u8 (0 input, 1 low, 2 high)                       -> 0x05, mode before u8 (as mode)
  *   0x06 PINMAP swclk u8, swdio u8, tdi u8, tdo u8 (0xFF: keep)   -> 0x06 status (0 set, 1 a port is connected)
  *        the debug pins for the next connect; refused while SWD or JTAG is connected
  *   0x07 INSYNC pin u8, bypass u8: the PIO's 2-cycle input synchroniser on that pin off (1) or on (0). Off,
@@ -860,6 +860,8 @@ static void handle(const uint8_t *f, uint32_t n)
          * MPC5777C's JCOMP held high over a halted core the board's pull-down sometimes won that moment: the JTAGC
          * went through reset and the FCCU flagged NCF 9 (spurious debug), about 1 process in 120. So a drive now
          * sets the level, then the direction, then hands the pin to SIO, never an input in between. */
+        /* the mode before, so the host can tell a first rise (an MPC5777C's debug freeze starting) from a re-drive */
+        uint8_t before = (gpio_get_function(f[1]) == GPIO_FUNC_SIO && gpio_is_dir_out(f[1])) ? (gpio_get_out_level(f[1]) ? 2 : 1) : 0;
         if (f[2] == 0) {
             gpio_init(f[1]);
             gpio_set_dir(f[1], GPIO_IN);
@@ -872,7 +874,8 @@ static void handle(const uint8_t *f, uint32_t n)
         hw_clear_bits(&pads_bank0_hw->io[f[1]], PADS_BANK0_GPIO0_ISO_BITS);
 #endif
         out[0] = 0x05;
-        send_frame(out, 1, NULL, 0);
+        out[1] = before;
+        send_frame(out, 2, NULL, 0);
         break;
     }
 }

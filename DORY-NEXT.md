@@ -920,36 +920,50 @@ sections after this one are the journal (what was tried, the runs, the G numbers
 Done and on master, each run on the DEVB: reset/halt/step/regs/SPRs and breakpoints on both cores (Core1 never
 halted unless asked, behind the lockstep guard), Nexus 3 reads and writes with the core running, run-ram, load, stub,
 trace, C55 flash (program, plan, verify, erase, crc, and gdb `load`), pins and `[clocks]`, `count`, `pmc`, `pcfifo`,
-`profile` and `etpu profile` looped on the probe (G8364), `top`, `dis`, `coverage`, `safety` with `--watch`,
+`profile`, `etpu profile` and `top` looped on the probe (G8364, G8375), `dis`, `coverage`, `safety` with `--watch`,
 `--clear-ncf` and M's NCF table (G8366), `edma`, the bus-client and data-trace watches, every `etpu` debug command,
 gdbserver with watchpoints, `monitor` commands and Core1 as a read-only thread (G8365), the sick-core reset,
 `ecc-inject` (which shows the C55 won't make one), and a fake-target case for every one of these (f5700a8). Closed
-along the way: G7376, G7398, G7399, G7412, G7413, G7900, G8061 (behaviour; the cause is item 8), G8064, G8066-G8068,
+along the way: G7376, G7398, G7399, G7412, G7413, G7900, G8061 (behaviour; the cause is item 6), G8064, G8066-G8068,
 G8360-G8371, Q12, RA1, the poke fault.
 
 Open, most useful first:
 
-1. `top` still loops on the host (both PC FIFOs and CSSR, about 10 ms a sample). The probe loop that made `profile`
-   5.5x faster would fit it as is.
-2. JCOMP at exit: kept up is the default (no NCF 9, G7399), but it holds the debug freeze, so every FRZ-1 timer
-   (SWT_A, PIT, STM) stops for as long as the pin is up. `--tap-release` is the other way. The owner's or the
-   coordinator's call; nothing to build.
-3. gdb: no VLE disassembly in gdb itself (`monitor dis` does it), and no vCont/non-stop, so gdb shows Core1's
+1. gdb: no VLE disassembly in gdb itself (`monitor dis` does it), and no vCont/non-stop, so gdb shows Core1's
    thread as stopped while it runs and a `stepi` on it gets a warning.
-4. eTPU: data watchpoints (BWD) and a run-to-microPC; `etpu break` is the instruction breakpoint only.
-5. C55: the erased-block check reads the block twice at 118 KB/s (2.2 s each); 64-bit Nexus reads would halve it.
-6. G8082: with an MPU that gives the debugger nothing, `--khz auto`'s clock read fails every command. Written down,
+2. eTPU: data watchpoints (BWD) and a run-to-microPC; `etpu break` is the instruction breakpoint only.
+3. C55: the erased-block check reads the block twice at 118 KB/s (2.2 s each); 64-bit Nexus reads would halve it.
+4. G8082: with an MPU that gives the debugger nothing, `--khz auto`'s clock read fails every command. Written down,
    not to be built yet (coordinator, 2026-12-06).
-7. An ECC error made some other way (the C55 refuses the double program), if one is wanted, before `flash verify`'s
+5. An ECC error made some other way (the C55 refuses the double program), if one is wanted, before `flash verify`'s
    error path is touched.
-8. G8061's cause: the PBRIDGE/XBAR error registers over Nexus. What it does is settled.
-9. BSDL/EXTEST: no cell map for the boundary scan yet, and three held pads (ETPUA26, ETPUC5, ETPUC6) the DEVB board
+6. G8061's cause: the PBRIDGE/XBAR error registers over Nexus. What it does is settled.
+7. BSDL/EXTEST: no cell map for the boundary scan yet, and three held pads (ETPUA26, ETPUC5, ETPUC6) the DEVB board
    file doesn't cover.
-10. Q11: the e200z759n3 core errata, which nxp.com won't give a script. The owner's to fetch.
-11. The probe loop's 256 us a PC FIFO pass looks paced by something; not looked at.
-12. eTPU halt timing against Core0's debug freeze: TCR1 measured, the thread timing under CBI+DBE not.
-13. Not wired on the DEVB, so not doable: EVTO/EVTI, the Nexus message queue (MDO/MSEO). PMC watchpoints into WT
+8. Q11: the e200z759n3 core errata, which nxp.com won't give a script. The owner's to fetch.
+9. The probe loop's 256 us a PC FIFO pass looks paced by something; not looked at.
+10. eTPU halt timing against Core0's debug freeze: TCR1 measured, the thread timing under CBI+DBE not.
+11. Not wired on the DEVB, so not doable: EVTO/EVTI, the Nexus message queue (MDO/MSEO). PMC watchpoints into WT
     could be built but nobody has asked.
+
+Q13 summary: JCOMP (`--tap-enable GP8`) stays up after a command by default, which keeps the MPC5777C in its debug
+freeze, so SWT_A, PIT, STM and the other FRZ-1 timers stop for as long as it's up.
+Proposed: keep JCOMP up by default (no NCF 9); `--tap-release` is the flag that lets it go at the end, so timers and
+the watchdog run and NCF 9 is accepted; a one-line notice when a command starts the freeze. Built as proposed, so
+reversing it means changing a default, nothing else.
+Detail: the coordinator's list named the opt-out `--release-jcomp`; `--tap-release` already does exactly that (G7399),
+so I didn't add a second name for it. Letting JCOMP go sets NCF 9 about 1 rise in 280 (ncf9.md run 12: 5 in 1400
+released, 0 in 1400 kept). The notice comes once, from the command that raised the pin from an input (Dory's PINDRIVE
+now answers the pin's mode before, G8376; firmware older than that doesn't say, so every command prints it until the
+Dory is reflashed). A session (`serve`) raises it once, so says it once. JSON gets `freeze_started: true`. Not when
+`--tap-release` is given, since then the freeze ends with the command.
+Example:
+
+```
+$ dory e200 status --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+(JCOMP is up from here on, which on the MPC5777C holds the debug freeze: SWT_A, PIT, STM and the other FRZ-1 timers stop until it goes; --tap-release lets it go at the end, which sets NCF 9 about 1 rise in 280)
+...
+```
 
 Rules that stay: never censorship, passwords, DCF/UTEST, the TDM diary, self-tests or PLL changes (G4); never drive
 pads 440/450; never halt Core1 on a board whose software arms NCF 42; leave the board on stock with Core0 running.

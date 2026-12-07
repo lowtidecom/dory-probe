@@ -351,6 +351,9 @@ pub struct Bench {
     ops_checked: bool,
     /// G7398's warning (a Core1 halt in lockstep sets NCF 42) has been given: once a bench
     pub ncf42_warned: bool,
+    /// this bench raised the TAP-enable pin from an input (PINDRIVE's 'mode before'; true too with firmware that
+    /// doesn't say): on an MPC5777C that's JCOMP going up, the debug freeze starting (Q13). Taken by the notice
+    pub tap_rose: bool,
 }
 
 /// The tap a session keeps on: its ports and bauds, and the host buffer every TAP record lands in
@@ -400,7 +403,7 @@ impl Drop for Bench {
 impl Bench {
     pub fn new(serial: Option<&str>, fake: Option<&str>) -> Bench {
         let t = fake.and_then(dory_probe::fake_bench::bench).map(|t| dory_probe::fake_link::Shared(std::rc::Rc::new(std::cell::RefCell::new(t))));
-        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, flushes: 0, settled: false, tap: None, held: None, tap_enable: None, tap_enable_on: false, tap_release: false, tap_enable_keep: false, tap_enable_bad: None, ops_checked: false, ncf42_warned: false }
+        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, flushes: 0, settled: false, tap: None, held: None, tap_enable: None, tap_enable_on: false, tap_release: false, tap_enable_keep: false, tap_enable_bad: None, ops_checked: false, ncf42_warned: false, tap_rose: false }
     }
 
     /// A bench that keeps what it opens, for a session
@@ -470,12 +473,13 @@ impl Bench {
             return Err(Error::Transport(e.clone()));
         }
         let Some((pin, high)) = self.tap_enable else { return Ok(()) };
-        if self.tap_enable_on || self.fake.is_some() {
+        if self.tap_enable_on {
             return Ok(());
         }
         let mut l = self.link()?;
-        Self::drive_tap_enable(&mut *l, pin, high)?;
+        let before = Self::drive_tap_enable(&mut *l, pin, high)?;
         self.tap_enable_on = true;
+        self.tap_rose = before != Some(if high { 2 } else { 1 });
         Ok(())
     }
 
@@ -485,12 +489,13 @@ impl Bench {
         self.tap_enable_keep
     }
 
-    fn drive_tap_enable(l: &mut dyn Link, pin: u8, high: bool) -> Result<(), Error> {
+    /// PINDRIVE; the pin's mode before (0 input, 1 low, 2 high), None from firmware that doesn't say
+    fn drive_tap_enable(l: &mut dyn Link, pin: u8, high: bool) -> Result<Option<u8>, Error> {
         let f = l.request(&[0x05, pin, if high { 2 } else { 1 }])?;
         if f.first() == Some(&0x85) {
             return Err(Error::Transport(format!("the probe's lock refused to drive GP{pin} (--tap-enable): `dory lock status`")));
         }
-        Ok(())
+        Ok(f.get(1).copied())
     }
 
     /// CMSIS-DAP
