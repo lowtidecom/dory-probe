@@ -1,0 +1,397 @@
+# MPC5777C FCCU noncritical fault channels (NCF 0-46): name and what was seen on silicon, one entry each.
+# dulse-bench G8009 (session M, 2026-12-07). Read by Dory's `e200 safety --ncf-table` (session N). Checked by
+# tests/mpc5777c.rs fccu_ncf_table_is_whole.
+# Names: MPC5777C RM Rev. 8.1 Table 62-2 as printed (some joined across PDF line wraps: 3, 4, 9, 29-32, 34-36), 41-43
+# named from their descriptions. Channels 47-63 latch nothing (P47/P49).
+#
+# Keys: n, name; latches = one line, observed; clears = "normal" (one w1c and back to Normal), "unsafe" (a clear does
+# not stay or does not take), "untested"; run = the probes (dulse-bench results/mpc5777c-errata-2026-12, session H)
+# and G rows; cite = the RM; note = optional.
+# All on the MPC5777C-DEVB (3N45H, lockstep on, Core1 held in reset at the reset vector unless a line says otherwise).
+
+[[ncf]]
+n = 0
+name = "TEMP_ERROR"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 1
+name = "LVD_ERROR"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 2
+name = "HVD_ERROR"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 3
+name = "DPMC_SELF_TEST"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 4
+name = "MEMORY_DCF_SAFETY_ERR"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 5
+name = "SSCM_XFER_ERR"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 6
+name = "STCU_UF"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+note = "a reset reaction in the FCCU's reset configuration (Table 62-1); P274 set it to alarm for the fake and put it back"
+
+[[ncf]]
+n = 7
+name = "STCU_RF"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 8
+name = "STCU_LMBIST_USR_ERR"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 9
+name = "SPURIOUS_DEBUG_SSCM_ACTIVATION"
+latches = "set in some boots before any debug access to Core1: JTAG/debug traffic sets it, so a clear does not stay clear while a debugger is attached"
+clears = "unsafe"
+run = "P47, P49, G7399"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+note = "a fake latches and clears with one w1c (P47/P49); left out of P274 because the debugger sets it"
+
+[[ncf]]
+n = 10
+name = "RCCU_0"
+latches = "no fake reaction while Core1 is held in reset (P274: nothing in 2000 polls); with Core1 started first it latches at alarm and clears with one w1c (P47)"
+clears = "normal"
+run = "P274, P47, G8009"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+note = "needs Core1 and its checker running, like CMU_1/2 (G7626)"
+
+[[ncf]]
+n = 11
+name = "RCCU_1"
+latches = "no fake reaction while Core1 is held in reset (P274: nothing in 2000 polls); with Core1 started first it latches at alarm and clears with one w1c (P47)"
+clears = "normal"
+run = "P274, P47, G8009"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+note = "needs Core1 and its checker running, like CMU_1/2 (G7626)"
+
+[[ncf]]
+n = 12
+name = "WDRS_DBRC0"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+note = "a reset reaction in the FCCU's reset configuration (Table 62-1); P274 set it to alarm for the fake and put it back"
+
+[[ncf]]
+n = 13
+name = "WDRS_DBRC1"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 14
+name = "SWTRS0"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P50"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+note = "a reset reaction in the FCCU's reset configuration (Table 62-1); P274 set it to alarm for the fake and put it back. An SWT_A time-out reset goes through it (FCCURS) and leaves it set until a pin reset (P50)"
+
+[[ncf]]
+n = 15
+name = "SWTRS1"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 16
+name = "SWTINT0"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 17
+name = "FLASH_INIT"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P275, P276, G8010"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+note = "sets after every C55 erase and every program, aborted or whole, never after a read (P276). ES ERR007429: give it no reaction where the program writes flash"
+
+[[ncf]]
+n = 18
+name = "SSCM_INIT"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 19
+name = "PER_CE"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 20
+name = "PER_UCE"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 21
+name = "FLS_CE"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 22
+name = "FLS_UCE"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 23
+name = "PLL_0"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 24
+name = "PLL_1"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 25
+name = "CMU_0_OSC"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 26
+name = "CMU_0_PLL"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 27
+name = "CMU_COMP"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 28
+name = "CMU_OTHER"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 29
+name = "EDC_ECC_FLASH"
+latches = "the fake waits for a flash array read that misses the line buffer, and the w1c only takes after another clean array read"
+clears = "unsafe"
+run = "P53, P55, P57, P59, G7610"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+note = "ES ERR010483 holds on this channel"
+
+[[ncf]]
+n = 30
+name = "EDC_ECC_FLASH_C"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 31
+name = "ENC_ERR_FLASH"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 32
+name = "ADDR_FDBK_ECC_ERR (flash)"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 33
+name = "XBAR"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 34
+name = "ADDR_FDBK_ECC_ERR (RAM)"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 35
+name = "SSCM_PASS_ECC_ERR"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 36
+name = "EDC_ERR_PRAM"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 37
+name = "DFT1"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 38
+name = "DFT2"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 39
+name = "DFT3"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 40
+name = "DFT4"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 41
+name = "SAFETY_CORE"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 42
+name = "LOCKSTEP_MODE"
+latches = "set after every reset while Core1 is held in reset (lockstep on, LSE 1) and back at once after a clear; a clear sticks once Core1 runs; a debug halt of Core1 sets it again until the next reset"
+clears = "unsafe"
+run = "P41, P42, P43, P46, G7398"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+note = "the RM's 'Indication of disabled Checker Core or RCCUs', named here from that description. A reset or NMI reaction on it fires on every Core1 debug halt"
+
+[[ncf]]
+n = 43
+name = "ERROR_IN"
+latches = "always set on the MPC5777C-DEVB: the board asserts the EIN pin; back at once after a clear"
+clears = "unsafe"
+run = "P40, P41"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+note = "a board fact, not the part's"
+
+[[ncf]]
+n = 44
+name = "unused"
+latches = "unused channel: no fake latches"
+clears = "untested"
+run = "P47, P49"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+note = "Table 62-2 gives no source"
+
+[[ncf]]
+n = 45
+name = "ERM_CE"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
+
+[[ncf]]
+n = 46
+name = "ERM_UCE"
+latches = "a fake (NCFF) gives ALARM, IRQ_STAT ALRM_STAT and its NCF_S bit on the first poll; one w1c clear and the FCCU is Normal again, no reset"
+clears = "normal"
+run = "P274, P47"
+cite = "MPC5777C RM Rev. 8.1 Table 62-2"
