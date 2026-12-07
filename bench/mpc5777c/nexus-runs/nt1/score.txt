@@ -1,0 +1,59 @@
+06785bed60f1a085a367c50a09e4e2ad692ce7962bdeb16d81a532f98f06ff6b  ./fccu_ncf-64a9b99f.toml
+b1 reset rc=0
+b1 stock rc=0
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+         seen: set after every reset while Core1 is held in reset (lockstep on, LSE 1) and back at once after a clear; a clear sticks once Core1 runs; a debug halt of Core1 sets it again until the next reset; clears: unsafe (P41, P42, P43, P46, G7398)
+         note: the RM's 'Indication of disabled Checker Core or RCCUs', named here from that description. A reset or NMI reaction on it fires on every Core1 debug halt
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+         seen: always set on the MPC5777C-DEVB: the board asserts the EIN pin; back at once after a clear; clears: unsafe (P40, P41)
+         note: a board fact, not the part's
+b1 entries 47 set [42,43]
+0
+b1 reset-halt rc=0
+b1 run-ram rc=0
+NCF 42: cleared
+b1 dual rc=0
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+         seen: always set on the MPC5777C-DEVB: the board asserts the EIN pin; back at once after a clear; clears: unsafe (P40, P41)
+         note: a board fact, not the part's
+b1 end reset rc=0
+b2 reset rc=0
+b2 stock rc=0
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+         seen: set after every reset while Core1 is held in reset (lockstep on, LSE 1) and back at once after a clear; a clear sticks once Core1 runs; a debug halt of Core1 sets it again until the next reset; clears: unsafe (P41, P42, P43, P46, G7398)
+         note: the RM's 'Indication of disabled Checker Core or RCCUs', named here from that description. A reset or NMI reaction on it fires on every Core1 debug halt
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+         seen: always set on the MPC5777C-DEVB: the board asserts the EIN pin; back at once after a clear; clears: unsafe (P40, P41)
+         note: a board fact, not the part's
+b2 entries 47 set [42,43]
+0
+b2 reset-halt rc=0
+b2 run-ram rc=0
+NCF 42: cleared
+b2 dual rc=0
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+         seen: always set on the MPC5777C-DEVB: the board asserts the EIN pin; back at once after a clear; clears: unsafe (P40, P41)
+         note: a board fact, not the part's
+b2 end reset rc=0
+b3 reset rc=0
+b3 stock rc=0
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+         seen: set after every reset while Core1 is held in reset (lockstep on, LSE 1) and back at once after a clear; a clear sticks once Core1 runs; a debug halt of Core1 sets it again until the next reset; clears: unsafe (P41, P42, P43, P46, G7398)
+         note: the RM's 'Indication of disabled Checker Core or RCCUs', named here from that description. A reset or NMI reaction on it fires on every Core1 debug halt
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+         seen: always set on the MPC5777C-DEVB: the board asserts the EIN pin; back at once after a clear; clears: unsafe (P40, P41)
+         note: a board fact, not the part's
+b3 entries 47 set [42,43]
+0
+b3 reset-halt rc=0
+b3 run-ram rc=0
+NCF 42: cleared
+b3 dual rc=0
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+         seen: always set on the MPC5777C-DEVB: the board asserts the EIN pin; back at once after a clear; clears: unsafe (P40, P41)
+         note: a board fact, not the part's
+b3 end reset rc=0
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+nt1 lockrc=0
+
+[exited with code 0]
