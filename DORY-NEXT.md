@@ -1609,4 +1609,6 @@ Next: `top` still loops on the host (both FIFOs and CSSR); the same treatment wo
 
 guide-ex3 took the lock inside guide-ex2's 90 s gap (I started it while the first lockrun was still sleeping), so
 other sessions didn't get their turn between them. guide-ex2's own script left Core0 halted at a watchpoint
-before `sample` and `nexus watch`, which is why those two are from guide-ex3. Board left on stock, Core0 running.
+before `sample` and `nexus watch`, which is why those two are from guide-ex3. On P210 the halt caught eTPU_C
+between threads (HAT clear, microPC 0x1770), so its step didn't move, `regs` refused and a breakpoint there never
+hit; the thread examples are from P104 instead (guide-ex3, ex4). Board left on stock, Core0 running.
