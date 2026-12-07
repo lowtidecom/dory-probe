@@ -1,0 +1,2 @@
+0xfff0c000: 0x00813200
+(the core halted)

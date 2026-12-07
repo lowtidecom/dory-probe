@@ -1,0 +1,2 @@
+dory e200 nexus read: ADDR and BYTES: whole words
+dory e200 nexus read: transport: Nexus read at 0xfff04020: bus error (RWCS 0x10000006)

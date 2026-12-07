@@ -1,0 +1,1 @@
+dory e200 poke: transport: write at 0xc3ff00f0: e_stw didn't complete (OSR 0x309 [MCLK ERR DEBUG]); if a debugger access faulted since the core last ran, the word may have landed anyway (G8061: read it back; a step or go clears this)

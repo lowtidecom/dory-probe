@@ -1,0 +1,21 @@
+b1 clean xbic 1 words
+b1 clean pit poke rc=0
+b1 fault rc=1
+b1 fault xbic 1 words
+b1 after pit poke rc=1
+b1 step1 xbic 1 words
+b1 step1 pit poke rc=0
+b2 clean xbic 1 words
+b2 clean pit poke rc=0
+b2 fault rc=1
+b2 fault xbic 1 words
+b2 after pit poke rc=1
+b2 step1 xbic 1 words
+b2 step1 pit poke rc=0
+b3 clean xbic 1 words
+b3 clean pit poke rc=0
+b3 fault rc=1
+b3 fault xbic 1 words
+b3 after pit poke rc=1
+b3 step1 xbic 1 words
+b3 step1 pit poke rc=0

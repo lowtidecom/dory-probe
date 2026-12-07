@@ -1,0 +1,2 @@
+dory e200 nexus read: transport: Nexus read at 0xfff04004: bus error (RWCS 0x1000000a)
+dory e200 nexus read: transport: Nexus read at 0xfff04020: bus error (RWCS 0x10000012)

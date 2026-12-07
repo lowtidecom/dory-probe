@@ -1,0 +1,2 @@
+mcsr (SPR 572) 0x0008a008
+mcar (SPR 573) 0xc3ff0004

@@ -1,0 +1,5 @@
+0xfff0c000: 0x00813200
+(the core halted)
+dory e200 nexus read: transport: Nexus read at 0xfff0c004: bus error (RWCS 0x10000006)
+dory e200 nexus read: transport: Nexus read at 0xfff0c008: bus error (RWCS 0x10000006)
+dory e200 nexus read: transport: Nexus read at 0xfff0c00c: bus error (RWCS 0x10000006)

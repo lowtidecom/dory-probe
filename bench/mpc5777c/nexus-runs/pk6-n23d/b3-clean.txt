@@ -1,0 +1,9 @@
+0xfff0c000: 0x00813200
+(stuffed load, OCR D_DMDIS + D_DI + D_DG: 1:1, cache inhibited, guarded; dory's usual way)
+(rc 0)
+dory e200 peek: transport: read at 0xfff0c004: transport: instruction 0x53fe0000 was pre-empted by an exception (OSR 0x309 [MCLK ERR DEBUG])
+(rc 1)
+dory e200 peek: transport: read at 0xfff0c008: transport: instruction 0x53fe0000 was pre-empted by an exception (OSR 0x309 [MCLK ERR DEBUG])
+(rc 1)
+dory e200 peek: transport: read at 0xfff0c00c: transport: instruction 0x53fe0000 was pre-empted by an exception (OSR 0x309 [MCLK ERR DEBUG])
+(rc 1)
