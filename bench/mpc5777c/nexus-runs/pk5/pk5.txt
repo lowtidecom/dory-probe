@@ -1,0 +1,12 @@
+b1 fault rc=1
+b1 after pit rc=1
+b1 step1 pit rc=0
+b1 step11 pit rc=0
+b2 fault rc=1
+b2 after pit rc=1
+b2 step1 pit rc=0
+b2 step11 pit rc=0
+b3 fault rc=1
+b3 after pit rc=1
+b3 step1 pit rc=0
+b3 step11 pit rc=0

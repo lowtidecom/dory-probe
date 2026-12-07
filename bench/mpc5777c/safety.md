@@ -49,3 +49,21 @@ So C's guess holds and goes one further: FCCU_STAT's state field is only refresh
 every S6 run), and C's S6r3c control didn't stop at ALARM, it went to FAULT. RESULTS.md revision 3 says "S6r1c most
 likely did reach ALARM too"; by this run it more likely reached FAULT. Nothing reset (NCFS_CFG has no reaction for
 NCF 42), so on this board FAULT just sits there until the next pin reset.
+
+## SF2, pre-registered (thirteenth list item 2: the wired board)
+
+Since SF1 the owner has fitted: P5C C5-C12 (eTPUC4 pad 445 to TCRCLKC pad 440), the earlier wrong jumper on C9-C15
+(eTPUC8 pad 449 to ground; whether it's still on I don't know), EMIOS14 to the LED, the LIN loop (pads 462-463), SENT
+(pads 451 to 450) and the four DSPI_C-to-DSPI_A links on J69. New in Dory for this: `e200 pins PADS`, read only over
+Nexus: per pad the SIU PCR (PA, OBE, IBE, ODE, pull), GPDO and GPDI, and the nine SIU_IMUX words (dory 2c14ef1).
+
+`sf2.sh`, 3 boots, each: `e200 reset`, 5 s, `e200 safety` (text and JSON), `e200 pins` over the 16 wired pads (445,
+440, 449, 450, 451, 462, 463, EMIOS14, SCKA, SINA, SOUTA, PCSA0, SCKC, SINC, SOUTC, PCSC0), `status`. Nothing written.
+
+Prediction: `safety` reads as SF1a: lockstep on, SIU_RSR ERS, FCCU NORMAL, NCF_S1 0xC00 (42, 43), NCF_S0 0 (or NCF 9
+now and then, from a JCOMP rise), ERM, PMC and CMUs 0. Wires that nothing drives can't set a fault, so the jumpers
+change nothing here. `pins`: the stock image doesn't touch these pads, so every PCR reads its reset value, the same on
+all 3 boots, and the IMUX words read 0 (the reset value; H's LIN and SENT notes say IMUX4 MUXSEL2/3 = 01 and IMUX0
+MUXSEL10 = 00 after reset, which would make IMUX4 non-zero: I'll take whatever it reads as the reset value, as long as
+it's the same 3 times). GPDI says nothing where IBE is 0.
+

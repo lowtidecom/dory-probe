@@ -324,3 +324,16 @@ do that itself after a faulted access. My guess is that it does (a step is a Go+
 leaving of debug mode a run starts with). XBIC: whatever it reads, the same before and after the fault (the fault is a
 decode error at the bridge, not an integrity error).
 
+### PK5 results
+
+3/3 (nexus-runs/pk5). After the fault the PIT poke says ERR, as every run before; after ONE `e200 step` the next poke is
+clean, and after ten more too. So a single step of the program clears it, as I guessed: whatever the faulted access
+left pending goes when the core leaves debug mode for even one instruction. XBIC didn't help: the Nexus read of its
+32 bytes fails at 0xFFF0_8010 (bus error, RWCS 0x1000_0022), so +0x10 is a hole, before and after the fault alike.
+
+G8061 settled as behaviour: after a debugger access that machine-checks on the z7, the debugger's stores report ERR
+and still land (PIT 3/3 boots, SRAM 1/3), until the core steps or runs; MCSR keeps its bits throughout and clearing it
+changes nothing. Dory doesn't step the program on its own to clear it (that moves the program on), so its store error
+on a z7 now says so: 'if a debugger access faulted since the core last ran, the word may have landed anyway (G8061:
+read it back; a step or go clears this)' (dory 2c14ef1).
+
