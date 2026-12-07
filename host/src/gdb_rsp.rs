@@ -5,6 +5,7 @@
 //! the code is usually in flash, which a 'trap' word can't go into. Watchpoints (Z2 write, Z3 read, Z4 access)
 //! go to the target if it has them, and a stop on one is reported as `watch:`/`rwatch:`/`awatch:` with its address.
 
+use std::collections::VecDeque;
 use std::io::{ErrorKind, Read, Write};
 use std::time::Duration;
 
@@ -75,6 +76,24 @@ pub trait Target {
         None
     }
     /// `detach`: let the program run (an implementation clears its breakpoints first)
+    /// Non-stop (QNonStop:1): each thread stopped and resumed on its own. Err says why not (the default)
+    fn non_stop(&self) -> Result<(), String> {
+        Err("non-stop isn't offered for this target".into())
+    }
+    /// Whether gdb can stop thread `t` at all: one that can't (a read-only core) is always running
+    fn can_stop(&self, _t: usize) -> bool {
+        true
+    }
+    /// Non-stop: `t` alone resumed, halted, and whether it's halted now
+    fn resume_thread(&mut self, _t: usize) -> Result<(), String> {
+        self.resume_all()
+    }
+    fn halt_thread(&mut self, _t: usize) -> Result<(), String> {
+        self.halt_all()
+    }
+    fn thread_halted(&mut self, t: usize) -> Result<bool, String> {
+        Ok(self.stopped()? == Some(t))
+    }
     fn detach(&mut self) -> Result<(), String> {
         self.resume_all()
     }
@@ -229,6 +248,13 @@ pub struct Session<T: Target> {
     /// A session that can't serve anything (the core it was asked for isn't there): every packet that would touch
     /// the target is answered `E.<this>`, which gdb shows as the reason, instead of the server not listening at all
     pub refuse: Option<String>,
+    /// QNonStop:1 taken
+    non_stop: bool,
+    /// non-stop: the threads gdb has running (one that can't stop is always running)
+    running: Vec<bool>,
+    /// non-stop: stop replies not yet taken by gdb; the first is the one in flight while `notifying`
+    stops: VecDeque<String>,
+    notifying: bool,
 }
 
 pub enum Next {
@@ -241,7 +267,176 @@ pub enum Next {
 
 impl<T: Target> Session<T> {
     pub fn new(t: T, arch: &str) -> Session<T> {
-        Session { t, arch: arch.into(), cur: 0, cont: None, last: 0, hit: None, no_ack: false, log: None, poll: Duration::from_millis(20), refuse: None }
+        let running = (0..t.threads()).map(|n| !t.can_stop(n)).collect();
+        Session { t, arch: arch.into(), cur: 0, cont: None, last: 0, hit: None, no_ack: false, log: None, poll: Duration::from_millis(20), refuse: None, non_stop: false, running, stops: VecDeque::new(), notifying: false }
+    }
+
+    fn stop_of(&self, t: usize, sig: u8, hit: Option<(u8, u32)>) -> String {
+        let w = match hit {
+            Some((k, a)) => format!("{}:{a:x};", match k {
+                3 => "rwatch",
+                4 => "awatch",
+                _ => "watch",
+            }),
+            None => String::new(),
+        };
+        format!("T{sig:02x}{w}thread:{:x};", t + 1)
+    }
+
+    /// Non-stop: `?` puts every stopped thread's stop in the queue, the first as the reply (the rest by vStopped)
+    fn ns_status(&mut self) -> String {
+        self.stops.clear();
+        for t in 0..self.t.threads() {
+            if !self.running[t] {
+                let r = self.stop_of(t, if t == self.last { 5 } else { 0 }, if t == self.last { self.hit } else { None });
+                self.stops.push_back(r);
+            }
+        }
+        match self.stops.front() {
+            Some(r) => {
+                self.notifying = true;
+                r.clone()
+            }
+            None => {
+                self.notifying = false;
+                "OK".into()
+            }
+        }
+    }
+
+    fn vstopped(&mut self) -> String {
+        if !self.notifying {
+            return "OK".into();
+        }
+        self.stops.pop_front();
+        match self.stops.front() {
+            Some(r) => r.clone(),
+            None => {
+                self.notifying = false;
+                "OK".into()
+            }
+        }
+    }
+
+    /// vCont;ACTION[:THREAD]...: c/C, s/S (a signal is dropped) and t (non-stop). In all-stop a step steps that
+    /// thread alone (the others don't run meanwhile) and a continue runs everything as `c`; in non-stop each
+    /// thread takes the leftmost action that names it, or the first with no thread
+    fn vcont(&mut self, args: &str) -> Next {
+        let mut acts: Vec<(u8, Option<usize>)> = vec![];
+        for a in args.split(';') {
+            let (k, th) = match a.split_once(':') {
+                Some((k, th)) => (k, Some(th)),
+                None => (a, None),
+            };
+            let k = match k.as_bytes().first() {
+                Some(b'c') | Some(b'C') => b'c',
+                Some(b's') | Some(b'S') => b's',
+                Some(b't') => b't',
+                _ => return Next::Reply("E01".into()),
+            };
+            let t = match th {
+                None | Some("-1") => None,
+                Some(x) => match self.thread(x) {
+                    Some(t) => Some(t),
+                    None => return Next::Reply("E01".into()),
+                },
+            };
+            acts.push((k, t));
+        }
+        if !self.non_stop {
+            if let Some(&(_, t)) = acts.iter().find(|a| a.0 == b's') {
+                let t = t.unwrap_or(self.cur);
+                return Next::Reply(match self.t.step(t) {
+                    Ok(()) => {
+                        self.hit = None;
+                        self.last = t;
+                        self.cur = t;
+                        self.stop_reply()
+                    }
+                    Err(m) => format!("E.{m}"),
+                });
+            }
+            if acts.iter().any(|a| a.0 == b'c') {
+                return Next::Run;
+            }
+            return Next::Reply("E01".into());
+        }
+        let n = self.t.threads();
+        let mut done = vec![false; n];
+        for (k, which) in acts {
+            for t in 0..n {
+                if done[t] || which.is_some_and(|w| w != t) {
+                    continue;
+                }
+                done[t] = true;
+                let stoppable = self.t.can_stop(t);
+                match k {
+                    // a thread that can't stop (a read-only core) runs whatever gdb thinks: `t` gets it a stop
+                    // reply all the same (gdb pauses every thread to step one off a watchpoint, and waits for
+                    // each), `c` puts gdb's view back to running; the core is never touched
+                    b'c' if !stoppable => self.running[t] = true,
+                    b't' if !stoppable && self.running[t] => {
+                        self.running[t] = false;
+                        let r = self.stop_of(t, 0, None);
+                        self.stops.push_back(r);
+                    }
+                    b'c' if stoppable && !self.running[t] => {
+                        if let Err(m) = self.t.resume_thread(t) {
+                            return Next::Reply(format!("E.{m}"));
+                        }
+                        self.running[t] = true;
+                        if self.last == t {
+                            self.hit = None;
+                        }
+                    }
+                    b's' if !stoppable && which.is_none() => {}
+                    b's' => match self.t.step(t) {
+                        Ok(()) => {
+                            self.last = t;
+                            self.hit = None;
+                            let r = self.stop_of(t, 5, None);
+                            self.stops.push_back(r);
+                        }
+                        Err(m) => return Next::Reply(format!("E.{m}")),
+                    },
+                    b't' if stoppable && self.running[t] => {
+                        if let Err(m) = self.t.halt_thread(t) {
+                            return Next::Reply(format!("E.{m}"));
+                        }
+                        self.running[t] = false;
+                        let r = self.stop_of(t, 0, None);
+                        self.stops.push_back(r);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Next::Reply("OK".into())
+    }
+
+    /// Non-stop: a running thread that has halted (a breakpoint, a watchpoint) goes in the stop queue
+    fn poll_stops(&mut self) {
+        for t in 0..self.t.threads() {
+            if !self.running[t] || !self.t.can_stop(t) {
+                continue;
+            }
+            match self.t.thread_halted(t) {
+                Ok(true) => {
+                    self.running[t] = false;
+                    self.last = t;
+                    self.hit = self.t.stop_watch(t);
+                    let r = self.stop_of(t, 5, self.hit);
+                    self.stops.push_back(r);
+                }
+                Ok(false) => {}
+                Err(m) => self.say(&format!("(polling: {m})")),
+            }
+        }
+    }
+
+    /// Non-stop: registers of a running thread aren't there to read (or write)
+    fn ns_running(&self, t: usize) -> Option<String> {
+        (self.non_stop && self.running[t] && self.t.can_stop(t)).then(|| format!("E.thread {} is running", t + 1))
     }
 
     fn stop_reply(&self) -> String {
@@ -284,7 +479,9 @@ impl<T: Target> Session<T> {
             return Next::Reply(r);
         }
         let r = match s.as_bytes().first() {
+            Some(b'?') if self.non_stop => self.ns_status(),
             Some(b'?') => self.stop_reply(),
+            Some(b'g' | b'p' | b'P' | b'M' | b'X') if self.ns_running(self.cur).is_some() => self.ns_running(self.cur).unwrap_or_default(),
             Some(b'g') => match self.t.read_regs_opt(self.cur) {
                 Ok(r) => r.iter().map(reg_hex).collect(),
                 Err(m) => e(m),
@@ -439,7 +636,10 @@ impl<T: Target> Session<T> {
                 Ok(()) => "OK".into(),
                 Err(m) => e(m),
             },
-            // vCont, vFile, vMustReplyEmpty and the rest: not supported, so gdb uses Hc/s/c
+            Some(b'v') if s == "vCont?" => "vCont;c;C;s;S;t".into(),
+            Some(b'v') if s.starts_with("vCont;") => return self.vcont(&s["vCont;".len()..]),
+            Some(b'v') if s == "vStopped" => self.vstopped(),
+            // vFile, vMustReplyEmpty and the rest: not supported
             Some(b'q') | Some(b'Q') => self.query(&s),
             _ => String::new(),
         };
@@ -449,7 +649,26 @@ impl<T: Target> Session<T> {
     fn query(&mut self, s: &str) -> String {
         if s.starts_with("qSupported") {
             let map = if self.t.memory_map().is_some() { ";qXfer:memory-map:read+" } else { "" };
-            return format!("PacketSize=4000;qXfer:features:read+;QStartNoAckMode+{map}");
+            let ns = if self.t.non_stop().is_ok() { ";QNonStop+" } else { "" };
+            return format!("PacketSize=4000;qXfer:features:read+;QStartNoAckMode+{map}{ns}");
+        }
+        if let Some(v) = s.strip_prefix("QNonStop:") {
+            return match v {
+                "0" => {
+                    self.non_stop = false;
+                    self.stops.clear();
+                    self.notifying = false;
+                    "OK".into()
+                }
+                "1" => match self.t.non_stop() {
+                    Ok(()) => {
+                        self.non_stop = true;
+                        "OK".into()
+                    }
+                    Err(m) => format!("E.{m}"),
+                },
+                _ => "E01".into(),
+            };
         }
         if s == "QStartNoAckMode" {
             self.no_ack = true;
@@ -537,6 +756,12 @@ impl<T: Target> Session<T> {
                 _ => {}
             }
         }
+        self.recv_body(c)
+    }
+
+    /// A packet's body once its '$' is read
+    fn recv_body<C: Conn>(&mut self, c: &mut C) -> std::io::Result<Result<Vec<u8>, ()>> {
+        let mut b = [0u8; 1];
         let mut body = Vec::new();
         loop {
             if c.read(&mut b)? == 0 {
@@ -593,10 +818,35 @@ impl<T: Target> Session<T> {
         Ok(self.stop_reply())
     }
 
+    /// A notification (non-stop's %Stop): no ack either way
+    fn notify<C: Conn>(&mut self, c: &mut C, body: &str) -> std::io::Result<()> {
+        let sum = body.bytes().fold(0u8, |a, b| a.wrapping_add(b));
+        self.say(&format!("-> %{body}"));
+        c.write_all(format!("%{body}#{sum:02x}").as_bytes())?;
+        c.flush()
+    }
+
     /// Serve one gdb connection until it detaches, kills or goes away
     pub fn serve<C: Conn>(&mut self, c: &mut C) -> std::io::Result<()> {
         loop {
-            let p = match self.recv(c)? {
+            if self.non_stop {
+                // between packets: a thread that stopped is announced, one at a time (gdb drains with vStopped)
+                if !self.notifying {
+                    if self.running.iter().enumerate().any(|(t, &r)| r && self.t.can_stop(t)) {
+                        self.poll_stops();
+                    }
+                    if let Some(r) = self.stops.front().cloned() {
+                        self.notifying = true;
+                        self.notify(c, &format!("Stop:{r}"))?;
+                    }
+                }
+                match c.poll_byte(self.poll)? {
+                    Some(b'$') => {}
+                    // ^C in non-stop: gdb sends vCont;t instead, so it's dropped, as stray acks are
+                    Some(_) | None => continue,
+                }
+            }
+            let p = match if self.non_stop { self.recv_body(c)? } else { self.recv(c)? } {
                 Ok(p) => p,
                 // ^C while halted: say where it is
                 Err(()) => {
@@ -614,6 +864,26 @@ impl<T: Target> Session<T> {
                 }
                 Next::End(r) => {
                     self.send(c, &r)?;
+                    // what gdb still sends (a vStopped for a stop it hadn't taken, an ack) answered until it
+                    // closes or is quiet for 200 ms: closing on unread bytes resets the connection (GC2 run c), and
+                    // a vStopped left unanswered has gdb call the detach a closed connection (run d, 2026-12-07)
+                    for _ in 0..50 {
+                        match c.poll_byte(Duration::from_millis(200)) {
+                            Ok(Some(b'$')) => match self.recv_body(c) {
+                                Ok(Ok(p)) => {
+                                    self.say(&format!("<- {} (after the detach)", String::from_utf8_lossy(&p)));
+                                    if let Next::Reply(r) = self.handle(&p) {
+                                        if self.send(c, &r).is_err() {
+                                            break;
+                                        }
+                                    }
+                                }
+                                _ => break,
+                            },
+                            Ok(Some(_)) => {}
+                            _ => break,
+                        }
+                    }
                     return Ok(());
                 }
             }
@@ -624,7 +894,7 @@ impl<T: Target> Session<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::{BTreeMap, VecDeque};
+    use std::collections::BTreeMap;
 
     struct Mock {
         regs: [[u32; NREGS]; 2],
@@ -636,11 +906,13 @@ mod tests {
         calls: Vec<String>,
         watch: bool,
         watches: Vec<(u8, u32)>,
+        /// thread 2 can't be stopped (a read-only Core1), and non-stop is offered
+        ro1: bool,
     }
 
     impl Default for Mock {
         fn default() -> Mock {
-            Mock { regs: [[0; NREGS]; 2], mem: BTreeMap::new(), breaks: vec![], running: false, stops: VecDeque::new(), calls: vec![], watch: false, watches: vec![] }
+            Mock { regs: [[0; NREGS]; 2], mem: BTreeMap::new(), breaks: vec![], running: false, stops: VecDeque::new(), calls: vec![], watch: false, watches: vec![], ro1: false }
         }
     }
 
@@ -712,6 +984,23 @@ mod tests {
         }
         fn stop_watch(&mut self, _t: usize) -> Option<(u8, u32)> {
             self.watches.first().copied()
+        }
+        fn non_stop(&self) -> Result<(), String> {
+            if self.ro1 { Ok(()) } else { Err("all-stop only".into()) }
+        }
+        fn can_stop(&self, t: usize) -> bool {
+            !(self.ro1 && t == 1)
+        }
+        fn resume_thread(&mut self, t: usize) -> Result<(), String> {
+            self.calls.push(format!("resume {t}"));
+            Ok(())
+        }
+        fn halt_thread(&mut self, t: usize) -> Result<(), String> {
+            self.calls.push(format!("halt {t}"));
+            Ok(())
+        }
+        fn thread_halted(&mut self, t: usize) -> Result<bool, String> {
+            Ok(self.stops.pop_front().flatten() == Some(t))
         }
     }
 
@@ -785,7 +1074,7 @@ mod tests {
         let mut s = Session::new(m, "powerpc:vle");
         assert_eq!(reply(&mut s, "Z2,40001000,4"), "OK");
         assert!(reply(&mut s, "Z3,40002000,8").starts_with("E."));
-        let mut p = Pipe { inp: VecDeque::new(), out: vec![] };
+        let mut p = Pipe { inp: VecDeque::new(), out: vec![], ns: false };
         assert_eq!(s.run(&mut p).unwrap(), "T05watch:40001000;thread:1;");
         assert_eq!(reply(&mut s, "?"), "T05watch:40001000;thread:1;");
         // a step's stop isn't the watchpoint's
@@ -812,10 +1101,12 @@ mod tests {
         assert!(s.t.calls.is_empty());
     }
 
-    /// A byte pipe: what gdb sends queued up front, what the server writes kept
+    /// A byte pipe: what gdb sends queued up front, what the server writes kept. `ns`: the non-stop loop polls for
+    /// every byte, so the pipe hands over whatever is next (and EOF when empty)
     struct Pipe {
         inp: VecDeque<u8>,
         out: Vec<u8>,
+        ns: bool,
     }
     impl Read for Pipe {
         fn read(&mut self, b: &mut [u8]) -> std::io::Result<usize> {
@@ -839,6 +1130,12 @@ mod tests {
     }
     impl Conn for Pipe {
         fn poll_byte(&mut self, _d: Duration) -> std::io::Result<Option<u8>> {
+            if self.ns {
+                return match self.inp.pop_front() {
+                    Some(b) => Ok(Some(b)),
+                    None => Err(std::io::Error::new(ErrorKind::UnexpectedEof, "gdb went")),
+                };
+            }
             // a '$' starts gdb's next packet: not a ^C, and not ours to take
             match self.inp.front() {
                 Some(0x03) => Ok(self.inp.pop_front()),
@@ -860,7 +1157,7 @@ mod tests {
         inp += "+";
         inp += &pkt("D");
         inp += "+";
-        let mut p = Pipe { inp: inp.bytes().collect(), out: vec![] };
+        let mut p = Pipe { inp: inp.bytes().collect(), out: vec![], ns: false };
         s.serve(&mut p).unwrap();
         let out = String::from_utf8(p.out).unwrap();
         assert_eq!(out, format!("+{}+{}", pkt("T05thread:2;"), pkt("OK")));
@@ -877,9 +1174,84 @@ mod tests {
         inp += "\x03+";
         inp += &pkt("k");
         inp += "+";
-        let mut p = Pipe { inp: inp.bytes().collect(), out: vec![] };
+        let mut p = Pipe { inp: inp.bytes().collect(), out: vec![], ns: false };
         s.serve(&mut p).unwrap();
         let out = String::from_utf8(p.out).unwrap();
         assert_eq!(out, format!("-+{}+{}+{}", pkt("QC1"), pkt("T05thread:1;"), pkt("")));
+    }
+
+    #[test]
+    fn vcont_in_all_stop() {
+        let mut s = Session::new(Mock::default(), "powerpc:vle");
+        assert_eq!(reply(&mut s, "vCont?"), "vCont;c;C;s;S;t");
+        assert_eq!(reply(&mut s, "vCont;s:2;c"), "T05thread:2;");
+        assert_eq!(reply(&mut s, "vCont;S05:1"), "T05thread:1;");
+        assert_eq!(s.t.calls, vec!["step 1", "step 0"]);
+        assert_eq!(reply(&mut s, "vCont;c"), "<run>");
+        assert_eq!(reply(&mut s, "vCont;C05:-1"), "<run>");
+        // t is non-stop's; an unknown action or thread is an error
+        assert_eq!(reply(&mut s, "vCont;t:1"), "E01");
+        assert_eq!(reply(&mut s, "vCont;x"), "E01");
+        assert_eq!(reply(&mut s, "vCont;s:9"), "E01");
+        // QNonStop refused where the target doesn't offer it
+        assert!(!reply(&mut s, "qSupported:multiprocess+").contains("QNonStop"));
+        assert_eq!(reply(&mut s, "QNonStop:1"), "E.all-stop only");
+    }
+
+    #[test]
+    fn non_stop_core1_always_running() {
+        let mut s = Session::new(Mock { ro1: true, ..Mock::default() }, "powerpc:vle");
+        assert!(reply(&mut s, "qSupported:multiprocess+").contains(";QNonStop+"));
+        assert_eq!(reply(&mut s, "QNonStop:1"), "OK");
+        // Core0 stopped (its stop the reply, nothing more by vStopped); Core1 running, so no stop for it
+        assert_eq!(reply(&mut s, "?"), "T05thread:1;");
+        assert_eq!(reply(&mut s, "vStopped"), "OK");
+        assert_eq!(reply(&mut s, "vCont;c:1"), "OK");
+        assert_eq!(s.t.calls, vec!["resume 0"]);
+        // a running thread's registers aren't there; Core1's (read-only) are
+        assert_eq!(reply(&mut s, "g"), "E.thread 1 is running");
+        assert_eq!(reply(&mut s, "M40000000,1:00"), "E.thread 1 is running");
+        assert_eq!(reply(&mut s, "Hg2"), "OK");
+        assert_eq!(reply(&mut s, "g").len(), NREGS * 8);
+        // stop everything: Core0 halts (T00, asked for); Core1 can't, so it gets the stop reply gdb waits for and
+        // isn't touched
+        assert_eq!(reply(&mut s, "Hg1"), "OK");
+        assert_eq!(reply(&mut s, "vCont;t"), "OK");
+        assert_eq!(s.t.calls, vec!["resume 0", "halt 0"]);
+        assert_eq!(s.stops, ["T00thread:1;", "T00thread:2;"]);
+        // already stopped: no second stop
+        assert_eq!(reply(&mut s, "vCont;t:1"), "OK");
+        assert_eq!(s.stops.len(), 2);
+        // gdb resumes Core1's view: nothing called
+        assert_eq!(reply(&mut s, "vCont;c:2"), "OK");
+        assert_eq!(s.t.calls, vec!["resume 0", "halt 0"]);
+        // a step on Core1 is the target's refusal; on Core0 it's a T05
+        s.stops.clear();
+        assert_eq!(reply(&mut s, "vCont;s:1"), "OK");
+        assert_eq!(s.stops, ["T05thread:1;"]);
+        assert_eq!(reply(&mut s, "QNonStop:0"), "OK");
+        assert!(s.stops.is_empty());
+    }
+
+    #[test]
+    fn framing_non_stop_stop_notification() {
+        let m = Mock { ro1: true, stops: [Some(0)].into_iter().collect(), ..Mock::default() };
+        let mut s = Session::new(m, "powerpc:vle");
+        let mut inp = pkt("QNonStop:1");
+        inp += "+";
+        inp += &pkt("vCont;c:1");
+        inp += "+";
+        inp += &pkt("vStopped");
+        inp += "+";
+        inp += &pkt("D");
+        inp += "+";
+        let mut p = Pipe { inp: inp.bytes().collect(), out: vec![], ns: true };
+        s.serve(&mut p).unwrap();
+        let out = String::from_utf8(p.out).unwrap();
+        let note = "Stop:T05thread:1;";
+        let sum = note.bytes().fold(0u8, |a, b| a.wrapping_add(b));
+        assert_eq!(out, format!("+{}+{}%{note}#{sum:02x}+{}+{}", pkt("OK"), pkt("OK"), pkt("OK"), pkt("OK")));
+        // D: detach resumes everything
+        assert_eq!(s.t.calls, vec!["resume 0", "resume_all"]);
     }
 }

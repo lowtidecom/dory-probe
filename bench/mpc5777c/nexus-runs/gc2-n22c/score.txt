@@ -1,0 +1,174 @@
+b1-start NCF_S1 0x00000c00 ncf42 1 | COUNT STEPS0 STEPS1 DONE: 0x00015b97 0x0000ade6 0x0000adf3 0x00000000 --> 0x0001ef93 0x0000f7ec 0x0000f7f8 0x00000000
+b1-clear NCF 42: cleared
+b1-pre NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x00048e12 0x00024724 0x00024730 0x00000000 --> 0x000521fb 0x00029130 0x00029144 0x00000000
+b1 gdb rc=0
+b1 server rc=0 {"ok":true,"cores":2,"core1":"read-only","err":null}
+b1   
+b1   Thread 1 stopped.
+b1   ==connect
+b1   * 1    Thread 1 (Core0)            0x400003b2 in ?? ()
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   ==Core1 counts while Core0 stopped
+b1   0x40040000:	0x0005b2ec	0x0002cca3	0x0002e802	0x00000000
+b1   0x40040000:	0x00062238	0x0002cca3	0x0003585a	0x00000000
+b1   ==t1 watch STEPS0, continue in the foreground
+b1   [Switching to thread 1 (Thread 1)]
+b1   Hardware watchpoint 1: *(unsigned int *)0x40040004
+b1   
+b1   Thread 1 hit Hardware watchpoint 1: *(unsigned int *)0x40040004
+b1   
+b1   * 1    Thread 1 (Core0)            0x400003c2 in ?? ()
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   ==t1 stepi
+b1   ==ncf
+b1   ==t2 refused
+b1   [Switching to thread 2 (Thread 2)](running)
+b1   error: stepi: Cannot execute this command while the selected thread is running.
+b1   error: set var *(unsigned int *)0x40040010 = 1: Cannot access memory at address 0x40040010
+b1   ==t1 continue in the background, then interrupt
+b1   [Switching to thread 1 (Thread 1)]
+b1   0x40040000:	0x0007292a	0x0002cca4	0x00045f39	0x00000000
+b1   ==status
+b1   core 0: OSR 0x209 [MCLK DEBUG] pc 0x400003ca
+b1   core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x40000460
+b1   ==detach
+b1   error: detach: Remote communication error.  Target disconnected: error while reading: Connection reset by peer.
+b1   server <- vCont?
+b1   server <- QNonStop:1
+b1   server <- ?
+b1   server <- vStopped
+b1   server <- vCont;c
+b1   server -> %Stop:T05watch:40040004;thread:1;
+b1   server <- vStopped
+b1   server <- vCont;t:2
+b1   server -> %Stop:T00thread:2;
+b1   server <- vStopped
+b1   server <- vCont;s:1
+b1   server -> %Stop:T05thread:1;
+b1   server <- vStopped
+b1   server <- vCont;s:1;c
+b1   server -> %Stop:T05thread:1;
+b1   server <- vStopped
+b1   server <- vCont;s:1;c
+b1   server -> %Stop:T05thread:1;
+b1   server <- vStopped
+b1   server <- vCont;t:2
+b1   server -> %Stop:T00thread:2;
+b1-after NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x0008543f 0x000323b8 0x000530e0 0x00000000 --> 0x0008eae2 0x00036f16 0x00057c4c 0x00000000
+
+b2-start NCF_S1 0x00000c00 ncf42 1 | COUNT STEPS0 STEPS1 DONE: 0x00015ffb 0x0000b01a 0x0000b031 0x00000000 --> 0x0001f65b 0x0000fb60 0x0000fb79 0x00000000
+b2-clear NCF 42: cleared
+b2-pre NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x00049fe1 0x00025013 0x00025020 0x00000000 --> 0x000534d3 0x00029a9a 0x00029aae 0x00000000
+b2 gdb rc=0
+b2 server rc=0 {"ok":true,"cores":2,"core1":"read-only","err":null}
+b2   
+b2   Thread 1 stopped.
+b2   ==connect
+b2   * 1    Thread 1 (Core0)            0x400003b2 in ?? ()
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   ==Core1 counts while Core0 stopped
+b2   0x40040000:	0x0005c5dc	0x0002d621	0x0002f157	0x00000000
+b2   0x40040000:	0x00063533	0x0002d621	0x000361ba	0x00000000
+b2   ==t1 watch STEPS0, continue in the foreground
+b2   [Switching to thread 1 (Thread 1)]
+b2   Hardware watchpoint 1: *(unsigned int *)0x40040004
+b2   
+b2   Thread 1 hit Hardware watchpoint 1: *(unsigned int *)0x40040004
+b2   
+b2   * 1    Thread 1 (Core0)            0x400003c2 in ?? ()
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   ==t1 stepi
+b2   ==ncf
+b2   ==t2 refused
+b2   [Switching to thread 2 (Thread 2)](running)
+b2   error: stepi: Cannot execute this command while the selected thread is running.
+b2   error: set var *(unsigned int *)0x40040010 = 1: Cannot access memory at address 0x40040010
+b2   ==t1 continue in the background, then interrupt
+b2   [Switching to thread 1 (Thread 1)]
+b2   0x40040000:	0x000723fa	0x0002d622	0x00045089	0x00000000
+b2   ==status
+b2   core 0: OSR 0x209 [MCLK DEBUG] pc 0x400003ca
+b2   core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x40000496
+b2   ==detach
+b2   error: detach: Remote communication error.  Target disconnected: error while reading: Connection reset by peer.
+b2   server <- vCont?
+b2   server <- QNonStop:1
+b2   server <- ?
+b2   server <- vStopped
+b2   server <- vCont;c
+b2   server -> %Stop:T05watch:40040004;thread:1;
+b2   server <- vStopped
+b2   server <- vCont;t:2
+b2   server -> %Stop:T00thread:2;
+b2   server <- vStopped
+b2   server <- vCont;s:1
+b2   server -> %Stop:T05thread:1;
+b2   server <- vStopped
+b2   server <- vCont;s:1;c
+b2   server -> %Stop:T05thread:1;
+b2   server <- vStopped
+b2   server <- vCont;s:1;c
+b2   server -> %Stop:T05thread:1;
+b2   server <- vStopped
+b2   server <- vCont;t:2
+b2   server -> %Stop:T00thread:2;
+b2-after NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x00084e82 0x00032cec 0x000521dc 0x00000000 --> 0x0008e3d5 0x000377a8 0x00056ca8 0x00000000
+
+b3-start NCF_S1 0x00000c00 ncf42 1 | COUNT STEPS0 STEPS1 DONE: 0x00015c68 0x0000ae52 0x0000ae60 0x00000000 --> 0x0001f231 0x0000f953 0x0000f96a 0x00000000
+b3-clear NCF 42: cleared
+b3-pre NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x0004a35e 0x000251c7 0x000251d4 0x00000000 --> 0x000536ce 0x00029b99 0x00029bae 0x00000000
+b3 gdb rc=0
+b3 server rc=0 {"ok":true,"cores":2,"core1":"read-only","err":null}
+b3   
+b3   Thread 1 stopped.
+b3   ==connect
+b3   * 1    Thread 1 (Core0)            0x400003c6 in ?? ()
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   ==Core1 counts while Core0 stopped
+b3   0x40040000:	0x0005c868	0x0002d717	0x0002f2fe	0x00000000
+b3   0x40040000:	0x000637e7	0x0002d717	0x0003639a	0x00000000
+b3   ==t1 watch STEPS0, continue in the foreground
+b3   [Switching to thread 1 (Thread 1)]
+b3   Hardware watchpoint 1: *(unsigned int *)0x40040004
+b3   
+b3   Thread 1 hit Hardware watchpoint 1: *(unsigned int *)0x40040004
+b3   
+b3   * 1    Thread 1 (Core0)            0x400003c2 in ?? ()
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   ==t1 stepi
+b3   ==ncf
+b3   ==t2 refused
+b3   [Switching to thread 2 (Thread 2)](running)
+b3   error: stepi: Cannot execute this command while the selected thread is running.
+b3   error: set var *(unsigned int *)0x40040010 = 1: Cannot access memory at address 0x40040010
+b3   ==t1 continue in the background, then interrupt
+b3   [Switching to thread 1 (Thread 1)]
+b3   0x40040000:	0x000729a9	0x0002d718	0x0004553e	0x00000000
+b3   ==status
+b3   core 0: OSR 0x209 [MCLK DEBUG] pc 0x400003ca
+b3   core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x40000460
+b3   ==detach
+b3   error: detach: Remote communication error.  Target disconnected: error while reading: Connection reset by peer.
+b3   server <- vCont?
+b3   server <- QNonStop:1
+b3   server <- ?
+b3   server <- vStopped
+b3   server <- vCont;c
+b3   server -> %Stop:T05watch:40040004;thread:1;
+b3   server <- vStopped
+b3   server <- vCont;t:2
+b3   server -> %Stop:T00thread:2;
+b3   server <- vStopped
+b3   server <- vCont;s:1
+b3   server -> %Stop:T05thread:1;
+b3   server <- vStopped
+b3   server <- vCont;s:1;c
+b3   server -> %Stop:T05thread:1;
+b3   server <- vStopped
+b3   server <- vCont;s:1;c
+b3   server -> %Stop:T05thread:1;
+b3   server <- vStopped
+b3   server <- vCont;t:2
+b3   server -> %Stop:T00thread:2;
+b3-after NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x00085a48 0x00032ee0 0x00052bb4 0x00000000 --> 0x0008f10f 0x00037a57 0x00057730 0x00000000
+

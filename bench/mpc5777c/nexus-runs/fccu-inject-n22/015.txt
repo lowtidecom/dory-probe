@@ -1,0 +1,7 @@
+$ dory e200 safety inject 0 --reaction alarm
+NCF 0 faked (the alarm reaction for the run): Fault (STAT 0x1b), ALRM_STAT (0x2), its status bit set
+cleared: Normal after 1 STAT read, the bit clear
+configuration put back as found (NCF_E, NCF_TOE, IRQ_ALARM_EN, NCFS_CFG, NCF_TO)
+(FCCU_TRANS_LOCK was written with its unlock key, 0xBC, to get into CONFIG; it resets locked and stays unlocked until the next reset)
+dory e200 safety inject: the FCCU wasn't in Alarm after the fake
+(rc 1)

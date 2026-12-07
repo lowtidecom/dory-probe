@@ -1,0 +1,78 @@
+b1-start NCF_S1 0x00000c00 ncf42 1 | COUNT STEPS0 STEPS1 DONE: 0x00016a57 0x0000b557 0x0000b56b 0x00000000 --> 0x0001ffe0 0x00010010 0x0001001b 0x00000000
+b1-clear NCF 42: cleared
+b1-pre NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x0004a20a 0x00025120 0x00025139 0x00000000 --> 0x000536d5 0x00029b98 0x00029bab 0x00000000
+b1 gdb rc=124
+b1 server rc=0 {"ok":true,"cores":2,"core1":"read-only","err":null}
+b1   
+b1   Thread 1 stopped.
+b1   ==connect
+b1   * 1    Thread 1 (Core0)            0x4000035a in ?? ()
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   ==Core1 counts while Core0 stopped
+b1   0x40040000:	0x0005ae6a	0x0002d736	0x0002d734	0x00000000
+b1   0x40040000:	0x0005ae6a	0x0002d736	0x0002d734	0x00000000
+b1   ==t1 watch STEPS0, continue in the foreground
+b1   [Switching to thread 1 (Thread 1)]
+b1   Hardware watchpoint 1: *(unsigned int *)0x40040004
+b1   server <- vCont?
+b1   server <- QNonStop:1
+b1   server <- ?
+b1   server <- vStopped
+b1   server <- vCont;c
+b1   server -> %Stop:T05watch:40040004;thread:1;
+b1   server <- vStopped
+b1   server <- vCont;t:2
+b1-after NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x006a3a98 0x00032ca4 0x00670e5d 0x00000000 --> 0x006ad06a 0x0003778d 0x00675943 0x00000000
+
+b2-start NCF_S1 0x00000c00 ncf42 1 | COUNT STEPS0 STEPS1 DONE: 0x00015960 0x0000acc8 0x0000acde 0x00000000 --> 0x0001edfd 0x0000f722 0x0000f733 0x00000000
+b2-clear NCF 42: cleared
+b2-pre NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x00049087 0x00024869 0x0002487b 0x00000000 --> 0x000525ef 0x00029328 0x00029340 0x00000000
+b2 gdb rc=124
+b2 server rc=0 {"ok":true,"cores":2,"core1":"read-only","err":null}
+b2   
+b2   Thread 1 stopped.
+b2   ==connect
+b2   * 1    Thread 1 (Core0)            0x400003b2 in ?? ()
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   ==Core1 counts while Core0 stopped
+b2   0x40040000:	0x0005b8a7	0x0002cfd5	0x0002ea7b	0x00000000
+b2   0x40040000:	0x000627c2	0x0002cfd5	0x00035ab2	0x00000000
+b2   ==t1 watch STEPS0, continue in the foreground
+b2   [Switching to thread 1 (Thread 1)]
+b2   Hardware watchpoint 1: *(unsigned int *)0x40040004
+b2   server <- vCont?
+b2   server <- QNonStop:1
+b2   server <- ?
+b2   server <- vStopped
+b2   server <- vCont;c
+b2   server -> %Stop:T05watch:40040004;thread:1;
+b2   server <- vStopped
+b2   server <- vCont;t:2
+b2-after NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x006ac5ec 0x00032846 0x00679df4 0x00000000 --> 0x006b59a7 0x00037222 0x0067e7ce 0x00000000
+
+b3-start NCF_S1 0x00000c00 ncf42 1 | COUNT STEPS0 STEPS1 DONE: 0x000167dd 0x0000b419 0x0000b42c 0x00000000 --> 0x0001fef2 0x0000ffab 0x0000ffbe 0x00000000
+b3-clear NCF 42: cleared
+b3-pre NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x00049d2f 0x00024eb5 0x00024ec7 0x00000000 --> 0x000531cb 0x00029904 0x00029912 0x00000000
+b3 gdb rc=124
+b3 server rc=0 {"ok":true,"cores":2,"core1":"read-only","err":null}
+b3   
+b3   Thread 1 stopped.
+b3   ==connect
+b3   * 1    Thread 1 (Core0)            0x400003b2 in ?? ()
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   ==Core1 counts while Core0 stopped
+b3   0x40040000:	0x0005c72c	0x0002d6e4	0x0002f1fb	0x00000000
+b3   0x40040000:	0x0006368d	0x0002d6e4	0x0003625d	0x00000000
+b3   ==t1 watch STEPS0, continue in the foreground
+b3   [Switching to thread 1 (Thread 1)]
+b3   Hardware watchpoint 1: *(unsigned int *)0x40040004
+b3   server <- vCont?
+b3   server <- QNonStop:1
+b3   server <- ?
+b3   server <- vStopped
+b3   server <- vCont;c
+b3   server -> %Stop:T05watch:40040004;thread:1;
+b3   server <- vStopped
+b3   server <- vCont;t:2
+b3-after NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x006acee4 0x00032d2b 0x0067a205 0x00000000 --> 0x006b6396 0x00037795 0x0067ec6c 0x00000000
+

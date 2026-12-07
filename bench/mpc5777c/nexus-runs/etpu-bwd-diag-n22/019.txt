@@ -1,0 +1,8 @@
+$ dory e200 etpu go --data 0x18c --mask 0x0200 --rw write --engine c --wait 2
+halted at microPC 0x07d0, before a write to SDM 0x018c (breakpoint 2, cleared)
+eTPU_C (NSEDI ENGINE1): halted
+DC 0x00002000 DBE
+DS 0x10002024 HAT DBS HWB BP:BWC2
+microPC 0x07d0
+CFSR 0x10310834: V 0 N 0 C 0 Z 1 MV 0 MN 0 MC 0 MZ 0 TDL1 0 TDL2 0 MRL1 1 MRL2 1 LSR 0 SMLCK 0 FM 1 SRI 0 HSR 0 FLAG0 1 FLAG1 0 MRLE1 0 MRLE2 0 ITDL1 0 ITDL2 0 IMRL1 1 IMRL2 1 PSS 0 PSTI 1 PSTO 0 OBE 0
+(rc 0)

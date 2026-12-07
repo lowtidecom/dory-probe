@@ -1,0 +1,69 @@
+The target is set to big endian.
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+
+Thread 1 stopped.
+0x4000032c in ?? ()
+==connect
+  Id   Target Id                   Frame 
+* 1    Thread 1 (Core0)            0x4000032c in ?? ()
+  2    Thread 2 (Core1, read-only) (running)
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+==Core1 counts while Core0 stopped
+0x40040000:	0x0005cb65	0x0002d8d0	0x0002f446	0x00000000
+0x40040000:	0x00063aac	0x0002d8d0	0x000364a6	0x00000000
+==t1 watch STEPS0, continue in the foreground
+[Switching to thread 1 (Thread 1)]
+#0  0x4000032c in ?? ()
+Hardware watchpoint 1: *(unsigned int *)0x40040004
+
+Thread 1 hit Hardware watchpoint 1: *(unsigned int *)0x40040004
+
+Old value = 186576
+New value = 186577
+0x400003c2 in ?? ()
+$1 = 0x400003c2
+  Id   Target Id                   Frame 
+* 1    Thread 1 (Core0)            0x400003c2 in ?? ()
+  2    Thread 2 (Core1, read-only) (running)
+==t1 stepi
+0x400003c6 in ?? ()
+$2 = 0x400003c6
+0x400003ca in ?? ()
+$3 = 0x400003ca
+==ncf
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+==t2 refused
+[Switching to thread 2 (Thread 2)](running)
+error: stepi: Cannot execute this command while the selected thread is running.
+error: set var *(unsigned int *)0x40040010 = 1: Cannot access memory at address 0x40040010
+==status
+core 0: OSR 0x209 [MCLK DEBUG] pc 0x400003ca
+core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x40000496
+breakpoints (IAC, on Core0): 
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+==detach
+[Inferior 1 (Remote target) detached]

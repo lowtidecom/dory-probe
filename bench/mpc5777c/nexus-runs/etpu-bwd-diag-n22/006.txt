@@ -1,0 +1,4 @@
+$ dory e200 etpu go --data 0 --mask 0 --rw write --engine c --wait 2
+dory e200 etpu go: --data: address `0`: write `0x0` (hex) or `0d0` (decimal)
+usage: dory e200 etpu go [--engine WORD] [--keep-debug] [--to MPC] [--data ADDR] [--rw WORD] [--value V] [--mask M] [--wait S] [--probe SERIAL] [--fake BENCH] [--part NAME] [--parts DIR] [--tap-enable GPn[=high|low]] [--tap-release] [--khz N|auto|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force] [--json]
+(rc 2)

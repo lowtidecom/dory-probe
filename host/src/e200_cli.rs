@@ -4155,7 +4155,10 @@ pub fn safety_inject(ctx: &mut Ctx) -> Result<(), Fail> {
         }
     ));
     let o = |v: Option<u32>| v.map_or("-".to_string(), |v| format!("{v:#x}"));
-    ctx.say(format!("freeze registers: N2AF {} A2FF {} N2FF {}, XTMR {} (CTRL after OP3 {})", o(rep.n2af), o(rep.a2ff), o(rep.n2ff), o(rep.xtmr), o(rep.fake_ctrl)));
+    // on the DEVB these read 0 even after an Alarm-to-Fault move (2026-12-07, 9 of 9), so they're said only when set
+    if [rep.n2af, rep.a2ff, rep.n2ff].iter().any(|v| v.is_some_and(|v| v != 0)) {
+        ctx.say(format!("freeze registers: N2AF {} A2FF {} N2FF {}, XTMR {}", o(rep.n2af), o(rep.a2ff), o(rep.n2ff), o(rep.xtmr)));
+    }
     match rep.polls_to_normal {
         Some(k) => ctx.say(format!("cleared: Normal after {k} STAT read{}, the bit {}", if k == 1 { "" } else { "s" }, if rep.ncf_s_after & b == 0 { "clear" } else { "still set" })),
         None => ctx.say(format!("cleared, but the FCCU is still {} (STAT {:#x})", stat_name(rep.stat_after), rep.stat_after)),
@@ -4175,7 +4178,7 @@ pub fn safety_inject(ctx: &mut Ctx) -> Result<(), Fail> {
     let st7 = rep.stat.map(|v| v & 7);
     if r == Reaction::Alarm {
         if st7 == Some(3) && alarmed {
-            ctx.say(format!("the alarm ran out into Fault before Dory's clear (NCF_TO {} IRC cycles, ~0.49 ms; the fake-to-clear batch took {} us): A2FF {}", inj::ALARM_TO, rep.fake_us, o(rep.a2ff)));
+            ctx.say(format!("the alarm ran out into Fault before Dory's clear (NCF_TO {} IRC cycles, ~0.49 ms; the fake-to-clear batch took {} us)", inj::ALARM_TO, rep.fake_us));
         } else if st7 != Some(2) {
             bad.push("the FCCU wasn't in Alarm after the fake (nor Fault after one)");
         }

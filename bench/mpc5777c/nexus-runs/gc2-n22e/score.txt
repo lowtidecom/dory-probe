@@ -1,0 +1,165 @@
+b1-start NCF_S1 0x00000c00 ncf42 1 | COUNT STEPS0 STEPS1 DONE: 0x00016072 0x0000b05c 0x0000b069 0x00000000 --> 0x0001f9b2 0x0000fd02 0x0000fd15 0x00000000
+b1-clear NCF 42: cleared
+b1-pre NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x00049e0f 0x00024f26 0x00024f33 0x00000000 --> 0x000532b1 0x00029981 0x00029994 0x00000000
+b1 gdb rc=0
+b1 server rc=0 {"ok":true,"cores":2,"core1":"read-only","err":null}
+b1   
+b1   Thread 1 stopped.
+b1   ==connect
+b1   * 1    Thread 1 (Core0)            0x4000032c in ?? ()
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   ==Core1 counts while Core0 stopped
+b1   0x40040000:	0x0005cb65	0x0002d8d0	0x0002f446	0x00000000
+b1   0x40040000:	0x00063aac	0x0002d8d0	0x000364a6	0x00000000
+b1   ==t1 watch STEPS0, continue in the foreground
+b1   [Switching to thread 1 (Thread 1)]
+b1   Hardware watchpoint 1: *(unsigned int *)0x40040004
+b1   
+b1   Thread 1 hit Hardware watchpoint 1: *(unsigned int *)0x40040004
+b1   
+b1   * 1    Thread 1 (Core0)            0x400003c2 in ?? ()
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   ==t1 stepi
+b1   ==ncf
+b1   ==t2 refused
+b1   [Switching to thread 2 (Thread 2)](running)
+b1   error: stepi: Cannot execute this command while the selected thread is running.
+b1   error: set var *(unsigned int *)0x40040010 = 1: Cannot access memory at address 0x40040010
+b1   ==status
+b1   core 0: OSR 0x209 [MCLK DEBUG] pc 0x400003ca
+b1   core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x40000496
+b1   ==detach
+b1   server <- vCont?
+b1   server <- QNonStop:1
+b1   server <- ?
+b1   server <- vStopped
+b1   server <- vCont;c
+b1   server -> %Stop:T05watch:40040004;thread:1;
+b1   server <- vStopped
+b1   server <- vCont;t:2
+b1   server -> %Stop:T00thread:2;
+b1   server <- vStopped
+b1   server <- vCont;s:1
+b1   server -> %Stop:T05thread:1;
+b1   server <- vStopped
+b1   server <- vCont;s:1;c
+b1   server -> %Stop:T05thread:1;
+b1   server <- vStopped
+b1   server <- vCont;s:1;c
+b1   server -> %Stop:T05thread:1;
+b1   server <- vStopped
+b1   server <- vCont;t:2
+b1   server -> %Stop:T00thread:2;
+b1   server <- vStopped (after the detach)
+b1-after NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x00077f67 0x00032f63 0x00045050 0x00000000 --> 0x00081660 0x00037ae6 0x00049bd1 0x00000000
+
+b2-start NCF_S1 0x00000c00 ncf42 1 | COUNT STEPS0 STEPS1 DONE: 0x00016001 0x0000b024 0x0000b031 0x00000000 --> 0x0001f619 0x0000fb3f 0x0000fb54 0x00000000
+b2-clear NCF 42: cleared
+b2-pre NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x00049bf0 0x00024e22 0x00024e37 0x00000000 --> 0x00053126 0x000298b1 0x000298be 0x00000000
+b2 gdb rc=0
+b2 server rc=0 {"ok":true,"cores":2,"core1":"read-only","err":null}
+b2   
+b2   Thread 1 stopped.
+b2   ==connect
+b2   * 1    Thread 1 (Core0)            0x400003be in ?? ()
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   ==Core1 counts while Core0 stopped
+b2   0x40040000:	0x0005ea70	0x0002e838	0x000303ef	0x00000000
+b2   0x40040000:	0x000659c5	0x0002e838	0x00037413	0x00000000
+b2   ==t1 watch STEPS0, continue in the foreground
+b2   [Switching to thread 1 (Thread 1)]
+b2   Hardware watchpoint 1: *(unsigned int *)0x40040004
+b2   
+b2   Thread 1 hit Hardware watchpoint 1: *(unsigned int *)0x40040004
+b2   
+b2   * 1    Thread 1 (Core0)            0x400003c2 in ?? ()
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   ==t1 stepi
+b2   ==ncf
+b2   ==t2 refused
+b2   [Switching to thread 2 (Thread 2)](running)
+b2   error: stepi: Cannot execute this command while the selected thread is running.
+b2   error: set var *(unsigned int *)0x40040010 = 1: Cannot access memory at address 0x40040010
+b2   ==status
+b2   core 0: OSR 0x209 [MCLK DEBUG] pc 0x400003ca
+b2   core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x40000496
+b2   ==detach
+b2   server <- vCont?
+b2   server <- QNonStop:1
+b2   server <- ?
+b2   server <- vStopped
+b2   server <- vCont;c
+b2   server -> %Stop:T05watch:40040004;thread:1;
+b2   server <- vStopped
+b2   server <- vCont;t:2
+b2   server -> %Stop:T00thread:2;
+b2   server <- vStopped
+b2   server <- vCont;s:1
+b2   server -> %Stop:T05thread:1;
+b2   server <- vStopped
+b2   server <- vCont;s:1;c
+b2   server -> %Stop:T05thread:1;
+b2   server <- vStopped
+b2   server <- vCont;s:1;c
+b2   server -> %Stop:T05thread:1;
+b2   server <- vStopped
+b2   server <- vCont;t:2
+b2   server -> %Stop:T00thread:2;
+b2   server <- vStopped (after the detach)
+b2-after NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x0007abd8 0x00033e5a 0x00046dc9 0x00000000 --> 0x000842bc 0x000389de 0x0004b955 0x00000000
+
+b3-start NCF_S1 0x00000c00 ncf42 1 | COUNT STEPS0 STEPS1 DONE: 0x00015b98 0x0000adf3 0x0000ae03 0x00000000 --> 0x0001f227 0x0000f947 0x0000f955 0x00000000
+b3-clear NCF 42: cleared
+b3-pre NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x00049314 0x000249a2 0x000249b7 0x00000000 --> 0x000529d5 0x00029520 0x00029534 0x00000000
+b3 gdb rc=0
+b3 server rc=0 {"ok":true,"cores":2,"core1":"read-only","err":null}
+b3   
+b3   Thread 1 stopped.
+b3   ==connect
+b3   * 1    Thread 1 (Core0)            0x400003b2 in ?? ()
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   ==Core1 counts while Core0 stopped
+b3   0x40040000:	0x0005f215	0x0002e7dd	0x00030c6e	0x00000000
+b3   0x40040000:	0x0006625b	0x0002e7dd	0x00037d49	0x00000000
+b3   ==t1 watch STEPS0, continue in the foreground
+b3   [Switching to thread 1 (Thread 1)]
+b3   Hardware watchpoint 1: *(unsigned int *)0x40040004
+b3   
+b3   Thread 1 hit Hardware watchpoint 1: *(unsigned int *)0x40040004
+b3   
+b3   * 1    Thread 1 (Core0)            0x400003c2 in ?? ()
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   ==t1 stepi
+b3   ==ncf
+b3   ==t2 refused
+b3   [Switching to thread 2 (Thread 2)](running)
+b3   error: stepi: Cannot execute this command while the selected thread is running.
+b3   error: set var *(unsigned int *)0x40040010 = 1: Cannot access memory at address 0x40040010
+b3   ==status
+b3   core 0: OSR 0x209 [MCLK DEBUG] pc 0x400003ca
+b3   core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x40000496
+b3   ==detach
+b3   server <- vCont?
+b3   server <- QNonStop:1
+b3   server <- ?
+b3   server <- vStopped
+b3   server <- vCont;c
+b3   server -> %Stop:T05watch:40040004;thread:1;
+b3   server <- vStopped
+b3   server <- vCont;t:2
+b3   server -> %Stop:T00thread:2;
+b3   server <- vStopped
+b3   server <- vCont;s:1
+b3   server -> %Stop:T05thread:1;
+b3   server <- vStopped
+b3   server <- vCont;s:1;c
+b3   server -> %Stop:T05thread:1;
+b3   server <- vStopped
+b3   server <- vCont;s:1;c
+b3   server -> %Stop:T05thread:1;
+b3   server <- vStopped
+b3   server <- vCont;t:2
+b3   server -> %Stop:T00thread:2;
+b3   server <- vStopped (after the detach)
+b3-after NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x0007b36f 0x00034226 0x000471ab 0x00000000 --> 0x000849af 0x00038d46 0x0004bcc7 0x00000000
+

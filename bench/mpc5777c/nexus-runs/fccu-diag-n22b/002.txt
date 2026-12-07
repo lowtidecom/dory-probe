@@ -1,0 +1,3 @@
+$ dory e200 safety inject 0 --reaction alarm --json
+{"command":"e200 safety inject","elapsed_ms":218,"error":{"hint":null,"kind":"target_fault","message":"transport: Nexus write at 0xc3f800fc: bus error (RWCS 0x50000006)"},"findings":[],"level":null,"ok":false,"part":null,"probe":"1C3EB85637B5D9F5","result":{"idcode":"0x1837701d"},"tck_khz":6000,"warnings":[]}
+(rc 1)

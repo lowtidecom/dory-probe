@@ -1,0 +1,122 @@
+dory: gdbserver on 127.0.0.1:3333, Core0 as thread 1, Core1 read-only as thread 2 (never halted) (target remote :3333)
+<- qSupported:multiprocess+;swbreak+;hwbreak+;qRelocInsn+;fork-events+;vfork-events+;exec-events+;vContSupported+;QThreadEvents+;QThreadOptions+;no-resumed+;memory-tagging+;xmlRegisters=i386;error-message+
+-> PacketSize=4000;qXfer:features:read+;QStartNoAckMode+;qXfer:memory-map:read+;QNonStop+
+<- vCont?
+-> vCont;c;C;s;S;t
+<- vMustReplyEmpty
+-> 
+<- QStartNoAckMode
+-> OK
+<- Hg0
+-> OK
+<- qXfer:features:read:target.xml:0,1000
+-> l<?xml version="1.0"?>
+<!DOCTYPE target SYSTEM "gdb-target.dtd">
+<target version="1.0">
+<architecture>powerpc:common</ar...
+<- QNonStop:1
+-> OK
+<- qfThreadInfo
+-> m1,2
+<- qsThreadInfo
+-> l
+<- qAttached
+-> 1
+<- qXfer:features:read:target.xml:0,1000
+-> l<?xml version="1.0"?>
+<!DOCTYPE target SYSTEM "gdb-target.dtd">
+<target version="1.0">
+<architecture>powerpc:common</ar...
+<- qTStatus
+-> 
+<- ?
+-> T05thread:1;
+<- vStopped
+-> OK
+<- Hg1
+-> OK
+<- g
+-> 400002704007ff80008254c000000001fff2400000000001000007e400000000000000020000000000000000000000002820000040008f3800000000...
+<- qXfer:memory-map:read::0,1000
+-> m<?xml version="1.0"?>
+<!DOCTYPE memory-map PUBLIC "+//IDN gnu.org//DTD GDB Memory Map V1.0//EN" "http://sourceware.org/...
+<- qXfer:memory-map:read::1000,1000
+-> lth="0x40000"><property name="blocksize">0x40000</property></memory>
+<memory type="ram" start="0x1000000" length="0xff00...
+<- m4000035a,4
+-> 7088e004
+<- m40000356,4
+-> fff40001
+<- m4000035a,4
+-> 7088e004
+<- m40000356,4
+-> fff40001
+<- qfThreadInfo
+-> m1,2
+<- qsThreadInfo
+-> l
+<- qThreadExtraInfo,1
+-> 436f726530
+<- qThreadExtraInfo,2
+-> 436f7265312c20726561642d6f6e6c79
+<- m4000035a,4
+-> 7088e004
+<- m40000356,4
+-> fff40001
+<- m4000035a,4
+-> 7088e004
+<- m40000356,4
+-> fff40001
+<- qRcmd,736166657479
+-> 6c6f636b737465703a206f6e20285349555f4c4f434b53544550204c53452031290a5349555f52535220307834303030383038303a206c6173742072...
+<- m40040000,4
+-> 0005ae6a
+<- m40040004,4
+-> 0002d736
+<- m40040008,4
+-> 0002d734
+<- m4004000c,4
+-> 00000000
+<- m40040000,4
+-> 0005ae6a
+<- m40040004,4
+-> 0002d736
+<- m40040008,4
+-> 0002d734
+<- m4004000c,4
+-> 00000000
+<- T1
+-> OK
+<- m4000035a,4
+-> 7088e004
+<- m40000356,4
+-> fff40001
+<- m4000035a,4
+-> 7088e004
+<- m40000356,4
+-> fff40001
+<- m40040004,4
+-> 0002d736
+<- m40040004,4
+-> 0002d736
+<- Z2,40040004,4
+-> OK
+<- m40040004,4
+-> 0002d736
+<- vCont;c
+-> OK
+-> %Stop:T05watch:40040004;thread:1;
+<- vStopped
+-> OK
+<- g
+-> 400002704007ff80008254c00002d7374004000400000001000007e400000000000000020000000000000000000000002820000040008f3800000000...
+<- qfThreadInfo
+-> m1,2
+<- qsThreadInfo
+-> l
+<- vCont;t:2
+-> OK
+<- z2,40040004,4
+-> OK
+<- D
+-> OK

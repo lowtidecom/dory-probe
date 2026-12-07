@@ -1,0 +1,375 @@
+b1-start NCF_S1 0x00000c00 ncf42 1 | COUNT STEPS0 STEPS1 DONE: 0x00015d97 0x0000aee3 0x0000aef9 0x00000000 --> 0x0001f2e2 0x0000f99b 0x0000f9b4 0x00000000
+b1-clear NCF 42: cleared
+b1-pre NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x000499e9 0x00024d11 0x00024d1b 0x00000000 --> 0x00052f04 0x0002979d 0x000297af 0x00000000
+b1 gdb rc=0
+b1 server rc=0 {"ok":true,"cores":2,"core1":"read-only","err":null}
+b1   
+b1   Thread 1 stopped.
+b1   ==connect
+b1   * 1    Thread 1 (Core0)            0x40000386 in ?? ()
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   ==t1 continue in the background
+b1   [Switching to thread 1 (Thread 1)]
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   ==memory with both running
+b1   0x40040000:	0x0006b01a	0x0003593a	0x000359f4	0x00000000
+b1   0x40040000:	0x0007793e	0x0003bdec	0x0003bf01	0x00000000
+b1   ==t1 registers while running
+b1   error: p/x $pc: Selected thread is running.
+b1   ==interrupt t1
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   [Switching to thread 1 (Thread 1)](running)
+b1   error: p/x $pc: Selected thread is running.
+b1   ==t2 still running
+b1   [Switching to thread 2 (Thread 2)](running)
+b1   error: p/x $pc: Selected thread is running.
+b1     1    Thread 1 (Core0)            (running)
+b1   * 2    Thread 2 (Core1, read-only) (running)
+b1     1    Thread 1 (Core0)            (running)
+b1   * 2    Thread 2 (Core1, read-only) (running)
+b1     1    Thread 1 (Core0)            (running)
+b1   * 2    Thread 2 (Core1, read-only) (running)
+b1     1    Thread 1 (Core0)            (running)
+b1   * 2    Thread 2 (Core1, read-only) (running)
+b1     1    Thread 1 (Core0)            (running)
+b1   * 2    Thread 2 (Core1, read-only) (running)
+b1   ==watch STEPS0, t1 continue
+b1   [Switching to thread 1 (Thread 1)](running)
+b1   Hardware watchpoint 1: *(unsigned int *)0x40040004
+b1   error: continue &: Cannot execute this command while the selected thread is running.
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   [Switching to thread 1 (Thread 1)](running)
+b1   error: p/x $pc: Selected thread is running.
+b1   ==t1 stepi
+b1   error: stepi: Cannot execute this command while the selected thread is running.
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   error: p/x $pc: Selected thread is running.
+b1   ==t2 refused
+b1   [Switching to thread 2 (Thread 2)](running)
+b1   error: stepi: Cannot execute this command while the selected thread is running.
+b1   error: set var *(unsigned int *)0x40040010 = 1: Cannot access memory at address 0x40040010
+b1   ==status
+b1   core 0: OSR 0x209 [MCLK DEBUG] pc 0x40000372
+b1   core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x40000484
+b1   ==detach
+b1   [Switching to thread 1 (Thread 1)](running)
+b1-after NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x00082c9e 0x0004166f 0x00041681 0x00000000 --> 0x0008c2b5 0x00046187 0x0004619b 0x00000000
+
+b2-start NCF_S1 0x00000c00 ncf42 1 | COUNT STEPS0 STEPS1 DONE: 0x00015bbb 0x0000adff 0x0000ae0f 0x00000000 --> 0x0001ef9c 0x0000f7ee 0x0000f7fc 0x00000000
+b2-clear NCF 42: cleared
+b2-pre NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x00048f4c 0x000247be 0x000247cb 0x00000000 --> 0x0005242e 0x00029245 0x00029258 0x00000000
+b2 gdb rc=0
+b2 server rc=0 {"ok":true,"cores":2,"core1":"read-only","err":null}
+b2   
+b2   Thread 1 stopped.
+b2   ==connect
+b2   * 1    Thread 1 (Core0)            0x40000386 in ?? ()
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   ==t1 continue in the background
+b2   [Switching to thread 1 (Thread 1)]
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   ==memory with both running
+b2   0x40040000:	0x0006928f	0x00034a2d	0x00034b23	0x00000000
+b2   0x40040000:	0x00075b81	0x0003aef0	0x0003afb3	0x00000000
+b2   ==t1 registers while running
+b2   error: p/x $pc: Selected thread is running.
+b2   ==interrupt t1
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   [Switching to thread 1 (Thread 1)](running)
+b2   error: p/x $pc: Selected thread is running.
+b2   ==t2 still running
+b2   [Switching to thread 2 (Thread 2)](running)
+b2   error: p/x $pc: Selected thread is running.
+b2     1    Thread 1 (Core0)            (running)
+b2   * 2    Thread 2 (Core1, read-only) (running)
+b2     1    Thread 1 (Core0)            (running)
+b2   * 2    Thread 2 (Core1, read-only) (running)
+b2     1    Thread 1 (Core0)            (running)
+b2   * 2    Thread 2 (Core1, read-only) (running)
+b2     1    Thread 1 (Core0)            (running)
+b2   * 2    Thread 2 (Core1, read-only) (running)
+b2     1    Thread 1 (Core0)            (running)
+b2   * 2    Thread 2 (Core1, read-only) (running)
+b2   ==watch STEPS0, t1 continue
+b2   [Switching to thread 1 (Thread 1)](running)
+b2   Hardware watchpoint 1: *(unsigned int *)0x40040004
+b2   error: continue &: Cannot execute this command while the selected thread is running.
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   [Switching to thread 1 (Thread 1)](running)
+b2   error: p/x $pc: Selected thread is running.
+b2   ==t1 stepi
+b2   error: stepi: Cannot execute this command while the selected thread is running.
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   error: p/x $pc: Selected thread is running.
+b2   ==t2 refused
+b2   [Switching to thread 2 (Thread 2)](running)
+b2   error: stepi: Cannot execute this command while the selected thread is running.
+b2   error: set var *(unsigned int *)0x40040010 = 1: Cannot access memory at address 0x40040010
+b2   ==status
+b2   core 0: OSR 0x209 [MCLK DEBUG] pc 0x40000386
+b2   core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x40000484
+b2   ==detach
+b2   [Switching to thread 1 (Thread 1)](running)
+b2-after NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x00080b79 0x000405d9 0x000405e5 0x00000000 --> 0x0008a034 0x00045045 0x00045056 0x00000000
+
+b3-start NCF_S1 0x00000c00 ncf42 1 | COUNT STEPS0 STEPS1 DONE: 0x00015f54 0x0000afc7 0x0000afd4 0x00000000 --> 0x0001f564 0x0000fae0 0x0000faf0 0x00000000
+b3-clear NCF 42: cleared
+b3-pre NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x0004975d 0x00024bca 0x00024bd6 0x00000000 --> 0x00052bfd 0x00029629 0x00029638 0x00000000
+b3 gdb rc=0
+b3 server rc=0 {"ok":true,"cores":2,"core1":"read-only","err":null}
+b3   
+b3   Thread 1 stopped.
+b3   ==connect
+b3   * 1    Thread 1 (Core0)            0x400003b2 in ?? ()
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   ==t1 continue in the background
+b3   [Switching to thread 1 (Thread 1)]
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   ==memory with both running
+b3   0x40040000:	0x000687af	0x00033579	0x00035445	0x00000000
+b3   0x40040000:	0x00074f86	0x000399b6	0x0003b8a3	0x00000000
+b3   ==t1 registers while running
+b3   error: p/x $pc: Selected thread is running.
+b3   ==interrupt t1
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   [Switching to thread 1 (Thread 1)](running)
+b3   error: p/x $pc: Selected thread is running.
+b3   ==t2 still running
+b3   [Switching to thread 2 (Thread 2)](running)
+b3   error: p/x $pc: Selected thread is running.
+b3     1    Thread 1 (Core0)            (running)
+b3   * 2    Thread 2 (Core1, read-only) (running)
+b3     1    Thread 1 (Core0)            (running)
+b3   * 2    Thread 2 (Core1, read-only) (running)
+b3     1    Thread 1 (Core0)            (running)
+b3   * 2    Thread 2 (Core1, read-only) (running)
+b3     1    Thread 1 (Core0)            (running)
+b3   * 2    Thread 2 (Core1, read-only) (running)
+b3     1    Thread 1 (Core0)            (running)
+b3   * 2    Thread 2 (Core1, read-only) (running)
+b3   ==watch STEPS0, t1 continue
+b3   [Switching to thread 1 (Thread 1)](running)
+b3   Hardware watchpoint 1: *(unsigned int *)0x40040004
+b3   error: continue &: Cannot execute this command while the selected thread is running.
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   [Switching to thread 1 (Thread 1)](running)
+b3   error: p/x $pc: Selected thread is running.
+b3   ==t1 stepi
+b3   error: stepi: Cannot execute this command while the selected thread is running.
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   error: p/x $pc: Selected thread is running.
+b3   ==t2 refused
+b3   [Switching to thread 2 (Thread 2)](running)
+b3   error: stepi: Cannot execute this command while the selected thread is running.
+b3   error: set var *(unsigned int *)0x40040010 = 1: Cannot access memory at address 0x40040010
+b3   ==status
+b3   core 0: OSR 0x209 [MCLK DEBUG] pc 0x40000350
+b3   core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x40000496
+b3   ==detach
+b3   [Switching to thread 1 (Thread 1)](running)
+b3-after NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x000b8b34 0x0003f0f3 0x00079a8d 0x00000000 --> 0x000c21a2 0x00043c3b 0x0007e5db 0x00000000
+

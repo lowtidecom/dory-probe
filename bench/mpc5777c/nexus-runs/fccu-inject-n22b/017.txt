@@ -1,0 +1,5 @@
+$ dory e200 safety inject 0
+NCF 0 faked (no reaction): Normal (STAT 0x20), no alarm interrupt (0x0), its status bit set
+freeze registers: N2AF 0x0 A2FF 0x0 N2FF 0x0, XTMR 0x0 (CTRL after OP3 0xc0)
+cleared: Normal after 1 STAT read, the bit clear
+(rc 0)

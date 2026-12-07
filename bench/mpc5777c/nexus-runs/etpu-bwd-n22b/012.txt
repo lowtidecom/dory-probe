@@ -1,0 +1,8 @@
+$ dory e200 etpu go --data 0x3ff0 --rw any --engine c --wait 2
+no halt for an access to SDM 0x3ff0 in 2 s (breakpoint 2 cleared, the engine left running)
+eTPU_C (NSEDI ENGINE1): running
+DC 0x00000000 
+DS 0x00000000 
+(microPC and CFSR read 0 unless halted)
+dory e200 etpu go: no halt for an access to SDM 0x3ff0 in 2 s
+(rc 3)

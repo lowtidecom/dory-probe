@@ -1,0 +1,3 @@
+$ dory e200 safety inject 0 --reaction irq
+dory e200 safety inject: --reaction irq: the FCCU's interrupts are the alarm one (--reaction alarm, which needs the ALARM state) and the NMI, which this doesn't set; an enabled fault without either would have the FOSU reset the part
+(rc 2)

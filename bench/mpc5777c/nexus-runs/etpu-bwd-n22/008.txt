@@ -1,0 +1,8 @@
+$ dory e200 etpu go --data 0x190 --value 0xee000000 --engine c --wait 2
+no halt for a write to SDM 0x0190 of 0xee000000 in 2 s (breakpoint 2 cleared, the engine left running)
+eTPU_C (NSEDI ENGINE1): running
+DC 0x00000000 
+DS 0x00000000 
+(microPC and CFSR read 0 unless halted)
+dory e200 etpu go: no halt for a write to SDM 0x0190 of 0xee000000 in 2 s
+(rc 3)
