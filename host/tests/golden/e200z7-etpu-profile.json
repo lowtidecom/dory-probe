@@ -116,9 +116,12 @@
         }
       ],
       "idcode": "0x1837701d",
+      "loop": "probe",
       "names": {},
+      "probe_s": 0,
       "samples": 8,
-      "seconds": 0
+      "seconds": 0,
+      "stale": 0
     },
     "tck_khz": 1000,
     "warnings": []

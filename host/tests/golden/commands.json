@@ -7963,6 +7963,12 @@
               "type": "text"
             },
             {
+              "help": "the PC FIFO reads looped on the host, not on the probe's engine (slower; for comparison)",
+              "how": "flag",
+              "name": "--host-loop",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -10864,6 +10870,12 @@
               "help": "each register read on its own, not one 6-word Nexus burst a block (slower; for comparison)",
               "how": "flag",
               "name": "--no-burst",
+              "type": "text"
+            },
+            {
+              "help": "the sample loop on the host, not on the probe's engine (slower; for comparison)",
+              "how": "flag",
+              "name": "--host-loop",
               "type": "text"
             },
             {

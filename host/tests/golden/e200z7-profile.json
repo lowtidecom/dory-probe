@@ -17,6 +17,7 @@
       ],
       "halted_reads": 0,
       "idcode": "0x1837701d",
+      "loop": "probe",
       "method": "pcfifo",
       "samples": 3,
       "seconds": 0,

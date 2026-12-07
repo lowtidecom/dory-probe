@@ -465,3 +465,32 @@ probe, the same `--host-loop`, all three engines 5000 on the probe; reset to sto
 | same answer, PC FIFO | the same top latest-branch target on stock both ways, with most of the reads (the idle loop: 1955 of 2000 in 2026-12-05's run) |
 | nothing halted | OSR 0x201 and NCF_S as at the start (43, and 42 as reset leaves it) after every step; stock at the end |
 
+### PL1 results (2026-12-07, `nexus-runs/pl1`, dory e4fe7d3 in ~/dory-n47, P210 sha256 9ce39087...)
+
+As predicted, 3 boots of 3, every command rc 0, no pass dropped as stale.
+
+| ETPU_C, 5000 samples | Boot 1 probe / host | Boot 2 probe / host | Boot 3 probe / host |
+|---|---|---|---|
+| time | 1.80 s loop (2.00 s command) / 11.39 s | 1.81 (2.00) / 11.34 | 1.80 (2.01) / 11.21 |
+| busy | 204 (4.1%) / 237 (4.7%) | 191 (3.8%) / 195 (3.9%) | 191 (3.8%) / 205 (4.1%) |
+| ch4 TOOTHGEN | 98 / 121 | 106 / 96 | 99 / 120 |
+| ch0 CRANK | 78 / 85 | 67 / 77 | 71 / 63 |
+| SPARK, FUEL, KNOCK, CAM | 13, 10, 3, 2 / 16, 9, 5, 1 | 8, 6, 1, 3 / 11, 6, 3, 2 | 9, 6, 3, 3 / 8, 6, 4, 4 |
+| all three engines on the probe, 5000 | A 0, B 0, C 173; 3.26 s | C 196; 3.26 s | C 183; 3.26 s |
+
+| PC FIFO on stock, 2000 reads, `--gap-ms 0` | Boot 1 probe / host | Boot 2 | Boot 3 |
+|---|---|---|---|
+| time | 0.512 s / 2.83 s | 0.512 / 2.83 | 0.512 / 2.76 |
+| top target 0x0081_AB2E | 1947 / 1971 | 1998 / 1983 | 1997 / 1984 |
+| halted reads | 0 / 0 | 0 / 0 | 0 / 0 |
+
+- eTPU: 360 us a pass on the probe, about 2770 samples a second, 6.2x the host loop (2270 us). The two loops agree to
+  within the noise a sampler has (a 4% share of 5000 is 200 give or take 14); boot 1's host run is the high one.
+  Two blocks a pass (all three engines) is 650 us.
+- PC FIFO: 256 us a read on the probe, 5.5x the host loop. That it's exactly 256 us all three boots makes me think
+  something paces it (the engine's records going out?), not the JTAG work; I haven't looked.
+- Nothing halted: Core0 OSR 0x209 (halted at P210's `done`, as P210 leaves it) during the eTPU runs and 0x201 on
+  stock; NCF_S1 as reset leaves it (42 and 43) at the start and the end. Stock after each reset.
+- Every prediction held. Firmware unchanged: the engine's LOOP already does what a new op would, so the MPC Dory
+  wasn't reflashed.
+

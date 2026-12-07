@@ -1,0 +1,90 @@
+9ce39087e92fc9da8b484bb325fe1a5121fe69e2c52c7a7d60490bca2d5780a5  etpu-probe/p210.vle.pre.bin
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+b1 reset-halt rc=0
+b1 run-ram rc=0
+b1 c-probe rc=0 loop probe stale 0 elapsed 204/5000 2001 ms
+   ch4 TOOTHGEN 98
+   ch0 CRANK 78
+   ch5 SPARK 13
+   ch2 FUEL 10
+   ch6 KNOCK_WINDOW 3
+   ch9 CAM 2
+b1 c-host rc=0 loop host stale null elapsed 237/5000 11385 ms
+   ch4 TOOTHGEN 121
+   ch0 CRANK 85
+   ch5 SPARK 16
+   ch2 FUEL 9
+   ch6 KNOCK_WINDOW 5
+   ch9 CAM 1
+b1 all rc=0 eTPU_A 0/5000, eTPU_B 0/5000, eTPU_C 173/5000 loop probe 3490 ms
+IDCODE 0x1837701d  OSR 0x209 [MCLK DEBUG]
+pc 0x4007e6ee  ir 0xe800f0ac  msr 0x00001000  ctl 0x00000082  wbbr 0x00000001 0x00000000
+b1 reset rc=0
+b1 pc-probe rc=0 loop probe 0.512009355 s unchanged 1829 halted 0 top 0x0081ab2e 1947
+b1 pc-host rc=0 loop host 2.831213444 s unchanged 1911 halted 0 top 0x0081ab2e 1971
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+b2 reset-halt rc=0
+b2 run-ram rc=0
+b2 c-probe rc=0 loop probe stale 0 elapsed 191/5000 2002 ms
+   ch4 TOOTHGEN 106
+   ch0 CRANK 67
+   ch5 SPARK 8
+   ch2 FUEL 6
+   ch9 CAM 3
+   ch6 KNOCK_WINDOW 1
+b2 c-host rc=0 loop host stale null elapsed 195/5000 11342 ms
+   ch4 TOOTHGEN 96
+   ch0 CRANK 77
+   ch5 SPARK 11
+   ch2 FUEL 6
+   ch6 KNOCK_WINDOW 3
+   ch9 CAM 2
+b2 all rc=0 eTPU_A 0/5000, eTPU_B 0/5000, eTPU_C 196/5000 loop probe 3494 ms
+IDCODE 0x1837701d  OSR 0x209 [MCLK DEBUG]
+pc 0x4007e6ee  ir 0xe800f0ac  msr 0x00001000  ctl 0x00000082  wbbr 0x00000001 0x00000000
+b2 reset rc=0
+b2 pc-probe rc=0 loop probe 0.511927162 s unchanged 1995 halted 0 top 0x0081ab2e 1998
+b2 pc-host rc=0 loop host 2.82824645 s unchanged 1935 halted 0 top 0x0081ab2e 1983
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+b3 reset-halt rc=0
+b3 run-ram rc=0
+b3 c-probe rc=0 loop probe stale 0 elapsed 191/5000 2005 ms
+   ch4 TOOTHGEN 99
+   ch0 CRANK 71
+   ch5 SPARK 9
+   ch2 FUEL 6
+   ch6 KNOCK_WINDOW 3
+   ch9 CAM 3
+b3 c-host rc=0 loop host stale null elapsed 205/5000 11210 ms
+   ch4 TOOTHGEN 120
+   ch0 CRANK 63
+   ch5 SPARK 8
+   ch2 FUEL 6
+   ch6 KNOCK_WINDOW 4
+   ch9 CAM 4
+b3 all rc=0 eTPU_A 0/5000, eTPU_B 0/5000, eTPU_C 183/5000 loop probe 3489 ms
+IDCODE 0x1837701d  OSR 0x209 [MCLK DEBUG]
+pc 0x4007e6ee  ir 0xe800f0ac  msr 0x00001000  ctl 0x00000082  wbbr 0x00000001 0x00000000
+b3 reset rc=0
+b3 pc-probe rc=0 loop probe 0.512154089 s unchanged 1993 halted 0 top 0x0081ab2e 1997
+b3 pc-host rc=0 loop host 2.755410574 s unchanged 1945 halted 0 top 0x0081ab2e 1984
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+pl1 lockrc=0
+
+[exited with code 0]
