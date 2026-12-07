@@ -225,6 +225,7 @@
           ],
           "set": [
             {
+              "dory_sets": "a debug halt of Core1 in lockstep (G7398); on stock it's also set after every reset while Core1 is held in reset, so it says nothing there",
               "enabled": false,
               "ledger": null,
               "name": "LOCKSTEP_MODE",
@@ -232,6 +233,7 @@
               "reaction": "none (not enabled)"
             },
             {
+              "dory_sets": null,
               "enabled": false,
               "ledger": null,
               "name": "ERROR_IN",

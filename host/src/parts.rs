@@ -131,6 +131,17 @@ pub struct Safety {
     pub cite: String,
     #[serde(default = "not_run")]
     pub checked: String,
+    /// NCFs Dory's own operations set on this part, and by what (G8777): `e200 safety` says so under each
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub probe_sets: Vec<ProbeSet>,
+}
+
+/// One NCF a Dory operation sets
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProbeSet {
+    pub ncf: u32,
+    pub by: String,
 }
 
 /// The eDMA instances `dory e200 edma` reads (an MPC5777C)

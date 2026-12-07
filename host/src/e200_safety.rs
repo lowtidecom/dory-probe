@@ -247,7 +247,11 @@ pub fn report_with(r: &Raw, s: &Safety, facts: Option<&std::collections::BTreeMa
                 l.push(format!("         note: {x}"));
             }
         }
-        set.push(json!({"ncf": n, "name": name(n), "enabled": en, "reaction": reaction, "ledger": fact}));
+        let dory = s.probe_sets.iter().find(|p| p.ncf == n).map(|p| p.by.clone());
+        if let Some(by) = &dory {
+            l.push(format!("         Dory sets this: {by}"));
+        }
+        set.push(json!({"ncf": n, "name": name(n), "enabled": en, "reaction": reaction, "ledger": fact, "dory_sets": dory}));
     }
     if set.is_empty() && r.ncf_s.iter().all(Option::is_some) {
         l.push("  no NCF set".into());
@@ -578,6 +582,15 @@ mod tests {
         assert!(t.contains("none (not enabled)"), "{t}");
         assert!(t.contains("ERM: no channel flagged"), "{t}");
         assert_eq!(v["fccu"]["set"].as_array().unwrap().len(), 3);
+        // G8777: the NCFs Dory itself sets say so; 43 (the board's EIN) doesn't
+        assert!(t.contains("Dory sets this: a rise of JCOMP"), "{t}");
+        assert!(v["fccu"]["set"][0]["dory_sets"].as_str().is_some_and(|x| x.contains("G7399")), "{v}");
+        assert!(v["fccu"]["set"][2]["dory_sets"].is_null(), "{v}");
+        let mut r = stock();
+        r.ncf_s = [Some(0), Some(0x800)];
+        let t = report(&r, &s).0.join("
+");
+        assert!(!t.contains("Dory sets this"), "{t}");
     }
 
     #[test]
