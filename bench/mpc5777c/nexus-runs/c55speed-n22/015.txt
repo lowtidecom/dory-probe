@@ -1,0 +1,3 @@
+$ dory e200 status --khz 6000
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+(rc 0, .179314698 s)

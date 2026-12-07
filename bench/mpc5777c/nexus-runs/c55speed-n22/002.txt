@@ -1,0 +1,4 @@
+$ dory e200 read 0x00840000 262144 --out /tmp/c55s-6000-1.bin --khz 6000
+262144 bytes from 0x00840000 to /tmp/c55s-6000-1.bin in 2.17 s (120600 B/s)
+(the core running: read over Nexus)
+(rc 0, 2.360747251 s)
