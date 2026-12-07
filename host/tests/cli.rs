@@ -760,8 +760,8 @@ fn e200_safety_watch_on_the_fake() {
     assert!(t.stdout.contains("watching every 100 ms for 0.3 s; only changes from here"), "{}", t.stdout);
 }
 
-/// `e200 gdbserver --cpu 1` with Core1 held in reset: it listens anyway and gdb's first question gets the reason as an
-/// error reply, then it fails with the same reason (G8066)
+/// `e200 gdbserver --cpu 1` with Core1 held in reset: it listens anyway, gdb's qSupported gets the reason as an error
+/// reply (gdb prints it) and '?' says nothing runs (gdb gives up), then it fails with the same reason (G8066)
 #[test]
 fn e200_gdbserver_cpu1_in_reset_tells_gdb_why() {
     use std::io::{BufRead, BufReader, Read, Write};
@@ -810,9 +810,9 @@ fn e200_gdbserver_cpu1_in_reset_tells_gdb_why() {
         c.write_all(b"+").unwrap();
         String::from_utf8(r).unwrap()
     };
-    assert!(ask("qSupported:multiprocess+").contains("PacketSize"));
-    let r = ask("?");
+    let r = ask("qSupported:multiprocess+");
     assert!(r.starts_with("E.Core1 is held in reset"), "{r}");
+    assert_eq!(ask("?"), "W00");
     assert_eq!(ask("D"), "OK");
     let mut out = String::new();
     child.stdout.take().unwrap().read_to_string(&mut out).unwrap();

@@ -272,11 +272,14 @@ impl<T: Target> Session<T> {
         let s = String::from_utf8_lossy(p).into_owned();
         let e = |m: String| -> String { format!("E.{m}") };
         if let Some(why) = &self.refuse {
+            // what gdb 17 does with these (bench 2026-12-06): an error reply to qSupported is printed as 'Remote failure
+            // reply: <why>' and the connect goes on; W00 for '?' then ends it ('The target is not running'). An error
+            // reply to '?' instead is taken as a stop and gdb goes on asking, then hangs
             let r = match s.as_bytes().first() {
-                Some(b'q') | Some(b'Q') if s.starts_with("qSupported") || s == "QStartNoAckMode" || s == "qAttached" => self.query(&s),
+                Some(b'q') if s.starts_with("qSupported") => format!("E.{why}"),
+                Some(b'?') => "W00".into(),
                 Some(b'D') | Some(b'k') => return Next::End("OK".into()),
-                Some(b'q') | Some(b'Q') | Some(b'v') => String::new(),
-                _ => format!("E.{why}"),
+                _ => String::new(),
             };
             return Next::Reply(r);
         }
@@ -801,9 +804,9 @@ mod tests {
     fn a_refusing_session_says_why() {
         let mut s = Session::new(Mock::default(), "powerpc:vle");
         s.refuse = Some("Core1 is held in reset".into());
-        assert!(reply(&mut s, "qSupported:multiprocess+").contains("PacketSize"));
-        assert_eq!(reply(&mut s, "?"), "E.Core1 is held in reset");
-        assert_eq!(reply(&mut s, "g"), "E.Core1 is held in reset");
+        assert_eq!(reply(&mut s, "qSupported:multiprocess+"), "E.Core1 is held in reset");
+        assert_eq!(reply(&mut s, "?"), "W00");
+        assert_eq!(reply(&mut s, "g"), "");
         assert_eq!(reply(&mut s, "qfThreadInfo"), "");
         assert_eq!(reply(&mut s, "D"), "OK");
         assert!(s.t.calls.is_empty());
