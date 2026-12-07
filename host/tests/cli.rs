@@ -804,6 +804,27 @@ fn e200_etpu_profile_on_the_fake() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `e200 top` looped on the probe gives what the host loop gives: Core0's targets, Core1 held in reset (read
+/// through the JTAGC hand-over inside the pass), and eTPU_A's CSSR going round ch1, ch1, ch2, idle
+#[test]
+fn e200z7_top_on_the_probe_matches_the_host_loop() {
+    let run = |extra: &[&str]| {
+        let mut a = vec!["e200", "top", "--samples", "8", "--gap-ms", "0", "--fake", "e200z7-c1reset", "--khz", "1000", "--json"];
+        a.extend_from_slice(extra);
+        let t = dory(&a);
+        assert_eq!(t.code, 0, "{}{}", t.stdout, t.stderr);
+        serde_json::from_str::<serde_json::Value>(&t.stdout).unwrap()
+    };
+    let (p, h) = (run(&[]), run(&["--host-loop"]));
+    assert_eq!(p["result"]["loop"], "probe");
+    assert_eq!(h["result"]["loop"], "host");
+    for k in ["samples", "cores", "etpu_a"] {
+        assert_eq!(p["result"][k], h["result"][k], "{k}");
+    }
+    assert_eq!(p["result"]["cores"][1]["reset_reads"], 8);
+    assert_eq!(p["result"]["etpu_a"]["serviced"]["ch1"], 4);
+}
+
 /// `e200 clocks` on the MPC5777C fake: its measured clock follows the host's own timing, so not a golden; the
 /// register reading is fixed (PLL0, 50 MHz from a 40 MHz crystal) and the measurement agrees with it roughly
 #[test]

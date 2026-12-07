@@ -8067,6 +8067,12 @@
               "type": "number"
             },
             {
+              "help": "the sample loop on the host, not on the probe's engine (slower; for comparison)",
+              "how": "flag",
+              "name": "--host-loop",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -8148,7 +8154,7 @@
           "command": "e200 top",
           "level": "inspect",
           "level_note": "",
-          "summary": "an MPC5777C: both cores' latest branch targets (PC FIFO) and eTPU engine A's channel in service (CSSR), sampled together, nothing halted"
+          "summary": "an MPC5777C: both cores' latest branch targets (PC FIFO) and eTPU engine A's channel in service (CSSR), sampled together, nothing halted; the loop runs on the probe"
         },
         {
           "args": [

@@ -626,3 +626,111 @@ mod tests {
         assert_eq!(o.nexus_read(nreg::DC1).unwrap(), 0);
     }
 }
+
+/// One pass of [`top_engine`]: each core's PC FIFO and OSR, and eTPU engine A's CSSR, CPSSR and IDLER read over
+/// Core0's Nexus (each `Err` a bus error's message; `None` read before its data came)
+#[derive(Debug, Clone)]
+pub struct TopPass {
+    pub fifo: [[u32; 8]; 2],
+    pub osr: [crate::e200::Osr; 2],
+    pub etpu: Option<Result<[u32; 3], String>>,
+}
+
+/// eTPU_A's CSSR, CPSSR and IDLER, as `e200 top` reads them
+pub const TOP_ETPU: [u32; 3] = [0xC3FC_0290, 0xC3FC_0280, 0xC3FC_0068];
+
+/// `e200 top`'s sample loop on the probe: one script, `samples` passes, each Core0's FIFO and OSR, the three eTPU
+/// words over Core0's Nexus, then the TAP handed back to the JTAGC and given to Core1's OnCE (ACCESS_AUX_ONCE_1) for
+/// its FIFO and OSR, and back to `o`'s own OnCE. Nothing halts either core. None: no engine on this probe.
+pub fn top_engine<J: Jtag>(o: &mut Once<J>, samples: u32, gap_us: u32) -> Option<Result<Vec<TopPass>, Error>> {
+    o.j.bulk(&[])?.ok()?;
+    Some(top_engine_run(o, samples, gap_us))
+}
+
+fn top_engine_run<J: Jtag>(o: &mut Once<J>, samples: u32, gap_us: u32) -> Result<Vec<TopPass>, Error> {
+    use crate::e200::{Osr, IR_ACCESS_AUX_ONCE_1, JTAGC_IR_LEN};
+    use crate::e200_fast::{cmd_bytes, commands, wanted, Stream, SCRIPT_ROOM};
+    use crate::e200_nexus::rwcs;
+    if samples == 0 {
+        return Ok(vec![]);
+    }
+    let fifo = |st: &mut Stream| {
+        st.ir(OCMD_READ | rs::NONE, false);
+        for _ in 0..8 {
+            st.ir(OCMD_READ | rs::PCFIFO, false);
+            st.dr(&[false; 32], 32);
+        }
+        st.ir(OCMD_READ | rs::NONE, true);
+    };
+    let mut st = Stream::default();
+    fifo(&mut st);
+    crate::e200_nexus::sample_into(&mut st, &TOP_ETPU.map(|a| (a, 1)));
+    st.ir(OCMD_READ | rs::NONE, false);
+    st.pause_dr();
+    st.ir_len(IR_ACCESS_AUX_ONCE_1, JTAGC_IR_LEN, true);
+    fifo(&mut st);
+    st.pause_dr();
+    st.ir_len(o.aux_ir, JTAGC_IR_LEN, true);
+    st.ir(OCMD_READ | rs::NONE, false);
+    st.idle();
+    let cmds = commands(&st.seqs());
+    let mut s = crate::engine::Script::new();
+    s.repeat(samples);
+    for c in &cmds {
+        s.dap(0, &cmd_bytes(c));
+    }
+    if gap_us > 0 {
+        s.delay_us(gap_us);
+    }
+    s.end();
+    if s.0.len() > SCRIPT_ROOM {
+        return Err(Error::Transport("a top pass doesn't fit one engine script".into()));
+    }
+    let recs = o.j.script(&s.0).ok_or_else(|| Error::Transport("the probe lost its engine".into()))??;
+    if recs.len() != cmds.len() * samples as usize {
+        return Err(Error::Transport(format!("the engine sent {} records for {samples} passes of {} commands", recs.len(), cmds.len())));
+    }
+    let mut out = Vec::with_capacity(samples as usize);
+    for pass in recs.chunks(cmds.len()) {
+        let mut b = vec![];
+        for (c, r) in cmds.iter().zip(pass) {
+            b.extend(wanted(c, r)?);
+        }
+        // 256 + 9 Core0, 3 x 64 Nexus, 5 JTAGC, 256 + 9 Core1, 5 JTAGC
+        if b.len() != 265 + 192 + 5 + 265 + 5 {
+            return Err(Error::Transport(format!("a top pass gave {} bits", b.len())));
+        }
+        let take = |b: &[bool]| -> ([u32; 8], Osr) {
+            let mut f = [0u32; 8];
+            for (k, w) in f.iter_mut().enumerate() {
+                *w = value(&b[32 * k..32 * k + 32]) as u32;
+            }
+            (f, Osr(value(&b[256..265]) as u16))
+        };
+        let (f0, s0) = take(&b[..265]);
+        let mut etpu = Some(Ok([0u32; 3]));
+        for (k, (w, a)) in b[265..457].chunks(64).zip(TOP_ETPU).enumerate() {
+            let cs = value(&w[..32]) as u32;
+            if let Some(Ok(v)) = &mut etpu {
+                if cs & rwcs::ERR != 0 {
+                    etpu = Some(Err(format!("transport: Nexus read at {a:#010x}: bus error (RWCS {cs:#010x})")));
+                } else if cs & rwcs::DV == 0 {
+                    etpu = None;
+                } else {
+                    v[k] = (value(&w[32..64]) as u32).swap_bytes();
+                }
+            }
+        }
+        for (at, who) in [(457, "Core1's"), (727, "Core0's")] {
+            if value(&b[at..at + 5]) as u32 & 0b11 != 0b01 {
+                return Err(Error::Transport(format!("the JTAGC's IR capture was wrong handing the TAP to {who} OnCE in a top pass")));
+            }
+        }
+        let (f1, s1) = take(&b[462..727]);
+        o.last_osr = s0;
+        out.push(TopPass { fifo: [f0, f1], osr: [s0, s1], etpu });
+    }
+    // the JTAGC took the TAP back each pass, which clears EDBCR0: select this OnCE again as attach does (EDM)
+    o.detour(|_| Ok(()))?;
+    Ok(out)
+}

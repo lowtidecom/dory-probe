@@ -430,8 +430,16 @@ impl<J: Jtag> Once<J> {
 
 /// One pass of [`Once::nexus_sample_engine`] as an engine stream: per word 64 wanted bits, RWCS then RWD
 fn sample_stream(blocks: &[(u32, usize)]) -> crate::e200_fast::Stream {
-    use crate::e200::bits;
     let mut st = crate::e200_fast::Stream::default();
+    sample_into(&mut st, blocks);
+    st.idle();
+    st
+}
+
+/// [`sample_stream`]'s scans, added to `st` (left in an Update state): the NEXUS3 OCMD, then per block RWA, RWCS
+/// and per word RWCS and RWD, 64 wanted bits a word
+pub(crate) fn sample_into(st: &mut crate::e200_fast::Stream, blocks: &[(u32, usize)]) {
+    use crate::e200::bits;
     st.ir(rs::NEXUS3, false);
     for &(addr, n) in blocks {
         st.dr(&bits(reg::RWA as u128 * 2 + 1, 8), 0);
@@ -445,8 +453,6 @@ fn sample_stream(blocks: &[(u32, usize)]) -> crate::e200_fast::Stream {
             st.dr(&[false; 32], 32);
         }
     }
-    st.idle();
-    st
 }
 
 fn sample_engine<J: Jtag>(o: &mut Once<J>, blocks: &[(u32, usize)], count: u32, gap_us: u32) -> Result<Samples, Error> {

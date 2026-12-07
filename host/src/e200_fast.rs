@@ -110,6 +110,27 @@ impl Stream {
         self.bit(true, false, false); // Update-IR
     }
 
+    /// An IR scan of `len` bits of `v` (the JTAGC's own, after a hand-back), ending in Update-IR; `want` keeps
+    /// every captured bit
+    pub fn ir_len(&mut self, v: u32, len: usize, want: bool) {
+        self.bit(true, false, false); // Select-DR
+        self.bit(true, false, false); // Select-IR
+        self.bit(false, false, false); // Capture-IR
+        self.bit(false, false, false); // Shift-IR
+        for k in 0..len {
+            self.bit(k + 1 == len, v >> k & 1 != 0, want);
+        }
+        self.bit(true, false, false); // Update-IR
+    }
+
+    /// The OnCE's hand-back of the TAP to the JTAGC, as [`crate::e200::Jtag::pause_dr`] does it: from an Update
+    /// state through Idle, a one-bit DR scan that stops in Pause-DR, then Update and Idle (TDI high throughout)
+    pub fn pause_dr(&mut self) {
+        for tms in [false, true, false, false, true, false, true, true, false] {
+            self.bit(tms, true, false);
+        }
+    }
+
     /// A DR scan of `b` (LSB first), ending in Update-DR; the first `want` bits out are kept
     pub fn dr(&mut self, b: &[bool], want: usize) {
         self.bit(true, false, false);

@@ -428,10 +428,10 @@ pub static TABLE: &[Cmd] = &[
     ),
     c(
         &["e200", "top"],
-        &[opt("--samples", Num, "N", "(200)"), opt("--gap-ms", Num, "MS", "between samples (2)")],
+        &[opt("--samples", Num, "N", "(200)"), opt("--gap-ms", Num, "MS", "between samples (2)"), flag("--host-loop", "the sample loop on the host, not on the probe's engine (slower; for comparison)")],
         JT,
         Inspect,
-        "an MPC5777C: both cores' latest branch targets (PC FIFO) and eTPU engine A's channel in service (CSSR), sampled together, nothing halted",
+        "an MPC5777C: both cores' latest branch targets (PC FIFO) and eTPU engine A's channel in service (CSSR), sampled together, nothing halted; the loop runs on the probe",
         e2::top,
     ),
     c(

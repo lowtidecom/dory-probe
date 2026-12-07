@@ -3233,7 +3233,43 @@ pub fn top(ctx: &mut Ctx) -> Result<(), Fail> {
     let mut idle: Vec<u32> = vec![];
     let t = Instant::now();
     let mut reads = 0;
-    for _ in 0..n {
+    // the probe's own loop (as `profile`'s, G8364): both FIFOs and the eTPU words in one script pass each
+    let mut looped: Option<String> = None;
+    if !ctx.flag("--host-loop") {
+        let gap_us = gap.as_micros().min(u32::MAX as u128) as u32;
+        match on_core(&mut j, 0, |o| Ok(watch::top_engine(o, n as u32, gap_us))) {
+            Ok((_, Some(Ok(passes)))) => {
+                for p in &passes {
+                    for cpu in 0..2 {
+                        if p.osr[cpu].0 & e200::osr::RESET != 0 {
+                            in_reset[cpu] += 1;
+                        } else {
+                            *pcs[cpu].entry(p.fifo[cpu][7]).or_insert(0) += 1;
+                            halted[cpu] += p.osr[cpu].debug() as usize;
+                        }
+                    }
+                    match &p.etpu {
+                        Some(Ok([ss, ps, idl])) => {
+                            let k = if *ss == 0 { "idle".to_string() } else { (0..32).filter(|b| ss >> b & 1 != 0).map(|b| format!("ch{b}")).collect::<Vec<_>>().join("+") };
+                            *serviced.entry(k).or_insert(0) += 1;
+                            for b in (0..32).filter(|b| ps >> b & 1 != 0) {
+                                *pending.entry(b).or_insert(0) += 1;
+                            }
+                            idle.push(*idl);
+                        }
+                        Some(Err(m)) => etpu_err = etpu_err.or(Some(m.clone())),
+                        None => {}
+                    }
+                }
+                reads = passes.len();
+                looped = Some(format!("looped on the probe ({:.0} us a pass)", 1e6 * t.elapsed().as_secs_f64() / n.max(1) as f64));
+            }
+            Ok((_, Some(Err(m)))) => ctx.note(format!("the probe's top loop failed ({m}); the host loop instead")),
+            Ok((_, None)) => {}
+            Err(m) => ctx.note(format!("the probe's top loop failed ({m}); the host loop instead")),
+        }
+    }
+    for _ in 0..if looped.is_some() { 0 } else { n } {
         if dory_probe::interrupt::hit() {
             break;
         }
@@ -3281,7 +3317,8 @@ pub fn top(ctx: &mut Ctx) -> Result<(), Fail> {
         v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
         v
     };
-    ctx.say(format!("{reads} samples in {secs:.2} s, nothing halted for them"));
+    ctx.say(format!("{reads} samples in {secs:.2} s, {}, nothing halted for them", looped.as_deref().unwrap_or("looped on the host")));
+    ctx.put("loop", if looped.is_some() { "probe" } else { "host" });
     let mut cores = vec![];
     for (cpu, m) in pcs.iter().enumerate() {
         let v = sorted(m);

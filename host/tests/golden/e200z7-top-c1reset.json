@@ -48,6 +48,7 @@
         }
       },
       "idcode": "0x1837701d",
+      "loop": "probe",
       "samples": 5,
       "seconds": 0
     },
