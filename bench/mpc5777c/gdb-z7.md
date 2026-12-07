@@ -146,7 +146,7 @@ already said why. Docs fixed: the README said the server 'halts both cores when 
 
 ## Run GW1 (pre-registered, fifteenth list): gdb watchpoints on the stock image
 
-G8064 built (dory a new commit on mpc5777c): Z2/Z3/Z4 go to Core0's DAC1-2 (`e200_debug::set_watch`, the same arming
+G8064 built (dory 5f5af32): Z2/Z3/Z4 go to Core0's DAC1-2 (`e200_debug::set_watch`, the same arming
 as `e200 capture`), two at once, one word each; a stop on one is reported as `watch:`/`rwatch:`/`awatch:` with the
 address, read from EDBSR0's DAC bits (or, if that's empty, the one DAC set). The fake test runs a load/store loop in
 SRAM and gets all three kinds.
@@ -170,3 +170,33 @@ status` and detach. After: `e200 clear`, status (a `go` if halted), pcfifo, safe
 
 gdb's `have_nonsteppable_watchpoint` on PowerPC means it steps one instruction after each hit with the watchpoints
 out, so each stop costs a step too; fine here.
+
+### Run GW1 results (2026-12-06, `nexus-runs/gw1`, dory 5f5af32 in ~/dory-n42)
+
+As predicted, 3 boots of 3: gdb rc 0, server rc 0, every CLI command rc 0 (17 of 17).
+
+| | Boot 1 | Boot 2 | Boot 3 |
+|---|---|---|---|
+| CLI counts in 1 s: 0x4000_2FAC write / read | 1002 / 1001 | 1002 / 1002 | 1001 / 1001 |
+| 0x4000_2FB0 (second word of the multiple) write / read | 1002 / 1002 | 1002 / 1002 | 1002 / 1002 |
+| 0x4000_2FA0 write | 1007 | 1007 | 1006 |
+| `watch`: gdb stops / DAC hits (server `T05watch`) / time | 20 / 27 / 2.93 s | 20 / 28 / 3.02 s | 20 / 28 / 3.06 s |
+| `rwatch`: stops / time | 20 / 2.33 s | 20 / 2.28 s | 20 / 2.32 s |
+| `awatch`: stops / time | 20 / 2.25 s | 20 / 2.18 s | 20 / 2.25 s |
+
+- Where each stops: `watch` at 0x0081_1AB8 (just after the entry's `e_stmvsrrw`), `rwatch` at 0x0081_1AF2 (just
+  after the exit's load), `awatch` 10 at each. The server's stop replies say the right kind every time (60 of 60
+  `awatch:`/`rwatch:`, `watch:` for the rest) and gdb printed its 'Hardware ... watchpoint' line and value for each of
+  the 60 stops.
+- `watch` took 27-28 DAC hits to give gdb 20 changes: the other 7-8 stored the same SRR0 again and gdb resumed on its
+  own, as it should. The words seen were the idle loop's pcs (0x0081_AB2E, AB36, AB38, AB3C, AB42, AB46).
+- `rwatch` and `awatch` saw the same word all 20 times on a boot: after each stop the next interrupt is already pending,
+  so it comes in at the same pc every time. That's a halt-per-hit side effect, not the watchpoint's.
+- gdb removes, steps and puts back the watchpoint around every stop (`have_nonsteppable_watchpoint`): 67-68 Z, z and s
+  packets each a boot. About 110-150 ms a stop, all of it USB round trips.
+- A DAC does see the second word of `e_stmvsrrw`/`e_lmvsrrw` (0x4000_2FB0 counts the same as 0x4000_2FAC), so a watch
+  on any word of a load/store multiple works.
+- After detach: `clear` found 0 watchpoints left (detach clears them), OSR 0x201, PC FIFO 0x0081_AB2E, FCCU NORMAL
+  with NCF_S1 0xC00, as SF2. No `go` was needed.
+
+G8064 closed: gdb watch, rwatch and awatch work on Core0, two at once, from a real gdb on the stock image.

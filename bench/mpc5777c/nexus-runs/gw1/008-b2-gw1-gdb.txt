@@ -1,0 +1,339 @@
+The target is set to big endian.
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0x0081ab42 in ?? ()
+==watch set: Hardware watchpoint 1: *(unsigned int *)0x40002fac
+
+Hardware watchpoint 1: *(unsigned int *)0x40002fac
+
+Old value = 8497966
+New value = 8497990
+0x00811ab8 in ?? ()
+==watch hit 0: 
+
+Hardware watchpoint 1: *(unsigned int *)0x40002fac
+
+Old value = 8497990
+New value = 8497974
+0x00811ab8 in ?? ()
+==watch hit 1: 
+
+Hardware watchpoint 1: *(unsigned int *)0x40002fac
+
+Old value = 8497974
+New value = 8497986
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(unsigned int *)0x40002fac
+
+Old value = 8497986
+New value = 8497966
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(unsigned int *)0x40002fac
+
+Old value = 8497966
+New value = 8497986
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(unsigned int *)0x40002fac
+
+Old value = 8497986
+New value = 8497966
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(unsigned int *)0x40002fac
+
+Old value = 8497966
+New value = 8497974
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(unsigned int *)0x40002fac
+
+Old value = 8497974
+New value = 8497980
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(unsigned int *)0x40002fac
+
+Old value = 8497980
+New value = 8497974
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(unsigned int *)0x40002fac
+
+Old value = 8497974
+New value = 8497986
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(unsigned int *)0x40002fac
+
+Old value = 8497986
+New value = 8497974
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(unsigned int *)0x40002fac
+
+Old value = 8497974
+New value = 8497986
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(unsigned int *)0x40002fac
+
+Old value = 8497986
+New value = 8497980
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(unsigned int *)0x40002fac
+
+Old value = 8497980
+New value = 8497974
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(unsigned int *)0x40002fac
+
+Old value = 8497974
+New value = 8497966
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(unsigned int *)0x40002fac
+
+Old value = 8497966
+New value = 8497986
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(unsigned int *)0x40002fac
+
+Old value = 8497986
+New value = 8497974
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(unsigned int *)0x40002fac
+
+Old value = 8497974
+New value = 8497980
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(unsigned int *)0x40002fac
+
+Old value = 8497980
+New value = 8497974
+0x00811ab8 in ?? ()
+
+Hardware watchpoint 1: *(unsigned int *)0x40002fac
+
+Old value = 8497974
+New value = 8497966
+0x00811ab8 in ?? ()
+==watch hits 20 in 3.02 s; stops {'other': 20}; pcs {'0x811ab8': 20}; words {'0x81ab46': 1, '0x81ab36': 7, '0x81ab42': 5, '0x81ab2e': 4, '0x81ab3c': 3}
+==rwatch set: Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+
+Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+==rwatch hit 0: 
+
+Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+==rwatch hit 1: 
+
+Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+==rwatch hits 20 in 2.28 s; stops {'other': 20}; pcs {'0x811af2': 20}; words {'0x81ab2e': 20}
+==awatch set: Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+
+Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811ab8 in ?? ()
+==awatch hit 0: 
+
+Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+==awatch hit 1: 
+
+Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811ab8 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811ab8 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811ab8 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811ab8 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811ab8 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811ab8 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811ab8 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811ab8 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811ab8 in ?? ()
+
+Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+
+Value = 8497966
+0x00811af2 in ?? ()
+==awatch hits 20 in 2.18 s; stops {'other': 20}; pcs {'0x811ab8': 10, '0x811af2': 10}; words {'0x81ab2e': 20}
+core 0: OSR 0x209 [MCLK DEBUG] pc 0x00811af2
+breakpoints (IAC, on every core): 
+[Inferior 1 (Remote target) detached]
