@@ -1,0 +1,35 @@
+dulsec 0.0.1-poc  project devb_blink  device MPC5777C  board MPC5777C-DEVB
+
+module devb_blink  functions 3
+  pad_out        uses siu.write(GPDO193), siu.write(PCR193)                        [predictable]
+  wait           uses stm.read(CNT)                                                [predictable]
+  main           uses shared(STEPS), siu.*, siu.write(GPDO193), stm.*, stm.read(CR), stm.write(CR) [predictable]
+
+stack   worst case 48 B via main -> wait  (budget 4096 B)  OK
+code    PowerPC VLE Tier P, 4924 B from 0x40000004, big-endian; 0 B of `const` data from 0x40000004
+image   4928 B at 0x40000000 (SRAM: `dory e200 run-ram NAME.bin --at BASE` starts it), entry __reset 0x40000004, IVPR 0x40001000; fault record 0x4007ffa0 (16 words + 8 VLE words at 0x4007ffe0), initial r1 0x4007ff98
+mpu     7 of 32 descriptors (MPU_0 and MPU_1, supervisor rights), from the table at 0x40001140; stack guard 32 B at 0x4007ef80 (for `wait`'s frame, 32 B, out to the 32 B granule)
+        0 MPU_0 0x40000000..0x4000133f  RX  image
+        1 MPU_1 0x40040000..0x4007ef7f  RW  RAM below the guard
+        2 MPU_1 0x4007efa0..0x4007ffff  RW  RAM above the guard
+        3 MPU_1 0xfff0c000..0xfff1083f   R  MPU
+        4 MPU_0 0xc3f90000..0xc3f9123f  RW  SIU
+        5 MPU_1 0xffe74000..0xffe7403f   R  PLLDIG
+        6 MPU_1 0xfff3c000..0xfff3c05f  RW  STM
+fault   policy halt, record on; a machine check, data or instruction storage interrupt reaches the record (docs/146 Q14)
+timing  not modelled: no [vle_timing] in the MPC5777C-DEVB board file: nothing is timed
+
+obligations: 13 total | proved 8  runtime 1  assumed 3  enforced 1
+  OB-0012 assumed  mpu              RAM is never executed  (0:0)  -> the MPU table `__reset` writes last, before `main`; the MPU has no lock bit, so this holds while the code after `__reset` is the code built here (docs/146 §146.6)
+  OB-0013 assumed  mpu              the code and `const`s are never written  (0:0)  -> the MPU table `__reset` writes last, before `main`; the MPU has no lock bit, so this holds while the code after `__reset` is the code built here (docs/146 §146.6)
+  OB-0014 assumed  mpu              nothing outside the code, RAM, the MPU's registers (read only) and SIU, PLLDIG, STM is reached  (0:0)  -> the MPU table `__reset` writes last, before `main`; the MPU has no lock bit, so this holds while the code after `__reset` is the code built here (docs/146 §146.6)
+  OB-0017 runtime  mpu.readback     the MPU is on when `main` runs, with this table: `__reset` reads every descriptor word back, then MPU_CESR[VLD] after the enable (one store turns it on, and the MPU has no lock bit)  (0:0)  -> `__reset`'s read-back of every MPU's descriptors and CESR
+grants: static 1  enforced 0  assumed 0
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au25/devb_blink\diagnostics.json
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au25/devb_blink\obligations.json
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au25/devb_blink\devb_blink.lst
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au25/devb_blink\devb_blink.bin
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au25/devb_blink\devb_blink.elf
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au25/devb_blink\symbols.json
+
+result: 0 error(s), 0 warning(s); relies on 7 condition(s), no signed baseline to compare (`dulsec report --sign`)

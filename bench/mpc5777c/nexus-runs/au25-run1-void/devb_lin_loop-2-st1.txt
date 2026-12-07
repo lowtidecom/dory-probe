@@ -1,0 +1,4 @@
+$ dory e200 status
+IDCODE 0x1837701d  OSR 0x209 [MCLK DEBUG]
+pc 0xfffffffc  ir 0x4bfff054  msr 0x00000000  ctl 0x00000000  wbbr 0x00000000 0x00000000
+(rc 0)

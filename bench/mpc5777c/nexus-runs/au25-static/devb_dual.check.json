@@ -1,0 +1,929 @@
+{
+  "image": "C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au25/devb_dual/devb_dual.elf",
+  "board": "MPC5777C-DEVB",
+  "board_name": "MPC5777C-DEVB",
+  "cpu": "e200z759n3",
+  "functions": 28,
+  "functions_reached": 27,
+  "instructions": 4310,
+  "undecoded": 0,
+  "notes": [
+    "no stack-top symbol in the image (__SP_INIT): the top of the board's RAM (0x40080000) is taken as the initial stack pointer",
+    "a PowerPC VLE image: walked from the RCHW's start address (else the ELF entry 0x40000004), the exception handlers at IVPR + IVORn, the INTC's handlers in software vector mode and the second core's start (dulse docs/mpc5777c-core-draft.md C5-C7; the coverage line names them)",
+    "the loop at core1+0x134 only goes round, with the SWT_A running and not serviced: the part resets there at the watchdog's time-out, which the loop waits for (E9303 is for a loop that works)"
+  ],
+  "errors": 9,
+  "warnings": 1,
+  "diagnostics": [
+    {
+      "code": "E9300",
+      "severity": "error",
+      "message": "no boot sector of this flash image holds a valid RCHW (BOOT_ID 0x5A in bits 8-15 of the first word at 0x800000, 0x20000, 0x30000, 0x0, 0x10000): the part does not start this image from flash",
+      "why": "MPC5777C RM Rev. 8.1 §51.5.3, Table 51-5 (RCHW fields) and Table 51-6 (locations, by priority); AN5191 Rev. 0 Table 1 p.3: with no valid RCHW the BAM enters serial boot, or in the In Field life cycle keeps searching until the SWT resets the part",
+      "fix": "put the RCHW (0x015A_0000: VLE, both watchdogs off) at one of the BAM's locations and the start address in the word after it",
+      "model_ref": "boot: RCHW",
+      "location": {
+        "pc": 1073741828,
+        "function": "__reset",
+        "offset": 0
+      }
+    },
+    {
+      "code": "E9302",
+      "severity": "error",
+      "message": "a 32-bit store to SRAM at 0x4007ff98, into an ECC granule of 8 bytes that no path from reset has written whole yet (the granule is a doubleword, written whole only by a 64-bit write): the SRAM reads the granule to merge the bytes, and its ECC is random after power-on, so the store takes an ECC error",
+      "why": "the part file's [memory] sram_ecc: ECC per doubleword (MPC5777C: a 32-bit write into a never-written doubleword fails, measured; AN5191 Rev. 0 §3.6: 'Initialization is done by executing 64-bit writes')",
+      "fix": "initialise the SRAM with 64-bit writes before this (`e_stmw` of an even number of registers from a doubleword-aligned address, as AN5191's start-up code does), before the stack is used and before `main`",
+      "model_ref": "ecc: SRAM",
+      "location": {
+        "pc": 1073742194,
+        "function": "__reset",
+        "offset": 366
+      }
+    },
+    {
+      "code": "E9302",
+      "severity": "error",
+      "message": "a 32-bit store to SRAM at 0x4007ff80, into an ECC granule of 8 bytes that no path from reset has written whole yet (the granule is a doubleword, written whole only by a 64-bit write): the SRAM reads the granule to merge the bytes, and its ECC is random after power-on, so the store takes an ECC error",
+      "why": "the part file's [memory] sram_ecc: ECC per doubleword (MPC5777C: a 32-bit write into a never-written doubleword fails, measured; AN5191 Rev. 0 §3.6: 'Initialization is done by executing 64-bit writes')",
+      "fix": "initialise the SRAM with 64-bit writes before this (`e_stmw` of an even number of registers from a doubleword-aligned address, as AN5191's start-up code does), before the stack is used and before `main`",
+      "model_ref": "ecc: SRAM",
+      "location": {
+        "pc": 1073742596,
+        "function": "main",
+        "offset": 0
+      }
+    },
+    {
+      "code": "E9302",
+      "severity": "error",
+      "message": "a 32-bit store to SRAM at 0x4007ff88, into an ECC granule of 8 bytes that no path from reset has written whole yet (the granule is a doubleword, written whole only by a 64-bit write): the SRAM reads the granule to merge the bytes, and its ECC is random after power-on, so the store takes an ECC error",
+      "why": "the part file's [memory] sram_ecc: ECC per doubleword (MPC5777C: a 32-bit write into a never-written doubleword fails, measured; AN5191 Rev. 0 §3.6: 'Initialization is done by executing 64-bit writes')",
+      "fix": "initialise the SRAM with 64-bit writes before this (`e_stmw` of an even number of registers from a doubleword-aligned address, as AN5191's start-up code does), before the stack is used and before `main`",
+      "model_ref": "ecc: SRAM",
+      "location": {
+        "pc": 1073742612,
+        "function": "main",
+        "offset": 16
+      }
+    },
+    {
+      "code": "E9302",
+      "severity": "error",
+      "message": "a 32-bit store to SRAM at 0x4007ff90, into an ECC granule of 8 bytes that no path from reset has written whole yet (the granule is a doubleword, written whole only by a 64-bit write): the SRAM reads the granule to merge the bytes, and its ECC is random after power-on, so the store takes an ECC error",
+      "why": "the part file's [memory] sram_ecc: ECC per doubleword (MPC5777C: a 32-bit write into a never-written doubleword fails, measured; AN5191 Rev. 0 §3.6: 'Initialization is done by executing 64-bit writes')",
+      "fix": "initialise the SRAM with 64-bit writes before this (`e_stmw` of an even number of registers from a doubleword-aligned address, as AN5191's start-up code does), before the stack is used and before `main`",
+      "model_ref": "ecc: SRAM",
+      "location": {
+        "pc": 1073742686,
+        "function": "main",
+        "offset": 90
+      }
+    },
+    {
+      "code": "E9302",
+      "severity": "error",
+      "message": "a 32-bit store to SRAM at 0x4007ef80, into an ECC granule of 8 bytes that no path from reset has written whole yet (the granule is a doubleword, written whole only by a 64-bit write): the SRAM reads the granule to merge the bytes, and its ECC is random after power-on, so the store takes an ECC error",
+      "why": "the part file's [memory] sram_ecc: ECC per doubleword (MPC5777C: a 32-bit write into a never-written doubleword fails, measured; AN5191 Rev. 0 §3.6: 'Initialization is done by executing 64-bit writes')",
+      "fix": "initialise the SRAM with 64-bit writes before this (`e_stmw` of an even number of registers from a doubleword-aligned address, as AN5191's start-up code does), before the stack is used and before `main`",
+      "model_ref": "ecc: SRAM",
+      "location": {
+        "pc": 1073742908,
+        "function": "core1",
+        "offset": 0
+      }
+    },
+    {
+      "code": "E9302",
+      "severity": "error",
+      "message": "a 32-bit store to SRAM at 0x4007ef88, into an ECC granule of 8 bytes that no path from reset has written whole yet (the granule is a doubleword, written whole only by a 64-bit write): the SRAM reads the granule to merge the bytes, and its ECC is random after power-on, so the store takes an ECC error",
+      "why": "the part file's [memory] sram_ecc: ECC per doubleword (MPC5777C: a 32-bit write into a never-written doubleword fails, measured; AN5191 Rev. 0 §3.6: 'Initialization is done by executing 64-bit writes')",
+      "fix": "initialise the SRAM with 64-bit writes before this (`e_stmw` of an even number of registers from a doubleword-aligned address, as AN5191's start-up code does), before the stack is used and before `main`",
+      "model_ref": "ecc: SRAM",
+      "location": {
+        "pc": 1073742924,
+        "function": "core1",
+        "offset": 16
+      }
+    },
+    {
+      "code": "E9302",
+      "severity": "error",
+      "message": "a 32-bit store to SRAM at 0x4007ef90, into an ECC granule of 8 bytes that no path from reset has written whole yet (the granule is a doubleword, written whole only by a 64-bit write): the SRAM reads the granule to merge the bytes, and its ECC is random after power-on, so the store takes an ECC error",
+      "why": "the part file's [memory] sram_ecc: ECC per doubleword (MPC5777C: a 32-bit write into a never-written doubleword fails, measured; AN5191 Rev. 0 §3.6: 'Initialization is done by executing 64-bit writes')",
+      "fix": "initialise the SRAM with 64-bit writes before this (`e_stmw` of an even number of registers from a doubleword-aligned address, as AN5191's start-up code does), before the stack is used and before `main`",
+      "model_ref": "ecc: SRAM",
+      "location": {
+        "pc": 1073742998,
+        "function": "core1",
+        "offset": 90
+      }
+    },
+    {
+      "code": "E9302",
+      "severity": "error",
+      "message": "a 32-bit store to SRAM at 0x4007ef98, into an ECC granule of 8 bytes that no path from reset has written whole yet (the granule is a doubleword, written whole only by a 64-bit write): the SRAM reads the granule to merge the bytes, and its ECC is random after power-on, so the store takes an ECC error",
+      "why": "the part file's [memory] sram_ecc: ECC per doubleword (MPC5777C: a 32-bit write into a never-written doubleword fails, measured; AN5191 Rev. 0 §3.6: 'Initialization is done by executing 64-bit writes')",
+      "fix": "initialise the SRAM with 64-bit writes before this (`e_stmw` of an even number of registers from a doubleword-aligned address, as AN5191's start-up code does), before the stack is used and before `main`",
+      "model_ref": "ecc: SRAM",
+      "location": {
+        "pc": 1073746668,
+        "function": "__dulse_ivpr",
+        "offset": 748
+      }
+    },
+    {
+      "code": "W3005",
+      "severity": "warning",
+      "message": "1 load(s) and store(s) through an address the walk could not resolve: store at __reset+0x68",
+      "why": "a pointer kept in RAM (a HAL handle's Instance, a table of peripherals) or computed at run time; if one of them reaches a peripheral, its protocol was not checked there",
+      "fix": "nothing, if they are RAM accesses; a peripheral reached through a handle is checked by the simulator (`dulsec sim image.elf`), not by the walk",
+      "location": {
+        "pc": 1073741932,
+        "function": "__reset",
+        "offset": 104
+      }
+    }
+  ],
+  "coverage": {
+    "vle_roots": "exception handlers at IVPR + IVORn: IVOR0 __dulse_ivpr, IVOR1 IVOR1_40001010, IVOR2 IVOR2_40001020, IVOR3 IVOR3_40001030, IVOR4 IVOR4_40001040, IVOR5 IVOR5_40001050, IVOR6 IVOR6_40001060, IVOR7 IVOR7_40001070, IVOR8 IVOR8_40001080, IVOR9 IVOR9_40001090, IVOR10 IVOR10_400010a0, IVOR11 IVOR11_400010b0, IVOR12 IVOR12_400010c0, IVOR13 IVOR13_400010d0, IVOR14 IVOR14_400010e0, IVOR15 IVOR15_400010f0, IVOR32 IVOR32_40001100, IVOR33 IVOR33_40001110, IVOR34 IVOR34_40001120, IVOR35 IVOR35_40001130; second core started at core1_40001140 (VLE) by the store at 0x40000268; INTC: no vector given a priority (PSRn), so no INTC handler rooted",
+    "functions": 28,
+    "functions_reached": 27,
+    "functions_not_reached": [
+      {
+        "name": "__fault",
+        "address": 1073742508
+      }
+    ],
+    "functions_assumed": [],
+    "default_handler": null,
+    "svc_stepped_over": [],
+    "peripherals_touched": [
+      "SEMA4",
+      "SIU",
+      "SWT_A"
+    ],
+    "peripherals_with_protocol": [
+      "SEMA4",
+      "SIU",
+      "SWT_A"
+    ],
+    "peripherals_with_loss_flag": [],
+    "peripherals_with_service_entry": [],
+    "access_sites": 18,
+    "access_sites_reached": 18,
+    "unreached_sites": [],
+    "sites": [
+      {
+        "pc": 1073741848,
+        "register": "SWT_A.SR",
+        "kind": "write",
+        "reached": true
+      },
+      {
+        "pc": 1073741864,
+        "register": "SWT_A.SR",
+        "kind": "write",
+        "reached": true
+      },
+      {
+        "pc": 1073741876,
+        "register": "SWT_A.CR",
+        "kind": "read",
+        "reached": true
+      },
+      {
+        "pc": 1073741888,
+        "register": "SWT_A.CR",
+        "kind": "write",
+        "reached": true
+      },
+      {
+        "pc": 1073741900,
+        "register": "SIU.RSR",
+        "kind": "read",
+        "reached": true
+      },
+      {
+        "pc": 1073742440,
+        "register": "SIU.RSTVEC1",
+        "kind": "write",
+        "reached": true
+      },
+      {
+        "pc": 1073742660,
+        "register": "SEMA4.Gate00",
+        "kind": "write",
+        "reached": true
+      },
+      {
+        "pc": 1073742664,
+        "register": "SEMA4.Gate00",
+        "kind": "read",
+        "reached": true
+      },
+      {
+        "pc": 1073742730,
+        "register": "SEMA4.Gate00",
+        "kind": "write",
+        "reached": true
+      },
+      {
+        "pc": 1073742818,
+        "register": "SEMA4.Gate00",
+        "kind": "write",
+        "reached": true
+      },
+      {
+        "pc": 1073742822,
+        "register": "SEMA4.Gate00",
+        "kind": "read",
+        "reached": true
+      },
+      {
+        "pc": 1073742896,
+        "register": "SEMA4.Gate00",
+        "kind": "write",
+        "reached": true
+      },
+      {
+        "pc": 1073742972,
+        "register": "SEMA4.Gate00",
+        "kind": "write",
+        "reached": true
+      },
+      {
+        "pc": 1073742976,
+        "register": "SEMA4.Gate00",
+        "kind": "read",
+        "reached": true
+      },
+      {
+        "pc": 1073743042,
+        "register": "SEMA4.Gate00",
+        "kind": "write",
+        "reached": true
+      },
+      {
+        "pc": 1073743130,
+        "register": "SEMA4.Gate00",
+        "kind": "write",
+        "reached": true
+      },
+      {
+        "pc": 1073743134,
+        "register": "SEMA4.Gate00",
+        "kind": "read",
+        "reached": true
+      },
+      {
+        "pc": 1073743208,
+        "register": "SEMA4.Gate00",
+        "kind": "write",
+        "reached": true
+      }
+    ],
+    "csr_writes": [],
+    "write_sites": 12,
+    "write_sites_sequence_checked": 12,
+    "unresolved_loads": 0,
+    "unresolved_stores": 1,
+    "handlers": 18,
+    "handlers_walked": 18,
+    "handlers_not_walked": [],
+    "walk_ended_by": "exhaustion",
+    "walk_steps": 6110,
+    "walk_budget": 4000000,
+    "entries": [
+      {
+        "entry": "reset",
+        "ended_by": "exhaustion",
+        "steps": 3680
+      },
+      {
+        "entry": "second core core1_40001140",
+        "ended_by": "exhaustion",
+        "steps": 1650
+      },
+      {
+        "entry": "__dulse_ivpr",
+        "ended_by": "exhaustion",
+        "steps": 39
+      },
+      {
+        "entry": "IVOR1_40001010",
+        "ended_by": "exhaustion",
+        "steps": 39
+      },
+      {
+        "entry": "IVOR2_40001020",
+        "ended_by": "exhaustion",
+        "steps": 39
+      },
+      {
+        "entry": "IVOR3_40001030",
+        "ended_by": "exhaustion",
+        "steps": 39
+      },
+      {
+        "entry": "IVOR4_40001040",
+        "ended_by": "exhaustion",
+        "steps": 39
+      },
+      {
+        "entry": "IVOR5_40001050",
+        "ended_by": "exhaustion",
+        "steps": 39
+      },
+      {
+        "entry": "IVOR6_40001060",
+        "ended_by": "exhaustion",
+        "steps": 39
+      },
+      {
+        "entry": "IVOR7_40001070",
+        "ended_by": "exhaustion",
+        "steps": 39
+      },
+      {
+        "entry": "IVOR8_40001080",
+        "ended_by": "exhaustion",
+        "steps": 39
+      },
+      {
+        "entry": "IVOR9_40001090",
+        "ended_by": "exhaustion",
+        "steps": 39
+      },
+      {
+        "entry": "IVOR10_400010a0",
+        "ended_by": "exhaustion",
+        "steps": 39
+      },
+      {
+        "entry": "IVOR11_400010b0",
+        "ended_by": "exhaustion",
+        "steps": 39
+      },
+      {
+        "entry": "IVOR12_400010c0",
+        "ended_by": "exhaustion",
+        "steps": 39
+      },
+      {
+        "entry": "IVOR13_400010d0",
+        "ended_by": "exhaustion",
+        "steps": 39
+      },
+      {
+        "entry": "IVOR14_400010e0",
+        "ended_by": "exhaustion",
+        "steps": 39
+      },
+      {
+        "entry": "IVOR15_400010f0",
+        "ended_by": "exhaustion",
+        "steps": 39
+      },
+      {
+        "entry": "IVOR32_40001100",
+        "ended_by": "exhaustion",
+        "steps": 39
+      },
+      {
+        "entry": "IVOR33_40001110",
+        "ended_by": "exhaustion",
+        "steps": 39
+      },
+      {
+        "entry": "IVOR34_40001120",
+        "ended_by": "exhaustion",
+        "steps": 39
+      },
+      {
+        "entry": "IVOR35_40001130",
+        "ended_by": "exhaustion",
+        "steps": 39
+      }
+    ],
+    "refinement": {
+      "outcome": "accepted",
+      "round": 1
+    },
+    "widened": [],
+    "indirect_calls": {
+      "sites": 0,
+      "by_value": 0,
+      "by_value_assumed": 0,
+      "by_type": 0,
+      "by_type_left_out": 0,
+      "swept": 0,
+      "nested_not_followed": 0,
+      "guess_cut": 0,
+      "noreturn_cut": 0,
+      "alloc_summarised": 0,
+      "alloc_library": null,
+      "lock_taken": 0,
+      "guess_again": [
+        0,
+        0
+      ]
+    },
+    "trustzone": {
+      "ns_calls": 0,
+      "secure_entries": 0,
+      "secure_entries_walked": 0
+    }
+  },
+  "stack": {
+    "worst_case_bytes": 1104,
+    "thread_bytes": 24,
+    "thread_path": [
+      "__reset (0 B)",
+      "__reset+0x1a6 (0 B)",
+      "main (24 B)"
+    ],
+    "handlers_bytes": 1080,
+    "handlers": [
+      {
+        "name": "IVOR2_40001020",
+        "bytes": 60
+      },
+      {
+        "name": "IVOR3_40001030",
+        "bytes": 60
+      },
+      {
+        "name": "IVOR4_40001040",
+        "bytes": 60
+      },
+      {
+        "name": "IVOR5_40001050",
+        "bytes": 60
+      },
+      {
+        "name": "IVOR6_40001060",
+        "bytes": 60
+      },
+      {
+        "name": "IVOR7_40001070",
+        "bytes": 60
+      },
+      {
+        "name": "IVOR8_40001080",
+        "bytes": 60
+      },
+      {
+        "name": "IVOR9_40001090",
+        "bytes": 60
+      },
+      {
+        "name": "IVOR10_400010a0",
+        "bytes": 60
+      },
+      {
+        "name": "IVOR11_400010b0",
+        "bytes": 60
+      },
+      {
+        "name": "IVOR12_400010c0",
+        "bytes": 60
+      },
+      {
+        "name": "IVOR13_400010d0",
+        "bytes": 60
+      },
+      {
+        "name": "IVOR14_400010e0",
+        "bytes": 60
+      },
+      {
+        "name": "IVOR15_400010f0",
+        "bytes": 60
+      },
+      {
+        "name": "IVOR32_40001100",
+        "bytes": 60
+      },
+      {
+        "name": "IVOR33_40001110",
+        "bytes": 60
+      },
+      {
+        "name": "IVOR34_40001120",
+        "bytes": 60
+      },
+      {
+        "name": "IVOR35_40001130",
+        "bytes": 60
+      }
+    ],
+    "fp_frames": 0,
+    "fp_frame_bytes": 0,
+    "bounded": true,
+    "not_bounded": [],
+    "room_bytes": 262144
+  },
+  "scheduling": {
+    "clock": {
+      "tree": null,
+      "determined": false,
+      "sysclk_hz": {
+        "lo": 8000000,
+        "hi": 8000000
+      },
+      "hclk_hz": {
+        "lo": 8000000,
+        "hi": 8000000
+      },
+      "pclk1_hz": {
+        "lo": 8000000,
+        "hi": 8000000
+      },
+      "pclk2_hz": {
+        "lo": 8000000,
+        "hi": 8000000
+      },
+      "how": "not determined: the MPC5777C-DEVB model has no clock tree (no `clock_tree` simulator hint), so the image's RCC stores are not decoded; durations and periods are at the board's reset clock, 8 MHz, which is the image's only if it never changes the clock (dulse-bench G131)",
+      "durations_at_hz": 8000000,
+      "periods_at_hz": 8000000,
+      "set_at": []
+    },
+    "prigroup": {
+      "value": 0,
+      "implemented_bits": 4,
+      "preempt_bits": 4,
+      "sub_bits": 0,
+      "set_at": []
+    },
+    "handlers": [
+      {
+        "exception": 11,
+        "name": "IVOR11_400010b0",
+        "handler": "IVOR11_400010b0",
+        "enabled": "a handler of the image's own: runs when software pends it",
+        "priority": {
+          "value": 0,
+          "level": 0,
+          "preempt": 0,
+          "sub": 0,
+          "set_at": []
+        },
+        "period": {
+          "cycles": null,
+          "us": null,
+          "from": "unknown: a software-pended exception; its arrivals are declared in the annotation file (docs/34 Q7)"
+        },
+        "longest_path": {
+          "cycles": 45,
+          "us": 5.625
+        }
+      },
+      {
+        "exception": 14,
+        "name": "IVOR14_400010e0",
+        "handler": "IVOR14_400010e0",
+        "enabled": "a handler of the image's own: runs when software pends it",
+        "priority": {
+          "value": 0,
+          "level": 0,
+          "preempt": 0,
+          "sub": 0,
+          "set_at": []
+        },
+        "period": {
+          "cycles": null,
+          "us": null,
+          "from": "unknown: a software-pended exception; its arrivals are declared in the annotation file (docs/34 Q7)"
+        },
+        "longest_path": {
+          "cycles": 45,
+          "us": 5.625
+        }
+      }
+    ],
+    "masked_spans": [
+      {
+        "start": {
+          "pc": 1073741828,
+          "function": "__reset",
+          "offset": 0
+        },
+        "end": {
+          "pc": 1073742734,
+          "function": "main",
+          "offset": 138
+        },
+        "by": "PRIMASK",
+        "masks": "every exception with a configurable priority (PRIMASK, or BASEPRI read as it)",
+        "masks_from_level": 0,
+        "cycles": null,
+        "us": null,
+        "why": "it is raised in __reset and lowered in main: a span across functions is priced by the walk alone"
+      },
+      {
+        "start": {
+          "pc": 1073742798,
+          "function": "main",
+          "offset": 202
+        },
+        "end": {
+          "pc": 1073742900,
+          "function": "main",
+          "offset": 304
+        },
+        "by": "PRIMASK",
+        "masks": "every exception with a configurable priority (PRIMASK, or BASEPRI read as it)",
+        "masks_from_level": 0,
+        "cycles": null,
+        "us": null,
+        "why": "no bound for the loop under the mask: 0x400003e2 in main"
+      },
+      {
+        "start": {
+          "pc": 1073742952,
+          "function": "core1",
+          "offset": 44
+        },
+        "end": {
+          "pc": 1073743046,
+          "function": "core1",
+          "offset": 138
+        },
+        "by": "PRIMASK",
+        "masks": "every exception with a configurable priority (PRIMASK, or BASEPRI read as it)",
+        "masks_from_level": 0,
+        "cycles": null,
+        "us": null,
+        "why": "no bound for the loop under the mask: 0x4000047c in core1"
+      },
+      {
+        "start": {
+          "pc": 1073743110,
+          "function": "core1",
+          "offset": 202
+        },
+        "end": {
+          "pc": 1073743212,
+          "function": "core1",
+          "offset": 304
+        },
+        "by": "PRIMASK",
+        "masks": "every exception with a configurable priority (PRIMASK, or BASEPRI read as it)",
+        "masks_from_level": 0,
+        "cycles": null,
+        "us": null,
+        "why": "no bound for the loop under the mask: 0x4000051a in core1"
+      }
+    ],
+    "notes": [
+      "the steady state: each register's value after the image's last store to it on every path the walk followed; a value an interrupt handler stores joins it",
+      "not listed: IVOR32_40001100, IVOR33_40001110, IVOR34_40001120, IVOR35_40001130, whose handlers the image has but no constant NVIC_ISER store the walk saw enables"
+    ]
+  },
+  "services": [],
+  "blocking": {
+    "terms": [
+      {
+        "kind": "masked",
+        "at": {
+          "pc": 1073741828,
+          "function": "__reset",
+          "offset": 0
+        },
+        "end": {
+          "pc": 1073742734,
+          "function": "main",
+          "offset": 138
+        },
+        "context": "__reset",
+        "what": "PRIMASK set",
+        "assumed": false,
+        "counts_against": [],
+        "not_against": []
+      },
+      {
+        "kind": "masked",
+        "at": {
+          "pc": 1073742798,
+          "function": "main",
+          "offset": 202
+        },
+        "end": {
+          "pc": 1073742900,
+          "function": "main",
+          "offset": 304
+        },
+        "context": "main",
+        "what": "PRIMASK set",
+        "assumed": false,
+        "counts_against": [],
+        "not_against": []
+      },
+      {
+        "kind": "masked",
+        "at": {
+          "pc": 1073742952,
+          "function": "core1",
+          "offset": 44
+        },
+        "end": {
+          "pc": 1073743046,
+          "function": "core1",
+          "offset": 138
+        },
+        "context": "core1",
+        "what": "PRIMASK set",
+        "assumed": false,
+        "counts_against": [],
+        "not_against": []
+      },
+      {
+        "kind": "masked",
+        "at": {
+          "pc": 1073743110,
+          "function": "core1",
+          "offset": 202
+        },
+        "end": {
+          "pc": 1073743212,
+          "function": "core1",
+          "offset": 304
+        },
+        "context": "core1",
+        "what": "PRIMASK set",
+        "assumed": false,
+        "counts_against": [],
+        "not_against": []
+      }
+    ]
+  },
+  "period_deadlines": [],
+  "loops": {
+    "declarations": [],
+    "handlers": {
+      "IVOR10_400010a0": {
+        "relied_on": [],
+        "unbounded": []
+      },
+      "IVOR11_400010b0": {
+        "relied_on": [],
+        "unbounded": []
+      },
+      "IVOR12_400010c0": {
+        "relied_on": [],
+        "unbounded": []
+      },
+      "IVOR13_400010d0": {
+        "relied_on": [],
+        "unbounded": []
+      },
+      "IVOR14_400010e0": {
+        "relied_on": [],
+        "unbounded": []
+      },
+      "IVOR15_400010f0": {
+        "relied_on": [],
+        "unbounded": []
+      },
+      "IVOR2_40001020": {
+        "relied_on": [],
+        "unbounded": []
+      },
+      "IVOR32_40001100": {
+        "relied_on": [],
+        "unbounded": []
+      },
+      "IVOR33_40001110": {
+        "relied_on": [],
+        "unbounded": []
+      },
+      "IVOR34_40001120": {
+        "relied_on": [],
+        "unbounded": []
+      },
+      "IVOR35_40001130": {
+        "relied_on": [],
+        "unbounded": []
+      },
+      "IVOR3_40001030": {
+        "relied_on": [],
+        "unbounded": []
+      },
+      "IVOR4_40001040": {
+        "relied_on": [],
+        "unbounded": []
+      },
+      "IVOR5_40001050": {
+        "relied_on": [],
+        "unbounded": []
+      },
+      "IVOR6_40001060": {
+        "relied_on": [],
+        "unbounded": []
+      },
+      "IVOR7_40001070": {
+        "relied_on": [],
+        "unbounded": []
+      },
+      "IVOR8_40001080": {
+        "relied_on": [],
+        "unbounded": []
+      },
+      "IVOR9_40001090": {
+        "relied_on": [],
+        "unbounded": []
+      }
+    },
+    "unbounded": [
+      {
+        "at": {
+          "pc": 1073741932,
+          "function": "__reset",
+          "offset": 104
+        },
+        "function": "__reset"
+      },
+      {
+        "at": {
+          "pc": 1073742448,
+          "function": "__reset",
+          "offset": 620
+        },
+        "function": "__reset"
+      },
+      {
+        "at": {
+          "pc": 1073742624,
+          "function": "main",
+          "offset": 28
+        },
+        "function": "main"
+      },
+      {
+        "at": {
+          "pc": 1073742660,
+          "function": "main",
+          "offset": 64
+        },
+        "function": "main"
+      },
+      {
+        "at": {
+          "pc": 1073742818,
+          "function": "main",
+          "offset": 222
+        },
+        "function": "main"
+      },
+      {
+        "at": {
+          "pc": 1073742904,
+          "function": "main",
+          "offset": 308
+        },
+        "function": "main"
+      },
+      {
+        "at": {
+          "pc": 1073742936,
+          "function": "core1",
+          "offset": 28
+        },
+        "function": "core1"
+      },
+      {
+        "at": {
+          "pc": 1073742972,
+          "function": "core1",
+          "offset": 64
+        },
+        "function": "core1"
+      },
+      {
+        "at": {
+          "pc": 1073743130,
+          "function": "core1",
+          "offset": 222
+        },
+        "function": "core1"
+      },
+      {
+        "at": {
+          "pc": 1073743216,
+          "function": "core1",
+          "offset": 308
+        },
+        "function": "core1"
+      },
+      {
+        "at": {
+          "pc": 1073746676,
+          "function": "__dulse_ivpr",
+          "offset": 756
+        },
+        "function": "core1_40001140"
+      }
+    ]
+  }
+}

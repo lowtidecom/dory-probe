@@ -1,0 +1,38 @@
+dulsec 0.0.1-poc  project devb_dspi_loop  device MPC5777C  board MPC5777C-DEVB
+
+module devb_dspi_loop  functions 5
+  pads           uses siu.write(DISR), siu.write(PCR235), siu.write(PCR236), siu.write(PCR237), siu.write(PCR238), siu.write(PCR93), siu.write(PCR94), siu.write(PCR95), siu.write(PCR96) [predictable]
+  room_a         uses dspi_a.read(SR)                                              [predictable]
+  room_c         uses dspi_c.read(SR)                                              [predictable]
+  frame          uses dspi_a.*, dspi_a.read(POPR), dspi_a.write(PUSHR_SLAVE), dspi_c.*, dspi_c.read(POPR), dspi_c.read(SR), dspi_c.write(PUSHR), dspi_c.write(SR) [predictable]
+  main           uses dspi_a.*, dspi_a.write(CTAR0_SLAVE), dspi_a.write(MCR), dspi_a.write(SR), dspi_c.*, dspi_c.read(SR), dspi_c.write(CTAR0), dspi_c.write(MCR), dspi_c.write(SR), shared(A_RX0), shared(A_RX1), shared(C_RX0), shared(C_RX1), shared(SR_END), shared(STAGE), shared(STEPS), siu.* [predictable]
+
+stack   worst case 88 B via main -> frame -> room_a  (budget 4096 B)  OK
+code    PowerPC VLE Tier P, 4924 B from 0x40000004, big-endian; 0 B of `const` data from 0x40000004
+image   4928 B at 0x40000000 (SRAM: `dory e200 run-ram NAME.bin --at BASE` starts it), entry __reset 0x40000004, IVPR 0x40001000; fault record 0x4007ffa0 (16 words + 8 VLE words at 0x4007ffe0), initial r1 0x4007ff98
+mpu     8 of 32 descriptors (MPU_0 and MPU_1, supervisor rights), from the table at 0x40001140; stack guard 64 B at 0x4007ef60 (for `frame`'s frame, 40 B, out to the 32 B granule)
+        0 MPU_0 0x40000000..0x4000133f  RX  image
+        1 MPU_1 0x40040000..0x4007ef5f  RW  RAM below the guard
+        2 MPU_1 0x4007efa0..0x4007ffff  RW  RAM above the guard
+        3 MPU_1 0xfff0c000..0xfff1083f   R  MPU
+        4 MPU_0 0xc3f90000..0xc3f9123f  RW  SIU
+        5 MPU_1 0xffe74000..0xffe7403f   R  PLLDIG
+        6 MPU_1 0xfff90000..0xfff900ff  RW  DSPI_A
+        7 MPU_1 0xfff98000..0xfff980ff  RW  DSPI_C
+fault   policy halt, record on; a machine check, data or instruction storage interrupt reaches the record (docs/146 Q14)
+timing  not modelled: no [vle_timing] in the MPC5777C-DEVB board file: nothing is timed
+
+obligations: 40 total | proved 35  runtime 1  assumed 3  enforced 1
+  OB-0044 assumed  mpu              RAM is never executed  (0:0)  -> the MPU table `__reset` writes last, before `main`; the MPU has no lock bit, so this holds while the code after `__reset` is the code built here (docs/146 §146.6)
+  OB-0045 assumed  mpu              the code and `const`s are never written  (0:0)  -> the MPU table `__reset` writes last, before `main`; the MPU has no lock bit, so this holds while the code after `__reset` is the code built here (docs/146 §146.6)
+  OB-0046 assumed  mpu              nothing outside the code, RAM, the MPU's registers (read only) and SIU, PLLDIG, DSPI_A, DSPI_C is reached  (0:0)  -> the MPU table `__reset` writes last, before `main`; the MPU has no lock bit, so this holds while the code after `__reset` is the code built here (docs/146 §146.6)
+  OB-0049 runtime  mpu.readback     the MPU is on when `main` runs, with this table: `__reset` reads every descriptor word back, then MPU_CESR[VLD] after the enable (one store turns it on, and the MPU has no lock bit)  (0:0)  -> `__reset`'s read-back of every MPU's descriptors and CESR
+grants: static 1  enforced 0  assumed 0
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au25/devb_dspi_loop\diagnostics.json
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au25/devb_dspi_loop\obligations.json
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au25/devb_dspi_loop\devb_dspi_loop.lst
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au25/devb_dspi_loop\devb_dspi_loop.bin
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au25/devb_dspi_loop\devb_dspi_loop.elf
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au25/devb_dspi_loop\symbols.json
+
+result: 0 error(s), 0 warning(s); relies on 7 condition(s), no signed baseline to compare (`dulsec report --sign`)

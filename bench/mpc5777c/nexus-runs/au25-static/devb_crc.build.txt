@@ -1,0 +1,102 @@
+warning W2803: `shared D0` is read (in `main` at src/main.dul:27:20) but nothing writes it after its initialiser: it always holds its initial value (at src/main.dul:12:1)
+  --> src/main.dul:12:1
+   |
+ 12| shared D0: u32 = 0x31323334 by { main };
+   | ^
+  why: a `shared` is data contexts hand each other; one only ever written passes nothing on, one never written after its initialiser is a flag nobody sets (the code that should set it was cut or never written)
+  fix: add the missing side (the reader, or the writer), make a value nobody changes a `const`, or remove it
+
+warning W2803: `shared D1` is read (in `main` at src/main.dul:28:20) but nothing writes it after its initialiser: it always holds its initial value (at src/main.dul:13:1)
+  --> src/main.dul:13:1
+   |
+ 13| shared D1: u32 = 0x35363738 by { main };
+   | ^
+  why: a `shared` is data contexts hand each other; one only ever written passes nothing on, one never written after its initialiser is a flag nobody sets (the code that should set it was cut or never written)
+  fix: add the missing side (the reader, or the writer), make a value nobody changes a `const`, or remove it
+
+warning W2803: `shared CPU32` is written (in `main` at src/main.dul:29:5, from `main`) but no built context reads it (at src/main.dul:15:1)
+  --> src/main.dul:15:1
+   |
+ 15| shared CPU32: u32 = 0 by { main };
+   | ^
+  why: a `shared` is data contexts hand each other; one only ever written passes nothing on, one never written after its initialiser is a flag nobody sets (the code that should set it was cut or never written)
+  fix: add the missing side (the reader, or the writer), make a value nobody changes a `const`, or remove it
+
+warning W2803: `shared CPU16` is written (in `main` at src/main.dul:35:5, from `main`) but no built context reads it (at src/main.dul:16:1)
+  --> src/main.dul:16:1
+   |
+ 16| shared CPU16: u32 = 0 by { main };
+   | ^
+  why: a `shared` is data contexts hand each other; one only ever written passes nothing on, one never written after its initialiser is a flag nobody sets (the code that should set it was cut or never written)
+  fix: add the missing side (the reader, or the writer), make a value nobody changes a `const`, or remove it
+
+warning W2803: `shared DMA32` is written (in `main` at src/main.dul:58:5, from `main`) but no built context reads it (at src/main.dul:17:1)
+  --> src/main.dul:17:1
+   |
+ 17| shared DMA32: u32 = 0 by { main };
+   | ^
+  why: a `shared` is data contexts hand each other; one only ever written passes nothing on, one never written after its initialiser is a flag nobody sets (the code that should set it was cut or never written)
+  fix: add the missing side (the reader, or the writer), make a value nobody changes a `const`, or remove it
+
+warning W2803: `shared DMA_CSR` is written (in `main` at src/main.dul:56:5, from `main`) but no built context reads it (at src/main.dul:18:1)
+  --> src/main.dul:18:1
+   |
+ 18| shared DMA_CSR: u32 = 0 by { main };
+   | ^
+  why: a `shared` is data contexts hand each other; one only ever written passes nothing on, one never written after its initialiser is a flag nobody sets (the code that should set it was cut or never written)
+  fix: add the missing side (the reader, or the writer), make a value nobody changes a `const`, or remove it
+
+warning W2803: `shared DMA_ES` is written (in `main` at src/main.dul:57:5, from `main`) but no built context reads it (at src/main.dul:19:1)
+  --> src/main.dul:19:1
+   |
+ 19| shared DMA_ES: u32 = 0 by { main };
+   | ^
+  why: a `shared` is data contexts hand each other; one only ever written passes nothing on, one never written after its initialiser is a flag nobody sets (the code that should set it was cut or never written)
+  fix: add the missing side (the reader, or the writer), make a value nobody changes a `const`, or remove it
+
+warning W2803: `shared STAGE` is written (in `main` at src/main.dul:59:5, from `main`) but no built context reads it (at src/main.dul:20:1)
+  --> src/main.dul:20:1
+   |
+ 20| shared STAGE: u32 = 0 by { main };
+   | ^
+  why: a `shared` is data contexts hand each other; one only ever written passes nothing on, one never written after its initialiser is a flag nobody sets (the code that should set it was cut or never written)
+  fix: add the missing side (the reader, or the writer), make a value nobody changes a `const`, or remove it
+
+warning W9341: MPU valid with no debug access: `__reset`'s MPU table gives the core no read of 0xc3f909a0 (SIU_SYSDIV, read by Dory's e200 clock check (mpc5777c-siu-plldig) before every command), 0xc3f909dc (SIU_PCSIFR, read by Dory's e200 clock check (mpc5777c-siu-plldig) before every command), 0xffe74000 (PLLDIG_PLL0CR, read by Dory's e200 clock check (mpc5777c-siu-plldig) before every command), so a debugger is refused there once the table is on
+  --> src/main.dul:0:0
+  why: the debugger's bus accesses are judged by Core0's MPU rights, not a master of their own (Nexus is logical master 8, and a descriptor's Word2 has fields for masters 0-7: on the MPC5777C-DEVB a master-0 read grant over PLLDIG let Nexus read it and a descriptor giving master 0 nothing refused it, 3/3 each, dulse-bench G8082 P292/P294). Dory reads this before every e200 command, so each one fails with a bus error until `dory e200 reset --halt --khz 1000` (a fixed TCK, no clock check) stops the core before `__reset` turns the table on. Any grant to the debugger is a grant to Core0 too
+  model: dulse-bench GAPS G8082; src/vlempu.rs
+  fix: [debug] mpu = "read" in dulse.toml: the table gives the core read only over those registers, and the debugger with it; or [debug] mpu = "locked" to keep them shut and not be told
+
+dulsec 0.0.1-poc  project devb_crc  device MPC5777C  board MPC5777C-DEVB
+
+module devb_crc  functions 1
+  main           uses crc.read(OUTP1), crc.read(OUTP2), crc.read(OUTP3), crc.write(CFG1), crc.write(CFG2), crc.write(CFG3), crc.write(CSTAT1), crc.write(CSTAT2), crc.write(CSTAT3), crc.write(INP1), crc.write(INP2), edma_a.read(ES), edma_a.read(TCD0_CSR), edma_a.write(TCD0_ATTR), edma_a.write(TCD0_BITER_ELINKNO), edma_a.write(TCD0_CITER_ELINKNO), edma_a.write(TCD0_CSR), edma_a.write(TCD0_DADDR), edma_a.write(TCD0_DLASTSGA), edma_a.write(TCD0_DOFF), edma_a.write(TCD0_NBYTES_MLNO), edma_a.write(TCD0_SADDR), edma_a.write(TCD0_SLAST), edma_a.write(TCD0_SOFF), shared(CPU16), shared(CPU32), shared(D0), shared(D1), shared(DMA32), shared(DMA_CSR), shared(DMA_ES), shared(STAGE), shared(STEPS) [predictable]
+
+stack   worst case 24 B via main  (budget 4096 B)  OK
+code    PowerPC VLE Tier P, 4916 B from 0x4000000c, big-endian; 8 B of `const` data from 0x40000004
+image   4928 B at 0x40000000 (SRAM: `dory e200 run-ram NAME.bin --at BASE` starts it), entry __reset 0x4000000c, IVPR 0x40001000; fault record 0x4007ffa0 (16 words + 8 VLE words at 0x4007ffe0), initial r1 0x4007ff98
+mpu     6 of 32 descriptors (MPU_0 and MPU_1, supervisor rights), from the table at 0x40001140; stack guard 32 B at 0x4007ef80 (for `main`'s frame, 24 B, out to the 32 B granule)
+        0 MPU_0 0x40000000..0x4000133f  RX  image
+        1 MPU_1 0x40040000..0x4007ef7f  RW  RAM below the guard
+        2 MPU_1 0x4007efa0..0x4007ffff  RW  RAM above the guard
+        3 MPU_1 0xfff0c000..0xfff1083f   R  MPU
+        4 MPU_1 0xffe68000..0xffe6803f  RW  CRC
+        5 MPU_1 0xfff44000..0xfff4581f  RW  EDMA_A
+fault   policy halt, record on; a machine check, data or instruction storage interrupt reaches the record (docs/146 Q14)
+timing  not modelled: no [vle_timing] in the MPC5777C-DEVB board file: nothing is timed
+
+obligations: 34 total | proved 29  runtime 1  assumed 3  enforced 1
+  OB-0030 assumed  mpu              RAM is never executed  (0:0)  -> the MPU table `__reset` writes last, before `main`; the MPU has no lock bit, so this holds while the code after `__reset` is the code built here (docs/146 §146.6)
+  OB-0031 assumed  mpu              the code and `const`s are never written  (0:0)  -> the MPU table `__reset` writes last, before `main`; the MPU has no lock bit, so this holds while the code after `__reset` is the code built here (docs/146 §146.6)
+  OB-0032 assumed  mpu              nothing outside the code, RAM, the MPU's registers (read only) and CRC, EDMA_A is reached  (0:0)  -> the MPU table `__reset` writes last, before `main`; the MPU has no lock bit, so this holds while the code after `__reset` is the code built here (docs/146 §146.6)
+  OB-0035 runtime  mpu.readback     the MPU is on when `main` runs, with this table: `__reset` reads every descriptor word back, then MPU_CESR[VLD] after the enable (one store turns it on, and the MPU has no lock bit)  (0:0)  -> `__reset`'s read-back of every MPU's descriptors and CESR
+grants: static 1  enforced 0  assumed 0
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au25/devb_crc\diagnostics.json
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au25/devb_crc\obligations.json
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au25/devb_crc\devb_crc.lst
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au25/devb_crc\devb_crc.bin
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au25/devb_crc\devb_crc.elf
+wrote C:/Users/c_ofl/AppData/Local/Temp/claude/s/610306010739/scratchpad/au25/devb_crc\symbols.json
+
+result: 0 error(s), 9 warning(s); relies on 7 condition(s), no signed baseline to compare (`dulsec report --sign`)

@@ -1,0 +1,19 @@
+{"command":"info","elapsed_ms":2,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"chip_id":"0x20004927","clk_sys_hz":150000000,"engine":{"response_buffer":1040,"script_max":20480,"slots":8,"version":2},"firmware":{"build":"6f33fcd","host_ops":1,"matches":true,"o
+== khz 6000
+reset into debug mode
+pc 0xfffffffc  ir 0x4bfff054  msr 0x00000000  ctl 0x00000000  wbbr 0x00000000 0x00000000
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+dory e200 run-ram: transport: write at 0x40000000: e_ori r30 didn't complete (OSR 0x201 [MCLK]); if a debugger access faulted since the core last ran, the word may have landed anyway (G8061: read it back; a step or go clears this)
+(rc 1)
+IDCODE 0x1837701d  OSR 0x209 [MCLK DEBUG]
+pc 0xfffffffc  ir 0x4bfff054  msr 0x00000000  ctl 0x00000000  wbbr 0x00000000 0x00000000
+== khz 1000
+reset into debug mode
+pc 0xfffffffc  ir 0x4bfff054  msr 0x00000000  ctl 0x00000000  wbbr 0x00000000 0x00000000
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+4928 bytes at 0x40000000, read back (1.47 s)
+running from 0x40000000
+(rc 0)
+IDCODE 0x1837701d  OSR 0x201 [MCLK]

@@ -1,0 +1,76 @@
+$ dory e200 audit --model /home/bench/dulse-hw-n25
+36242 field rules: 3487 judged on the registers as they stand; 29065 are about the order of stores, 3139 on fields that don't hold what was stored, 405 enforced by the hardware or keys, 146 name something this can't read
+read 176 words over Nexus (720 bus errors), the core running; 1.4 s
+bus errors by block: C55FMC 2, CMU_0 1, CRC 3, CSE 2, DECFILTER_A 2, DECFILTER_B 2, DECFILTER_C 2, DECFILTER_D 2, DECFILTER_E 2, DECFILTER_F 2, DECFILTER_G 2, DECFILTER_H 2, DECFILTER_I 2, DECFILTER_J 2, DECFILTER_K 2, DECFILTER_L 2, DSPI_A 10, DSPI_B 10, DSPI_C 10, DSPI_D 10, DSPI_E 10, EBI 8, EDMA_A 65, EDMA_B 65, EMIOS_0 16, EMIOS_1 16, EQADC_A 5, EQADC_B 5, ESCI_A 1, ESCI_C 1, ESCI_D 1, ESCI_E 1, ESCI_F 1, ETPU_AB 81, ETPU_C 9, FCCU 4, FEC 3, FLEXCAN_A 2, FLEXCAN_B 2, FLEXCAN_C 2, FLEXCAN_D 2, IGF_1 1, INTC 128, LFAST 4, M_CAN_0 5, M_CAN_1 5, PASS 4, PCM 2, PFLASH 2, PIT 2, PMC 2, PSI5_0 8, PSI5_1 8, REACM2 42, SDADC_1 3, SDADC_2 3, SDADC_3 3, SDADC_4 3, SIPI 5, SIU_B 2, SRX_0 14, SRX_1 14, STCU2 72, SWT_A 1, SWT_B 1, XBAR 14
+906 passed, 0 failed (0 errors, 0 warnings), 2558 unknown (a value not read), 23 at the field's reset value (listed last)
+at the SVD's reset value (nothing seen stored it: a block not set up, or a value the boot or the hardware put there):
+  warning SIU.GPDO440.PDOn at 0xc3f907b8: holds 0, which the rule says never
+    fix: pad 440 is input only: read it through SIU_GPDI440, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR440 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO441.PDOn at 0xc3f907b9: holds 0, which the rule says never
+    fix: pad 441 is input only: read it through SIU_GPDI441, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR441 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO442.PDOn at 0xc3f907ba: holds 0, which the rule says never
+    fix: pad 442 is input only: read it through SIU_GPDI442, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR442 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO444.PDOn at 0xc3f907bc: holds 0, which the rule says never
+    fix: pad 444 is input only: read it through SIU_GPDI444, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR444 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO450.PDOn at 0xc3f907c2: holds 0, which the rule says never
+    fix: pad 450 is input only: read it through SIU_GPDI450, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR450 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO474.PDOn at 0xc3f907da: holds 0, which the rule says never
+    fix: pad 474 is input only: read it through SIU_GPDI474, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR474 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO475.PDOn at 0xc3f907db: holds 0, which the rule says never
+    fix: pad 475 is input only: read it through SIU_GPDI475, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR475 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO476.PDOn at 0xc3f907dc: holds 0, which the rule says never
+    fix: pad 476 is input only: read it through SIU_GPDI476, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR476 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO477.PDOn at 0xc3f907dd: holds 0, which the rule says never
+    fix: pad 477 is input only: read it through SIU_GPDI477, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR477 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO478.PDOn at 0xc3f907de: holds 0, which the rule says never
+    fix: pad 478 is input only: read it through SIU_GPDI478, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR478 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO479.PDOn at 0xc3f907df: holds 0, which the rule says never
+    fix: pad 479 is input only: read it through SIU_GPDI479, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR479 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO480.PDOn at 0xc3f907e0: holds 0, which the rule says never
+    fix: pad 480 is input only: read it through SIU_GPDI480, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR480 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO481.PDOn at 0xc3f907e1: holds 0, which the rule says never
+    fix: pad 481 is input only: read it through SIU_GPDI481, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR481 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO482.PDOn at 0xc3f907e2: holds 0, which the rule says never
+    fix: pad 482 is input only: read it through SIU_GPDI482, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR482 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO483.PDOn at 0xc3f907e3: holds 0, which the rule says never
+    fix: pad 483 is input only: read it through SIU_GPDI483, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR483 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO484.PDOn at 0xc3f907e4: holds 0, which the rule says never
+    fix: pad 484 is input only: read it through SIU_GPDI484, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR484 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO485.PDOn at 0xc3f907e5: holds 0, which the rule says never
+    fix: pad 485 is input only: read it through SIU_GPDI485, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR485 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO486.PDOn at 0xc3f907e6: holds 0, which the rule says never
+    fix: pad 486 is input only: read it through SIU_GPDI486, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR486 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO487.PDOn at 0xc3f907e7: holds 0, which the rule says never
+    fix: pad 487 is input only: read it through SIU_GPDI487, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR487 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO488.PDOn at 0xc3f907e8: holds 0, which the rule says never
+    fix: pad 488 is input only: read it through SIU_GPDI488, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR488 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO489.PDOn at 0xc3f907e9: holds 0, which the rule says never
+    fix: pad 489 is input only: read it through SIU_GPDI489, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR489 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO490.PDOn at 0xc3f907ea: holds 0, which the rule says never
+    fix: pad 490 is input only: read it through SIU_GPDI490, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR490 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+  warning SIU.GPDO491.PDOn at 0xc3f907eb: holds 0, which the rule says never
+    fix: pad 491 is input only: read it through SIU_GPDI491, or drive another pad
+    MPC5777C RM Rev. 8.1 §8.2.14 pp.263-264 (GPIO Pin Data Output Register (SIU_GPDOn)); §8.2 pp.184-236 (Memory Map and Register Definition) [PCR491 has no OBE in Table 8-3 ('-': 'Not implemented in the PCR. Software should write a default value of 0.'): an input-only pad, with no output buffer for the write to drive]
+(rc 0)

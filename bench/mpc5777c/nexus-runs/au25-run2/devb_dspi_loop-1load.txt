@@ -1,0 +1,5 @@
+$ dory e200 run-ram /home/bench/au25bin/devb_dspi_loop.bin --at 0x40000000
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+4928 bytes at 0x40000000, read back (0.73 s)
+running from 0x40000000
+(rc 0)
