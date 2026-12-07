@@ -93,18 +93,26 @@ MS_FN uint32_t ms_next_word(ms_feed *f)
     return v;
 }
 
-/* All the TX words at once, a TDI byte at a time where W <= 4 (a spread table puts its 8 bits at stride W, and TMS
- * is one mask a sequence), else a bit at a time through ms_next_word. PL11: the bit-at-a-time feed ran ~66 CPU
- * cycles a TCK, slower than the PIO at 6 MHz. Returns the words written to `out` */
-MS_FN uint32_t ms_pack(const ms_cmd *c, uint32_t w, uint32_t ti, uint32_t di, uint32_t *out)
+/* The TX words one at a time, a TDI byte at a time where W <= 4 (a spread table puts its 8 bits at stride W, and TMS
+ * is one mask a sequence), else a bit at a time through ms_next_word. The firmware calls ms_pack_word as the TX FIFO
+ * drains, so the packing overlaps the stream (PL11b packed them all first: ~40 us of a 160 us command at 6 MHz,
+ * PL11c; PL11a packed a bit at a time as it drained, ~66 CPU cycles a TCK, slower than the PIO at 6 MHz) */
+typedef struct {
+    ms_feed f;          /* W > 4 */
+    uint64_t acc;
+    uint32_t nacc, i, k, wb, tmsrep;
+    const uint32_t *spread;
+} ms_packer;
+
+MS_FN void ms_packer_init(ms_packer *p, const ms_cmd *c, uint32_t w, uint32_t ti, uint32_t di)
 {
-    ms_feed f = ms_feed_of(c, w, ti, di);
-    const uint32_t words = (c->bits + f.per - 1) / f.per;
-    if (w > 4) {
-        for (uint32_t k = 0; k < words; k++) out[k] = ms_next_word(&f);
-        return words;
-    }
     static uint32_t spread[256], spread_key = 0xFFFFFFFFu, tmsrep;
+    p->f = ms_feed_of(c, w, ti, di);
+    p->acc = 0;
+    p->nacc = p->i = p->k = 0;
+    p->wb = p->f.per * w; /* the bits of a word that are TCKs: 32, or 30 when W is 3 */
+    p->spread = spread;
+    if (w > 4) return;
     const uint32_t key = w << 8 | ti << 4 | di;
     if (spread_key != key) {
         tmsrep = 0;
@@ -116,28 +124,47 @@ MS_FN uint32_t ms_pack(const ms_cmd *c, uint32_t w, uint32_t ti, uint32_t di, ui
         }
         spread_key = key;
     }
-    const uint32_t wb = f.per * w; /* the bits of a word that are TCKs: 32, or 30 when W is 3 */
-    const uint64_t wmask = wb == 32 ? 0xFFFFFFFFull : ((1ull << wb) - 1);
-    uint64_t acc = 0;
-    uint32_t nacc = 0, n = 0;
-    for (uint32_t i = 0; i < c->ns; i++) {
-        const ms_seq *s = &c->s[i];
-        const uint32_t t = s->tms ? tmsrep : 0;
-        for (uint32_t k = 0; k < s->n; k += 8) {
-            const uint32_t m = s->n - k < 8 ? s->n - k : 8;
-            uint32_t v = spread[s->tdi[k >> 3] & ((1u << m) - 1)] | t;
-            if (m < 8) v &= (1u << (m * w)) - 1;
-            acc |= (uint64_t)v << nacc;
-            nacc += m * w;
-            while (nacc >= wb) {
-                out[n++] = (uint32_t)(acc & wmask);
-                acc >>= wb;
-                nacc -= wb;
-            }
+    p->tmsrep = tmsrep;
+}
+
+/* The next word; past the last it gives 0s */
+MS_FN uint32_t ms_pack_word(ms_packer *p)
+{
+    if (p->f.w > 4) return ms_next_word(&p->f);
+    const ms_cmd *c = p->f.c;
+    const uint32_t w = p->f.w;
+    while (p->nacc < p->wb && p->i < c->ns) {
+        const ms_seq *s = &c->s[p->i];
+        const uint32_t m = s->n - p->k < 8 ? s->n - p->k : 8;
+        uint32_t v = p->spread[s->tdi[p->k >> 3] & ((1u << m) - 1)] | (s->tms ? p->tmsrep : 0);
+        if (m < 8) v &= (1u << (m * w)) - 1;
+        p->acc |= (uint64_t)v << p->nacc;
+        p->nacc += m * w;
+        p->k += 8;
+        if (p->k >= s->n) {
+            p->k = 0;
+            p->i++;
         }
     }
-    if (nacc) out[n++] = (uint32_t)acc;
-    return n;
+    const uint32_t v = p->wb == 32 ? (uint32_t)p->acc : (uint32_t)p->acc & ((1u << p->wb) - 1);
+    if (p->nacc >= p->wb) {
+        p->acc >>= p->wb;
+        p->nacc -= p->wb;
+    } else {
+        p->acc = 0;
+        p->nacc = 0;
+    }
+    return v;
+}
+
+/* All the TX words at once (the host test; the firmware packs as it streams). Returns the words written to `out` */
+MS_FN uint32_t ms_pack(const ms_cmd *c, uint32_t w, uint32_t ti, uint32_t di, uint32_t *out)
+{
+    ms_packer p;
+    ms_packer_init(&p, c, w, ti, di);
+    const uint32_t words = (c->bits + p.f.per - 1) / p.f.per;
+    for (uint32_t k = 0; k < words; k++) out[k] = ms_pack_word(&p);
+    return words;
 }
 
 /* The last TDI and TMS the command leaves on the pins */

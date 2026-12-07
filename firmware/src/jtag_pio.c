@@ -205,8 +205,6 @@ static uint16_t ms_insn[8];
 static pio_program_t ms_prog;
 static ms_cmd ms_c;
 static uint32_t ms_tdo[MS_MAX_BITS / 32 + 1];
-#define MS_TX_WORDS 512u
-static uint32_t ms_tx[MS_TX_WORDS];
 
 /* jtag_seq with its `out pins, 1` made `out pins, w`: the same cycle, W pins a TCK */
 static bool ms_load(uint32_t w)
@@ -237,17 +235,16 @@ uint32_t __not_in_flash_func(dory_jtag_sequences)(const uint8_t *request, uint8_
     const uint base = tms < tdi ? tms : tdi, w = (tms < tdi ? tdi - tms : tms - tdi) + 1;
     if (w > 32 || (tck >= base && tck < base + w)) return 0;
     if (!ms_parse(request, &ms_c)) return 0;
-    if ((ms_c.bits + 32 / w - 1) / (32 / w) > MS_TX_WORDS) return 0;
     if (sm < 0) {
         sm = pio_claim_unused_sm(JPIO, true);
         offset = pio_add_program(JPIO, &jtag_seq_program);
     }
     if (!ms_load(w)) return 0;
 
-    /* the TX words first, a TDI byte at a time (PL11: built a bit at a time as the FIFO drained, the CPU was the
-     * limit at 6 MHz) */
-    const uint32_t words = ms_pack(&ms_c, w, tms - base, tdi - base, ms_tx);
-    const uint32_t per = 32 / w;
+    /* the TX words are packed as the FIFO drains, a TDI byte at a time (src/jtag_ms.h) */
+    ms_packer pk;
+    ms_packer_init(&pk, &ms_c, w, tms - base, tdi - base);
+    const uint32_t per = 32 / w, words = (ms_c.bits + per - 1) / per;
 
     /* jtag_seq_program_init, with the OUT group TMS..TDI and the pull threshold a whole number of TCKs */
     pio_sm_config c = jtag_seq_program_get_default_config(ms_offset);
@@ -275,7 +272,7 @@ uint32_t __not_in_flash_func(dory_jtag_sequences)(const uint8_t *request, uint8_
     uint32_t put = 0, got = 0;
     while (got < pushes) {
         if (put < words && !pio_sm_is_tx_fifo_full(JPIO, sm)) {
-            pio_sm_put(JPIO, sm, ms_tx[put]);
+            pio_sm_put(JPIO, sm, ms_pack_word(&pk));
             put++;
         }
         if (!pio_sm_is_rx_fifo_empty(JPIO, sm)) {
