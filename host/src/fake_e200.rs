@@ -76,6 +76,10 @@ pub struct FakeE200 {
     pub siu_held: BTreeMap<u32, bool>,
     /// The z7's STM: STM_CR as written, and the count as (the count at `stm_t0`, when it last started or was written)
     pub stm_cr: u32,
+    /// TCKs an injected instruction takes, for a core slower than the scans (a z7 just out of a reset into debug,
+    /// G8478): the OSR reads without DEBUG, and the OnCE ignores a CPUSCR write or a Go, until they have passed
+    pub slow_tcks: u32,
+    busy: u32,
     /// The z7's PIT words: MCR (0xC3FF_0000) and the RTI and timer registers (0xC3FF_00F0..0xC3FF_0140), plain
     /// read/write. 0xC3FF_0004..0xC3FF_00F0 is a hole (a bus error), as on the board (RT1 run 1)
     pub pit: BTreeMap<u32, u32>,
@@ -328,6 +332,8 @@ impl FakeE200 {
             fccu: [(0xC3F8_0084, 0x0000_0C00), (0xC3F8_004C, 0x2200_2000), (0xC3F8_0094, 0x0000_5040), (0xC3F8_00B4, 0xFFFF), (0xC3F8_00B8, 6)].into_iter().collect(),
             siu_held: BTreeMap::new(),
             stm_cr: 0,
+            slow_tcks: 0,
+            busy: 0,
             pit: BTreeMap::new(),
             stm_cnt: (0, crate::clock::Instant::now()),
             etpu_cssr_reads: 0,
@@ -1342,7 +1348,7 @@ impl FakeE200 {
         if self.in_reset || (self.core1_held && self.active == 1) {
             s |= osr::RESET;
         }
-        if self.debug {
+        if self.debug && self.busy == 0 {
             s |= osr::DEBUG;
         }
         s
@@ -1589,7 +1595,7 @@ impl FakeE200 {
             let v = value(&self.shift) as u32;
             if !read {
                 match rs {
-                    rs::CPUSCR if self.debug => self.cpuscr = Cpuscr::from_bits(&self.shift),
+                    rs::CPUSCR if self.debug && self.busy == 0 => self.cpuscr = Cpuscr::from_bits(&self.shift),
                     rs::OCR => {
                         self.ocr = v;
                         if v & ocr::DR != 0 && self.running() {
@@ -1625,8 +1631,9 @@ impl FakeE200 {
             if rs == rs::PCFIFO && self.z7 {
                 self.pcfifo_tmp = (self.pcfifo_tmp + 1) % 8;
             }
-            if go && self.debug && (rs == rs::CPUSCR || rs == rs::NONE) {
+            if go && self.debug && self.busy == 0 && (rs == rs::CPUSCR || rs == rs::NONE) {
                 let img = self.cpuscr;
+                self.busy = self.slow_tcks;
                 if ex {
                     self.run(img);
                 } else if self.sick {
@@ -1652,6 +1659,7 @@ impl FakeE200 {
     fn tck(&mut self, tms: bool, tdi: bool) -> bool {
         use TapState::*;
         let mut tdo = true;
+        self.busy = self.busy.saturating_sub(1);
         match self.state {
             CaptureDr => self.capture_dr(),
             CaptureIr => {

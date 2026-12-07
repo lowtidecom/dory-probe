@@ -587,6 +587,13 @@ pub struct Once<J: Jtag> {
     /// Words a z7 SRAM write filled with 0 to make a whole doubleword, because the word next door read as never
     /// written (its ECC bad, so there was nothing to keep: G8367); the caller says so
     pub zero_padded: Vec<u32>,
+    /// OSR-only scans put after each injected instruction of a batched write, for a core slower than the scans:
+    /// 0 to start, raised by a write that caught the core still busy (G8478: the stream firmware's back-to-back
+    /// scans reach the next GO ~2 us after Update-DR at 6 MHz, and an MPC5777C just out of `reset --halt` hasn't
+    /// finished an e_ori by then)
+    pub busy_pad: usize,
+    /// The most `busy_pad` goes to: 16 (0 turns the pacing off)
+    pub busy_pad_max: usize,
 }
 
 impl<J: Jtag> Once<J> {
@@ -613,7 +620,7 @@ impl<J: Jtag> Once<J> {
             }
             return Err(err(format!("the JTAGC's IR captured {cap:#07b}, not 0bxxx01: not a JTAGC, or no target")));
         }
-        let mut o = Once { j, entry: None, saved: vec![], safe_pc: 0, exec_pc: None, timeout: Duration::from_millis(500), last_osr: Osr(0), redone: 0, once_id: 0, aux_ir, halt_gate: None, halts: 0, zero_padded: vec![] };
+        let mut o = Once { j, entry: None, saved: vec![], safe_pc: 0, exec_pc: None, timeout: Duration::from_millis(500), last_osr: Osr(0), redone: 0, once_id: 0, aux_ir, halt_gate: None, halts: 0, zero_padded: vec![], busy_pad: 0, busy_pad_max: 16 };
         let s = o.status()?;
         if !s.valid() {
             return Err(err(format!("OnCE status {s} hasn't its fixed 0b001: the OnCE TAP didn't answer")));
@@ -1112,25 +1119,14 @@ impl<J: Jtag> Once<J> {
         let e = self.need_halt()?;
         let per = 4;
         for (ci, chunk) in words.chunks(per).enumerate() {
-            let mut scans = vec![];
+            let mut insns = vec![];
             for (j, &w) in chunk.iter().enumerate() {
                 let a = addr.wrapping_add(4 * (ci * per + j) as u32);
-                let [i1, d1, _, _] = self.exec_scans(&e, vle::e_ori(31, 31), w, true);
-                let [i2, d2, _, _] = self.exec_scans(&e, vle::E_STW_R31_R30, a, true);
-                scans.extend([i1, d1, i2, d2]);
+                insns.extend([(vle::e_ori(31, 31), w), (vle::E_STW_R31_R30, a)]);
             }
-            scans.push(Scan::ir((OCMD_READ | rs::NONE) as u64, OCMD_LEN));
-            let r = self.j.scans(&scans)?;
-            // the OSR of scan 2 (j) is after the e_ori, of scan 4 (j) + 0 after the e_stw
-            for j in 0..chunk.len() {
-                for (k, what) in [(4 * j + 2, "e_ori r31"), (4 * j + 4, "e_stw")] {
-                    let s = Osr(value(&r[k]) as u16);
-                    self.last_osr = s;
-                    if !s.debug() || s.err() {
-                        let a = addr.wrapping_add(4 * (ci * per + j) as u32);
-                        return Err(err(format!("write at {a:#010x}: {what} didn't complete (OSR {s}){}", self.g8061())));
-                    }
-                }
+            if let Some((k, s)) = self.run_batch_paced(&e, &insns)? {
+                let a = addr.wrapping_add(4 * (ci * per + k / 2) as u32);
+                return Err(err(format!("write at {a:#010x}: {} didn't complete (OSR {s}){}", ["e_ori r31", "e_stw"][k % 2], self.g8061())));
             }
         }
         Ok(())
@@ -1180,27 +1176,58 @@ impl<J: Jtag> Once<J> {
         let e = self.need_halt()?;
         let per = 4;
         for (ci, chunk) in all.chunks(2 * per).enumerate() {
-            let mut scans = vec![];
+            let mut insns = vec![];
             for (j, pair) in chunk.chunks(2).enumerate() {
                 let a = start.wrapping_add(8 * (ci * per + j) as u32);
-                for (insn, w) in [(vle::e_ori(30, 30), pair[0]), (vle::e_ori(31, 31), pair[1]), (vle::E_STMW_R30_R29, a)] {
-                    let [i, d, _, _] = self.exec_scans(&e, insn, w, true);
-                    scans.extend([i, d]);
-                }
+                insns.extend([(vle::e_ori(30, 30), pair[0]), (vle::e_ori(31, 31), pair[1]), (vle::E_STMW_R30_R29, a)]);
             }
-            scans.push(Scan::ir((OCMD_READ | rs::NONE) as u64, OCMD_LEN));
-            let r = self.j.scans(&scans)?;
-            // scan 2k+2 captures the OSR after instruction k
-            for k in 0..3 * chunk.len().div_ceil(2) {
-                let s = Osr(value(&r[2 * k + 2]) as u16);
-                self.last_osr = s;
-                if !s.debug() || s.err() {
-                    let a = start.wrapping_add(8 * (ci * per + k / 3) as u32);
-                    return Err(err(format!("write at {a:#010x}: {} didn't complete (OSR {s}){}", ["e_ori r30", "e_ori r31", "e_stmw"][k % 3], self.g8061())));
-                }
+            if let Some((k, s)) = self.run_batch_paced(&e, &insns)? {
+                let a = start.wrapping_add(8 * (ci * per + k / 3) as u32);
+                return Err(err(format!("write at {a:#010x}: {} didn't complete (OSR {s}){}", ["e_ori r30", "e_ori r31", "e_stmw"][k % 3], self.g8061())));
             }
         }
         Ok(())
+    }
+
+    /// A batched write's chunk, `insns` (instruction, WBBRlow) run in order, each followed by `busy_pad` OSR-only scans
+    /// and the chunk by one more: the OSRs after instruction k come back at index (k + 1) * (2 + busy_pad). Ok(None):
+    /// all completed; Ok(Some((k, osr))): instruction k hadn't (or faulted). A busy core is waited for (debug mode
+    /// again), so the caller can raise `busy_pad` and run the chunk again: each instruction writes the same register
+    /// or the same memory as the time before, so a redo leaves what one pass would
+    fn run_batch(&mut self, e: &Cpuscr, insns: &[(u32, u32)]) -> Result<Option<(usize, Osr)>, Error> {
+        let pad = self.busy_pad;
+        let mut scans = vec![];
+        for &(insn, w) in insns {
+            let [i, d, _, _] = self.exec_scans(e, insn, w, true);
+            scans.extend([i, d]);
+            for _ in 0..pad {
+                scans.push(Scan::ir((OCMD_READ | rs::NONE) as u64, OCMD_LEN));
+            }
+        }
+        scans.push(Scan::ir((OCMD_READ | rs::NONE) as u64, OCMD_LEN));
+        let r = self.j.scans(&scans)?;
+        for k in 0..insns.len() {
+            let s = Osr(value(&r[(k + 1) * (2 + pad)]) as u16);
+            self.last_osr = s;
+            if !s.debug() || s.err() {
+                if !s.debug() && !s.err() {
+                    self.wait_debug("a batched write")?;
+                }
+                return Ok(Some((k, s)));
+            }
+        }
+        Ok(None)
+    }
+
+    /// [`Once::run_batch`] until it completes, raising `busy_pad` while the core was only busy (up to `busy_pad_max`); the
+    /// instruction that didn't complete, with its OSR, otherwise
+    fn run_batch_paced(&mut self, e: &Cpuscr, insns: &[(u32, u32)]) -> Result<Option<(usize, Osr)>, Error> {
+        loop {
+            match self.run_batch(e, insns)? {
+                Some((_, s)) if !s.err() && self.busy_pad < self.busy_pad_max => self.busy_pad = (2 * self.busy_pad).max(1).min(self.busy_pad_max),
+                x => return Ok(x),
+            }
+        }
     }
 
     /// On the z7 a debugger access that machine-checked leaves later debugger stores saying ERR, landing anyway, until
@@ -1659,6 +1686,35 @@ mod tests {
             let mut o = Once::attach(d, true).unwrap();
             o.timeout = Duration::from_millis(50);
             assert_eq!(o.reset_halt(Duration::from_millis(1)).is_ok(), halts, "z0h id {z0h_id}");
+        }
+    }
+
+    /// G8478: a z7 slower than the scans (each injected instruction 40 TCKs, so the next Go's OSR, ~16 TCKs after
+    /// Update-DR, finds it busy) still takes a batched SRAM write: the chunk is waited for and run again with OSR-only
+    /// scans between the instructions, and the words read back. Control: with the pacing off (busy_pad_max 0) the same
+    /// write fails as the bench's did, 'e_ori r30 didn't complete'.
+    #[test]
+    fn a_slow_z7_takes_a_paced_write() {
+        for paced in [true, false] {
+            let mut f = FakeE200::new_z7();
+            f.slow_tcks = 40;
+            let mut d = Dap::new(f);
+            d.connect(crate::dap::Port::Jtag).unwrap();
+            let mut o = Once::attach(d, true).unwrap();
+            o.halt().unwrap();
+            if !paced {
+                o.busy_pad_max = 0;
+            }
+            let w: Vec<u32> = (0..12).map(|k| 0x1000_0001 * (k + 1)).collect();
+            let r = o.write_words(0x4000_0100, &w);
+            if paced {
+                r.unwrap();
+                assert!(o.busy_pad >= 1, "paced");
+                assert_eq!(o.read_words(0x4000_0100, 12).unwrap(), w);
+            } else {
+                let e = r.unwrap_err().to_string();
+                assert!(e.contains("e_ori r30 didn't complete"), "{e}");
+            }
         }
     }
 
