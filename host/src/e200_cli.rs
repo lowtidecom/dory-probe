@@ -359,6 +359,9 @@ pub fn clocks(ctx: &mut Ctx) -> Result<(), Fail> {
             Some(x) => ctx.say(format!("crystal: measured {}, agrees with the {} taken", mhz(x), mhz(c.fxosc_assumed_hz))),
             None => ctx.say("crystal: not in the clock path now (the core is on the internal RC oscillator), so not measured"),
         }
+        if let Some(how) = &c.etpu_source {
+            ctx.say(format!("eTPU: {} ({how})", c.etpu_from_registers_hz.map(mhz).unwrap_or_else(|| "not worked out".into())));
+        }
         ctx.put("clocks", &c);
         Ok(())
     })

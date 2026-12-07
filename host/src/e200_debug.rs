@@ -850,6 +850,8 @@ pub struct Reading {
     pub crystal: bool,
     /// Core clocks per STM count at prescaler 1
     pub stm_div: u32,
+    /// The eTPU's clock and how, where the reader knows it (the MPC5777C's): None where it doesn't
+    pub etpu: Option<(Option<u32>, String)>,
 }
 
 /// The words a reader reads: its names for them and their addresses
@@ -871,7 +873,7 @@ pub fn work_out(reader: &str, w: &[u32], fxosc: u32) -> Reading {
         "mpc5777c-siu-plldig" => mpc5777c_core_hz(w[0], w[1], [w[2], w[3]], [w[4], w[5], w[6]], fxosc),
         _ => {
             let s = sysclk_hz(w[0], w[1], fxosc);
-            Reading { crystal: matches!(w[0] & 0xF, 0x2 | 0x4), hz: s.as_ref().map(|s| s.0), source: s.map(|s| s.1).unwrap_or_else(|| format!("S_SYSCLK {:#x} (not worked out here)", w[0] & 0xF)), stm_div: 1 }
+            Reading { crystal: matches!(w[0] & 0xF, 0x2 | 0x4), hz: s.as_ref().map(|s| s.0), source: s.map(|s| s.1).unwrap_or_else(|| format!("S_SYSCLK {:#x} (not worked out here)", w[0] & 0xF)), stm_div: 1, etpu: None }
         }
     }
 }
@@ -933,6 +935,9 @@ pub struct Clocks {
     pub fxosc_measured_hz: Option<u32>,
     /// The measured crystal is more than 3% off the one taken
     pub disagrees: bool,
+    /// The eTPU's clock from the registers, where the reader knows it (not measured here)
+    pub etpu_from_registers_hz: Option<u32>,
+    pub etpu_source: Option<String>,
 }
 
 /// Measure the core clock with the STM, and from it the crystal (Q9). On a running z7 everything goes over Nexus and
@@ -982,6 +987,8 @@ pub fn measure_clocks<J: crate::e200::Jtag>(o: &mut Once<J>, idcode: u32, secs: 
             seconds: dt,
             fxosc_measured_hz: xtal,
             disagrees,
+            etpu_from_registers_hz: reading.etpu.as_ref().and_then(|e| e.0),
+            etpu_source: reading.etpu.map(|e| e.1),
         })
     })
 }
@@ -1011,6 +1018,9 @@ pub fn sysclk_hz(gs: u32, fmpll_cr: u32, fxosc: u32) -> Option<(u32, String)> {
 ///   + 1/2^13 while FDEN with dither) / (2 x RFDPHI) (Figures 21-11, 21-12).
 /// - The STM runs on plat_clk, half the core clock (§19.8, a fixed 2:1); the bench 2026-12-05 counted 25.0 MHz with
 ///   the registers giving 50 MHz.
+/// - The eTPU runs on PERCLKSEL's source (24), not the system clock, divided by 2 unless ETPUDIV (8) is set: measured
+///   by m77-etpu's P260 guard (TB1R against the bench clock, G8701): PERCLKSEL 1 and PLL0 PHI 192 MHz gave 192.0 with
+///   ETPUDIV 1 (system 200 and 264) and 96.0 with ETPUDIV 0. PERCLKSEL 0 isn't measured, so not worked out.
 pub fn mpc5777c_core_hz(sysdiv: u32, pcsifr: u32, pll0: [u32; 2], pll1: [u32; 3], fxosc: u32) -> Reading {
     const IRC: f64 = 16e6;
     let x = fxosc as f64;
@@ -1061,14 +1071,27 @@ pub fn mpc5777c_core_hz(sysdiv: u32, pcsifr: u32, pll0: [u32; 2], pll1: [u32; 3]
         _ => pll0_out().map(|(f, _, xt, s)| (f, xt, format!("PLL0 ({s})"))),
     };
     let how = if pcs { " (SIU_PCSIFR: the PCS's switch)" } else { "" };
+    let etpu_div = if sysdiv >> 8 & 1 == 1 { 1 } else { 2 };
+    let etpu = if sysdiv >> 24 & 1 == 0 {
+        (None, "PERCLKSEL 0: only PERCLKSEL 1 has been measured".to_string())
+    } else {
+        match pll0_out() {
+            Some((phi, ..)) => {
+                let d = if etpu_div == 1 { "ETPUDIV 1, /1".to_string() } else { "ETPUDIV 0, /2".to_string() };
+                (Some((phi / etpu_div as f64).round() as u32), format!("PERCLKSEL 1: PLL0 PHI {:.2} MHz, {d}", phi / 1e6))
+            }
+            None => (None, "PERCLKSEL 1: PLL0, off or not set up".to_string()),
+        }
+    };
     match src {
         Some((f, xt, s)) => Reading {
             hz: Some((f / div as f64).round() as u32),
             source: if div == 1 { format!("{s}{how}") } else { format!("{s} / {div}{how}") },
             crystal: xt,
             stm_div: 2,
+            etpu: Some(etpu),
         },
-        None => Reading { hz: None, source: format!("{} off or not set up (not worked out here){how}", ["", "", "PLL1", "PLL0"][sel as usize]), crystal: false, stm_div: 2 },
+        None => Reading { hz: None, source: format!("{} off or not set up (not worked out here){how}", ["", "", "PLL1", "PLL0"][sel as usize]), crystal: false, stm_div: 2, etpu: Some(etpu) },
     }
 }
 
@@ -1743,6 +1766,31 @@ mod tests {
         assert_eq!(mpc5777c_core_hz(0x3011, 0x1, pll0, pll1, 40_000_000).hz, Some(16_000_000));
         // PLL0 off
         assert_eq!(mpc5777c_core_hz(sd, 0, [0, 0x2004_200A], pll1, 40_000_000).hz, None);
+    }
+
+    /// m77-etpu's P260 (G8701), the measured clocks at each of its three images, against the words the images write
+    /// (clk200.inc, clk264.inc, clk264e0.inc): PLL0DV 0x6003_5048 (PHI 192, PHI1 48 from the 40 MHz crystal), PLL1
+    /// from PHI1, the PCS switched to PLL1 (PCSIFR PCSI with PCSMS 2). Measured, system / eTPU: 200.0 / 192.0,
+    /// 264.0 / 191.9, 263.6 / 96.0 MHz
+    #[test]
+    fn the_mpc5777cs_clocks_at_p260s_three_images() {
+        let pll0 = [0x0000_0300, 0x6003_5048];
+        let pcsifr = 0x5;
+        for (name, sd, pll1dv, sys, etpu) in [
+            ("clk200", 0x0500_2111, 0x0003_0019, 200_000_000, 192_000_000),
+            ("clk264", 0x0500_2111, 0x0002_0016, 264_000_000, 192_000_000),
+            ("clk264e0", 0x0500_2011, 0x0002_0016, 264_000_000, 96_000_000),
+        ] {
+            let r = mpc5777c_core_hz(sd, pcsifr, pll0, [0x0000_0300, pll1dv, 0], 40_000_000);
+            assert_eq!(r.hz, Some(sys), "{name}: {}", r.source);
+            let (e, how) = r.etpu.clone().unwrap();
+            assert_eq!(e, Some(etpu), "{name}: {how}");
+        }
+        // the control: the system clock isn't the eTPU's (clk200's system 200 against its eTPU 192)
+        let r = mpc5777c_core_hz(0x0500_2111, pcsifr, pll0, [0x0000_0300, 0x0003_0019, 0], 40_000_000);
+        assert_ne!(r.hz, r.etpu.unwrap().0);
+        // PERCLKSEL 0: not worked out
+        assert_eq!(mpc5777c_core_hz(0x0400_2111, pcsifr, pll0, [0x0000_0300, 0x0003_0019, 0], 40_000_000).etpu.unwrap().0, None);
     }
 
     #[test]
