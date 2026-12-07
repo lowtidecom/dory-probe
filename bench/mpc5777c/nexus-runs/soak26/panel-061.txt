@@ -1,0 +1,153 @@
+safety panel  +0.0 s  poll 1
+FCCU     NORMAL   STAT 0x00000010  EOUT pins 01  IRQ_STAT 0x00000000
+NCF_S    0x00000000 0x00000c00  42 LOCKSTEP_MODE, 43 ERROR_IN
+ERM      SR 0x00000000 0x00000000 0x00000000  no channel flagged
+SWT_A    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x0005f2f3
+SWT_B    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x00000000
+lockstep on  SIU_RSR 0x40008080 (ERS (external pin))
+
+safety panel  +1.0 s  poll 2
+FCCU     NORMAL   STAT 0x00000010  EOUT pins 01  IRQ_STAT 0x00000000
+NCF_S    0x00000000 0x00000c00  42 LOCKSTEP_MODE, 43 ERROR_IN
+ERM      SR 0x00000000 0x00000000 0x00000000  no channel flagged
+SWT_A    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x0005f2f3 (held)
+SWT_B    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x00000000 (held)
+lockstep on  SIU_RSR 0x40008080 (ERS (external pin))
+
+safety panel  +2.1 s  poll 3
+FCCU     NORMAL   STAT 0x00000010  EOUT pins 01  IRQ_STAT 0x00000000
+NCF_S    0x00000000 0x00000c00  42 LOCKSTEP_MODE, 43 ERROR_IN
+ERM      SR 0x00000000 0x00000000 0x00000000  no channel flagged
+SWT_A    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x0005f2f3 (held)
+SWT_B    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x00000000 (held)
+lockstep on  SIU_RSR 0x40008080 (ERS (external pin))
+
+safety panel  +3.1 s  poll 4
+FCCU     NORMAL   STAT 0x00000010  EOUT pins 01  IRQ_STAT 0x00000000
+NCF_S    0x00000000 0x00000c00  42 LOCKSTEP_MODE, 43 ERROR_IN
+ERM      SR 0x00000000 0x00000000 0x00000000  no channel flagged
+SWT_A    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x0005f2f3 (held)
+SWT_B    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x00000000 (held)
+lockstep on  SIU_RSR 0x40008080 (ERS (external pin))
+
+safety panel  +4.2 s  poll 5
+FCCU     NORMAL   STAT 0x00000010  EOUT pins 01  IRQ_STAT 0x00000000
+NCF_S    0x00000000 0x00000c00  42 LOCKSTEP_MODE, 43 ERROR_IN
+ERM      SR 0x00000000 0x00000000 0x00000000  no channel flagged
+SWT_A    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x0005f2f3 (held)
+SWT_B    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x00000000 (held)
+lockstep on  SIU_RSR 0x40008080 (ERS (external pin))
+
+safety panel  +5.2 s  poll 6
+FCCU     NORMAL   STAT 0x00000020  EOUT pins 10  IRQ_STAT 0x00000000
+NCF_S    0x00000000 0x00000c00  42 LOCKSTEP_MODE, 43 ERROR_IN
+ERM      SR 0x00000000 0x00000000 0x00000000  no channel flagged
+SWT_A    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x0005f2f3 (held)
+SWT_B    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x00000000 (held)
+lockstep on  SIU_RSR 0x40008080 (ERS (external pin))
+
+safety panel  +6.3 s  poll 7
+FCCU     NORMAL   STAT 0x00000020  EOUT pins 10  IRQ_STAT 0x00000000
+NCF_S    0x00000000 0x00000c00  42 LOCKSTEP_MODE, 43 ERROR_IN
+ERM      SR 0x00000000 0x00000000 0x00000000  no channel flagged
+SWT_A    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x0005f2f3 (held)
+SWT_B    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x00000000 (held)
+lockstep on  SIU_RSR 0x40008080 (ERS (external pin))
+
+safety panel  +7.4 s  poll 8
+FCCU     NORMAL   STAT 0x00000020  EOUT pins 10  IRQ_STAT 0x00000000
+NCF_S    0x00000000 0x00000c00  42 LOCKSTEP_MODE, 43 ERROR_IN
+ERM      SR 0x00000000 0x00000000 0x00000000  no channel flagged
+SWT_A    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x0005f2f3 (held)
+SWT_B    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x00000000 (held)
+lockstep on  SIU_RSR 0x40008080 (ERS (external pin))
+
+safety panel  +8.4 s  poll 9
+FCCU     NORMAL   STAT 0x00000020  EOUT pins 10  IRQ_STAT 0x00000000
+NCF_S    0x00000000 0x00000c00  42 LOCKSTEP_MODE, 43 ERROR_IN
+ERM      SR 0x00000000 0x00000000 0x00000000  no channel flagged
+SWT_A    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x0005f2f3 (held)
+SWT_B    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x00000000 (held)
+lockstep on  SIU_RSR 0x40008080 (ERS (external pin))
+
+safety panel  +9.5 s  poll 10
+FCCU     NORMAL   STAT 0x00000010  EOUT pins 01  IRQ_STAT 0x00000000
+NCF_S    0x00000000 0x00000c00  42 LOCKSTEP_MODE, 43 ERROR_IN
+ERM      SR 0x00000000 0x00000000 0x00000000  no channel flagged
+SWT_A    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x0005f2f3 (held)
+SWT_B    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x00000000 (held)
+lockstep on  SIU_RSR 0x40008080 (ERS (external pin))
+
+safety panel  +10.5 s  poll 11
+FCCU     NORMAL   STAT 0x00000020  EOUT pins 10  IRQ_STAT 0x00000000
+NCF_S    0x00000000 0x00000c00  42 LOCKSTEP_MODE, 43 ERROR_IN
+ERM      SR 0x00000000 0x00000000 0x00000000  no channel flagged
+SWT_A    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x0005f2f3 (held)
+SWT_B    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x00000000 (held)
+lockstep on  SIU_RSR 0x40008080 (ERS (external pin))
+
+safety panel  +11.6 s  poll 12
+FCCU     NORMAL   STAT 0x00000020  EOUT pins 10  IRQ_STAT 0x00000000
+NCF_S    0x00000000 0x00000c00  42 LOCKSTEP_MODE, 43 ERROR_IN
+ERM      SR 0x00000000 0x00000000 0x00000000  no channel flagged
+SWT_A    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x0005f2f3 (held)
+SWT_B    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x00000000 (held)
+lockstep on  SIU_RSR 0x40008080 (ERS (external pin))
+
+safety panel  +12.7 s  poll 13
+FCCU     NORMAL   STAT 0x00000010  EOUT pins 01  IRQ_STAT 0x00000000
+NCF_S    0x00000000 0x00000c00  42 LOCKSTEP_MODE, 43 ERROR_IN
+ERM      SR 0x00000000 0x00000000 0x00000000  no channel flagged
+SWT_A    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x0005f2f3 (held)
+SWT_B    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x00000000 (held)
+lockstep on  SIU_RSR 0x40008080 (ERS (external pin))
+
+safety panel  +13.7 s  poll 14
+FCCU     NORMAL   STAT 0x00000010  EOUT pins 01  IRQ_STAT 0x00000000
+NCF_S    0x00000000 0x00000c00  42 LOCKSTEP_MODE, 43 ERROR_IN
+ERM      SR 0x00000000 0x00000000 0x00000000  no channel flagged
+SWT_A    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x0005f2f3 (held)
+SWT_B    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x00000000 (held)
+lockstep on  SIU_RSR 0x40008080 (ERS (external pin))
+
+safety panel  +14.8 s  poll 15
+FCCU     NORMAL   STAT 0x00000010  EOUT pins 01  IRQ_STAT 0x00000000
+NCF_S    0x00000000 0x00000c00  42 LOCKSTEP_MODE, 43 ERROR_IN
+ERM      SR 0x00000000 0x00000000 0x00000000  no channel flagged
+SWT_A    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x0005f2f3 (held)
+SWT_B    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x00000000 (held)
+lockstep on  SIU_RSR 0x40008080 (ERS (external pin))
+
+safety panel  +15.9 s  poll 16
+FCCU     NORMAL   STAT 0x00000010  EOUT pins 01  IRQ_STAT 0x00000000
+NCF_S    0x00000000 0x00000c00  42 LOCKSTEP_MODE, 43 ERROR_IN
+ERM      SR 0x00000000 0x00000000 0x00000000  no channel flagged
+SWT_A    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x0005f2f3 (held)
+SWT_B    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x00000000 (held)
+lockstep on  SIU_RSR 0x40008080 (ERS (external pin))
+
+safety panel  +16.9 s  poll 17
+FCCU     NORMAL   STAT 0x00000010  EOUT pins 01  IRQ_STAT 0x00000000
+NCF_S    0x00000000 0x00000c00  42 LOCKSTEP_MODE, 43 ERROR_IN
+ERM      SR 0x00000000 0x00000000 0x00000000  no channel flagged
+SWT_A    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x0005f2f3 (held)
+SWT_B    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x00000000 (held)
+lockstep on  SIU_RSR 0x40008080 (ERS (external pin))
+
+safety panel  +18.0 s  poll 18
+FCCU     NORMAL   STAT 0x00000010  EOUT pins 01  IRQ_STAT 0x00000000
+NCF_S    0x00000000 0x00000c00  42 LOCKSTEP_MODE, 43 ERROR_IN
+ERM      SR 0x00000000 0x00000000 0x00000000  no channel flagged
+SWT_A    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x0005f2f3 (held)
+SWT_B    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x00000000 (held)
+lockstep on  SIU_RSR 0x40008080 (ERS (external pin))
+
+safety panel  +19.0 s  poll 19
+FCCU     NORMAL   STAT 0x00000010  EOUT pins 01  IRQ_STAT 0x00000000
+NCF_S    0x00000000 0x00000c00  42 LOCKSTEP_MODE, 43 ERROR_IN
+ERM      SR 0x00000000 0x00000000 0x00000000  no channel flagged
+SWT_A    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x0005f2f3 (held)
+SWT_B    off  CR 0xff00010a  TO 0x0005fcd0  CO 0x00000000 (held)
+lockstep on  SIU_RSR 0x40008080 (ERS (external pin))
+
+20.1 s, 19 polls (0 failed); SWT_A counter moved in 0 polls, SWT_B in 0
