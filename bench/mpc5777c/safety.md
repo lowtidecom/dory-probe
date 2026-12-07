@@ -67,3 +67,14 @@ all 3 boots, and the IMUX words read 0 (the reset value; H's LIN and SENT notes 
 MUXSEL10 = 00 after reset, which would make IMUX4 non-zero: I'll take whatever it reads as the reset value, as long as
 it's the same 3 times). GPDI says nothing where IBE is 0.
 
+### SF2 result (2026-12-06, dory n40 = aac3bbb, `nexus-runs/sf2`)
+
+Matches the prediction, 3 boots of 3. `safety` reads the same as SF1a on every boot (only `elapsed_ms` differs in
+the JSON): lockstep on, SIU_RSR 0x40008080 (ERS), FCCU NORMAL with IRQ_STAT 0, NCF_S1 0xC00 (42 LOCKSTEP_MODE and 43
+ERROR_IN, neither enabled), NCF_S0 0 (no NCF 9 this time), ERM, PMC ESR_TD and CMU_0-8 all 0. So the jumpers change
+nothing here, as expected for wires nobody drives.
+
+`pins`: all 16 wired pads read PCR 0x0003 (pull-up on, PA 0, OBE/IBE/ODE off), GPDO 0, GPDI 0, the same on all 3
+boots, and all nine IMUX words read 0. Note IMUX4 reads 0, not the 01 in MUXSEL2/3 that H's LIN/SENT notes give as
+the reset value; I take 0 as the reset value on this part (3 of 3), and H's note is probably off. GPDI tells you
+nothing on these pads since IBE is 0. Board left on the stock image, OSR 0x201 (MCLK only, so Core0 not in `wait`).
