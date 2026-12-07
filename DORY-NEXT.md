@@ -1535,3 +1535,17 @@ one engine's CSSR in a tight loop on the probe instead of the host.
 
 Next: when M lands hw/docs/mpc5777c/ledger/fccu_ncf.toml, `e200 safety --ncf-table` on stock (NCF 42 and 43 set
 after reset) and record it. A faster profile still wants the loop on the probe, not the host.
+
+## N's nineteenth list (G8364-G8366, 2026-12-07)
+
+| What | Result | Where |
+|---|---|---|
+| M's NCF table on the board (G8366, closes G8363) | NT1, 3/3: on stock NCF 42 and 43 each print M's 'seen:' line, how it clears, the runs and the note; names agree; 47 entries. On devb_dual with 42 cleared, 43 alone | 9986a7d, ncf-table.md NT1 (table dulse 64a9b99f) |
+| the sample loop on the probe (G8364) | no new firmware op: the engine's LOOP already repeats a DAP command on the probe and blocks rather than drops when USB is behind, so the host builds one pass (RWA, RWCS, then RWCS and RWD captured a word; or the eight PC FIFO reads and the OSR) and sends it once. `etpu profile` and the z7's `profile` use it by default, `--host-loop` the old way; a pass read before DV is dropped and counted. PL1, 3/3 on P210 and stock: ETPU_C 360 us a pass (2770 a second), 6.2x the host loop; PC FIFO 256 us a read, 5.5x; same answers, nothing stale. MPC Dory not reflashed (firmware unchanged) | e4fe7d3, a8c1122, etpu-nexus.md PL1 |
+| two-thread gdbserver on devb_dual (G8365) | GC1, 6/6 (ran twice, see below): Core0 thread 1 halts, takes a watch on STEPS0 (hit at 0x4000_03C2), steps; Core1 thread 2 read-only, pc from its FIFO, r0/r1/lr `<unavailable>` (GPRs and SPRs need debug mode, so the pc is all Nexus gives); STEPS1 and COUNT kept moving while Core0 sat halted; `monitor safety` showed NCF 43 alone at connect, halted and end; 42 clear after the detach. No Dory change needed | 92250e3, gdb-z7.md GC1 |
+
+GC1 ran twice because a TaskStop on my side killed the waiting shell but not its lockrun, which then took the lock
+straight after PL1 (skipping the 90 s turn for H and eTPU). Next time: let a queued lockrun finish, or kill its PID.
+
+Next: `top` still loops on the host (both FIFOs and CSSR); the same treatment would make it about 5x faster. The
+256 us a PC FIFO pass looks paced by something; not looked at.
