@@ -23,6 +23,12 @@
 #include <stdint.h>
 #include <string.h>
 
+/* The firmware (jtag_pio.c) defines MS_FN to force these inline into its RAM function: left out of line they ran
+ * from flash through the XIP cache, 55 us a PC FIFO pass for the parse and the packing (diagnostic build, G8478) */
+#ifndef MS_FN
+#define MS_FN static inline
+#endif
+
 /* bits a command may hold here (the engine's commands are well under this) */
 #define MS_MAX_BITS 4096u
 #define MS_MAX_SEQS 255u
@@ -40,7 +46,7 @@ typedef struct {
 
 /* The command's body (after the ID byte: the count, then each sequence's info and TDI bytes). False if it holds
  * more than MS_MAX_BITS. req_bytes counts the count byte too, resp_bytes the TDO bytes (not the status byte). */
-static inline bool ms_parse(const uint8_t *req, ms_cmd *c)
+MS_FN bool ms_parse(const uint8_t *req, ms_cmd *c)
 {
     c->ns = *req++;
     c->bits = 0;
@@ -67,12 +73,12 @@ typedef struct {
     uint32_t per, w, ti, di;
 } ms_feed;
 
-static inline ms_feed ms_feed_of(const ms_cmd *c, uint32_t w, uint32_t ti, uint32_t di)
+MS_FN ms_feed ms_feed_of(const ms_cmd *c, uint32_t w, uint32_t ti, uint32_t di)
 {
     return (ms_feed){c, 0, 0, 32 / w, w, ti, di};
 }
 
-static inline uint32_t ms_next_word(ms_feed *f)
+MS_FN uint32_t ms_next_word(ms_feed *f)
 {
     uint32_t v = 0;
     for (uint32_t b = 0; b < f->per && f->i < f->c->ns; b++) {
@@ -90,7 +96,7 @@ static inline uint32_t ms_next_word(ms_feed *f)
 /* All the TX words at once, a TDI byte at a time where W <= 4 (a spread table puts its 8 bits at stride W, and TMS
  * is one mask a sequence), else a bit at a time through ms_next_word. PL11: the bit-at-a-time feed ran ~66 CPU
  * cycles a TCK, slower than the PIO at 6 MHz. Returns the words written to `out` */
-static inline uint32_t ms_pack(const ms_cmd *c, uint32_t w, uint32_t ti, uint32_t di, uint32_t *out)
+MS_FN uint32_t ms_pack(const ms_cmd *c, uint32_t w, uint32_t ti, uint32_t di, uint32_t *out)
 {
     ms_feed f = ms_feed_of(c, w, ti, di);
     const uint32_t words = (c->bits + f.per - 1) / f.per;
@@ -135,7 +141,7 @@ static inline uint32_t ms_pack(const ms_cmd *c, uint32_t w, uint32_t ti, uint32_
 }
 
 /* The last TDI and TMS the command leaves on the pins */
-static inline void ms_last(const ms_cmd *c, bool *tdi, bool *tms)
+MS_FN void ms_last(const ms_cmd *c, bool *tdi, bool *tms)
 {
     const ms_seq *s = &c->s[c->ns - 1];
     *tdi = (s->tdi[(s->n - 1) >> 3] >> ((s->n - 1) & 7)) & 1u;
@@ -144,7 +150,7 @@ static inline void ms_last(const ms_cmd *c, bool *tdi, bool *tms)
 
 /* The response's TDO bytes from the TDO stream (bit j of the command at tdo[j / 32] bit j % 32), as
  * JTAG_Sequence fills them: each captured sequence's bits from bit 0 of its first byte, the rest of the last byte 0 */
-static inline void ms_response(const ms_cmd *c, const uint32_t *tdo, uint8_t *resp)
+MS_FN void ms_response(const ms_cmd *c, const uint32_t *tdo, uint8_t *resp)
 {
     /* tdo needs a word after its last (read as 0) for the 8-bit window */
     uint32_t j = 0;

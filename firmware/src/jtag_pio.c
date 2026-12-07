@@ -20,6 +20,7 @@
 
 #include "hardware/pio.h"
 #include "jtag_seq.pio.h"
+#define MS_FN static inline __attribute__((always_inline))
 #include "jtag_ms.h"
 
 #define JPIO pio1
