@@ -1,0 +1,3 @@
+{"command":"e200 nexus watch","elapsed_ms":179,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"hit":true,"idcode":"0x1837701d","latch":{"dc1":"0x00000002","hit_s":0.001679115,"polls":2,"saw_halt":false},"range":{"end":"0x400030ef","read":false,"start":"0x40002df0","write":true}},"tck_khz":6000,"warnings":[]}
+
+(rc 0)

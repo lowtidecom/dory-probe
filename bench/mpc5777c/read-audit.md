@@ -200,3 +200,27 @@ of the stock image's stack:
 
 So the answer I expect: yes for every write in a range, but only by halting at each (`capture --end`), with an exact
 count of them for free (`count`); without a halt, a count and a one-shot latch only.
+
+### NX1 results (2026-12-06, `nexus-runs/nx1`, Dory 5777w a8485bb)
+
+As predicted, 3 boots of 3. r1 0x4000_2FF0 each boot, so the range is 0x4000_2DF0-0x4000_30F0.
+
+| | Boot 1 | Boot 2 | Boot 3 |
+|---|---|---|---|
+| `count` stores in 2 s | 10,510 | 10,505 | 10,510 |
+| `nexus watch` latch (DC1 0x2) | 0.5 ms, poll 1 | 1.7 ms, poll 2 | 0.4 ms, poll 1 |
+| `capture` 50 stores | 1.29 s (hits 0.025-1.320 s) | 1.32 s | 1.31 s |
+| after | OSR 0x201, PC FIFO 0x0081_AB2E x8, NORMAL, NCF_S1 0xC00, IRQ_STAT 0 | same | same |
+
+The stock image stores about 5,250 times a second into that range, and the running count goes up evenly (1,305 or so
+every 0.25 s). `capture` caught 50 of 50, all five stores of one code run at 0x0081_1AB4, AB8, ABA, ACC, AD2, ten times
+each: interrupt entry code saving registers, not the loop's prologues I'd guessed. While it's watched the core does
+about 38 of these stores a second against 5,250 free, so about 140 times slower: each hit is a halt, a register dump
+and a resume over USB, and while halted the next interrupt is already pending, so every resume goes straight back into
+the same handler. The image came out of it fine all 3 times.
+
+So the answer to item 2: Dory logs every store to a range while the stock image runs, but only by halting at each one
+(`e200 capture --end`); at this image's rate that's a slowed-down program, not a trace. Without halting you get the
+exact number of stores (`count`, 0 lost, it's a hardware counter) and a one-shot 'a store happened' (`nexus watch`).
+Data-trace messages, which would be the real answer, need the aux port. Next on this, if it's wanted: gdb `watch`
+(Z2-Z4 on the DACs) so a gdb session can do what `capture` does.

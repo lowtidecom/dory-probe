@@ -354,3 +354,20 @@ fails too, as a bus error in RWCS (the halt shuts the block's slave port, RM §1
 only the core). Both Nexus reads of the halted block fail the same way, so the core load in between changes nothing on
 the Nexus side. If the Nexus read instead returns a word (0, or the pre value), then a halted block can't be told
 apart from a working one over Nexus, and the core load is the only check.
+
+### NH1 results (2026-12-06, `nexus-runs/nh1`, Dory 5777w a8485bb)
+
+As predicted, 15 of 15 (5 blocks x 3 boots), every command rc 0. Each halt acked on the first HLTACK read and cleared
+on the first after; pre and after read the same word both ways (PIT MCR 0, DSPI_A MCR 1, eMIOS_0 0, eSCI_A
+0x0004_0000, CRC 0). Halted, both reads fail and the Nexus one fails the same way twice, before and after the core's
+load:
+
+- Nexus: 'bus error (RWCS 0x1000_0006)', every time. Note that this isn't the 0x1000_0022 the XBIC hole gave in PK5,
+  so RWCS's error bits tell a halted block apart from an unmapped address.
+- Core load: the stuffed `e_lwz` pre-empted by an exception, OSR 0x309 [MCLK ERR DEBUG], i.e. the machine check H's
+  handler saw (P266: MCSR 0x0008_A008).
+
+So a Nexus read of a halted block bus-errors just as the core's load machine-checks; the Nexus side agrees with
+H's P266 (G8006) for these five, and a debugger reading over Nexus finds a halted block the same way the program
+would, with no machine check on the core. The core loads leave G8061's ERR on later stuffed stores, which is why the
+run steps once at the end of each boot.

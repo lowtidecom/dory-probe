@@ -1,0 +1,3 @@
+{"command":"e200 count","elapsed_ms":2191,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"count":10505,"event":{"Data":{"addr":1073753584,"end":1073754352,"read":false,"write":true}},"idcode":"0x1837701d","readings":[{"count":1305,"t_s":0.251140074},{"count":2665,"t_s":0.502543454},{"count":3970,"t_s":0.753931494},{"count":5275,"t_s":1.00552579},{"count":6585,"t_s":1.25700981},{"count":7940,"t_s":1.508572704},{"count":9250,"t_s":1.760178608}],"reread":0,"saturated":false,"seconds":2.003788465},"tck_khz":6000,"warnings":[]}
+
+(rc 0)
