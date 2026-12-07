@@ -1,0 +1,8 @@
+$ dory e200 nexus read 0x40040000 16 --cpu 1 --probe 1C3EB85637B5D9F5 --tap-enable GP8
+TCK 6000 kHz (cached in probe RAM, ID matched, check ok in 57 ms)
+0x40040000: 0x0007c79a
+0x40040004: 0x0003e3e9
+0x40040008: 0x0003e3f2
+0x4004000c: 0x00000000
+(the core running)
+(rc 0)
