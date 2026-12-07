@@ -1510,3 +1510,14 @@ the part's lowest safe TCK and give the reason as a finding. Never write the MPU
 | `flash verify`/`read`/`peek` on an ECC-error block | not checked: H has no such block, aborted C55 programs read clean (P275/P276). My guess at what they'd do is in ecc.md | ecc.md |
 
 Next: an ECC error made some other way, if one is wanted, before touching verify's error path.
+
+## N's seventeenth list (G8067, G8068, 2026-12-07)
+
+| What | Result | Where |
+|---|---|---|
+| range watch in gdbserver (G8067) | a watch wider than a word, or crossing one, is DAC1-2 as one range (DBCR2 DAC12M 0b10), reported at its low end, alone. GW2 on stock: 8- and 16-byte watch/rwatch/awatch 20/20 each, 3/3; a word watch after works (DBCR2 put back); gdb sends the whole length | 1c4091f, gdb-z7.md GW2 |
+| `e200 etpu profile` (G8068) | no microPC while an engine runs (MPC reads 0; no trace port), so it samples CSSR/CPSSR over Core0's Nexus, nothing halted, and names each channel's CnCR CFS from `--names`. EP1 on m77-etpu's P191: ETPU_C ch0 CRANK 1.2-1.6% busy, 3 runs; about 6 ms a sample of three engines. Stock: eTPU off (RWCS 0x1000_0006), said so | 1c050de, e967f3a, etpu-nexus.md EP0/EP1 |
+| `dory flash` of a Dulse image into a spare block | devb_crc c1 into Large 1 (0x0084_0000): plan, program 0.2 s, verify, read back identical, erase 3.1 s, 3/3; stock verified same and running every round. One check of mine (bytes after the image) didn't run: a decimal address in the script | gdb-flash.md FS1 |
+
+Next: the profile on all five Set 2 functions at once needs a looping P186 from m77-etpu; a faster profile could read
+one engine's CSSR in a tight loop on the probe instead of the host.
