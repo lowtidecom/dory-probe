@@ -417,3 +417,28 @@ reset to stock.
 | core | Core0 halted at `done` (OSR DEBUG) for the profile; it doesn't matter to Core0's Nexus reads; stock back after each reset, OSR 0x201 |
 
 The boots should agree to within sampling noise (a 1% channel is about 50 of 5000, give or take 7).
+
+### EP3 results (2026-12-07, `nexus-runs/ep3`, dory 0ae6619 in ~/dory-n46, P210 sha256 9ce39087...)
+
+As predicted, 3 boots of 3, every command rc 0.
+
+| ETPU_C, of 5000 samples | Boot 1 | Boot 2 | Boot 3 |
+|---|---|---|---|
+| busy | 212 (4.2%) | 200 (4.0%) | 192 (3.8%) |
+| ch4 TOOTHGEN (CFS 5) | 113 (2.3%) | 109 (2.2%) | 103 (2.1%) |
+| ch0 CRANK (1) | 78 (1.6%) | 71 (1.4%) | 58 (1.2%) |
+| ch5 SPARK (4) | 10 | 12 | 14 |
+| ch2 FUEL (2) | 7 | 4 | 10 |
+| ch6 KNOCK_WINDOW (3) | 2 | 1 | 4 |
+| ch9 CAM (0) | 2 | 3 | 3 |
+| time | 11.26 s | 11.17 s | 11.12 s |
+| all three engines, 1000 samples: A / B / C busy | 0 / 0 / 34 | 0 / 0 / 44 | 0 / 0 / 38 |
+
+- Every channel got m77-etpu's function from its CnCR CFS, named from `etpu_set2.h` (its define says TOOTHGEN and
+  KNOCK_WINDOW); no CFS changed in any run. ch10 (TOOTH_GEN's cam pin) never ran a thread of its own.
+- Waiting (CPSSR) most often on ch0 (1.1-1.3%), then ch4 (0.4%): CRANK is the one kept waiting, behind TOOTH_GEN.
+- The four rare functions were each seen at least once every boot. At 10 or fewer samples each, their shares are
+  only good to a factor of two or so.
+- Core0 sat at `done` (pc 0x4007_E6EE, OSR DEBUG, P210's own stop) all through, and Core0's Nexus read the eTPU
+  regardless. The profile's 'nothing halted' means the profile didn't halt anything; the OSR printed beside it says
+  the image had. Stock back after each boot, OSR 0x201, FCCU NORMAL.
