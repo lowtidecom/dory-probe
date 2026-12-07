@@ -1,0 +1,6 @@
+2000 samples per engine in 12.03 s over Core0's Nexus, nothing halted (Core0 OSR 0x201 [MCLK] after)
+eTPU_A: 2000 samples, a thread running in 0 (0.0%)
+eTPU_B: 2000 samples, a thread running in 0 (0.0%)
+eTPU_C: 2000 samples, a thread running in 26 (1.3%)
+  ch0   CFS 1  CRANK                26    1.3% of samples
+  waiting (CPSSR): ch0 0.5%

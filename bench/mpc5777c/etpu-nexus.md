@@ -321,3 +321,47 @@ breakpoint halt) is the case they'll rerun.
 
 m77-etpu's reruns on the G7706 build: P140 (step halts) and P139 (`regs` at the entry breakpoint, DS HWB) both
 passed every line (G7707, dulse-bench 64eb8a6c4 and 9e08b1911). So G7706 is closed for breakpoint and step halts.
+
+## `etpu profile` (N's seventeenth list, 2026-12-07)
+
+The list asked for each engine's microPC sampled over the NDEDI without halting. That can't be done here: MPC and
+CFSR read 0 unless the engine is halted (run 1 above, and EP1's control below), and the program trace that would
+carry the microPC needs a trace port the DEVB doesn't give Dory. m77-etpu knows of no other way either. So `e200
+etpu profile` samples what can be read with nothing halted, over Core0's Nexus: each engine's CSSR (the channel in
+service, one bit a channel) and CPSSR (channels waiting), with every channel's CnCR read before and after for its
+function number (CFS). `--names` takes NXP's `*_auto.h`/`etpu_set2.h` defines (`FS_ETPU_CRANK_FUNCTION_NUMBER 1`) or
+`n NAME` lines. Engine B is ETPU_AB's second set (CSSR_B at +0x294, channels at +0x800, from NXP's etpu_struct.h);
+eTPU_C is ETPU_C at 0xFFE0_0000, as P116 found it.
+
+Neither run below was pre-registered: EP0 was a control I ran while waiting for m77-etpu, and EP1 was a first look
+inside a 30-minute slot on its setup.
+
+### EP0: the stock image (`nexus-runs/ep0`, dory ea9ef3f, 3 boots)
+
+Every CSSR and CnCR read bus-errored, RWCS 0x1000_0006, on all three engines, every boot. That's G8065's code for
+a halted or disabled block, so the stock image leaves the eTPU off. The core kept running (OSR 0x201) and the FCCU
+stayed NORMAL. The command now says so ('the eTPU looks switched off') instead of just giving the bus error.
+
+### EP1: m77-etpu's P191 image (`nexus-runs/ep1`, `ep1.sh`)
+
+Set 2 preloaded, CRANK on ETPU_C ch0 at FIRST_HALF_SYNC, Core0 driving the 12-1 tooth on pad 445 for ever (m77-etpu's
+P190/P191). Names from `etpu_set2.h`'s defines.
+
+| | Run 1 | Run 2 | Run 3 | Run 4 (JSON) |
+|---|---|---|---|---|
+| eTPU_C: CSSR busy, of 2000 | 25 (1.2%) | 26 (1.3%) | 31 (1.6%) | 25 |
+| ...and the channel | ch0, CFS 1 = CRANK, every time | same | same | same |
+| ch0 waiting (CPSSR) | 0.2% | 0.5% | 0.3% | |
+| eTPU_A, eTPU_B | 0 busy | 0 | 0 | 0 |
+| time for 2000 samples of 3 engines | 12.07 s | 12.03 s | 12.02 s | 12.01 s |
+
+- CnCR ch0 0x2101_0030 (CFS 1, CPBA 0x30) before and after; no CFS changed.
+- About 6 ms a sample of all three engines (two Nexus reads each), so a thread has to be about a percent of the
+  engine's time to show at all; `--engine c` would sample one engine three times as often. It's a sampler, not a
+  trace.
+- Control: `etpu status --engine c` 5 times while it ran: 'running', microPC and CFSR 0, 5 of 5.
+- `top` beside it: Core0 at 0x4007_E5A2 97.5% (P190's tooth loop in SRAM), engine A idle, its IDLER counting.
+- Core0 was never halted (OSR 0x201 before and after). Reset to stock at the end: OSR 0x201, FCCU NORMAL.
+
+m77-etpu has no probe that keeps all five functions running (P185/P186 end and put the pads back). It offered to
+make one if the profile is wanted on the whole set.
