@@ -154,6 +154,9 @@ pub mod dbsr {
     pub const ICMP: u32 = 0x0800_0000;
     pub const IAC1: u32 = 0x0080_0000;
     pub const DAC1R: u32 = 0x0008_0000;
+    pub const DAC1W: u32 = 0x0004_0000;
+    pub const DAC2R: u32 = 0x0002_0000;
+    pub const DAC2W: u32 = 0x0001_0000;
 
     /// What stopped the core, from DBSR
     pub fn names(v: u32) -> Vec<&'static str> {

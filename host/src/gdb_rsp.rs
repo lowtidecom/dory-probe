@@ -2,7 +2,8 @@
 //! Threads are cores, numbered from 1. All-stop: a stop on one core halts the others; `c` resumes every core.
 //! The register set is GDB's org.gnu.gdb.power.core (r0-r31, pc, msr, cr, lr, ctr, xer), all 32 bits, big-endian,
 //! sent as target.xml so gdb doesn't expect the FPU registers. Breakpoints of both kinds (Z0, Z1) are hardware:
-//! the code is usually in flash, which a 'trap' word can't go into.
+//! the code is usually in flash, which a 'trap' word can't go into. Watchpoints (Z2 write, Z3 read, Z4 access)
+//! go to the target if it has them, and a stop on one is reported as `watch:`/`rwatch:`/`awatch:` with its address.
 
 use std::io::{ErrorKind, Read, Write};
 use std::time::Duration;
@@ -61,6 +62,18 @@ pub trait Target {
     /// On every core (breakpoints are global to gdb)
     fn set_break(&mut self, addr: u32) -> Result<(), String>;
     fn clear_break(&mut self, addr: u32) -> Result<(), String>;
+    /// A data watchpoint, `kind` as gdb's Z packet: 2 write, 3 read, 4 access, on `len` bytes at `addr`. None: this
+    /// target has none (gdb gets the empty 'not supported' reply)
+    fn set_watch(&mut self, _kind: u8, _addr: u32, _len: u32) -> Option<Result<(), String>> {
+        None
+    }
+    fn clear_watch(&mut self, _kind: u8, _addr: u32, _len: u32) -> Option<Result<(), String>> {
+        None
+    }
+    /// After core `t` stopped on its own: the watchpoint that stopped it, as (kind, the watched address)
+    fn stop_watch(&mut self, _t: usize) -> Option<(u8, u32)> {
+        None
+    }
     /// `detach`: let the program run (an implementation clears its breakpoints first)
     fn detach(&mut self) -> Result<(), String> {
         self.resume_all()
@@ -207,6 +220,8 @@ pub struct Session<T: Target> {
     cont: Option<usize>,
     /// the thread the last stop is reported against
     last: usize,
+    /// the watchpoint the last stop was on (kind 2-4, address)
+    hit: Option<(u8, u32)>,
     no_ack: bool,
     /// what each packet and reply was, when asked (dory e200 gdbserver --log)
     pub log: Option<Box<dyn FnMut(&str)>>,
@@ -223,11 +238,19 @@ pub enum Next {
 
 impl<T: Target> Session<T> {
     pub fn new(t: T, arch: &str) -> Session<T> {
-        Session { t, arch: arch.into(), cur: 0, cont: None, last: 0, no_ack: false, log: None, poll: Duration::from_millis(20) }
+        Session { t, arch: arch.into(), cur: 0, cont: None, last: 0, hit: None, no_ack: false, log: None, poll: Duration::from_millis(20) }
     }
 
     fn stop_reply(&self) -> String {
-        format!("T05thread:{:x};", self.last + 1)
+        let w = match self.hit {
+            Some((k, a)) => format!("{}:{a:x};", match k {
+                3 => "rwatch",
+                4 => "awatch",
+                _ => "watch",
+            }),
+            None => String::new(),
+        };
+        format!("T05{w}thread:{:x};", self.last + 1)
     }
 
     fn thread(&self, s: &str) -> Option<usize> {
@@ -320,7 +343,16 @@ impl<T: Target> Session<T> {
                             Err(m) => e(m),
                         }
                     }
-                    // watchpoints: not yet
+                    (Some(k @ (&"2" | &"3" | &"4")), Some(a)) => {
+                        let kind = k.as_bytes()[0] - b'0';
+                        let len = f.get(2).and_then(|l| num(l)).unwrap_or(4);
+                        let r = if set { self.t.set_watch(kind, a, len) } else { self.t.clear_watch(kind, a, len) };
+                        match r {
+                            None => String::new(),
+                            Some(Ok(())) => "OK".into(),
+                            Some(Err(m)) => e(m),
+                        }
+                    }
                     _ => String::new(),
                 }
             }
@@ -347,6 +379,7 @@ impl<T: Target> Session<T> {
                     let t = self.cont.unwrap_or(self.cur);
                     match self.t.step(t) {
                         Ok(()) => {
+                            self.hit = None;
                             self.last = t;
                             self.cur = t;
                             self.stop_reply()
@@ -518,11 +551,13 @@ impl<T: Target> Session<T> {
         if let Err(m) = self.t.resume_all() {
             return Ok(format!("E.{m}"));
         }
+        self.hit = None;
         loop {
             match self.t.stopped() {
                 Ok(Some(t)) => {
                     self.last = t;
                     self.cur = t;
+                    self.hit = self.t.stop_watch(t);
                     break;
                 }
                 Ok(None) => {}
@@ -584,11 +619,13 @@ mod tests {
         /// stopped() answers from here while running
         stops: VecDeque<Option<usize>>,
         calls: Vec<String>,
+        watch: bool,
+        watches: Vec<(u8, u32)>,
     }
 
     impl Default for Mock {
         fn default() -> Mock {
-            Mock { regs: [[0; NREGS]; 2], mem: BTreeMap::new(), breaks: vec![], running: false, stops: VecDeque::new(), calls: vec![] }
+            Mock { regs: [[0; NREGS]; 2], mem: BTreeMap::new(), breaks: vec![], running: false, stops: VecDeque::new(), calls: vec![], watch: false, watches: vec![] }
         }
     }
 
@@ -641,6 +678,26 @@ mod tests {
             self.breaks.retain(|&b| b != a);
             Ok(())
         }
+        fn set_watch(&mut self, k: u8, a: u32, l: u32) -> Option<Result<(), String>> {
+            if !self.watch {
+                return None;
+            }
+            if l > 4 {
+                return Some(Err("4 bytes at most".into()));
+            }
+            self.watches.push((k, a));
+            Some(Ok(()))
+        }
+        fn clear_watch(&mut self, k: u8, a: u32, _l: u32) -> Option<Result<(), String>> {
+            if !self.watch {
+                return None;
+            }
+            self.watches.retain(|&w| w != (k, a));
+            Some(Ok(()))
+        }
+        fn stop_watch(&mut self, _t: usize) -> Option<(u8, u32)> {
+            self.watches.first().copied()
+        }
     }
 
     fn reply(s: &mut Session<Mock>, p: &str) -> String {
@@ -687,7 +744,6 @@ mod tests {
         assert_eq!(reply(&mut s, "Z1,4000a010,4"), "OK");
         assert_eq!(reply(&mut s, "z0,4000a000,2"), "OK");
         assert_eq!(s.t.breaks, vec![0x4000_a010]);
-        assert_eq!(reply(&mut s, "Z2,40000000,4"), "");
         assert_eq!(reply(&mut s, "Hg2"), "OK");
         assert_eq!(reply(&mut s, "s"), "T05thread:2;");
         // gdb picks the stepping thread with Hc
@@ -702,6 +758,31 @@ mod tests {
         assert!(x.starts_with("l<?xml") && x.contains("powerpc:vle") && x.contains("name=\"xer\""));
         let part = reply(&mut s, "qXfer:features:read:target.xml:0,10");
         assert!(part.starts_with('m') && part.len() == 17);
+    }
+
+    #[test]
+    fn watchpoints() {
+        // a target without them: the empty reply, as before
+        let mut s = Session::new(Mock::default(), "powerpc:vle");
+        assert_eq!(reply(&mut s, "Z3,40000000,4"), "");
+        let mut m = Mock { watch: true, ..Mock::default() };
+        m.stops.push_back(Some(0));
+        let mut s = Session::new(m, "powerpc:vle");
+        assert_eq!(reply(&mut s, "Z2,40001000,4"), "OK");
+        assert!(reply(&mut s, "Z3,40002000,8").starts_with("E."));
+        let mut p = Pipe { inp: VecDeque::new(), out: vec![] };
+        assert_eq!(s.run(&mut p).unwrap(), "T05watch:40001000;thread:1;");
+        assert_eq!(reply(&mut s, "?"), "T05watch:40001000;thread:1;");
+        // a step's stop isn't the watchpoint's
+        assert_eq!(reply(&mut s, "s"), "T05thread:1;");
+        assert_eq!(reply(&mut s, "z2,40001000,4"), "OK");
+        assert!(s.t.watches.is_empty());
+        assert_eq!(reply(&mut s, "Z4,40003000,4"), "OK");
+        s.t.stops.push_back(Some(0));
+        assert_eq!(s.run(&mut p).unwrap(), "T05awatch:40003000;thread:1;");
+        s.t.watches = vec![(3, 0x4000_3004)];
+        s.t.stops.push_back(Some(0));
+        assert_eq!(s.run(&mut p).unwrap(), "T05rwatch:40003004;thread:1;");
     }
 
     /// A byte pipe: what gdb sends queued up front, what the server writes kept

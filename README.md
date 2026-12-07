@@ -320,7 +320,7 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory e200 nexus reg` | `INDEX [VALUE] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | one Nexus 3 register through the OnCE (NEXUS3-ACCESS), raw: read, or write and read back; the core isn't stopped |
 | `dory e200 nexus watch` | `ADDR [--end ADDR] [--read] [--write] [--seconds S] [--every-ms MS] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an e200z7: Nexus data-trace range 1 as a watchpoint, latched in DC1 through WT/DTSTC; the core never stopped (exit 3 if no hit) |
 | `dory e200 nexus bus-watch` | `ADDR [--client WORD] [--read] [--write] [--seconds S] [--every-ms MS] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an MPC5777C: a bus Nexus client's watchpoint #1 starting data trace (WT), its registers polled for anything that moves (exit 3 if nothing) |
-| `dory e200 gdbserver` | `[--port PORT] [--log] [--cpu N] [--allow-ncf42] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2: Core0 halted and run as usual, Core1 read-only and never halted (--allow-ncf42: both halted and resumed together; --cpu 1: Core1 alone, read-only); `monitor` status, flash, reset [halt], dis, safety, edma [a\|b], etpu status [a\|b\|c] |
+| `dory e200 gdbserver` | `[--port PORT] [--log] [--cpu N] [--allow-ncf42] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | GDB's remote protocol for one connection: registers, memory, hardware breakpoints, watchpoints (Core0's two DACs), step; an MPC5777C's two cores as threads 1 and 2: Core0 halted and run as usual, Core1 read-only and never halted (--allow-ncf42: both halted and resumed together; --cpu 1: Core1 alone, read-only); `monitor` status, flash, reset [halt], dis, safety, edma [a\|b], etpu status [a\|b\|c] |
 | `dory e200 etpu id` | `[--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an MPC5777C: which JTAGC instruction reaches the eTPU Nexus (NDEDI, NSEDI): each candidate client's DID |
 | `dory e200 etpu status` | `[--engine WORD] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an MPC5777C eTPU engine through its Nexus (NDEDI): running or halted, DC, DS, and when halted the microPC and CFSR (flags, channel) |
 | `dory e200 etpu halt` | `[--engine WORD] [--seconds S] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | halt an MPC5777C eTPU engine (DC DBE + DBR) at the end of its microcycle; the halt lasts while the TAP enable does (a session) |
@@ -677,8 +677,9 @@ the ELF the walk just didn't get to. See `bench/mpc5777c/coverage.md`.
 `e200 gdbserver` serves gdb on port 3333 (`--port`). On an MPC5777C, Core0 is thread 1, halted when gdb
 connects, and a running Core1 is thread 2, read-only: never halted (a halt sets the FCCU's NCF 42), pc from the
 PC FIFO, memory over its own Nexus. `--allow-ncf42` gives you the old session that halts both. On the stock image
-Core1 is held in reset, so you just get Core0. Breakpoints are hardware (IACs); there are no watchpoints yet, so if
-gdb says 'You may have requested too many hardware breakpoints/watchpoints' after a `watch`, that's what it means.
+Core1 is held in reset, so you just get Core0. Breakpoints are hardware (IACs). `watch`, `rwatch` and `awatch` use
+Core0's two DACs, so two at once, each one word (4 bytes at most); a third gets you gdb's 'You may have requested too
+many hardware breakpoints/watchpoints'. The DAC compares the access's exact address, so watch the word's first byte.
 It sends gdb a memory map with the C55 flash blocks in it, so `load` programs code flash through the same planner
 `dory flash` uses:
 

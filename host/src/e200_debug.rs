@@ -146,6 +146,70 @@ fn clear_halted<J: Jtag>(o: &mut Once<J>, addr: Option<u32>) -> Result<usize, Er
     Ok(n)
 }
 
+/// Clear the instruction breakpoints (IACs) at `addr`, leaving any watchpoint there; returns how many
+pub fn clear_break<J: Jtag>(o: &mut Once<J>, addr: u32) -> Result<usize, Error> {
+    o.while_halted(|o| {
+        let mut en = enables(o)?;
+        let mut n = 0;
+        for (r, bit) in IAC {
+            if en & bit != 0 && o.read32(r)? == addr {
+                en &= !bit;
+                n += 1;
+            }
+        }
+        o.set_dbcr0(en)?;
+        Ok(n)
+    })
+}
+
+/// Clear the data watchpoints (DACs) on `addr` set for access `a`, leaving breakpoints; returns how many
+pub fn clear_watch<J: Jtag>(o: &mut Once<J>, addr: u32, a: Access) -> Result<usize, Error> {
+    o.while_halted(|o| {
+        let mut en = enables(o)?;
+        let mut n = 0;
+        for (r, rd, wr) in DAC {
+            let bits = match a {
+                Access::Read => rd,
+                Access::Write => wr,
+                Access::Any => rd | wr,
+            };
+            if en & (rd | wr) == bits && o.read32(r)? == addr {
+                en &= !bits;
+                n += 1;
+            }
+        }
+        o.set_dbcr0(en)?;
+        Ok(n)
+    })
+}
+
+/// On a halted core: the data watchpoint that stopped it, as (DAC slot 1-2, its address, the access that hit), from
+/// the event status. If that's empty (the z7's EDBSR0 doesn't outlive the JTAGC taking the TAP back) and exactly one
+/// DAC is set with no IAC at the pc, that one, with the access it was set for. None for anything else.
+pub fn watch_hit<J: Jtag>(o: &mut Once<J>) -> Result<Option<(usize, u32, Access)>, Error> {
+    let d = o.events()?;
+    for (k, (r, _, _)) in DAC.iter().enumerate() {
+        let (rb, wb) = if k == 0 { (dbsr::DAC1R, dbsr::DAC1W) } else { (dbsr::DAC2R, dbsr::DAC2W) };
+        let a = match (d & rb != 0, d & wb != 0) {
+            (true, true) => Access::Any,
+            (true, false) => Access::Read,
+            (false, true) => Access::Write,
+            _ => continue,
+        };
+        return Ok(Some((k + 1, o.read32(*r)?, a)));
+    }
+    if d != 0 {
+        return Ok(None);
+    }
+    let p = points(o)?;
+    let pc = o.entry.map(|e| e.pc);
+    if p.watches.len() != 1 || p.breaks.iter().any(|(_, a)| Some(u32::from_str_radix(a.trim_start_matches("0x"), 16).unwrap_or(0)) == pc) {
+        return Ok(None);
+    }
+    let (k, a, acc) = &p.watches[0];
+    Ok(Some((*k, u32::from_str_radix(a.trim_start_matches("0x"), 16).unwrap_or(0), *acc)))
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Stop {
     #[serde(serialize_with = "crate::hex::u32")]

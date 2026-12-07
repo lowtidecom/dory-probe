@@ -848,6 +848,28 @@ fn e200_gdbserver_core0_full_core1_read_only() {
     let c1 = st.lines().find(|l| l.starts_with("core 1")).unwrap();
     assert!(!c1.contains("DEBUG"), "{st}");
     assert!(st.contains("breakpoints (IAC, on Core0)"), "{st}");
+    // watchpoints on Core0's DACs: a loop at 0x4000_0300 that loads, then stores, the word at 0x4000_0400
+    assert_eq!(ask("M40000300,10:50e6000054a6000079fffff800000000"), "OK");
+    assert_eq!(ask("M40000400,8:0000000000000000"), "OK");
+    assert_eq!(ask("P5=12345678"), "OK");
+    assert_eq!(ask("P6=40000400"), "OK");
+    assert_eq!(ask("P40=40000300"), "OK");
+    assert!(ask("Z2,40000400,8").starts_with("E."), "8 bytes is more than one DAC");
+    assert_eq!(ask("Z2,40000400,4"), "OK");
+    let st = String::from_utf8(unhex_t(&ask("qRcmd,737461747573"))).unwrap();
+    assert!(st.contains("watchpoints (DAC, on Core0): 0x40000400 write"), "{st}");
+    assert_eq!(ask("c"), "T05watch:40000400;thread:1;");
+    assert_eq!(ask("m40000400,4"), "12345678");
+    assert_eq!(ask("z2,40000400,4"), "OK");
+    assert_eq!(ask("Z3,40000400,4"), "OK");
+    assert_eq!(ask("c"), "T05rwatch:40000400;thread:1;");
+    assert_eq!(ask("z3,40000400,4"), "OK");
+    assert_eq!(ask("Z4,40000400,4"), "OK");
+    assert_eq!(ask("c"), "T05awatch:40000400;thread:1;");
+    // two DACs: a third watchpoint is refused
+    assert_eq!(ask("Z2,40000500,4"), "OK");
+    assert!(ask("Z2,40000600,4").starts_with("E."));
+    assert_eq!(ask("z2,40000500,4"), "OK");
     assert_eq!(ask("D"), "OK");
     let mut out = String::new();
     child.stdout.take().unwrap().read_to_string(&mut out).unwrap();

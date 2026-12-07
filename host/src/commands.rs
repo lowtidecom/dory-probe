@@ -618,7 +618,7 @@ pub static TABLE: &[Cmd] = &[
         ],
         JT,
         Debug,
-        "GDB's remote protocol for one connection: registers, memory, hardware breakpoints, step; an MPC5777C's two cores as threads 1 and 2: Core0 halted and run as usual, Core1 read-only and never halted (--allow-ncf42: both halted and resumed together; --cpu 1: Core1 alone, read-only); `monitor` status, flash, reset [halt], dis, safety, edma [a|b], etpu status [a|b|c]",
+        "GDB's remote protocol for one connection: registers, memory, hardware breakpoints, watchpoints (Core0's two DACs), step; an MPC5777C's two cores as threads 1 and 2: Core0 halted and run as usual, Core1 read-only and never halted (--allow-ncf42: both halted and resumed together; --cpu 1: Core1 alone, read-only); `monitor` status, flash, reset [halt], dis, safety, edma [a|b], etpu status [a|b|c]",
         e2::gdbserver,
     ),
     c(

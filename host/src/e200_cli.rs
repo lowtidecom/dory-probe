@@ -2212,6 +2212,8 @@ struct GdbCores {
     /// stepped or written, its pc from the PC FIFO and its memory over its Nexus, as `--cpu 1` alone
     c1_ro: bool,
     breaks: Vec<u32>,
+    /// gdb's watchpoints, Core0's DACs: (Z kind 2 write, 3 read, 4 access; address)
+    watches: Vec<(u8, u32)>,
     /// A pc gdb set, and the jump image that holds it (a no-op at pc - 4): reported while the core still holds
     /// that image, since the image's own PC is the no-op's
     set_pc: [Option<(u32, e200::Cpuscr)>; 2],
@@ -2263,6 +2265,15 @@ impl GdbCores {
             return Err(CORE1_RO.into());
         }
         Ok(())
+    }
+}
+
+/// gdb's Z kind (2 write, 3 read, 4 access) as a DAC's
+fn z_access(kind: u8) -> dbg::Access {
+    match kind {
+        3 => dbg::Access::Read,
+        4 => dbg::Access::Any,
+        _ => dbg::Access::Write,
     }
 }
 
@@ -2432,10 +2443,48 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
 
     fn clear_break(&mut self, addr: u32) -> Result<(), String> {
         for cpu in 0..self.halting() {
-            self.on(cpu, |o| dbg::clear(o, Some(addr)).map(|_| ()))?;
+            self.on(cpu, |o| dbg::clear_break(o, addr).map(|_| ()))?;
         }
         self.breaks.retain(|&a| a != addr);
         Ok(())
+    }
+
+    /// Core0's DACs (two), whatever this session does with Core1. The DAC compares the access's exact address, so a
+    /// watch on a word sees word accesses to it and a byte or halfword access only at its first byte
+    fn set_watch(&mut self, kind: u8, addr: u32, len: u32) -> Option<Result<(), String>> {
+        Some((|| {
+            if len == 0 || len > 4 {
+                return Err(format!("{len} bytes: a watchpoint here is one DAC, an access at one address (4 bytes at most)"));
+            }
+            if self.watches.contains(&(kind, addr)) {
+                return Ok(());
+            }
+            self.on(0, |o| dbg::set_watch(o, addr, z_access(kind)).map(|_| ()))?;
+            self.watches.push((kind, addr));
+            Ok(())
+        })())
+    }
+
+    fn clear_watch(&mut self, kind: u8, addr: u32, _len: u32) -> Option<Result<(), String>> {
+        Some((|| {
+            self.on(0, |o| dbg::clear_watch(o, addr, z_access(kind)).map(|_| ()))?;
+            self.watches.retain(|&w| w != (kind, addr));
+            Ok(())
+        })())
+    }
+
+    fn stop_watch(&mut self, t: usize) -> Option<(u8, u32)> {
+        if t != 0 || self.watches.is_empty() {
+            return None;
+        }
+        let (_, a, acc) = self.on(0, dbg::watch_hit).ok()??;
+        // gdb's own kind for that address (an access watch hit by a store is still gdb's 'awatch')
+        let kind = self.watches.iter().find(|w| w.1 == a).map(|w| w.0).unwrap_or(match acc {
+            dbg::Access::Read => 3,
+            dbg::Access::Write => 2,
+            dbg::Access::Any => 4,
+        });
+        Some((kind, a))
     }
 
     fn memory_map(&mut self) -> Option<String> {
@@ -2501,8 +2550,11 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
     fn detach(&mut self) -> Result<(), String> {
         for a in std::mem::take(&mut self.breaks) {
             for cpu in 0..self.halting() {
-                self.on(cpu, |o| dbg::clear(o, Some(a)).map(|_| ()))?;
+                self.on(cpu, |o| dbg::clear_break(o, a).map(|_| ()))?;
             }
+        }
+        for (k, a) in std::mem::take(&mut self.watches) {
+            self.on(0, |o| dbg::clear_watch(o, a, z_access(k)).map(|_| ()))?;
         }
         self.resume_all()
     }
@@ -2521,6 +2573,10 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
                     out += &format!("core {cpu}: OSR {osr}{}\n", pc.map(|p| format!(" pc {p:#010x}")).unwrap_or_default());
                 }
                 out += &format!("breakpoints (IAC, on {}): {}\n", if self.c1_ro { "Core0" } else { "every core" }, self.breaks.iter().map(|a| format!("{a:#010x}")).collect::<Vec<_>>().join(" "));
+                if !self.watches.is_empty() {
+                    let w: Vec<String> = self.watches.iter().map(|(k, a)| format!("{a:#010x} {}", ["write", "read", "access"][(*k as usize).clamp(2, 4) - 2])).collect();
+                    out += &format!("watchpoints (DAC, on Core0): {}\n", w.join(", "));
+                }
                 Ok(out)
             }
             "flash" => Ok(if self.flashed.is_empty() { "no flash written this session
@@ -2884,7 +2940,7 @@ pub fn gdbserver(ctx: &mut Ctx) -> Result<(), Fail> {
     eprintln!("dory: gdbserver on 127.0.0.1:{port}, {what} (target remote :{port})");
     let (mut c, peer) = l.accept().map_err(|e| Fail::new("wire_error", format!("accept: {e}")))?;
     c.set_nodelay(true).ok();
-    let mut s = g::Session::new(GdbCores { j: Some(j), cores, c1_ro, breaks: vec![], set_pc: [None, None], c55, erased: vec![], written: vec![], flashed: vec![] }, "powerpc:common");
+    let mut s = g::Session::new(GdbCores { j: Some(j), cores, c1_ro, breaks: vec![], watches: vec![], set_pc: [None, None], c55, erased: vec![], written: vec![], flashed: vec![] }, "powerpc:common");
     if log {
         s.log = Some(Box::new(|m: &str| eprintln!("{m}")));
     }
