@@ -143,3 +143,30 @@ running (N11 on dual-loop). What doesn't work: watchpoints, Z2-Z4 are unanswered
 blames 'too many' breakpoints, which is misleading. And `--cpu 1` on stock leaves gdb to time out where the server
 already said why. Docs fixed: the README said the server 'halts both cores when gdb connects', true only of
 `--allow-ncf42` since N11.
+
+## Run GW1 (pre-registered, fifteenth list): gdb watchpoints on the stock image
+
+G8064 built (dory a new commit on mpc5777c): Z2/Z3/Z4 go to Core0's DAC1-2 (`e200_debug::set_watch`, the same arming
+as `e200 capture`), two at once, one word each; a stop on one is reported as `watch:`/`rwatch:`/`awatch:` with the
+address, read from EDBSR0's DAC bits (or, if that's empty, the one DAC set). The fake test runs a load/store loop in
+SRAM and gets all three kinds.
+
+The word: NX1's capture showed the stock image's interrupt entry at 0x0081_1AB0 doing `e_stwu r1,-80(r1)` then
+`e_stmvsrrw` at r1+12, with r1 0x4000_2FF0 in the idle loop. So 0x4000_2FAC is the saved SRR0 (where the interrupt
+came in: one of the idle loop's few pcs, so its value changes now and then) and 0x4000_2FB0 the saved SRR1.
+
+`gw1.sh` + `gw1.gdb`, 3 boots, each: `e200 reset`, 5 s, the CLI's DAC counts in 1 s (`count --dac`: 0x4000_2FAC write
+and read, 0x4000_2FB0 write and read, 0x4000_2FA0 write), then gdb-multiarch on `e200 gdbserver`: for each of `watch`,
+`rwatch`, `awatch` on 0x4000_2FAC, 20 continues, counting stops, the pc at each and the word; delete; then `monitor
+status` and detach. After: `e200 clear`, status (a `go` if halted), pcfifo, safety.
+
+| # | Prediction |
+|---|---|
+| counts | 0x4000_2FAC write and read about 1,050 a second each (NX1: about 5,250 stores a second in the frame, five per entry), FA0 write the same. 0x4000_2FB0: I don't know whether a DAC sees the second word of an `e_stmvsrrw`/`e_lmvsrrw`; my guess is yes (each word is its own access on the bus), so about 1,050 |
+| `rwatch` | 20 stops in a few seconds, each 'Hardware read watchpoint', pc just after the ISR's `e_lmvsrrw` (0x0081_1Bxx, a reading) |
+| `awatch` | 20 stops, 'access (read/write)', pcs from both the entry (just after 0x0081_1AB4) and the exit |
+| `watch` | fewer stops a second than the other two: gdb only reports a write that changes the value, so equal SRR0s pass silently (gdb resumes by itself). 20 inside the 180 s limit if the idle loop's pcs alternate, which I expect |
+| after | detach leaves no DAC set (`clear` finds 0), OSR 0x201, PC FIFO in the idle loop, FCCU NORMAL, NCF_S1 0xC00 |
+
+gdb's `have_nonsteppable_watchpoint` on PowerPC means it steps one instruction after each hit with the watchpoints
+out, so each stop costs a step too; fine here.
