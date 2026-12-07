@@ -349,6 +349,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200-bus-watch-not-mpc5777c", &["e200", "nexus", "bus-watch", "0x40010300", "--fake", "e200", "--khz", "1000"]),
     ("e200z7-etpu-id", &["e200", "etpu", "id", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-status", &["e200", "etpu", "status", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-etpu-profile", &["e200", "etpu", "profile", "--engine", "a,c", "--samples", "8", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-halt", &["e200", "etpu", "halt", "--engine", "c", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-step", &["e200", "etpu", "step", "3", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-step-go", &["e200", "etpu", "step", "--engine", "b", "--go", "--fake", "e200z7", "--khz", "1000"]),
@@ -742,6 +743,35 @@ fn e200_gdbserver_on_the_fake_z7() {
     child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
     assert!(child.wait().unwrap().success(), "{out}");
     assert!(out.contains("\"cores\":2"), "{out}");
+}
+
+/// `e200 etpu profile` on the fake: eTPU_A's CSSR goes round ch1, ch1, ch2, idle; CnCR says ch1 runs function 1 and
+/// ch2 function 0, named from a `*_auto.h`-style file; B and C idle
+#[test]
+fn e200_etpu_profile_on_the_fake() {
+    let dir = std::env::temp_dir().join(format!("dory-etpu-names-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("etpu_set_auto.h");
+    std::fs::write(&f, "#define FS_ETPU_CAM_FUNCTION_NUMBER  0 
+#define FS_ETPU_CRANK_FUNCTION_NUMBER  1 
+").unwrap();
+    let o = dory(&["e200", "etpu", "profile", "--samples", "400", "--names", f.to_str().unwrap(), "--fake", "e200z7", "--khz", "1000", "--json"]);
+    assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+    let v: serde_json::Value = serde_json::from_str(&o.stdout).unwrap();
+    let a = &v["result"]["engines"][0];
+    assert_eq!(a["engine"], "eTPU_A");
+    assert_eq!(a["reads"], 400);
+    assert_eq!(a["busy"], 300);
+    assert_eq!(a["channels"][0]["function"], "CRANK");
+    assert_eq!(a["channels"][0]["count"], 200);
+    assert_eq!(a["channels"][1]["function"], "CAM");
+    assert_eq!(a["pending"]["ch2"], 400);
+    assert_eq!(v["result"]["engines"][1]["busy"], 0);
+    assert_eq!(v["result"]["engines"][2]["engine"], "eTPU_C");
+    let t = dory(&["e200", "etpu", "profile", "--engine", "a", "--samples", "8", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("ch1   CFS 1  function 1"), "{}", t.stdout);
+    assert!(!t.stdout.contains("eTPU_B"), "{}", t.stdout);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// `e200 safety --watch` on the fake: the report once, polls at the interval, nothing changes on a fake that holds

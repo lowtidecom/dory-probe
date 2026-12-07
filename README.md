@@ -329,6 +329,7 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory e200 etpu break` | `[MPC] [--slot N] [--clear] [--wait S] [--engine WORD] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | an MPC5777C eTPU instruction breakpoint (NDEDI BWC/BWA), DC DBE on so it halts; the engine halts before the word runs |
 | `dory e200 etpu regs` | `[--cpba N] [--aid K] [--engine WORD] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | an MPC5777C eTPU engine's registers (P, A-D, SR, DIOB, TCR1/2, ERTA/B, TPR, TRR, RAR, MACH/L, CHAN, bases), halted inside a thread: forced into the serviced channel's frame (found by a nonce) and read from SDM, P put back |
 | `dory e200 etpu cbi` | `STATE [--dbe] [--engine WORD] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | an MPC5777C eTPU engine's DC CBI: halt it on the device's debug request (off out of reset on the DEVB), DC read back; lasts while the TAP enable does |
+| `dory e200 etpu profile` | `[--engine a,b,c] [--samples N] [--gap-us US] [--names FILE].. [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | an MPC5777C's eTPU engines sampled over Core0's Nexus, nothing halted: the channel in service (CSSR) and its function (CnCR CFS), named from --names; the microPC can't be read while an engine runs |
 | `dory e200 etpu go` | `[--engine WORD] [--keep-debug] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | resume an MPC5777C eTPU engine (DBR, SS clear, CBR; DBE off unless --keep-debug) |
 | `dory e200 nexus read` | `ADDR BYTES [--out FILE] [--double] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | read memory over the Nexus read/write access (RWA/RWCS/RWD), with the core running or halted as it is |
 | `dory e200 nexus write` | `ADDR VALUE.. [--double] [--no-readback] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | write words over the Nexus read/write access, with the core running or halted as it is; read back the same way |
@@ -678,8 +679,10 @@ the ELF the walk just didn't get to. See `bench/mpc5777c/coverage.md`.
 connects, and a running Core1 is thread 2, read-only: never halted (a halt sets the FCCU's NCF 42), pc from the
 PC FIFO, memory over its own Nexus. `--allow-ncf42` gives you the old session that halts both. On the stock image
 Core1 is held in reset, so you just get Core0. Breakpoints are hardware (IACs). `watch`, `rwatch` and `awatch` use
-Core0's two DACs, so two at once, each one word (4 bytes at most); a third gets you gdb's 'You may have requested too
-many hardware breakpoints/watchpoints'. The DAC compares the access's exact address, so watch the word's first byte.
+Core0's two DACs, so two one-word watches at once; a third gets you gdb's 'You may have requested too many hardware
+breakpoints/watchpoints'. The DAC compares the access's exact address, so watch the word's first byte. Anything
+wider than a word (`watch arr` on an array, or a word that crosses a word boundary) takes both DACs as one range,
+so it's alone; any access that starts inside the range hits it, but one that starts below it and runs in doesn't.
 It sends gdb a memory map with the C55 flash blocks in it, so `load` programs code flash through the same planner
 `dory flash` uses:
 

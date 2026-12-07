@@ -40,12 +40,18 @@
         }
       ],
       "etpu_a": {
-        "error": "transport: Nexus read at 0xc3fc0290: bus error (RWCS 0x10000006)",
-        "idler_first": null,
-        "idler_last": null,
-        "pending": {},
-        "reads": 0,
-        "serviced": {}
+        "error": null,
+        "idler_first": "0x00000000",
+        "idler_last": "0x00000000",
+        "pending": {
+          "ch2": 5
+        },
+        "reads": 5,
+        "serviced": {
+          "ch1": 3,
+          "ch2": 1,
+          "idle": 1
+        }
       },
       "idcode": "0x1837701d",
       "samples": 5,

@@ -687,6 +687,19 @@ pub static TABLE: &[Cmd] = &[
         e2::etpu_cbi,
     ),
     c(
+        &["e200", "etpu", "profile"],
+        &[
+            opt("--engine", Text, "a,b,c", "which engines (all three)"),
+            opt("--samples", Num, "N", "a engine (1000)"),
+            opt("--gap-us", Num, "US", "between samples (0)"),
+            many("--names", File, "", "function numbers to names: NXP's *_auto.h (FS_ETPU_<NAME>_FUNCTION_NUMBER) or `n NAME` lines"),
+        ],
+        JT,
+        Inspect,
+        "an MPC5777C's eTPU engines sampled over Core0's Nexus, nothing halted: the channel in service (CSSR) and its function (CnCR CFS), named from --names; the microPC can't be read while an engine runs",
+        e2::etpu_profile,
+    ),
+    c(
         &["e200", "etpu", "go"],
         &[opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C"), flag("--keep-debug", "leave DC DBE set, so a breakpoint still halts")],
         JT,

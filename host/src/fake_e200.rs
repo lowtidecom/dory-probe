@@ -80,6 +80,8 @@ pub struct FakeE200 {
     /// read/write. 0xC3FF_0004..0xC3FF_00F0 is a hole (a bus error), as on the board (RT1 run 1)
     pub pit: BTreeMap<u32, u32>,
     pub stm_cnt: (u32, crate::clock::Instant),
+    /// eTPU_A's CSSR reads so far (the fake's eTPU_A goes round with each one)
+    etpu_cssr_reads: usize,
     pub msr: u32,
     pub cr: u32,
     /// Where a running core is (it only ever spins)
@@ -324,6 +326,7 @@ impl FakeE200 {
             stm_cr: 0,
             pit: BTreeMap::new(),
             stm_cnt: (0, crate::clock::Instant::now()),
+            etpu_cssr_reads: 0,
             c55: C55::default(),
             pcfifo: [0; 8],
             pcfifo_ptr: 0,
@@ -410,6 +413,31 @@ impl FakeE200 {
     fn stm_now(&self) -> u32 {
         let (c, t) = self.stm_cnt;
         if self.stm_cr & 1 == 0 { c } else { c.wrapping_add((t.elapsed().as_secs_f64() * 25e6) as u32) }
+    }
+
+    /// The eTPU engines' host registers, z7 only, for `etpu profile`: eTPU_A busy, its CSSR going round ch1, ch1,
+    /// ch2, idle with each read (ch1 runs function 1, ch2 function 0, in CnCR CFS), ch2 waiting (CPSSR) on every read;
+    /// eTPU_B and eTPU_C idle. Words only; None: not theirs
+    fn etpu_bus_load(&mut self, a: u32, n: u32) -> Option<Option<u32>> {
+        let base = match a {
+            0xC3FC_0000..=0xC3FC_0FFF => 0xC3FC_0000,
+            0xFFE0_0000..=0xFFE0_0FFF => 0xFFE0_0000,
+            _ => return None,
+        };
+        if n != 4 || !a.is_multiple_of(4) {
+            return Some(None);
+        }
+        let ab = base == 0xC3FC_0000;
+        Some(Some(match a - base {
+            0x290 if ab => {
+                self.etpu_cssr_reads += 1;
+                [2, 2, 4, 0][(self.etpu_cssr_reads - 1) % 4]
+            }
+            0x280 if ab => 4,
+            0x410 if ab => 0x3001_0040,
+            0x420 if ab => 0x3000_0050,
+            _ => 0,
+        }))
     }
 
     /// PLLDIG and the STM, z7 only: words; None: not theirs; Some(None): PLLDIG's reserved words (a bus error)
@@ -630,6 +658,9 @@ impl FakeE200 {
             }
             if (0xC3F8_0000..0xC3F8_0200).contains(&a) {
                 return (n == 4 && a.is_multiple_of(4)).then(|| self.fccu.get(&a).copied().unwrap_or(0));
+            }
+            if let Some(v) = self.etpu_bus_load(a, n) {
+                return v;
             }
             if (0xC3FF_0000..0xC3FF_4000).contains(&a) {
                 return (n == 4 && Self::pit_reg(a)).then(|| self.pit.get(&a).copied().unwrap_or(0));

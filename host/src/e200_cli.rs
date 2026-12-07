@@ -3289,6 +3289,194 @@ pub fn top(ctx: &mut Ctx) -> Result<(), Fail> {
     Ok(())
 }
 
+/// One eTPU engine's registers as `etpu profile` reads them over Core0's Nexus: CSSR (the channel in service, a bit
+/// each), CPSSR (channels waiting) and channel 0's CnCR (the rest 16 bytes apart). Engine B's are ETPU_AB's second
+/// set (CSSR_B right after CSSR_A, its channels at CHAN[64], NXP's etpu_struct.h); eTPU_C is P116's ETPU_C at
+/// 0xFFE0_0000, laid out as ETPU_AB's engine 1.
+const ETPU_PROFILE: [(&str, &str, u32, u32, u32); 3] = [
+    ("a", "eTPU_A", 0xC3FC_0290, 0xC3FC_0280, 0xC3FC_0400),
+    ("b", "eTPU_B", 0xC3FC_0294, 0xC3FC_0284, 0xC3FC_0800),
+    ("c", "eTPU_C", 0xFFE0_0290, 0xFFE0_0280, 0xFFE0_0400),
+];
+
+/// Function numbers to names: NXP's `*_auto.h` lines (`#define FS_ETPU_CRANK_FUNCTION_NUMBER  1`) or plain `1 CRANK`
+/// lines; anything else is skipped
+pub(crate) fn etpu_names(text: &str) -> std::collections::BTreeMap<u32, String> {
+    let mut m = std::collections::BTreeMap::new();
+    for l in text.lines() {
+        let w: Vec<&str> = l.split_whitespace().collect();
+        let num = |t: &str| if let Some(h) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) { u32::from_str_radix(h, 16).ok() } else { t.parse().ok() };
+        match w.as_slice() {
+            ["#define", id, n, ..] if id.ends_with("_FUNCTION_NUMBER") => {
+                if let Some(n) = num(n.trim_end_matches(|c: char| c == 'u' || c == 'U')) {
+                    let name = id.trim_end_matches("_FUNCTION_NUMBER").trim_start_matches("FS_ETPU_").trim_start_matches("FS_");
+                    m.insert(n, name.to_string());
+                }
+            }
+            [n, name] => {
+                if let Some(n) = num(n) {
+                    m.insert(n, name.to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    m
+}
+
+/// `e200 etpu profile`: where each eTPU engine spends its time, sampled over Core0's Nexus with nothing halted (not the
+/// eTPU, not the core). The microPC reads 0 while an engine runs (etpu-nexus.md run 1), so each sample is the channel
+/// in service (CSSR), and the channel's function (CnCR CFS, read before and after) gives the name from `--names`.
+pub fn etpu_profile(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_multi::on_core;
+    use dory_probe::e200_nexus::Size;
+    use std::collections::BTreeMap;
+    let want = ctx.get("--engine").unwrap_or("a,b,c").to_string();
+    let mut engines = vec![];
+    for k in want.split(',').map(str::trim).filter(|k| !k.is_empty()) {
+        let e = ETPU_PROFILE.iter().find(|e| e.0 == k).ok_or_else(|| Fail::usage(format!("--engine {k}: a, b or c (or a list: a,b,c)")))?;
+        if !engines.contains(e) {
+            engines.push(*e);
+        }
+    }
+    let mut names = BTreeMap::new();
+    for f in ctx.all("--names").iter().map(|s| s.to_string()).collect::<Vec<_>>() {
+        let got = etpu_names(&ctx.read_text(&f)?);
+        if got.is_empty() {
+            return Err(Fail::usage(format!("--names {f}: no function numbers in it (`#define FS_ETPU_<NAME>_FUNCTION_NUMBER n` or `n NAME` lines)")));
+        }
+        names.extend(got);
+    }
+    let n = ctx.num_or("--samples", 1000).max(1) as usize;
+    let gap = Duration::from_micros(ctx.num_or("--gap-us", 0) as u64);
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("etpu profile: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    struct Eng {
+        cncr0: Result<Vec<u32>, String>,
+        cncr1: Result<Vec<u32>, String>,
+        reads: usize,
+        busy: usize,
+        multi: usize,
+        chans: BTreeMap<u32, usize>,
+        pending: BTreeMap<u32, usize>,
+        err: Option<String>,
+    }
+    let cncr = |o: &mut Once<&mut J>, a: u32| -> Result<Vec<u32>, String> {
+        let w = o.nexus_read_words(a, 128, Size::Word).map_err(|e| e.to_string())?;
+        Ok(w.iter().step_by(4).copied().collect())
+    };
+    let t = Instant::now();
+    let (_, (st, osr)) = on_core(&mut j, 0, |o| {
+        let mut st: Vec<Eng> = engines
+            .iter()
+            .map(|e| Eng { cncr0: cncr(o, e.4), cncr1: Err(String::new()), reads: 0, busy: 0, multi: 0, chans: BTreeMap::new(), pending: BTreeMap::new(), err: None })
+            .collect();
+        for _ in 0..n {
+            if dory_probe::interrupt::hit() {
+                break;
+            }
+            for (e, s) in engines.iter().zip(st.iter_mut()) {
+                if s.err.is_some() {
+                    continue;
+                }
+                match o.nexus_read_words(e.2, 1, Size::Word).and_then(|a| Ok((a[0], o.nexus_read_words(e.3, 1, Size::Word)?[0]))) {
+                    Ok((ss, ps)) => {
+                        s.reads += 1;
+                        if ss != 0 {
+                            s.busy += 1;
+                            s.multi += (ss.count_ones() > 1) as usize;
+                        }
+                        for b in (0..32).filter(|b| ss >> b & 1 != 0) {
+                            *s.chans.entry(b).or_insert(0) += 1;
+                        }
+                        for b in (0..32).filter(|b| ps >> b & 1 != 0) {
+                            *s.pending.entry(b).or_insert(0) += 1;
+                        }
+                    }
+                    Err(m) => s.err = Some(m.to_string()),
+                }
+            }
+            if !gap.is_zero() {
+                crate::clock::sleep(gap);
+            }
+        }
+        for (e, s) in engines.iter().zip(st.iter_mut()) {
+            s.cncr1 = cncr(o, e.4);
+        }
+        Ok((st, o.status()?.to_string()))
+    })?;
+    let secs = t.elapsed().as_secs_f64();
+    let fname = |cfs: u32| names.get(&cfs).cloned().unwrap_or_else(|| format!("function {cfs}"));
+    ctx.say(format!("{n} samples per engine in {secs:.2} s over Core0's Nexus, nothing halted (Core0 OSR {osr} after)"));
+    let mut out = vec![];
+    for (e, s) in engines.iter().zip(&st) {
+        if let Some(m) = &s.err {
+            ctx.say(format!("{}: not read after {} samples ({m})", e.1, s.reads));
+        }
+        let (c0, c1) = (s.cncr0.as_ref().ok(), s.cncr1.as_ref().ok());
+        let cfs = |ch: u32| c0.map(|c| c[ch as usize] >> 16 & 0x1F);
+        let changed: Vec<u32> = match (c0, c1) {
+            (Some(a), Some(b)) => (0..32).filter(|&k| a[k as usize] >> 16 & 0x1F != b[k as usize] >> 16 & 0x1F).collect(),
+            _ => vec![],
+        };
+        let mut rows = vec![];
+        if s.reads > 0 {
+            ctx.say(format!(
+                "{}: {} samples, a thread running in {} ({:.1}%){}",
+                e.1,
+                s.reads,
+                s.busy,
+                100.0 * s.busy as f64 / s.reads as f64,
+                if s.multi > 0 { format!("; {} with more than one CSSR bit", s.multi) } else { String::new() }
+            ));
+            let mut v: Vec<(u32, usize)> = s.chans.iter().map(|(a, b)| (*a, *b)).collect();
+            v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+            let mut by_fn: BTreeMap<String, usize> = BTreeMap::new();
+            for (ch, c) in &v {
+                let f = cfs(*ch);
+                let nm = f.map(fname).unwrap_or_else(|| "?".into());
+                ctx.say(format!("  ch{ch:<3} {:<22} {c:>7}  {:5.1}% of samples", match f { Some(f) => format!("CFS {f:<2} {nm}"), None => "CFS ?".into() }, 100.0 * *c as f64 / s.reads as f64));
+                *by_fn.entry(nm.clone()).or_insert(0) += c;
+                rows.push(json!({"channel": ch, "cfs": f, "function": nm, "count": c}));
+            }
+            if by_fn.len() > 1 && by_fn.len() < v.len() {
+                let mut f: Vec<(&String, &usize)> = by_fn.iter().collect();
+                f.sort_by(|a, b| b.1.cmp(a.1));
+                ctx.say(format!("  by function: {}", f.iter().map(|(k, c)| format!("{k} {:.1}%", 100.0 * **c as f64 / s.reads as f64)).collect::<Vec<_>>().join(", ")));
+            }
+            if !s.pending.is_empty() {
+                let mut p: Vec<(&u32, &usize)> = s.pending.iter().collect();
+                p.sort_by(|a, b| b.1.cmp(a.1));
+                ctx.say(format!("  waiting (CPSSR): {}", p.iter().take(8).map(|(k, c)| format!("ch{k} {:.1}%", 100.0 * **c as f64 / s.reads as f64)).collect::<Vec<_>>().join(", ")));
+            }
+            if !changed.is_empty() {
+                ctx.note(format!("{}: CnCR CFS changed during the sampling on ch{}: names are from before", e.1, changed.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(", ch")));
+            }
+        }
+        if let Err(m) = &s.cncr0 {
+            ctx.note(format!("{}: CnCR not read ({m}): no function names", e.1));
+        }
+        out.push(json!({
+            "engine": e.1, "reads": s.reads, "busy": s.busy, "multi": s.multi, "error": s.err, "channels": rows,
+            "pending": s.pending.iter().map(|(b, c)| (format!("ch{b}"), *c)).collect::<BTreeMap<_, _>>(),
+            "cfs_changed": changed,
+            "cncr": c0.map(|c| c.iter().map(|w| hex(*w)).collect::<Vec<_>>()),
+        }));
+    }
+    ctx.put("samples", n);
+    ctx.put("seconds", secs);
+    ctx.put("engines", out);
+    ctx.put("names", names.iter().map(|(k, v)| (k.to_string(), v.clone())).collect::<BTreeMap<_, _>>());
+    if st.iter().all(|s| s.reads == 0) {
+        return Err(Fail::new("target_fault", "no engine's CSSR could be read"));
+    }
+    Ok(())
+}
+
 /// `e200 dis`: VLE (or Book E) disassembly by objdump, of bytes read over Nexus, around the pc or ADDR
 pub fn dis(ctx: &mut Ctx) -> Result<(), Fail> {
     use crate::vle_dis;
