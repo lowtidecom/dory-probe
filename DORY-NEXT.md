@@ -1521,3 +1521,17 @@ Next: an ECC error made some other way, if one is wanted, before touching verify
 
 Next: the profile on all five Set 2 functions at once needs a looping P186 from m77-etpu; a faster profile could read
 one engine's CSSR in a tight loop on the probe instead of the host.
+
+## N's eighteenth list (G8360-G8363, 2026-12-07)
+
+| What | Result | Where |
+|---|---|---|
+| FS1's skipped check | FS1b with the address in hex: the bytes after devb_crc in Large 1 read 0xFF, 3/3 | 56de97b, gdb-flash.md FS1b |
+| `etpu profile` on all of Set 2 | m77-etpu's P210 (CRANK, CAM, TOOTH_GEN, FUEL, SPARK, KNOCK on ETPU_C, looping). EP3, 3/3: ETPU_C busy 3.8-4.2% of 5000 samples, TOOTH_GEN ch4 2.1-2.3%, CRANK ch0 1.2-1.6%, SPARK 10-14, FUEL 4-10, KNOCK 1-4, CAM 2-3; no CFS changed in a run; A and B idle | 0fa0149, etpu-nexus.md EP3 |
+| a faster sampler (G8360) | one 6-word Nexus burst a block (CPSSR, two reserved, CSSR) in place of four reads; it crosses the reserved words with no error. 1.3x, not the 2.5x I guessed: 2000 samples in 9.1 s against 12.05 s (EP2), as each word is still a USB round trip. `--engine c` alone is about 2.2 ms a sample | f8c1a11, 0ae6619, etpu-nexus.md EP2 |
+| Core1 without a halt (G8361) | on examples/devb_dual (built long, sha 9fd03fa5...) Core1's status, its own Nexus reads, PC FIFO, `profile --cpu 1` (500 of 500 inside `core1`) and `top` all ran with Core1 moving; NCF 42 cleared at the start by `safety --clear-ncf 42` and stayed clear after every step, 3/3. Core1 never halted | 37e1d49, core1-nohalt.md CD1 |
+| `safety --clear-ncf N,..` (G8362) | NCFK key, then a 1 to each bit, then reads back: 'cleared' / 'was clear' / 'still set' | f8c1a11 |
+| M's NCF table into `safety` (G8363) | `--ncf-table FILE` (or DORY_NCF_TABLE) reads M's `[[ncf]]` TOML (n, name, latches, clears, run, cite, note); under each set NCF it prints what the ledger saw, how it clears and the run, says when the ledger's name differs, and puts the entry in the JSON. Works on the fake (which now starts with 42/43 set and clears by writing 1, as the board does). Not run on the board: M's fccu_ncf.toml isn't on dulse dev yet | 0cd57de |
+
+Next: when M lands hw/docs/mpc5777c/ledger/fccu_ncf.toml, `e200 safety --ncf-table` on stock (NCF 42 and 43 set
+after reset) and record it. A faster profile still wants the loop on the probe, not the host.
