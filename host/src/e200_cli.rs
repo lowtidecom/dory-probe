@@ -3349,6 +3349,7 @@ pub fn etpu_profile(ctx: &mut Ctx) -> Result<(), Fail> {
     }
     let n = ctx.num_or("--samples", 1000).max(1) as usize;
     let gap = Duration::from_micros(ctx.num_or("--gap-us", 0) as u64);
+    let burst = !ctx.flag("--no-burst");
     let mut j = engine(ctx)?;
     let id = e200::idcode(&mut j)?;
     ctx.put("idcode", hex(id));
@@ -3370,20 +3371,48 @@ pub fn etpu_profile(ctx: &mut Ctx) -> Result<(), Fail> {
         Ok(w.iter().step_by(4).copied().collect())
     };
     let t = Instant::now();
-    let (_, (st, osr)) = on_core(&mut j, 0, |o| {
+    let (_, (st, osr, burst_note)) = on_core(&mut j, 0, |o| {
         let mut st: Vec<Eng> = engines
             .iter()
             .map(|e| Eng { cncr0: cncr(o, e.4), cncr1: Err(String::new()), reads: 0, busy: 0, multi: 0, chans: BTreeMap::new(), pending: BTreeMap::new(), err: None })
             .collect();
+        let (mut burst_off, mut burst_note): (Vec<u32>, Vec<String>) = (vec![], vec![]);
         for _ in 0..n {
             if dory_probe::interrupt::hit() {
                 break;
+            }
+            // one burst a block (ETPU_AB, ETPU_C): CPSSR_A, CPSSR_B, two reserved words, CSSR_A, CSSR_B
+            let mut got: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+            if burst {
+                for e in &engines {
+                    let blk = e.2 & !0xFFF;
+                    if got.contains_key(&blk) || burst_off.contains(&blk) {
+                        continue;
+                    }
+                    match o.nexus_read_words(blk + 0x280, 6, Size::Word) {
+                        Ok(w) => {
+                            got.insert(blk, w);
+                        }
+                        Err(m) => {
+                            burst_off.push(blk);
+                            burst_note.push(format!("{blk:#010x}: the 6-word burst failed ({m}); single reads from here"));
+                        }
+                    }
+                }
             }
             for (e, s) in engines.iter().zip(st.iter_mut()) {
                 if s.err.is_some() {
                     continue;
                 }
-                match o.nexus_read_words(e.2, 1, Size::Word).and_then(|a| Ok((a[0], o.nexus_read_words(e.3, 1, Size::Word)?[0]))) {
+                let blk = e.2 & !0xFFF;
+                let r = match got.get(&blk) {
+                    Some(w) => {
+                        let k = ((e.2 - blk - 0x290) / 4) as usize;
+                        Ok((w[4 + k], w[k]))
+                    }
+                    None => o.nexus_read_words(e.2, 1, Size::Word).and_then(|a| Ok((a[0], o.nexus_read_words(e.3, 1, Size::Word)?[0]))),
+                };
+                match r {
                     Ok((ss, ps)) => {
                         s.reads += 1;
                         if ss != 0 {
@@ -3407,9 +3436,12 @@ pub fn etpu_profile(ctx: &mut Ctx) -> Result<(), Fail> {
         for (e, s) in engines.iter().zip(st.iter_mut()) {
             s.cncr1 = cncr(o, e.4);
         }
-        Ok((st, o.status()?.to_string()))
+        Ok((st, o.status()?.to_string(), burst_note))
     })?;
     let secs = t.elapsed().as_secs_f64();
+    for m in &burst_note {
+        ctx.note(m.clone());
+    }
     let fname = |cfs: u32| names.get(&cfs).cloned().unwrap_or_else(|| format!("function {cfs}"));
     ctx.say(format!("{n} samples per engine in {secs:.2} s over Core0's Nexus, nothing halted (Core0 OSR {osr} after)"));
     let mut out = vec![];
@@ -3469,6 +3501,7 @@ pub fn etpu_profile(ctx: &mut Ctx) -> Result<(), Fail> {
     }
     ctx.put("samples", n);
     ctx.put("seconds", secs);
+    ctx.put("burst", burst && burst_note.is_empty());
     ctx.put("engines", out);
     ctx.put("names", names.iter().map(|(k, v)| (k.to_string(), v.clone())).collect::<BTreeMap<_, _>>());
     if st.iter().all(|s| s.reads == 0) {
@@ -3754,7 +3787,44 @@ pub fn safety(ctx: &mut Ctx) -> Result<(), Fail> {
     if id & 0x0FFF_FFFF != 0x0837_701D {
         return Err(Fail::usage(format!("safety: an MPC5777C (IDCODE {id:#010x} isn't one)")));
     }
+    let clear: Vec<u32> = match ctx.get("--clear-ncf") {
+        Some(t) => t
+            .split(',')
+            .map(|x| x.trim().parse::<u32>().ok().filter(|n| *n < 64).ok_or_else(|| Fail::usage(format!("--clear-ncf {t}: NCF numbers 0-63, comma separated"))))
+            .collect::<Result<_, _>>()?,
+        None => vec![],
+    };
     let (_, r) = on_core(&mut j, 0, |o| dory_probe::e200_safety::read(o, &s))?;
+    let r = if clear.is_empty() {
+        r
+    } else {
+        // the NCF status bits asked for, cleared: the NCFK key, then 1 to the bit (RM §62.10), and read again. Only
+        // those bits; one that comes straight back is still being raised
+        let (_, (r2, was)) = on_core(&mut j, 0, |o| {
+            let mut was = vec![];
+            for &n in &clear {
+                let (k, b) = ((n / 32) as usize, 1u32 << (n % 32));
+                was.push((n, r.ncf_s[k].map(|v| v & b != 0)));
+                o.nexus_write_words(s.fccu + 0x90, &[0xAB34_98FE], dory_probe::e200_nexus::Size::Word)?;
+                o.nexus_write_words(s.fccu + dory_probe::e200_safety::fccu::NCF_S0 + 4 * k as u32, &[b], dory_probe::e200_nexus::Size::Word)?;
+            }
+            Ok((dory_probe::e200_safety::read(o, &s)?, was))
+        })?;
+        let mut out = vec![];
+        for (n, before) in was {
+            let after = r2.ncf_s[(n / 32) as usize].map(|v| v >> (n % 32) & 1 != 0);
+            let say = match (before, after) {
+                (Some(false), Some(false)) => "was clear",
+                (Some(true), Some(false)) => "cleared",
+                (_, Some(true)) => "still set after the clear (something keeps raising it)",
+                _ => "not read",
+            };
+            ctx.say(format!("NCF {n}: {say}"));
+            out.push(json!({"ncf": n, "before": before, "after": after}));
+        }
+        ctx.put("cleared", out);
+        r2
+    };
     if ctx.flag("--watch") {
         return safety_watch(ctx, j, &s, r);
     }

@@ -130,3 +130,36 @@ moved it one instruction, the breakpoint stopped it in loop0 after one more pass
 time, never showed DEBUG, and NCF 42 stayed clear 3/3. The control set NCF 42 3/3, so `safety` would have seen a
 Core1 halt. The thread 2 stepi shows up as gdb's warning and 'Thread 2 stopped', as N9 found, so my Python try
 printed 'NOT REFUSED' for it again. Nothing stepped: Core1's pc and OSR are unchanged after it.
+
+## CD1, pre-registered: Core1 read-only on a Dulse two-core image (eighteenth list, 2026-12-07)
+
+The coordinator: sample Core1's PC and state read-only over its Nexus on a dual-core Dulse image while both cores
+run, check NCF 42 stays clear, and never halt Core1. So unlike the run above, there's no N7: nothing here halts
+Core1, and the control is the NCF 42 that a reset leaves set until a clear (H's P41-P43: set after every reset
+while Core1 is in reset; once Core1 runs, a clear sticks).
+
+The image: dulse dev's examples/devb_dual with its loop count raised from 200,000 to 200,000,000 so both cores are
+still counting minutes later (`devb_dual_long.bin` here, built by dulsec from ~/wt/m77-core 66ac54e7, 0 errors 0
+warnings, sha256 9fd03fa5...). Each core adds 1 to COUNT inside `critical` (SEMA4 gate 0) and counts its own
+passes, STEPS0 at 0x4004_0004 and STEPS1 at 0x4004_0008. Core1's code is 0x4000_0440-0x4000_0FFF, Core0's `main`
+0x4000_0304-0x4000_043F. No image code touches the FCCU; Dory's new `safety --clear-ncf 42` does the clear (the
+NCFK key, then 1 to NCF_S1 bit 10, the same writes ecc-inject uses).
+
+`cd1.sh`, 3 boots, each: `reset --halt`, `run-ram --swt-off`, then `safety` and the four words twice 0.2 s apart
+over Core0's Nexus after each step:
+
+| # | Step | Prediction |
+|---|---|---|
+| start | 0.5 s after run-ram | NCF 42 SET (left from the reset); COUNT, STEPS0 and STEPS1 all moving; DONE 0 |
+| clear | `safety --clear-ncf 42` | 'cleared' |
+| C0 | 2 s, nothing | NCF 42 clear, both STEPS moving |
+| C1 | `status --cpu 1` | clear; OSR without DEBUG |
+| C2 | `nexus read 0x40040000 16 --cpu 1` (Core1's own Nexus) | clear; the same four words as Core0 sees, give or take the counting |
+| C3 | `pcfifo --cpu 1` | clear; every target in 0x4000_0440-0x4000_0FFF |
+| C4 | `profile --cpu 1 --samples 500` | clear; 500 of 500 in Core1's code, never halted |
+| C5 | `top --samples 200` | clear; Core0 in `main`, Core1 in `core1` |
+| C6 | `status --both` | clear |
+| end | `reset`, `status` | stock back, OSR 0x201; every command rc 0 |
+
+If NCF 42 sets anywhere from C1 to C6 with Core1 never halted, that's new (it didn't on dual-loop) and the guard
+needs that command too. If the clear doesn't stick at C0, the image keeps Core1 from running as I think it does.
