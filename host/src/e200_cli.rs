@@ -3797,7 +3797,10 @@ fn pad_of(name: &str) -> Result<u32, Fail> {
 pub fn pins(ctx: &mut Ctx) -> Result<(), Fail> {
     use dory_probe::e200_nexus::Size;
     let names: Vec<String> = ctx.get("PADS").unwrap_or_default().split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
-    let pads = names.iter().map(|n| pad_of(n)).collect::<Result<Vec<_>, _>>()?;
+    let mut pads = names.iter().map(|n| pad_of(n)).collect::<Result<Vec<_>, _>>()?;
+    // a pad asked for twice (its number and its name, say) gets one row
+    let mut seen = std::collections::HashSet::new();
+    pads.retain(|p| seen.insert(*p));
     attached(ctx, |ctx, o, id| {
         if id & 0x0FFF_FFFF != 0x0837_701D {
             return Err(Fail::usage(format!("pins: an MPC5777C (IDCODE {id:#010x} isn't one)")));

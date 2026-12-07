@@ -1,0 +1,4 @@
+$ dory e200 status --both
+core 0: OSR 0x201 [MCLK]
+core 1: OSR 0x201 [MCLK]
+(rc 0)

@@ -1,0 +1,7 @@
+$ dory e200 stub --image stub_devb_img.json rsr sysdiv stm:1000
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+MPC5777C on MPC5777C-DEVB: 428 bytes at 0x40010000 (938 ms)
+  rsr -> 0x40008080 (1073774720) in 8 ms
+  sysdiv -> 0x00000010 (16) in 7 ms
+  stm:1000 -> 0x0000ea91 (60049) in 15 ms
+(rc 0)

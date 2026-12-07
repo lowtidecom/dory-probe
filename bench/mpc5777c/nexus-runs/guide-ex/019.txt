@@ -1,0 +1,8 @@
+$ dory e200 etpu profile --engine c --samples 100
+the probe's sample loop failed (transport: Nexus read at 0xffe00280: bus error (RWCS 0x1000001a)); the host loop instead
+0xffe00000: the 6-word burst failed (transport: Nexus read at 0xffe00280: bus error (RWCS 0x1000001a)); single reads from here
+0 samples per engine in 0.06 s over Core0's Nexus, looped on the host, nothing halted (Core0 OSR 0x201 [MCLK] after)
+eTPU_C: not read after 0 samples (transport: Nexus read at 0xffe00290: bus error (RWCS 0x10000006))
+eTPU_C: CnCR not read (transport: Nexus read at 0xffe00400: bus error (RWCS 0x10000202)): no function names
+dory e200 etpu profile: no engine's CSSR could be read: each read bus-errors as a halted or disabled block does (RWCS 0x1000_0006), so the eTPU looks switched off (MDIS, or no clock)
+(rc 1)
