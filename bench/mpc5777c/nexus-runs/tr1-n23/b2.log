@@ -1,0 +1,52 @@
+$ dory e200 reset --halt
+reset into debug mode
+pc 0xfffffffc  ir 0x4bfff054  msr 0x00000000  ctl 0x00000000  wbbr 0x00000000 0x00000000
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+(rc 0)
+$ dory e200 run-ram devb_dual_long.bin --at 0x40000000 --swt-off
+SWT off (SWT_CR 0xff00010a)
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+4864 bytes at 0x40000000, read back (0.67 s)
+running from 0x40000000
+(rc 0)
+1 words written at 0xffe64000 (not read back)
+1 words written at 0xffe642ac (not read back)
+1 words written at 0xffe642a8 (not read back)
+1 words written at 0xffe642a0 (not read back)
+1 words written at 0xffe642ac (not read back)
+1 words written at 0xffe642ac (not read back)
+1 words written at 0xffe642cc (not read back)
+1 words written at 0xffe642c8 (not read back)
+1 words written at 0xffe642c0 (not read back)
+1 words written at 0xffe642cc (not read back)
+1 words written at 0xffe642cc (not read back)
+$ dory e200 halt
+pc 0x40000328  ir 0x5081000c  msr 0x00009000  ctl 0x00000002  wbbr 0x0002c1bd 0x00000000
+(rc 0)
+$ dory e200 go
+resumed (OSR 0x201 [MCLK])
+(rc 0)
+$ dory e200 halt
+pc 0x4000032c  ir 0x7c032040  msr 0x00009000  ctl 0x00000002  wbbr 0x0bebc200 0x00000000
+(rc 0)
+$ dory e200 go --tap-release
+resumed (OSR 0x201 [MCLK])
+(rc 0)
+1 words written at 0xffe64000 (not read back)
+1 words written at 0xffe642ac (not read back)
+1 words written at 0xffe642cc (not read back)
+1 words written at 0xffe64000 (not read back)
+$ dory e200 reset
+reset, running (OSR 0x000 [])
+(rc 0)
+$ dory e200 safety
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+(rc 0)

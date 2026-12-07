@@ -1,0 +1,19 @@
+b1 K: ch20 frozen (0x00000001 0x00000001), ch21 moves (0x002aa3dd 0x007ae064)
+b1 H: ch20 frozen (0x00000001 0x00000001), ch21 moves (0x00bbea36 0x000bcc67)
+b1 G: ch20 frozen (0x00000001 0x00000001), ch21 moves (0x00c5bcc0 0x0016bad9)
+b1 R: ch20 moves (0x008f591e 0x00e14bc4), ch21 moves (0x00e8860f 0x0039773e)
+b1 F: ch20 moves (0x002311fb 0x00754e6d), ch21 moves (0x007c9902 0x00cee269)
+(JCOMP is up from here on, which on the MPC5777C holds the debug freeze: SWT_A, PIT, STM and the other FRZ-1 timers stop until it goes; --tap-release lets it go at the end, which sets NCF 9 about 1 rise in 280)
+b1 end: FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+b2 K: ch20 frozen (0x00000001 0x00000001), ch21 moves (0x002a61b6 0x007bbed7)
+b2 H: ch20 frozen (0x00000001 0x00000001), ch21 moves (0x00bd9671 0x000e6074)
+b2 G: ch20 frozen (0x00000001 0x00000001), ch21 moves (0x00c98254 0x0019e0a3)
+b2 R: ch20 moves (0x008ea8e5 0x00dee671), ch21 moves (0x00e9e601 0x003a44ca)
+b2 F: ch20 moves (0x001ec018 0x006f139c), ch21 moves (0x007a16bf 0x00cbe477)
+b2 end: FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+b3 K: ch20 frozen (0x00000001 0x00000001), ch21 moves (0x002abf78 0x007d013b)
+b3 H: ch20 frozen (0x00000001 0x00000001), ch21 moves (0x00bd6f8c 0x000e89e6)
+b3 G: ch20 frozen (0x00000001 0x00000001), ch21 moves (0x00c944bd 0x001a8410)
+b3 R: ch20 moves (0x008e6827 0x00df903e), ch21 moves (0x00ea0e46 0x003bfb0e)
+b3 F: ch20 moves (0x0020fca8 0x007157ea), ch21 moves (0x007c0a46 0x00ccfd74)
+b3 end: FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
