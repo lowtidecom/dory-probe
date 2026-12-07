@@ -13,10 +13,14 @@ const DORY: &str = env!("CARGO_BIN_EXE_dory");
 
 /// A folder of fixtures the commands read, written fresh for each run (no binaries and no vendor files committed)
 fn fixtures() -> PathBuf {
+    // once a process: the tests run on threads, and one that saw the folder already there used to go on while the
+    // first was still writing it (a missing fixture, now and then, under load)
+    static ONCE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    ONCE.get_or_init(write_fixtures).clone()
+}
+
+fn write_fixtures() -> PathBuf {
     let d = std::env::temp_dir().join(format!("dory-cli-{}", std::process::id()));
-    if d.exists() {
-        return d;
-    }
     std::fs::create_dir_all(&d).unwrap();
     let w = |n: &str, b: &[u8]| std::fs::write(d.join(n), b).unwrap();
     w("t8.bsd", include_bytes!("data/dory_t8.bsd"));
