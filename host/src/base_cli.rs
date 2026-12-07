@@ -351,14 +351,21 @@ pub fn cmd_info(ctx: &mut Ctx) -> Result<(), Fail> {
     let (ver, script, slots, rbuf) = (i.engine, i.script_max, i.slots, i.response_buffer);
     ctx.say(format!("Dory engine v{ver}: script up to {script} bytes, {slots} slots, {rbuf} byte response buffer"));
     ctx.put("engine", serde_json::json!({"version": ver, "script_max": script, "slots": slots, "response_buffer": rbuf}));
-    let ok = i.ops == dory_probe::link::OPS;
+    let (lo, hi) = (dory_probe::link::OPS_MIN, dory_probe::link::OPS);
+    let ok = (lo..=hi).contains(&i.ops);
     ctx.say(format!(
         "firmware: {}, op table {}{}",
         i.build_name(),
         i.ops,
-        if ok { " (this dory's)".to_string() } else { format!(" (this dory speaks {}: reflash this Dory before anything else)", dory_probe::link::OPS) }
+        if ok {
+            " (this dory drives it)".to_string()
+        } else if i.ops > hi {
+            format!(" (this dory knows up to {hi}: update dory before anything else)")
+        } else {
+            format!(" (this dory drives {lo} to {hi}: reflash this Dory before anything else)")
+        }
     ));
-    ctx.put("firmware", serde_json::json!({"build": i.build, "ops": i.ops, "host_ops": dory_probe::link::OPS, "matches": ok}));
+    ctx.put("firmware", serde_json::json!({"build": i.build, "ops": i.ops, "host_ops": hi, "host_ops_min": lo, "matches": ok}));
     if let Some(id) = i.chip_id {
         ctx.say(format!("chip: SYSINFO CHIP_ID {id:#010x} (part {:#06x}, revision {})", (id >> 12) & 0xFFFF, id >> 28));
         ctx.put("chip_id", format!("{id:#010x}"));

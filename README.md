@@ -91,9 +91,11 @@ level it needs (the lock of dulse-design docs/148, `dory lock status`) and the f
   `{"ok", "command", "probe", "part", "level", "tck_khz", "result", "findings", "warnings", "elapsed_ms"}`, and
   `"error": {"kind", "message", "hint"}` when `ok` is false. `kind` is one of `usage`, `no_probe`, `probe_busy`,
   `no_target`, `wire_error`, `target_fault`, `timeout`, `refused_by_level`, `refused_by_policy`, `unsupported`,
-  `firmware_mismatch`. That last one is a Dory whose firmware speaks another op table than this `dory` (INFO's ops
-  byte, `link::OPS` and the firmware's `DORY_OPS`): every command but `dory info` refuses it before sending
-  anything, as it would answer nonsense rather than errors. Reflash it from the same commit.
+  `firmware_mismatch`. That last one is a Dory whose firmware is at a level this `dory` can't drive (INFO's ops
+  byte, `link::OPS_MIN` to `link::OPS` and the firmware's `DORY_OPS`): every command but `dory info` refuses it
+  before sending anything, as it would answer nonsense rather than errors. Below OPS_MIN, reflash it; above OPS,
+  the firmware is newer than this `dory`, so update `dory`. Level 2 (the JTAG stream, G8478) needs a `dory` that
+  paces its OnCE writes; `dory` before it takes only level 1, so it refuses 2 instead of failing on a write.
   `part` is the part file picked (`name`, `title`, `part_source`: `builtin` or `external`, and `by`: what the
   target read as), null when none was; `level` is the probe's lock level in a session (below), null from a single
   command.

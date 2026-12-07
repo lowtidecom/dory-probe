@@ -19,9 +19,10 @@
       },
       "firmware": {
         "build": "fake",
-        "host_ops": 1,
+        "host_ops": 2,
+        "host_ops_min": 1,
         "matches": true,
-        "ops": 1
+        "ops": 2
       }
     },
     "tck_khz": null,

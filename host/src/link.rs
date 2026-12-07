@@ -7,10 +7,16 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-/// The op table this host speaks: INFO's ops byte (firmware dory_engine.h DORY_OPS). Bump both together with any
-/// change to an op's number or layout; a Dory with another one is refused before anything else is sent to it,
-/// as its answers would be nonsense rather than errors. Firmware from before the byte reads as 0.
-pub const OPS: u8 = 1;
+/// The highest level of INFO's ops byte this host knows (firmware dory_engine.h DORY_OPS). Bump both together with
+/// any change to an op's number or layout, or anything else a host has to allow for; a Dory above it is refused
+/// before anything else is sent to it, as its answers would be nonsense rather than errors (or, for 2, a write
+/// that fails half-way). Firmware from before the byte reads as 0.
+///  1: the op table as at 5f98696.
+///  2: the same ops; JTAG sequences run as one PIO stream (G8478), which the batched OnCE writes pace for (G8760).
+///     Hosts before this one take only their own level, so they refuse 2 (G8766).
+pub const OPS: u8 = 2;
+/// The lowest level this host still drives: 1's ops are 2's, so a Dory not reflashed since 5f98696 still works
+pub const OPS_MIN: u8 = 1;
 
 /// INFO (op 0x00), as much of it as the firmware sends
 #[derive(Clone, Debug, PartialEq)]
@@ -59,13 +65,21 @@ impl Info {
         }
     }
 
-    /// Err when this Dory's op table isn't the host's
+    /// Err when this host can't drive this Dory's firmware: a level above OPS (the firmware is newer than this
+    /// dory) or below OPS_MIN (older than any this dory knows)
     pub fn check(&self) -> Result<(), Error> {
-        if self.ops == OPS {
+        if (OPS_MIN..=OPS).contains(&self.ops) {
             return Ok(());
         }
+        if self.ops > OPS {
+            return Err(Error::Firmware(format!(
+                "this Dory's firmware ({}) needs a newer dory: it's at level {} and this dory knows up to {OPS}. Update dory (dory-probe master) and rebuild it; don't reflash the Dory back, others may use it. `dory info` shows what it runs",
+                self.build_name(),
+                self.ops
+            )));
+        }
         Err(Error::Firmware(format!(
-            "this Dory's firmware speaks op table {} ({}) and this dory speaks {OPS}: reflash this Dory with firmware from the same commit as this dory (scripts/reflash.ps1 -Probe SERIAL), or `dory info` to see what it runs",
+            "this Dory's firmware speaks op table {} ({}) and this dory drives {OPS_MIN} to {OPS}: reflash this Dory with firmware from the same commit as this dory (scripts/reflash.ps1 -Probe SERIAL), or `dory info` to see what it runs",
             self.ops,
             self.build_name()
         )))
@@ -172,9 +186,20 @@ mod tests {
     }
 
     #[test]
-    fn another_op_table_is_refused_and_named() {
+    fn a_newer_firmware_is_refused_with_update_dory_not_reflash() {
         let e = Info::parse(&frame(Some(OPS + 1), "abc1234")).unwrap().check().unwrap_err();
-        assert!(e.to_string().contains("abc1234"), "{e}");
+        assert_eq!(e.kind(), "firmware_mismatch");
+        let m = e.to_string();
+        assert!(m.contains("abc1234") && m.contains("needs a newer dory") && !m.contains("reflash this Dory"), "{m}");
+    }
+
+    #[test]
+    fn every_level_from_ops_min_passes() {
+        // control for the refusals above: 1 (every Dory but the MPC one, G8766) and 2 both run
+        for o in OPS_MIN..=OPS {
+            assert!(Info::parse(&frame(Some(o), "x")).unwrap().check().is_ok(), "level {o}");
+        }
+        assert_eq!(OPS_MIN, 1);
     }
 
     #[test]

@@ -11,8 +11,9 @@
  * Framing, both ways: u16 length (little-endian) then that many payload bytes. Host to probe:
  *   0x00 INFO                                         -> 0x00 ver u8, max_script u16, slots u8, rbuf u16, chip_id u32, clk_sys_hz u32,
  *                                                        ops u8, then the build's commit (PROBE_VERSION, no NUL)
- *        ops is DORY_OPS (dory_engine.h): the host refuses a Dory whose ops isn't its own (firmware before it has
- *        no byte 15, which the host reads as 0). Bump it with any change to an op's number or layout.
+ *        ops is DORY_OPS (dory_engine.h): the level a host must know, which a host refuses when it's above its own
+ *        (firmware before it has no byte 15, which the host reads as 0). Bump it with any change to an op's number
+ *        or layout, or anything else a host has to allow for.
  *   0x01 RUN script...                                -> 0x01 status u8 (0 started, 1 busy, 2 bad script)
  *   0x02 STOP                                         -> 0x02
  *   0x03 PADS mask u32, pull u8 (0 none 1 up 2 down), settle_us u16
