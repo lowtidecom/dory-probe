@@ -8465,13 +8465,19 @@
               "type": "text"
             },
             {
-              "help": "--watch: time between polls (1000)",
+              "help": "keep polling and redraw a few lines each time: FCCU state and EOUT pins, NCF_S, ERM, SWT_A/SWT_B with their counters, lockstep, RSR",
+              "how": "flag",
+              "name": "--panel",
+              "type": "text"
+            },
+            {
+              "help": "--watch, --panel: time between polls (1000)",
               "how": "opt",
               "name": "--interval-ms",
               "type": "number"
             },
             {
-              "help": "--watch: how long (0: until Ctrl-C)",
+              "help": "--watch, --panel: how long (0: until Ctrl-C)",
               "how": "opt",
               "name": "--seconds",
               "type": "decimal"
@@ -8785,6 +8791,110 @@
           "level": "inspect",
           "level_note": "",
           "summary": "an MPC5777C: which code runs, from both cores' PC FIFOs (all eight targets a read) sampled with nothing halted, by function, against dulse's walk of the image"
+        },
+        {
+          "args": [
+            {
+              "help": "a dulse checkout's hw directory: the SVD and the protocols files (else DULSE_HW)",
+              "how": "opt",
+              "name": "--model",
+              "type": "file"
+            },
+            {
+              "help": "only these blocks' rules (all)",
+              "how": "opt",
+              "name": "--block",
+              "type": "text"
+            },
+            {
+              "help": "list the rules that passed too",
+              "how": "flag",
+              "name": "--passed",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-etpuoff|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects, and left driven after (G7399)",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "with --tap-enable: let the pin go at the end, an input again so the board's pull decides (each rise of an MPC5777C's JCOMP sets NCF 9 about 1 time in 280)",
+              "how": "flag",
+              "name": "--tap-release",
+              "type": "text"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
+              "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
+              "how": "flag",
+              "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 audit",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "an MPC5777C: the peripheral configuration of a running image, read over Core0's Nexus with nothing halted or written, judged against dulse's field rules (the ones a snapshot can judge: never, only, as_stored)"
         },
         {
           "args": [

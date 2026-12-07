@@ -1,0 +1,59 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 audit",
+    "elapsed_ms": 0,
+    "findings": [
+      "error CRC.CFG1.POLYG: holds 3, which the rule says never",
+      "error CRC.ST.K: holds 6, not one of [1, 2]"
+    ],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "audit": {
+        "at_reset": 0,
+        "by_kind": {
+          "Judged": 2,
+          "StoreOrder": 1
+        },
+        "failed_blocks": {},
+        "findings": [
+          {
+            "at_reset": false,
+            "cite": "ERR007116",
+            "file": "rules.toml",
+            "fix": "",
+            "rule": "CRC.CFG1.POLYG",
+            "value": 3,
+            "warning": false,
+            "what": "holds 3, which the rule says never"
+          },
+          {
+            "at_reset": false,
+            "cite": "",
+            "file": "rules.toml",
+            "fix": "K 1 or 2",
+            "rule": "CRC.ST.K",
+            "value": 6,
+            "warning": false,
+            "what": "holds 6, not one of [1, 2]"
+          }
+        ],
+        "halted_blocks": [],
+        "judged": 2,
+        "passed": 0,
+        "refused_registers": [],
+        "rules": 3,
+        "unknown": 0,
+        "words_failed": 0,
+        "words_read": 2
+      },
+      "idcode": "0x1837701d",
+      "seconds": 0
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

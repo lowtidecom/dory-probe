@@ -66,6 +66,13 @@ fn write_fixtures() -> PathBuf {
     w("f4-pins.json", list.as_bytes());
     // the T8's pins by their BSDL names, with the same STM32-style ops: the Arm shape's adapter runs them on its core
     w("t8-pins.json", list.replace("PA9", "P0").replace("PA10", "P1").as_bytes());
+    // a dulse hw folder for `e200 audit` (G8473): a CRC-like block laid over the FCCU words the fake has (it bus-errors
+    // at the real CRC): CFG1 on NCF_TO 0xFFFF (POLYG 3, ERR007116's never), ST.K on CFG_TO 6 (not 1 or 2), and a
+    // store-order rule
+    std::fs::create_dir_all(d.join("audit-hw/svd/nxp")).unwrap();
+    w("audit-hw/mpc5777c.protocols.toml", b"device = \"MPC5777C\"\nprotocols_files = [\"rules.toml\"]\n");
+    w("audit-hw/rules.toml", b"[field_constraints]\n\"CRC.CFG1.POLYG\" = { never = true, when_value = 3, cite = \"ERR007116\" }\n\"CRC.ST.K\" = { only = [1, 2], fix = \"K 1 or 2\" }\n\"CRC.CFG1.INV\" = { requires = \"CFG1.POLYG==1\" }\n");
+    w("audit-hw/svd/nxp/MPC5777C.svd", b"<peripheral>\n<name>CRC</name>\n<baseAddress>0xC3F800B4</baseAddress>\n<registers>\n<register>\n<name>CFG1</name>\n<addressOffset>0x0</addressOffset>\n<size>32</size>\n<resetValue>0x00000000</resetValue>\n<fields>\n<field>\n<name>POLYG</name>\n<bitOffset>2</bitOffset>\n<bitWidth>2</bitWidth>\n</field>\n<field>\n<name>INV</name>\n<bitOffset>5</bitOffset>\n<bitWidth>1</bitWidth>\n</field>\n</fields>\n</register>\n<register>\n<name>ST</name>\n<addressOffset>0x6</addressOffset>\n<size>16</size>\n<resetValue>0x0003</resetValue>\n<fields>\n<field>\n<name>K</name>\n<bitOffset>0</bitOffset>\n<bitWidth>4</bitWidth>\n</field>\n</fields>\n</register>\n</registers>\n</peripheral>\n");
     // a board file (docs/147 §147.7) for the f4 bench's part file
     w("board.csv", b"pin,test,net,expect,why\nPE9,yes,N1,,\nPE10,pull,N2,,a pull-up only\nPE11,skip,,,the debugger's\n");
     d
@@ -81,7 +88,7 @@ struct Out {
 fn dory(args: &[&str]) -> Out {
     use std::io::Read;
     use std::process::Stdio;
-    let mut child = Command::new(DORY).args(args).current_dir(fixtures()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let mut child = Command::new(DORY).args(args).env_remove("DULSE_HW").current_dir(fixtures()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     let (mut so, mut se) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
     let t_out = std::thread::spawn(move || {
         let mut s = String::new();
@@ -322,6 +329,8 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200-set-pc", &["e200", "set-pc", "0x40000000", "--fake", "e200", "--khz", "1000"]),
     ("e200-spr", &["e200", "spr", "mcsr", "--fake", "e200z7", "--khz", "1000"]),
     ("e200-pins", &["e200", "pins", "445,440,EMIOS14", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-audit", &["e200", "audit", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-audit-no-model", &["e200", "audit", "--fake", "e200z7", "--khz", "1000"]),
     ("e200-set-spr", &["e200", "set-spr", "sprg0", "0x1234", "--fake", "e200z7", "--khz", "1000"]),
     ("e200-reset", &["e200", "reset", "--fake", "e200", "--khz", "1000"]),
     ("e200-reset-halt", &["e200", "reset", "--halt", "--fake", "e200", "--khz", "1000"]),
