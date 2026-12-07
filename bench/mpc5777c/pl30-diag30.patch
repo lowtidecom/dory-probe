@@ -1,0 +1,75 @@
+diff --git a/firmware/src/dory_engine.c b/firmware/src/dory_engine.c
+index f26cbb1..d74a687 100644
+--- a/firmware/src/dory_engine.c
++++ b/firmware/src/dory_engine.c
+@@ -199,16 +199,26 @@ static void __not_in_flash_func(tx_all)(const uint8_t *buf, uint32_t n)
+ static uint8_t txb[2 + 16 + RBUF];
+ static bool tx_pending;
+ static uint32_t tx_since;
++/* diag30 (never committed): a RECORD's time in send_frame_x, split: the tx_lock take, the copy, tx_all */
++static uint32_t st_lock_us, st_copy_us, st_tx_us;
+ 
+ static void __not_in_flash_func(send_frame_x)(const uint8_t *hdr, uint32_t hn, const uint8_t *body, uint32_t bn,
+                                              bool flush)
+ {
++    uint32_t d0 = time_us_32();
+     xSemaphoreTake(tx_lock, portMAX_DELAY);
++    uint32_t d1 = time_us_32();
+     if (2 + hn + bn <= sizeof txb) {
+         wr16(txb, (uint16_t)(hn + bn));
+         memcpy(txb + 2, hdr, hn);
+         if (bn) memcpy(txb + 2 + hn, body, bn);
++        uint32_t d2 = time_us_32();
+         tx_all(txb, 2 + hn + bn);
++        if (!flush) {
++            st_lock_us += d1 - d0;
++            st_copy_us += d2 - d1;
++            st_tx_us += time_us_32() - d2;
++        }
+     } else {
+         uint8_t len[2];
+         wr16(len, (uint16_t)(hn + bn));
+@@ -516,6 +526,7 @@ static void __not_in_flash_func(job)(void *arg)
+         dory_la_script_started(); /* docs/153: a capture armed on the next script starts here */
+         uint32_t t0 = time_us_32(), iterations = 0, pc = 0;
+         st_dap_us = st_emit_us = st_daps = st_emits = 0;
++        st_lock_us = st_copy_us = st_tx_us = 0;
+         uint32_t loop_pc[DEPTH], loop_left[DEPTH], loop_i[DEPTH];
+         int sp = 0;
+         uint8_t reason = 0;
+@@ -682,7 +693,7 @@ static void __not_in_flash_func(job)(void *arg)
+             pc = next;
+         }
+         dory_trig_disarm(); /* a script that stopped between the arm and the wait leaves no machine running */
+-        uint8_t d[26];
++        uint8_t d[38];
+         d[0] = 0x11;
+         d[1] = reason;
+         wr32(d + 2, iterations);
+@@ -691,7 +702,10 @@ static void __not_in_flash_func(job)(void *arg)
+         wr32(d + 14, st_emit_us);
+         wr32(d + 18, st_daps);
+         wr32(d + 22, st_emits);
+-        send_frame(d, 26, NULL, 0);
++        wr32(d + 26, st_lock_us);
++        wr32(d + 30, st_copy_us);
++        wr32(d + 34, st_tx_us);
++        send_frame(d, 38, NULL, 0);
+         running = false;
+     }
+ }
+diff --git a/host/src/doctor.rs b/host/src/doctor.rs
+index e90a3a8..7230067 100644
+--- a/host/src/doctor.rs
++++ b/host/src/doctor.rs
+@@ -206,6 +206,10 @@ pub fn run_collect_timed(d: &mut dyn Link, script: &[u8]) -> Result<(Vec<Vec<u8>
+             Some(Event::Record { data, .. }) => out.push(data),
+             Some(Event::Done { us, .. }) => {
+                 engine::set_split(engine::done_split(&f));
++                if f.len() >= 38 {
++                    let w = |at: usize| u32::from_le_bytes([f[at], f[at + 1], f[at + 2], f[at + 3]]);
++                    eprintln!("diag30: records {} in {} us: lock {} us, copy {} us, tx_all {} us", w(22), w(14), w(26), w(30), w(34));
++                }
+                 return Ok((out, us));
+             }
+             None => {}

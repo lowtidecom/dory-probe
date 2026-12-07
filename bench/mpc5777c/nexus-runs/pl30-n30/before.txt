@@ -1,0 +1,22 @@
+$ dory info
+Dory engine v2: script up to 20480 bytes, 8 slots, 1040 byte response buffer
+firmware: 2a9d679, op table 2 (this dory drives it)
+chip: SYSINFO CHIP_ID 0x20004927 (part 0x0004, revision 2)
+(rc 0)
+$ dory e200 safety --khz 6000
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+         Dory sets this: a debug halt of Core1 in lockstep (G7398); on stock it's also set after every reset while Core1 is held in reset, so it says nothing there
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+STCU2    not read: SIU_HLT2 0x8000e333, the STCU2 is halted (stock sets this bit) and a halted STCU2 bus-errors
+XBIC     MCR 0xffff0000  ESR 0x00000000  EAR 0x00000000
+PCU      CESR 0x03000000  +10 0x00000000  +14 0x00000000  +20 0x00000000  +24 0x00000000  +30 0x00000000  +34 0x00000000
+SSCM     STATUS:MEMCONFIG 0x0e700020  +04 0x00000000
+PMC      REE 0x000000ff  REE_TD 0x0000003f  RES_TD 0x00000000  FIR 0x00000000  SELF_TEST 0x00030000  LVD_HVD_IE 0x00000000
+(rc 0)

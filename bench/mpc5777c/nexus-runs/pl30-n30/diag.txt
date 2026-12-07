@@ -1,0 +1,89 @@
+$ dory info
+Dory engine v2: script up to 20480 bytes, 8 slots, 1040 byte response buffer
+firmware: 316381a, op table 2 (this dory drives it)
+chip: SYSINFO CHIP_ID 0x20004927 (part 0x0004, revision 2)
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 6000
+diag30: records 4000 in 91117 us: lock 18529 us, copy 3783 us, tx_all 51954 us
+4000 PC FIFO reads in 0.65 s, looped on the probe, the core never halted; 3877 the same as the read before
+on the probe: 0.64 s, 4000 DAP commands 0.51 s (127 us each), 4000 records 0.09 s (23 us each), the rest 0.04 s
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3960   99.0%  Large
+  0x0081a914     13    0.3%  Large
+  0x00811ab0     11    0.3%  Large
+  0x00811ad4     11    0.3%  Large
+  0x0081a87c      2    0.1%  Large
+  0x00810040      1    0.0%  Large
+  0x00819232      1    0.0%  Large
+  0x0081ab42      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 6000
+diag30: records 4000 in 88852 us: lock 17775 us, copy 3797 us, tx_all 50758 us
+4000 PC FIFO reads in 0.65 s, looped on the probe, the core never halted; 3837 the same as the read before
+on the probe: 0.64 s, 4000 DAP commands 0.51 s (127 us each), 4000 records 0.09 s (22 us each), the rest 0.05 s
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3957   98.9%  Large
+  0x00811ad4     21    0.5%  Large
+  0x0081a914      8    0.2%  Large
+  0x00811ab0      7    0.2%  Large
+  0x00810040      5    0.1%  Large
+  0x00814296      1    0.0%  Large
+  0x0081aaca      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 6000
+diag30: records 4000 in 90879 us: lock 18342 us, copy 3799 us, tx_all 52225 us
+4000 PC FIFO reads in 0.65 s, looped on the probe, the core never halted; 3879 the same as the read before
+on the probe: 0.64 s, 4000 DAP commands 0.51 s (127 us each), 4000 records 0.09 s (23 us each), the rest 0.05 s
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3966   99.2%  Large
+  0x0081a914     11    0.3%  Large
+  0x00811ab0      9    0.2%  Large
+  0x00811ad4      7    0.2%  Large
+  0x00810040      2    0.1%  Large
+  0x0081ab42      2    0.1%  Large
+  0x0081921e      1    0.0%  Large
+  0x00819a38      1    0.0%  Large
+  0x0081aaca      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 1500
+diag30: records 4000 in 100242 us: lock 22377 us, copy 3766 us, tx_all 55456 us
+4000 PC FIFO reads in 1.47 s, looped on the probe, the core never halted; 3891 the same as the read before
+on the probe: 1.46 s, 4000 DAP commands 1.30 s (326 us each), 4000 records 0.10 s (25 us each), the rest 0.05 s
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3965   99.1%  Large
+  0x00811ad4     12    0.3%  Large
+  0x00811ab0      7    0.2%  Large
+  0x00810040      6    0.1%  Large
+  0x0081a914      6    0.1%  Large
+  0x0081ab42      2    0.1%  Large
+  0x0081aa2c      1    0.0%  Large
+  0x0081aa6c      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 1500
+diag30: records 4000 in 98368 us: lock 23030 us, copy 3756 us, tx_all 53638 us
+4000 PC FIFO reads in 1.48 s, looped on the probe, the core never halted; 3885 the same as the read before
+on the probe: 1.45 s, 4000 DAP commands 1.30 s (326 us each), 4000 records 0.10 s (25 us each), the rest 0.05 s
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3965   99.1%  Large
+  0x00811ad4     14    0.3%  Large
+  0x0081a914      7    0.2%  Large
+  0x00810040      5    0.1%  Large
+  0x00811ab0      4    0.1%  Large
+  0x0081ab42      4    0.1%  Large
+  0x008199be      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 1500
+diag30: records 4000 in 99338 us: lock 22698 us, copy 3780 us, tx_all 54948 us
+4000 PC FIFO reads in 1.48 s, looped on the probe, the core never halted; 3909 the same as the read before
+on the probe: 1.46 s, 4000 DAP commands 1.30 s (326 us each), 4000 records 0.10 s (25 us each), the rest 0.05 s
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3976   99.4%  Large
+  0x00811ad4      9    0.2%  Large
+  0x00811ab0      6    0.1%  Large
+  0x0081a914      4    0.1%  Large
+  0x00810040      1    0.0%  Large
+  0x008136c6      1    0.0%  Large
+  0x00819890      1    0.0%  Large
+  0x0081a8b8      1    0.0%  Large
+  0x0081af64      1    0.0%  Large
+(rc 0)
