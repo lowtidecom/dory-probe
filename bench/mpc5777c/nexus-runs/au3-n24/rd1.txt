@@ -1,0 +1,55 @@
+$ dory e200 reset
+(JCOMP is up from here on. On the MPC5777C, once a core has halted (reset --halt counts), that holds the debug freeze through any go: SWT_A, PIT, STM, eMIOS channels with FREN and the other FRZ peripherals stay stopped until it goes (TR1); --tap-release lets it go at the end, which sets NCF 9 about 1 rise in 280)
+reset, running (OSR 0x000 [])
+(rc 0)
+$ dory e200 nexus read 0xFFE74000 0x34
+dory e200 nexus read: transport: Nexus read at 0xffe7400c: bus error (RWCS 0x10000036)
+(rc 1)
+$ dory e200 nexus read 0xC3F800B4 8
+0xc3f800b4: 0x0000ffff
+0xc3f800b8: 0x00000006
+(the core running)
+(rc 0)
+$ dory e200 reset --halt
+reset into debug mode
+pc 0xfffffffc  ir 0x4bfff054  msr 0x00000000  ctl 0x00000000  wbbr 0x00000000 0x00000000
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+(rc 0)
+$ dory e200 nexus read 0xFFE74020 0x10
+0xffe74020: 0x00000000
+0xffe74024: 0x00000000
+0xffe74028: 0x00010010
+0xffe7402c: 0x00000000
+(the core halted)
+(rc 0)
+$ dory e200 nexus read 0xFFE5C060 4
+0xffe5c060: 0x00008000
+(the core halted)
+(rc 0)
+$ dory e200 nexus read 0xFFF4C040 4
+0xfff4c040: 0xfb8c41e7
+(the core halted)
+(rc 0)
+$ dory e200 nexus read 0xFFF14020 4
+0xfff14020: 0x0000000d
+(the core halted)
+(rc 0)
+$ dory e200 nexus read 0xFFFD8000 0x14
+0xfffd8000: 0x00000010
+0xfffd8004: 0x00010000
+0xfffd8008: 0x0000000e
+0xfffd800c: 0x00000000
+0xfffd8010: 0x00000000
+(the core halted)
+(rc 0)
+$ dory e200 nexus read 0xC3F800B4 8
+0xc3f800b4: 0x0000ffff
+0xc3f800b8: 0x00000006
+(the core halted)
+(rc 0)
+$ dory e200 reset
+reset, running (OSR 0x000 [])
+(rc 0)
+$ dory e200 status
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+(rc 0)

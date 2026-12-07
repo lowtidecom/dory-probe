@@ -4119,6 +4119,119 @@ pub fn edma(ctx: &mut Ctx) -> Result<(), Fail> {
     Ok(())
 }
 
+/// `e200 audit` (G8473): dulse's field rules against a running image's registers, read over Nexus
+pub fn audit(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_audit as au;
+    use dory_probe::e200_multi::on_core;
+    use std::collections::{BTreeMap, BTreeSet};
+    let hw = ctx.get("--model").map(std::path::PathBuf::from).or_else(|| std::env::var_os("DULSE_HW").map(std::path::PathBuf::from)).ok_or_else(|| Fail::usage("audit: --model DULSE/hw (or DULSE_HW): a dulse checkout's hw directory, for the SVD and the protocols files"))?;
+    let t0 = Instant::now();
+    let m = au::load(&hw, "mpc5777c").map_err(|e| Fail::new("unsupported", format!("audit: {e}")))?;
+    let want: Vec<String> = ctx.get("--block").map(|s| s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect()).unwrap_or_default();
+    let (judged, kinds) = au::plan(&m, &want);
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("audit: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    let blocks: BTreeSet<String> = judged.iter().flat_map(|(_, need)| need.iter().map(|q| au::block_of(q).to_string())).collect();
+    // the halt gates first: a halted block's accesses aren't served, so it isn't read
+    let gates: BTreeSet<String> = blocks.iter().filter_map(|b| m.halt_gate.get(b)).map(|g| au::reg_of(g)).collect();
+    let (gate_words, _) = m.words_for(&gates);
+    let read = |j: J, ws: Vec<u32>| -> Result<(J, (BTreeMap<u32, u32>, Vec<u32>)), Error> {
+        on_core(j, 0, |o| {
+            let (mut got, mut failed) = (BTreeMap::new(), vec![]);
+            for w in ws {
+                match o.nexus_read_words(w, 1, dory_probe::e200_nexus::Size::Word) {
+                    Ok(v) => {
+                        got.insert(w, v[0]);
+                    }
+                    Err(_) => failed.push(w),
+                }
+            }
+            Ok((got, failed))
+        })
+    };
+    let (j2, (gw, _)) = read(j, gate_words.into_iter().collect())?;
+    j = j2;
+    let halted: BTreeSet<String> = blocks.iter().filter(|b| m.halt_gate.get(*b).is_some_and(|g| m.field_value(g, &gw) == Some(1))).cloned().collect();
+    let regs: BTreeSet<String> = judged.iter().flat_map(|(_, need)| need.iter()).filter(|q| !halted.contains(au::block_of(q))).map(|q| au::reg_of(q)).collect();
+    let (words, refused) = m.words_for(&regs);
+    let n_words = words.len();
+    let (_j, (mut got, failed)) = read(j, words.into_iter().collect())?;
+    got.extend(gw);
+    let mut fb = BTreeMap::new();
+    for w in &failed {
+        for b in m.blocks_at(*w) {
+            *fb.entry(b).or_insert(0usize) += 1;
+        }
+    }
+    let mut rep = au::Report { rules: kinds.values().sum(), by_kind: kinds, judged: judged.len(), words_read: n_words - failed.len(), words_failed: failed.len(), failed_blocks: fb, halted_blocks: halted.iter().cloned().collect(), refused_registers: refused.iter().cloned().collect(), ..Default::default() };
+    au::judge(&m, &judged, &got, &halted, &mut rep);
+    let secs = t0.elapsed().as_secs_f64();
+    let k = |n: &str| rep.by_kind.get(n).copied().unwrap_or(0);
+    ctx.say(format!(
+        "{} field rules{}: {} judged on the registers as they stand; {} are about the order of stores, {} on fields that don't hold what was stored, {} enforced by the hardware or keys, {} name something this can't read",
+        rep.rules,
+        if want.is_empty() { String::new() } else { format!(" for {}", want.join(", ")) },
+        rep.judged,
+        k("StoreOrder"),
+        k("NotStored"),
+        k("Hardware"),
+        k("Unreadable")
+    ));
+    ctx.say(format!(
+        "read {} words over Nexus ({} bus errors), the core running; {:.1} s{}",
+        rep.words_read,
+        rep.words_failed,
+        secs,
+        if rep.halted_blocks.is_empty() { String::new() } else { format!("; not read, halted by their SIU_HLTn bit: {}", rep.halted_blocks.join(" ")) }
+    ));
+    if !rep.failed_blocks.is_empty() {
+        ctx.say(format!("bus errors by block: {}", rep.failed_blocks.iter().map(|(b, n)| format!("{b} {n}")).collect::<Vec<_>>().join(", ")));
+    }
+    let (now, reset): (Vec<_>, Vec<_>) = rep.findings.iter().partition(|f| !f.at_reset);
+    let (errs, warns): (Vec<_>, Vec<_>) = now.into_iter().partition(|f| !f.warning);
+    ctx.say(format!(
+        "{} passed, {} failed ({} errors, {} warnings), {} unknown (a value not read), {} at the field's reset value (listed last)",
+        rep.passed,
+        errs.len() + warns.len(),
+        errs.len(),
+        warns.len(),
+        rep.unknown,
+        rep.at_reset
+    ));
+    let rs = reset.len();
+    for (k, f) in errs.iter().chain(warns.iter()).chain(reset.iter()).enumerate() {
+        if k == errs.len() + warns.len() && rs > 0 {
+            ctx.say("at the SVD's reset value (nothing seen stored it: a block not set up, or a value the boot or the hardware put there):");
+        }
+        let w = m.field(&f.rule).map(|(r, _)| format!(" at {:#010x}", r.addr)).unwrap_or_default();
+        ctx.say(format!("  {} {}{w}: {}", if f.warning { "warning" } else { "error" }, f.rule, f.what));
+        if !f.fix.is_empty() {
+            ctx.say(format!("    fix: {}", f.fix));
+        }
+        if !f.cite.is_empty() {
+            ctx.say(format!("    {}", f.cite));
+        }
+        if !f.at_reset {
+            ctx.findings.push(format!("{} {}: {}", if f.warning { "warning" } else { "error" }, f.rule, f.what));
+        }
+    }
+    if ctx.flag("--passed") {
+        for (i, _) in &judged {
+            let r = &m.rules[*i];
+            if !rep.findings.iter().any(|f| f.rule == r.key) {
+                ctx.say(format!("  judged: {}", r.key));
+            }
+        }
+    }
+    ctx.put("audit", &rep);
+    ctx.put("seconds", secs);
+    Ok(())
+}
+
 /// The SIU_IMUX registers the MPC5777C has (SVD: 0x1200 + 4n, no 6, 8, 9 or 11)
 const IMUX: [u32; 9] = [0, 1, 2, 3, 4, 5, 7, 10, 12];
 

@@ -1,0 +1,799 @@
+//! `e200 audit` (G8473): a running image's peripheral configuration, read over Nexus with nothing halted, judged
+//! against dulse's model of the part. Dory carries no model of its own (`dory check` stays model-free): the model is
+//! a dulse checkout's files, named on the command line, as `safety --ncf-table` takes M's ledger.
+//!
+//! What's read: dulse's SVD (hw/svd/nxp/MPC5777C.svd: addresses, sizes, fields, resets) and the protocols files the
+//! part's protocols file lists (hw/mpc5777c.protocols.toml: `[field_constraints]`, `[read_effects]`,
+//! `[hardware_set]`, `[access]`, the w1c `access_files`, absent registers and the SIU halt gates in `[peripherals]`).
+//!
+//! What a snapshot can judge. Most field rules are about the order of stores (`after_write`, `after_read`,
+//! `armed_by`) or the state just before one (a plain `requires`): a snapshot can't see either, so those are counted
+//! and left. The ones it can judge are about the value a field holds:
+//! - `never` with `when_value`: the field must not hold that value;
+//! - `only`: the field holds one of these (a field still at its reset value is let off: `only` limits stores);
+//! - `as_stored` with `requires` (and `when_value`, `unless`): the condition holds as the registers stand.
+//!
+//! A field the hardware sets, a w1c flag, a write-only field or a register with a read effect doesn't hold what
+//! software stored, so a rule on one isn't judged either. A register with a read effect, or in a word with one, is
+//! never read. Blocks halted through SIU_HLT0/1/2 aren't read (their accesses aren't served).
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::Path;
+
+#[derive(Debug, Clone)]
+pub struct Field {
+    pub lsb: u32,
+    pub width: u32,
+    pub access: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Reg {
+    pub addr: u32,
+    /// bits
+    pub size: u32,
+    pub reset: u32,
+    pub access: String,
+    pub fields: BTreeMap<String, Field>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Rule {
+    /// PERIPH.REG.FIELD
+    pub key: String,
+    pub when_value: Option<u64>,
+    pub requires: Option<String>,
+    pub unless: Option<String>,
+    pub as_stored: bool,
+    pub never: bool,
+    pub only: Option<Vec<u64>>,
+    /// after_write, after_read or armed_by: about the order of stores
+    pub ordered: bool,
+    pub hardware: bool,
+    pub key_reg: bool,
+    pub warning: bool,
+    pub fix: String,
+    pub cite: String,
+    pub file: String,
+}
+
+#[derive(Debug, Default)]
+pub struct Model {
+    /// PERIPH.REG
+    pub regs: HashMap<String, Reg>,
+    pub rules: Vec<Rule>,
+    /// PERIPH.REG with a read side effect
+    pub read_effects: BTreeSet<String>,
+    /// PERIPH.REG.FIELD the hardware sets, w1c, or write-only
+    pub not_stored: BTreeSet<String>,
+    pub absent: BTreeSet<String>,
+    /// PERIPH -> the SIU field whose 1 halts it (SIU.HLT1.X)
+    pub halt_gate: BTreeMap<String, String>,
+}
+
+fn tag<'a>(line: &'a str, t: &str) -> Option<&'a str> {
+    let l = line.trim();
+    let open = format!("<{t}>");
+    let close = format!("</{t}>");
+    l.strip_prefix(&open)?.strip_suffix(&close)
+}
+
+fn num(s: &str) -> Option<u64> {
+    let s = s.trim();
+    if let Some(h) = s.strip_prefix("0x").or_else(|| s.strip_prefix("0X")) {
+        u64::from_str_radix(&h.replace('_', ""), 16).ok()
+    } else if let Some(b) = s.strip_prefix("0b") {
+        u64::from_str_radix(b, 2).ok()
+    } else {
+        s.parse().ok()
+    }
+}
+
+/// dulse's SVD: one tag a line, as scripts/ingest/build_nxp_svd_tables.py writes it (no derivedFrom, no dim)
+pub fn parse_svd(text: &str) -> HashMap<String, Reg> {
+    let mut out = HashMap::new();
+    let (mut periph, mut base) = (String::new(), 0u32);
+    let mut reg: Option<(String, Reg)> = None;
+    let mut field: Option<(String, Field)> = None;
+    let mut depth = 0; // 1 peripheral, 2 register, 3 field
+    for line in text.lines() {
+        let l = line.trim();
+        match l {
+            "<peripheral>" => depth = 1,
+            "<register>" => {
+                depth = 2;
+                reg = Some((String::new(), Reg { addr: 0, size: 32, reset: 0, access: String::new(), fields: BTreeMap::new() }));
+            }
+            "<field>" => {
+                depth = 3;
+                field = Some((String::new(), Field { lsb: 0, width: 1, access: String::new() }));
+            }
+            "</field>" => {
+                if let (Some((n, f)), Some((_, r))) = (field.take(), reg.as_mut()) {
+                    r.fields.insert(n, f);
+                }
+                depth = 2;
+            }
+            "</register>" => {
+                if let Some((n, mut r)) = reg.take() {
+                    r.addr = base.wrapping_add(r.addr);
+                    out.insert(format!("{periph}.{n}"), r);
+                }
+                depth = 1;
+            }
+            "</peripheral>" => depth = 0,
+            _ => {
+                let v = |t: &str| tag(l, t);
+                match depth {
+                    1 => {
+                        if let Some(n) = v("name") {
+                            periph = n.to_string();
+                        } else if let Some(b) = v("baseAddress") {
+                            base = num(b).unwrap_or(0) as u32;
+                        }
+                    }
+                    2 => {
+                        if let Some((n, r)) = reg.as_mut() {
+                            if let Some(x) = v("name") {
+                                *n = x.to_string();
+                            } else if let Some(x) = v("addressOffset") {
+                                r.addr = num(x).unwrap_or(0) as u32;
+                            } else if let Some(x) = v("size") {
+                                r.size = num(x).unwrap_or(32) as u32;
+                            } else if let Some(x) = v("resetValue") {
+                                r.reset = num(x).unwrap_or(0) as u32;
+                            } else if let Some(x) = v("access") {
+                                r.access = x.to_string();
+                            }
+                        }
+                    }
+                    3 => {
+                        if let Some((n, f)) = field.as_mut() {
+                            if let Some(x) = v("name") {
+                                *n = x.to_string();
+                            } else if let Some(x) = v("bitOffset") {
+                                f.lsb = num(x).unwrap_or(0) as u32;
+                            } else if let Some(x) = v("bitWidth") {
+                                f.width = num(x).unwrap_or(1) as u32;
+                            } else if let Some(x) = v("access") {
+                                f.access = x.to_string();
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    out
+}
+
+fn s(v: &toml::Value) -> String {
+    v.as_str().map(str::to_string).unwrap_or_default()
+}
+
+fn rule_from(key: &str, t: &toml::value::Table, file: &str) -> Rule {
+    let int = |k: &str| t.get(k).and_then(|v| v.as_integer()).map(|x| x as u64);
+    let b = |k: &str| t.get(k).and_then(|v| v.as_bool()).unwrap_or(false);
+    Rule {
+        key: key.to_string(),
+        when_value: int("when_value"),
+        requires: t.get("requires").map(s),
+        unless: t.get("unless").map(s),
+        as_stored: b("as_stored"),
+        never: b("never"),
+        only: t.get("only").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_integer().map(|i| i as u64)).collect()),
+        ordered: t.contains_key("after_write") || t.contains_key("after_read") || t.contains_key("armed_by"),
+        hardware: t.get("enforcement").and_then(|v| v.as_str()) == Some("hardware"),
+        key_reg: b("key"),
+        warning: t.get("severity").and_then(|v| v.as_str()) == Some("warning") || b("warn_only"),
+        fix: t.get("fix").map(s).unwrap_or_default(),
+        cite: t.get("cite").map(s).unwrap_or_default(),
+        file: file.to_string(),
+    }
+}
+
+/// The model from a dulse `hw` directory: `part` names hw/PART.protocols.toml and hw/svd/*/PART-in-capitals.svd
+pub fn load(hw: &Path, part: &str) -> Result<Model, String> {
+    let rd = |p: &Path| std::fs::read_to_string(p).map_err(|e| format!("{}: {e}", p.display()));
+    let proto_path = hw.join(format!("{part}.protocols.toml"));
+    let proto: toml::Table = rd(&proto_path)?.parse().map_err(|e| format!("{}: {e}", proto_path.display()))?;
+    let device = proto.get("device").and_then(|v| v.as_str()).unwrap_or(part).to_string();
+    let svd = ["nxp", "st", "microchip"].iter().map(|v| hw.join("svd").join(v).join(format!("{device}.svd"))).find(|p| p.is_file()).ok_or_else(|| format!("no hw/svd/*/{device}.svd under {}", hw.display()))?;
+    let mut m = Model { regs: parse_svd(&rd(&svd)?), ..Default::default() };
+    if m.regs.is_empty() {
+        return Err(format!("{}: no registers read", svd.display()));
+    }
+    let list = |k: &str| proto.get(k).and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect::<Vec<_>>()).unwrap_or_default();
+    for f in list("protocols_files").into_iter().chain(list("access_files")) {
+        let p = hw.join(&f);
+        let t: toml::Table = rd(&p)?.parse().map_err(|e| format!("{}: {e}", p.display()))?;
+        let name = Path::new(&f).file_name().map(|x| x.to_string_lossy().to_string()).unwrap_or(f.clone());
+        if let Some(fc) = t.get("field_constraints").and_then(|v| v.as_table()) {
+            for (k, v) in fc {
+                match v {
+                    toml::Value::Table(r) => m.rules.push(rule_from(k, r, &name)),
+                    toml::Value::Array(a) => m.rules.extend(a.iter().filter_map(|x| x.as_table()).map(|r| rule_from(k, r, &name))),
+                    _ => {}
+                }
+            }
+        }
+        if let Some(x) = t.get("read_effects").and_then(|v| v.as_table()) {
+            m.read_effects.extend(x.keys().cloned());
+        }
+        if let Some(x) = t.get("hardware_set").and_then(|v| v.as_table()) {
+            m.not_stored.extend(x.keys().cloned());
+        }
+        if let Some(x) = t.get("access").and_then(|v| v.as_table()) {
+            for (k, v) in x {
+                let a = s(v).to_ascii_uppercase();
+                if a == "W" || a == "W1C" {
+                    m.not_stored.insert(k.clone());
+                }
+            }
+        }
+        if let Some(x) = t.get("registers").and_then(|v| v.as_table()) {
+            for (k, v) in x {
+                if v.get("absent").and_then(|a| a.as_bool()) == Some(true) {
+                    m.absent.insert(k.clone());
+                }
+            }
+        }
+        if let Some(x) = t.get("peripherals").and_then(|v| v.as_table()) {
+            for (p, v) in x {
+                let tr = v.get("transitions").and_then(|t| t.as_array()).cloned().unwrap_or_default();
+                for t in tr {
+                    let to = t.get("to").map(s).unwrap_or_default();
+                    let on = t.get("on").map(s).unwrap_or_default();
+                    if to == "Halted" {
+                        if let Some(g) = on.strip_prefix("write ").and_then(|w| w.strip_suffix("=1")) {
+                            if g.starts_with("SIU.") {
+                                m.halt_gate.insert(p.clone(), g.to_string());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // the SVD's own access: a write-only field or register holds nothing to read
+    for (rn, r) in &m.regs {
+        for (fname, f) in &r.fields {
+            if f.access == "write-only" || (f.access.is_empty() && r.access == "write-only") {
+                m.not_stored.insert(format!("{rn}.{fname}"));
+            }
+        }
+    }
+    Ok(m)
+}
+
+// ---- conditions: "MCR.ISEL==1", "(A || B) && C!=D", names REG.FIELD (the rule's block) or BLOCK.REG.FIELD ----
+
+#[derive(Debug, Clone)]
+enum Tok {
+    Name(String),
+    Num(u64),
+    Op(&'static str),
+    LParen,
+    RParen,
+}
+
+fn lex(e: &str) -> Result<Vec<Tok>, String> {
+    let c: Vec<char> = e.chars().collect();
+    let mut i = 0;
+    let mut out = vec![];
+    while i < c.len() {
+        let ch = c[i];
+        if ch.is_whitespace() {
+            i += 1;
+        } else if ch == '(' {
+            out.push(Tok::LParen);
+            i += 1;
+        } else if ch == ')' {
+            out.push(Tok::RParen);
+            i += 1;
+        } else if let Some(op) = ["&&", "||", "==", "!=", "<=", ">="].iter().find(|op| c[i..].starts_with(&op.chars().collect::<Vec<_>>()[..])) {
+            out.push(Tok::Op(op));
+            i += 2;
+        } else if ch == '<' || ch == '>' {
+            out.push(Tok::Op(if ch == '<' { "<" } else { ">" }));
+            i += 1;
+        } else if ch.is_ascii_digit() {
+            let st = i;
+            while i < c.len() && (c[i].is_ascii_alphanumeric() || c[i] == '_') {
+                i += 1;
+            }
+            let t: String = c[st..i].iter().collect();
+            out.push(Tok::Num(num(&t).ok_or_else(|| format!("bad number {t}"))?));
+        } else if ch.is_ascii_alphabetic() || ch == '_' {
+            let st = i;
+            while i < c.len() && (c[i].is_ascii_alphanumeric() || c[i] == '_' || c[i] == '.' || c[i] == ':' || c[i] == '?') {
+                i += 1;
+            }
+            out.push(Tok::Name(c[st..i].iter().collect()));
+        } else {
+            return Err(format!("unexpected '{ch}' in {e}"));
+        }
+    }
+    Ok(out)
+}
+
+#[derive(Debug, Clone)]
+pub enum Expr {
+    Or(Box<Expr>, Box<Expr>),
+    And(Box<Expr>, Box<Expr>),
+    Cmp(&'static str, Val, Val),
+}
+
+#[derive(Debug, Clone)]
+pub enum Val {
+    Field(String),
+    Num(u64),
+}
+
+struct P {
+    t: Vec<Tok>,
+    i: usize,
+}
+
+impl P {
+    fn peek(&self) -> Option<&Tok> {
+        self.t.get(self.i)
+    }
+    fn or(&mut self) -> Result<Expr, String> {
+        let mut l = self.and()?;
+        while matches!(self.peek(), Some(Tok::Op("||"))) {
+            self.i += 1;
+            l = Expr::Or(Box::new(l), Box::new(self.and()?));
+        }
+        Ok(l)
+    }
+    fn and(&mut self) -> Result<Expr, String> {
+        let mut l = self.atom()?;
+        while matches!(self.peek(), Some(Tok::Op("&&"))) {
+            self.i += 1;
+            l = Expr::And(Box::new(l), Box::new(self.atom()?));
+        }
+        Ok(l)
+    }
+    fn val(&mut self) -> Result<Val, String> {
+        let t = self.t.get(self.i).cloned();
+        self.i += 1;
+        match t {
+            Some(Tok::Name(n)) => Ok(Val::Field(n)),
+            Some(Tok::Num(v)) => Ok(Val::Num(v)),
+            x => Err(format!("expected a field or a number, found {x:?}")),
+        }
+    }
+    fn atom(&mut self) -> Result<Expr, String> {
+        if matches!(self.peek(), Some(Tok::LParen)) {
+            self.i += 1;
+            let e = self.or()?;
+            if !matches!(self.peek(), Some(Tok::RParen)) {
+                return Err("missing )".into());
+            }
+            self.i += 1;
+            return Ok(e);
+        }
+        let l = self.val()?;
+        let op = match self.t.get(self.i) {
+            Some(Tok::Op(o)) if !matches!(*o, "&&" | "||") => *o,
+            x => return Err(format!("expected a comparison, found {x:?}")),
+        };
+        self.i += 1;
+        Ok(Expr::Cmp(op, l, self.val()?))
+    }
+}
+
+pub fn parse(e: &str) -> Result<Expr, String> {
+    let mut p = P { t: lex(e)?, i: 0 };
+    let x = p.or()?;
+    if p.i != p.t.len() {
+        return Err(format!("trailing tokens in {e}"));
+    }
+    Ok(x)
+}
+
+/// A name as BLOCK.REG.FIELD: `stored:` dropped (a snapshot is what's stored), `old.` refused (it needs the value
+/// before a store), two parts taken in the rule's own block
+pub fn qualify(name: &str, block: &str) -> Result<String, String> {
+    let n = name.strip_prefix("stored:").unwrap_or(name);
+    if n.starts_with("old.") {
+        return Err("needs the value before the store".into());
+    }
+    match n.split('.').count() {
+        2 => Ok(format!("{block}.{n}")),
+        3 => Ok(n.to_string()),
+        _ => Err(format!("{n}: not REG.FIELD")),
+    }
+}
+
+pub fn names(e: &Expr, out: &mut Vec<String>) {
+    match e {
+        Expr::Or(a, b) | Expr::And(a, b) => {
+            names(a, out);
+            names(b, out);
+        }
+        Expr::Cmp(_, a, b) => {
+            for v in [a, b] {
+                if let Val::Field(n) = v {
+                    out.push(n.clone());
+                }
+            }
+        }
+    }
+}
+
+/// None: a value it needs isn't known
+pub fn eval(e: &Expr, block: &str, get: &dyn Fn(&str) -> Option<u64>) -> Option<bool> {
+    match e {
+        Expr::Or(a, b) => match (eval(a, block, get), eval(b, block, get)) {
+            (Some(true), _) | (_, Some(true)) => Some(true),
+            (Some(false), Some(false)) => Some(false),
+            _ => None,
+        },
+        Expr::And(a, b) => match (eval(a, block, get), eval(b, block, get)) {
+            (Some(false), _) | (_, Some(false)) => Some(false),
+            (Some(true), Some(true)) => Some(true),
+            _ => None,
+        },
+        Expr::Cmp(op, a, b) => {
+            let v = |x: &Val| match x {
+                Val::Num(n) => Some(*n),
+                Val::Field(n) => qualify(n, block).ok().and_then(|q| get(&q)),
+            };
+            let (x, y) = (v(a)?, v(b)?);
+            Some(match *op {
+                "==" => x == y,
+                "!=" => x != y,
+                "<" => x < y,
+                ">" => x > y,
+                "<=" => x <= y,
+                ">=" => x >= y,
+                _ => return None,
+            })
+        }
+    }
+}
+
+// ---- triage, reads, judging ----
+
+/// What a rule is to a snapshot
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+pub enum Kind {
+    /// judged on the snapshot
+    Judged,
+    /// about the order of stores, or the state just before one
+    StoreOrder,
+    /// the field doesn't hold what software stored (hardware-set, w1c, write-only, a read effect)
+    NotStored,
+    /// enforced by the hardware, or a key register
+    Hardware,
+    /// names a register or field the SVD doesn't have, or a condition this can't read
+    Unreadable,
+}
+
+pub fn block_of(key: &str) -> &str {
+    key.split('.').next().unwrap_or("")
+}
+
+pub fn reg_of(q: &str) -> String {
+    q.rsplit_once('.').map(|(r, _)| r.to_string()).unwrap_or_default()
+}
+
+impl Model {
+    pub fn field(&self, q: &str) -> Option<(&Reg, &Field)> {
+        let (r, f) = q.rsplit_once('.')?;
+        let reg = self.regs.get(r)?;
+        Some((reg, reg.fields.get(f)?))
+    }
+
+    /// What a snapshot does with `r`, and the BLOCK.REG.FIELD names it reads
+    pub fn triage(&self, r: &Rule) -> (Kind, Vec<String>) {
+        if r.hardware || r.key_reg {
+            return (Kind::Hardware, vec![]);
+        }
+        if r.ordered || !(r.never || r.only.is_some() || (r.as_stored && r.requires.is_some())) {
+            return (Kind::StoreOrder, vec![]);
+        }
+        if self.not_stored.contains(&r.key) || self.read_effects.contains(&reg_of(&r.key)) {
+            return (Kind::NotStored, vec![]);
+        }
+        let block = block_of(&r.key);
+        let mut need = vec![r.key.clone()];
+        if r.as_stored {
+            for e in [&r.requires, &r.unless].into_iter().flatten() {
+                let Ok(x) = parse(e) else { return (Kind::Unreadable, vec![]) };
+                let mut n = vec![];
+                names(&x, &mut n);
+                for name in n {
+                    match qualify(&name, block) {
+                        // a condition on another register (INTC_PSRn's on its source's enables) held when the
+                        // store was made; that register may have changed since, so it isn't one on the snapshot
+                        Ok(q) if reg_of(&q) != reg_of(&r.key) => return (Kind::StoreOrder, vec![]),
+                        Ok(q) => need.push(q),
+                        Err(_) => return (Kind::Unreadable, vec![]),
+                    }
+                }
+            }
+        }
+        for q in &need {
+            if self.field(q).is_none() || self.absent.contains(&reg_of(q)) || self.read_effects.contains(&reg_of(q)) {
+                return (Kind::Unreadable, vec![]);
+            }
+        }
+        (Kind::Judged, need)
+    }
+
+    /// The 32-bit words to read for these registers, leaving out any word that holds a register with a read effect
+    pub fn words_for(&self, regs: &BTreeSet<String>) -> (BTreeSet<u32>, BTreeSet<String>) {
+        let effect_words: BTreeSet<u32> = self.read_effects.iter().filter_map(|r| self.regs.get(r)).flat_map(|r| {
+            let a = r.addr & !3;
+            let b = (r.addr + r.size.div_ceil(8).max(1) - 1) & !3;
+            (a..=b).step_by(4)
+        }).collect();
+        let (mut words, mut refused) = (BTreeSet::new(), BTreeSet::new());
+        for name in regs {
+            let Some(r) = self.regs.get(name) else { continue };
+            let ws: Vec<u32> = ((r.addr & !3)..=((r.addr + r.size.div_ceil(8).max(1) - 1) & !3)).step_by(4).collect();
+            if ws.iter().any(|w| effect_words.contains(w)) {
+                refused.insert(name.clone());
+            } else {
+                words.extend(ws);
+            }
+        }
+        (words, refused)
+    }
+
+    /// A register's value from big-endian words (the e200's): an 8- or 16-bit register is its bytes of the word
+    pub fn reg_value(&self, name: &str, words: &BTreeMap<u32, u32>) -> Option<u64> {
+        let r = self.regs.get(name)?;
+        let bytes = r.size.div_ceil(8).max(1);
+        let mut v = 0u64;
+        for k in 0..bytes {
+            let a = r.addr + k;
+            let w = words.get(&(a & !3))?;
+            let b = (w >> (8 * (3 - (a & 3)))) & 0xFF;
+            v = v << 8 | b as u64;
+        }
+        Some(v)
+    }
+
+    pub fn field_value(&self, q: &str, words: &BTreeMap<u32, u32>) -> Option<u64> {
+        let (r, f) = self.field(q)?;
+        let _ = r;
+        let v = self.reg_value(&reg_of(q), words)?;
+        let mask = if f.width >= 64 { u64::MAX } else { (1u64 << f.width) - 1 };
+        Some((v >> f.lsb) & mask)
+    }
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Finding {
+    pub rule: String,
+    pub value: u64,
+    pub what: String,
+    pub warning: bool,
+    pub fix: String,
+    pub cite: String,
+    pub file: String,
+    /// the value is the field's reset value in the SVD: nothing this can see stored it
+    pub at_reset: bool,
+}
+
+#[derive(Debug, Clone, Default, serde::Serialize)]
+pub struct Report {
+    pub rules: usize,
+    pub by_kind: BTreeMap<String, usize>,
+    pub judged: usize,
+    pub passed: usize,
+    /// judged rules a value of which couldn't be read (a halted block, a bus error)
+    pub unknown: usize,
+    /// `only` rules let off as the field is at its reset value
+    pub at_reset: usize,
+    pub findings: Vec<Finding>,
+    pub words_read: usize,
+    pub words_failed: usize,
+    pub halted_blocks: Vec<String>,
+    /// block -> words of it that bus-errored (a gate this doesn't know, a module off)
+    pub failed_blocks: BTreeMap<String, usize>,
+    pub refused_registers: Vec<String>,
+}
+
+impl Model {
+    /// The blocks with a register in the word at `w`
+    pub fn blocks_at(&self, w: u32) -> BTreeSet<String> {
+        self.regs.iter().filter(|(_, r)| r.addr & !3 == w).map(|(q, _)| block_of(q).to_string()).collect()
+    }
+}
+
+/// The rules of the blocks `want` (all when empty) to judge, and the registers they read
+pub fn plan(m: &Model, want: &[String]) -> (Vec<(usize, Vec<String>)>, BTreeMap<String, usize>) {
+    let mut kinds = BTreeMap::new();
+    let mut judged = vec![];
+    for (i, r) in m.rules.iter().enumerate() {
+        if !want.is_empty() && !want.iter().any(|w| block_of(&r.key).eq_ignore_ascii_case(w)) {
+            continue;
+        }
+        let (k, need) = m.triage(r);
+        *kinds.entry(format!("{k:?}")).or_insert(0) += 1;
+        if k == Kind::Judged {
+            judged.push((i, need));
+        }
+    }
+    (judged, kinds)
+}
+
+/// Judge the planned rules against the words read. `halted`: blocks not read
+pub fn judge(m: &Model, judged: &[(usize, Vec<String>)], words: &BTreeMap<u32, u32>, halted: &BTreeSet<String>, rep: &mut Report) {
+    for (i, need) in judged {
+        let r = &m.rules[*i];
+        if need.iter().any(|q| halted.contains(block_of(q))) {
+            rep.unknown += 1;
+            continue;
+        }
+        let get = |q: &str| m.field_value(q, words);
+        let Some(v) = get(&r.key) else {
+            rep.unknown += 1;
+            continue;
+        };
+        let block = block_of(&r.key);
+        let reset = m.field(&r.key).and_then(|(reg, f)| {
+            let mask = if f.width >= 64 { u64::MAX } else { (1u64 << f.width) - 1 };
+            (reg.size <= 32).then(|| ((reg.reset as u64) >> f.lsb) & mask)
+        });
+        let at_reset = reset == Some(v);
+        let mut find = |what: String| {
+            if at_reset {
+                rep.at_reset += 1;
+            }
+            rep.findings.push(Finding { rule: r.key.clone(), value: v, what, warning: r.warning, fix: r.fix.clone(), cite: r.cite.clone(), file: r.file.clone(), at_reset })
+        };
+        if r.never {
+            if v == r.when_value.unwrap_or(1) {
+                find(format!("holds {v}, which the rule says never"));
+            } else {
+                rep.passed += 1;
+            }
+            continue;
+        }
+        if let Some(only) = &r.only {
+            if only.contains(&v) {
+                rep.passed += 1;
+            } else {
+                find(format!("holds {v}, not one of {only:?}"));
+            }
+            continue;
+        }
+        if r.when_value.is_some_and(|w| w != v) {
+            rep.passed += 1;
+            continue;
+        }
+        let parsed = |e: &Option<String>| e.as_deref().map(parse).transpose();
+        let (Ok(req), Ok(unl)) = (parsed(&r.requires), parsed(&r.unless)) else {
+            rep.unknown += 1;
+            continue;
+        };
+        if let Some(u) = unl {
+            match eval(&u, block, &get) {
+                Some(true) => {
+                    rep.passed += 1;
+                    continue;
+                }
+                None => {
+                    rep.unknown += 1;
+                    continue;
+                }
+                Some(false) => {}
+            }
+        }
+        match req.map(|q| eval(&q, block, &get)) {
+            Some(Some(true)) | None => rep.passed += 1,
+            Some(Some(false)) => find(format!("holds {v}, and as the registers stand this doesn't hold: {}", r.requires.clone().unwrap_or_default())),
+            Some(None) => rep.unknown += 1,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SVD: &str = "<peripheral>\n<name>CRC</name>\n<baseAddress>0xFFF64000</baseAddress>\n<registers>\n<register>\n<name>CFG1</name>\n<addressOffset>0x0</addressOffset>\n<size>32</size>\n<access>read-write</access>\n<resetValue>0x00000000</resetValue>\n<fields>\n<field>\n<name>POLYG</name>\n<bitOffset>2</bitOffset>\n<bitWidth>2</bitWidth>\n<access>read-write</access>\n</field>\n<field>\n<name>INV</name>\n<bitOffset>5</bitOffset>\n<bitWidth>1</bitWidth>\n</field>\n</fields>\n</register>\n<register>\n<name>ST</name>\n<addressOffset>0x6</addressOffset>\n<size>16</size>\n<fields>\n<field>\n<name>K</name>\n<bitOffset>0</bitOffset>\n<bitWidth>4</bitWidth>\n</field>\n</fields>\n</register>\n</registers>\n</peripheral>\n";
+
+    fn model() -> Model {
+        let mut m = Model { regs: parse_svd(SVD), ..Default::default() };
+        m.rules.push(Rule { key: "CRC.CFG1.POLYG".into(), when_value: Some(3), never: true, ..Default::default() });
+        m.rules.push(Rule { key: "CRC.CFG1.INV".into(), when_value: Some(1), as_stored: true, requires: Some("CFG1.POLYG!=0".into()), ..Default::default() });
+        // as stored, but on another register: held at the store, maybe not since (INTC_PSRn's kind)
+        m.rules.push(Rule { key: "CRC.CFG1.INV".into(), when_value: Some(1), as_stored: true, requires: Some("ST.K==2".into()), ..Default::default() });
+        m.rules.push(Rule { key: "CRC.ST.K".into(), only: Some(vec![1, 2]), ..Default::default() });
+        m.rules.push(Rule { key: "CRC.CFG1.INV".into(), requires: Some("CFG1.POLYG==1".into()), ..Default::default() });
+        m.rules.push(Rule { key: "CRC.CFG1.INV".into(), as_stored: true, requires: Some("old.CFG1.INV==0".into()), ..Default::default() });
+        m
+    }
+
+    #[test]
+    fn the_svd_and_a_big_endian_halfword() {
+        let m = model();
+        assert_eq!(m.regs["CRC.CFG1"].addr, 0xFFF6_4000);
+        assert_eq!(m.regs["CRC.ST"].size, 16);
+        let w: BTreeMap<u32, u32> = [(0xFFF6_4000, 0x2C), (0xFFF6_4004, 0x0000_0005)].into();
+        assert_eq!(m.field_value("CRC.CFG1.POLYG", &w), Some(3));
+        assert_eq!(m.field_value("CRC.CFG1.INV", &w), Some(1));
+        assert_eq!(m.field_value("CRC.ST.K", &w), Some(5), "offset 6 is the word's low half");
+    }
+
+    #[test]
+    fn triage_and_judging() {
+        let m = model();
+        let (j, kinds) = plan(&m, &[]);
+        assert_eq!(kinds.get("Judged"), Some(&3));
+        assert_eq!(kinds.get("StoreOrder"), Some(&2), "a plain requires is the state before a store, and so is an as-stored one on another register");
+        assert_eq!(kinds.get("Unreadable"), Some(&1), "old. needs the value before the store");
+        // a bad configuration: POLYG 3 (never), INV 1 with POLYG != 0 (fine), K 5 (not 1 or 2, not reset)
+        let bad: BTreeMap<u32, u32> = [(0xFFF6_4000, 0x2C), (0xFFF6_4004, 5)].into();
+        let mut rep = Report::default();
+        judge(&m, &j, &bad, &BTreeSet::new(), &mut rep);
+        let rules: Vec<_> = rep.findings.iter().map(|f| f.rule.as_str()).collect();
+        assert_eq!(rules, ["CRC.CFG1.POLYG", "CRC.ST.K"], "{rep:?}");
+        // all at reset: POLYG 0 passes, INV 0 passes (when_value 1), K 0 is its reset value
+        let mut rep = Report::default();
+        judge(&m, &j, &[(0xFFF6_4000, 0), (0xFFF6_4004, 0)].into(), &BTreeSet::new(), &mut rep);
+        assert!(rep.findings.iter().all(|f| f.at_reset), "{rep:?}");
+        assert_eq!((rep.passed, rep.at_reset, rep.findings.len()), (2, 1, 1));
+        // INV 1 with POLYG 0 and K 1: the as_stored condition fails
+        let mut rep = Report::default();
+        judge(&m, &j, &[(0xFFF6_4000, 0x20), (0xFFF6_4004, 1)].into(), &BTreeSet::new(), &mut rep);
+        assert_eq!(rep.findings.len(), 1);
+        assert_eq!(rep.findings[0].rule, "CRC.CFG1.INV");
+        // a halted block: unknown, not passed
+        let mut rep = Report::default();
+        judge(&m, &j, &bad, &["CRC".to_string()].into(), &mut rep);
+        assert_eq!((rep.unknown, rep.findings.len()), (3, 0));
+    }
+
+    #[test]
+    fn conditions() {
+        let get = |q: &str| match q {
+            "B.R.A" => Some(1),
+            "B.R.C" => Some(4),
+            "X.R.D" => Some(2),
+            _ => None,
+        };
+        let t = |e: &str| eval(&parse(e).unwrap(), "B", &get);
+        assert_eq!(t("R.A==1 && (R.C<5 || R.Z==0)"), Some(true));
+        assert_eq!(t("X.R.D>=3 || R.A!=1"), Some(false));
+        assert_eq!(t("R.Z==0 && R.A==0"), Some(false), "false whatever the unknown is");
+        assert_eq!(t("R.Z==0 || R.A==0"), None);
+        assert_eq!(t("stored:R.C==R.C"), Some(true));
+        assert_eq!(t("R.C==0x4"), Some(true));
+    }
+}
+
+#[cfg(test)]
+mod real_model {
+    /// registers a read changes: never in the read list (a FIFO pop, an interrupt acknowledge, a data register)
+    fn pops(r: &str) -> bool {
+        let n = r.split('.').nth(1).unwrap_or("");
+        ["IACK", "EOIR", "POPR", "RFPR", "SDR", "CDR", "RDR", "RXF", "TIMER"].iter().any(|k| n.starts_with(k))
+    }
+    /// DULSE_HW=.../dulse/hw cargo test --lib e200_audit::real_model -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn loads_dulses_mpc5777c_model() {
+        let Some(hw) = std::env::var_os("DULSE_HW") else { return };
+        let m = super::load(std::path::Path::new(&hw), "mpc5777c").unwrap();
+        let (j, kinds) = super::plan(&m, &[]);
+        let regs: std::collections::BTreeSet<String> = j.iter().flat_map(|(_, n)| n.iter().map(|q| super::reg_of(q))).collect();
+        let (words, refused) = m.words_for(&regs);
+        let mut blocks = std::collections::BTreeMap::new();
+        for (i, _) in &j {
+            *blocks.entry(super::block_of(&m.rules[*i].key).to_string()).or_insert(0) += 1;
+        }
+        let popping: Vec<_> = regs.iter().filter(|r| pops(r)).collect();
+        assert!(popping.is_empty(), "{popping:?}");
+        println!("{} registers, {} rules, {kinds:?}; judged in {} blocks: {blocks:?}; {} registers, {} words, refused {refused:?}; gates {}", m.regs.len(), m.rules.len(), blocks.len(), regs.len(), words.len(), m.halt_gate.len());
+        assert!(!j.is_empty());
+    }
+}

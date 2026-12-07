@@ -1,0 +1,8 @@
+$ dory e200 audit --model /home/bench/dulse-hw-n24 --block CRC
+3 field rules for CRC: 3 judged on the registers as they stand; 0 are about the order of stores, 0 on fields that don't hold what was stored, 0 enforced by the hardware or keys, 0 name something this can't read
+read 3 words over Nexus (0 bus errors), the core running; 0.6 s
+2 passed, 1 failed (1 errors, 0 warnings), 0 unknown (a value not read), 0 let off at their reset value
+  error CRC.CFG1.POLYG at 0xffe68000: holds 3, which the rule says never
+    fix: compute CRC-8-H2F (polynomial 0x2F) in software
+    MPC5777C_3N45H Rev. 13 ERR007116 p.13 (CRC: AutoSAR 4.0 8-bit CRC8 0x2F is not supported in hardware)
+(rc 0)

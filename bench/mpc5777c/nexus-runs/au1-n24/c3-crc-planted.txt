@@ -1,0 +1,5 @@
+$ dory e200 audit --model /home/bench/dulse-hw-n24 --block CRC
+3 field rules for CRC: 3 judged on the registers as they stand; 0 are about the order of stores, 0 on fields that don't hold what was stored, 0 enforced by the hardware or keys, 0 name something this can't read
+read 0 words over Nexus (0 bus errors), the core running; 0.6 s; not read, halted by SIU_HLT1: CRC
+0 passed, 0 failed (0 errors, 0 warnings), 3 unknown (a value not read), 0 let off at their reset value
+(rc 0)

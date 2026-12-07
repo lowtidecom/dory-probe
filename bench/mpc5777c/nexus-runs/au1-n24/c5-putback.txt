@@ -1,0 +1,3 @@
+$ dory e200 nexus write 0xFFE68000 0x00000000
+dory e200 nexus write: transport: Nexus write at 0xffe68000: bus error (RWCS 0x50000006)
+(rc 1)

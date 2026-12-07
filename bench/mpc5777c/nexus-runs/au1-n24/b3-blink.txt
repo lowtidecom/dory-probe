@@ -1,0 +1,102 @@
+$ dory e200 audit --model /home/bench/dulse-hw-n24
+33834 field rules: 4628 judged on the registers as they stand; 25515 are about the order of stores, 3113 on fields that don't hold what was stored, 405 enforced by the hardware or keys, 173 name something this can't read
+read 1447 words over Nexus (0 bus errors), the core running; 2.1 s
+4543 passed, 37 failed (7 errors, 30 warnings), 18 unknown (a value not read), 30 let off at their reset value
+  error LFAST.ALCR.LPFMCNT at 0xfffd8010: holds 0, which the rule says never
+    MPC5777C RM Rev. 8.1 §45.7.5 pp.2327-2328 (LFAST Auto Loopback Control Register (LFAST_ALCR))
+  error LFAST.TMCR.LPFRMTH at 0xfffd800c: holds 0, which the rule says never
+    MPC5777C RM Rev. 8.1 §45.7.4 pp.2326-2327 (LFAST Test Mode Control Register (LFAST_TMCR))
+  error CSE.CMD.CMD at 0xfff14020: holds 13, which the rule says never
+    fix: issue INIT_CSE (0x15) once after reset in boot modes without SECURE_BOOT
+    MPC5777C RM Rev. 8.1 §66.5.2 pp.3275-3278 (Command processing) [the boot logic or BAM issues it]
+  error PASS.LOCK3_PG0.PGL at 0xffff410c: holds 0, which the rule says never
+    fix: unlock the group with the password challenge (CHSEL, CIN0-CIN7), not by writing PGL
+    MPC5777C RM Rev. 8.1 §67.3.8 pp.3310-3313 (Password Group n - Lock 3 Status Register (PASS_LOCK3_PGn)) [a written 0 is dropped (only the challenge clears it); 'This bit may be set in software to lock the password group']
+  error PASS.LOCK3_PG1.PGL at 0xffff411c: holds 0, which the rule says never
+    fix: unlock the group with the password challenge (CHSEL, CIN0-CIN7), not by writing PGL
+    MPC5777C RM Rev. 8.1 §67.3.8 pp.3310-3313 (Password Group n - Lock 3 Status Register (PASS_LOCK3_PGn)) [a written 0 is dropped (only the challenge clears it); 'This bit may be set in software to lock the password group']
+  error PASS.LOCK3_PG2.PGL at 0xffff412c: holds 0, which the rule says never
+    fix: unlock the group with the password challenge (CHSEL, CIN0-CIN7), not by writing PGL
+    MPC5777C RM Rev. 8.1 §67.3.8 pp.3310-3313 (Password Group n - Lock 3 Status Register (PASS_LOCK3_PGn)) [a written 0 is dropped (only the challenge clears it); 'This bit may be set in software to lock the password group']
+  error PASS.LOCK3_PG3.PGL at 0xffff413c: holds 0, which the rule says never
+    fix: unlock the group with the password challenge (CHSEL, CIN0-CIN7), not by writing PGL
+    MPC5777C RM Rev. 8.1 §67.3.8 pp.3310-3313 (Password Group n - Lock 3 Status Register (PASS_LOCK3_PGn)) [a written 0 is dropped (only the challenge clears it); 'This bit may be set in software to lock the password group']
+  warning SDADC_1.OSDR.OSD at 0xffe44014: holds 0, and as the registers stand this doesn't hold: OSDR.OSD>=23
+    fix: write OSDR.OSD >= 23
+    MPC5777C_3N45H Rev. 13 ERR006906 p.11 (SDADC: Invalid conversion data when output settling delay value is less than 23)
+  warning SDADC_2.OSDR.OSD at 0xc3e44014: holds 0, and as the registers stand this doesn't hold: OSDR.OSD>=23
+    fix: write OSDR.OSD >= 23
+    MPC5777C_3N45H Rev. 13 ERR006906 p.11 (SDADC: Invalid conversion data when output settling delay value is less than 23)
+  warning SDADC_3.OSDR.OSD at 0xffe48014: holds 0, and as the registers stand this doesn't hold: OSDR.OSD>=23
+    fix: write OSDR.OSD >= 23
+    MPC5777C_3N45H Rev. 13 ERR006906 p.11 (SDADC: Invalid conversion data when output settling delay value is less than 23)
+  warning SDADC_4.OSDR.OSD at 0xc3e48014: holds 0, and as the registers stand this doesn't hold: OSDR.OSD>=23
+    fix: write OSDR.OSD >= 23
+    MPC5777C_3N45H Rev. 13 ERR006906 p.11 (SDADC: Invalid conversion data when output settling delay value is less than 23)
+  warning SRX_0.CH0_CLK_CTRL.PRSC at 0xffe5c060: holds 0, which the rule says never
+    MPC5777C RM Rev. 8.1 §48.4.17 pp.2638-2640 (Channel 'n' Clock Control Register (n = 0 to (CH-1)) (SRX_CHn_CLK_CTRL))
+  warning SRX_0.CH1_CLK_CTRL.PRSC at 0xffe5c070: holds 0, which the rule says never
+    MPC5777C RM Rev. 8.1 §48.4.17 pp.2638-2640 (Channel 'n' Clock Control Register (n = 0 to (CH-1)) (SRX_CHn_CLK_CTRL))
+  warning SRX_0.CH2_CLK_CTRL.PRSC at 0xffe5c080: holds 0, which the rule says never
+    MPC5777C RM Rev. 8.1 §48.4.17 pp.2638-2640 (Channel 'n' Clock Control Register (n = 0 to (CH-1)) (SRX_CHn_CLK_CTRL))
+  warning SRX_0.CH3_CLK_CTRL.PRSC at 0xffe5c090: holds 0, which the rule says never
+    MPC5777C RM Rev. 8.1 §48.4.17 pp.2638-2640 (Channel 'n' Clock Control Register (n = 0 to (CH-1)) (SRX_CHn_CLK_CTRL))
+  warning SRX_0.CH4_CLK_CTRL.PRSC at 0xffe5c0a0: holds 0, which the rule says never
+    MPC5777C RM Rev. 8.1 §48.4.17 pp.2638-2640 (Channel 'n' Clock Control Register (n = 0 to (CH-1)) (SRX_CHn_CLK_CTRL))
+  warning SRX_0.CH5_CLK_CTRL.PRSC at 0xffe5c0b0: holds 0, which the rule says never
+    MPC5777C RM Rev. 8.1 §48.4.17 pp.2638-2640 (Channel 'n' Clock Control Register (n = 0 to (CH-1)) (SRX_CHn_CLK_CTRL))
+  warning SRX_1.CH0_CLK_CTRL.PRSC at 0xc3e5c060: holds 0, which the rule says never
+    MPC5777C RM Rev. 8.1 §48.4.17 pp.2638-2640 (Channel 'n' Clock Control Register (n = 0 to (CH-1)) (SRX_CHn_CLK_CTRL))
+  warning SRX_1.CH1_CLK_CTRL.PRSC at 0xc3e5c070: holds 0, which the rule says never
+    MPC5777C RM Rev. 8.1 §48.4.17 pp.2638-2640 (Channel 'n' Clock Control Register (n = 0 to (CH-1)) (SRX_CHn_CLK_CTRL))
+  warning SRX_1.CH2_CLK_CTRL.PRSC at 0xc3e5c080: holds 0, which the rule says never
+    MPC5777C RM Rev. 8.1 §48.4.17 pp.2638-2640 (Channel 'n' Clock Control Register (n = 0 to (CH-1)) (SRX_CHn_CLK_CTRL))
+  warning SRX_1.CH3_CLK_CTRL.PRSC at 0xc3e5c090: holds 0, which the rule says never
+    MPC5777C RM Rev. 8.1 §48.4.17 pp.2638-2640 (Channel 'n' Clock Control Register (n = 0 to (CH-1)) (SRX_CHn_CLK_CTRL))
+  warning SRX_1.CH4_CLK_CTRL.PRSC at 0xc3e5c0a0: holds 0, which the rule says never
+    MPC5777C RM Rev. 8.1 §48.4.17 pp.2638-2640 (Channel 'n' Clock Control Register (n = 0 to (CH-1)) (SRX_CHn_CLK_CTRL))
+  warning SRX_1.CH5_CLK_CTRL.PRSC at 0xc3e5c0b0: holds 0, which the rule says never
+    MPC5777C RM Rev. 8.1 §48.4.17 pp.2638-2640 (Channel 'n' Clock Control Register (n = 0 to (CH-1)) (SRX_CHn_CLK_CTRL))
+  warning FEC.MMFR.OP at 0xfff4c040: holds 3, not one of [1, 2]
+    fix: OP = 01 (write) or 10 (read)
+    MPC5777C RM Rev. 8.1 §46.5.6 pp.2422-2423 (MII Management Frame Register (FEC_MMFR)) [00 and 11 send a frame that is not MII compliant]
+  warning FEC.MMFR.ST at 0xfff4c040: holds 3, not one of [1]
+    fix: ST = 01
+    MPC5777C RM Rev. 8.1 §46.5.6 pp.2422-2423 (MII Management Frame Register (FEC_MMFR))
+  warning INTC.PSR153.PRC_SELn at 0xfff480d9: holds 0, and as the registers stand this doesn't hold: FLEXCAN_A.CTRL1.ERRMSK==0 && FLEXCAN_A.MECR.CEI_MSK==0 && FLEXCAN_A.MECR.HANCEI_MSK==0 && FLEXCAN_A.MECR.FANCEI_MSK==0
+    fix: write INTC_PSR153 before enabling FLEXCAN_A_ERR's request, or with its enables cleared
+    MPC5777C RM Rev. 8.1 §15.7.6 p.584 (INTC Priority Select Register (INTC_PSRn)); §4.2 pp.118-140 (Interrupt vector assignments) [vector 153 FLEXCAN_A_ERR: its enables known 0 as stored (owner Q5); stricter than the manual's flag-and-enable, so a warning]
+  warning INTC.PSR153.PRIn at 0xfff480d9: holds 0, and as the registers stand this doesn't hold: FLEXCAN_A.CTRL1.ERRMSK==0 && FLEXCAN_A.MECR.CEI_MSK==0 && FLEXCAN_A.MECR.HANCEI_MSK==0 && FLEXCAN_A.MECR.FANCEI_MSK==0
+    fix: write INTC_PSR153 before enabling FLEXCAN_A_ERR's request, or with its enables cleared
+    MPC5777C RM Rev. 8.1 §15.7.6 p.584 (INTC Priority Select Register (INTC_PSRn)); §4.2 pp.118-140 (Interrupt vector assignments) [vector 153 FLEXCAN_A_ERR: its enables known 0 as stored (owner Q5); stricter than the manual's flag-and-enable, so a warning]
+  warning INTC.PSR174.PRC_SELn at 0xfff480ee: holds 0, and as the registers stand this doesn't hold: FLEXCAN_C.CTRL1.ERRMSK==0 && FLEXCAN_C.MECR.CEI_MSK==0 && FLEXCAN_C.MECR.HANCEI_MSK==0 && FLEXCAN_C.MECR.FANCEI_MSK==0
+    fix: write INTC_PSR174 before enabling FLEXCAN_C_ERR's request, or with its enables cleared
+    MPC5777C RM Rev. 8.1 §15.7.6 p.584 (INTC Priority Select Register (INTC_PSRn)); §4.2 pp.118-140 (Interrupt vector assignments) [vector 174 FLEXCAN_C_ERR: its enables known 0 as stored (owner Q5); stricter than the manual's flag-and-enable, so a warning]
+  warning INTC.PSR174.PRIn at 0xfff480ee: holds 0, and as the registers stand this doesn't hold: FLEXCAN_C.CTRL1.ERRMSK==0 && FLEXCAN_C.MECR.CEI_MSK==0 && FLEXCAN_C.MECR.HANCEI_MSK==0 && FLEXCAN_C.MECR.FANCEI_MSK==0
+    fix: write INTC_PSR174 before enabling FLEXCAN_C_ERR's request, or with its enables cleared
+    MPC5777C RM Rev. 8.1 §15.7.6 p.584 (INTC Priority Select Register (INTC_PSRn)); §4.2 pp.118-140 (Interrupt vector assignments) [vector 174 FLEXCAN_C_ERR: its enables known 0 as stored (owner Q5); stricter than the manual's flag-and-enable, so a warning]
+  warning INTC.PSR281.PRC_SELn at 0xfff48159: holds 0, and as the registers stand this doesn't hold: FLEXCAN_B.CTRL1.ERRMSK==0 && FLEXCAN_B.MECR.CEI_MSK==0 && FLEXCAN_B.MECR.HANCEI_MSK==0 && FLEXCAN_B.MECR.FANCEI_MSK==0
+    fix: write INTC_PSR281 before enabling FLEXCAN_B_ERR's request, or with its enables cleared
+    MPC5777C RM Rev. 8.1 §15.7.6 p.584 (INTC Priority Select Register (INTC_PSRn)); §4.2 pp.118-140 (Interrupt vector assignments) [vector 281 FLEXCAN_B_ERR: its enables known 0 as stored (owner Q5); stricter than the manual's flag-and-enable, so a warning]
+  warning INTC.PSR281.PRIn at 0xfff48159: holds 0, and as the registers stand this doesn't hold: FLEXCAN_B.CTRL1.ERRMSK==0 && FLEXCAN_B.MECR.CEI_MSK==0 && FLEXCAN_B.MECR.HANCEI_MSK==0 && FLEXCAN_B.MECR.FANCEI_MSK==0
+    fix: write INTC_PSR281 before enabling FLEXCAN_B_ERR's request, or with its enables cleared
+    MPC5777C RM Rev. 8.1 §15.7.6 p.584 (INTC Priority Select Register (INTC_PSRn)); §4.2 pp.118-140 (Interrupt vector assignments) [vector 281 FLEXCAN_B_ERR: its enables known 0 as stored (owner Q5); stricter than the manual's flag-and-enable, so a warning]
+  warning INTC.PSR309.PRC_SELn at 0xfff48175: holds 0, and as the registers stand this doesn't hold: FLEXCAN_D.CTRL1.ERRMSK==0 && FLEXCAN_D.MECR.CEI_MSK==0 && FLEXCAN_D.MECR.HANCEI_MSK==0 && FLEXCAN_D.MECR.FANCEI_MSK==0
+    fix: write INTC_PSR309 before enabling FLEXCAN_D_ERR's request, or with its enables cleared
+    MPC5777C RM Rev. 8.1 §15.7.6 p.584 (INTC Priority Select Register (INTC_PSRn)); §4.2 pp.118-140 (Interrupt vector assignments) [vector 309 FLEXCAN_D_ERR: its enables known 0 as stored (owner Q5); stricter than the manual's flag-and-enable, so a warning]
+  warning INTC.PSR309.PRIn at 0xfff48175: holds 0, and as the registers stand this doesn't hold: FLEXCAN_D.CTRL1.ERRMSK==0 && FLEXCAN_D.MECR.CEI_MSK==0 && FLEXCAN_D.MECR.HANCEI_MSK==0 && FLEXCAN_D.MECR.FANCEI_MSK==0
+    fix: write INTC_PSR309 before enabling FLEXCAN_D_ERR's request, or with its enables cleared
+    MPC5777C RM Rev. 8.1 §15.7.6 p.584 (INTC Priority Select Register (INTC_PSRn)); §4.2 pp.118-140 (Interrupt vector assignments) [vector 309 FLEXCAN_D_ERR: its enables known 0 as stored (owner Q5); stricter than the manual's flag-and-enable, so a warning]
+  warning INTC.PSR504.PRC_SELn at 0xfff48238: holds 0, and as the registers stand this doesn't hold: CSE.CR.CIE==0
+    fix: write INTC_PSR504 before enabling CSE's request, or with its enables cleared
+    MPC5777C RM Rev. 8.1 §15.7.6 p.584 (INTC Priority Select Register (INTC_PSRn)); §4.2 pp.118-140 (Interrupt vector assignments) [vector 504 CSE: its enables known 0 as stored (owner Q5); stricter than the manual's flag-and-enable, so a warning]
+  warning INTC.PSR504.PRIn at 0xfff48238: holds 0, and as the registers stand this doesn't hold: CSE.CR.CIE==0
+    fix: write INTC_PSR504 before enabling CSE's request, or with its enables cleared
+    MPC5777C RM Rev. 8.1 §15.7.6 p.584 (INTC Priority Select Register (INTC_PSRn)); §4.2 pp.118-140 (Interrupt vector assignments) [vector 504 CSE: its enables known 0 as stored (owner Q5); stricter than the manual's flag-and-enable, so a warning]
+  warning FCCU.CFG_TO.TO at 0xc3f800b8: holds 6, and as the registers stand this doesn't hold: CFG_TO.TO<=2
+    fix: CFG_TO.TO at most 2 (256 µs)
+    MPC5777C RM Rev. 8.1 §62.10.11 pp.3109-3110 (Configuration-State Timer Interval (FCCU_CFG_TO)); §62.1.1 pp.3063-3064 (FCCU register default values) [T_max = T16MHz x 2^(TO + 10): TO 2 is 4096 cycles, TO 3 8192, above FOSU_COUNT 8000. The reset value 6 (Table 62-1) is above it too (notes)]
+  warning FCCU.NCF_TO.TO at 0xc3f800b4: holds 65535, and as the registers stand this doesn't hold: NCF_TO.TO<8000
+    fix: NCF_TO.TO below 8000 (500 µs)
+    MPC5777C RM Rev. 8.1 §62.10.10 p.3109 (Noncritical Fault Timeout (FCCU_NCF_TO)); §62.1.1 pp.3063-3064 (FCCU register default values) [FOSU_COUNT is 8000 IRCOSC cycles (§62.1.1); TO counts T RC16MHz, the same clock. The reset value 0000_FFFFh is above it]
+(rc 0)

@@ -511,6 +511,18 @@ pub static TABLE: &[Cmd] = &[
         e2::coverage,
     ),
     c(
+        &["e200", "audit"],
+        &[
+            opt("--model", File, "DULSE/hw", "a dulse checkout's hw directory: the SVD and the protocols files (else DULSE_HW)"),
+            opt("--block", Text, "NAME,..", "only these blocks' rules (all)"),
+            flag("--passed", "list the rules that passed too"),
+        ],
+        JT,
+        Inspect,
+        "an MPC5777C: the peripheral configuration of a running image, read over Core0's Nexus with nothing halted or written, judged against dulse's field rules (the ones a snapshot can judge: never, only, as_stored)",
+        e2::audit,
+    ),
+    c(
         &["e200", "edma"],
         &[
             opt("--instance", Text, "A|B", "one instance (both)"),

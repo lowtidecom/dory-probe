@@ -18,6 +18,7 @@ run e200 safety
 run e200 safety --ncf-table fccu_ncf-64a9b99f.toml
 run e200 safety --watch --seconds 3
 run e200 safety --panel --seconds 2
+skip e200 audit --model ~/dulse/hw -- needs a dulse checkout's hw on the bench; au3.sh is its check (G8473)
 run e200 count --insns --seconds 1
 run e200 count --irqs --seconds 1
 run e200 pmc --events cycles,insns,loads,stores --seconds 1
