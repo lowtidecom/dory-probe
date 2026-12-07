@@ -1,0 +1,20 @@
+{
+  "exit": 2,
+  "json": {
+    "command": "e200 safety inject",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "usage",
+      "message": "--reaction irq: the FCCU's interrupts are the alarm one (--reaction alarm, which needs the ALARM state) and the NMI, which this doesn't set; an enabled fault without either would have the FOSU reset the part"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": null,
+    "result": {},
+    "tck_khz": null,
+    "warnings": []
+  }
+}

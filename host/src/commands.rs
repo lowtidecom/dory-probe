@@ -484,6 +484,17 @@ pub static TABLE: &[Cmd] = &[
         e2::safety,
     ),
     c(
+        &["e200", "safety", "inject"],
+        &[
+            pos("NCF", Num, "the noncritical fault to fake (0-46, not 44)"),
+            opt("--reaction", Choice(&["alarm", "irq", "none"]), "", "alarm: the ALARM state with its interrupt, for the run only; none (the default): the status bit only. irq is refused (an interrupt without the alarm state would be the NMI)"),
+        ],
+        JT,
+        Debug,
+        "an MPC5777C: fake one NCF through FCCU_NCFF and clear it, its reaction for the run set in CONFIG and put back (never a lock, NMI, EOUT or reset reaction); STAT, IRQ_STAT and the NCF's status bit read in between, over Core0's Nexus",
+        e2::safety_inject,
+    ),
+    c(
         &["e200", "coverage"],
         &[
             opt("--seconds", Float, "", "how long to sample (10)"),

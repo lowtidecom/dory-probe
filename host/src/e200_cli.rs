@@ -2178,7 +2178,7 @@ fn etpu_run_to(ctx: &mut Ctx, e: dory_probe::e200_etpu::Engine, stop: Stop, wait
             } else if !used(o, et::reg::BWC1)? {
                 1
             } else {
-                return Err(Fail::new("refused", "both eTPU breakpoint slots are set (`e200 etpu break --clear --slot N` frees one)"));
+                return Err(Fail::new("refused_by_policy", "both eTPU breakpoint slots are set (`e200 etpu break --clear --slot N` frees one)"));
             };
             let armed = match &stop {
                 Stop::Insn(to) => {
@@ -4053,6 +4053,92 @@ pub fn pins(ctx: &mut Ctx) -> Result<(), Fail> {
         ctx.put("imux", imux);
         Ok(())
     })
+}
+
+/// `e200 safety inject NCF [--reaction alarm|none]` (src/e200_safety.rs `inject`)
+pub fn safety_inject(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_multi::on_core;
+    use dory_probe::e200_safety::inject::{self as inj, Reaction};
+    let s = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.safety.clone()).ok_or_else(|| Fail::new("unsupported", "no [safety] in the mpc5777c part file"))?;
+    let n = ctx.num("NCF").ok_or_else(|| Fail::usage("inject: NCF"))?;
+    let r = match ctx.get("--reaction") {
+        Some("alarm") => Reaction::Alarm,
+        Some("irq") => {
+            return Err(Fail::usage(
+                "--reaction irq: the FCCU's interrupts are the alarm one (--reaction alarm, which needs the ALARM state) and the NMI, which this doesn't set; an enabled fault without either would have the FOSU reset the part",
+            ))
+        }
+        _ => Reaction::None,
+    };
+    if !inj::exists(n) {
+        return Err(Fail::usage(format!("inject {n}: no such NCF (0-46, not 44)")));
+    }
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("safety inject: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    let (_, rep) = on_core(&mut j, 0, |o| inj::run(o, s.fccu, n, r))?;
+    let rep = rep.map_err(|why| Fail::new("refused_by_policy", why))?;
+    let stat_name = |v: u32| ["Normal", "Config", "Alarm", "Fault"].get((v & 7) as usize).copied().unwrap_or("?");
+    let b = 1u32 << (n % 32);
+    let cfg = |c: &inj::Cfg| json!({"ncf_e": hex(c.ncf_e), "ncf_toe": hex(c.ncf_toe), "irq_alarm_en": hex(c.irq_alarm_en), "ncfs_cfg": hex(c.ncfs_cfg), "ncf_to": c.ncf_to});
+    ctx.put("ncf", n);
+    ctx.put("reaction", if r == Reaction::Alarm { "alarm" } else { "none" });
+    ctx.put("before", cfg(&rep.before));
+    if let Some(d) = &rep.during {
+        ctx.put("during", cfg(d));
+    }
+    ctx.put("after", cfg(&rep.after));
+    ctx.put("stat", rep.stat.map(hex));
+    ctx.put("irq_stat", rep.irq_stat.map(hex));
+    ctx.put("ncf_s", rep.ncf_s.map(hex));
+    ctx.put("ncf_s_after", hex(rep.ncf_s_after));
+    ctx.put("stat_after", hex(rep.stat_after));
+    ctx.put("polls_to_normal", rep.polls_to_normal);
+    ctx.put("irq_stat_after", hex(rep.irq_stat_after));
+    ctx.put("ctrl_in", rep.ctrl_in.map(hex));
+    ctx.put("ctrl_out", rep.ctrl_out.map(hex));
+    let put_back = rep.after == rep.before;
+    ctx.put("put_back", put_back);
+    let latched = rep.ncf_s.map(|v| v & b != 0);
+    let st = rep.stat.map_or("not read".to_string(), |v| format!("{} (STAT {v:#x})", stat_name(v)));
+    let irq = rep.irq_stat.map_or("not read".into(), |v| if v & 2 != 0 { format!("ALRM_STAT ({v:#x})") } else { format!("no alarm interrupt ({v:#x})") });
+    ctx.say(format!(
+        "NCF {n} faked ({}): {st}, {irq}, its status bit {}",
+        if r == Reaction::Alarm { "the alarm reaction for the run" } else { "no reaction" },
+        match latched {
+            Some(true) => "set",
+            Some(false) => "NOT set",
+            None => "not read",
+        }
+    ));
+    match rep.polls_to_normal {
+        Some(k) => ctx.say(format!("cleared: Normal after {k} STAT read{}, the bit {}", if k == 1 { "" } else { "s" }, if rep.ncf_s_after & b == 0 { "clear" } else { "still set" })),
+        None => ctx.say(format!("cleared, but the FCCU is still {} (STAT {:#x})", stat_name(rep.stat_after), rep.stat_after)),
+    }
+    if rep.during.is_some() {
+        ctx.say(format!("configuration {} (NCF_E, NCF_TOE, IRQ_ALARM_EN, NCFS_CFG, NCF_TO)", if put_back { "put back as found" } else { "NOT as found" }));
+        ctx.note("(FCCU_TRANS_LOCK was written with its unlock key, 0xBC, to get into CONFIG; it resets locked and stays unlocked until the next reset)");
+    }
+    let mut bad = vec![];
+    if latched != Some(true) {
+        bad.push("the fake didn't show in the status bit");
+    }
+    if r == Reaction::Alarm && rep.stat.map(|v| v & 7) != Some(2) {
+        bad.push("the FCCU wasn't in Alarm after the fake");
+    }
+    if rep.polls_to_normal.is_none() || rep.ncf_s_after & b != 0 {
+        bad.push("it didn't clear");
+    }
+    if !put_back {
+        bad.push("the configuration isn't as found");
+    }
+    if !bad.is_empty() {
+        return Err(Fail::new("target_fault", bad.join("; ")));
+    }
+    Ok(())
 }
 
 pub fn safety(ctx: &mut Ctx) -> Result<(), Fail> {

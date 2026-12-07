@@ -323,8 +323,9 @@ impl FakeE200 {
             tlb1: BTreeMap::new(),
             // SIU_LOCKSTEP LSE 1: the DEVB's DCF turns lockstep on (session H's P40)
             siu: BTreeMap::from([(0xC3F9_09D7, 1)]),
-            // NCF_S1 as the DEVB reads after a reset: NCF 42 (Core1 held in reset) and 43 (ERROR_IN, always)
-            fccu: [(0xC3F8_0084, 0x0000_0C00)].into_iter().collect(),
+            // NCF_S1 as the DEVB reads after a reset: NCF 42 (Core1 held in reset) and 43 (ERROR_IN, always); the
+            // configuration at its reset values (RM Table 62-1)
+            fccu: [(0xC3F8_0084, 0x0000_0C00), (0xC3F8_004C, 0x2200_2000), (0xC3F8_0094, 0x0000_5040), (0xC3F8_00B4, 0xFFFF), (0xC3F8_00B8, 6)].into_iter().collect(),
             siu_held: BTreeMap::new(),
             stm_cr: 0,
             pit: BTreeMap::new(),
@@ -652,6 +653,78 @@ impl FakeE200 {
         self.c55.mcr = (self.c55.mcr & !0x600) | 0x400 | if peg { 0x200 } else { 0 };
     }
 
+    /// The FCCU (RM ch. 62), as much as Dory uses: an operation on CTRL finishes at once (OPS 3); OP1 enters CONFIG
+    /// with TRANS_LOCK 0xBC and the OP1 key in CTRLK, OP2 with its key leaves it, OP3 latches the state into STAT; the
+    /// configuration registers take writes only in CONFIG; NCFF sets the NCF's status bit and, if it's enabled, moves
+    /// to ALARM (timeout enabled; ALRM_STAT with IRQ_ALARM_EN) or FAULT; NCF_S0/1 are write 1 to clear (the NCFK key
+    /// isn't checked), and with no enabled NCF left set the state goes back to Normal. The state is kept at +0x1FC.
+    fn fccu_store(&mut self, a: u32, v: u32) {
+        const B: u32 = 0xC3F8_0000;
+        const STATE: u32 = B + 0x1FC;
+        let g = |m: &BTreeMap<u32, u32>, o: u32| m.get(&(B + o)).copied().unwrap_or(0);
+        let state = g(&self.fccu, 0x1FC);
+        let o = a - B;
+        let config_reg = matches!(o, 0x1C..=0x54 | 0x94..=0x98 | 0xA4..=0xA8 | 0xB4 | 0xFC..=0x100 | 0x10C..=0x110 | 0x11C..=0x120);
+        if config_reg && state != 1 {
+            return;
+        }
+        match o {
+            0x00 => {
+                let op = v & 0x1F;
+                let key = g(&self.fccu, 0x04);
+                let next = match op {
+                    1 if g(&self.fccu, 0xF0) == 0xBC && key == 0x9137_56AF => Some(1),
+                    2 if state == 1 && key == 0x825A_132B => Some(0),
+                    _ => None,
+                };
+                if let Some(s) = next {
+                    self.fccu.insert(STATE, s);
+                }
+                if op == 3 {
+                    let s = g(&self.fccu, 0x1FC);
+                    self.fccu.insert(B + 0xC0, s);
+                }
+                self.fccu.insert(a, (v & !0xC0) | 0xC0);
+            }
+            0x80 | 0x84 => {
+                let old = self.fccu.get(&a).copied().unwrap_or(0);
+                self.fccu.insert(a, old & !v);
+                self.fccu_settle();
+            }
+            0xDC => {
+                let n = v & 0x7F;
+                let (bank, bit) = (4 * (n / 32), 1u32 << (n % 32));
+                let s = g(&self.fccu, 0x80 + bank);
+                self.fccu.insert(B + 0x80 + bank, s | bit);
+                if g(&self.fccu, 0x94 + bank) & bit != 0 && state != 1 {
+                    let alarm = g(&self.fccu, 0xA4 + bank) & bit != 0;
+                    self.fccu.insert(STATE, if alarm { 2 } else { 3 });
+                    if alarm && g(&self.fccu, 0xFC + bank) & bit != 0 {
+                        let i = g(&self.fccu, 0xE0);
+                        self.fccu.insert(B + 0xE0, i | 2);
+                    }
+                }
+            }
+            _ => {
+                self.fccu.insert(a, v);
+            }
+        }
+    }
+
+    /// Back to Normal from ALARM or FAULT once no enabled NCF is set
+    fn fccu_settle(&mut self) {
+        const B: u32 = 0xC3F8_0000;
+        let g = |m: &BTreeMap<u32, u32>, o: u32| m.get(&(B + o)).copied().unwrap_or(0);
+        if !matches!(g(&self.fccu, 0x1FC), 2 | 3) {
+            return;
+        }
+        if (0..2).all(|k| g(&self.fccu, 0x80 + 4 * k) & g(&self.fccu, 0x94 + 4 * k) == 0) {
+            self.fccu.insert(B + 0x1FC, 0);
+            let i = g(&self.fccu, 0xE0);
+            self.fccu.insert(B + 0xE0, i & !2);
+        }
+    }
+
     fn load(&mut self, a: u32, n: u32) -> Option<u32> {
         if self.z7 {
             if let Some(v) = self.c55_load(a, n) {
@@ -755,14 +828,7 @@ impl FakeE200 {
                 if n != 4 || !a.is_multiple_of(4) {
                     return false;
                 }
-                // an operation on CTRL finishes at once: OPS 3 (successful)
-                // NCF_S0/1 are write 1 to clear (after the NCFK key, which the fake doesn't check)
-                if a == 0xC3F8_0080 || a == 0xC3F8_0084 {
-                    let old = self.fccu.get(&a).copied().unwrap_or(0);
-                    self.fccu.insert(a, old & !v);
-                } else {
-                    self.fccu.insert(a, if a == 0xC3F8_0000 { (v & !0xC0) | 0xC0 } else { v });
-                }
+                self.fccu_store(a, v);
                 return true;
             }
             if (0xC3FF_0000..0xC3FF_4000).contains(&a) {

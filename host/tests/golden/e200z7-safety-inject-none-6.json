@@ -1,0 +1,50 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 safety inject",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "after": {
+        "irq_alarm_en": "0x00000000",
+        "ncf_e": "0x00005040",
+        "ncf_to": 65535,
+        "ncf_toe": "0x00000000",
+        "ncfs_cfg": "0x22002000"
+      },
+      "before": {
+        "irq_alarm_en": "0x00000000",
+        "ncf_e": "0x00005040",
+        "ncf_to": 65535,
+        "ncf_toe": "0x00000000",
+        "ncfs_cfg": "0x22002000"
+      },
+      "ctrl_in": "0x000000c2",
+      "ctrl_out": "0x000000c2",
+      "during": {
+        "irq_alarm_en": "0x00000000",
+        "ncf_e": "0x00005000",
+        "ncf_to": 65535,
+        "ncf_toe": "0x00000000",
+        "ncfs_cfg": "0x22002000"
+      },
+      "idcode": "0x1837701d",
+      "irq_stat": "0x00000000",
+      "irq_stat_after": "0x00000000",
+      "ncf": 6,
+      "ncf_s": "0x00000040",
+      "ncf_s_after": "0x00000000",
+      "polls_to_normal": 1,
+      "put_back": true,
+      "reaction": "none",
+      "stat": "0x00000000",
+      "stat_after": "0x00000000"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

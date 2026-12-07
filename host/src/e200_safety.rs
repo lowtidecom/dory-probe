@@ -388,6 +388,38 @@ pub fn changes(a: &Raw, b: &Raw, s: &Safety) -> Vec<String> {
 mod tests {
     use super::*;
 
+    /// `inject` on the fake z7: the alarm run writes only what the owner's lift allows (TRANS_LOCK 0xBC alone, never
+    /// PERMNT_LOCK, NMI_EN or EOUT_SIG_EN), never a reset reaction, and leaves the configuration as found
+    #[test]
+    fn inject_touches_only_what_it_may() {
+        use crate::dap::Dap;
+        use crate::fake_e200::FakeE200;
+        const F: u32 = 0xC3F8_0000;
+        let mut d = Dap::new(FakeE200::new_z7());
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(d, true).unwrap();
+        let before = o.j.transport.fccu.clone();
+        let r = inject::run(&mut o, F, 17, inject::Reaction::Alarm).unwrap().unwrap();
+        assert_eq!(r.stat.map(|v| v & 7), Some(2), "{r:?}");
+        assert_eq!(r.during.unwrap().ncfs_cfg & (3 << 2), 0, "NCF 17's field (CFG1 bits 3:2) 00, no reset reaction");
+        assert_eq!(r.after, r.before);
+        let after = &o.j.transport.fccu;
+        assert_eq!(after.get(&(F + 0xF0)), Some(&0xBC));
+        for k in [0xF4, 0x10C, 0x110, 0x11C, 0x120] {
+            assert_eq!(after.get(&(F + k)), before.get(&(F + k)), "{k:#x} written");
+        }
+        // NCF 6 has a reset reaction at reset: with no reaction it's disabled for the run, not given one
+        let r = inject::run(&mut o, F, 6, inject::Reaction::None).unwrap().unwrap();
+        assert_eq!(r.during.unwrap().ncf_e & (1 << 6), 0);
+        assert_eq!((r.after, r.polls_to_normal), (r.before, Some(1)));
+        // refusals write nothing
+        let snap = o.j.transport.fccu.clone();
+        assert!(inject::run(&mut o, F, 42, inject::Reaction::None).unwrap().is_err(), "42 is set on the fake");
+        assert!(inject::run(&mut o, F, 29, inject::Reaction::Alarm).unwrap().is_err());
+        let changed: Vec<_> = o.j.transport.fccu.iter().filter(|(k, v)| snap.get(k) != Some(v) && ![F, F + 0xC0].contains(k)).collect();
+        assert!(changed.is_empty(), "{changed:x?}");
+    }
+
     #[test]
     fn watch_says_what_moved() {
         let s = safety();
@@ -489,5 +521,227 @@ mod tests {
         assert_eq!(v["fccu"]["enabled"][0]["ncf"], 42);
         assert_eq!(erm_flags(&r.erm_sr, 1), (true, false));
         assert_eq!(erm_flags(&r.erm_sr, 0), (false, false));
+    }
+}
+
+/// `e200 safety inject`: one NCF faked through FCCU_NCFF (RM §62.10.18), its reaction for the run set in CONFIG
+/// and put back after. Under the owner's lift of 2026-12-06 ("no lock bits"): CONFIG in and out, NCF_E, NCF_TOE,
+/// IRQ_ALARM_EN, the channel's NCFS_CFG field and NCF_TO only, for that one NCF. TRANS_LOCK is only ever written
+/// with 0xBC (the unlock key CONFIG needs; it resets locked, so it's left unlocked until the next reset), never a
+/// lock value; PERMNT_LOCK, NMI_EN and EOUT_SIG_EN are never written, and no reset reaction is ever set.
+pub mod inject {
+    use super::fccu;
+    use crate::dap::Error;
+    use crate::e200::{Jtag, Once};
+    use crate::e200_nexus::Acc;
+
+    pub const CTRLK: u32 = 0x04;
+    pub const NCFK: u32 = 0x90;
+    pub const NCFF: u32 = 0xDC;
+    pub const TRANS_LOCK: u32 = 0xF0;
+    pub const EOUT_SIG_EN0: u32 = 0x11C;
+    pub const KEY_OP1: u32 = 0x9137_56AF;
+    pub const KEY_OP2: u32 = 0x825A_132B;
+    pub const KEY_NCF: u32 = 0xAB34_98FE;
+    pub const UNLOCK: u32 = 0xBC;
+    /// below FOSU_COUNT (8000 IRC cycles on this chip, RM §62.1.2), as §62.10.10 asks: about 0.49 ms
+    pub const ALARM_TO: u32 = 7900;
+    /// the channels that exist (RM §62.1: 46 NCFs, 0-46 less 44)
+    pub fn exists(n: u32) -> bool {
+        n <= 46 && n != 44
+    }
+    /// channels a single w1c doesn't clear (P47/P274: 9 Dory's own JTAG sets again, 29 never latches and needs a flash
+    /// read between two clears, 42/43 come straight back on the DEVB): an alarm on them would time out into FAULT
+    pub const NO_CLEAR: [u32; 4] = [9, 29, 42, 43];
+
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub enum Reaction {
+        /// NCF_E, NCF_TOE and IRQ_ALARM_EN: the ALARM state with its interrupt (the FOSU needs the interrupt, or it
+        /// resets the part after FOSU_COUNT), NCFS_CFG 00, NCF_TO below FOSU_COUNT
+        Alarm,
+        /// NCF_E off for the run: the fault only sets its status bit
+        None,
+    }
+
+    /// The registers the run touches, as found and as put back
+    #[derive(Clone, Copy, Debug, PartialEq, Default)]
+    pub struct Cfg {
+        pub ncf_e: u32,
+        pub ncf_toe: u32,
+        pub irq_alarm_en: u32,
+        pub ncfs_cfg: u32,
+        pub ncf_to: u32,
+    }
+
+    #[derive(Debug, Default)]
+    pub struct Report {
+        pub before: Cfg,
+        pub during: Option<Cfg>,
+        pub after: Cfg,
+        /// STAT, IRQ_STAT and the NCF's NCF_S bank right after the fake (None: not valid in the batch)
+        pub stat: Option<u32>,
+        pub irq_stat: Option<u32>,
+        pub ncf_s: Option<u32>,
+        /// NCF_S bank and STAT after the clear, and how many STAT reads it took to be Normal (None: it wasn't)
+        pub ncf_s_after: u32,
+        pub stat_after: u32,
+        pub polls_to_normal: Option<u32>,
+        /// CTRL after the CONFIG round trips (OPS 3, successful: bits 7:6)
+        pub ctrl_in: Option<u32>,
+        pub ctrl_out: Option<u32>,
+        pub irq_stat_after: u32,
+    }
+
+    fn rd<J: Jtag>(o: &mut Once<J>, a: u32) -> Result<u32, Error> {
+        Ok(o.nexus_read_words(a, 1, crate::e200_nexus::Size::Word)?[0])
+    }
+
+    /// What `n`'s registers are, by address and bit
+    struct Ch {
+        bank: u32,
+        bit: u32,
+        cfg_reg: u32,
+        field: u32,
+    }
+
+    fn ch(n: u32) -> Ch {
+        Ch { bank: 4 * (n / 32), bit: 1 << (n % 32), cfg_reg: fccu::NCFS_CFG0 + 4 * (n / 16), field: 3 << (2 * (n % 16)) }
+    }
+
+    fn read_cfg<J: Jtag>(o: &mut Once<J>, f: u32, c: &Ch) -> Result<Cfg, Error> {
+        Ok(Cfg { ncf_e: rd(o, f + fccu::NCF_E0 + c.bank)?, ncf_toe: rd(o, f + fccu::NCF_TOE0 + c.bank)?, irq_alarm_en: rd(o, f + fccu::IRQ_ALARM_EN0 + c.bank)?, ncfs_cfg: rd(o, f + c.cfg_reg)?, ncf_to: rd(o, f + fccu::NCF_TO)? })
+    }
+
+    /// CONFIG, the five registers written, Normal again: one batch, well inside CFG_TO (4 ms at its reset 6). Returns
+    /// CTRL after OP2 (the caller reads the registers back to see they took)
+    fn config<J: Jtag>(o: &mut Once<J>, f: u32, c: &Ch, ctrl: u32, v: &Cfg) -> Result<u32, Error> {
+        let keep = ctrl & 0xE000_0200;
+        o.nexus_seq(&[
+            Acc::W(f + TRANS_LOCK, UNLOCK),
+            Acc::W(f + CTRLK, KEY_OP1),
+            Acc::W(f + fccu::CTRL, keep | 1),
+            Acc::W(f + fccu::NCF_E0 + c.bank, v.ncf_e),
+            Acc::W(f + fccu::NCF_TOE0 + c.bank, v.ncf_toe),
+            Acc::W(f + fccu::IRQ_ALARM_EN0 + c.bank, v.irq_alarm_en),
+            Acc::W(f + c.cfg_reg, v.ncfs_cfg),
+            Acc::W(f + fccu::NCF_TO, v.ncf_to),
+            Acc::W(f + CTRLK, KEY_OP2),
+            Acc::W(f + fccu::CTRL, keep | 2),
+        ])?;
+        rd(o, f + fccu::CTRL)
+    }
+
+    /// STAT through OP3
+    fn stat<J: Jtag>(o: &mut Once<J>, f: u32, keep: u32) -> Result<u32, Error> {
+        let r = o.nexus_seq(&[Acc::W(f + fccu::CTRL, keep | 3), Acc::R(f + fccu::STAT)])?;
+        match r[1] {
+            Some(v) => Ok(v),
+            None => rd(o, f + fccu::STAT),
+        }
+    }
+
+    /// The checks before anything is written: a refusal says why. `found` is (STAT, NCF_S bank, NMI_EN bank,
+    /// EOUT_SIG_EN bank)
+    pub fn refuse(n: u32, r: Reaction, stat: u32, ncf_s: u32, nmi: u32, eout: u32) -> Option<String> {
+        let b = 1 << (n % 32);
+        if !exists(n) {
+            return Some(format!("NCF {n}: no such channel (0-46, not 44)"));
+        }
+        if stat & 7 != 0 {
+            return Some(format!("the FCCU isn't in Normal (STAT {stat:#x}): nothing written"));
+        }
+        if ncf_s & b != 0 {
+            return Some(format!("NCF {n} is set already: clear it first (`e200 safety --clear-ncf {n}`)"));
+        }
+        if nmi & b != 0 || eout & b != 0 {
+            return Some(format!("NCF {n} has an NMI or EOUT reaction set by the software (NMI_EN/EOUT_SIG_EN), which this doesn't touch: refused"));
+        }
+        if r == Reaction::Alarm && NO_CLEAR.contains(&n) {
+            return Some(format!("NCF {n} doesn't clear with one write (P47/P274), so an alarm on it would time out into FAULT: --reaction none only"));
+        }
+        None
+    }
+
+    /// The whole run. A refusal comes back as Ok(Err(why)): before anything is written, or (the configuration didn't
+    /// take) after putting back what did.
+    pub fn run<J: Jtag>(o: &mut Once<J>, f: u32, n: u32, r: Reaction) -> Result<Result<Report, String>, Error> {
+        let c = ch(n);
+        let ctrl = rd(o, f + fccu::CTRL)?;
+        let keep = ctrl & 0xE000_0200;
+        let st = stat(o, f, keep)?;
+        let ncf_s = o.nexus_seq(&[Acc::W(f + fccu::CTRL, keep | 10), Acc::R(f + fccu::NCF_S0 + c.bank)])?[1];
+        let ncf_s = match ncf_s {
+            Some(v) => v,
+            None => rd(o, f + fccu::NCF_S0 + c.bank)?,
+        };
+        let nmi = rd(o, f + fccu::NMI_EN0 + c.bank)?;
+        let eout = rd(o, f + EOUT_SIG_EN0 + c.bank)?;
+        if let Some(why) = refuse(n, r, st, ncf_s, nmi, eout) {
+            return Ok(Err(why));
+        }
+        let before = read_cfg(o, f, &c)?;
+        let mut rep = Report { before, ..Default::default() };
+        let want = match r {
+            Reaction::Alarm => Cfg { ncf_e: before.ncf_e | c.bit, ncf_toe: before.ncf_toe | c.bit, irq_alarm_en: before.irq_alarm_en | c.bit, ncfs_cfg: before.ncfs_cfg & !c.field, ncf_to: ALARM_TO },
+            Reaction::None => Cfg { ncf_e: before.ncf_e & !c.bit, ..before },
+        };
+        // a reset reaction never goes in: the channel's field is 00 whenever it's enabled
+        debug_assert!(want.ncf_e & c.bit == 0 || want.ncfs_cfg & c.field == 0);
+        if want != before {
+            rep.ctrl_in = Some(config(o, f, &c, ctrl, &want)?);
+            let got = read_cfg(o, f, &c)?;
+            rep.during = Some(got);
+            if got != want {
+                // nothing to fake against; put back whatever took
+                if got != before {
+                    rep.ctrl_out = Some(config(o, f, &c, ctrl, &before)?);
+                }
+                rep.after = read_cfg(o, f, &c)?;
+                return Ok(Err(format!(
+                    "the FCCU didn't take the configuration (CONFIG refused? CTRL {:#010x}; wanted NCF_E {:#010x} TOE {:#010x} IRQ_ALARM_EN {:#010x} NCFS_CFG {:#010x} NCF_TO {}, read {:#010x} {:#010x} {:#010x} {:#010x} {}); put back as found: {}",
+                    rep.ctrl_in.unwrap_or(0), want.ncf_e, want.ncf_toe, want.irq_alarm_en, want.ncfs_cfg, want.ncf_to, got.ncf_e, got.ncf_toe, got.irq_alarm_en, got.ncfs_cfg, got.ncf_to, rep.after == before
+                )));
+            }
+        }
+        // the fake, the status, and the clear in one batch: well inside NCF_TO, so an alarm never times out to FAULT
+        let s = o.nexus_seq(&[
+            Acc::W(f + NCFF, n),
+            Acc::W(f + fccu::CTRL, keep | 3),
+            Acc::R(f + fccu::STAT),
+            Acc::R(f + fccu::IRQ_STAT),
+            Acc::W(f + fccu::CTRL, keep | 10),
+            Acc::R(f + fccu::NCF_S0 + c.bank),
+            Acc::W(f + NCFK, KEY_NCF),
+            Acc::W(f + fccu::NCF_S0 + c.bank, c.bit),
+        ]);
+        let s = match s {
+            Ok(s) => s,
+            Err(e) => {
+                // try to leave it as found all the same
+                if want != before {
+                    let _ = config(o, f, &c, ctrl, &before);
+                }
+                return Err(e);
+            }
+        };
+        rep.stat = s[2];
+        rep.irq_stat = s[3];
+        rep.ncf_s = s[5];
+        for i in 0..2000 {
+            let v = stat(o, f, keep)?;
+            rep.stat_after = v;
+            if v & 7 == 0 {
+                rep.polls_to_normal = Some(i + 1);
+                break;
+            }
+        }
+        rep.ncf_s_after = o.nexus_seq(&[Acc::W(f + fccu::CTRL, keep | 10), Acc::R(f + fccu::NCF_S0 + c.bank)])?[1].map_or_else(|| rd(o, f + fccu::NCF_S0 + c.bank), Ok)?;
+        // ALRM_STAT follows the FCCU state (RM §62.10.19), so Normal again clears it: read for the record
+        rep.irq_stat_after = rd(o, f + fccu::IRQ_STAT)?;
+        if want != before {
+            rep.ctrl_out = Some(config(o, f, &c, ctrl, &before)?);
+        }
+        rep.after = read_cfg(o, f, &c)?;
+        Ok(Ok(rep))
     }
 }

@@ -1,0 +1,22 @@
+{
+  "exit": 1,
+  "json": {
+    "command": "e200 safety inject",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "refused_by_policy",
+      "message": "NCF 42 is set already: clear it first (`e200 safety --clear-ncf 42`)"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "idcode": "0x1837701d"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}
