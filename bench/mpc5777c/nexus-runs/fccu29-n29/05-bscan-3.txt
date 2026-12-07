@@ -1,0 +1,4 @@
+part mpc5777c (IDCODE 0x1837701d)
+MPC5777C (2x e200z759n3) (e200-jtagc-once: the JTAGC and the e200's OnCE on one TAP): chain IDCODEs 0x1837701d
+ETPUC8 (ETPUC8): no input cell in the cell map
+(left with IDCODE loaded and EXTEST off; the core as found)
