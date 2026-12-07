@@ -93,3 +93,28 @@ gdb-multiarch -ex 'set endian big' -ex 'target remote :3333'
 
 Not done: watchpoints (Z2-Z4: the DACs are there in e200_debug.rs), VLE disassembly (gdb 17 won't take powerpc:vle
 as the target architecture; an ELF with the VLE flag might do it), `monitor reset`, vCont, non-stop.
+
+## Run GD3 (pre-registered, fourteenth list item 1): gdb on the stock image
+
+The two-thread view (N11) was checked on dual-loop.bin, where both cores run. On the stock image Core1 is held in
+reset (nothing starts it), so the README's claim to check is 'just Core0'. `gd3.sh` + `gd3.gdb`, 3 boots, each:
+`e200 reset`, 5 s, `status` and `pcfifo`, then gdb-multiarch on `e200 gdbserver` (Dory 5777w = a8485bb):
+
+| # | Step | Prediction |
+|---|---|---|
+| 1 | `info threads` | one thread, Core0, in the stock loop (pc 0x0081_xxxx); no thread 2 |
+| 2 | pc, r1, msr, lr, r0/r3/cr/ctr/xer | pc in 0x0081_xxxx, r1 in SRAM (0x4000_0000-0x4007_FFFF), msr with EE set (the image takes PIT interrupts) |
+| 3 | `info mem`, `x/2wx 0x800000` | the C55 blocks as flash regions (README); the RCHW word 0x005A_0000 or 0x015A_0000 (a reading) |
+| 4 | 0x4007_FF00: write 0x5A5A_1234, read back, put the old word back | reads back 0x5A5A_1234, then the old word |
+| 5 | `hbreak *0x0081aa2c` (the loop's wait), continue twice | 'Breakpoint 1' twice, pc 0x0081_AA2C |
+| 6 | two `stepi` | the pc moves on from 0x0081_AA2C each time (masked step, Q12) |
+| 7 | `thread 2`, `rwatch` | `thread 2`: refused (no such thread). `rwatch`: Z3 isn't implemented, so gdb refuses it, either straight away or on the next resume (the stepi after) |
+| 8 | `monitor status`, `dis`, `safety`, `edma a`, `etpu status a` | the CLI's output for each (README); safety as SF2 (NCF_S1 0xC00) |
+| 9 | `monitor reset halt`, flush, pc | pc 0xFFFF_FFFC (README) |
+| 10 | detach, then `status`, `pcfifo` | the stock image boots again from the reset: OSR 0x201, PC FIFO targets in 0x0081_xxxx |
+| 11 | `gdbserver --cpu 1` | refused or an empty session: Core1 is held in reset, so nothing to serve (no prediction on which) |
+
+Out of the run: `monitor flash` (G4 by the run's own rule: no flash writes in this list) and Core1 halts (never
+without `--allow-ncf42`, and Core1 doesn't run on stock). The README's sentence 'it halts both cores when gdb
+connects' is out of date since N11 (Core1 is read-only now, `--allow-ncf42` halts both); I'll fix that whatever GD3
+shows.
