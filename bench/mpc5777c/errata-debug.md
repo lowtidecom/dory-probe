@@ -313,3 +313,14 @@ For Dory: a debugger store that comes back ERR after a debugger fault in the sam
 until the single-step question is answered; it's not Dory's to fix unless a step clears it, in which case Dory could
 step once after a faulted access by itself.
 
+## PK5, pre-registered (G8061: does a step clear it)
+
+`pk5.sh`, 3 boots: reset, halt, XBIC's 32 bytes over Nexus (JSON kept whole), dory-n35's fault, XBIC again, a PIT poke
+('after', expect ERR), one `e200 step` (masked, Q12), a PIT poke, ten more steps, a PIT poke; LDVAL back to 0, reset at
+the end.
+
+Prediction: after: ERR 3/3 as PK1/PK3/PK4. If one step clears it as a 2 s run does, 'step1' is clean 3/3, and Dory can
+do that itself after a faulted access. My guess is that it does (a step is a Go+Exit of one instruction, the same
+leaving of debug mode a run starts with). XBIC: whatever it reads, the same before and after the fault (the fault is a
+decode error at the bridge, not an integrity error).
+
