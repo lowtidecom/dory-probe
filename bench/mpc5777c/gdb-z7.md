@@ -297,3 +297,25 @@ and the four counters read twice before and after; reset to stock.
 | detach | gdb rc 0, server rc 0; after: all three counters moving, NCF 42 clear |
 | end | stock image, OSR 0x201 |
 
+### Run GC1 results (2026-12-07, `nexus-runs/gc1`, dory e4fe7d3 in ~/dory-n47)
+
+As predicted, 6 boots of 6 (it ran twice: a lockrun I'd stopped on my side wasn't really stopped, took the lock after
+PL1 and ran GC1 once, then mine ran it again; the per-step files are the second run's, `score.txt` has both). Every
+command rc 0, gdb and server rc 0, stock at the end with OSR 0x201.
+
+| # | Every boot |
+|---|---|
+| threads | 'Core0' and 'Core1, read-only'; Core0 at 0x4000_0350-03C6 at connect, Core1 at 0x4000_0460, 0484 or 0496 |
+| thread 2 registers | r0, r1, lr `<unavailable>`, pc from the FIFO |
+| `monitor safety` at connect, halted, end | NCF 43 ERROR_IN alone (NCF_S1 0x800); 42 clear the whole session |
+| watch STEPS0, continue | 'Thread 1 hit Hardware watchpoint 1', pc 0x4000_03C2 every boot |
+| Core0 halted there, 0.5 s apart | STEPS0 the same, STEPS1 up by about 0x7000 and COUNT by the same (e.g. boot 1: STEPS1 0x312D2 --> 0x383D6, COUNT 0x5E433 --> 0x65432) |
+| stepi x2, thread 1 | 0x4000_03C2 --> 03C6 --> 03CA |
+| thread 2 stepi / register write / memory write | gdb's 'Remote failure reply' warning and 'Thread 2 stopped' (so NOT REFUSED in my try, as N9 and N11) / the read-only reply / 'Cannot access memory' |
+| monitor status | core 0 OSR 0x209 [MCLK DEBUG] pc 0x4000_03CA; core 1 OSR 0x201 read-only, last branch target in `core1` |
+| after the detach | NCF_S1 0x800, all three counters moving |
+
+So the two-thread session works the same on a Dulse-built two-core image as on the hand-built loop: Core0 halts,
+watches and steps while Core1 keeps counting through the semaphore, and nothing here sets NCF 42. Without a halt,
+the pc is all there is of Core1's registers.
+
