@@ -2134,7 +2134,7 @@ pub fn etpu_go(ctx: &mut Ctx) -> Result<(), Fail> {
     let keep = ctx.flag("--keep-debug");
     if let Some(to) = ctx.num("--to") {
         let wait = ctx.get("--wait").map_or(1.0, |v| v.parse::<f64>().expect("checked by the parser"));
-        return etpu_run_to(ctx, e, to as u32, wait, keep);
+        return etpu_run_to(ctx, e, to, wait, keep);
     }
     attached(ctx, |ctx, o, id| {
         etpu_check(id)?;
