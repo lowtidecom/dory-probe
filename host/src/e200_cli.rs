@@ -2869,7 +2869,8 @@ fn gdbserver_core1_ro(ctx: &mut Ctx, port: u16, log: bool) -> Result<(), Fail> {
     }
     let (j, osr) = dory_probe::e200_multi::on_core(j, 1, |o| o.status())?;
     if osr.0 & e200::osr::RESET != 0 {
-        return Err(Fail::new("target_fault", format!("Core1 is held in reset (OSR {osr}): nothing running to look at")));
+        let why = format!("Core1 is held in reset (OSR {osr}): nothing running to look at");
+        return gdb_refuse(ctx, port, log, why);
     }
     let l = std::net::TcpListener::bind(("127.0.0.1", port)).map_err(|e| Fail::usage(format!("127.0.0.1:{port}: {e}")))?;
     let port = l.local_addr().map(|a| a.port()).unwrap_or(port);
@@ -2887,6 +2888,42 @@ fn gdbserver_core1_ro(ctx: &mut Ctx, port: u16, log: bool) -> Result<(), Fail> {
     ctx.put("cpu", 1);
     ctx.put("read_only", true);
     served
+}
+
+/// A gdbserver that can't serve what was asked: it still listens, for --wait-s (10 s by default; 0 doesn't listen), so
+/// the gdb started next gets the reason as an error reply to its first question rather than a connect time-out; then
+/// it fails with the same reason
+fn gdb_refuse(ctx: &mut Ctx, port: u16, log: bool, why: String) -> Result<(), Fail> {
+    use dory_probe::gdb_rsp as g;
+    let wait = ctx.float_or("--wait-s", 10.0);
+    if wait > 0.0 {
+        let l = std::net::TcpListener::bind(("127.0.0.1", port)).map_err(|e| Fail::usage(format!("127.0.0.1:{port}: {e}")))?;
+        let port = l.local_addr().map(|a| a.port()).unwrap_or(port);
+        l.set_nonblocking(true).ok();
+        eprintln!("dory: gdbserver on 127.0.0.1:{port}, refusing: {why} (gdb gets this; waiting {wait} s for it)");
+        let t = Instant::now();
+        let conn = loop {
+            match l.accept() {
+                Ok(c) => break Some(c),
+                Err(e) if e.kind() == std::io::ErrorKind::WouldBlock && t.elapsed().as_secs_f64() < wait => crate::clock::sleep(Duration::from_millis(20)),
+                Err(_) => break None,
+            }
+        };
+        if let Some((mut c, peer)) = conn {
+            c.set_nonblocking(false).ok();
+            c.set_nodelay(true).ok();
+            let mut s = g::Session::new(GdbCore1Ro { j: None }, "powerpc:common");
+            s.refuse = Some(why.clone());
+            if log {
+                s.log = Some(Box::new(|m: &str| eprintln!("{m}")));
+            }
+            // gdb hangs up after the error, which ends the serve; either way it's the refusal that's reported
+            let _ = s.serve(&mut c);
+            ctx.put("peer", peer.to_string());
+        }
+        ctx.put("port", port);
+    }
+    Err(Fail::new("target_fault", why))
 }
 
 /// `e200 gdbserver`: GDB's remote protocol on 127.0.0.1:PORT for one connection. The cores are halted when gdb
