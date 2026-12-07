@@ -1,0 +1,2 @@
+4000 PC FIFO reads in 0.94 s, looped on the probe, the core never halted; 3867 the same as the read before
+on the probe: 0.93 s, 41511 DAP commands 0.68 s (16 us each), 183123 records 0.21 s (1 us each), the rest 0.04 s

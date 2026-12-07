@@ -1,0 +1,168 @@
+$ dory e200 reset --khz 6000
+reset, running (OSR 0x000 [])
+(rc 0)
+$ dory e200 status --khz 6000
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+(rc 0)
+$ dory e200 nexus read 0x0 32 --khz 6000
+0x00000000: 0xffffffff
+0x00000004: 0xffffffff
+0x00000008: 0xffffffff
+0x0000000c: 0xffffffff
+0x00000010: 0xffffffff
+0x00000014: 0xffffffff
+0x00000018: 0xffffffff
+0x0000001c: 0xffffffff
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xC3F800B4 8 --khz 1500
+0xc3f800b4: 0x0000ffff
+0xc3f800b8: 0x00000006
+(the core running)
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 6000
+4000 PC FIFO reads in 0.90 s, looped on the probe, the core never halted; 3853 the same as the read before
+on the probe: 0.90 s, 4000 DAP commands 0.64 s (160 us each), 4000 records 0.21 s (52 us each), the rest 0.05 s
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3955   98.9%  Large
+  0x00811ad4     17    0.4%  Large
+  0x0081a914     12    0.3%  Large
+  0x00811ab0     10    0.2%  Large
+  0x00810040      1    0.0%  Large
+  0x00813574      1    0.0%  Large
+  0x00813646      1    0.0%  Large
+  0x00814784      1    0.0%  Large
+  0x00814790      1    0.0%  Large
+  0x0081ab42      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 6000
+4000 PC FIFO reads in 0.90 s, looped on the probe, the core never halted; 3877 the same as the read before
+on the probe: 0.90 s, 4000 DAP commands 0.64 s (160 us each), 4000 records 0.21 s (52 us each), the rest 0.05 s
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3964   99.1%  Large
+  0x00811ab0     13    0.3%  Large
+  0x00811ad4      9    0.2%  Large
+  0x0081a914      8    0.2%  Large
+  0x0081ab42      3    0.1%  Large
+  0x00810040      2    0.1%  Large
+  0x008132ec      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 6000
+4000 PC FIFO reads in 0.90 s, looped on the probe, the core never halted; 3857 the same as the read before
+on the probe: 0.90 s, 4000 DAP commands 0.64 s (160 us each), 4000 records 0.20 s (51 us each), the rest 0.05 s
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3954   98.8%  Large
+  0x00811ad4     15    0.4%  Large
+  0x00811ab0     13    0.3%  Large
+  0x0081a914      8    0.2%  Large
+  0x0081ab42      5    0.1%  Large
+  0x00810040      3    0.1%  Large
+  0x0081921e      1    0.0%  Large
+  0x0081ab08      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 1500
+4000 PC FIFO reads in 1.74 s, looped on the probe, the core never halted; 3916 the same as the read before
+on the probe: 1.71 s, 4000 DAP commands 1.46 s (364 us each), 4000 records 0.21 s (53 us each), the rest 0.04 s
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3966   99.2%  Large
+  0x00811ad4     12    0.3%  Large
+  0x0081a914      7    0.2%  Large
+  0x00811ab0      5    0.1%  Large
+  0x00810040      3    0.1%  Large
+  0x00813396      2    0.1%  Large
+  0x00819232      1    0.0%  Large
+  0x00819890      1    0.0%  Large
+  0x0081aa6c      1    0.0%  Large
+  0x0081ab42      1    0.0%  Large
+  0x0081ab68      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 1500
+4000 PC FIFO reads in 1.74 s, looped on the probe, the core never halted; 3931 the same as the read before
+on the probe: 1.72 s, 4000 DAP commands 1.46 s (365 us each), 4000 records 0.21 s (54 us each), the rest 0.04 s
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3983   99.6%  Large
+  0x00811ad4      8    0.2%  Large
+  0x00811ab0      3    0.1%  Large
+  0x00810040      2    0.1%  Large
+  0x0081a914      2    0.1%  Large
+  0x008132ec      1    0.0%  Large
+  0x0081ab42      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 1500
+4000 PC FIFO reads in 1.74 s, looped on the probe, the core never halted; 3903 the same as the read before
+on the probe: 1.71 s, 4000 DAP commands 1.46 s (365 us each), 4000 records 0.21 s (54 us each), the rest 0.04 s
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3970   99.2%  Large
+  0x00811ad4     12    0.3%  Large
+  0x00811ab0      8    0.2%  Large
+  0x0081a914      6    0.1%  Large
+  0x00810040      2    0.1%  Large
+  0x0081a280      1    0.0%  Large
+  0x0081ab42      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 2000 --gap-ms 0 --host-loop --khz 6000
+2000 PC FIFO reads in 2.50 s, looped on the host, the core never halted; 1955 the same as the read before
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   1988   99.4%  Large
+  0x00811ab0      3    0.1%  Large
+  0x00811ad4      3    0.1%  Large
+  0x00810040      2    0.1%  Large
+  0x0081a914      2    0.1%  Large
+  0x0081aa78      1    0.1%  Large
+  0x0081ab42      1    0.1%  Large
+(rc 0)
+$ dory e200 audit --model /home/bench/dulse-hw-n24 --khz 6000
+33834 field rules: 2665 judged on the registers as they stand; 27530 are about the order of stores, 3113 on fields that don't hold what was stored, 405 enforced by the hardware or keys, 121 name something this can't read
+read 487 words over Nexus (125 bus errors), the core running; 1.2 s; not read, halted by their SIU_HLTn bit: CRC DECFILTER_A DECFILTER_B DECFILTER_C DECFILTER_D DECFILTER_E DECFILTER_F DECFILTER_G DECFILTER_H DECFILTER_I DECFILTER_J DECFILTER_K DECFILTER_L DSPI_A DSPI_B DSPI_C DSPI_D DSPI_E EMIOS_0 EMIOS_1 ETPU_AB ETPU_C FEC FLEXCAN_A FLEXCAN_B FLEXCAN_C FLEXCAN_D LFAST M_CAN_0 M_CAN_1 PSI5_0 PSI5_1 SIPI SRX_0 SRX_1
+bus errors by block: CSE 2, EBI 8, IGF_1 1, REACM2 42, STCU2 72
+1807 passed, 3 failed (1 errors, 2 warnings), 846 unknown (a value not read), 9 at the field's reset value (listed last)
+  error PLLDIG.PLL1DV.MFD at 0xffe74028: holds 10, not one of [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34]
+    MPC5777C RM Rev. 8.1 §21.7.6 pp.836-837 (PLLDIG PLL1 Divider Register (PLLDIG_PLL1DV)) [00h to 09h and 23h to 7Fh Reserved; 10h-22h divide by 16-34 (0Ah-0Fh are in no row: taken as reserved)]
+  warning FCCU.CFG_TO.TO at 0xc3f800b8: holds 6, and as the registers stand this doesn't hold: CFG_TO.TO<=2
+    fix: CFG_TO.TO at most 2 (256 µs)
+    MPC5777C RM Rev. 8.1 §62.10.11 pp.3109-3110 (Configuration-State Timer Interval (FCCU_CFG_TO)); §62.1.1 pp.3063-3064 (FCCU register default values) [T_max = T16MHz x 2^(TO + 10): TO 2 is 4096 cycles, TO 3 8192, above FOSU_COUNT 8000. The reset value 6 (Table 62-1) is above it too (notes)]
+  warning FCCU.NCF_TO.TO at 0xc3f800b4: holds 65535, and as the registers stand this doesn't hold: NCF_TO.TO<8000
+    fix: NCF_TO.TO below 8000 (500 µs)
+    MPC5777C RM Rev. 8.1 §62.10.10 p.3109 (Noncritical Fault Timeout (FCCU_NCF_TO)); §62.1.1 pp.3063-3064 (FCCU register default values) [FOSU_COUNT is 8000 IRCOSC cycles (§62.1.1); TO counts T RC16MHz, the same clock. The reset value 0000_FFFFh is above it]
+at the SVD's reset value (nothing seen stored it: a block not set up, or a value the boot or the hardware put there):
+  warning SDADC_1.OSDR.OSD at 0xffe44014: holds 0, and as the registers stand this doesn't hold: OSDR.OSD>=23
+    fix: write OSDR.OSD >= 23
+    MPC5777C_3N45H Rev. 13 ERR006906 p.11 (SDADC: Invalid conversion data when output settling delay value is less than 23)
+  warning SDADC_2.OSDR.OSD at 0xc3e44014: holds 0, and as the registers stand this doesn't hold: OSDR.OSD>=23
+    fix: write OSDR.OSD >= 23
+    MPC5777C_3N45H Rev. 13 ERR006906 p.11 (SDADC: Invalid conversion data when output settling delay value is less than 23)
+  warning SDADC_3.OSDR.OSD at 0xffe48014: holds 0, and as the registers stand this doesn't hold: OSDR.OSD>=23
+    fix: write OSDR.OSD >= 23
+    MPC5777C_3N45H Rev. 13 ERR006906 p.11 (SDADC: Invalid conversion data when output settling delay value is less than 23)
+  warning SDADC_4.OSDR.OSD at 0xc3e48014: holds 0, and as the registers stand this doesn't hold: OSDR.OSD>=23
+    fix: write OSDR.OSD >= 23
+    MPC5777C_3N45H Rev. 13 ERR006906 p.11 (SDADC: Invalid conversion data when output settling delay value is less than 23)
+  error SDADC_1.MCR.TRIGSEL at 0xffe44000: holds 0, not one of [1, 2, 3, 8, 9, 10, 11, 12, 13]
+    MPC5777C RM Rev. 8.1 §29.1.1 pp.1051-1053 (SDADC triggers and synchronous start) [Table 29-2: TRIGSEL 0000 is Reserved for SDADC_1 (its own trigger output), 0100-0111 and 1110-1111 for every instance]
+  error PASS.LOCK3_PG0.PGL at 0xffff410c: holds 0, which the rule says never
+    fix: unlock the group with the password challenge (CHSEL, CIN0-CIN7), not by writing PGL
+    MPC5777C RM Rev. 8.1 §67.3.8 pp.3310-3313 (Password Group n - Lock 3 Status Register (PASS_LOCK3_PGn)) [a written 0 is dropped (only the challenge clears it); 'This bit may be set in software to lock the password group']
+  error PASS.LOCK3_PG1.PGL at 0xffff411c: holds 0, which the rule says never
+    fix: unlock the group with the password challenge (CHSEL, CIN0-CIN7), not by writing PGL
+    MPC5777C RM Rev. 8.1 §67.3.8 pp.3310-3313 (Password Group n - Lock 3 Status Register (PASS_LOCK3_PGn)) [a written 0 is dropped (only the challenge clears it); 'This bit may be set in software to lock the password group']
+  error PASS.LOCK3_PG2.PGL at 0xffff412c: holds 0, which the rule says never
+    fix: unlock the group with the password challenge (CHSEL, CIN0-CIN7), not by writing PGL
+    MPC5777C RM Rev. 8.1 §67.3.8 pp.3310-3313 (Password Group n - Lock 3 Status Register (PASS_LOCK3_PGn)) [a written 0 is dropped (only the challenge clears it); 'This bit may be set in software to lock the password group']
+  error PASS.LOCK3_PG3.PGL at 0xffff413c: holds 0, which the rule says never
+    fix: unlock the group with the password challenge (CHSEL, CIN0-CIN7), not by writing PGL
+    MPC5777C RM Rev. 8.1 §67.3.8 pp.3310-3313 (Password Group n - Lock 3 Status Register (PASS_LOCK3_PGn)) [a written 0 is dropped (only the challenge clears it); 'This bit may be set in software to lock the password group']
+(rc 0)
+$ dory e200 safety --khz 6000
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+(rc 0)
+$ dory e200 status --khz 6000
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+(rc 0)

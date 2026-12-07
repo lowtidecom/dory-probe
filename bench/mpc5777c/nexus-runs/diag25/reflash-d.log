@@ -1,0 +1,53 @@
++ D=/home/bench/dory-5777w/host/target/release/dory
++ PT=/home/bench/rp2350/bin/picotool
++ /home/bench/dory-5777w/host/target/release/dory info --probe 1C3EB85637B5D9F5 --json
++ head -c 600
+{"command":"info","elapsed_ms":4,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"chip_id":"0x20004927","clk_sys_hz":150000000,"engine":{"response_buffer":1040,"script_max":20480,"slots":8,"version":2},"firmware":{"build":"92bf3de","host_ops":1,"matches":true,"ops":1}},"tck_khz":null,"warnings":[]}
++ echo
+
++ /home/bench/dory-5777w/host/target/release/dory bootsel --probe 1C3EB85637B5D9F5 --json
+{"command":"bootsel","elapsed_ms":391,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"boot_rom":{"pid":"0x000f","serial":"1C3EB85637B5D9F5","vid":"0x2e8a"}},"tck_khz":null,"warnings":[]}
++ echo
+
+++ seq 1 20
++ for i in $(seq 1 20)
++ /home/bench/rp2350/bin/picotool info --ser 1C3EB85637B5D9F5
++ break
++ /home/bench/rp2350/bin/picotool info --ser 1C3EB85637B5D9F5
+Program Information
+ name:          debugprobe
+ version:       92bf3de
+ features:      PROBE UART INTERFACE ((uart_inst_t *)((uart_hw_t *)0x40078000u))
+                PROBE UART BAUDRATE 115200
+                PROBE UART1 INTERFACE ((uart_inst_t *)((uart_hw_t
+                *)0x40070000u))
+ binary start:  0x10000000
+ binary end:    0x100150a0
+ target chip:   RP2350
+ image type:    ARM Secure
++ /home/bench/rp2350/bin/picotool load -v -x /home/bench/dory-n7/diag25.uf2 --ser 1C3EB85637B5D9F5
+Family ID 'rp2350-arm-s' can be downloaded in absolute space:
+  00000000->02000000
+Loading into Flash:   [                              ]  0%Loading into Flash:   [=                             ]  4%Loading into Flash:   [==                            ]  9%Loading into Flash:   [====                          ]  14%Loading into Flash:   [=====                         ]  18%Loading into Flash:   [======                        ]  23%Loading into Flash:   [========                      ]  28%Loading into Flash:   [=========                     ]  33%Loading into Flash:   [===========                   ]  37%Loading into Flash:   [============                  ]  42%Loading into Flash:   [==============                ]  47%Loading into Flash:   [===============               ]  52%Loading into Flash:   [================              ]  56%Loading into Flash:   [==================            ]  61%Loading into Flash:   [===================           ]  66%Loading into Flash:   [=====================         ]  71%Loading into Flash:   [======================        ]  75%Loading into Flash:   [========================      ]  80%Loading into Flash:   [=========================     ]  85%Loading into Flash:   [===========================   ]  90%Loading into Flash:   [============================  ]  94%Loading into Flash:   [============================= ]  99%Loading into Flash:   [==============================]  100%
+Verifying Flash:      [                              ]  0%Verifying Flash:      [=                             ]  4%Verifying Flash:      [==                            ]  9%Verifying Flash:      [====                          ]  14%Verifying Flash:      [=====                         ]  18%Verifying Flash:      [======                        ]  23%Verifying Flash:      [========                      ]  28%Verifying Flash:      [=========                     ]  33%Verifying Flash:      [===========                   ]  37%Verifying Flash:      [============                  ]  42%Verifying Flash:      [==============                ]  47%Verifying Flash:      [===============               ]  52%Verifying Flash:      [================              ]  56%Verifying Flash:      [==================            ]  61%Verifying Flash:      [===================           ]  66%Verifying Flash:      [=====================         ]  71%Verifying Flash:      [======================        ]  75%Verifying Flash:      [========================      ]  80%Verifying Flash:      [=========================     ]  85%Verifying Flash:      [===========================   ]  90%Verifying Flash:      [============================  ]  94%Verifying Flash:      [============================= ]  99%Verifying Flash:      [==============================]  100%
+  OK
+
+The device was rebooted to start the application.
+++ seq 1 20
++ for i in $(seq 1 20)
++ /home/bench/dory-5777w/host/target/release/dory info --probe 1C3EB85637B5D9F5 --json
++ sleep 0.5
++ for i in $(seq 1 20)
++ /home/bench/dory-5777w/host/target/release/dory info --probe 1C3EB85637B5D9F5 --json
++ sleep 0.5
++ for i in $(seq 1 20)
++ /home/bench/dory-5777w/host/target/release/dory info --probe 1C3EB85637B5D9F5 --json
++ break
++ cat /tmp/n25-info.json
++ head -c 600
+{"command":"info","elapsed_ms":5,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"chip_id":"0x20004927","clk_sys_hz":150000000,"engine":{"response_buffer":1040,"script_max":20480,"slots":8,"version":2},"firmware":{"build":"unknown","host_ops":1,"matches":true,"ops":1}},"tck_khz":null,"warnings":[]}
++ echo
+
++ /home/bench/dory-5777w/host/target/release/dory e200 status --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+(JCOMP is up from here on. On the MPC5777C, once a core has halted (reset --halt counts), that holds the debug freeze through any go: SWT_A, PIT, STM, eMIOS channels with FREN and the other FRZ peripherals stay stopped until it goes (TR1); --tap-release lets it go at the end, which sets NCF 9 about 1 rise in 280)
+IDCODE 0x1837701d  OSR 0x201 [MCLK]

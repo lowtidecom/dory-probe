@@ -1,0 +1,6 @@
+PL11d, firmware 25c4318 (the TX words packed as the FIFO drains), written before the run (2026-12-07).
+PL11c (6f33fcd, packing forced inline, still all packed first) gave 160 us a DAP command at 6000 kHz and 365 at
+1500, against 167 and ~370 for 92bf3de: inlining took ~7 us of diag-e's ~46 us of packing.
+Predicted: the packing comes off the path, apart from the first word or two, so the DAP command drops by ~30-40 us:
+120-130 us at 6000 kHz and 325-340 at 1500. The record stays ~52 us; the hot PCs and the audit/safety lines as PL11c.
+If it stays near 160, the ~40 us isn't the packing and diag-e's split was wrong about where the time goes.
