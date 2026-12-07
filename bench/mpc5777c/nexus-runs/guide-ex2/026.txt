@@ -1,0 +1,3 @@
+$ dory e200 spr sprg0
+sprg0 (SPR 272) 0x12345678
+(rc 0)

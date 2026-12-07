@@ -1,0 +1,6 @@
+$ dory e200 etpu id
+IR 0b10010 ACCESS_AUX_eTPU            client IR captured 0b1111, DID 0x4822401d: NDEDI (eTPU_A/B)
+IR 0b10011 ACCESS_AUX_NXDM            client IR captured 0b1110, DID 0x00000001: not an eTPU Nexus
+IR 0b10110 ACCESS_AUX_eTPU_Secondary  client IR captured 0b1111, DID 0x4812401d: NSEDI (eTPU_C)
+IR 0b10111 ACCESS_AUX_NXDM_B          client IR captured 0b1110, DID 0x00000007: not an eTPU Nexus
+(rc 0)

@@ -1,0 +1,3 @@
+$ dory e200 wait --seconds 2
+halted at 0x0081ab2e: IAC2 (DBSR 0x00400010)
+(rc 0)

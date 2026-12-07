@@ -424,6 +424,8 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-flash-verify", &["flash", "verify", "e200.bin", "0x00801000", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-flash-erase", &["flash", "erase", "0x00800000", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-flash-erase-cse-refused", &["flash", "erase", "0x00600000", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-flash-crc-no-routine", &["flash", "crc", "4096", "--at", "0x00800000", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-pins-named-twice", &["e200", "pins", "193,EMIOS14", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-flash-shadow-refused", &["flash", "e200.bin", "0x00801000", "--shadow", "--fake", "e200z7", "--khz", "1000"]),
     ("e200-exec-e-ori", &["e200", "exec", "0x1BFFD000", "--wbbr", "0x1234", "--ffra", "--fake", "e200", "--khz", "1000"]),
     ("e200-once-jtag-id", &["e200", "once", "0x02", "--fake", "e200", "--khz", "1000"]),

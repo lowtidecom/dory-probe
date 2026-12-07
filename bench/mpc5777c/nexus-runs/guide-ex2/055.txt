@@ -1,0 +1,10 @@
+$ dory e200 top --samples 100
+100 samples in 1.12 s, nothing halted for them
+Core0 (latest branch target):
+  0x4007e6ce    100  100.0%  SRAM
+Core0: 100 reads found it in debug mode (halted by something else)
+Core1: held in reset (OSR RESET) in 100 reads; its PC FIFO is left from before, so those aren't counted
+eTPU engine A (CSSR, the channel in service; its microPC can't be read while it runs):
+  idle          100  100.0%
+  IDLER 0x025bba11 --> 0x029eb2c2
+(rc 0)

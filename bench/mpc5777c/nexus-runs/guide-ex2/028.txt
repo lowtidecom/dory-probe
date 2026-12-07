@@ -1,0 +1,4 @@
+$ dory e200 trace devb_dual_long.bin --at 0x40000000 --steps 8 --out /home/bench/dory-n49/bench/mpc5777c/nexus-runs/guide-ex2/trace.json
+8 steps recorded to /home/bench/dory-n49/bench/mpc5777c/nexus-runs/guide-ex2/trace.json: 8 steps (13.1 ms a step)
+(the part was reset and left running)
+(rc 0)

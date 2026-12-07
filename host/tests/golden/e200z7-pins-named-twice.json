@@ -1,0 +1,42 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 pins",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "idcode": "0x1837701d",
+      "imux": {
+        "imux0": "0x00000000",
+        "imux1": "0x00000000",
+        "imux10": "0x00000000",
+        "imux12": "0x00000000",
+        "imux2": "0x00000000",
+        "imux3": "0x00000000",
+        "imux4": "0x00000000",
+        "imux5": "0x00000000",
+        "imux7": "0x00000000"
+      },
+      "pads": [
+        {
+          "gpdi": 0,
+          "gpdo": 0,
+          "ibe": false,
+          "name": "EMIOS14",
+          "obe": false,
+          "ode": false,
+          "pa": 0,
+          "pad": 193,
+          "pcr": "0x0000",
+          "pull": "none"
+        }
+      ]
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

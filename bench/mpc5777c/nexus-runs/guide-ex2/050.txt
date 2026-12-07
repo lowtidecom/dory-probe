@@ -1,0 +1,8 @@
+$ dory e200 etpu break 0x1770 --engine c --wait 2
+breakpoint 1: BWC 0x40020000 BWA 0xfffc1770
+eTPU_C (NSEDI ENGINE1): running
+DC 0x00002000 DBE
+DS 0x00000000 
+(microPC and CFSR read 0 unless halted)
+dory e200 etpu break: no halt in 2 s
+(rc 3)

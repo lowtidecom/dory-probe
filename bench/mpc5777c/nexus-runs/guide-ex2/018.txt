@@ -1,0 +1,3 @@
+$ dory e200 nexus reg 9
+Nexus register 0x09: 0xffe00290 (OSR 0x201 [MCLK])
+(rc 0)

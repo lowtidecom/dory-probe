@@ -1,0 +1,5 @@
+$ dory e200 nexus watch 0x40040004 --write --seconds 2
+no store in 0x40040004..=0x40040007 in 2 s (185 polls of DC1)
+the core was in debug mode at some poll: something else halted it
+dory e200 nexus watch: no hit in 2 s
+(rc 3)

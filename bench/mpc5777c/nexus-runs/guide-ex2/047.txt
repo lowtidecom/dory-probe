@@ -1,0 +1,3 @@
+$ dory e200 etpu regs --engine c
+dory e200 etpu regs: regs: the engine must be halted inside a thread (DS 0x00000021: DBS SSS)
+(rc 2)

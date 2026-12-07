@@ -1,0 +1,26 @@
+$ dory e200 etpu regs --cpba 0x40
+eTPU_A (NDEDI ENGINE1): frame CPBA 0x40 as given (channel 0's CnCR CPBA 0x0: NOT the frame used), slots AID 0x20.. at 0xc3fc8280; P[23:0] put back
+the nonce slot reads 0x00000000, not 0xa59f1b: the frame is wrong, or the stores didn't land
+P[23:0]      0x000000
+P[31:24]     0x000000
+A            0x000000
+SR           0x000000
+DIOB         0x000000
+TCR1         0x000000
+TCR2         0x000000
+ERTA         0x000000
+ERTB         0x000000
+D            0x000000
+C            0x000000
+TPR          0x000000
+B            0x000000
+TRR          0x000000
+RAR          0x000000
+MACH         0x000000
+MACL         0x000000
+CHAN         0x000000
+CHAN_BASE    0x000000
+ENGINE_BASE  0x000000
+TB1R 0x000000 --> 0x000000, TB2R 0x000000 --> 0x000000 (bus, before and after)
+CFSR 0x00009000 before, 0x00009000 after (flags should be untouched)
+(rc 0)

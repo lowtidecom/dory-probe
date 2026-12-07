@@ -1,0 +1,6 @@
+$ dory e200 faults
+pc 0x0081ab42 (somewhere unmapped), msr 0x00009000
+srr0 0x0081ab2e srr1 0x00009000  csrr0 0x00000000 csrr1 0x00000000
+esr 0x00000000 []  dear 0x00000000  mcsr 0x00000000  ivpr 0x00810000
+RGM_FES 0x0000 RGM_DES 0x0000: no flags
+(rc 0)

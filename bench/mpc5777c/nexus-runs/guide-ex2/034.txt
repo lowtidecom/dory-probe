@@ -1,0 +1,6 @@
+$ dory e200 sample 0x40040004 --count 4 --seconds 1
+   0.002 s  0x00007fe8
+   0.253 s  0x00007fe8
+   0.505 s  0x00007fe8
+   0.756 s  0x00007fe8
+(rc 0)
