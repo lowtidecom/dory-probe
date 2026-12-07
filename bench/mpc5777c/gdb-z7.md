@@ -212,3 +212,10 @@ is taken as a stop and gdb goes on and hangs, which is why '?' gets W00 instead.
 Prediction: gdb prints 'Remote failure reply: Core1 is held in reset (OSR 0x241 [MCLK RESET]) ...' and 'The target
 is not running', and ends within a second or two; the server ends rc 1 with the same reason; OSR 0x201 after (Core1
 was never touched beyond the OSR read, Core0 never halted).
+
+### Run GD4 results (2026-12-06, `nexus-runs/gd4`, ~/dory-n43 = 5995095)
+
+As predicted, 3 boots of 3. gdb printed 'warning: Remote failure reply: Core1 is held in reset (OSR 0x241 [MCLK
+RESET]): nothing running to look at' and 'The target is not running (try extended-remote?)' and went on to its next
+command, 0.33-0.37 s from start to end, rc 0. The server ended rc 1 with the same reason in its JSON. OSR 0x201
+after each.

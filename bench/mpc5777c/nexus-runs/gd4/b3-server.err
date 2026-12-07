@@ -1,0 +1,14 @@
+dory: gdbserver on 127.0.0.1:3333, refusing: Core1 is held in reset (OSR 0x241 [MCLK RESET]): nothing running to look at (gdb gets this; waiting 10 s for it)
+<- qSupported:multiprocess+;swbreak+;hwbreak+;qRelocInsn+;fork-events+;vfork-events+;exec-events+;vContSupported+;QThreadEvents+;QThreadOptions+;no-resumed+;memory-tagging+;xmlRegisters=i386;error-message+
+-> E.Core1 is held in reset (OSR 0x241 [MCLK RESET]): nothing running to look at
+<- vCont?
+-> 
+<- vMustReplyEmpty
+-> 
+<- Hg0
+-> 
+<- qTStatus
+-> 
+<- ?
+-> W00
+rc 1

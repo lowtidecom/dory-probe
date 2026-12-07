@@ -1,0 +1,4 @@
+The target is set to big endian.
+warning: Remote failure reply: Core1 is held in reset (OSR 0x241 [MCLK RESET]): nothing running to look at
+The target is not running (try extended-remote?)
+AFTER

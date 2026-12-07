@@ -115,3 +115,22 @@ A refused program still writes clean, and an accepted one is clean by constructi
 to get one (UTEST ECC logic check, the flash's own ECC-inject test mode, an aborted program) are all UTEST or
 self-test territory, which G4 rules out, so item 1 stops here. ecc-inject stays as a tool: it says plainly
 when a program was refused and what the cells hold after.
+
+## Sixteenth list: Dory on an ECC-error block (2026-12-06)
+
+The coordinator asked for `flash verify`, `read` and `peek` to be checked on a flash block with a real ECC error, once
+H had one. H has none to give: its P275/P276 (dulse-bench 57e12c555) aborted C55 programs of 0 in Mid 1 after 0-8192
+loops, and every result read clean both ways (erased within 8 loops, one byte at 16, all 0 from 32; MCR 0x600, ERM SR
+0, no machine check, PEG clear on each abort). That's the same as X1/X2 here: neither an over-program nor an aborted
+program has made an ECC error on this part. So the check is still not done; nothing about these three commands on an
+ECC error is known from the bench.
+
+What I expect from reading the code, untested: `flash verify` on a C55 reads over Nexus in doublewords, so an
+uncorrectable doubleword would end the whole verify with a Nexus bus error (as NH1's halted blocks did), saying
+neither 'ECC' nor which doubleword, rather than reporting it among the differences. `peek`/`read` on a halted core
+are stuffed loads, which would machine-check (OSR ERR) and leave G8061's state until a step; on a running z7 they go
+over Nexus, as verify. Worth fixing if an ECC error ever turns up, but I'd rather not build it against a guess of what
+the part does.
+
+From H, worth having here: FCCU NCF 17 (FLASH_INIT) sets on every C55 erase and program, aborted or whole, and never
+on a read. `ecc-inject` clears the NCF bits that weren't set before it, which is why X1/X2 never showed it.

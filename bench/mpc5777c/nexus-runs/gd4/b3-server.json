@@ -1,0 +1,1 @@
+{"command":"e200 gdbserver","elapsed_ms":355,"error":{"hint":null,"kind":"target_fault","message":"Core1 is held in reset (OSR 0x241 [MCLK RESET]): nothing running to look at"},"findings":[],"level":null,"ok":false,"part":null,"probe":"1C3EB85637B5D9F5","result":{"idcode":"0x1837701d","peer":"127.0.0.1:38212","port":3333},"tck_khz":6000,"warnings":[]}

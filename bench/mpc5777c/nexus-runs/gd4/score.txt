@@ -1,0 +1,18 @@
+b1 gdb rc=0 in .3306 s
+b1   gdb: warning: Remote failure reply: Core1 is held in reset (OSR 0x241 [MCLK RESET]): nothing running to look at
+b1   gdb: The target is not running (try extended-remote?)
+b1   gdb: AFTER
+b1   server: rc 1 {"ok":false,"err":"Core1 is held in reset (OSR 0x241 [MCLK RESET]): nothing running to look at"}
+b1   IDCODE 0x1837701d  OSR 0x201 [MCLK]
+b2 gdb rc=0 in .3277 s
+b2   gdb: warning: Remote failure reply: Core1 is held in reset (OSR 0x241 [MCLK RESET]): nothing running to look at
+b2   gdb: The target is not running (try extended-remote?)
+b2   gdb: AFTER
+b2   server: rc 1 {"ok":false,"err":"Core1 is held in reset (OSR 0x241 [MCLK RESET]): nothing running to look at"}
+b2   IDCODE 0x1837701d  OSR 0x201 [MCLK]
+b3 gdb rc=0 in .3711 s
+b3   gdb: warning: Remote failure reply: Core1 is held in reset (OSR 0x241 [MCLK RESET]): nothing running to look at
+b3   gdb: The target is not running (try extended-remote?)
+b3   gdb: AFTER
+b3   server: rc 1 {"ok":false,"err":"Core1 is held in reset (OSR 0x241 [MCLK RESET]): nothing running to look at"}
+b3   IDCODE 0x1837701d  OSR 0x201 [MCLK]
