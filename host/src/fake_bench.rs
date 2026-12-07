@@ -26,6 +26,7 @@ pub const BENCHES: &[(&str, &str)] = &[
     ("e200z7-c1reset", "the e200z7 fake with Core1 held in reset, as the MPC5777C-DEVB's stock image leaves it (OSR 0x241)"),
     ("e200z7-ncf42", "the e200z7 fake with the FCCU's NCF 42 armed as session H's P46 leaves it (NCF_E1, NCF_TOE1, IRQ_ALARM_EN1 0x400): a Core1 halt is refused (G7398)"),
     ("e200z7-vector", "the e200z7 fake with the reset into debug at the vector, as the DEVB's is (G7376), and an RCHW at 0x20000: for `reset --halt --entry`"),
+    ("e200z7-etpuoff", "the e200z7 fake with the eTPU switched off, as the MPC5777C-DEVB's stock image leaves it: its host registers bus-error"),
     ("bs-t8", "a JTAG-DP and the DORY_T8 test part of tests/data/dory_t8.bsd"),
     ("not-arm", "a JTAG chain with no Arm TAP (JEP106 0x049 and 0x021) and no part file, an SW-DP behind it all the same"),
 ];
@@ -95,6 +96,14 @@ pub fn bench(name: &str) -> Option<Box<dyn Transport>> {
             f.max_request = 1040;
             f.run_limit = 10_000_000;
             f.reset_pc = 0xFFFF_FFFC;
+            Box::new(Named(f))
+        }
+        "e200z7-etpuoff" => {
+            let mut f = crate::fake_e200::FakeE200::new_z7();
+            f.jtag_id = Some(0x07C4_601D);
+            f.max_request = 1040;
+            f.run_limit = 10_000_000;
+            f.etpu_off = true;
             Box::new(Named(f))
         }
         "not-arm" => {

@@ -1,0 +1,26 @@
+{
+  "exit": 1,
+  "json": {
+    "command": "e200 etpu profile",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "target_fault",
+      "message": "no engine's CSSR could be read: each read bus-errors as a halted or disabled block does (RWCS 0x1000_0006), so the eTPU looks switched off (MDIS, or no clock)"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "errors": {
+        "eTPU_A": "transport: Nexus read at 0xc3fc0290: bus error (RWCS 0x10000006)",
+        "eTPU_C": "transport: Nexus read at 0xffe00290: bus error (RWCS 0x10000006)"
+      },
+      "idcode": "0x1837701d"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

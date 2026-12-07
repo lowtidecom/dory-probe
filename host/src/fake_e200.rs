@@ -156,6 +156,8 @@ pub struct FakeE200 {
     pub core1_held: bool,
     /// a core on a very slow clock (SIU_SYSDIV /16, P159): a stuffed instruction never completes, until a pin reset
     pub sick: bool,
+    /// the eTPU switched off, as the DEVB's stock image leaves it: every read of its host registers bus-errors
+    pub etpu_off: bool,
 }
 
 /// One core's half of the fake: its OnCE, registers, where it runs, and its Nexus 3 access
@@ -340,6 +342,7 @@ impl FakeE200 {
             core1: None,
             core1_held: false,
             sick: false,
+            etpu_off: false,
             active: 0,
             par: false,
         };
@@ -425,7 +428,7 @@ impl FakeE200 {
             0xFFE0_0000..=0xFFE0_0FFF => 0xFFE0_0000,
             _ => return None,
         };
-        if n != 4 || !a.is_multiple_of(4) {
+        if self.etpu_off || n != 4 || !a.is_multiple_of(4) {
             return Some(None);
         }
         let ab = base == 0xC3FC_0000;

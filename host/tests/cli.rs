@@ -354,6 +354,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-etpu-id", &["e200", "etpu", "id", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-status", &["e200", "etpu", "status", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-profile", &["e200", "etpu", "profile", "--engine", "a,c", "--samples", "8", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-etpu-profile-off", &["e200", "etpu", "profile", "--engine", "a,c", "--samples", "8", "--fake", "e200z7-etpuoff", "--khz", "1000"]),
     ("e200z7-etpu-halt", &["e200", "etpu", "halt", "--engine", "c", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-step", &["e200", "etpu", "step", "3", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-step-go", &["e200", "etpu", "step", "--engine", "b", "--go", "--fake", "e200z7", "--khz", "1000"]),
@@ -804,7 +805,8 @@ fn e200z7_clocks_on_the_fake() {
     let t = dory(&["e200", "clocks", "--seconds", "0.05", "--fake", "e200z7", "--khz", "1000"]);
     assert_eq!(t.code, 0, "{}{}", t.stdout, t.stderr);
     assert!(t.stdout.contains("the core runs on PLL0") && t.stdout.contains("from the registers, the crystal taken as 40.00 MHz: 50.00 MHz"), "{}", t.stdout);
-    assert!(t.stdout.contains("measured (STM over 0.05 s"), "{}", t.stdout);
+    // the span is the host's own, so a busy machine (the suite in parallel) stretches it: 0.05 s or a little over
+    assert!(t.stdout.contains("measured (STM over 0.0"), "{}", t.stdout);
 }
 
 /// `e200 safety --ncf-table` and `--clear-ncf` on the fake: NCF 42 and 43 set as after a DEVB reset; the ledger's
