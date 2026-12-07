@@ -750,6 +750,22 @@ mod tests {
     use crate::e200_fast::{EngineJtag, ModelRunner};
     use crate::fake_e200::FakeE200;
 
+    /// HWSM PB31: software that owns DAC1 as a stack limit keeps it under DORY_SW_DEBUG; without it attach
+    /// takes EDM, as Dory's own `watch` needs (the control)
+    #[test]
+    fn a_dac_the_software_owns_stays_the_softwares_under_sw_debug() {
+        for (sw, edm) in [(false, true), (true, false)] {
+            let mut f = FakeE200::new_z7();
+            f.dbcr0 = crate::e200::dbcr0::DAC1W;
+            let mut d = Dap::new(f);
+            d.connect(crate::dap::Port::Jtag).unwrap();
+            let o = Once::attach_core_with(d, true, crate::e200::IR_ACCESS_AUX_TAP_ONCE, sw).unwrap();
+            assert!(!o.halted());
+            assert_eq!(o.j.transport.edbcr0 & crate::e200::edbcr0::EDM != 0, edm, "sw_debug {sw}");
+            assert_eq!(o.j.transport.dbcr0 & crate::e200::dbcr0::DAC1W, crate::e200::dbcr0::DAC1W, "the enable is left alone");
+        }
+    }
+
     fn z7() -> Once<Dap<FakeE200>> {
         let mut d = Dap::new(FakeE200::new_z7());
         d.connect(crate::dap::Port::Jtag).unwrap();

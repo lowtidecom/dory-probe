@@ -562,6 +562,9 @@ fn err(s: impl Into<String>) -> Error {
 /// clobbered, put back before the core runs again.
 pub struct Once<J: Jtag> {
     pub j: J,
+    /// The target's software owns DBCR0's IAC/DAC events (DORY_SW_DEBUG, HWSM PB31: DAC1/DAC2 as stack limits that
+    /// must end in a machine check): attach and detour don't take EDM back for them (list 30)
+    pub sw_debug: bool,
     pub entry: Option<Cpuscr>,
     pub(crate) saved: Vec<(u32, u32)>,
     /// A PC to use for the debugger's own instructions when the entry PC is invalid (after a reset into
@@ -607,7 +610,12 @@ impl<J: Jtag> Once<J> {
 
     /// [`Once::attach`] to the OnCE `aux_ir` selects: ACCESS_AUX_TAP_ONCE for Core0, ACCESS_AUX_ONCE_1 for an
     /// MPC5777C's Core1
-    pub fn attach_core(mut j: J, tlr: bool, aux_ir: u32) -> Result<Once<J>, Error> {
+    pub fn attach_core(j: J, tlr: bool, aux_ir: u32) -> Result<Once<J>, Error> {
+        Self::attach_core_with(j, tlr, aux_ir, std::env::var_os("DORY_SW_DEBUG").is_some_and(|v| !v.is_empty() && v != "0"))
+    }
+
+    /// [`Once::attach_core`] with `sw_debug` given rather than read from DORY_SW_DEBUG
+    pub fn attach_core_with(mut j: J, tlr: bool, aux_ir: u32, sw_debug: bool) -> Result<Once<J>, Error> {
         if tlr {
             j.tlr()?;
         }
@@ -616,19 +624,20 @@ impl<J: Jtag> Once<J> {
         let cap = value(&r[0]) as u32;
         if cap & 0b11 != 0b01 {
             if !tlr {
-                return Self::attach_core(j, true, aux_ir);
+                return Self::attach_core_with(j, true, aux_ir, sw_debug);
             }
             return Err(err(format!("the JTAGC's IR captured {cap:#07b}, not 0bxxx01: not a JTAGC, or no target")));
         }
-        let mut o = Once { j, entry: None, saved: vec![], safe_pc: 0, exec_pc: None, timeout: Duration::from_millis(500), last_osr: Osr(0), redone: 0, once_id: 0, aux_ir, halt_gate: None, halts: 0, zero_padded: vec![], busy_pad: 0, busy_pad_max: 16 };
+        let mut o = Once { j, sw_debug, entry: None, saved: vec![], safe_pc: 0, exec_pc: None, timeout: Duration::from_millis(500), last_osr: Osr(0), redone: 0, once_id: 0, aux_ir, halt_gate: None, halts: 0, zero_padded: vec![], busy_pad: 0, busy_pad_max: 16 };
         let s = o.status()?;
         if !s.valid() {
             return Err(err(format!("OnCE status {s} hasn't its fixed 0b001: the OnCE TAP didn't answer")));
         }
         o.once_id = o.read32(rs::JTAG_ID)?;
         // The e200z759n3's EDBCR0 is reset whenever the JTAGC takes the TAP back (each dory command's end): the
-        // breakpoint enables in DBCR0 survive, EDM doesn't, so set it again while there are any (bench 2026-12-04)
-        if o.has_edbsr() && o.read32(rs::DBCR0)? & dbcr0::USER != 0 {
+        // breakpoint enables in DBCR0 survive, EDM doesn't, so set it again while there are any (bench 2026-12-04).
+        // Not when the software owns them (sw_debug): EDM would send its DAC hits to us instead of a machine check
+        if o.has_edbsr() && !o.sw_debug && o.read32(rs::DBCR0)? & dbcr0::USER != 0 {
             o.write32(rs::EDBCR0, edbcr0::EDM | edbcr0::DNH_EN)?;
         }
         if s.debug() {
@@ -653,7 +662,7 @@ impl<J: Jtag> Once<J> {
         if !s.valid() {
             return Err(err(format!("OnCE status {s} hasn't its fixed 0b001 coming back from a detour")));
         }
-        if self.has_edbsr() && self.read32(rs::DBCR0)? & dbcr0::USER != 0 {
+        if self.has_edbsr() && !self.sw_debug && self.read32(rs::DBCR0)? & dbcr0::USER != 0 {
             self.write32(rs::EDBCR0, edbcr0::EDM | edbcr0::DNH_EN)?;
         }
         r
