@@ -912,6 +912,48 @@ catches it. Numbers and captures in `bench/la-2026-12-03/` and `outbox/2026-12-0
 Found on the way: uart_tx's stop bit lands 40-90 us early at 1200-9600 (bus.rs, each byte runs short), and the
 pkg_cli warning that core-direct's UART "isn't seen to work" is stale now that the capture sees it working.
 
+## MPC5777C: where it stands (2026-12-07)
+
+Start here. How to use every command, with real output, is [docs/mpc5777c.md](docs/mpc5777c.md); the dated
+sections after this one are the journal (what was tried, the runs, the G numbers), kept as written.
+
+Done and on master, each run on the DEVB: reset/halt/step/regs/SPRs and breakpoints on both cores (Core1 never
+halted unless asked, behind the lockstep guard), Nexus 3 reads and writes with the core running, run-ram, load, stub,
+trace, C55 flash (program, plan, verify, erase, crc, and gdb `load`), pins and `[clocks]`, `count`, `pmc`, `pcfifo`,
+`profile` and `etpu profile` looped on the probe (G8364), `top`, `dis`, `coverage`, `safety` with `--watch`,
+`--clear-ncf` and M's NCF table (G8366), `edma`, the bus-client and data-trace watches, every `etpu` debug command,
+gdbserver with watchpoints, `monitor` commands and Core1 as a read-only thread (G8365), the sick-core reset,
+`ecc-inject` (which shows the C55 won't make one), and a fake-target case for every one of these (f5700a8). Closed
+along the way: G7376, G7398, G7399, G7412, G7413, G7900, G8061 (behaviour; the cause is item 8), G8064, G8066-G8068,
+G8360-G8371, Q12, RA1, the poke fault.
+
+Open, most useful first:
+
+1. `top` still loops on the host (both PC FIFOs and CSSR, about 10 ms a sample). The probe loop that made `profile`
+   5.5x faster would fit it as is.
+2. JCOMP at exit: kept up is the default (no NCF 9, G7399), but it holds the debug freeze, so every FRZ-1 timer
+   (SWT_A, PIT, STM) stops for as long as the pin is up. `--tap-release` is the other way. The owner's or the
+   coordinator's call; nothing to build.
+3. gdb: no VLE disassembly in gdb itself (`monitor dis` does it), and no vCont/non-stop, so gdb shows Core1's
+   thread as stopped while it runs and a `stepi` on it gets a warning.
+4. eTPU: data watchpoints (BWD) and a run-to-microPC; `etpu break` is the instruction breakpoint only.
+5. C55: the erased-block check reads the block twice at 118 KB/s (2.2 s each); 64-bit Nexus reads would halve it.
+6. G8082: with an MPU that gives the debugger nothing, `--khz auto`'s clock read fails every command. Written down,
+   not to be built yet (coordinator, 2026-12-06).
+7. An ECC error made some other way (the C55 refuses the double program), if one is wanted, before `flash verify`'s
+   error path is touched.
+8. G8061's cause: the PBRIDGE/XBAR error registers over Nexus. What it does is settled.
+9. BSDL/EXTEST: no cell map for the boundary scan yet, and three held pads (ETPUA26, ETPUC5, ETPUC6) the DEVB board
+   file doesn't cover.
+10. Q11: the e200z759n3 core errata, which nxp.com won't give a script. The owner's to fetch.
+11. The probe loop's 256 us a PC FIFO pass looks paced by something; not looked at.
+12. eTPU halt timing against Core0's debug freeze: TCR1 measured, the thread timing under CBI+DBE not.
+13. Not wired on the DEVB, so not doable: EVTO/EVTI, the Nexus message queue (MDO/MSEO). PMC watchpoints into WT
+    could be built but nobody has asked.
+
+Rules that stay: never censorship, passwords, DCF/UTEST, the TDM diary, self-tests or PLL changes (G4); never drive
+pads 440/450; never halt Core1 on a board whose software arms NCF 42; leave the board on stock with Core0 running.
+
 ## MPC5777C on the MPC5777C-DEVB (2026-12-04, branch mpc5777c)
 
 Bench: NXP MPC5777C-DEVB on bench-d9 (bench@192.168.1.34), Dory 1C3EB85637B5D9F5 (the MPC5606BK's) on J115:
@@ -1549,3 +1591,22 @@ straight after PL1 (skipping the 90 s turn for H and eTPU). Next time: let a que
 
 Next: `top` still loops on the host (both FIFOs and CSSR); the same treatment would make it about 5x faster. The
 256 us a PC FIFO pass looks paced by something; not looked at.
+
+## N's twentieth list (G8367-G8374, 2026-12-07)
+
+| What | Result | Where |
+|---|---|---|
+| the owner's guide | docs/mpc5777c.md: every MPC5777C command with one example from the DEVB (four board runs, guide-ex to guide-ex4, all today), the board rules and the known limits; the README's guide moved there, with a pointer left | docs/mpc5777c.md, nexus-runs/guide-ex* |
+| fake coverage | every MPC5777C command has a fake case now (f5700a8, 577fd21); the one path without one is `etpu regs` succeeding, as the fake doesn't simulate forced microinstructions | host/tests/cli.rs |
+| G8367 | a z7 SRAM write that ends mid-doubleword in never-written SRAM fills the other word with 0 and says so (stub, load and poke of an odd word count failed on the fake's fresh SRAM) | f5700a8 |
+| G8368 | `e200 pins` gave a pad named twice (193 and EMIOS14) two rows; one now. Board re-check in guide-ex2 | 75ac3d8, 577fd21 |
+| G8369 | `etpu profile` on a switched-off eTPU printed two fallback notes before its refusal; one CSSR read first, the refusal alone (board: guide-ex2). Fake `e200z7-etpuoff` | c088167 |
+| G8370 | the z7 clocks fake test failed when the suite ran under load (its span is the host's); `e200 clocks`' help named only the MPC5606BK | c088167, 480de26 |
+| G8371 | `etpu regs --cpba` on a frame without the nonce printed that frame's words as the registers, rc 0; now rc 1 with the reason. guide-ex4: the error with `--cpba 0x40`, and channel 3's frame found by the nonce without it | 44d511c |
+| G8372 | `nexus bus-watch` on eDMA_A's stock buffer: nothing moved, as in nexus-bus.md. Written into the guide as a limit | guide-ex2 |
+| G8373 | `flash crc` has no C55 routine and says so; the guide points at `flash verify` | guide-ex2 |
+| G8374 | DORY-NEXT's MPC5777C part: "where it stands" up front, closed and open (ranked), the dated sections kept as the journal | this file |
+
+guide-ex3 took the lock inside guide-ex2's 90 s gap (I started it while the first lockrun was still sleeping), so
+other sessions didn't get their turn between them. guide-ex2's own script left Core0 halted at a watchpoint
+before `sample` and `nexus watch`, which is why those two are from guide-ex3. Board left on stock, Core0 running.
