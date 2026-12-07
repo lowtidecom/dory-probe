@@ -177,7 +177,7 @@ static inline void wr16(uint8_t *p, uint16_t v) { p[0] = v; p[1] = v >> 8; }
 static inline void wr32(uint8_t *p, uint32_t v) { p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24; }
 
 /* Write all of buf, waiting for room; gives up if USB goes away */
-static void tx_all(const uint8_t *buf, uint32_t n)
+static void __not_in_flash_func(tx_all)(const uint8_t *buf, uint32_t n)
 {
     while (n) {
         if (!tud_vendor_mounted()) return;
@@ -192,15 +192,53 @@ static void tx_all(const uint8_t *buf, uint32_t n)
     }
 }
 
-static void send_frame(const uint8_t *hdr, uint32_t hn, const uint8_t *body, uint32_t bn)
+/* A frame goes into TinyUSB's FIFO in one write. Replies are flushed at once; a script's RECORDs aren't: TinyUSB
+ * sends a packet whenever the FIFO passes 64 bytes, and the job flushes the rest at DONE, before a wait, or once
+ * it's 1 ms old (tx_flush_if). Flushing every record cost ~50 us each (G8472, DORY-NEXT pacing). The host reads a
+ * byte stream, so the wire format doesn't change. */
+static uint8_t txb[2 + 16 + RBUF];
+static bool tx_pending;
+static uint32_t tx_since;
+
+static void __not_in_flash_func(send_frame_x)(const uint8_t *hdr, uint32_t hn, const uint8_t *body, uint32_t bn,
+                                             bool flush)
 {
-    uint8_t len[2];
-    wr16(len, (uint16_t)(hn + bn));
     xSemaphoreTake(tx_lock, portMAX_DELAY);
-    tx_all(len, 2);
-    tx_all(hdr, hn);
-    if (bn) tx_all(body, bn);
-    tud_vendor_write_flush();
+    if (2 + hn + bn <= sizeof txb) {
+        wr16(txb, (uint16_t)(hn + bn));
+        memcpy(txb + 2, hdr, hn);
+        if (bn) memcpy(txb + 2 + hn, body, bn);
+        tx_all(txb, 2 + hn + bn);
+    } else {
+        uint8_t len[2];
+        wr16(len, (uint16_t)(hn + bn));
+        tx_all(len, 2);
+        tx_all(hdr, hn);
+        if (bn) tx_all(body, bn);
+    }
+    if (flush) {
+        tud_vendor_write_flush();
+        tx_pending = false;
+    } else if (!tx_pending) {
+        tx_pending = true;
+        tx_since = time_us_32();
+    }
+    xSemaphoreGive(tx_lock);
+}
+
+static void __not_in_flash_func(send_frame)(const uint8_t *hdr, uint32_t hn, const uint8_t *body, uint32_t bn)
+{
+    send_frame_x(hdr, hn, body, bn, true);
+}
+
+/* flush unsent RECORDs: now, or only once the oldest is 1 ms old */
+static void __not_in_flash_func(tx_flush_if)(bool now)
+{
+    if (!tx_pending) return;
+    if (!now && time_us_32() - tx_since < 1000) return;
+    xSemaphoreTake(tx_lock, portMAX_DELAY);
+    if (tx_pending && tud_vendor_mounted()) tud_vendor_write_flush();
+    tx_pending = false;
     xSemaphoreGive(tx_lock);
 }
 
@@ -284,7 +322,7 @@ static void __not_in_flash_func(emit)(uint8_t slot, const uint8_t *data, uint16_
     wr32(h + 1, time_us_32());
     h[5] = slot;
     wr16(h + 6, n);
-    send_frame(h, 8, data, n);
+    send_frame_x(h, 8, data, n, false);
     st_emit_us += time_us_32() - t;
     st_emits++;
 }
@@ -483,6 +521,7 @@ static void __not_in_flash_func(job)(void *arg)
         uint8_t reason = 0;
         memset(slot_len, 0xFF, sizeof slot_len); /* 0xFFFF: nothing yet, so the first DAPCHG emits */
         while (pc < script_len) {
+            tx_flush_if(false);
             if (stop_req) { reason = 1; break; }
             const uint8_t *p = script + pc;
             uint32_t n = op_len(p, script_len - pc);
@@ -518,6 +557,7 @@ static void __not_in_flash_func(job)(void *arg)
                 /* Sleep all but the last ms or so in ticks (50 us each), then busy-wait to the deadline. It slept
                  * us / 1000 whole ms before, so a 2.5 ms wait was 2 ms (docs/153's capture of a 1200 baud UART). */
                 uint32_t us = rd32(p + 1), end = time_us_32() + us;
+                tx_flush_if(true);
                 if (us >= 2000) vTaskDelay((us - 1000) / (1000000 / configTICK_RATE_HZ));
                 while ((int32_t)(time_us_32() - end) < 0) tight_loop_contents();
                 break;
@@ -528,6 +568,7 @@ static void __not_in_flash_func(job)(void *arg)
                 uint16_t off = rd16(q);
                 uint32_t mask = rd32(q + 2), val = rd32(q + 6), tmo = rd32(q + 10), w0 = time_us_32();
                 for (;;) {
+                    tx_flush_if(false);
                     dap_run(p + 3, cl);
                     if ((R_word(off) & mask) == val) break;
                     if (stop_req) { reason = 1; next = script_len; break; }
@@ -617,6 +658,7 @@ static void __not_in_flash_func(job)(void *arg)
             case 0x13: {
                 uint32_t waited = 0;
                 uint8_t rec[9];
+                tx_flush_if(true);
                 rec[0] = dory_trig_wait(rd32(p + 2), &waited);
                 wr32(rec + 1, waited);
                 wr32(rec + 5, dory_trig_measured()); /* before the disarm: it reads the machine's RX FIFO */
