@@ -416,7 +416,7 @@ pub static TABLE: &[Cmd] = &[
     c(&["e200", "clear"], &[pos_opt("WHAT", Text, "an address, or all (the default)")], JT, Inspect, "clear breakpoints and watchpoints", e2::clear),
     c(&["e200", "breaks"], &[], JT, Inspect, "the breakpoints and watchpoints set", e2::breaks),
     c(&["e200", "wait"], &[opt("--seconds", Float, "", "(10)")], JT, Inspect, "wait for a halt (exit 3 if still running)", e2::wait),
-    c(&["e200", "clocks"], &[opt("--seconds", Float, "", "the STM measurement (1)")], JT, Inspect, "MPC5606BK: the core clock from ME/CGM, measured with the STM, and the crystal it implies", e2::clocks),
+    c(&["e200", "clocks"], &[opt("--seconds", Float, "", "the STM measurement (1)")], JT, Inspect, "the core clock from the registers (MPC5606BK ME/CGM, MPC5777C SIU/PLLDIG), measured with the STM, and the crystal it implies", e2::clocks),
     c(&["e200", "faults"], &[], JT, Inspect, "the exception registers and the reset flags", e2::faults),
     c(
         &["e200", "profile"],

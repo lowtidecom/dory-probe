@@ -7854,7 +7854,7 @@
           "command": "e200 clocks",
           "level": "inspect",
           "level_note": "",
-          "summary": "MPC5606BK: the core clock from ME/CGM, measured with the STM, and the crystal it implies"
+          "summary": "the core clock from the registers (MPC5606BK ME/CGM, MPC5777C SIU/PLLDIG), measured with the STM, and the crystal it implies"
         },
         {
           "args": [
