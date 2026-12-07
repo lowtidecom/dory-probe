@@ -1,0 +1,71 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 regs",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "idcode": "0x1837701d",
+      "regs": {
+        "cpuscr": {
+          "ctl": 2,
+          "ir": 2013265920,
+          "msr": 0,
+          "pc": 12288,
+          "wbbr_hi": 0,
+          "wbbr_lo": 0
+        },
+        "cr": 0,
+        "ctr": 0,
+        "esr": 0,
+        "gpr": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1515870810
+        ],
+        "lr": 0,
+        "pvr": 2172583936,
+        "srr0": 0,
+        "srr1": 0,
+        "svr": 0,
+        "xer": 0
+      },
+      "was_running": true
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

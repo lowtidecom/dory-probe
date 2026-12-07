@@ -31,6 +31,10 @@ fn fixtures() -> PathBuf {
     w("e200.bin", &[0x78, 0, 0, 0, 0x78, 0, 0, 0]);
     // the e200 fake's two-instruction stub (src/e200.rs's test): add(a, b), then the stop
     w("e200-stub.json", br#"{"part":"mpc5606bk","load":"0x40001000","bytes":"04430004000000000000","zero_from":"0x40001010","zero_len":16,"stop":"0x40001004","stack_top":"0x40002000","functions":{"add":{"addr":"0x40001000"}}}"#);
+    // the same stub for the MPC5777C fake: 10 bytes, so the load ends mid-doubleword in SRAM never written (G8367)
+    w("z7-stub.json", br#"{"part":"mpc5777c","load":"0x40001000","bytes":"04430004000000000000","zero_from":"0x40001010","zero_len":16,"stop":"0x40001004","stack_top":"0x40002000","functions":{"add":{"addr":"0x40001000"}}}"#);
+    // three e_b . words: a load that ends mid-doubleword (G8367)
+    w("e200-12.bin", &[0x78, 0, 0, 0, 0x78, 0, 0, 0, 0x78, 0, 0, 0]);
     w("m4-stub.json", br#"{"part":"fake","load":"0x20000100","bytes":"7047000000be0000","zero_from":"0x20000108","zero_len":0,"stop":"0x20000104","stack_top":"0x20001000","functions":{"ret":{"addr":"0x20000101"}}}"#);
     w("syms.txt", b"main 0x08000100\nloop 0x08000104\n");
     // docs/153's spike: run 3's capture of PD5 on the F407 board (GP0-GP7 at 1 MHz), hello 9600 and CR LF
@@ -368,6 +372,25 @@ const CASES: &[(&str, &[&str])] = &[
     // G7398: a Core1 halt with lockstep on (the fakes' SIU_LOCKSTEP LSE 1)
     ("e200z7-dis-bad-addr", &["e200", "dis", "0xZZ", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-safety", &["e200", "safety", "--fake", "e200z7", "--khz", "1000"]),
+    // every MPC5777C command on its own fake (twentieth list): these had only the generic e200 fake's case
+    ("e200z7-doctor", &["e200", "doctor", "--fake", "e200z7"]),
+    ("e200z7-id", &["e200", "id", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-regs", &["e200", "regs", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-set-pc", &["e200", "set-pc", "0x40000000", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-watchpoint", &["e200", "watchpoint", "0x40000000", "--write", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-breaks", &["e200", "breaks", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-wait-timeout", &["e200", "wait", "--seconds", "0.05", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-faults", &["e200", "faults", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-sample", &["e200", "sample", "0xC3F90004", "--count", "2", "--seconds", "0.01", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-once-jtag-id", &["e200", "once", "0x02", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-exec-e-ori", &["e200", "exec", "0x1BFFD000", "--wbbr", "0x1234", "--ffra", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-poke", &["e200", "poke", "0x40000000", "0x11223344", "0x55667788", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-poke-odd-fresh", &["e200", "poke", "0x40003000", "1", "2", "3", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-read", &["e200", "read", "0xC3F90004", "8", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-load", &["e200", "load", "e200.bin", "--at", "0x40000000", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-load-odd-fresh", &["e200", "load", "e200-12.bin", "--at", "0x40000000", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-run-ram", &["e200", "run-ram", "e200-12.bin", "--at", "0x40000000", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-stub", &["e200", "stub", "--image", "z7-stub.json", "add:40:2", "add:0x10:0x20", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-edma", &["e200", "edma", "--fake", "e200z7", "--khz", "1000", "--channel", "0,63"]),
     ("e200z7-coverage-none", &["e200", "coverage", "--fake", "e200z7", "--khz", "1000", "--seconds", "0"]),
     ("e200z7-top", &["e200", "top", "--samples", "5", "--gap-ms", "0", "--fake", "e200z7", "--khz", "1000"]),
@@ -772,6 +795,16 @@ fn e200_etpu_profile_on_the_fake() {
     assert!(t.stdout.contains("ch1   CFS 1  function 1"), "{}", t.stdout);
     assert!(!t.stdout.contains("eTPU_B"), "{}", t.stdout);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// `e200 clocks` on the MPC5777C fake: its measured clock follows the host's own timing, so not a golden; the
+/// register reading is fixed (PLL0, 50 MHz from a 40 MHz crystal) and the measurement agrees with it roughly
+#[test]
+fn e200z7_clocks_on_the_fake() {
+    let t = dory(&["e200", "clocks", "--seconds", "0.05", "--fake", "e200z7", "--khz", "1000"]);
+    assert_eq!(t.code, 0, "{}{}", t.stdout, t.stderr);
+    assert!(t.stdout.contains("the core runs on PLL0") && t.stdout.contains("from the registers, the crystal taken as 40.00 MHz: 50.00 MHz"), "{}", t.stdout);
+    assert!(t.stdout.contains("measured (STM over 0.05 s"), "{}", t.stdout);
 }
 
 /// `e200 safety --ncf-table` and `--clear-ncf` on the fake: NCF 42 and 43 set as after a DEVB reset; the ledger's

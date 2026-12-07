@@ -1163,6 +1163,7 @@ pub fn poke(ctx: &mut Ctx) -> Result<(), Fail> {
     let vals = ctx.nums("VALUE");
     halted(ctx, |ctx, o| {
         o.write_words(a, &vals)?;
+        zero_padded(ctx, o);
         let back = o.read_words(a, vals.len())?;
         for (i, x) in back.iter().enumerate() {
             ctx.say(format!("{:#010x}: {x:#010x}{}", a + 4 * i as u32, if *x != vals[i] { format!(" (wrote {:#010x})", vals[i]) } else { String::new() }));
@@ -1261,6 +1262,20 @@ pub fn reset(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
+/// Say which words a z7 SRAM write filled with 0 to finish a doubleword (G8367), once
+fn zero_padded<J: dory_probe::e200::Jtag>(ctx: &mut Ctx, o: &mut Once<J>) {
+    if o.zero_padded.is_empty() {
+        return;
+    }
+    let w: Vec<String> = o.zero_padded.drain(..).map(hex).collect();
+    ctx.note(format!(
+        "SRAM keeps ECC per doubleword and {} next to the write had never been written (it read as an ECC error), so {} written as 0 to finish the doubleword",
+        w.join(", "),
+        if w.len() == 1 { "it was" } else { "they were" }
+    ));
+    ctx.put("zero_padded", w);
+}
+
 pub fn load(ctx: &mut Ctx) -> Result<(), Fail> {
     let path = ctx.req("FILE").to_string();
     let at = ctx.num("--at").unwrap();
@@ -1270,6 +1285,7 @@ pub fn load(ctx: &mut Ctx) -> Result<(), Fail> {
         let t = Instant::now();
         o.write_words(at, &words)?;
         let ws = t.elapsed().as_secs_f64();
+        zero_padded(ctx, o);
         let t = Instant::now();
         let back = o.read_words(at, words.len())?;
         let rs = t.elapsed().as_secs_f64();
@@ -1313,6 +1329,7 @@ pub fn run_ram(ctx: &mut Ctx) -> Result<(), Fail> {
         }
         let t = Instant::now();
         o.write_words(at, &words)?;
+        zero_padded(ctx, o);
         let back = o.read_words(at, words.len())?;
         if back != words {
             return Err(Fail::new("target_fault", format!("{path} didn't read back at {at:#010x}")));
@@ -1357,6 +1374,7 @@ pub fn stub(ctx: &mut Ctx) -> Result<(), Fail> {
         }
         let t = Instant::now();
         e200::load_stub(o, &img)?;
+        zero_padded(ctx, o);
         ctx.say(format!("{}: {} bytes at {:#010x} ({} ms)", img.part, img.bytes.len() / 2, img.load, t.elapsed().as_millis()));
         let mut out = vec![];
         for (c, (name, a)) in &calls {

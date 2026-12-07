@@ -36,6 +36,9 @@ pub const EDBSR_ONCE_IDS: [u32; 1] = [0x07C4_601D];
 /// On a z7, [`Once::write_words`] from here up is word stores, not doubleword pairs: the MPC5777C's peripheral
 /// bridges (PBRIDGE_B 0xC3F8_0000 on, eTPU at 0xC3FC_0000, PBRIDGE_A 0xFFE0_0000 on) have no 64-bit ECC to keep and
 /// holes next to real registers. SRAM (0x4000_0000) and everything else below keep the pairs.
+/// The MPC5777C's system SRAM, 512 KB from 0x4000_0000, ECC per doubleword
+pub const SRAM_Z7: u32 = 0x4000_0000;
+pub const SRAM_Z7_LEN: u32 = 0x8_0000;
 pub const PERIPH_64_OFF: u32 = 0xC000_0000;
 /// The JTAGC's Capture-IR value as read on the MPC5606BK (0N13E) 2026-11-29. RM rev 2 §35.7.1 says
 /// 0b10101; the silicon gives the plain 1149.1 0b00001. Only the `..01` is checked.
@@ -581,6 +584,9 @@ pub struct Once<J: Jtag> {
     pub halt_gate: Option<String>,
     /// How many times `halt` stopped a running core
     pub halts: u32,
+    /// Words a z7 SRAM write filled with 0 to make a whole doubleword, because the word next door read as never
+    /// written (its ECC bad, so there was nothing to keep: G8367); the caller says so
+    pub zero_padded: Vec<u32>,
 }
 
 impl<J: Jtag> Once<J> {
@@ -607,7 +613,7 @@ impl<J: Jtag> Once<J> {
             }
             return Err(err(format!("the JTAGC's IR captured {cap:#07b}, not 0bxxx01: not a JTAGC, or no target")));
         }
-        let mut o = Once { j, entry: None, saved: vec![], safe_pc: 0, exec_pc: None, timeout: Duration::from_millis(500), last_osr: Osr(0), redone: 0, once_id: 0, aux_ir, halt_gate: None, halts: 0 };
+        let mut o = Once { j, entry: None, saved: vec![], safe_pc: 0, exec_pc: None, timeout: Duration::from_millis(500), last_osr: Osr(0), redone: 0, once_id: 0, aux_ir, halt_gate: None, halts: 0, zero_padded: vec![] };
         let s = o.status()?;
         if !s.valid() {
             return Err(err(format!("OnCE status {s} hasn't its fixed 0b001: the OnCE TAP didn't answer")));
@@ -1136,6 +1142,21 @@ impl<J: Jtag> Once<J> {
     /// doubleword with the range but isn't in it is read first, so that doubleword must hold valid ECC already:
     /// start and end on 8-byte boundaries to write SRAM nothing has written. [`Once::write_words`] sends nothing from
     /// [`PERIPH_64_OFF`] up here.
+    /// The word that shares a doubleword with a z7 SRAM write: read and written back as it was. SRAM never written
+    /// since power-on has bad ECC and the read takes an exception; there's nothing in it to keep, so it's written
+    /// as 0, which gives the doubleword good ECC, and noted in `zero_padded` (G8367: before, a write that ended
+    /// mid-doubleword in fresh SRAM failed as 'read at' a word the caller never named)
+    fn dw_neighbour(&mut self, a: u32) -> Result<u32, Error> {
+        match self.read_words(a, 1) {
+            Ok(v) => Ok(v[0]),
+            Err(Error::Fault(m)) if (SRAM_Z7..SRAM_Z7 + SRAM_Z7_LEN).contains(&a) && m.contains("exception") => {
+                self.zero_padded.push(a);
+                Ok(0)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
     pub fn write_words_64(&mut self, addr: u32, words: &[u32]) -> Result<(), Error> {
         if addr & 3 != 0 {
             return Err(err(format!("{addr:#010x} isn't word aligned")));
@@ -1146,12 +1167,12 @@ impl<J: Jtag> Once<J> {
         let start = addr & !7;
         let mut all = vec![];
         if start != addr {
-            all.push(self.read_words(start, 1)?[0]);
+            all.push(self.dw_neighbour(start)?);
         }
         all.extend_from_slice(words);
         if all.len() % 2 == 1 {
             let end = start + 4 * all.len() as u32;
-            all.push(self.read_words(end, 1)?[0]);
+            all.push(self.dw_neighbour(end)?);
         }
         for r in [29, 30, 31] {
             self.save_gpr(r)?;

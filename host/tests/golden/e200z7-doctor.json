@@ -1,0 +1,63 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 doctor",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "checks": [
+        {
+          "check": "chain",
+          "detail": "1 TAP, IR 5 bits, 0x1837701d",
+          "status": "ok"
+        },
+        {
+          "check": "part",
+          "detail": "mpc5777c (MPC5777C (2x e200z759n3)), by its IDCODE",
+          "status": "ok"
+        },
+        {
+          "check": "capture-ir",
+          "detail": "0b00001: as the 0N13E silicon (RM rev 2 says 0b10101)",
+          "status": "ok"
+        },
+        {
+          "check": "idcode",
+          "detail": "0x1837701D or 0x0837701D (MPC5777C (2x e200z759n3)) expected: 1 MHz 0/20 wrong (last 0x1837701d), 4 MHz 0/20 wrong (last 0x1837701d), 8 MHz 0/20 wrong (last 0x1837701d)",
+          "status": "ok"
+        },
+        {
+          "check": "once",
+          "detail": "OnCE JTAG ID 0x07c4601d (0x07C4601D expected), OSR 0x201 [MCLK], nRESET high",
+          "status": "ok"
+        },
+        {
+          "check": "pc",
+          "detail": "0x00003000, LowMid the core was running (halted for this, resumed after)",
+          "status": "ok"
+        },
+        {
+          "check": "registers",
+          "detail": "no SWT, reset, flash or PFCR checks for MPC5777C (2x e200z759n3): the doctor reads the MPC560xB's registers only",
+          "status": "warn"
+        },
+        {
+          "check": "fast-path",
+          "detail": "engine reads match: N B/s against N B/s one word at a time",
+          "status": "ok"
+        },
+        {
+          "check": "tck",
+          "detail": "highest clean 37.50 MHz over 2 repeats (every step); chose --khz 20000 (18.75 MHz, half or less) (--khz auto would use it; this run stays at 1000 kHz)",
+          "status": "ok"
+        }
+      ]
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}
