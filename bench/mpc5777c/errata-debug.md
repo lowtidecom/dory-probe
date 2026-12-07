@@ -286,3 +286,30 @@ the core's store path, not the bridge. XBIC all 0 throughout (it checks integrit
 from 'after' (PK1 already crossed processes and halts; running the program for 2 s is the new part). If SRAM stays
 clean, the state is on the bridge side, and that's the next place to look.
 
+### PK4 results
+
+3 boots (nexus-runs/pk4, dory-n39 with dory-n35 for the fault):
+
+| Round | SRAM pair (e_stmw) | PIT word (e_stw) | MCSR |
+| --- | --- | --- | --- |
+| clean | 0/3 ERR | 0/3 ERR | 0 |
+| after the fault | 1/3 ERR (b1) | 3/3 ERR | 0x0009_A008 |
+| after `go`, 2 s running, `halt` | 0/3 ERR | 0/3 ERR | 0x0009_A008 |
+
+Every store landed, ERR or not. The XBIC column came back null: the script took `.result.words` from a read I didn't
+check, so that read either failed or answered in another shape. Nothing about XBIC from this run; the next run reads it
+on its own with the whole JSON kept.
+
+So G8061 is wrong about one thing: it's not 'until a reset'. Letting the program run clears it, on all 3 boots, with
+MCSR still holding its bits (nothing cleared MCSR: the program never saw a machine check, because Dory's entry image
+went back in on `go`). PK1 never ran the core between its pokes (only halts and Nexus writes), so it looked like a
+reset was needed. The SRAM path is hit too, but not every time (1 of 3), against my guess of 'always'. My reading now:
+the faulted access leaves a pending error in the core's load/store unit that the next debugger store or two trips over,
+and that the core clears when it leaves debug mode and runs. Not proven: I haven't tried a single step (does one
+instruction of the program's clear it?).
+
+For Dory: a debugger store that comes back ERR after a debugger fault in the same halt isn't to be trusted as a failure
+(the word lands). The simple advice for now is a `go` and `halt` after any faulted debugger access. G8061 stays open
+until the single-step question is answered; it's not Dory's to fix unless a step clears it, in which case Dory could
+step once after a faulted access by itself.
+

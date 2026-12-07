@@ -1,0 +1,12 @@
+b1 clean sram rc=0 pit rc=0 mcsr=0x00000000 xbic=null
+b1 fault rc=1
+b1 after sram rc=1 pit rc=1 mcsr=0x0009a008 xbic=null
+b1 ran sram rc=0 pit rc=0 mcsr=0x0009a008 xbic=null
+b2 clean sram rc=0 pit rc=0 mcsr=0x00000000 xbic=null
+b2 fault rc=1
+b2 after sram rc=0 pit rc=1 mcsr=0x0009a008 xbic=null
+b2 ran sram rc=0 pit rc=0 mcsr=0x0009a008 xbic=null
+b3 clean sram rc=0 pit rc=0 mcsr=0x00000000 xbic=null
+b3 fault rc=1
+b3 after sram rc=0 pit rc=1 mcsr=0x0009a008 xbic=null
+b3 ran sram rc=0 pit rc=0 mcsr=0x0009a008 xbic=null
