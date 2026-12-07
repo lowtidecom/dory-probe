@@ -1,0 +1,1035 @@
+-- MPC5777C_DEVB_MEASURED: a BSDL written by dory-probe (`dory bs write-bsdl`) from a measured cell map
+-- (map devb-map.json). This is not a vendor BSDL, and none of its text is a vendor's.
+--
+-- Where each fact comes from:
+--   BOUNDARY_LENGTH, INSTRUCTION_LENGTH, IDCODE_REGISTER: measured from the JTAG chain.
+--   INSTRUCTION_CAPTURE: the two low bits measured (the standard fixes them at 01), the rest X.
+--   Cells of the pins below: learned by SAMPLE while the part's own core drove each pin
+--   (dory bs measure), input, output and control, with the value that turns the output on.
+--   The cell type (BC_1, BC_7 for a bidir cell) is not measured, only each cell's function. A pin
+--   whose drive moved only its input cell is written as one BIDIR cell.
+--   Disabled result Z: with the output off, each pin followed its internal pull (floating).
+--   Safe values: the measured safe image (SAMPLE with every pin an input); control cells
+--   their measured off value. X for cells that changed with nothing driven.
+--   INSTRUCTION_OPCODE: NOT measured (unknown opcodes can't be tried safely): the mpc5777c part file: MPC5777C RM Rev. 8.1 Table 55-5 (IDCODE, SAMPLE/PRELOAD, SAMPLE, EXTEST, ENABLE_JTAG_PASSWORD, HIGHZ, CLAMP, BYPASS: 5-bit codes), §55.5.4.4 (EXTEST asserts the internal system reset), §55.5.4.3 (SAMPLE is transparent to the system: unlike the MPC5606BK's, no word that it turns the pulls off), Table 58-2 (ACCESS_AUX_TAP_ONCE, ACCESS_AUX_ONCE_1). The cell map is the user's BSDL (none in hand).
+--   Cells marked "not measured" weren't claimed by any measured pin: written as INTERNAL
+--   only because a BSDL must list every cell. Their real function is unknown.
+--   TAP port names (TCK, TMS, TDI, TDO) are chosen here, not measured.
+--
+-- Measured pins with no cell written: CNTXA CNTXB CNRXB CNTXC CNRXC SCKA SINA SOUTA PCSA0 PCSA2 PCSA5 SCKB SINB SOUTB PCSB0 PCSB1 PCSB4 EMIOS14 EMIOS15 PLLCFG0 PLLCFG1 WKPCFG SCKC SINC SOUTC PCSC0 TXDC RXDC CNTXD FEC_TXD0 FEC_TXD1 FEC_TX_EN ETPUC4 ETPUC8 ETPUC10 ETPUC21 ETPUC22
+--
+-- MDO4: not exactly one cell of each kind (input cells []), so those are left out
+-- MDO5: not exactly one cell of each kind (input cells []), so those are left out
+-- MDO6: not exactly one cell of each kind (input cells []), so those are left out
+-- MDO7: not exactly one cell of each kind (input cells []), so those are left out
+-- MDO8: not exactly one cell of each kind (input cells []), so those are left out
+-- MDO9: not exactly one cell of each kind (input cells []), so those are left out
+-- MDO10: not exactly one cell of each kind (input cells []), so those are left out
+-- MDO11: not exactly one cell of each kind (input cells []), so those are left out
+-- TXDB: not exactly one cell of each kind (input cells []), so those are left out
+-- RXDB: not exactly one cell of each kind (input cells []), so those are left out
+-- PCSA1: not exactly one cell of each kind (input cells []), so those are left out
+-- PCSB3: not exactly one cell of each kind (input cells []), so those are left out
+-- TCRCLKA: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA0: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA1: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA2: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA4: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA5: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA6: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA7: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA8: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA9: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA12: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA13: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA14: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA15: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA16: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA17: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA18: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA19: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA20: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA21: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA22: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA23: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA24: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA25: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA27: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA28: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA29: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA30: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUA31: not exactly one cell of each kind (input cells []), so those are left out
+-- TCRCLKB: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB0: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB1: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB2: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB3: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB4: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB5: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB6: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB7: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB8: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB9: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB10: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB11: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB12: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB13: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB14: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB15: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB16: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB17: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB18: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB19: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB20: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB21: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB22: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB23: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB24: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB25: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB26: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB27: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB28: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB29: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB30: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUB31: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS0: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS1: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS2: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS3: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS4: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS5: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS6: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS7: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS8: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS9: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS10: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS11: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS12: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS13: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS16: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS17: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS18: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS19: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS20: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS21: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS22: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS23: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS24: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS25: not exactly one cell of each kind (input cells []), so those are left out
+-- MDO0: not exactly one cell of each kind (input cells []), so those are left out
+-- MDO1: not exactly one cell of each kind (input cells []), so those are left out
+-- MDO2: not exactly one cell of each kind (input cells []), so those are left out
+-- MDO3: not exactly one cell of each kind (input cells []), so those are left out
+-- MDO12: not exactly one cell of each kind (input cells []), so those are left out
+-- MDO13: not exactly one cell of each kind (input cells []), so those are left out
+-- MDO14: not exactly one cell of each kind (input cells []), so those are left out
+-- MDO15: not exactly one cell of each kind (input cells []), so those are left out
+-- PCSC1: not exactly one cell of each kind (input cells []), so those are left out
+-- PCSC2: not exactly one cell of each kind (input cells []), so those are left out
+-- PCSC3: not exactly one cell of each kind (input cells []), so those are left out
+-- PCSC4: not exactly one cell of each kind (input cells []), so those are left out
+-- PCSC5: not exactly one cell of each kind (input cells []), so those are left out
+-- D_CS0: not exactly one cell of each kind (input cells []), so those are left out
+-- D_CS2: not exactly one cell of each kind (input cells []), so those are left out
+-- D_CS3: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD12: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD13: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD14: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD15: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD16: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD17: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD18: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD19: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD20: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD21: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD22: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD23: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD24: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD25: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD26: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD27: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD28: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD29: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD30: not exactly one cell of each kind (input cells []), so those are left out
+-- D_DAT0: not exactly one cell of each kind (input cells []), so those are left out
+-- D_DAT1: not exactly one cell of each kind (input cells []), so those are left out
+-- D_DAT2: not exactly one cell of each kind (input cells []), so those are left out
+-- D_DAT3: not exactly one cell of each kind (input cells []), so those are left out
+-- D_DAT4: not exactly one cell of each kind (input cells []), so those are left out
+-- D_DAT5: not exactly one cell of each kind (input cells []), so those are left out
+-- D_DAT6: not exactly one cell of each kind (input cells []), so those are left out
+-- D_DAT7: not exactly one cell of each kind (input cells []), so those are left out
+-- D_DAT8: not exactly one cell of each kind (input cells []), so those are left out
+-- D_DAT9: not exactly one cell of each kind (input cells []), so those are left out
+-- D_DAT10: not exactly one cell of each kind (input cells []), so those are left out
+-- D_DAT11: not exactly one cell of each kind (input cells []), so those are left out
+-- D_DAT12: not exactly one cell of each kind (input cells []), so those are left out
+-- D_DAT13: not exactly one cell of each kind (input cells []), so those are left out
+-- D_DAT14: not exactly one cell of each kind (input cells []), so those are left out
+-- D_DAT15: not exactly one cell of each kind (input cells []), so those are left out
+-- D_RD_WR: not exactly one cell of each kind (input cells []), so those are left out
+-- D_WE0: not exactly one cell of each kind (input cells []), so those are left out
+-- D_WE1: not exactly one cell of each kind (input cells []), so those are left out
+-- D_OE: not exactly one cell of each kind (input cells []), so those are left out
+-- D_TS: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ALE: not exactly one cell of each kind (input cells []), so those are left out
+-- D_TA: not exactly one cell of each kind (input cells []), so those are left out
+-- D_CS1: not exactly one cell of each kind (input cells []), so those are left out
+-- D_BDIP: not exactly one cell of each kind (input cells []), so those are left out
+-- D_WE2: not exactly one cell of each kind (input cells []), so those are left out
+-- D_WE3: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD9: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD10: not exactly one cell of each kind (input cells []), so those are left out
+-- D_ADD11: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS26: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS27: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS28: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS29: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS30: not exactly one cell of each kind (input cells []), so those are left out
+-- EMIOS31: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUC2: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUC7: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUC11: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUC12: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUC13: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUC14: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUC15: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUC16: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUC17: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUC18: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUC19: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUC20: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUC23: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUC24: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUC25: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUC26: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUC27: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUC28: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUC29: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUC30: not exactly one cell of each kind (input cells []), so those are left out
+-- ETPUC31: not exactly one cell of each kind (input cells []), so those are left out
+-- CNTXA: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- CNTXB: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- CNRXB: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- CNTXC: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- CNRXC: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- SCKA: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- SINA: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- SOUTA: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- PCSA0: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- PCSA2: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- PCSA5: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- SCKB: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- SINB: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- SOUTB: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- PCSB0: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- PCSB1: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- PCSB4: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- EMIOS14: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- EMIOS15: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- PLLCFG0: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- PLLCFG1: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- WKPCFG: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- SCKC: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- SINC: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- SOUTC: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- PCSC0: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- TXDC: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- RXDC: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- CNTXD: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- FEC_TXD0: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- FEC_TXD1: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- FEC_TX_EN: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- ETPUC4: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- ETPUC8: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- ETPUC10: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- ETPUC21: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+-- ETPUC22: not exactly one cell of each kind (input cells []; output cells [], control cells []), so those are left out
+
+entity MPC5777C_DEVB_MEASURED is
+
+  port (
+    TCK, TMS, TDI : in    bit;
+    TDO           : out   bit;
+    MDO4          : inout bit;
+    MDO5          : inout bit;
+    MDO6          : inout bit;
+    MDO7          : inout bit;
+    MDO8          : inout bit;
+    MDO9          : inout bit;
+    MDO10         : inout bit;
+    MDO11         : inout bit;
+    TXDB          : inout bit;
+    RXDB          : inout bit;
+    PCSA1         : inout bit;
+    PCSB3         : inout bit;
+    TCRCLKA       : inout bit;
+    ETPUA0        : inout bit;
+    ETPUA1        : inout bit;
+    ETPUA2        : inout bit;
+    ETPUA4        : inout bit;
+    ETPUA5        : inout bit;
+    ETPUA6        : inout bit;
+    ETPUA7        : inout bit;
+    ETPUA8        : inout bit;
+    ETPUA9        : inout bit;
+    ETPUA12       : inout bit;
+    ETPUA13       : inout bit;
+    ETPUA14       : inout bit;
+    ETPUA15       : inout bit;
+    ETPUA16       : inout bit;
+    ETPUA17       : inout bit;
+    ETPUA18       : inout bit;
+    ETPUA19       : inout bit;
+    ETPUA20       : inout bit;
+    ETPUA21       : inout bit;
+    ETPUA22       : inout bit;
+    ETPUA23       : inout bit;
+    ETPUA24       : inout bit;
+    ETPUA25       : inout bit;
+    ETPUA27       : inout bit;
+    ETPUA28       : inout bit;
+    ETPUA29       : inout bit;
+    ETPUA30       : inout bit;
+    ETPUA31       : inout bit;
+    TCRCLKB       : inout bit;
+    ETPUB0        : inout bit;
+    ETPUB1        : inout bit;
+    ETPUB2        : inout bit;
+    ETPUB3        : inout bit;
+    ETPUB4        : inout bit;
+    ETPUB5        : inout bit;
+    ETPUB6        : inout bit;
+    ETPUB7        : inout bit;
+    ETPUB8        : inout bit;
+    ETPUB9        : inout bit;
+    ETPUB10       : inout bit;
+    ETPUB11       : inout bit;
+    ETPUB12       : inout bit;
+    ETPUB13       : inout bit;
+    ETPUB14       : inout bit;
+    ETPUB15       : inout bit;
+    ETPUB16       : inout bit;
+    ETPUB17       : inout bit;
+    ETPUB18       : inout bit;
+    ETPUB19       : inout bit;
+    ETPUB20       : inout bit;
+    ETPUB21       : inout bit;
+    ETPUB22       : inout bit;
+    ETPUB23       : inout bit;
+    ETPUB24       : inout bit;
+    ETPUB25       : inout bit;
+    ETPUB26       : inout bit;
+    ETPUB27       : inout bit;
+    ETPUB28       : inout bit;
+    ETPUB29       : inout bit;
+    ETPUB30       : inout bit;
+    ETPUB31       : inout bit;
+    EMIOS0        : inout bit;
+    EMIOS1        : inout bit;
+    EMIOS2        : inout bit;
+    EMIOS3        : inout bit;
+    EMIOS4        : inout bit;
+    EMIOS5        : inout bit;
+    EMIOS6        : inout bit;
+    EMIOS7        : inout bit;
+    EMIOS8        : inout bit;
+    EMIOS9        : inout bit;
+    EMIOS10       : inout bit;
+    EMIOS11       : inout bit;
+    EMIOS12       : inout bit;
+    EMIOS13       : inout bit;
+    EMIOS16       : inout bit;
+    EMIOS17       : inout bit;
+    EMIOS18       : inout bit;
+    EMIOS19       : inout bit;
+    EMIOS20       : inout bit;
+    EMIOS21       : inout bit;
+    EMIOS22       : inout bit;
+    EMIOS23       : inout bit;
+    EMIOS24       : inout bit;
+    EMIOS25       : inout bit;
+    MDO0          : inout bit;
+    MDO1          : inout bit;
+    MDO2          : inout bit;
+    MDO3          : inout bit;
+    MDO12         : inout bit;
+    MDO13         : inout bit;
+    MDO14         : inout bit;
+    MDO15         : inout bit;
+    PCSC1         : inout bit;
+    PCSC2         : inout bit;
+    PCSC3         : inout bit;
+    PCSC4         : inout bit;
+    PCSC5         : inout bit;
+    D_CS0         : inout bit;
+    D_CS2         : inout bit;
+    D_CS3         : inout bit;
+    D_ADD12       : inout bit;
+    D_ADD13       : inout bit;
+    D_ADD14       : inout bit;
+    D_ADD15       : inout bit;
+    D_ADD16       : inout bit;
+    D_ADD17       : inout bit;
+    D_ADD18       : inout bit;
+    D_ADD19       : inout bit;
+    D_ADD20       : inout bit;
+    D_ADD21       : inout bit;
+    D_ADD22       : inout bit;
+    D_ADD23       : inout bit;
+    D_ADD24       : inout bit;
+    D_ADD25       : inout bit;
+    D_ADD26       : inout bit;
+    D_ADD27       : inout bit;
+    D_ADD28       : inout bit;
+    D_ADD29       : inout bit;
+    D_ADD30       : inout bit;
+    D_DAT0        : inout bit;
+    D_DAT1        : inout bit;
+    D_DAT2        : inout bit;
+    D_DAT3        : inout bit;
+    D_DAT4        : inout bit;
+    D_DAT5        : inout bit;
+    D_DAT6        : inout bit;
+    D_DAT7        : inout bit;
+    D_DAT8        : inout bit;
+    D_DAT9        : inout bit;
+    D_DAT10       : inout bit;
+    D_DAT11       : inout bit;
+    D_DAT12       : inout bit;
+    D_DAT13       : inout bit;
+    D_DAT14       : inout bit;
+    D_DAT15       : inout bit;
+    D_RD_WR       : inout bit;
+    D_WE0         : inout bit;
+    D_WE1         : inout bit;
+    D_OE          : inout bit;
+    D_TS          : inout bit;
+    D_ALE         : inout bit;
+    D_TA          : inout bit;
+    D_CS1         : inout bit;
+    D_BDIP        : inout bit;
+    D_WE2         : inout bit;
+    D_WE3         : inout bit;
+    D_ADD9        : inout bit;
+    D_ADD10       : inout bit;
+    D_ADD11       : inout bit;
+    EMIOS26       : inout bit;
+    EMIOS27       : inout bit;
+    EMIOS28       : inout bit;
+    EMIOS29       : inout bit;
+    EMIOS30       : inout bit;
+    EMIOS31       : inout bit;
+    ETPUC2        : inout bit;
+    ETPUC7        : inout bit;
+    ETPUC11       : inout bit;
+    ETPUC12       : inout bit;
+    ETPUC13       : inout bit;
+    ETPUC14       : inout bit;
+    ETPUC15       : inout bit;
+    ETPUC16       : inout bit;
+    ETPUC17       : inout bit;
+    ETPUC18       : inout bit;
+    ETPUC19       : inout bit;
+    ETPUC20       : inout bit;
+    ETPUC23       : inout bit;
+    ETPUC24       : inout bit;
+    ETPUC25       : inout bit;
+    ETPUC26       : inout bit;
+    ETPUC27       : inout bit;
+    ETPUC28       : inout bit;
+    ETPUC29       : inout bit;
+    ETPUC30       : inout bit;
+    ETPUC31       : inout bit
+  );
+
+  use STD_1149_1_2001.all;
+
+  attribute COMPONENT_CONFORMANCE of MPC5777C_DEVB_MEASURED : entity is "STD_1149_1_2001";
+  -- no PIN_MAP: package pins aren't measured, and no reference BSDL mapped them
+
+  attribute TAP_SCAN_IN    of TDI : signal is true;
+  attribute TAP_SCAN_MODE  of TMS : signal is true;
+  attribute TAP_SCAN_OUT   of TDO : signal is true;
+  -- no TAP_SCAN_CLOCK: the TAP's top clock isn't measured
+
+  attribute INSTRUCTION_LENGTH of MPC5777C_DEVB_MEASURED : entity is 5;
+  attribute INSTRUCTION_OPCODE of MPC5777C_DEVB_MEASURED : entity is
+    "BYPASS (11111), " &
+    "EXTEST (00100), " &
+    "SAMPLE (00011), " &
+    "PRELOAD (00010), " &
+    "IDCODE (00001)";
+  attribute INSTRUCTION_CAPTURE of MPC5777C_DEVB_MEASURED : entity is "XXX01";
+  -- measured on one part: the version field (the top 4 bits) may differ on other revisions
+  attribute IDCODE_REGISTER of MPC5777C_DEVB_MEASURED : entity is
+    "0001" &   -- version
+    "1000001101110111" &   -- part number
+    "00000001110" &   -- manufacturer
+    "1";
+
+  attribute BOUNDARY_LENGTH of MPC5777C_DEVB_MEASURED : entity is 560;
+  attribute BOUNDARY_REGISTER of MPC5777C_DEVB_MEASURED : entity is
+  -- cell (type, port, function, safe [, control cell, off value, off result])
+    "   0 (BC_1, *, CONTROL, 0), " & -- measured
+    "   1 (BC_1, ETPUA31, OUTPUT3, 0, 0, 0, Z), " & -- measured
+    "   2 (BC_1, *, CONTROL, 0), " & -- measured
+    "   3 (BC_1, ETPUA30, OUTPUT3, 0, 2, 0, Z), " & -- measured
+    "   4 (BC_1, *, CONTROL, 0), " & -- measured
+    "   5 (BC_1, ETPUA29, OUTPUT3, 0, 4, 0, Z), " & -- measured
+    "   6 (BC_1, *, CONTROL, 0), " & -- measured
+    "   7 (BC_1, ETPUA28, OUTPUT3, 0, 6, 0, Z), " & -- measured
+    "   8 (BC_1, *, CONTROL, 0), " & -- measured
+    "   9 (BC_1, ETPUA27, OUTPUT3, 0, 8, 0, Z), " & -- measured
+    "  10 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  11 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  12 (BC_1, *, CONTROL, 0), " & -- measured
+    "  13 (BC_1, ETPUA25, OUTPUT3, 0, 12, 0, Z), " & -- measured
+    "  14 (BC_1, *, CONTROL, 0), " & -- measured
+    "  15 (BC_1, ETPUA24, OUTPUT3, 0, 14, 0, Z), " & -- measured
+    "  16 (BC_1, *, CONTROL, 0), " & -- measured
+    "  17 (BC_1, ETPUA23, OUTPUT3, 0, 16, 0, Z), " & -- measured
+    "  18 (BC_1, *, CONTROL, 0), " & -- measured
+    "  19 (BC_1, ETPUA22, OUTPUT3, 0, 18, 0, Z), " & -- measured
+    "  20 (BC_1, *, CONTROL, 0), " & -- measured
+    "  21 (BC_1, ETPUA21, OUTPUT3, 0, 20, 0, Z), " & -- measured
+    "  22 (BC_1, *, CONTROL, 0), " & -- measured
+    "  23 (BC_1, ETPUA20, OUTPUT3, 0, 22, 0, Z), " & -- measured
+    "  24 (BC_1, *, CONTROL, 0), " & -- measured
+    "  25 (BC_1, ETPUA19, OUTPUT3, 0, 24, 0, Z), " & -- measured
+    "  26 (BC_1, *, CONTROL, 0), " & -- measured
+    "  27 (BC_1, ETPUA18, OUTPUT3, 0, 26, 0, Z), " & -- measured
+    "  28 (BC_1, *, CONTROL, 0), " & -- measured
+    "  29 (BC_1, ETPUA17, OUTPUT3, 0, 28, 0, Z), " & -- measured
+    "  30 (BC_1, *, CONTROL, 0), " & -- measured
+    "  31 (BC_1, ETPUA16, OUTPUT3, 0, 30, 0, Z), " & -- measured
+    "  32 (BC_1, *, CONTROL, 0), " & -- measured
+    "  33 (BC_1, ETPUA15, OUTPUT3, 0, 32, 0, Z), " & -- measured
+    "  34 (BC_1, *, CONTROL, 0), " & -- measured
+    "  35 (BC_1, ETPUA14, OUTPUT3, 0, 34, 0, Z), " & -- measured
+    "  36 (BC_1, *, CONTROL, 0), " & -- measured
+    "  37 (BC_1, ETPUA13, OUTPUT3, 0, 36, 0, Z), " & -- measured
+    "  38 (BC_1, *, CONTROL, 0), " & -- measured
+    "  39 (BC_1, ETPUA12, OUTPUT3, 0, 38, 0, Z), " & -- measured
+    "  40 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  41 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  42 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  43 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  44 (BC_1, *, CONTROL, 0), " & -- measured
+    "  45 (BC_1, ETPUA9, OUTPUT3, 0, 44, 0, Z), " & -- measured
+    "  46 (BC_1, *, CONTROL, 0), " & -- measured
+    "  47 (BC_1, ETPUA8, OUTPUT3, 0, 46, 0, Z), " & -- measured
+    "  48 (BC_1, *, CONTROL, 0), " & -- measured
+    "  49 (BC_1, ETPUA7, OUTPUT3, 0, 48, 0, Z), " & -- measured
+    "  50 (BC_1, *, CONTROL, 0), " & -- measured
+    "  51 (BC_1, ETPUA6, OUTPUT3, 0, 50, 0, Z), " & -- measured
+    "  52 (BC_1, *, CONTROL, 0), " & -- measured
+    "  53 (BC_1, ETPUA5, OUTPUT3, 0, 52, 0, Z), " & -- measured
+    "  54 (BC_1, *, CONTROL, 0), " & -- measured
+    "  55 (BC_1, ETPUA4, OUTPUT3, 0, 54, 0, Z), " & -- measured
+    "  56 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  57 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  58 (BC_1, *, CONTROL, 0), " & -- measured
+    "  59 (BC_1, ETPUA2, OUTPUT3, 0, 58, 0, Z), " & -- measured
+    "  60 (BC_1, *, CONTROL, 0), " & -- measured
+    "  61 (BC_1, ETPUA1, OUTPUT3, 0, 60, 0, Z), " & -- measured
+    "  62 (BC_1, *, CONTROL, 0), " & -- measured
+    "  63 (BC_1, ETPUA0, OUTPUT3, 0, 62, 0, Z), " & -- measured
+    "  64 (BC_1, *, CONTROL, 0), " & -- measured
+    "  65 (BC_1, TCRCLKA, OUTPUT3, 0, 64, 0, Z), " & -- measured
+    "  66 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  67 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  68 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  69 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  70 (BC_1, *, CONTROL, 0), " & -- measured
+    "  71 (BC_1, RXDB, OUTPUT3, 0, 70, 0, Z), " & -- measured
+    "  72 (BC_1, *, CONTROL, 0), " & -- measured
+    "  73 (BC_1, TXDB, OUTPUT3, 0, 72, 0, Z), " & -- measured
+    "  74 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  75 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  76 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  77 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  78 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  79 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  80 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  81 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  82 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  83 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  84 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  85 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  86 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  87 (BC_1, *, INTERNAL, 0), " & -- not measured
+    "  88 (BC_1, *, CONTROL, 0), " & -- measured
+    "  89 (BC_1, D_BDIP, OUTPUT3, 0, 88, 0, Z), " & -- measured
+    "  90 (BC_1, *, CONTROL, 0), " & -- measured
+    "  91 (BC_1, D_WE3, OUTPUT3, 0, 90, 0, Z), " & -- measured
+    "  92 (BC_1, *, CONTROL, 0), " & -- measured
+    "  93 (BC_1, D_WE2, OUTPUT3, 0, 92, 0, Z), " & -- measured
+    "  94 (BC_1, *, CONTROL, 0), " & -- measured
+    "  95 (BC_1, D_WE1, OUTPUT3, 0, 94, 0, Z), " & -- measured
+    "  96 (BC_1, *, CONTROL, 0), " & -- measured
+    "  97 (BC_1, D_WE0, OUTPUT3, 0, 96, 0, Z), " & -- measured
+    "  98 (BC_1, *, CONTROL, 0), " & -- measured
+    "  99 (BC_1, D_ADD9, OUTPUT3, 0, 98, 0, Z), " & -- measured
+    " 100 (BC_1, *, CONTROL, 0), " & -- measured
+    " 101 (BC_1, D_ADD10, OUTPUT3, 0, 100, 0, Z), " & -- measured
+    " 102 (BC_1, *, CONTROL, 0), " & -- measured
+    " 103 (BC_1, D_ADD11, OUTPUT3, 0, 102, 0, Z), " & -- measured
+    " 104 (BC_1, *, CONTROL, 0), " & -- measured
+    " 105 (BC_1, D_ADD12, OUTPUT3, 0, 104, 0, Z), " & -- measured
+    " 106 (BC_1, *, CONTROL, 0), " & -- measured
+    " 107 (BC_1, D_ADD13, OUTPUT3, 0, 106, 0, Z), " & -- measured
+    " 108 (BC_1, *, CONTROL, 0), " & -- measured
+    " 109 (BC_1, D_ADD14, OUTPUT3, 0, 108, 0, Z), " & -- measured
+    " 110 (BC_1, *, CONTROL, 0), " & -- measured
+    " 111 (BC_1, D_ADD15, OUTPUT3, 0, 110, 0, Z), " & -- measured
+    " 112 (BC_1, *, CONTROL, 0), " & -- measured
+    " 113 (BC_1, D_ADD16, OUTPUT3, 0, 112, 0, Z), " & -- measured
+    " 114 (BC_1, *, CONTROL, 0), " & -- measured
+    " 115 (BC_1, D_ADD17, OUTPUT3, 0, 114, 0, Z), " & -- measured
+    " 116 (BC_1, *, CONTROL, 0), " & -- measured
+    " 117 (BC_1, D_ADD18, OUTPUT3, 0, 116, 0, Z), " & -- measured
+    " 118 (BC_1, *, CONTROL, 0), " & -- measured
+    " 119 (BC_1, D_ADD19, OUTPUT3, 0, 118, 0, Z), " & -- measured
+    " 120 (BC_1, *, CONTROL, 0), " & -- measured
+    " 121 (BC_1, D_ADD20, OUTPUT3, 0, 120, 0, Z), " & -- measured
+    " 122 (BC_1, *, CONTROL, 0), " & -- measured
+    " 123 (BC_1, D_CS3, OUTPUT3, 0, 122, 0, Z), " & -- measured
+    " 124 (BC_1, *, CONTROL, 0), " & -- measured
+    " 125 (BC_1, D_CS2, OUTPUT3, 0, 124, 0, Z), " & -- measured
+    " 126 (BC_1, *, INTERNAL, 1), " & -- not measured
+    " 127 (BC_1, *, INTERNAL, 1), " & -- not measured
+    " 128 (BC_1, *, INTERNAL, 1), " & -- not measured
+    " 129 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 130 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 131 (BC_1, *, INTERNAL, 1), " & -- not measured
+    " 132 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 133 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 134 (BC_1, *, INTERNAL, 1), " & -- not measured
+    " 135 (BC_1, *, INTERNAL, 1), " & -- not measured
+    " 136 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 137 (BC_1, *, INTERNAL, 1), " & -- not measured
+    " 138 (BC_1, *, CONTROL, 0), " & -- measured
+    " 139 (BC_1, MDO0, OUTPUT3, 0, 138, 0, Z), " & -- measured
+    " 140 (BC_1, *, CONTROL, 0), " & -- measured
+    " 141 (BC_1, MDO1, OUTPUT3, 0, 140, 0, Z), " & -- measured
+    " 142 (BC_1, *, CONTROL, 0), " & -- measured
+    " 143 (BC_1, MDO2, OUTPUT3, 0, 142, 0, Z), " & -- measured
+    " 144 (BC_1, *, CONTROL, 0), " & -- measured
+    " 145 (BC_1, MDO3, OUTPUT3, 0, 144, 0, Z), " & -- measured
+    " 146 (BC_1, *, CONTROL, 0), " & -- measured
+    " 147 (BC_1, MDO4, OUTPUT3, 0, 146, 0, Z), " & -- measured
+    " 148 (BC_1, *, CONTROL, 0), " & -- measured
+    " 149 (BC_1, MDO5, OUTPUT3, 0, 148, 0, Z), " & -- measured
+    " 150 (BC_1, *, CONTROL, 0), " & -- measured
+    " 151 (BC_1, MDO6, OUTPUT3, 0, 150, 0, Z), " & -- measured
+    " 152 (BC_1, *, CONTROL, 0), " & -- measured
+    " 153 (BC_1, MDO7, OUTPUT3, 0, 152, 0, Z), " & -- measured
+    " 154 (BC_1, *, CONTROL, 0), " & -- measured
+    " 155 (BC_1, MDO8, OUTPUT3, 0, 154, 0, Z), " & -- measured
+    " 156 (BC_1, *, CONTROL, 0), " & -- measured
+    " 157 (BC_1, MDO9, OUTPUT3, 0, 156, 0, Z), " & -- measured
+    " 158 (BC_1, *, CONTROL, 0), " & -- measured
+    " 159 (BC_1, MDO10, OUTPUT3, 0, 158, 0, Z), " & -- measured
+    " 160 (BC_1, *, CONTROL, 0), " & -- measured
+    " 161 (BC_1, MDO11, OUTPUT3, 0, 160, 0, Z), " & -- measured
+    " 162 (BC_1, *, CONTROL, 0), " & -- measured
+    " 163 (BC_1, MDO12, OUTPUT3, 0, 162, 0, Z), " & -- measured
+    " 164 (BC_1, *, CONTROL, 0), " & -- measured
+    " 165 (BC_1, MDO13, OUTPUT3, 0, 164, 0, Z), " & -- measured
+    " 166 (BC_1, *, CONTROL, 0), " & -- measured
+    " 167 (BC_1, MDO14, OUTPUT3, 0, 166, 0, Z), " & -- measured
+    " 168 (BC_1, *, CONTROL, 0), " & -- measured
+    " 169 (BC_1, MDO15, OUTPUT3, 0, 168, 0, Z), " & -- measured
+    " 170 (BC_1, *, INTERNAL, 1), " & -- not measured
+    " 171 (BC_1, *, INTERNAL, X), " & -- not measured: changed with nothing driven
+    " 172 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 173 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 174 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 175 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 176 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 177 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 178 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 179 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 180 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 181 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 182 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 183 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 184 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 185 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 186 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 187 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 188 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 189 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 190 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 191 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 192 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 193 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 194 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 195 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 196 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 197 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 198 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 199 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 200 (BC_1, *, CONTROL, 0), " & -- measured
+    " 201 (BC_1, PCSA1, OUTPUT3, 0, 200, 0, Z), " & -- measured
+    " 202 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 203 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 204 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 205 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 206 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 207 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 208 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 209 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 210 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 211 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 212 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 213 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 214 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 215 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 216 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 217 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 218 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 219 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 220 (BC_1, *, CONTROL, 0), " & -- measured
+    " 221 (BC_1, PCSB3, OUTPUT3, 0, 220, 0, Z), " & -- measured
+    " 222 (BC_1, *, CONTROL, 0), " & -- measured
+    " 223 (BC_1, D_CS1, OUTPUT3, 0, 222, 0, Z), " & -- measured
+    " 224 (BC_1, *, CONTROL, 0), " & -- measured
+    " 225 (BC_1, D_CS0, OUTPUT3, 0, 224, 0, Z), " & -- measured
+    " 226 (BC_1, *, CONTROL, 0), " & -- measured
+    " 227 (BC_1, D_TS, OUTPUT3, 0, 226, 0, Z), " & -- measured
+    " 228 (BC_1, *, CONTROL, 0), " & -- measured
+    " 229 (BC_1, D_TA, OUTPUT3, 0, 228, 0, Z), " & -- measured
+    " 230 (BC_1, *, CONTROL, 0), " & -- measured
+    " 231 (BC_1, D_ADD21, OUTPUT3, 0, 230, 0, Z), " & -- measured
+    " 232 (BC_1, *, CONTROL, 0), " & -- measured
+    " 233 (BC_1, D_ADD22, OUTPUT3, 0, 232, 0, Z), " & -- measured
+    " 234 (BC_1, *, CONTROL, 0), " & -- measured
+    " 235 (BC_1, D_ADD23, OUTPUT3, 0, 234, 0, Z), " & -- measured
+    " 236 (BC_1, *, CONTROL, 0), " & -- measured
+    " 237 (BC_1, D_ADD24, OUTPUT3, 0, 236, 0, Z), " & -- measured
+    " 238 (BC_1, *, CONTROL, 0), " & -- measured
+    " 239 (BC_1, D_ADD25, OUTPUT3, 0, 238, 0, Z), " & -- measured
+    " 240 (BC_1, *, CONTROL, 0), " & -- measured
+    " 241 (BC_1, D_ADD26, OUTPUT3, 0, 240, 0, Z), " & -- measured
+    " 242 (BC_1, *, CONTROL, 0), " & -- measured
+    " 243 (BC_1, D_ADD27, OUTPUT3, 0, 242, 0, Z), " & -- measured
+    " 244 (BC_1, *, CONTROL, 0), " & -- measured
+    " 245 (BC_1, D_ADD28, OUTPUT3, 0, 244, 0, Z), " & -- measured
+    " 246 (BC_1, *, CONTROL, 0), " & -- measured
+    " 247 (BC_1, D_ADD29, OUTPUT3, 0, 246, 0, Z), " & -- measured
+    " 248 (BC_1, *, CONTROL, 0), " & -- measured
+    " 249 (BC_1, D_ADD30, OUTPUT3, 0, 248, 0, Z), " & -- measured
+    " 250 (BC_1, *, INTERNAL, 1), " & -- not measured
+    " 251 (BC_1, *, INTERNAL, X), " & -- not measured: changed with nothing driven
+    " 252 (BC_1, *, CONTROL, 0), " & -- measured
+    " 253 (BC_1, EMIOS0, OUTPUT3, 0, 252, 0, Z), " & -- measured
+    " 254 (BC_1, *, CONTROL, 0), " & -- measured
+    " 255 (BC_1, EMIOS1, OUTPUT3, 0, 254, 0, Z), " & -- measured
+    " 256 (BC_1, *, CONTROL, 0), " & -- measured
+    " 257 (BC_1, EMIOS2, OUTPUT3, 0, 256, 0, Z), " & -- measured
+    " 258 (BC_1, *, CONTROL, 0), " & -- measured
+    " 259 (BC_1, EMIOS3, OUTPUT3, 0, 258, 0, Z), " & -- measured
+    " 260 (BC_1, *, CONTROL, 0), " & -- measured
+    " 261 (BC_1, EMIOS4, OUTPUT3, 0, 260, 0, Z), " & -- measured
+    " 262 (BC_1, *, CONTROL, 0), " & -- measured
+    " 263 (BC_1, EMIOS5, OUTPUT3, 0, 262, 0, Z), " & -- measured
+    " 264 (BC_1, *, CONTROL, 0), " & -- measured
+    " 265 (BC_1, EMIOS6, OUTPUT3, 0, 264, 0, Z), " & -- measured
+    " 266 (BC_1, *, CONTROL, 0), " & -- measured
+    " 267 (BC_1, EMIOS7, OUTPUT3, 0, 266, 0, Z), " & -- measured
+    " 268 (BC_1, *, CONTROL, 0), " & -- measured
+    " 269 (BC_1, EMIOS8, OUTPUT3, 0, 268, 0, Z), " & -- measured
+    " 270 (BC_1, *, CONTROL, 0), " & -- measured
+    " 271 (BC_1, EMIOS9, OUTPUT3, 0, 270, 0, Z), " & -- measured
+    " 272 (BC_1, *, CONTROL, 0), " & -- measured
+    " 273 (BC_1, EMIOS10, OUTPUT3, 0, 272, 0, Z), " & -- measured
+    " 274 (BC_1, *, CONTROL, 0), " & -- measured
+    " 275 (BC_1, EMIOS11, OUTPUT3, 0, 274, 0, Z), " & -- measured
+    " 276 (BC_1, *, CONTROL, 0), " & -- measured
+    " 277 (BC_1, EMIOS12, OUTPUT3, 0, 276, 0, Z), " & -- measured
+    " 278 (BC_1, *, CONTROL, 0), " & -- measured
+    " 279 (BC_1, EMIOS13, OUTPUT3, 0, 278, 0, Z), " & -- measured
+    " 280 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 281 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 282 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 283 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 284 (BC_1, *, CONTROL, 0), " & -- measured
+    " 285 (BC_1, EMIOS16, OUTPUT3, 0, 284, 0, Z), " & -- measured
+    " 286 (BC_1, *, CONTROL, 0), " & -- measured
+    " 287 (BC_1, EMIOS17, OUTPUT3, 0, 286, 0, Z), " & -- measured
+    " 288 (BC_1, *, CONTROL, 0), " & -- measured
+    " 289 (BC_1, EMIOS18, OUTPUT3, 0, 288, 0, Z), " & -- measured
+    " 290 (BC_1, *, CONTROL, 0), " & -- measured
+    " 291 (BC_1, EMIOS19, OUTPUT3, 0, 290, 0, Z), " & -- measured
+    " 292 (BC_1, *, CONTROL, 0), " & -- measured
+    " 293 (BC_1, EMIOS20, OUTPUT3, 0, 292, 0, Z), " & -- measured
+    " 294 (BC_1, *, CONTROL, 0), " & -- measured
+    " 295 (BC_1, EMIOS21, OUTPUT3, 0, 294, 0, Z), " & -- measured
+    " 296 (BC_1, *, CONTROL, 0), " & -- measured
+    " 297 (BC_1, EMIOS22, OUTPUT3, 0, 296, 0, Z), " & -- measured
+    " 298 (BC_1, *, CONTROL, 0), " & -- measured
+    " 299 (BC_1, EMIOS23, OUTPUT3, 0, 298, 0, Z), " & -- measured
+    " 300 (BC_1, *, CONTROL, 0), " & -- measured
+    " 301 (BC_1, EMIOS24, OUTPUT3, 0, 300, 0, Z), " & -- measured
+    " 302 (BC_1, *, CONTROL, 0), " & -- measured
+    " 303 (BC_1, EMIOS25, OUTPUT3, 0, 302, 0, Z), " & -- measured
+    " 304 (BC_1, *, CONTROL, 0), " & -- measured
+    " 305 (BC_1, EMIOS26, OUTPUT3, 0, 304, 0, Z), " & -- measured
+    " 306 (BC_1, *, CONTROL, 0), " & -- measured
+    " 307 (BC_1, EMIOS27, OUTPUT3, 0, 306, 0, Z), " & -- measured
+    " 308 (BC_1, *, CONTROL, 0), " & -- measured
+    " 309 (BC_1, EMIOS28, OUTPUT3, 0, 308, 0, Z), " & -- measured
+    " 310 (BC_1, *, CONTROL, 0), " & -- measured
+    " 311 (BC_1, EMIOS29, OUTPUT3, 0, 310, 0, Z), " & -- measured
+    " 312 (BC_1, *, CONTROL, 0), " & -- measured
+    " 313 (BC_1, EMIOS30, OUTPUT3, 0, 312, 0, Z), " & -- measured
+    " 314 (BC_1, *, CONTROL, 0), " & -- measured
+    " 315 (BC_1, EMIOS31, OUTPUT3, 0, 314, 0, Z), " & -- measured
+    " 316 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 317 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 318 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 319 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 320 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 321 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 322 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 323 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 324 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 325 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 326 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 327 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 328 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 329 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 330 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 331 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 332 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 333 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 334 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 335 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 336 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 337 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 338 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 339 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 340 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 341 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 342 (BC_1, *, CONTROL, 0), " & -- measured
+    " 343 (BC_1, PCSC1, OUTPUT3, 0, 342, 0, Z), " & -- measured
+    " 344 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 345 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 346 (BC_1, *, CONTROL, 0), " & -- measured
+    " 347 (BC_1, PCSC2, OUTPUT3, 0, 346, 0, Z), " & -- measured
+    " 348 (BC_1, *, CONTROL, 0), " & -- measured
+    " 349 (BC_1, PCSC3, OUTPUT3, 0, 348, 0, Z), " & -- measured
+    " 350 (BC_1, *, CONTROL, 0), " & -- measured
+    " 351 (BC_1, PCSC4, OUTPUT3, 0, 350, 0, Z), " & -- measured
+    " 352 (BC_1, *, CONTROL, 0), " & -- measured
+    " 353 (BC_1, PCSC5, OUTPUT3, 0, 352, 0, Z), " & -- measured
+    " 354 (BC_1, *, CONTROL, 0), " & -- measured
+    " 355 (BC_1, ETPUB31, OUTPUT3, 0, 354, 0, Z), " & -- measured
+    " 356 (BC_1, *, CONTROL, 0), " & -- measured
+    " 357 (BC_1, ETPUB30, OUTPUT3, 0, 356, 0, Z), " & -- measured
+    " 358 (BC_1, *, CONTROL, 0), " & -- measured
+    " 359 (BC_1, ETPUB29, OUTPUT3, 0, 358, 0, Z), " & -- measured
+    " 360 (BC_1, *, CONTROL, 0), " & -- measured
+    " 361 (BC_1, ETPUB28, OUTPUT3, 0, 360, 0, Z), " & -- measured
+    " 362 (BC_1, *, CONTROL, 0), " & -- measured
+    " 363 (BC_1, ETPUB27, OUTPUT3, 0, 362, 0, Z), " & -- measured
+    " 364 (BC_1, *, CONTROL, 0), " & -- measured
+    " 365 (BC_1, ETPUB26, OUTPUT3, 0, 364, 0, Z), " & -- measured
+    " 366 (BC_1, *, CONTROL, 0), " & -- measured
+    " 367 (BC_1, ETPUB25, OUTPUT3, 0, 366, 0, Z), " & -- measured
+    " 368 (BC_1, *, CONTROL, 0), " & -- measured
+    " 369 (BC_1, ETPUB24, OUTPUT3, 0, 368, 0, Z), " & -- measured
+    " 370 (BC_1, *, CONTROL, 0), " & -- measured
+    " 371 (BC_1, ETPUB23, OUTPUT3, 0, 370, 0, Z), " & -- measured
+    " 372 (BC_1, *, CONTROL, 0), " & -- measured
+    " 373 (BC_1, ETPUB22, OUTPUT3, 0, 372, 0, Z), " & -- measured
+    " 374 (BC_1, *, CONTROL, 0), " & -- measured
+    " 375 (BC_1, ETPUB21, OUTPUT3, 0, 374, 0, Z), " & -- measured
+    " 376 (BC_1, *, CONTROL, 0), " & -- measured
+    " 377 (BC_1, ETPUB20, OUTPUT3, 0, 376, 0, Z), " & -- measured
+    " 378 (BC_1, *, CONTROL, 0), " & -- measured
+    " 379 (BC_1, ETPUB19, OUTPUT3, 0, 378, 0, Z), " & -- measured
+    " 380 (BC_1, *, CONTROL, 0), " & -- measured
+    " 381 (BC_1, ETPUB18, OUTPUT3, 0, 380, 0, Z), " & -- measured
+    " 382 (BC_1, *, CONTROL, 0), " & -- measured
+    " 383 (BC_1, ETPUB17, OUTPUT3, 0, 382, 0, Z), " & -- measured
+    " 384 (BC_1, *, CONTROL, 0), " & -- measured
+    " 385 (BC_1, ETPUB16, OUTPUT3, 0, 384, 0, Z), " & -- measured
+    " 386 (BC_1, *, CONTROL, 0), " & -- measured
+    " 387 (BC_1, TCRCLKB, OUTPUT3, 0, 386, 0, Z), " & -- measured
+    " 388 (BC_1, *, CONTROL, 0), " & -- measured
+    " 389 (BC_1, ETPUB0, OUTPUT3, 0, 388, 0, Z), " & -- measured
+    " 390 (BC_1, *, CONTROL, 0), " & -- measured
+    " 391 (BC_1, ETPUB1, OUTPUT3, 0, 390, 0, Z), " & -- measured
+    " 392 (BC_1, *, CONTROL, 0), " & -- measured
+    " 393 (BC_1, ETPUB2, OUTPUT3, 0, 392, 0, Z), " & -- measured
+    " 394 (BC_1, *, CONTROL, 0), " & -- measured
+    " 395 (BC_1, ETPUB3, OUTPUT3, 0, 394, 0, Z), " & -- measured
+    " 396 (BC_1, *, CONTROL, 0), " & -- measured
+    " 397 (BC_1, ETPUB4, OUTPUT3, 0, 396, 0, Z), " & -- measured
+    " 398 (BC_1, *, CONTROL, 0), " & -- measured
+    " 399 (BC_1, ETPUB5, OUTPUT3, 0, 398, 0, Z), " & -- measured
+    " 400 (BC_1, *, CONTROL, 0), " & -- measured
+    " 401 (BC_1, ETPUB6, OUTPUT3, 0, 400, 0, Z), " & -- measured
+    " 402 (BC_1, *, CONTROL, 0), " & -- measured
+    " 403 (BC_1, ETPUB7, OUTPUT3, 0, 402, 0, Z), " & -- measured
+    " 404 (BC_1, *, CONTROL, 0), " & -- measured
+    " 405 (BC_1, ETPUB8, OUTPUT3, 0, 404, 0, Z), " & -- measured
+    " 406 (BC_1, *, CONTROL, 0), " & -- measured
+    " 407 (BC_1, ETPUB9, OUTPUT3, 0, 406, 0, Z), " & -- measured
+    " 408 (BC_1, *, CONTROL, 0), " & -- measured
+    " 409 (BC_1, ETPUB10, OUTPUT3, 0, 408, 0, Z), " & -- measured
+    " 410 (BC_1, *, CONTROL, 0), " & -- measured
+    " 411 (BC_1, ETPUB11, OUTPUT3, 0, 410, 0, Z), " & -- measured
+    " 412 (BC_1, *, CONTROL, 0), " & -- measured
+    " 413 (BC_1, ETPUB12, OUTPUT3, 0, 412, 0, Z), " & -- measured
+    " 414 (BC_1, *, CONTROL, 0), " & -- measured
+    " 415 (BC_1, ETPUB13, OUTPUT3, 0, 414, 0, Z), " & -- measured
+    " 416 (BC_1, *, CONTROL, 0), " & -- measured
+    " 417 (BC_1, ETPUB14, OUTPUT3, 0, 416, 0, Z), " & -- measured
+    " 418 (BC_1, *, CONTROL, 0), " & -- measured
+    " 419 (BC_1, ETPUB15, OUTPUT3, 0, 418, 0, Z), " & -- measured
+    " 420 (BC_1, *, CONTROL, 0), " & -- measured
+    " 421 (BC_1, D_RD_WR, OUTPUT3, 0, 420, 0, Z), " & -- measured
+    " 422 (BC_1, *, CONTROL, 0), " & -- measured
+    " 423 (BC_1, D_OE, OUTPUT3, 0, 422, 0, Z), " & -- measured
+    " 424 (BC_1, *, CONTROL, 0), " & -- measured
+    " 425 (BC_1, D_ALE, OUTPUT3, 0, 424, 0, Z), " & -- measured
+    " 426 (BC_1, *, CONTROL, 0), " & -- measured
+    " 427 (BC_1, D_DAT0, OUTPUT3, 0, 426, 0, Z), " & -- measured
+    " 428 (BC_1, *, CONTROL, 0), " & -- measured
+    " 429 (BC_1, D_DAT1, OUTPUT3, 0, 428, 0, Z), " & -- measured
+    " 430 (BC_1, *, CONTROL, 0), " & -- measured
+    " 431 (BC_1, D_DAT2, OUTPUT3, 0, 430, 0, Z), " & -- measured
+    " 432 (BC_1, *, CONTROL, 0), " & -- measured
+    " 433 (BC_1, D_DAT3, OUTPUT3, 0, 432, 0, Z), " & -- measured
+    " 434 (BC_1, *, CONTROL, 0), " & -- measured
+    " 435 (BC_1, D_DAT4, OUTPUT3, 0, 434, 0, Z), " & -- measured
+    " 436 (BC_1, *, CONTROL, 0), " & -- measured
+    " 437 (BC_1, D_DAT5, OUTPUT3, 0, 436, 0, Z), " & -- measured
+    " 438 (BC_1, *, CONTROL, 0), " & -- measured
+    " 439 (BC_1, D_DAT6, OUTPUT3, 0, 438, 0, Z), " & -- measured
+    " 440 (BC_1, *, CONTROL, 0), " & -- measured
+    " 441 (BC_1, D_DAT7, OUTPUT3, 0, 440, 0, Z), " & -- measured
+    " 442 (BC_1, *, CONTROL, 0), " & -- measured
+    " 443 (BC_1, D_DAT8, OUTPUT3, 0, 442, 0, Z), " & -- measured
+    " 444 (BC_1, *, CONTROL, 0), " & -- measured
+    " 445 (BC_1, D_DAT9, OUTPUT3, 0, 444, 0, Z), " & -- measured
+    " 446 (BC_1, *, CONTROL, 0), " & -- measured
+    " 447 (BC_1, D_DAT10, OUTPUT3, 0, 446, 0, Z), " & -- measured
+    " 448 (BC_1, *, CONTROL, 0), " & -- measured
+    " 449 (BC_1, D_DAT11, OUTPUT3, 0, 448, 0, Z), " & -- measured
+    " 450 (BC_1, *, CONTROL, 0), " & -- measured
+    " 451 (BC_1, D_DAT12, OUTPUT3, 0, 450, 0, Z), " & -- measured
+    " 452 (BC_1, *, CONTROL, 0), " & -- measured
+    " 453 (BC_1, D_DAT13, OUTPUT3, 0, 452, 0, Z), " & -- measured
+    " 454 (BC_1, *, CONTROL, 0), " & -- measured
+    " 455 (BC_1, D_DAT14, OUTPUT3, 0, 454, 0, Z), " & -- measured
+    " 456 (BC_1, *, CONTROL, 0), " & -- measured
+    " 457 (BC_1, D_DAT15, OUTPUT3, 0, 456, 0, Z), " & -- measured
+    " 458 (BC_1, *, CONTROL, 0), " & -- measured
+    " 459 (BC_1, ETPUC31, OUTPUT3, 0, 458, 0, Z), " & -- measured
+    " 460 (BC_1, *, CONTROL, 0), " & -- measured
+    " 461 (BC_1, ETPUC30, OUTPUT3, 0, 460, 0, Z), " & -- measured
+    " 462 (BC_1, *, CONTROL, 0), " & -- measured
+    " 463 (BC_1, ETPUC29, OUTPUT3, 0, 462, 0, Z), " & -- measured
+    " 464 (BC_1, *, CONTROL, 0), " & -- measured
+    " 465 (BC_1, ETPUC28, OUTPUT3, 0, 464, 0, Z), " & -- measured
+    " 466 (BC_1, *, CONTROL, 0), " & -- measured
+    " 467 (BC_1, ETPUC27, OUTPUT3, 0, 466, 0, Z), " & -- measured
+    " 468 (BC_1, *, CONTROL, 0), " & -- measured
+    " 469 (BC_1, ETPUC26, OUTPUT3, 0, 468, 0, Z), " & -- measured
+    " 470 (BC_1, *, CONTROL, 0), " & -- measured
+    " 471 (BC_1, ETPUC25, OUTPUT3, 0, 470, 0, Z), " & -- measured
+    " 472 (BC_1, *, CONTROL, 0), " & -- measured
+    " 473 (BC_1, ETPUC24, OUTPUT3, 0, 472, 0, Z), " & -- measured
+    " 474 (BC_1, *, CONTROL, 0), " & -- measured
+    " 475 (BC_1, ETPUC23, OUTPUT3, 0, 474, 0, Z), " & -- measured
+    " 476 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 477 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 478 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 479 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 480 (BC_1, *, CONTROL, 0), " & -- measured
+    " 481 (BC_1, ETPUC20, OUTPUT3, 0, 480, 0, Z), " & -- measured
+    " 482 (BC_1, *, CONTROL, 0), " & -- measured
+    " 483 (BC_1, ETPUC19, OUTPUT3, 0, 482, 0, Z), " & -- measured
+    " 484 (BC_1, *, CONTROL, 0), " & -- measured
+    " 485 (BC_1, ETPUC18, OUTPUT3, 0, 484, 0, Z), " & -- measured
+    " 486 (BC_1, *, CONTROL, 0), " & -- measured
+    " 487 (BC_1, ETPUC17, OUTPUT3, 0, 486, 0, Z), " & -- measured
+    " 488 (BC_1, *, CONTROL, 0), " & -- measured
+    " 489 (BC_1, ETPUC16, OUTPUT3, 0, 488, 0, Z), " & -- measured
+    " 490 (BC_1, *, CONTROL, 0), " & -- measured
+    " 491 (BC_1, ETPUC15, OUTPUT3, 0, 490, 0, Z), " & -- measured
+    " 492 (BC_1, *, CONTROL, 0), " & -- measured
+    " 493 (BC_1, ETPUC14, OUTPUT3, 0, 492, 0, Z), " & -- measured
+    " 494 (BC_1, *, CONTROL, 0), " & -- measured
+    " 495 (BC_1, ETPUC13, OUTPUT3, 0, 494, 0, Z), " & -- measured
+    " 496 (BC_1, *, CONTROL, 0), " & -- measured
+    " 497 (BC_1, ETPUC12, OUTPUT3, 0, 496, 0, Z), " & -- measured
+    " 498 (BC_1, *, CONTROL, 0), " & -- measured
+    " 499 (BC_1, ETPUC11, OUTPUT3, 0, 498, 0, Z), " & -- measured
+    " 500 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 501 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 502 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 503 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 504 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 505 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 506 (BC_1, *, CONTROL, 0), " & -- measured
+    " 507 (BC_1, ETPUC7, OUTPUT3, 0, 506, 0, Z), " & -- measured
+    " 508 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 509 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 510 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 511 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 512 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 513 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 514 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 515 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 516 (BC_1, *, CONTROL, 0), " & -- measured
+    " 517 (BC_1, ETPUC2, OUTPUT3, 0, 516, 0, Z), " & -- measured
+    " 518 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 519 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 520 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 521 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 522 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 523 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 524 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 525 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 526 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 527 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 528 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 529 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 530 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 531 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 532 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 533 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 534 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 535 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 536 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 537 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 538 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 539 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 540 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 541 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 542 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 543 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 544 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 545 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 546 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 547 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 548 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 549 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 550 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 551 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 552 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 553 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 554 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 555 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 556 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 557 (BC_1, *, INTERNAL, 0), " & -- not measured
+    " 558 (BC_1, *, INTERNAL, 1), " & -- not measured
+    " 559 (BC_1, *, INTERNAL, 1)"; -- not measured
+
+end MPC5777C_DEVB_MEASURED;

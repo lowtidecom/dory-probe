@@ -1,0 +1,39 @@
+$ dory e200 status
+(JCOMP is up from here on. On the MPC5777C, once a core has halted (reset --halt counts), that holds the debug freeze through any go: SWT_A, PIT, STM, eMIOS channels with FREN and the other FRZ peripherals stay stopped until it goes (TR1); --tap-release lets it go at the end, which sets NCF 9 about 1 rise in 280)
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+(rc 0)
+$ dory bs length
+part mpc5777c (IDCODE 0x1837701d)
+MPC5777C (2x e200z759n3) (e200-jtagc-once: the JTAGC and the e200's OnCE on one TAP): chain IDCODEs 0x1837701d
+boundary register: 560 cells, measured by shifting
+(left with IDCODE loaded and EXTEST off; the core as found)
+(rc 0)
+$ dory bs length
+part mpc5777c (IDCODE 0x1837701d)
+MPC5777C (2x e200z759n3) (e200-jtagc-once: the JTAGC and the e200's OnCE on one TAP): chain IDCODEs 0x1837701d
+boundary register: 560 cells, measured by shifting
+(left with IDCODE loaded and EXTEST off; the core as found)
+(rc 0)
+$ dory bs measure --board devb-pins.csv --no-extest --out /home/bench/bm1-n23/devb-map.json
+part mpc5777c (IDCODE 0x1837701d)
+MPC5777C (2x e200z759n3) (e200-jtagc-once: the JTAGC and the e200's OnCE on one TAP): chain IDCODEs 0x1837701d
+measured from the chain: IDCODE 0x1837701d, IR 5 bits (capture 00001), boundary register 560 cells
+227 pins mapped (190 floating, 0 held, 37 pull only): cells learned by SAMPLE in 14.1 s; under EXTEST 0 driven high and low by their own cells in 0.0 s
+cells that moved with nothing driven: [171, 251]
+(left with IDCODE loaded and EXTEST off; the part reset to run)
+(rc 0)
+/home/bench/bm1-n23/mpc5777c-devb-measured.bsd: 560 cells, 190 of 227 measured pins written (380 measured cells, 180 not measured), IR 5 bits, 5 instructions (opcodes from the mpc5777c part file: MPC5777C RM Rev. 8.1 Table 55-5 (IDCODE, SAMPLE/PRELOAD, SAMPLE, EXTEST, ENABLE_JTAG_PASSWORD, HIGHZ, CLAMP, BYPASS: 5-bit codes), §55.5.4.4 (EXTEST asserts the internal system reset), §55.5.4.3 (SAMPLE is transparent to the system: unlike the MPC5606BK's, no word that it turns the pulls off), Table 58-2 (ACCESS_AUX_TAP_ONCE, ACCESS_AUX_ONCE_1). The cell map is the user's BSDL (none in hand))
+$ dory e200 status
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+(rc 0)
+$ dory e200 safety
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+(rc 0)

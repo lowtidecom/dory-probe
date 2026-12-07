@@ -1,0 +1,218 @@
+$ dory bs survey --board devb-pins.csv --map /home/bench/bm2-n23/devb-map-oddin.json --out /home/bench/bm2-n23/survey-oddin.json
+part mpc5777c (IDCODE 0x1837701d)
+MPC5777C (2x e200z759n3) (e200-jtagc-once: the JTAGC and the e200's OnCE on one TAP): chain IDCODEs 0x1837701d
+190 pin readings agree between the input register and SAMPLE, 190 differ (57 pins with no input cell in the cell map: CNTXA CNRXA CNTXB CNRXB CNTXC CNRXC TXDA RXDA SCKA SINA SOUTA PCSA0 PCSA2 PCSA3 PCSA4 PCSA5 SCKB SINB SOUTB PCSB0 PCSB1 PCSB2 PCSB4 PCSB5 ETPUA3 ETPUA10 ETPUA11 ETPUA26 EMIOS14 EMIOS15 PLLCFG0 PLLCFG1 PLLCFG2 BOOTCFG0 BOOTCFG1 WKPCFG SCKC SINC SOUTC PCSC0 TXDC RXDC CNTXD CNRXD FEC_TXD0 FEC_RX_DV FEC_RXD0 FEC_TXD1 FEC_TX_EN FEC_RXD1 ETPUC4 ETPUC5 ETPUC6 ETPUC8 ETPUC10 ETPUC21 ETPUC22); 1.1 s
+  MDO4 pulled up: input register 1 SAMPLE 0
+  MDO5 pulled up: input register 1 SAMPLE 0
+  MDO6 pulled up: input register 1 SAMPLE 0
+  MDO7 pulled up: input register 1 SAMPLE 0
+  MDO8 pulled up: input register 1 SAMPLE 0
+  MDO9 pulled up: input register 1 SAMPLE 0
+  MDO10 pulled up: input register 1 SAMPLE 0
+  MDO11 pulled up: input register 1 SAMPLE 0
+  TXDB pulled up: input register 1 SAMPLE 0
+  RXDB pulled up: input register 1 SAMPLE 0
+  PCSA1 pulled up: input register 1 SAMPLE 0
+  PCSB3 pulled up: input register 1 SAMPLE 0
+  TCRCLKA pulled up: input register 1 SAMPLE 0
+  ETPUA0 pulled up: input register 1 SAMPLE 0
+  ETPUA1 pulled up: input register 1 SAMPLE 0
+  ETPUA2 pulled up: input register 1 SAMPLE 0
+  ETPUA4 pulled up: input register 1 SAMPLE 0
+  ETPUA5 pulled up: input register 1 SAMPLE 0
+  ETPUA6 pulled up: input register 1 SAMPLE 0
+  ETPUA7 pulled up: input register 1 SAMPLE 0
+  ETPUA8 pulled up: input register 1 SAMPLE 0
+  ETPUA9 pulled up: input register 1 SAMPLE 0
+  ETPUA12 pulled up: input register 1 SAMPLE 0
+  ETPUA13 pulled up: input register 1 SAMPLE 0
+  ETPUA14 pulled up: input register 1 SAMPLE 0
+  ETPUA15 pulled up: input register 1 SAMPLE 0
+  ETPUA16 pulled up: input register 1 SAMPLE 0
+  ETPUA17 pulled up: input register 1 SAMPLE 0
+  ETPUA18 pulled up: input register 1 SAMPLE 0
+  ETPUA19 pulled up: input register 1 SAMPLE 0
+  ETPUA20 pulled up: input register 1 SAMPLE 0
+  ETPUA21 pulled up: input register 1 SAMPLE 0
+  ETPUA22 pulled up: input register 1 SAMPLE 0
+  ETPUA23 pulled up: input register 1 SAMPLE 0
+  ETPUA24 pulled up: input register 1 SAMPLE 0
+  ETPUA25 pulled up: input register 1 SAMPLE 0
+  ETPUA27 pulled up: input register 1 SAMPLE 0
+  ETPUA28 pulled up: input register 1 SAMPLE 0
+  ETPUA29 pulled up: input register 1 SAMPLE 0
+  ETPUA30 pulled up: input register 1 SAMPLE 0
+  ETPUA31 pulled up: input register 1 SAMPLE 0
+  TCRCLKB pulled up: input register 1 SAMPLE 0
+  ETPUB0 pulled up: input register 1 SAMPLE 0
+  ETPUB1 pulled up: input register 1 SAMPLE 0
+  ETPUB2 pulled up: input register 1 SAMPLE 0
+  ETPUB3 pulled up: input register 1 SAMPLE 0
+  ETPUB4 pulled up: input register 1 SAMPLE 0
+  ETPUB5 pulled up: input register 1 SAMPLE 0
+  ETPUB6 pulled up: input register 1 SAMPLE 0
+  ETPUB7 pulled up: input register 1 SAMPLE 0
+  ETPUB8 pulled up: input register 1 SAMPLE 0
+  ETPUB9 pulled up: input register 1 SAMPLE 0
+  ETPUB10 pulled up: input register 1 SAMPLE 0
+  ETPUB11 pulled up: input register 1 SAMPLE 0
+  ETPUB12 pulled up: input register 1 SAMPLE 0
+  ETPUB13 pulled up: input register 1 SAMPLE 0
+  ETPUB14 pulled up: input register 1 SAMPLE 0
+  ETPUB15 pulled up: input register 1 SAMPLE 0
+  ETPUB16 pulled up: input register 1 SAMPLE 0
+  ETPUB17 pulled up: input register 1 SAMPLE 0
+  ETPUB18 pulled up: input register 1 SAMPLE 0
+  ETPUB19 pulled up: input register 1 SAMPLE 0
+  ETPUB20 pulled up: input register 1 SAMPLE 0
+  ETPUB21 pulled up: input register 1 SAMPLE 0
+  ETPUB22 pulled up: input register 1 SAMPLE 0
+  ETPUB23 pulled up: input register 1 SAMPLE 0
+  ETPUB24 pulled up: input register 1 SAMPLE 0
+  ETPUB25 pulled up: input register 1 SAMPLE 0
+  ETPUB26 pulled up: input register 1 SAMPLE 0
+  ETPUB27 pulled up: input register 1 SAMPLE 0
+  ETPUB28 pulled up: input register 1 SAMPLE 0
+  ETPUB29 pulled up: input register 1 SAMPLE 0
+  ETPUB30 pulled up: input register 1 SAMPLE 0
+  ETPUB31 pulled up: input register 1 SAMPLE 0
+  EMIOS0 pulled up: input register 1 SAMPLE 0
+  EMIOS1 pulled up: input register 1 SAMPLE 0
+  EMIOS2 pulled up: input register 1 SAMPLE 0
+  EMIOS3 pulled up: input register 1 SAMPLE 0
+  EMIOS4 pulled up: input register 1 SAMPLE 0
+  EMIOS5 pulled up: input register 1 SAMPLE 0
+  EMIOS6 pulled up: input register 1 SAMPLE 0
+  EMIOS7 pulled up: input register 1 SAMPLE 0
+  EMIOS8 pulled up: input register 1 SAMPLE 0
+  EMIOS9 pulled up: input register 1 SAMPLE 0
+  EMIOS10 pulled up: input register 1 SAMPLE 0
+  EMIOS11 pulled up: input register 1 SAMPLE 0
+  EMIOS12 pulled up: input register 1 SAMPLE 0
+  EMIOS13 pulled up: input register 1 SAMPLE 0
+  EMIOS16 pulled up: input register 1 SAMPLE 0
+  EMIOS17 pulled up: input register 1 SAMPLE 0
+  EMIOS18 pulled up: input register 1 SAMPLE 0
+  EMIOS19 pulled up: input register 1 SAMPLE 0
+  EMIOS20 pulled up: input register 1 SAMPLE 0
+  EMIOS21 pulled up: input register 1 SAMPLE 0
+  EMIOS22 pulled up: input register 1 SAMPLE 0
+  EMIOS23 pulled up: input register 1 SAMPLE 0
+  EMIOS24 pulled up: input register 1 SAMPLE 0
+  EMIOS25 pulled up: input register 1 SAMPLE 0
+  MDO0 pulled up: input register 1 SAMPLE 0
+  MDO1 pulled up: input register 1 SAMPLE 0
+  MDO2 pulled up: input register 1 SAMPLE 0
+  MDO3 pulled up: input register 1 SAMPLE 0
+  MDO12 pulled up: input register 1 SAMPLE 0
+  MDO13 pulled up: input register 1 SAMPLE 0
+  MDO14 pulled up: input register 1 SAMPLE 0
+  MDO15 pulled up: input register 1 SAMPLE 0
+  PCSC1 pulled up: input register 1 SAMPLE 0
+  PCSC2 pulled up: input register 1 SAMPLE 0
+  PCSC3 pulled up: input register 1 SAMPLE 0
+  PCSC4 pulled up: input register 1 SAMPLE 0
+  PCSC5 pulled up: input register 1 SAMPLE 0
+  D_CS0 pulled up: input register 1 SAMPLE 0
+  D_CS2 pulled up: input register 1 SAMPLE 0
+  D_CS3 pulled up: input register 1 SAMPLE 0
+  D_ADD12 pulled up: input register 1 SAMPLE 0
+  D_ADD13 pulled up: input register 1 SAMPLE 0
+  D_ADD14 pulled up: input register 1 SAMPLE 0
+  D_ADD15 pulled up: input register 1 SAMPLE 0
+  D_ADD16 pulled up: input register 1 SAMPLE 0
+  D_ADD17 pulled up: input register 1 SAMPLE 0
+  D_ADD18 pulled up: input register 1 SAMPLE 0
+  D_ADD19 pulled up: input register 1 SAMPLE 0
+  D_ADD20 pulled up: input register 1 SAMPLE 0
+  D_ADD21 pulled up: input register 1 SAMPLE 0
+  D_ADD22 pulled up: input register 1 SAMPLE 0
+  D_ADD23 pulled up: input register 1 SAMPLE 0
+  D_ADD24 pulled up: input register 1 SAMPLE 0
+  D_ADD25 pulled up: input register 1 SAMPLE 0
+  D_ADD26 pulled up: input register 1 SAMPLE 0
+  D_ADD27 pulled up: input register 1 SAMPLE 0
+  D_ADD28 pulled up: input register 1 SAMPLE 0
+  D_ADD29 pulled up: input register 1 SAMPLE 0
+  D_ADD30 pulled up: input register 1 SAMPLE 0
+  D_DAT0 pulled up: input register 1 SAMPLE 0
+  D_DAT1 pulled up: input register 1 SAMPLE 0
+  D_DAT2 pulled up: input register 1 SAMPLE 0
+  D_DAT3 pulled up: input register 1 SAMPLE 0
+  D_DAT4 pulled up: input register 1 SAMPLE 0
+  D_DAT5 pulled up: input register 1 SAMPLE 0
+  D_DAT6 pulled up: input register 1 SAMPLE 0
+  D_DAT7 pulled up: input register 1 SAMPLE 0
+  D_DAT8 pulled up: input register 1 SAMPLE 0
+  D_DAT9 pulled up: input register 1 SAMPLE 0
+  D_DAT10 pulled up: input register 1 SAMPLE 0
+  D_DAT11 pulled up: input register 1 SAMPLE 0
+  D_DAT12 pulled up: input register 1 SAMPLE 0
+  D_DAT13 pulled up: input register 1 SAMPLE 0
+  D_DAT14 pulled up: input register 1 SAMPLE 0
+  D_DAT15 pulled up: input register 1 SAMPLE 0
+  D_RD_WR pulled up: input register 1 SAMPLE 0
+  D_WE0 pulled up: input register 1 SAMPLE 0
+  D_WE1 pulled up: input register 1 SAMPLE 0
+  D_OE pulled up: input register 1 SAMPLE 0
+  D_TS pulled up: input register 1 SAMPLE 0
+  D_ALE pulled up: input register 1 SAMPLE 0
+  D_TA pulled up: input register 1 SAMPLE 0
+  D_CS1 pulled up: input register 1 SAMPLE 0
+  D_BDIP pulled up: input register 1 SAMPLE 0
+  D_WE2 pulled up: input register 1 SAMPLE 0
+  D_WE3 pulled up: input register 1 SAMPLE 0
+  D_ADD9 pulled up: input register 1 SAMPLE 0
+  D_ADD10 pulled up: input register 1 SAMPLE 0
+  D_ADD11 pulled up: input register 1 SAMPLE 0
+  EMIOS26 pulled up: input register 1 SAMPLE 0
+  EMIOS27 pulled up: input register 1 SAMPLE 0
+  EMIOS28 pulled up: input register 1 SAMPLE 0
+  EMIOS29 pulled up: input register 1 SAMPLE 0
+  EMIOS30 pulled up: input register 1 SAMPLE 0
+  EMIOS31 pulled up: input register 1 SAMPLE 0
+  ETPUC2 pulled up: input register 1 SAMPLE 0
+  ETPUC7 pulled up: input register 1 SAMPLE 0
+  ETPUC11 pulled up: input register 1 SAMPLE 0
+  ETPUC12 pulled up: input register 1 SAMPLE 0
+  ETPUC13 pulled up: input register 1 SAMPLE 0
+  ETPUC14 pulled up: input register 1 SAMPLE 0
+  ETPUC15 pulled up: input register 1 SAMPLE 0
+  ETPUC16 pulled up: input register 1 SAMPLE 0
+  ETPUC17 pulled up: input register 1 SAMPLE 0
+  ETPUC18 pulled up: input register 1 SAMPLE 0
+  ETPUC19 pulled up: input register 1 SAMPLE 0
+  ETPUC20 pulled up: input register 1 SAMPLE 0
+  ETPUC23 pulled up: input register 1 SAMPLE 0
+  ETPUC24 pulled up: input register 1 SAMPLE 0
+  ETPUC25 pulled up: input register 1 SAMPLE 0
+  ETPUC26 pulled up: input register 1 SAMPLE 0
+  ETPUC27 pulled up: input register 1 SAMPLE 0
+  ETPUC28 pulled up: input register 1 SAMPLE 0
+  ETPUC29 pulled up: input register 1 SAMPLE 0
+  ETPUC30 pulled up: input register 1 SAMPLE 0
+  ETPUC31 pulled up: input register 1 SAMPLE 0
+(left with IDCODE loaded and EXTEST off; the part reset to run)
+(rc 0)
+$ dory bs pulls-off --board devb-pins.csv --map /home/bench/bm2-n23/devb-map-oddin.json --out /home/bench/bm2-n23/pulls-off-oddin.json
+part mpc5777c (IDCODE 0x1837701d)
+MPC5777C (2x e200z759n3) (e200-jtagc-once: the JTAGC and the e200's OnCE on one TAP): chain IDCODEs 0x1837701d
+pulled up, then SAMPLE held loaded: of 190 floating pins, still at the pulled level after 0 ms: 0, 1 ms: 0, 3 ms: 0, 10 ms: 0, 30 ms: 0, 100 ms: 0, 300 ms: 0, 1000 ms: 0, 3000 ms: 0
+  lost it by the last: MDO4 MDO5 MDO6 MDO7 MDO8 MDO9 MDO10 MDO11 TXDB RXDB PCSA1 PCSB3 TCRCLKA ETPUA0 ETPUA1 ETPUA2 ETPUA4 ETPUA5 ETPUA6 ETPUA7 ETPUA8 ETPUA9 ETPUA12 ETPUA13 ETPUA14 ETPUA15 ETPUA16 ETPUA17 ETPUA18 ETPUA19 ETPUA20 ETPUA21 ETPUA22 ETPUA23 ETPUA24 ETPUA25 ETPUA27 ETPUA28 ETPUA29 ETPUA30 ETPUA31 TCRCLKB ETPUB0 ETPUB1 ETPUB2 ETPUB3 ETPUB4 ETPUB5 ETPUB6 ETPUB7 ETPUB8 ETPUB9 ETPUB10 ETPUB11 ETPUB12 ETPUB13 ETPUB14 ETPUB15 ETPUB16 ETPUB17 ETPUB18 ETPUB19 ETPUB20 ETPUB21 ETPUB22 ETPUB23 ETPUB24 ETPUB25 ETPUB26 ETPUB27 ETPUB28 ETPUB29 ETPUB30 ETPUB31 EMIOS0 EMIOS1 EMIOS2 EMIOS3 EMIOS4 EMIOS5 EMIOS6 EMIOS7 EMIOS8 EMIOS9 EMIOS10 EMIOS11 EMIOS12 EMIOS13 EMIOS16 EMIOS17 EMIOS18 EMIOS19 EMIOS20 EMIOS21 EMIOS22 EMIOS23 EMIOS24 EMIOS25 MDO0 MDO1 MDO2 MDO3 MDO12 MDO13 MDO14 MDO15 PCSC1 PCSC2 PCSC3 PCSC4 PCSC5 D_CS0 D_CS2 D_CS3 D_ADD12 D_ADD13 D_ADD14 D_ADD15 D_ADD16 D_ADD17 D_ADD18 D_ADD19 D_ADD20 D_ADD21 D_ADD22 D_ADD23 D_ADD24 D_ADD25 D_ADD26 D_ADD27 D_ADD28 D_ADD29 D_ADD30 D_DAT0 D_DAT1 D_DAT2 D_DAT3 D_DAT4 D_DAT5 D_DAT6 D_DAT7 D_DAT8 D_DAT9 D_DAT10 D_DAT11 D_DAT12 D_DAT13 D_DAT14 D_DAT15 D_RD_WR D_WE0 D_WE1 D_OE D_TS D_ALE D_TA D_CS1 D_BDIP D_WE2 D_WE3 D_ADD9 D_ADD10 D_ADD11 EMIOS26 EMIOS27 EMIOS28 EMIOS29 EMIOS30 EMIOS31 ETPUC2 ETPUC7 ETPUC11 ETPUC12 ETPUC13 ETPUC14 ETPUC15 ETPUC16 ETPUC17 ETPUC18 ETPUC19 ETPUC20 ETPUC23 ETPUC24 ETPUC25 ETPUC26 ETPUC27 ETPUC28 ETPUC29 ETPUC30 ETPUC31
+pulled down, then SAMPLE held loaded: of 190 floating pins, still at the pulled level after 0 ms: 190, 1 ms: 190, 3 ms: 190, 10 ms: 190, 30 ms: 190, 100 ms: 190, 300 ms: 190, 1000 ms: 190, 3000 ms: 190
+(left with IDCODE loaded and EXTEST off; the part reset to run)
+(rc 0)
+$ dory e200 status
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+(rc 0)
+$ dory e200 safety
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+(rc 0)
