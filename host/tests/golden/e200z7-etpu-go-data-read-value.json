@@ -1,0 +1,20 @@
+{
+  "exit": 2,
+  "json": {
+    "command": "e200 etpu go",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "usage",
+      "message": "--value matches a write's data, so it goes with --rw write (the default)"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": null,
+    "result": {},
+    "tck_khz": null,
+    "warnings": []
+  }
+}

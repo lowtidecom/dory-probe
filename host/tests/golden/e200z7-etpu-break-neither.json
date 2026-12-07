@@ -6,7 +6,7 @@
     "error": {
       "hint": null,
       "kind": "usage",
-      "message": "break: MPC (a byte address, e.g. 0x80c for word 0x203) or --clear, one of them"
+      "message": "break: MPC (a byte address, e.g. 0x80c for word 0x203), --data ADDR or --clear, one of them"
     },
     "findings": [],
     "level": null,

@@ -10555,6 +10555,24 @@
               "type": "decimal"
             },
             {
+              "help": "a data breakpoint on an SPRAM access: an SDM offset, or the engine's SDM on the bus (0xc3fc8000, eTPU_C 0xffe08000), the 32-bit word holding it",
+              "how": "opt",
+              "name": "--data",
+              "type": "address"
+            },
+            {
+              "help": "with --data: which accesses (write)",
+              "how": "opt",
+              "name": "--rw",
+              "type": "one of read|write|any"
+            },
+            {
+              "help": "with --data: a write of this value only (a 24-bit write compares the low 24 bits, an 8-bit one the top 8)",
+              "how": "opt",
+              "name": "--value",
+              "type": "number"
+            },
+            {
               "help": "eTPU_A (a, the default), eTPU_B or eTPU_C",
               "how": "opt",
               "name": "--engine",
@@ -10642,7 +10660,7 @@
           "command": "e200 etpu break",
           "level": "debug",
           "level_note": "",
-          "summary": "an MPC5777C eTPU instruction breakpoint (NDEDI BWC/BWA), DC DBE on so it halts; the engine halts before the word runs"
+          "summary": "an MPC5777C eTPU instruction or data breakpoint (NDEDI BWC/BWA/BWD), DC DBE on so it halts; the engine halts before the word runs (or the SPRAM access happens). A data breakpoint needs --wait and is cleared at the end"
         },
         {
           "args": [
@@ -10995,7 +11013,25 @@
               "type": "address"
             },
             {
-              "help": "with --to: how long to wait for it (1)",
+              "help": "a data breakpoint on an SPRAM access: an SDM offset, or the engine's SDM on the bus (0xc3fc8000, eTPU_C 0xffe08000), the 32-bit word holding it",
+              "how": "opt",
+              "name": "--data",
+              "type": "address"
+            },
+            {
+              "help": "with --data: which accesses (write)",
+              "how": "opt",
+              "name": "--rw",
+              "type": "one of read|write|any"
+            },
+            {
+              "help": "with --data: a write of this value only (a 24-bit write compares the low 24 bits, an 8-bit one the top 8)",
+              "how": "opt",
+              "name": "--value",
+              "type": "number"
+            },
+            {
+              "help": "with --to or --data: how long to wait for it (1)",
               "how": "opt",
               "name": "--wait",
               "type": "decimal"
@@ -11082,7 +11118,7 @@
           "command": "e200 etpu go",
           "level": "debug",
           "level_note": "",
-          "summary": "resume an MPC5777C eTPU engine (DBR, SS clear, CBR; DBE off unless --keep-debug), or run it to a microPC (--to)"
+          "summary": "resume an MPC5777C eTPU engine (DBR, SS clear, CBR; DBE off unless --keep-debug), or run it to a microPC (--to) or an SPRAM access (--data)"
         },
         {
           "args": [

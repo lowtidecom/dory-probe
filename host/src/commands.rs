@@ -16,6 +16,9 @@ const SWD: &[&[Arg]] = &[PROBE, CLOCK];
 const JT: &[&[Arg]] = &[PROBE, E200];
 const NOPROBE: &[&[Arg]] = &[];
 /// An MPC5777C's two cores together, through ACCESS_AUX_PAR (e200_multi.rs)
+const ETPU_DATA: Arg = opt("--data", Addr, "ADDR", "a data breakpoint on an SPRAM access: an SDM offset, or the engine's SDM on the bus (0xc3fc8000, eTPU_C 0xffe08000), the 32-bit word holding it");
+const ETPU_RW: Arg = opt("--rw", Choice(&["read", "write", "any"]), "", "with --data: which accesses (write)");
+const ETPU_VALUE: Arg = opt("--value", Num, "V", "with --data: a write of this value only (a 24-bit write compares the low 24 bits, an 8-bit one the top 8)");
 const BOTH: Arg = flag("--both", "an MPC5777C: both cores on one scan (ACCESS_AUX_PAR), not --cpu's");
 const TB: Arg = flag("--tb", "an MPC5777C with --both: each halted core's timebase (a stuffed mfspr), and Core0's less Core1's");
 
@@ -666,10 +669,19 @@ pub static TABLE: &[Cmd] = &[
     ),
     c(
         &["e200", "etpu", "break"],
-        &[pos_opt("MPC", Num, "the microinstruction's byte address (word x 4)"), opt("--slot", Num, "", "breakpoint 1 (the default) or 2"), flag("--clear", "turn the slot off"), opt("--wait", Float, "", "then poll this many seconds for the halt (exit 3 if none)"), opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C")],
+        &[
+            pos_opt("MPC", Num, "the microinstruction's byte address (word x 4)"),
+            opt("--slot", Num, "", "breakpoint 1 (the default) or 2"),
+            flag("--clear", "turn the slot off"),
+            opt("--wait", Float, "", "then poll this many seconds for the halt (exit 3 if none)"),
+            ETPU_DATA,
+            ETPU_RW,
+            ETPU_VALUE,
+            opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C"),
+        ],
         JT,
         Debug,
-        "an MPC5777C eTPU instruction breakpoint (NDEDI BWC/BWA), DC DBE on so it halts; the engine halts before the word runs",
+        "an MPC5777C eTPU instruction or data breakpoint (NDEDI BWC/BWA/BWD), DC DBE on so it halts; the engine halts before the word runs (or the SPRAM access happens). A data breakpoint needs --wait and is cleared at the end",
         e2::etpu_break,
     ),
     c(
@@ -709,11 +721,14 @@ pub static TABLE: &[Cmd] = &[
             opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C"),
             flag("--keep-debug", "leave DC DBE set, so a breakpoint still halts"),
             opt("--to", Addr, "MPC", "run to this microPC (a byte address): a breakpoint in a free slot, resume, wait for the halt, the slot cleared"),
-            opt("--wait", Float, "S", "with --to: how long to wait for it (1)"),
+            ETPU_DATA,
+            ETPU_RW,
+            ETPU_VALUE,
+            opt("--wait", Float, "S", "with --to or --data: how long to wait for it (1)"),
         ],
         JT,
         Debug,
-        "resume an MPC5777C eTPU engine (DBR, SS clear, CBR; DBE off unless --keep-debug), or run it to a microPC (--to)",
+        "resume an MPC5777C eTPU engine (DBR, SS clear, CBR; DBE off unless --keep-debug), or run it to a microPC (--to) or an SPRAM access (--data)",
         e2::etpu_go,
     ),
     c(

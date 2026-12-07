@@ -89,6 +89,15 @@ pub mod bw {
     pub const BWE_WATCH: u32 = 0b11 << 30;
     /// compare the instruction address with BWA
     pub const BWO_INSN: u32 = 0b100 << 15;
+    /// compare an SPRAM read/write access's address with BWA (Table 60-10)
+    pub const BWO_DATA_ADDR: u32 = 0b101 << 15;
+    /// compare an SPRAM write's data and address with BWD and BWA
+    pub const BWO_DATA_BOTH: u32 = 0b111 << 15;
+    pub const BWO_MASK: u32 = 0b111 << 15;
+    /// BRW: which SPRAM accesses match
+    pub const BRW_READ: u32 = 0b00 << 28;
+    pub const BRW_WRITE: u32 = 0b01 << 28;
+    pub const BRW_ANY: u32 = 0b10 << 28;
     pub const EOC: u32 = 1 << 14;
     /// all 14 address bits compared
     pub const BWAM_ALL: u32 = 0x3FFF << 18;
@@ -97,6 +106,43 @@ pub mod bw {
 /// BWC and BWA for a breakpoint on the microinstruction at byte address `mpc` (any channel: SCMSK 0)
 pub fn insn_break(mpc: u32) -> (u32, u32) {
     (bw::BWE_BREAK | bw::BWO_INSN, bw::BWAM_ALL | (mpc & 0xFFFC))
+}
+
+/// Which SPRAM accesses a data breakpoint matches
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Rw {
+    Read,
+    Write,
+    Any,
+}
+
+/// A data breakpoint: an SPRAM byte address as the engine sees it (an SDM offset, 14 bits; the word holding it
+/// matches), which accesses, and for a write a value to match as well (all of BWD's bytes compared, BME 0; Table
+/// 60-13: a 24-bit write compares BWD's low 24 bits, an 8-bit one its top 8)
+#[derive(Clone, Copy, Debug)]
+pub struct DataBreak {
+    pub addr: u32,
+    pub rw: Rw,
+    pub value: Option<u32>,
+}
+
+/// BWC, BWA and BWD for a data breakpoint (any channel: SCMSK 0). BWO 101 (address) or, with a value, 111 (data and
+/// address of a write)
+pub fn data_break(d: &DataBreak) -> Result<(u32, u32, u32), Error> {
+    if d.addr > 0x3FFF {
+        return Err(err(format!("{:#x}: an SPRAM address is 14 bits (an SDM offset below 0x4000)", d.addr)));
+    }
+    let brw = match d.rw {
+        Rw::Read => bw::BRW_READ,
+        Rw::Write => bw::BRW_WRITE,
+        Rw::Any => bw::BRW_ANY,
+    };
+    let bwa = bw::BWAM_ALL | (d.addr & 0x3FFC);
+    match d.value {
+        Some(_) if d.rw != Rw::Write => Err(err("a value can only be matched on a write (BWO 111)")),
+        Some(v) => Ok((bw::BWE_BREAK | bw::BRW_WRITE | bw::BWO_DATA_BOTH, bwa, v)),
+        None => Ok((bw::BWE_BREAK | brw | bw::BWO_DATA_ADDR, bwa, 0)),
+    }
 }
 
 /// SDM on the bus: eTPU_A/B's (shared by both engines) and eTPU_C's (RM §37.6; P101 and P116 of the eTPU session)
@@ -281,21 +327,44 @@ pub fn hold<J: Jtag>(j: &mut J) -> Result<u32, Error> {
 /// fields, then BWE. Also sets DC DBE (other DC bits kept), without which a breakpoint doesn't halt. Returns the
 /// BWC and BWA read back.
 pub fn set_break<J: Jtag>(j: &mut J, slot: u8, mpc: Option<u32>) -> Result<(u32, u32), Error> {
-    let (c, a) = match slot {
-        1 => (reg::BWC1, reg::BWA1),
-        2 => (reg::BWC2, reg::BWA2),
+    let (c, a, _) = arm(j, slot, mpc.map(|m| {
+        let (c, a) = insn_break(m);
+        (c, a, None)
+    }))?;
+    Ok((c, a))
+}
+
+/// A data breakpoint in `slot` (or the slot off with None), as [`set_break`]; returns BWC, BWA and BWD read back
+pub fn set_data_break<J: Jtag>(j: &mut J, slot: u8, d: Option<&DataBreak>) -> Result<(u32, u32, u32), Error> {
+    let w = match d {
+        Some(d) => {
+            let (c, a, v) = data_break(d)?;
+            Some((c, a, Some(v)))
+        }
+        None => None,
+    };
+    arm(j, slot, w)
+}
+
+/// BWE to 0 first, then BWA (and BWD), the other BWC fields, then BWE (§60.6.1.7's three steps); DC DBE on
+fn arm<J: Jtag>(j: &mut J, slot: u8, w: Option<(u32, u32, Option<u32>)>) -> Result<(u32, u32, u32), Error> {
+    let (c, a, dr) = match slot {
+        1 => (reg::BWC1, reg::BWA1, reg::BWD1),
+        2 => (reg::BWC2, reg::BWA2, reg::BWD2),
         _ => return Err(err(format!("breakpoint {slot}: 1 or 2"))),
     };
     write(j, c, 0)?;
-    if let Some(m) = mpc {
-        let (bwc, bwa) = insn_break(m);
+    if let Some((bwc, bwa, bwd)) = w {
         write(j, a, bwa)?;
+        if let Some(v) = bwd {
+            write(j, dr, v)?;
+        }
         write(j, c, bwc & !(0b11 << 30))?;
         write(j, c, bwc)?;
         let d = read(j, reg::DC)?;
         write(j, reg::DC, (d & !dc::SS) | dc::DBE)?;
     }
-    Ok((read(j, c)?, read(j, a)?))
+    Ok((read(j, c)?, read(j, a)?, read(j, dr)?))
 }
 
 /// Resume: DBR and SS clear, CBR; DBE left as `keep_dbe` says (set: breakpoints still halt). Returns DS after.

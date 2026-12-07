@@ -9,6 +9,8 @@
     "part": null,
     "probe": "FAKE0001",
     "result": {
+      "bwa": "0xfffc080c",
+      "bwc": "0x40020000",
       "cfsr": "0x10003800",
       "cfsr_fields": {
         "C": 0,

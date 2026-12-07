@@ -1835,17 +1835,23 @@ impl FakeEtpu {
     fn read(&mut self, idx: u8) -> u32 {
         use crate::e200_etpu::{bw, dc, ds, reg};
         if !self.halted && self.dc & dc::DBE != 0 && !std::mem::take(&mut self.resumed) {
-            // an armed instruction breakpoint: the running thread gets there between two reads (time stands still
+            // an armed breakpoint: the running thread gets there between two reads (time stands still
             // otherwise), and halts before the word runs, as on the DEVB (etpu-nexus.md run 3)
             for (slot, c, a) in [(1u8, reg::BWC1, reg::BWA1), (2, reg::BWC2, reg::BWA2)] {
                 let bwc = self.regs.get(&c).copied().unwrap_or(0);
-                if bwc & (0b11 << 30) == bw::BWE_BREAK && bwc & (0b111 << 15) == bw::BWO_INSN {
-                    self.mpc = self.regs.get(&a).copied().unwrap_or(0) & 0xFFFC;
-                    self.halted = true;
-                    self.stepped = false;
-                    self.hit = Some(slot);
-                    break;
+                let bwo = bwc & bw::BWO_MASK;
+                if bwc & (0b11 << 30) != bw::BWE_BREAK || ![bw::BWO_INSN, bw::BWO_DATA_ADDR, bw::BWO_DATA_BOTH].contains(&bwo) {
+                    continue;
                 }
+                // an instruction breakpoint halts at its word; a data one wherever the thread is (the fake has no
+                // SPRAM traffic, so any data breakpoint is taken as met)
+                if bwo == bw::BWO_INSN {
+                    self.mpc = self.regs.get(&a).copied().unwrap_or(0) & 0xFFFC;
+                }
+                self.halted = true;
+                self.stepped = false;
+                self.hit = Some(slot);
+                break;
             }
         }
         if !self.halted {
@@ -1864,7 +1870,7 @@ impl FakeEtpu {
             reg::MPC if self.halted => self.mpc,
             // halted: Z and the channel's FLAG0, HSR 0b011 (made up)
             reg::CFSR if self.halted => 1 << 28 | 0b011 << 12 | 1 << 11,
-            reg::BWC1 | reg::BWC2 | reg::BWA1 | reg::BWA2 => self.regs.get(&idx).copied().unwrap_or(0),
+            reg::BWC1 | reg::BWC2 | reg::BWA1 | reg::BWA2 | reg::BWD1 | reg::BWD2 => self.regs.get(&idx).copied().unwrap_or(0),
             _ => 0,
         }
     }

@@ -2132,9 +2132,17 @@ pub fn etpu_step(ctx: &mut Ctx) -> Result<(), Fail> {
 pub fn etpu_go(ctx: &mut Ctx) -> Result<(), Fail> {
     let e = etpu_pick(ctx)?;
     let keep = ctx.flag("--keep-debug");
-    if let Some(to) = ctx.num("--to") {
-        let wait = ctx.get("--wait").map_or(1.0, |v| v.parse::<f64>().expect("checked by the parser"));
-        return etpu_run_to(ctx, e, to, wait, keep);
+    let data = etpu_data(ctx, &e)?;
+    let to = ctx.num("--to");
+    if to.is_some() && data.is_some() {
+        return Err(Fail::usage("go: --to MPC or --data ADDR, not both"));
+    }
+    let wait = ctx.get("--wait").map_or(1.0, |v| v.parse::<f64>().expect("checked by the parser"));
+    if let Some(to) = to {
+        return etpu_run_to(ctx, e, Stop::Insn(to), wait, keep, true);
+    }
+    if let Some(d) = data {
+        return etpu_run_to(ctx, e, Stop::Data(d), wait, keep, true);
     }
     attached(ctx, |ctx, o, id| {
         etpu_check(id)?;
@@ -2147,17 +2155,23 @@ pub fn etpu_go(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
-/// `e200 etpu go --to MPC`: an instruction breakpoint at MPC in a free slot (2, else 1; refused if both are set),
-/// resume with DBE, wait for the halt, then the slot cleared whatever happened. Exit 3 if it doesn't halt in time; DBE
-/// is then put back off unless --keep-debug, so the engine runs on as after a plain `go`
-fn etpu_run_to(ctx: &mut Ctx, e: dory_probe::e200_etpu::Engine, to: u32, wait: f64, keep: bool) -> Result<(), Fail> {
+/// `e200 etpu go --to MPC` / `--data ADDR` and `etpu break --data`: a breakpoint in a free slot (2, else 1; refused
+/// if both are set), resumed with DBE when `resume` (go), the halt waited for, then the slot cleared whatever happened.
+/// Exit 3 if it doesn't halt in time; DBE is then put back off unless --keep-debug, so the engine runs on as after a
+/// plain `go`
+fn etpu_run_to(ctx: &mut Ctx, e: dory_probe::e200_etpu::Engine, stop: Stop, wait: f64, keep: bool, resume: bool) -> Result<(), Fail> {
     use dory_probe::e200_etpu as et;
-    if to & 3 != 0 || to > 0x3FFF {
-        return Err(Fail::usage(format!("--to {to:#x}: a microinstruction's byte address (a multiple of 4, below 0x4000)")));
+    if let Stop::Insn(to) = stop {
+        if to & 3 != 0 || to > 0x3FFF {
+            return Err(Fail::usage(format!("--to {to:#x}: a microinstruction's byte address (a multiple of 4, below 0x4000)")));
+        }
+    }
+    if let Stop::Data(d) = &stop {
+        et::data_break(d).map_err(|e| Fail::usage(e.to_string()))?;
     }
     attached(ctx, |ctx, o, id| {
         etpu_check(id)?;
-        let (slot, hit, s) = etpu_on(o, e, |o| {
+        let (slot, armed, hit, s) = etpu_on(o, e, |o| {
             let used = |o: &mut O, r| et::read(&mut o.j, r).map(|v| v & (0b11 << 30) != 0);
             let slot = if !used(o, et::reg::BWC2)? {
                 2
@@ -2166,25 +2180,50 @@ fn etpu_run_to(ctx: &mut Ctx, e: dory_probe::e200_etpu::Engine, to: u32, wait: f
             } else {
                 return Err(Fail::new("refused", "both eTPU breakpoint slots are set (`e200 etpu break --clear --slot N` frees one)"));
             };
-            et::set_break(&mut o.j, slot, Some(to))?;
-            et::go(&mut o.j, true)?;
+            let armed = match &stop {
+                Stop::Insn(to) => {
+                    let (c, a) = et::set_break(&mut o.j, slot, Some(*to))?;
+                    (c, a, 0)
+                }
+                Stop::Data(d) => et::set_data_break(&mut o.j, slot, Some(d))?,
+            };
+            if resume {
+                et::go(&mut o.j, true)?;
+            }
             let hit = et::wait_dbs(&mut o.j, true, wait).ok();
             et::set_break(&mut o.j, slot, None)?;
             if hit.is_none() && !keep {
                 let d = et::read(&mut o.j, et::reg::DC)?;
                 et::write(&mut o.j, et::reg::DC, d & !(et::dc::DBE | et::dc::CBR))?;
             }
-            Ok((slot, hit, et::status(&mut o.j)?))
+            Ok((slot, armed, hit, et::status(&mut o.j)?))
         })?;
+        let what = match &stop {
+            Stop::Insn(to) => format!("microPC {to:#06x}"),
+            Stop::Data(d) => {
+                let rw = match d.rw {
+                    et::Rw::Read => "a read of",
+                    et::Rw::Write => "a write to",
+                    et::Rw::Any => "an access to",
+                };
+                let v = d.value.map(|v| format!(" of {v:#010x}")).unwrap_or_default();
+                format!("{rw} SDM {:#06x}{v}", d.addr & 0x3FFC)
+            }
+        };
         ctx.put("slot", slot);
+        ctx.put("bwc", hex(armed.0));
+        ctx.put("bwa", hex(armed.1));
+        if let Stop::Data(_) = stop {
+            ctx.put("bwd", hex(armed.2));
+        }
         ctx.put("hit", hit.is_some());
         match hit {
-            Some(_) => ctx.say(format!("halted at microPC {:#06x} (breakpoint {slot}, cleared)", s.mpc)),
-            None => ctx.say(format!("no halt at {to:#06x} in {wait} s (breakpoint {slot} cleared, the engine left running)")),
+            Some(_) => ctx.say(format!("halted at microPC {:#06x}, before {what} (breakpoint {slot}, cleared)", s.mpc)),
+            None => ctx.say(format!("no halt for {what} in {wait} s (breakpoint {slot} cleared, the engine left running)")),
         }
         etpu_say(ctx, &e, &s);
         if hit.is_none() {
-            return Err(Fail::new("timeout", format!("no halt at microPC {to:#06x} in {wait} s")));
+            return Err(Fail::new("timeout", format!("no halt for {what} in {wait} s")));
         }
         Ok(())
     })
@@ -2248,9 +2287,15 @@ pub fn etpu_break(ctx: &mut Ctx) -> Result<(), Fail> {
     let slot = ctx.num_or("--slot", 1) as u8;
     let clear = ctx.flag("--clear");
     let mpc = ctx.num("MPC");
+    let data = etpu_data(ctx, &e)?;
     let wait = ctx.get("--wait").map(|v| v.parse::<f64>().expect("checked by the parser"));
-    if clear == mpc.is_some() {
-        return Err(Fail::usage("break: MPC (a byte address, e.g. 0x80c for word 0x203) or --clear, one of them"));
+    if [clear, mpc.is_some(), data.is_some()].iter().filter(|&&b| b).count() != 1 {
+        return Err(Fail::usage("break: MPC (a byte address, e.g. 0x80c for word 0x203), --data ADDR or --clear, one of them"));
+    }
+    if let Some(d) = data {
+        // a data breakpoint lasts only while the command waits for it: cleared at the end, hit or not
+        let w = wait.ok_or_else(|| Fail::usage("break --data: give --wait S (the breakpoint is cleared when the command ends)"))?;
+        return etpu_run_to(ctx, e, Stop::Data(d), w, true, false);
     }
     attached(ctx, |ctx, o, id| {
         etpu_check(id)?;
@@ -2275,6 +2320,43 @@ pub fn etpu_break(ctx: &mut Ctx) -> Result<(), Fail> {
         }
         Ok(())
     })
+}
+
+/// `--data ADDR [--rw read|write|any] [--value V]` as a data breakpoint: ADDR an SDM offset (below 0x4000) or the
+/// engine's SDM on the bus (eTPU_A/B 0xC3FC_8000, eTPU_C 0xFFE0_8000), turned into the offset
+fn etpu_data(ctx: &Ctx, e: &dory_probe::e200_etpu::Engine) -> Result<Option<dory_probe::e200_etpu::DataBreak>, Fail> {
+    use dory_probe::e200_etpu as et;
+    let Some(a) = ctx.num("--data") else {
+        if ctx.get("--rw").is_some() || ctx.get("--value").is_some() {
+            return Err(Fail::usage("--rw and --value go with --data"));
+        }
+        return Ok(None);
+    };
+    let sdm = if e.ir == et::IR_NSEDI { et::SDM_C } else { et::SDM_AB };
+    let off = if a >= sdm && a < sdm + 0x4000 {
+        a - sdm
+    } else if a < 0x4000 {
+        a
+    } else {
+        return Err(Fail::usage(format!("--data {a:#x}: an SDM offset below 0x4000, or {sdm:#010x} up for this engine")));
+    };
+    let value = ctx.num("--value");
+    let rw = match ctx.get("--rw") {
+        Some("read") => et::Rw::Read,
+        Some("any") => et::Rw::Any,
+        Some("write") | None => et::Rw::Write,
+        Some(o) => return Err(Fail::usage(format!("--rw {o}: read, write or any"))),
+    };
+    if value.is_some() && rw != et::Rw::Write {
+        return Err(Fail::usage("--value matches a write's data, so it goes with --rw write (the default)"));
+    }
+    Ok(Some(et::DataBreak { addr: off, rw, value }))
+}
+
+/// Where `etpu go --to` / `--data` and `etpu break --data` stop
+enum Stop {
+    Insn(u32),
+    Data(dory_probe::e200_etpu::DataBreak),
 }
 
 /// The program's next instruction from a debug-entry image: the CPUSCR PC with PCOFST 0 (2026-11-30, e200_trace.rs);
