@@ -269,3 +269,20 @@ peripheral bridge or the XBAR, my guess) stays set from the first fault until a 
 SRAM store after the fault (is it the store path or only the bridge), and reading the PBRIDGE/XBAR error registers over
 Nexus. Not run: this list's items 2 and 3 first.
 
+## PK4, pre-registered (G8061, thirteenth list item 1)
+
+PK3 left two questions: is it every store after the fault, or only stores through the bridge; and is anything on the
+platform side holding an error. The RM's map has no error registers for the PBRIDGEs (their block is access control),
+but it has XBIC (crossbar integrity checker) at 0xFFF0_8000, so its first 32 bytes are read over Nexus each time.
+
+`pk4.sh`, 3 boots, each: reset, halt. Three rounds of: poke an SRAM pair at 0x4007_F000 (e_stmw, the z7's SRAM path),
+poke RTI_LDVAL (e_stw, the bridge path), then MCSR and the XBIC words. Round 'clean' before the fault (control: both
+exit 0); then dory-n35's faulting poke of PIT_MCR; round 'after'; then `go`, 2 s of the stock loop running, `halt`;
+round 'ran'. LDVAL back to 0 over Nexus, reset at the end (and `status` after, to see the core out of `wait`: the
+stock image never runs it).
+
+Prediction: clean 0/0. After: PIT rc 1 (PK1/PK3). SRAM: I don't know; my guess is rc 1 as well, which would put it in
+the core's store path, not the bridge. XBIC all 0 throughout (it checks integrity, not decode errors). Ran: unchanged
+from 'after' (PK1 already crossed processes and halts; running the program for 2 s is the new part). If SRAM stays
+clean, the state is on the bridge side, and that's the next place to look.
+
