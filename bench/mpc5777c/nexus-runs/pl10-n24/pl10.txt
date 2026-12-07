@@ -1,0 +1,81 @@
+$ dory e200 reset --khz 6000
+reset, running (OSR 0x000 [])
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 6000
+4000 PC FIFO reads in 1.02 s, looped on the probe, the core never halted; 3993 the same as the read before
+on the probe: 1.00 s, 4000 DAP commands 0.77 s (192 us each), 4000 records 0.20 s (50 us each), the rest 0.03 s
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3997   99.9%  Large
+  0x008135b8      1    0.0%  Large
+  0x0081a280      1    0.0%  Large
+  0x0081a914      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 6000
+4000 PC FIFO reads in 1.02 s, looped on the probe, the core never halted; 3811 the same as the read before
+on the probe: 1.00 s, 4000 DAP commands 0.76 s (191 us each), 4000 records 0.21 s (52 us each), the rest 0.03 s
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3943   98.6%  Large
+  0x00811ad4     21    0.5%  Large
+  0x00811ab0     16    0.4%  Large
+  0x0081a914     12    0.3%  Large
+  0x00810040      4    0.1%  Large
+  0x00813364      1    0.0%  Large
+  0x0081456e      1    0.0%  Large
+  0x00819a38      1    0.0%  Large
+  0x0081ab42      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 6000
+4000 PC FIFO reads in 1.01 s, looped on the probe, the core never halted; 3841 the same as the read before
+on the probe: 1.00 s, 4000 DAP commands 0.76 s (191 us each), 4000 records 0.20 s (51 us each), the rest 0.03 s
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3958   99.0%  Large
+  0x00811ab0     17    0.4%  Large
+  0x00811ad4     11    0.3%  Large
+  0x0081a914      5    0.1%  Large
+  0x00810040      4    0.1%  Large
+  0x0081ab42      2    0.1%  Large
+  0x00813616      1    0.0%  Large
+  0x008198c4      1    0.0%  Large
+  0x00819972      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 1500
+4000 PC FIFO reads in 2.02 s, looped on the probe, the core never halted; 3909 the same as the read before
+on the probe: 2.00 s, 4000 DAP commands 1.78 s (445 us each), 4000 records 0.20 s (49 us each), the rest 0.03 s
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   3981   99.5%  Large
+  0x00811ad4      6    0.1%  Large
+  0x00811ab0      4    0.1%  Large
+  0x0081a914      3    0.1%  Large
+  0x00810040      1    0.0%  Large
+  0x0081334c      1    0.0%  Large
+  0x0081451a      1    0.0%  Large
+  0x00819958      1    0.0%  Large
+  0x0081a30a      1    0.0%  Large
+  0x0081ab42      1    0.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 1500
+4000 PC FIFO reads in 2.02 s, looped on the probe, the core never halted; 3999 the same as the read before
+on the probe: 2.00 s, 4000 DAP commands 1.78 s (445 us each), 4000 records 0.19 s (49 us each), the rest 0.03 s
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   4000  100.0%  Large
+(rc 0)
+$ dory e200 profile --samples 4000 --gap-ms 0 --khz 1500
+4000 PC FIFO reads in 2.02 s, looped on the probe, the core never halted; 3999 the same as the read before
+on the probe: 2.00 s, 4000 DAP commands 1.78 s (445 us each), 4000 records 0.20 s (49 us each), the rest 0.03 s
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   4000  100.0%  Large
+(rc 0)
+$ dory e200 status --khz 6000
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+(rc 0)
+$ dory e200 safety --khz 6000
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+(rc 0)

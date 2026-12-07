@@ -27,8 +27,9 @@ On GitHub: lowtidecom/dory-probe (private; lowtidecom/dulse-dory until 2026-11-2
     last known on the d153-build image (4ec331b's firmware, from before the trigger ops moved; sha256 a73466a5...).
     NOT reflashed: it isn't on this PC and the uaEFI session has it. Needs 017b603's image before this `dory` talks
     to it.
-  - 1C3EB85637B5D9F5, MPC5777C-DEVB on bench-d9: fcebc59 (sha256 190a0b86...61219, out/dory_on_pico2.n21-fcebc59.uf2),
-    flashed 2026-12-07 by session N for PINDRIVE's mode-before byte (Q13); op table 1, unchanged. Before that 2b756e6 (sha256 9118abab...80ef3, out/dory_on_pico2.n7-2b756e6.uf2),
+  - 1C3EB85637B5D9F5, MPC5777C-DEVB on bench-d9: 1851063 (sha256 b246023a...e3fa08, out/dory_on_pico2.n24-1851063.uf2),
+    flashed 2026-12-07 by session N for DONE's time split (G8472); op table 1, unchanged. Before that fcebc59 (sha256
+    190a0b86...61219, out/dory_on_pico2.n21-fcebc59.uf2), flashed 2026-12-07 for PINDRIVE's mode-before byte (Q13). Before that 2b756e6 (sha256 9118abab...80ef3, out/dory_on_pico2.n7-2b756e6.uf2),
     flashed 2026-12-06 by session N (`dory bootsel`, then ~/rp2350/bin/picotool load -x --ser on bench-d9) for the
     G7399 PINDRIVE fix; op table 1, unchanged. Before that d1b633e, 2026-12-04.
   - 34FB66857DDFD38C, the FI session's: 5f98696 (theirs to reflash; op table 0 to this `dory` until then).
@@ -952,11 +953,10 @@ Open, most useful first:
    EXTEST stays off on the DEVB (coordinator, 2026-12-07). ETPUA26, ETPUC5 and ETPUC6 are pull-only rows in
    devb-pins.csv now, with their nets still unknown.
 8. Q11: the e200z759n3 core errata, which nxp.com won't give a script. The owner's to fetch.
-9. The probe loop's pacing: measured (G8470). A PC FIFO pass is about 165 us fixed plus its TCKs (439 counted, 485
-   fitted) at 6000, 3000, 1500 and 750 kHz, so at 6 MHz two thirds of a pass is the fixed part. That's on the probe:
-   ~38 TMS runs run one at a time by DAP_JTAG_Sequence, then one record framed and flushed to USB. Which of those
-   takes it needs the probe's own timestamps (firmware), so not on the MPC Dory; worth a look on a spare Dory if
-   anyone wants the loops faster.
+9. The probe loop's pacing: measured and split (G8470, G8472). A PC FIFO pass at 6 MHz is 191 us in the DAP command
+   and 50 us for its record (firmware 1851063 times both). The record is flat; the DAP command is ~106 us fixed plus
+   ~508 TCK at the asked clock (439 counted), so the fixed part is per sequence (~38 TMS runs, ~2.8 us each) in
+   DAP_JTAG_Sequence, not USB. Fewer, longer sequences would be where to look if the loops ever need to be faster.
 10. eTPU halt against Core0's debug freeze: settled (G8471, FZ11). CBI + DBE gates the debug request; on its own it
     stops nothing. Closer timing than a JTAG look (ms) isn't measurable here.
 11. Not wired on the DEVB, so not doable: EVTO/EVTI, the Nexus message queue (MDO/MSEO). PMC watchpoints into WT
@@ -1686,3 +1686,9 @@ list's landing, with DEVB output; the check below found three of those examples 
 | G8469 | DORY-NEXT item 7, the BSDL cell map, SAMPLE only (no EXTEST, nothing driven by boundary scan: coordinator). BM1: `bs length` 560 twice; `bs measure --board devb-pins.csv --no-extest` mapped 190 floating pads in 14.1 s, each one output cell (odd) with its control below it (even, 1 = driving), no input cell, none claimed twice, noisy 171 and 251 (both in unmapped pairs); written as a 560-cell BSDL, 190 pins. BM2, pre-registered (the odd cell is the pad, with SAMPLE turning the pulls off as on the MPC5606BK): wrong. With the odd cell named as the input too, `bs survey` read the cell 0 on all 190 pads pulled up while GPDI read 1, and 0 with GPDI 0 pulled down; `pulls-off` the same. So the data cell is the output path and SAMPLE can't read a pin level on this part; survey and pulls-off have nothing to compare (0/0 with BM1's map). The 180 unmapped cells are 90 more pairs (pull-only, held or no GPIO). The three held pads (ETPUA26 low, ETPUC5/ETPUC6 high) and the 2026-12-06 wires are pull-only rows in devb-pins.csv now. Stock OSR 0x201, FCCU Normal after each run | bm1.sh, bm2.sh, devb-pins.csv, nexus-runs/bm1-n23, bm2-n23 |
 | G8470 | DORY-NEXT item 9, what paces a PC FIFO pass looped on the probe. PL9 on stock, `profile --samples 4000 --gap-ms 0`, 3 runs a clock, every run of a clock within 0.01 s: 6000 kHz 250 us a pass, 3000 308, 1500 504, 750 805 (host loop 1350). Pre-registered flat down to 1500 (the probe's per-command or USB cost) with the TCK taking over at 750: wrong, it never goes flat. A pass + TCK/f fits within 6%: about 165 us fixed and 485 TCK, against 439 TCK counted from the Stream (10 IR scans of 15, 8 DR of 36, one idle) in about 38 TMS runs. So the fixed cost is two thirds of a pass at 6 MHz; whether per sequence (~4 us each) or per record needs probe timestamps, firmware, not on this Dory. Stock OSR 0x201, FCCU Normal after | pl9.sh, nexus-runs/pl9-n23 |
 | G8471 | DORY-NEXT item 10, FZ11: does CBI + DBE halt the eTPU without the debug request? P168, 3 boots, after `go --tap-release` with JCOMP up again and no halt: CBI + DBE on, both engines still ~1.12 M rounds a look (as pre-registered); `e200 halt` stops both; `go` with JCOMP kept leaves them stopped; a JCOMP fall clears DC and they run. So the halt is the request gated by CBI + DBE, held by TR1's latch. TCR1 counts throughout; NCF 9 clear, FCCU Normal, stock after. Guide's `cbi` text says so | fz11.sh, freeze.md FZ11, nexus-runs/fz11-n23 |
+
+## N's twenty-fourth list (G8472-, 2026-12-07)
+
+| What | Result | Where |
+|---|---|---|
+| G8472 | G8470's follow-up: firmware 1851063 adds to DONE the microseconds spent in DAP commands and in records (framing and the USB hand-off) and their counts, after the ten bytes older hosts read, so DORY_OPS stays 1; `e200 profile` prints it. The MPC Dory reflashed (owner's OK, DORY-NEXT 2026-12-04; `dory bootsel` + picotool). PL10, 3 runs each, pre-registered: the record is most of the fixed ~165 us. Wrong: at 6000 kHz a pass is 191 us DAP + 50 us record + ~7 us the rest; at 1500, 445 + 49. The record is flat at ~50 us; the DAP command fits ~106 us fixed + ~508 TCK, so the fixed cost is per sequence (~38 runs, ~2.8 us each). Stock OSR 0x201, FCCU Normal after | 1851063, pl10.sh, nexus-runs/pl10-n24, out/dory_on_pico2.n24-1851063.uf2 |
