@@ -398,3 +398,22 @@ Everything held except the speed, which missed.
   burst saves. `--engine c` gets one burst a sample, 2.2 ms, about 450 samples a second. To go much faster the
   sampling loop would have to run in the probe's engine (a few USB round trips a batch, not a few a sample).
 - Core0 OSR 0x201 throughout; reset to stock after, FCCU NORMAL.
+
+### EP3, pre-registered: all of Set 2 on ETPU_C (eighteenth list, 2026-12-07)
+
+m77-etpu's P210 (dulse-bench bc0ff09ef, its own run 3/3: FULL_SYNC, and in two engine cycles FUEL 2 pulses, SPARK 4,
+KNOCK 4): Set 2 at 0x4007_B000, the probe stops Core0 at `done` 2-3 s in with everything on ETPU_C left running
+and nothing put back. Channels: ch0 CRANK (fn 1), ch9 CAM (0), ch4 TOOTH_GEN (5, ch10 its cam pin), ch2 FUEL (2),
+ch5 SPARK (4), ch6 KNOCK (3). `ep3.sh`, 3 boots, each: P210's run-ram line, 1 s, `etpu profile --engine c --samples
+5000` (about 11 s at EP2's 450 a second) with `etpu_set2.h`'s names, a 1000-sample run of all three engines, `status`,
+reset to stock.
+
+| # | Prediction |
+|---|---|
+| names | each channel seen gets the function m77-etpu lists (ch0 CRANK, ch4 TOOTH_GEN, ch9 CAM, ch2 FUEL, ch5 SPARK, ch6 KNOCK), from CnCR CFS; no CFS changes during a run |
+| who's busiest | TOOTH_GEN (ch4) and CRANK (ch0), each about 1-2%: both run on every tooth edge. CAM, FUEL, SPARK and KNOCK a few times an engine cycle each, so under 0.3% each, and some may show 0 in 5000 samples (a sampler, not a trace) |
+| total busy | ETPU_C about 2-4%, more than P191's 1.2-1.6% (CRANK alone) |
+| other engines | A and B idle |
+| core | Core0 halted at `done` (OSR DEBUG) for the profile; it doesn't matter to Core0's Nexus reads; stock back after each reset, OSR 0x201 |
+
+The boots should agree to within sampling noise (a 1% channel is about 50 of 5000, give or take 7).
