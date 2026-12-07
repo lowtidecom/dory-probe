@@ -1,0 +1,6 @@
+$ dory e200 reset --halt
+(JCOMP is up from here on. On the MPC5777C, once a core has halted (reset --halt counts), that holds the debug freeze through any go: SWT_A, PIT, STM, eMIOS channels with FREN and the other FRZ peripherals stay stopped until it goes (TR1); --tap-release lets it go at the end, which sets NCF 9 about 1 rise in 280)
+reset into debug mode
+pc 0xfffffffc  ir 0x4bfff054  msr 0x00000000  ctl 0x00000000  wbbr 0x00000000 0x00000000
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+(rc 0)

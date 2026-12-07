@@ -297,3 +297,25 @@ FZ10 results (~/dory-n29, nexus-runs/fz10, 3 boots, the same each time, all rc 0
 So neither TCR stops under CBI + DBE. TB2R runs at the same rate as TB1R here, so P168 likely clocks TCR2 the same
 way, and I can't say anything about an angle-mode TCR2. Windows are ~47 k instead of FZ8's ~42 k because each look
 does six reads instead of four.
+
+### FZ11, pre-registered: CBI and DBE without the debug request (DORY-NEXT item 10)
+
+FZ8 couldn't tell whether CBI + DBE halts the engines by itself or only with the MCU's debug request, as JCOMP was up
+after a halt the whole time. TR1 (G8468) since found the request latches at a core halt and lasts while JCOMP is up,
+and `go --tap-release` ends it. `fz11.sh`: P168 loaded (a halt), `go --tap-release`, then with JCOMP up again and no
+halt: K0 CBI off; K1 CBI + DBE on A and B; K2 `e200 halt`; K3 `e200 go`; K4 `status --tap-release`, 3 s low, a look.
+Prediction: K0 and K1 run, K2 and K3 stopped, K4 runs with DC 0. If K1 stops, CBI + DBE halts by itself.
+
+FZ11 results (dory 31119de, nexus-runs/fz11-n23, 3 boots, the same each time, all rc 0, stock at the end, OSR 0x201):
+
+| # | Result |
+|---|---|
+| K0 | A and B ~1.12 M rounds a look, DC 0 |
+| K1 | DC 0x6000 (CBI DBE); still ~1.11-1.12 M: CBI + DBE alone stops nothing |
+| K2 | Core0 halted (OSR 0x209): both 0 |
+| K3 | Core0 running, JCOMP kept: both 0, DC 0x6000 |
+| K4 | after the fall: DC 0, ~1.12 M again |
+
+TB1R ~39 k a look throughout. FCCU Normal and NCF 9 clear after every boot. So the eTPU halt is the debug request
+gated by CBI + DBE: it starts at a core halt and lasts as long as the request does (JCOMP up), which is TR1's latch
+again. How soon after the halt the threads stop can't be put closer than a look over JTAG (ms, thousands of rounds).
