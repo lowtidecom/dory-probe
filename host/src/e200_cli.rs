@@ -3472,7 +3472,12 @@ pub fn etpu_profile(ctx: &mut Ctx) -> Result<(), Fail> {
     ctx.put("engines", out);
     ctx.put("names", names.iter().map(|(k, v)| (k.to_string(), v.clone())).collect::<BTreeMap<_, _>>());
     if st.iter().all(|s| s.reads == 0) {
-        return Err(Fail::new("target_fault", "no engine's CSSR could be read"));
+        // RWCS 0x1000_0006 is a block that's halted or switched off (G8065), as the stock DEVB image leaves the eTPU
+        let off = st.iter().all(|s| s.err.as_deref().is_some_and(|m| m.contains("RWCS 0x10000006")));
+        return Err(Fail::new(
+            "target_fault",
+            if off { "no engine's CSSR could be read: each read bus-errors as a halted or disabled block does (RWCS 0x1000_0006), so the eTPU looks switched off (MDIS, or no clock)" } else { "no engine's CSSR could be read" },
+        ));
     }
     Ok(())
 }
