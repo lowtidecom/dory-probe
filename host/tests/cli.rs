@@ -1374,6 +1374,27 @@ fn an_mpu_that_refuses_the_clock_check() {
     assert!(ok && warned(&v).is_empty(), "{s}");
 }
 
+/// The audit under an MPU table that refuses the debugger its blocks (AU25: 68-195 of 896 words) says the MPU is the
+/// likely reason and how a Dulse image grants the read (G8771); the control, the plain z7, reads its words and doesn't
+#[test]
+fn the_audit_names_an_mpu_that_hides_the_registers() {
+    let run = |fake: &str| {
+        let out = Command::new(DORY).args(["e200", "audit", "--model", "audit-hw", "--khz", "1000", "--fake", fake, "--json"]).current_dir(fixtures()).output().unwrap();
+        let s = String::from_utf8_lossy(&out.stdout).to_string();
+        (out.status.success(), serde_json::from_str::<serde_json::Value>(&s).unwrap_or(serde_json::Value::Null), s)
+    };
+    let (ok, v, s) = run("e200z7-mpu-all");
+    assert!(ok, "{s}");
+    assert_eq!(v["result"]["likely_mpu"], true, "{s}");
+    assert_eq!(v["result"]["audit"]["words_read"], 0, "{s}");
+    let out = Command::new(DORY).args(["e200", "audit", "--model", "audit-hw", "--khz", "1000", "--fake", "e200z7-mpu-all"]).current_dir(fixtures()).output().unwrap();
+    assert!(String::from_utf8_lossy(&out.stdout).contains("mpu = \"audit\""), "{}", String::from_utf8_lossy(&out.stdout));
+    let (ok, v, s) = run("e200z7");
+    assert!(ok, "{s}");
+    assert_eq!(v["result"]["likely_mpu"], false, "{s}");
+    assert!(v["result"]["audit"]["words_read"].as_u64().unwrap() > 0, "{s}");
+}
+
 /// A core on a clock too slow for stuffed instructions (H's P159 left SIU_SYSDIV /16, overnight 2026-12-06): with no
 /// --khz, `status` and `reset --halt` don't run the TCK check and get through, and a command that does check goes on
 /// at the start clock with a warning rather than failing on the check

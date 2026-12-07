@@ -4201,6 +4201,13 @@ pub fn audit(ctx: &mut Ctx) -> Result<(), Fail> {
     if !rep.failed_blocks.is_empty() {
         ctx.say(format!("bus errors by block: {}", rep.failed_blocks.iter().map(|(b, n)| format!("{b} {n}")).collect::<Vec<_>>().join(", ")));
     }
+    // A Dulse image's `__reset` MPU table is the debugger's too (Nexus reads go with Core0's rights, G8082): AU25 read
+    // 68-195 of 896 words under one. Stock, with no table, bus-errors on 83 of 573 (blocks it leaves off)
+    let likely_mpu = rep.words_failed > rep.words_read;
+    if likely_mpu {
+        ctx.say("most of it bus-errored: an MPU table on the core is the likely reason (Nexus reads have Core0's rights). For a Dulse image, `[debug] mpu = \"audit\"` in its dulse.toml gives the debugger a read of every peripheral the image stores to (dulse G8783)");
+    }
+    ctx.put("likely_mpu", likely_mpu);
     let (now, reset): (Vec<_>, Vec<_>) = rep.findings.iter().partition(|f| !f.at_reset);
     let (errs, warns): (Vec<_>, Vec<_>) = now.into_iter().partition(|f| !f.warning);
     ctx.say(format!(

@@ -51,6 +51,7 @@
         "words_read": 2
       },
       "idcode": "0x1837701d",
+      "likely_mpu": false,
       "seconds": 0
     },
     "tck_khz": 1000,
