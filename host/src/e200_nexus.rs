@@ -407,6 +407,102 @@ impl<J: Jtag> Once<J> {
     }
 }
 
+/// What [`Once::nexus_sample_engine`] brought back
+#[derive(Debug, Default)]
+pub struct Samples {
+    /// One entry a pass: every block's words, in the order asked
+    pub rows: Vec<Vec<u32>>,
+    /// Passes dropped because a word's RWCS didn't show DV when its RWD was shifted (stale data)
+    pub stale: usize,
+}
+
+impl<J: Jtag> Once<J> {
+    /// The same `blocks` (address, words) read `count` times by the probe's engine, one LOOP the host sends once:
+    /// per pass, per block, RWA and RWCS (start, word size, the block's count) then each word's RWCS and RWD
+    /// captured, and the pass emitted. `gap_us` waits between passes. The core keeps running and nothing is
+    /// halted, as with [`Once::nexus_read_words`]. A word with RWCS ERR is a bus error (Err); a word read before
+    /// its data came (DV clear) drops that pass. None: the probe has no engine.
+    pub fn nexus_sample_engine(&mut self, blocks: &[(u32, usize)], count: u32, gap_us: u32) -> Option<Result<Samples, Error>> {
+        self.j.bulk(&[])?.ok()?;
+        Some(sample_engine(self, blocks, count, gap_us))
+    }
+}
+
+/// One pass of [`Once::nexus_sample_engine`] as an engine stream: per word 64 wanted bits, RWCS then RWD
+fn sample_stream(blocks: &[(u32, usize)]) -> crate::e200_fast::Stream {
+    use crate::e200::bits;
+    let mut st = crate::e200_fast::Stream::default();
+    st.ir(rs::NEXUS3, false);
+    for &(addr, n) in blocks {
+        st.dr(&bits(reg::RWA as u128 * 2 + 1, 8), 0);
+        st.dr(&bits(addr as u128, 32), 0);
+        st.dr(&bits(reg::RWCS as u128 * 2 + 1, 8), 0);
+        st.dr(&bits((rwcs::AC | rwcs::SZ_WORD | (n as u32) << rwcs::CNT_SHIFT) as u128, 32), 0);
+        for _ in 0..n {
+            st.dr(&bits(reg::RWCS as u128 * 2, 8), 0);
+            st.dr(&[false; 32], 32);
+            st.dr(&bits(reg::RWD as u128 * 2, 8), 0);
+            st.dr(&[false; 32], 32);
+        }
+    }
+    st.idle();
+    st
+}
+
+fn sample_engine<J: Jtag>(o: &mut Once<J>, blocks: &[(u32, usize)], count: u32, gap_us: u32) -> Result<Samples, Error> {
+    use crate::e200_fast::{cmd_bytes, commands, wanted, SCRIPT_ROOM};
+    if count == 0 {
+        return Ok(Samples::default());
+    }
+    for &(addr, n) in blocks {
+        if !addr.is_multiple_of(4) || n == 0 || n > rwcs::CNT_MAX {
+            return Err(err(format!("{addr:#010x}, {n} words: a sample block is 1-{} aligned words", rwcs::CNT_MAX)));
+        }
+    }
+    let cmds = commands(&sample_stream(blocks).seqs());
+    let words: usize = blocks.iter().map(|b| b.1).sum();
+    let mut s = crate::engine::Script::new();
+    s.repeat(count);
+    for c in &cmds {
+        s.dap(0, &cmd_bytes(c));
+    }
+    if gap_us > 0 {
+        s.delay_us(gap_us);
+    }
+    s.end();
+    if s.0.len() > SCRIPT_ROOM {
+        return Err(err(format!("{words} words a pass don't fit one engine script")));
+    }
+    let recs = o.j.script(&s.0).ok_or_else(|| err("the probe lost its engine"))??;
+    if recs.len() != cmds.len() * count as usize {
+        return Err(err(format!("the engine sent {} records for {} passes of {} commands", recs.len(), count, cmds.len())));
+    }
+    let mut out = Samples::default();
+    let addrs: Vec<u32> = blocks.iter().flat_map(|&(a, n)| (0..n).map(move |k| a.wrapping_add(4 * k as u32))).collect();
+    for pass in recs.chunks(cmds.len()) {
+        let mut b = vec![];
+        for (c, r) in cmds.iter().zip(pass) {
+            b.extend(wanted(c, r)?);
+        }
+        let mut row = Vec::with_capacity(words);
+        let mut stale = false;
+        for (w, a) in b.chunks(64).zip(&addrs) {
+            let st = value(&w[..32]) as u32;
+            if st & rwcs::ERR != 0 {
+                return Err(Error::Fault(format!("Nexus read at {a:#010x}: bus error (RWCS {st:#010x})")));
+            }
+            stale |= st & rwcs::DV == 0;
+            row.push((value(&w[32..64]) as u32).swap_bytes());
+        }
+        if stale {
+            out.stale += 1;
+        } else {
+            out.rows.push(row);
+        }
+    }
+    Ok(out)
+}
+
 fn steps_engine<J: Jtag>(o: &mut Once<J>, steps: &[Step], timeout: std::time::Duration) -> Result<Vec<u32>, Error> {
     use crate::e200_fast::{cmd_bytes, commands, wanted, SCRIPT_ROOM};
     use crate::engine::Script;
@@ -578,6 +674,28 @@ mod tests {
         let mut dap = Dap::new(f);
         dap.connect(crate::dap::Port::Jtag).unwrap();
         Once::attach(EngineJtag { dap, runner: ModelRunner, off: false }, true).unwrap()
+    }
+
+    /// G8364: the probe's sample loop reads each block every pass, in order, the same words a host read gets;
+    /// with no engine it says so (None) and the caller reads from the host
+    #[test]
+    fn the_probe_sample_loop_reads_every_block_each_pass() {
+        let mut o = z7_engine();
+        o.nexus_write_words(0x4000_0000, &[0x1111_1111, 0x2222_2222, 0x3333_3333, 0x4444_4444], Size::Double).unwrap();
+        o.nexus_write_words(0x4000_0100, &[0xA5A5_0001, 0xA5A5_0002], Size::Double).unwrap();
+        let blocks = [(0x4000_0004, 3), (0x4000_0100, 2)];
+        let s = o.nexus_sample_engine(&blocks, 7, 0).expect("an engine").unwrap();
+        assert_eq!(s.stale, 0);
+        assert_eq!(s.rows.len(), 7);
+        let mut want = o.nexus_read_words(0x4000_0004, 3, Size::Word).unwrap();
+        want.extend(o.nexus_read_words(0x4000_0100, 2, Size::Word).unwrap());
+        assert_eq!(want, vec![0x2222_2222, 0x3333_3333, 0x4444_4444, 0xA5A5_0001, 0xA5A5_0002]);
+        assert!(s.rows.iter().all(|r| *r == want), "{:x?}", s.rows);
+        // a gap between passes is a DELAY in the loop; a count of 0 reads nothing
+        assert_eq!(o.nexus_sample_engine(&blocks, 2, 50).unwrap().unwrap().rows.len(), 2);
+        assert!(o.nexus_sample_engine(&blocks, 0, 0).unwrap().unwrap().rows.is_empty());
+        assert!(o.nexus_sample_engine(&[(0x4000_0002, 1)], 1, 0).unwrap().is_err(), "unaligned");
+        assert!(z7().nexus_sample_engine(&blocks, 1, 0).is_none(), "no engine on a plain CMSIS-DAP");
     }
 
     /// G7376: on a probe with an engine the z7's reset into debug asks again from the probe itself, the first

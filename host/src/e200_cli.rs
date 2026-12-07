@@ -451,10 +451,18 @@ pub fn profile(ctx: &mut Ctx) -> Result<(), Fail> {
             if o.halted() {
                 return Err(Fail::new("target_fault", "the core is halted: profile samples a running core (dory e200 go)"));
             }
-            let p = watch::fifo_profile(o, n, Duration::from_millis(ctx.num_or("--gap-ms", 2) as u64))?;
+            let gap = Duration::from_millis(ctx.num_or("--gap-ms", 2) as u64);
+            // the loop on the probe's engine unless asked not to (G8364); a probe without one loops here
+            let on_probe = if ctx.flag("--host-loop") { None } else { watch::fifo_profile_engine(o, n as u32, gap.as_micros().min(u32::MAX as u128) as u32) };
+            let looped = if on_probe.is_some() { "probe" } else { "host" };
+            let p = match on_probe {
+                Some(r) => r?,
+                None => watch::fifo_profile(o, n, gap)?,
+            };
             let secs = t.elapsed().as_secs_f64();
             let fresh = p.reads;
-            ctx.say(format!("{} PC FIFO reads in {secs:.2} s, the core never halted; {} the same as the read before", p.reads, p.unchanged));
+            ctx.say(format!("{} PC FIFO reads in {secs:.2} s, looped on the {looped}, the core never halted; {} the same as the read before", p.reads, p.unchanged));
+            ctx.put("loop", looped);
             ctx.say("the latest branch target at each read (where the core last branched to, not the PC):");
             for (a, c) in p.newest.iter().take(20) {
                 ctx.say(format!("  {a:#010x} {c:>6}  {:5.1}%  {}", 100.0 * *c as f64 / fresh.max(1) as f64, region_by(id, *a)));
@@ -3350,6 +3358,7 @@ pub fn etpu_profile(ctx: &mut Ctx) -> Result<(), Fail> {
     let n = ctx.num_or("--samples", 1000).max(1) as usize;
     let gap = Duration::from_micros(ctx.num_or("--gap-us", 0) as u64);
     let burst = !ctx.flag("--no-burst");
+    let host_loop = ctx.flag("--host-loop") || !burst;
     let mut j = engine(ctx)?;
     let id = e200::idcode(&mut j)?;
     ctx.put("idcode", hex(id));
@@ -3371,19 +3380,41 @@ pub fn etpu_profile(ctx: &mut Ctx) -> Result<(), Fail> {
         Ok(w.iter().step_by(4).copied().collect())
     };
     let t = Instant::now();
-    let (_, (st, osr, burst_note)) = on_core(&mut j, 0, |o| {
+    let (_, (st, osr, burst_note, probe)) = on_core(&mut j, 0, |o| {
         let mut st: Vec<Eng> = engines
             .iter()
             .map(|e| Eng { cncr0: cncr(o, e.4), cncr1: Err(String::new()), reads: 0, busy: 0, multi: 0, chans: BTreeMap::new(), pending: BTreeMap::new(), err: None })
             .collect();
         let (mut burst_off, mut burst_note): (Vec<u32>, Vec<String>) = (vec![], vec![]);
-        for _ in 0..n {
+        // the probe's own loop (G8364): every block's 6-word burst, n passes, one script; the host only decodes
+        let mut blks: Vec<u32> = vec![];
+        for e in &engines {
+            if !blks.contains(&(e.2 & !0xFFF)) {
+                blks.push(e.2 & !0xFFF);
+            }
+        }
+        let mut probe: Option<(Vec<Vec<u32>>, usize, f64)> = None;
+        if !host_loop {
+            let tp = Instant::now();
+            let want: Vec<(u32, usize)> = blks.iter().map(|b| (b + 0x280, 6)).collect();
+            match o.nexus_sample_engine(&want, n as u32, gap.as_micros().min(u32::MAX as u128) as u32) {
+                Some(Ok(sm)) => probe = Some((sm.rows, sm.stale, tp.elapsed().as_secs_f64())),
+                Some(Err(m)) => burst_note.push(format!("the probe's sample loop failed ({m}); the host loop instead")),
+                None => burst_note.push("this probe has no engine: the host loop".into()),
+            }
+        }
+        let passes = probe.as_ref().map_or(n, |p| p.0.len());
+        for i in 0..passes {
             if dory_probe::interrupt::hit() {
                 break;
             }
             // one burst a block (ETPU_AB, ETPU_C): CPSSR_A, CPSSR_B, two reserved words, CSSR_A, CSSR_B
             let mut got: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
-            if burst {
+            if let Some((rows, _, _)) = &probe {
+                for (k, b) in blks.iter().enumerate() {
+                    got.insert(*b, rows[i][6 * k..6 * k + 6].to_vec());
+                }
+            } else if burst {
                 for e in &engines {
                     let blk = e.2 & !0xFFF;
                     if got.contains_key(&blk) || burst_off.contains(&blk) {
@@ -3429,21 +3460,29 @@ pub fn etpu_profile(ctx: &mut Ctx) -> Result<(), Fail> {
                     Err(m) => s.err = Some(m.to_string()),
                 }
             }
-            if !gap.is_zero() {
+            if !gap.is_zero() && probe.is_none() {
                 crate::clock::sleep(gap);
             }
         }
         for (e, s) in engines.iter().zip(st.iter_mut()) {
             s.cncr1 = cncr(o, e.4);
         }
-        Ok((st, o.status()?.to_string(), burst_note))
+        Ok((st, o.status()?.to_string(), burst_note, probe.map(|p| (p.1, p.2))))
     })?;
     let secs = t.elapsed().as_secs_f64();
     for m in &burst_note {
         ctx.note(m.clone());
     }
     let fname = |cfs: u32| names.get(&cfs).cloned().unwrap_or_else(|| format!("function {cfs}"));
-    ctx.say(format!("{n} samples per engine in {secs:.2} s over Core0's Nexus, nothing halted (Core0 OSR {osr} after)"));
+    let done = st.iter().map(|s| s.reads).max().unwrap_or(0);
+    ctx.say(format!(
+        "{done} samples per engine in {secs:.2} s over Core0's Nexus, {}, nothing halted (Core0 OSR {osr} after)",
+        match probe {
+            Some((0, ps)) => format!("looped on the probe ({:.0} us a pass)", 1e6 * ps / n as f64),
+            Some((k, ps)) => format!("looped on the probe ({:.0} us a pass; {k} passes dropped, a word read before its data came)", 1e6 * ps / n as f64),
+            None => "looped on the host".into(),
+        }
+    ));
     let mut out = vec![];
     for (e, s) in engines.iter().zip(&st) {
         if let Some(m) = &s.err {
@@ -3501,7 +3540,12 @@ pub fn etpu_profile(ctx: &mut Ctx) -> Result<(), Fail> {
     }
     ctx.put("samples", n);
     ctx.put("seconds", secs);
-    ctx.put("burst", burst && burst_note.is_empty());
+    ctx.put("burst", burst && !burst_note.iter().any(|m| m.contains("6-word burst failed")));
+    ctx.put("loop", if probe.is_some() { "probe" } else { "host" });
+    if let Some((stale, ps)) = probe {
+        ctx.put("stale", stale);
+        ctx.put("probe_s", (ps * 1000.0).round() / 1000.0);
+    }
     ctx.put("engines", out);
     ctx.put("names", names.iter().map(|(k, v)| (k.to_string(), v.clone())).collect::<BTreeMap<_, _>>());
     if st.iter().all(|s| s.reads == 0) {

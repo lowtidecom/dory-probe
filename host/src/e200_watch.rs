@@ -101,16 +101,81 @@ pub struct FifoProfile {
 }
 
 pub fn fifo_profile<J: Jtag>(o: &mut Once<J>, samples: usize, gap: Duration) -> Result<FifoProfile, Error> {
-    use std::collections::BTreeMap;
-    let mut newest: BTreeMap<u32, usize> = BTreeMap::new();
-    let mut anywhere: BTreeMap<u32, usize> = BTreeMap::new();
-    let (mut last, mut unchanged, mut halted_reads) = (None, 0, 0);
+    let mut reads = Vec::with_capacity(samples);
     for _ in 0..samples {
         if crate::interrupt::hit() {
             break;
         }
         let f = pcfifo(o)?;
-        if o.last_osr.debug() {
+        reads.push((f, o.last_osr.debug()));
+        if !gap.is_zero() {
+            crate::clock::sleep(gap);
+        }
+    }
+    Ok(tally(&reads))
+}
+
+/// [`fifo_profile`] with the loop on the probe's engine (G8364): one script the host sends once, `samples` passes
+/// of the PC FIFO read and the OSR after it, `gap_us` apart, every pass streamed back. None: the probe has no engine
+pub fn fifo_profile_engine<J: Jtag>(o: &mut Once<J>, samples: u32, gap_us: u32) -> Option<Result<FifoProfile, Error>> {
+    o.j.bulk(&[])?.ok()?;
+    Some(pcfifo_engine(o, samples, gap_us).map(|r| tally(&r)))
+}
+
+fn pcfifo_engine<J: Jtag>(o: &mut Once<J>, samples: u32, gap_us: u32) -> Result<Vec<([u32; 8], bool)>, Error> {
+    use crate::e200_fast::{cmd_bytes, commands, wanted, Stream};
+    if samples == 0 {
+        return Ok(vec![]);
+    }
+    // as pcfifo() scans it: the RS 0x2D OCMD freezes the FIFO for eight reads, the next OCMD (kept: the OSR)
+    // lets it run
+    let mut st = Stream::default();
+    st.ir(OCMD_READ | rs::NONE, false);
+    for _ in 0..8 {
+        st.ir(OCMD_READ | rs::PCFIFO, false);
+        st.dr(&[false; 32], 32);
+    }
+    st.ir(OCMD_READ | rs::NONE, true);
+    st.idle();
+    let cmds = commands(&st.seqs());
+    let mut s = crate::engine::Script::new();
+    s.repeat(samples);
+    for c in &cmds {
+        s.dap(0, &cmd_bytes(c));
+    }
+    if gap_us > 0 {
+        s.delay_us(gap_us);
+    }
+    s.end();
+    let recs = o.j.script(&s.0).ok_or_else(|| Error::Transport("the probe lost its engine".into()))??;
+    if recs.len() != cmds.len() * samples as usize {
+        return Err(Error::Transport(format!("the engine sent {} records for {samples} passes of {} commands", recs.len(), cmds.len())));
+    }
+    let mut out = Vec::with_capacity(samples as usize);
+    for pass in recs.chunks(cmds.len()) {
+        let mut b = vec![];
+        for (c, r) in cmds.iter().zip(pass) {
+            b.extend(wanted(c, r)?);
+        }
+        let mut f = [0u32; 8];
+        for (k, w) in f.iter_mut().enumerate() {
+            *w = value(&b[32 * k..32 * k + 32]) as u32;
+        }
+        let osr = crate::e200::Osr(value(&b[256..265]) as u16);
+        o.last_osr = osr;
+        out.push((f, osr.debug()));
+    }
+    Ok(out)
+}
+
+/// Each read's FIFO and whether the core was in debug mode, counted
+fn tally(reads: &[([u32; 8], bool)]) -> FifoProfile {
+    use std::collections::BTreeMap;
+    let mut newest: BTreeMap<u32, usize> = BTreeMap::new();
+    let mut anywhere: BTreeMap<u32, usize> = BTreeMap::new();
+    let (mut last, mut unchanged, mut halted_reads) = (None, 0, 0);
+    for &(f, halted) in reads {
+        if halted {
             halted_reads += 1;
         }
         if last == Some(f) {
@@ -124,16 +189,13 @@ pub fn fifo_profile<J: Jtag>(o: &mut Once<J>, samples: usize, gap: Duration) -> 
             *anywhere.entry(a).or_insert(0) += 1;
         }
         last = Some(f);
-        if !gap.is_zero() {
-            crate::clock::sleep(gap);
-        }
     }
     let sorted = |m: BTreeMap<u32, usize>| {
         let mut v: Vec<(u32, usize)> = m.into_iter().collect();
         v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
         v
     };
-    Ok(FifoProfile { newest: sorted(newest), anywhere: sorted(anywhere), reads: samples, unchanged, halted_reads })
+    FifoProfile { newest: sorted(newest), anywhere: sorted(anywhere), reads: reads.len(), unchanged, halted_reads }
 }
 
 /// What the debug counter counts
@@ -434,6 +496,34 @@ mod tests {
         assert_eq!(f[(k + 2) % 8], LOOP_TOP);
         // control: the same read again, nothing run in between, is the same eight
         assert_eq!(pcfifo(&mut o).unwrap(), f);
+    }
+
+    /// G8364: the PC FIFO profile looped on the probe's engine sees what the host loop sees, the core running
+    #[test]
+    fn the_fifo_profile_on_the_probe_matches_the_host_loop() {
+        use crate::e200_fast::{EngineJtag, ModelRunner};
+        let mut f = FakeE200::new_z7();
+        f.poke_be(LOOP_AT, PROGRAM);
+        f.run_limit = 6000;
+        f.max_request = 1040;
+        let mut d = Dap::new(f);
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(EngineJtag { dap: d, runner: ModelRunner, off: false }, true).unwrap();
+        o.halt().unwrap();
+        o.set_pc(LOOP_AT).unwrap();
+        o.resume().unwrap();
+        let p = fifo_profile_engine(&mut o, 30, 0).expect("an engine").unwrap();
+        assert_eq!(p.reads, 30);
+        assert_eq!(p.halted_reads, 0);
+        assert!(!o.status().unwrap().debug(), "never halted");
+        let mut seen: Vec<u32> = p.anywhere.iter().map(|a| a.0).collect();
+        seen.sort_unstable();
+        assert_eq!(seen, vec![LOOP_TOP, RET, FUNC], "{:x?}", p.anywhere);
+        let h = fifo_profile(&mut o, 30, Duration::ZERO).unwrap();
+        let mut hs: Vec<u32> = h.anywhere.iter().map(|a| a.0).collect();
+        hs.sort_unstable();
+        assert_eq!(hs, seen);
+        assert!(fifo_profile_engine(&mut z7_running_loop(), 1, 0).is_none(), "no engine on a plain CMSIS-DAP");
     }
 
     #[test]

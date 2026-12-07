@@ -442,3 +442,26 @@ As predicted, 3 boots of 3, every command rc 0.
 - Core0 sat at `done` (pc 0x4007_E6EE, OSR DEBUG, P210's own stop) all through, and Core0's Nexus read the eTPU
   regardless. The profile's 'nothing halted' means the profile didn't halt anything; the OSR printed beside it says
   the image had. Stock back after each boot, OSR 0x201, FCCU NORMAL.
+
+### PL1, pre-registered: the sample loop on the probe (nineteenth list, 2026-12-07)
+
+G8360 left the profile at about 2.2 ms a sample of one engine because every word is still a USB round trip. The
+probe's script engine can already loop (LOOP, DAP, END) and blocks rather than drops when USB is behind, so no new
+firmware op: the host builds one pass (each block's RWA, RWCS, then RWCS and RWD captured per word), sends it inside
+a LOOP once, and decodes a record a pass. A pass whose RWCS shows DV clear is dropped and counted (`stale`). Same
+for the z7's PC FIFO profile (`profile`): eight FIFO reads and the OSR a pass. `--host-loop` keeps the old way for
+the control. Firmware unchanged, so the MPC Dory isn't reflashed.
+
+`pl1.sh`, 3 boots, each: P210's run-ram line (as EP3), 1 s, then `etpu profile --engine c --samples 5000` on the
+probe, the same `--host-loop`, all three engines 5000 on the probe; reset to stock; `profile --samples 2000
+--gap-ms 0` on the probe and `--host-loop`; `safety` at the end.
+
+| # | Prediction |
+|---|---|
+| speed, eTPU | 5000 samples of ETPU_C on the probe in under 2 s (2500 a second or more) against about 11 s on the host (EP3: 11.1-11.3 s), so 5x or better |
+| same answer | the probe loop's ETPU_C busy and per-channel shares within sampling noise of the host loop's and EP3's (busy 3.8-4.2%, TOOTH_GEN 2.1-2.3%, CRANK 1.2-1.6%); `stale` 0 or a handful |
+| all three | A and B idle, C as above, no error from the reserved words |
+| speed, PC FIFO | 2000 reads on the probe at least 3x faster than the host loop |
+| same answer, PC FIFO | the same top latest-branch target on stock both ways, with most of the reads (the idle loop: 1955 of 2000 in 2026-12-05's run) |
+| nothing halted | OSR 0x201 and NCF_S as at the start (43, and 42 as reset leaves it) after every step; stock at the end |
+

@@ -420,7 +420,7 @@ pub static TABLE: &[Cmd] = &[
     c(&["e200", "faults"], &[], JT, Inspect, "the exception registers and the reset flags", e2::faults),
     c(
         &["e200", "profile"],
-        &[opt("--samples", Num, "N", "(200)"), opt("--gap-ms", Num, "MS", "between PC FIFO reads (2)"), flag("--halt", "an e200z7: halt for each sample, not the PC FIFO")],
+        &[opt("--samples", Num, "N", "(200)"), opt("--gap-ms", Num, "MS", "between PC FIFO reads (2)"), flag("--halt", "an e200z7: halt for each sample, not the PC FIFO"), flag("--host-loop", "the PC FIFO reads looped on the host, not on the probe's engine (slower; for comparison)")],
         JT,
         Inspect,
         "where the core spends its time: on an e200z7 its latest branch targets from the PC FIFO, the core never stopped; otherwise PC samples, each by halting it",
@@ -695,6 +695,7 @@ pub static TABLE: &[Cmd] = &[
             opt("--samples", Num, "N", "a engine (1000)"),
             opt("--gap-us", Num, "US", "between samples (0)"),
             flag("--no-burst", "each register read on its own, not one 6-word Nexus burst a block (slower; for comparison)"),
+            flag("--host-loop", "the sample loop on the host, not on the probe's engine (slower; for comparison)"),
             many("--names", File, "", "function numbers to names: NXP's *_auto.h (FS_ETPU_<NAME>_FUNCTION_NUMBER) or `n NAME` lines"),
         ],
         JT,
