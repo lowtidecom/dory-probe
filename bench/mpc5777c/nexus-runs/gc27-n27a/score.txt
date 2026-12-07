@@ -1,0 +1,90 @@
+b1 gdb rc=0
+b1 server rc=0 {"ok":true,"err":null}
+b1   Thread 1 stopped.
+b1   * 1    Thread 1 (Core0)            0x40000350 in ?? ()
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   (gdb) [Switching to thread 1 (Thread 1)]
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   Thread 1 stopped.
+b1   * 1    Thread 1 (Core0)            0x4000035a in ?? ()
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x40000484
+b1   (gdb) [Switching to thread 1 (Thread 1)]
+b1   * 1    Thread 1 (Core0)            (running)
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   Thread 1 stopped.
+b1   * 1    Thread 1 (Core0)            0x400003c6 in ?? ()
+b1     2    Thread 2 (Core1, read-only) (running)
+b1   core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x40000460
+b1   server <- vCont?
+b1   server <- vStopped
+b1   server <- vCont;c
+b1   server <- vCont;t:1
+b1   server -> %Stop:T00thread:1;
+b1   server <- vStopped
+b1   server <- vCont;c
+b1   server <- vCont;t:1
+b1   server -> %Stop:T00thread:1;
+b1   server <- vStopped
+
+b2 gdb rc=0
+b2 server rc=0 {"ok":true,"err":null}
+b2   Thread 1 stopped.
+b2   * 1    Thread 1 (Core0)            0x40000328 in ?? ()
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   (gdb) [Switching to thread 1 (Thread 1)]
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   Thread 1 stopped.
+b2   * 1    Thread 1 (Core0)            0x40000366 in ?? ()
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x40000484
+b2   (gdb) [Switching to thread 1 (Thread 1)]
+b2   * 1    Thread 1 (Core0)            (running)
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   Thread 1 stopped.
+b2   * 1    Thread 1 (Core0)            0x40000386 in ?? ()
+b2     2    Thread 2 (Core1, read-only) (running)
+b2   core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x40000484
+b2   server <- vCont?
+b2   server <- vStopped
+b2   server <- vCont;c
+b2   server <- vCont;t:1
+b2   server -> %Stop:T00thread:1;
+b2   server <- vStopped
+b2   server <- vCont;c
+b2   server <- vCont;t:1
+b2   server -> %Stop:T00thread:1;
+b2   server <- vStopped
+
+b3 gdb rc=0
+b3 server rc=0 {"ok":true,"err":null}
+b3   Thread 1 stopped.
+b3   * 1    Thread 1 (Core0)            0x40000372 in ?? ()
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   (gdb) [Switching to thread 1 (Thread 1)]
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   Thread 1 stopped.
+b3   * 1    Thread 1 (Core0)            0x400003c6 in ?? ()
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x40000496
+b3   (gdb) [Switching to thread 1 (Thread 1)]
+b3   * 1    Thread 1 (Core0)            (running)
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   Thread 1 stopped.
+b3   * 1    Thread 1 (Core0)            0x40000372 in ?? ()
+b3     2    Thread 2 (Core1, read-only) (running)
+b3   core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x40000484
+b3   server <- vCont?
+b3   server <- vStopped
+b3   server <- vCont;c
+b3   server <- vCont;t:1
+b3   server -> %Stop:T00thread:1;
+b3   server <- vStopped
+b3   server <- vCont;c
+b3   server <- vCont;t:1
+b3   server -> %Stop:T00thread:1;
+b3   server <- vStopped
+

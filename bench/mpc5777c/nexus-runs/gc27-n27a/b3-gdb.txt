@@ -1,0 +1,69 @@
+(gdb) (gdb) (gdb) The target is set to big endian.
+(gdb) (gdb) Remote debugging using :3333
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+
+Thread 1 stopped.
+0x40000372 in ?? ()
+(gdb) ==connect
+(gdb)   Id   Target Id                   Frame 
+* 1    Thread 1 (Core0)            0x40000372 in ?? ()
+  2    Thread 2 (Core1, read-only) (running)
+(gdb) ==pair 1 continue
+(gdb) [Switching to thread 1 (Thread 1)]
+#0  0x40000372 in ?? ()
+(gdb) Continuing.
+(gdb)   Id   Target Id                   Frame 
+* 1    Thread 1 (Core0)            (running)
+  2    Thread 2 (Core1, read-only) (running)
+(gdb) ==pair 1 interrupt
+(gdb) (gdb) 
+Thread 1 stopped.
+0x400003c6 in ?? ()
+  Id   Target Id                   Frame 
+* 1    Thread 1 (Core0)            0x400003c6 in ?? ()
+  2    Thread 2 (Core1, read-only) (running)
+(gdb) $1 = 0x400003c6
+(gdb) core 0: OSR 0x209 [MCLK DEBUG] pc 0x400003c6
+core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x40000496
+breakpoints (IAC, on Core0): 
+(gdb) 0x40040000:	0x0008121d	0x00022d54	0x0005e77f	0x00000000
+(gdb) The dcache was flushed.
+(gdb) 0x40040000:	0x00087f0c	0x00022d54	0x0006543f	0x00000000
+(gdb) ==pair 2 continue
+(gdb) [Switching to thread 1 (Thread 1)]
+#0  0x400003c6 in ?? ()
+(gdb) Continuing.
+(gdb)   Id   Target Id                   Frame 
+* 1    Thread 1 (Core0)            (running)
+  2    Thread 2 (Core1, read-only) (running)
+(gdb) ==pair 2 interrupt
+(gdb) (gdb) 
+Thread 1 stopped.
+0x40000372 in ?? ()
+  Id   Target Id                   Frame 
+* 1    Thread 1 (Core0)            0x40000372 in ?? ()
+  2    Thread 2 (Core1, read-only) (running)
+(gdb) $2 = 0x40000372
+(gdb) core 0: OSR 0x209 [MCLK DEBUG] pc 0x40000372
+core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x40000484
+breakpoints (IAC, on Core0): 
+(gdb) 0x40040000:	0x000ba62b	0x000371ab	0x00083480	0x00000000
+(gdb) The dcache was flushed.
+(gdb) 0x40040000:	0x000ba62b	0x000371ab	0x00083480	0x00000000
+(gdb) ==ncf
+(gdb) lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+(gdb) ==detach
+(gdb) Detaching from pid Remote target
+Ending remote debugging.
+[Inferior 1 (Remote target) detached]
+(gdb) 
