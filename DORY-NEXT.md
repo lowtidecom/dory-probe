@@ -1479,3 +1479,13 @@ The MCSR bit table stays with the owner (Q11).
 Next: gdb watchpoints (Z2-Z4 on Core0's DACs, the same arming `capture` does, a `watch:` stop reply), and
 `gdbserver --cpu 1` listening long enough to hand gdb its error.
 
+## N's fifteenth list: gdb watchpoints (G8064, 2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| Z2/Z3/Z4 in `e200 gdbserver` | Core0's DAC1-2 (`e200_debug::set_watch`), one word each, two at once; stop replies `watch:`/`rwatch:`/`awatch:` from EDBSR0's DAC bits (or the one DAC set, if the status was lost); detach clears them; `monitor status` lists them; breakpoint and watchpoint clears no longer clear each other (`clear_break`, `clear_watch`). Fake test: a load/store loop in SRAM gives all three kinds, a third watch is refused | 5f5af32 |
+| GW1 on the stock image | `watch`, `rwatch`, `awatch` on the interrupt frame's saved SRR0 (0x4000_2FAC): 20 of 20 stops each, 3 boots of 3, about 0.11-0.15 s a stop; `watch` needed 27-28 DAC hits for 20 changes (gdb skips equal values). CLI counts: 1,001-1,002 a second both ways, and the same on the multiple's second word. Stock fine after | gdb-z7.md GW1 |
+
+Next: `gdbserver --cpu 1` listening long enough to hand gdb its error; a watch of more than 4 bytes (DAC1-2 as a
+range, as `capture --end` does) if anyone needs it.
+
