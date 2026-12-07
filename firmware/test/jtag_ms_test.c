@@ -64,8 +64,20 @@ static void one(uint32_t w, uint32_t ti, uint32_t di)
         }
         CHECK(j == c.bits && f.i == c.ns, "w %u: %u of %u bits", w, j, c.bits);
 
+        /* ms_pack (a byte at a time for W <= 4) gives the same words */
+        static uint32_t packed[MS_MAX_BITS + 1];
+        ms_feed g = ms_feed_of(&c, w, ti, di);
+        uint32_t np = ms_pack(&c, w, ti, di, packed);
+        CHECK(np == words, "w %u: ms_pack wrote %u words, want %u", w, np, words);
+        for (uint32_t k = 0; k < words && k < np; k++) {
+            uint32_t v = ms_next_word(&g);
+            CHECK(packed[k] == v, "w %u word %u: %08x, want %08x", w, k, packed[k], v);
+        }
+
         /* the response: the model TDO stream, against JTAG_Sequence's layout */
-        memset(tdo, 0, sizeof tdo);
+        /* stale words past the end, as the firmware's buffer has from earlier commands */
+        for (uint32_t b = 0; b < sizeof tdo / 4; b++) tdo[b] = rnd();
+        for (uint32_t b = 0; b < (c.bits + 31) / 32; b++) tdo[b] = 0;
         for (uint32_t b = 0; b < c.bits; b++) if (tdo_at(b)) tdo[b >> 5] |= 1u << (b & 31);
         ms_response(&c, tdo, resp);
         uint32_t r = 0, base = 0;

@@ -204,6 +204,8 @@ static uint16_t ms_insn[8];
 static pio_program_t ms_prog;
 static ms_cmd ms_c;
 static uint32_t ms_tdo[MS_MAX_BITS / 32 + 1];
+#define MS_TX_WORDS 512u
+static uint32_t ms_tx[MS_TX_WORDS];
 
 /* jtag_seq with its `out pins, 1` made `out pins, w`: the same cycle, W pins a TCK */
 static bool ms_load(uint32_t w)
@@ -227,26 +229,31 @@ static bool ms_load(uint32_t w)
     return true;
 }
 
-uint32_t dory_jtag_sequences(const uint8_t *request, uint8_t *response, uint32_t half)
+uint32_t __not_in_flash_func(dory_jtag_sequences)(const uint8_t *request, uint8_t *response, uint32_t half)
 {
     const uint tck = PROBE_PIN_SWCLK, tms = PROBE_PIN_SWDIO, tdi = PROBE_PIN_TDI, tdo = PROBE_PIN_TDO;
     if (batch || tms == tdi) return 0;
     const uint base = tms < tdi ? tms : tdi, w = (tms < tdi ? tdi - tms : tms - tdi) + 1;
     if (w > 32 || (tck >= base && tck < base + w)) return 0;
     if (!ms_parse(request, &ms_c)) return 0;
+    if ((ms_c.bits + 32 / w - 1) / (32 / w) > MS_TX_WORDS) return 0;
     if (sm < 0) {
         sm = pio_claim_unused_sm(JPIO, true);
         offset = pio_add_program(JPIO, &jtag_seq_program);
     }
     if (!ms_load(w)) return 0;
 
+    /* the TX words first, a TDI byte at a time (PL11: built a bit at a time as the FIFO drained, the CPU was the
+     * limit at 6 MHz) */
+    const uint32_t words = ms_pack(&ms_c, w, tms - base, tdi - base, ms_tx);
+    const uint32_t per = 32 / w;
+
     /* jtag_seq_program_init, with the OUT group TMS..TDI and the pull threshold a whole number of TCKs */
-    ms_feed f = ms_feed_of(&ms_c, w, tms - base, tdi - base);
     pio_sm_config c = jtag_seq_program_get_default_config(ms_offset);
     sm_config_set_sideset_pins(&c, tck);
     sm_config_set_out_pins(&c, base, w);
     sm_config_set_in_pins(&c, tdo);
-    sm_config_set_out_shift(&c, true, true, f.per * w);
+    sm_config_set_out_shift(&c, true, true, per * w);
     sm_config_set_in_shift(&c, true, true, 32);
     pio_sm_init(JPIO, sm, ms_offset, &c);
     uint32_t div = (half + 2) / 2;
@@ -262,12 +269,12 @@ uint32_t dory_jtag_sequences(const uint8_t *request, uint8_t *response, uint32_t
     gpio_set_function(tms, GPIO_FUNC_PIO1);
     pio_sm_set_enabled(JPIO, sm, true);
 
-    const uint32_t n = ms_c.bits, words = (n + f.per - 1) / f.per, tdo_words = (n + 31) / 32, pushes = n / 32 + 1;
+    const uint32_t n = ms_c.bits, tdo_words = (n + 31) / 32, pushes = n / 32 + 1;
     pio_sm_put_blocking(JPIO, sm, n - 1);
     uint32_t put = 0, got = 0;
     while (got < pushes) {
         if (put < words && !pio_sm_is_tx_fifo_full(JPIO, sm)) {
-            pio_sm_put(JPIO, sm, ms_next_word(&f));
+            pio_sm_put(JPIO, sm, ms_tx[put]);
             put++;
         }
         if (!pio_sm_is_rx_fifo_empty(JPIO, sm)) {

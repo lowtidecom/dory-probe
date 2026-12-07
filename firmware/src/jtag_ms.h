@@ -24,7 +24,7 @@
 #include <string.h>
 
 /* bits a command may hold here (the engine's commands are well under this) */
-#define MS_MAX_BITS 8192u
+#define MS_MAX_BITS 4096u
 #define MS_MAX_SEQS 255u
 
 typedef struct {
@@ -87,6 +87,53 @@ static inline uint32_t ms_next_word(ms_feed *f)
     return v;
 }
 
+/* All the TX words at once, a TDI byte at a time where W <= 4 (a spread table puts its 8 bits at stride W, and TMS
+ * is one mask a sequence), else a bit at a time through ms_next_word. PL11: the bit-at-a-time feed ran ~66 CPU
+ * cycles a TCK, slower than the PIO at 6 MHz. Returns the words written to `out` */
+static inline uint32_t ms_pack(const ms_cmd *c, uint32_t w, uint32_t ti, uint32_t di, uint32_t *out)
+{
+    ms_feed f = ms_feed_of(c, w, ti, di);
+    const uint32_t words = (c->bits + f.per - 1) / f.per;
+    if (w > 4) {
+        for (uint32_t k = 0; k < words; k++) out[k] = ms_next_word(&f);
+        return words;
+    }
+    static uint32_t spread[256], spread_key = 0xFFFFFFFFu, tmsrep;
+    const uint32_t key = w << 8 | ti << 4 | di;
+    if (spread_key != key) {
+        tmsrep = 0;
+        for (uint32_t b = 0; b < 8; b++) tmsrep |= 1u << (b * w + ti);
+        for (uint32_t v = 0; v < 256; v++) {
+            uint32_t x = 0;
+            for (uint32_t b = 0; b < 8; b++) x |= ((v >> b) & 1u) << (b * w + di);
+            spread[v] = x;
+        }
+        spread_key = key;
+    }
+    const uint32_t wb = f.per * w; /* the bits of a word that are TCKs: 32, or 30 when W is 3 */
+    const uint64_t wmask = wb == 32 ? 0xFFFFFFFFull : ((1ull << wb) - 1);
+    uint64_t acc = 0;
+    uint32_t nacc = 0, n = 0;
+    for (uint32_t i = 0; i < c->ns; i++) {
+        const ms_seq *s = &c->s[i];
+        const uint32_t t = s->tms ? tmsrep : 0;
+        for (uint32_t k = 0; k < s->n; k += 8) {
+            const uint32_t m = s->n - k < 8 ? s->n - k : 8;
+            uint32_t v = spread[s->tdi[k >> 3] & ((1u << m) - 1)] | t;
+            if (m < 8) v &= (1u << (m * w)) - 1;
+            acc |= (uint64_t)v << nacc;
+            nacc += m * w;
+            while (nacc >= wb) {
+                out[n++] = (uint32_t)(acc & wmask);
+                acc >>= wb;
+                nacc -= wb;
+            }
+        }
+    }
+    if (nacc) out[n++] = (uint32_t)acc;
+    return n;
+}
+
 /* The last TDI and TMS the command leaves on the pins */
 static inline void ms_last(const ms_cmd *c, bool *tdi, bool *tms)
 {
@@ -99,15 +146,18 @@ static inline void ms_last(const ms_cmd *c, bool *tdi, bool *tms)
  * JTAG_Sequence fills them: each captured sequence's bits from bit 0 of its first byte, the rest of the last byte 0 */
 static inline void ms_response(const ms_cmd *c, const uint32_t *tdo, uint8_t *resp)
 {
+    /* tdo needs a word after its last (read as 0) for the 8-bit window */
     uint32_t j = 0;
     for (uint32_t i = 0; i < c->ns; i++) {
         const ms_seq *s = &c->s[i];
         if (s->tdo) {
-            const uint32_t b = (s->n + 7u) / 8u;
-            memset(resp, 0, b);
-            for (uint32_t k = 0; k < s->n; k++)
-                if ((tdo[(j + k) >> 5] >> ((j + k) & 31)) & 1u) resp[k >> 3] |= (uint8_t)(1u << (k & 7));
-            resp += b;
+            for (uint32_t k = 0; k < s->n; k += 8) {
+                const uint32_t at = j + k;
+                const uint64_t win = tdo[at >> 5] | (uint64_t)tdo[(at >> 5) + 1] << 32;
+                uint32_t v = (uint32_t)(win >> (at & 31)) & 0xFFu;
+                if (s->n - k < 8) v &= (1u << (s->n - k)) - 1;
+                *resp++ = (uint8_t)v;
+            }
         }
         j += s->n;
     }
