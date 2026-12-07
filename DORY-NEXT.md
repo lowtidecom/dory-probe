@@ -29,7 +29,9 @@ On GitHub: lowtidecom/dory-probe (private; lowtidecom/dulse-dory until 2026-11-2
     last known on the d153-build image (4ec331b's firmware, from before the trigger ops moved; sha256 a73466a5...).
     NOT reflashed: it isn't on this PC and the uaEFI session has it. Needs 017b603's image before this `dory` talks
     to it.
-  - 1C3EB85637B5D9F5, MPC5777C-DEVB on bench-d9: de25ab9 (sha256 9a97a023...b701b1, out/dory_on_pico2.n26-de25ab9.uf2),
+  - 1C3EB85637B5D9F5, MPC5777C-DEVB on bench-d9: 1926cf5 (sha256 1decfb84...9c971c68, out/dory_on_pico2.n28-1926cf5.uf2),
+    flashed 2026-12-07 ~21:45 by session N in PL12: RECORDs no longer flushed one by one (G8775), level 2 as before,
+    so any host from de25ab9 on drives it. Before that de25ab9 (sha256 9a97a023...b701b1, out/dory_on_pico2.n26-de25ab9.uf2),
     flashed 2026-12-07 ~15:10 by session N: 25c4318's JTAG stream at op level 2, so a host before de25ab9 refuses
     it rather than failing on a write (G8766); H, M, eTPU and C told the minimum host first. Before that 25c4318
     (sha256 f864e3c8...8b94df69, out/dory_on_pico2.n25-25c4318.uf2), flashed 2026-12-07: a DAP_JTAG_Sequence command
@@ -939,14 +941,17 @@ G8360-G8371, G8375-G8377, Q12, Q13 (as proposed, owner to confirm), RA1, the pok
 
 Open, most useful first (re-ranked 2026-12-07, twenty-seventh list: the old 1 and 2 closed, G8770, G8771):
 
-1. The probe loop's pacing (G8470, G8472, G8478). A PC FIFO pass at 6 MHz is now 125 us in the DAP command + 50 us
-   for its record, from 191 + 50: the command is one PIO stream, packed as the FIFO drains (25c4318). What's left of
-   the command is ~73 us of TCK and ~50 us fixed (parse, PIO set-up, pins back to SIO, DAP.c); the record is flat.
-   Worth more only if a loop has to be faster than ~5700 passes a second.
+1. The probe loop's pacing (G8470, G8472, G8478, G8775). A PC FIFO pass at 6 MHz is now 125 us in the DAP command +
+   21 us for its record + ~13 the rest (160 us, PL12), from 191 + 50. What's left of the record (one FIFO write and the
+   tx mutex) needs a stamped build to split; the command is ~73 us of TCK and ~50 us fixed. Worth more only if a loop
+   has to be faster than ~6200 passes a second.
 2. BSDL: mapped as far as SAMPLE goes (G8469). The 560 cells are 280 pairs of control and output-path data, with no
    pad capture, so a pin's level can't be read by boundary scan here; 190 pads mapped, written as a measured BSDL.
-   EXTEST stays off on the DEVB (coordinator, 2026-12-07). ETPUA26, ETPUC5 and ETPUC6 are pull-only rows in
-   devb-pins.csv, nets still unknown; ETPUC8 is unwired (G8477).
+   EXTEST stays off on the DEVB (coordinator, 2026-12-07). Without EXTEST a pad's level comes from GPDI under the
+   part file's pulls (pad 449, G8772). ETPUA26, ETPUC5 and ETPUC6 are held against both pulls (driven), and
+   devb-pins.csv says their nets are unknown, while the part file's pull-pass note names ETPUC5 the header net
+   eTPUC9 and ETPUC6 M_IRQ2; ETPUA26 is unnamed in both. SCH-29962.pdf, which the dulse board file cites at
+   ref_docs/nxp/mpc5777c/devb/, isn't in the workspace any more, so neither could be checked (G8776).
 3. On hold (coordinator, 2026-12-06): G8082, an MPU that gives the debugger nothing. AU25 and MP25 narrowed it: a
    table without SIU and PLLDIG costs those reads (G8762), and `--khz auto` under one warns and goes on at 1000
    (G8765). Dulse's `[debug] mpu = "audit"` (G8783) is the answer for its images; whether it becomes the default or
@@ -1732,3 +1737,17 @@ Firmware de25ab9 (level 2) is on the MPC Dory only. Board left on stock.
 | G8771 | Open item 1 / list item 2: C landed G8764 as dulse G8783 (dev 31455107): `[debug] mpu = "audit"`, opt-in, default table unchanged. AU27, pre-registered: AU25 again with the six examples built from dev 113057ff with "audit". Words read, AU25 on today's 888-word plan (56455be dropped 8 GPDO words since) to AU27: blink 167-168, dspi_loop 187-188, lin_loop 168-169, sent_rx 181-182 (SWT_A each), crc 60-236 (SIU, PLLDIG, SWT_A), dual 888 both. "Up" held on the same plan; as written (against 175-195) it was wrong for four, as I missed the plan change. No bus error in any block a table lists; only reset-value findings in the five, devb_dual's five non-reset as AU25's, in blocks the walk doesn't claim: no disagreement. `dulsec check` is now clean on all six (G8761 gone). In Dory: the audit says when more words bus-error than read that an MPU table is the likely reason and names `mpu = "audit"` (fake `e200z7-mpu-all`, test with the plain z7 as control); the guide's Audit section says the same | 031735a, 0a91d43; au27.sh, nexus-runs/au27-run1, au27-static |
 
 MPC Dory on de25ab9. Board left on stock.
+
+## N's twenty-eighth list (G8772-G8776, 2026-12-07)
+
+| What | Result | Where |
+|---|---|---|
+| G8772 | Pad 449 (ETPUC8) for m77-etpu, the C9-C15 jumper off. SAMPLE can't give a pad level here (G8469), so GPDI449 (bit 16 of 0xC3F90FC0) under the part file's pulls, 3 reads each, stock running. Pre-registered floating: held. Pulled up 1 1 1, pulled down 0 0 0. As stock leaves it (PCR 0x0003: pull up, IBE off) GPDI reads 0 whatever the pin does. The PCR word put back (0x00030003) and read back. m77-etpu told | e979825; pad449.sh, nexus-runs/pad449-n28 |
+| G8773 | Watching Core1 without halting it: yes, as G8361/CD1 already said, checked again on today's host and firmware. CORE1W on devb_dual_long, lockstep on, pre-registered: 28 commands rc 0 (`status --cpu 1`, `nexus read --cpu 1`, `nexus reg 9 --cpu 1`, `status --both`, and the auto clock check with `--cpu 1`, which is Nexus reads only, 57 ms); Core1 OSR 0x201 every read; STEPS1 moved in all 3 rounds and Core0's view agreed; NCF 42 never set. Held. The guide's Both Cores section says the auto check is fine with `--cpu 1` | 3997bad; core1w.sh, nexus-runs/core1w-n28 |
+| G8774 | For H's list 23 reruns: `e200 clocks` on P260's three images (m77-etpu's clk200/clk264/clk264e0, run from SRAM), halted and running. Pre-registered: PCSIFR 0x5, system 200/264/264 from the registers, eTPU 192/192/96. The core clock reader already agreed (measured 199.95, 263.96, 263.96); it had no eTPU clock, so that's new: PERCLKSEL 1 gives PLL0 PHI / (ETPUDIV ? 1 : 2), 192/192/96 as P260 measured. PERCLKSEL 0 (stock) says not worked out. Unit test on the three images with a control | 00ee6f9; clk28.sh, nexus-runs/clk28-n28 |
+| G8775 | Open item 1, pacing. The probe flushed USB after every RECORD (~50 us flat a record). Now a frame is one FIFO write from RAM and RECORDs flush at DONE, before a wait (DELAY, WAIT, TRIGWAIT) or when 1 ms old; replies as before; no protocol change, level 2. PL12 before/after on stock, 3 runs a clock, pre-registered a record of 5-15 us and a pass of 135-150 us at 6000: wrong, a record is 21 us at 6000 and 24 at 1500 (from 49/52), a pass 160 us (from 185), 4000 reads in 0.64 s from 0.75. The DAP command unchanged (127/326), hot PC the same, audit the same (1807/3), `top` 496 to 482 us a pass, all 28 commands rc 0. MPC Dory only | 1926cf5; pl12.sh, nexus-runs/pl12-n28 |
+| G8776 | Open item 2, BSDL: no more to map without EXTEST. Found on the way: devb-pins.csv and the part file disagree on two nets (ETPUC5, ETPUC6, see item 2), and the DEVB schematic the board file cites is gone from ref_docs, so the third pad (ETPUA26) can't be traced | - |
+
+Also seen: firmware/src/dory_engine.c has a bare cp1252 0xA7 (the RTT comment's section sign, near byte 9510) from an older commit; left as it was.
+
+MPC Dory on 1926cf5. Board left on stock.
