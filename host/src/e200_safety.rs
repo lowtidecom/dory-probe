@@ -304,6 +304,66 @@ pub fn report_with(r: &Raw, s: &Safety, facts: Option<&std::collections::BTreeMa
     (l, v)
 }
 
+/// The software watchdogs (dulse's SVD, RM ch. 34): name, base
+pub const SWT: [(&str, u32); 2] = [("SWT_A", 0xFFF3_8000), ("SWT_B", 0xFFF3_4000)];
+
+/// One watchdog's CR, TO and CO. CO shows the down counter only while the watchdog is off (CR.WEN 0, RM §34.4.6),
+/// when it doesn't count; on, it reads 0. So the panel never sees a running count
+#[derive(Debug, Clone, Copy, Default, serde::Serialize)]
+pub struct Swt {
+    pub cr: Option<u32>,
+    pub to: Option<u32>,
+    pub co: Option<u32>,
+}
+
+pub fn read_swt<J: Jtag>(o: &mut Once<J>) -> (Vec<Swt>, Vec<String>) {
+    let mut e = vec![];
+    let v = SWT.iter().map(|(_, b)| Swt { cr: rd(o, *b, &mut e), to: rd(o, b + 8, &mut e), co: rd(o, b + 0x14, &mut e) }).collect();
+    (v, e)
+}
+
+/// `safety --panel` (G8474): the live state in a few lines, read again each poll. `prev` and `dt`: the poll before
+/// and the seconds since, for a counting SWT's rate
+pub fn panel(r: &Raw, swt: &[Swt], prev: Option<&[Swt]>, dt: f64, s: &Safety) -> Vec<String> {
+    let h = |v: Option<u32>| v.map(|v| format!("{v:#010x}")).unwrap_or_else(|| "not read".into());
+    let name = |n: u32| s.ncf.get(n as usize).cloned().unwrap_or_else(|| format!("NCF {n}"));
+    let mut l = vec![];
+    let state = r.stat.map(fccu_state).unwrap_or("not read");
+    let eout = r.stat.map(|v| format!("{:02b}", (v & STAT_EOUT) >> 4)).unwrap_or_else(|| "--".into());
+    l.push(format!("FCCU     {state:<8} STAT {}  EOUT pins {eout}  IRQ_STAT {}", h(r.stat), h(r.irq_stat)));
+    let set: Vec<String> = (0..64).filter(|n| bit(&r.ncf_s, *n) == Some(true)).map(|n| format!("{n} {}", name(n))).collect();
+    l.push(format!("NCF_S    {} {}  {}", h(r.ncf_s[0]), h(r.ncf_s[1]), if set.is_empty() { "none set".to_string() } else { set.join(", ") }));
+    let mut erm = vec![];
+    for ch in 0..s.erm_channels {
+        let (sbc, nce) = erm_flags(&r.erm_sr, ch);
+        if sbc || nce {
+            let n = s.erm_names.get(ch as usize).cloned().unwrap_or_default();
+            erm.push(format!("{ch} {n}{}{}", if sbc { " corrected" } else { "" }, if nce { " NON-CORRECTABLE" } else { "" }));
+        }
+    }
+    l.push(format!("ERM      SR {} {} {}  {}", h(r.erm_sr[0]), h(r.erm_sr[1]), h(r.erm_sr[2]), if erm.is_empty() { "no channel flagged".to_string() } else { erm.join(", ") }));
+    for (k, ((n, _), w)) in SWT.iter().zip(swt).enumerate() {
+        let on = w.cr.map(|c| c & 1 != 0);
+        let count = match (on, w.co) {
+            (Some(false), Some(co)) => {
+                let rate = prev.and_then(|p| p.get(k)).and_then(|p| p.co).filter(|_| dt > 0.0).map(|p| (p as f64 - co as f64) / dt);
+                // off, the counter holds where it stopped (AU2: still the same over 5 s)
+                format!("CO {co:#010x}{}", match rate {
+                    Some(r) if r != 0.0 => format!(" ({r:.0} a second)"),
+                    Some(_) => " (held)".to_string(),
+                    None => String::new(),
+                })
+            }
+            (Some(true), _) => "CO reads 0 while it's on (RM 34.4.6)".to_string(),
+            _ => format!("CO {}", h(w.co)),
+        };
+        l.push(format!("{n:<8} {:<4} CR {}  TO {}  {count}", match on { Some(true) => "on", Some(false) => "off", None => "?" }, h(w.cr), h(w.to)));
+    }
+    let rsr: Vec<&str> = r.rsr.map(|y| RSR_BITS.iter().filter(|(n, _)| y >> n & 1 != 0).map(|(_, w)| *w).collect()).unwrap_or_default();
+    l.push(format!("lockstep {}  SIU_RSR {} ({})", match r.lockstep.map(|v| v & 1) { Some(1) => "on", Some(_) => "off", None => "?" }, h(r.rsr), if rsr.is_empty() { "-".to_string() } else { rsr.join(", ") }));
+    l
+}
+
 /// FCCU_STAT's PhysicErrorPin (bits 5:4), the EOUT pins as they are: in dual-rail mode (FCCU_CFG 0, the stock
 /// image) they toggle in opposite phase while the FCCU is NORMAL, so a watch leaves them out (safety-watch.md W1)
 pub const STAT_EOUT: u32 = 0x30;
@@ -478,6 +538,27 @@ mod tests {
             cmu_isr: vec![Some(0); 9],
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn the_panel() {
+        let s = safety();
+        let mut r = stock();
+        r.stat = Some(0x31);
+        r.ncf_s = [Some(1 << 9), Some(0)];
+        // SWT_A off and counting down, SWT_B on
+        let a0 = Swt { cr: Some(0xFF00_010A), to: Some(0x3_0D40), co: Some(10_000) };
+        let a1 = Swt { co: Some(9_000), ..a0 };
+        let b = Swt { cr: Some(0xFF00_010B), to: Some(0x3_0D40), co: Some(0) };
+        let l = panel(&r, &[a1, b], Some(&[a0, b]), 0.5, &s);
+        assert!(l[0].contains("EOUT pins 11"), "{}", l[0]);
+        assert!(l[1].contains("9 SPURIOUS_DEBUG_SSCM_ACTIVATION"), "{}", l[1]);
+        assert!(l[2].contains("no channel flagged"), "{}", l[2]);
+        assert!(l[3].starts_with("SWT_A    off") && l[3].contains("CO 0x00002328 (2000 a second)"), "{}", l[3]);
+        assert!(l[4].starts_with("SWT_B    on") && l[4].contains("reads 0 while it's on"), "{}", l[4]);
+        // a word not read says so rather than 0
+        let l = panel(&Raw::default(), &[Swt::default(), Swt::default()], None, 0.0, &s);
+        assert!(l[0].contains("not read") && l[3].contains("?"), "{l:?}");
     }
 
     #[test]

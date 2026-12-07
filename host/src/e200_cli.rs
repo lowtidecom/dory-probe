@@ -2967,6 +2967,80 @@ const CORE1_RO: &str = "read-only: this session never halts Core1 (a Core1 halt 
 /// `e200 safety --watch`: the report once, then a poll every --interval-ms with only what changed, each line with the
 /// time of day (UTC) and the seconds since the start. A poll that fails (or reads nothing, as in a reset) is one line
 /// when it starts failing and one when reads come back; the words are then set against the last good poll.
+/// `safety --panel` (G8474): the whole state each poll, redrawn in place on a terminal, else one stamped block a
+/// poll. Reads only; the OP3/OP10 FCCU_CTRL writes that latch the state and NCF status are the same as `safety`'s
+fn safety_panel(ctx: &mut Ctx, mut j: J, s: &dory_probe::parts::Safety, first: dory_probe::e200_safety::Raw) -> Result<(), Fail> {
+    use dory_probe::e200_multi::on_core;
+    use dory_probe::e200_safety as sf;
+    use std::io::IsTerminal;
+    let secs = ctx.float_or("--seconds", 0.0);
+    let gap = Duration::from_millis(ctx.num_or("--interval-ms", 1000).max(10) as u64);
+    let redraw = !ctx.json && std::io::stdout().is_terminal();
+    let _ctrl_c = dory_probe::interrupt::arm();
+    let t = Instant::now();
+    let (mut polls, mut failed) = (0usize, 0usize);
+    let mut prev: Option<(f64, Vec<sf::Swt>)> = None;
+    let mut r = Some(first);
+    let mut last = vec![];
+    let mut counted = [0usize; 2];
+    loop {
+        let el = t.elapsed().as_secs_f64();
+        let got = match r.take() {
+            Some(r) => on_core(&mut j, 0, |o| Ok(sf::read_swt(o))).map(|(_, w)| (r, w)),
+            None => on_core(&mut j, 0, |o| {
+                let r = sf::read(o, s)?;
+                Ok((r, sf::read_swt(o)))
+            })
+            .map(|(_, x)| x),
+        };
+        polls += 1;
+        let head = format!("safety panel  +{el:.1} s  poll {polls}{}", if failed > 0 { format!(" ({failed} failed)") } else { String::new() });
+        match got {
+            Ok((r, (w, _))) if sf::watched(&r).iter().any(|(_, v)| v.is_some()) => {
+                let dt = prev.as_ref().map(|(t0, _)| el - t0).unwrap_or(0.0);
+                let lines = sf::panel(&r, &w, prev.as_ref().map(|(_, p)| p.as_slice()), dt, s);
+                for (k, x) in w.iter().enumerate() {
+                    if x.cr.map(|c| c & 1 == 0).unwrap_or(false) && prev.as_ref().and_then(|(_, p)| p[k].co).zip(x.co).map(|(a, b)| a != b).unwrap_or(false) {
+                        counted[k] += 1;
+                    }
+                }
+                if redraw {
+                    print!("\x1b[H\x1b[2J");
+                }
+                ctx.say(&head);
+                for l in &lines {
+                    ctx.say(l);
+                }
+                if !redraw {
+                    ctx.say("");
+                }
+                last = lines;
+                prev = Some((el, w));
+            }
+            Ok((r, _)) => {
+                failed += 1;
+                ctx.say(format!("{head}: no word read ({})", r.errors.first().cloned().unwrap_or_default()));
+            }
+            Err(e) => {
+                failed += 1;
+                ctx.say(format!("{head}: {e}"));
+            }
+        }
+        crate::clock::sleep(gap);
+        if dory_probe::interrupt::hit() || (secs > 0.0 && t.elapsed().as_secs_f64() >= secs) {
+            break;
+        }
+    }
+    let el = t.elapsed().as_secs_f64();
+    ctx.say(format!("{el:.1} s, {polls} polls ({failed} failed); SWT_A counter moved in {} polls, SWT_B in {}", counted[0], counted[1]));
+    ctx.put("seconds", (el * 10.0).round() / 10.0);
+    ctx.put("polls", polls);
+    ctx.put("failed", failed);
+    ctx.put("swt_counter_moved", json!({"SWT_A": counted[0], "SWT_B": counted[1]}));
+    ctx.put("panel", last);
+    Ok(())
+}
+
 fn safety_watch(ctx: &mut Ctx, mut j: J, s: &dory_probe::parts::Safety, first: dory_probe::e200_safety::Raw) -> Result<(), Fail> {
     use dory_probe::e200_multi::on_core;
     use dory_probe::e200_safety as sf;
@@ -4288,8 +4362,14 @@ pub fn safety(ctx: &mut Ctx) -> Result<(), Fail> {
         ctx.put("cleared", out);
         r2
     };
+    if ctx.flag("--watch") && ctx.flag("--panel") {
+        return Err(Fail::usage("safety: --watch or --panel, not both"));
+    }
     if ctx.flag("--watch") {
         return safety_watch(ctx, j, &s, r);
+    }
+    if ctx.flag("--panel") {
+        return safety_panel(ctx, j, &s, r);
     }
     // M's per-NCF ledger (G8009): --ncf-table, else DORY_NCF_TABLE
     let table = ctx.get("--ncf-table").map(str::to_string).or_else(|| std::env::var("DORY_NCF_TABLE").ok().filter(|p| !p.is_empty()));

@@ -17,6 +17,7 @@ run e200 nexus reg 9
 run e200 safety
 run e200 safety --ncf-table fccu_ncf-64a9b99f.toml
 run e200 safety --watch --seconds 3
+run e200 safety --panel --seconds 2
 run e200 count --insns --seconds 1
 run e200 count --irqs --seconds 1
 run e200 pmc --events cycles,insns,loads,stores --seconds 1
