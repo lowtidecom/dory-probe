@@ -267,3 +267,33 @@ As predicted, 3 boots of 3, except one pc I hadn't thought of in R2. gdb rc 0, s
 - `monitor status` from inside gdb's Python printed nothing (gdb writes a monitor reply to its console, not to the
   string), so the range's status line wasn't seen on the board. The fake test checks that line.
 - After detach: `clear` found 0, OSR 0x201, FCCU NORMAL, all 3 boots.
+
+## Run GC1: the two-thread gdbserver on a Dulse two-core image (nineteenth list, pre-registered 2026-12-07)
+
+N11 (core1-nohalt.md) did this on the hand-built dual loop; this is the same on dulse's examples/devb_dual
+(`devb_dual_long.bin`, as CD1: N = 200,000,000, COUNT/STEPS0/STEPS1/DONE at 0x4004_0000-0C, `main`
+0x4000_0324-035A, `core1` 0x4000_0440-0FFF), with a Core0 watchpoint while Core1 runs, and NCF 42 read inside
+the session with `monitor safety` (through Core0's Nexus, so the session needn't end to look). No Dory change:
+`gdbserver` with Core1 running already serves it as read-only thread 2.
+
+Registers: without a halt the e200z7 shows Core1's PC FIFO and OSR and nothing else (GPRs and SPRs go through
+the CPU scan register, which only means anything in debug mode), so thread 2 has the pc (newest FIFO entry) and
+every other register `<unavailable>`. That's the 'where possible'.
+
+`gc1.sh`, 3 boots, each: reset --halt, run-ram, `safety --clear-ncf 42`, then `gdbserver` and `gc1.gdb`; NCF_S1
+and the four counters read twice before and after; reset to stock.
+
+| # | Prediction |
+|---|---|
+| threads | 'Core0' and 'Core1, read-only' |
+| NCF 42 | clear at connect, with Core0 halted, after the steps and at the end (`monitor safety` shows NCF 43 only), and after the detach |
+| thread 1 pc | in `main` or the SEMA4 code it calls (0x4000_0000-0x4000_043F) |
+| thread 2 pc | in `core1` (0x4000_0440-0FFF); r0, r1, lr `<unavailable>` |
+| watch STEPS0 (thread 1), continue | stops on thread 1 ('Hardware watchpoint'), pc in `main`, just after the store |
+| Core0 halted there | STEPS0 the same in two reads 0.5 s apart, STEPS1 and COUNT moving (the gate is released before STEPS0's store); thread 2's pc still in `core1` |
+| stepi x2, thread 1 | the pc moves each time |
+| thread 2 stepi, register write, memory write | stepi: gdb's 'Remote failure reply' warning (my try prints NOT REFUSED, as N9/N11); the register write refused with the read-only reply; the memory write 'Cannot access memory' |
+| monitor status | core 0 OSR with DEBUG and a pc, core 1 OSR 0x201 read-only |
+| detach | gdb rc 0, server rc 0; after: all three counters moving, NCF 42 clear |
+| end | stock image, OSR 0x201 |
+
