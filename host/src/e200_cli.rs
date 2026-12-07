@@ -3308,7 +3308,7 @@ pub(crate) fn etpu_names(text: &str) -> std::collections::BTreeMap<u32, String> 
         let num = |t: &str| if let Some(h) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) { u32::from_str_radix(h, 16).ok() } else { t.parse().ok() };
         match w.as_slice() {
             ["#define", id, n, ..] if id.ends_with("_FUNCTION_NUMBER") => {
-                if let Some(n) = num(n.trim_end_matches(|c: char| c == 'u' || c == 'U')) {
+                if let Some(n) = num(n.trim_end_matches(['u', 'U'])) {
                     let name = id.trim_end_matches("_FUNCTION_NUMBER").trim_start_matches("FS_ETPU_").trim_start_matches("FS_");
                     m.insert(n, name.to_string());
                 }
