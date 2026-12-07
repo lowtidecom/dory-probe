@@ -6,8 +6,8 @@
 //! Breakpoints and watchpoints live in the OnCE (DBCR0 with EDM): every `dory e200` command keeps them
 //! (e200.rs `enter_session`), run_until borrows IAC1 for a stub's stop and puts it back, and a Test-Logic-
 //! Reset (`--tlr`) clears DBCR0[EDM] and with it every enable. The DAC compare is the exact effective address
-//! of the access (DBCR2 at its reset value: no ranges, no masks), so a byte load inside a watched word
-//! doesn't hit unless it is at the word's address.
+//! of the access (DBCR2 at its reset value: no masks), so a byte load inside a watched word doesn't hit unless it
+//! is at the word's address. A range (DBCR2 DAC12M 0b10) takes both DACs: DAC1 <= EA < DAC2.
 
 use crate::dap::{Dap, Error, Transport};
 use crate::e200::{self, dbcr0, dbsr, rs, spr, Jtag, Once};
@@ -104,6 +104,16 @@ pub fn set_watch<J: Jtag>(o: &mut Once<J>, addr: u32, a: Access) -> Result<usize
 
 fn set_watch_halted<J: Jtag>(o: &mut Once<J>, addr: u32, a: Access) -> Result<usize, Error> {
     let en = enables(o)?;
+    if range_set(o)? {
+        return Err(err("both data watchpoints (DAC1-2) are one range: clear it first"));
+    }
+    if en & DAC_ALL == 0 {
+        // nothing watched: DBCR2 back to exact compares, in case an old range was left there (a --tlr, a crash)
+        let d2 = o.read32(rs::DBCR2)?;
+        if d2 & DBCR2_DAC12M != 0 {
+            o.write32(rs::DBCR2, d2 & !DBCR2_DAC12M)?;
+        }
+    }
     for (k, (r, rd, wr)) in DAC.iter().enumerate() {
         if en & (rd | wr) == 0 {
             let bits = match a {
@@ -188,6 +198,21 @@ pub fn clear_watch<J: Jtag>(o: &mut Once<J>, addr: u32, a: Access) -> Result<usi
 /// DAC is set with no IAC at the pc, that one, with the access it was set for. None for anything else.
 pub fn watch_hit<J: Jtag>(o: &mut Once<J>) -> Result<Option<(usize, u32, Access)>, Error> {
     let d = o.events()?;
+    if range_set(o)? {
+        // either DAC's status bits may be the one set; a range is DAC1's address, with the access it was set for
+        let en = enables(o)?;
+        let ds = dbsr::DAC1R | dbsr::DAC1W | dbsr::DAC2R | dbsr::DAC2W;
+        if d & ds == 0 && d != 0 {
+            return Ok(None);
+        }
+        let a = match (en & (dbcr0::DAC1R | dbcr0::DAC2R) != 0, en & (dbcr0::DAC1W | dbcr0::DAC2W) != 0) {
+            (true, true) => Access::Any,
+            (true, false) => Access::Read,
+            (false, true) => Access::Write,
+            _ => return Ok(None),
+        };
+        return Ok(Some((1, o.read32(rs::DAC1)?, a)));
+    }
     for (k, (r, _, _)) in DAC.iter().enumerate() {
         let (rb, wb) = if k == 0 { (dbsr::DAC1R, dbsr::DAC1W) } else { (dbsr::DAC2R, dbsr::DAC2W) };
         let a = match (d & rb != 0, d & wb != 0) {
@@ -429,6 +454,60 @@ pub struct Hit {
 /// DBCR2[DAC12M] (bits 8-9): 0b10 is DAC1 <= EA < DAC2, the two DACs as one range
 const DBCR2_DAC12M: u32 = 0x00C0_0000;
 const DBCR2_DAC_RANGE: u32 = 0x0080_0000;
+const DAC_ALL: u32 = dbcr0::DAC1R | dbcr0::DAC1W | dbcr0::DAC2R | dbcr0::DAC2W;
+
+/// DBCR2 says the DACs are one range and a DAC is enabled
+fn range_set<J: Jtag>(o: &mut Once<J>) -> Result<bool, Error> {
+    Ok(enables(o)? & DAC_ALL != 0 && o.read32(rs::DBCR2)? & DBCR2_DAC12M == DBCR2_DAC_RANGE)
+}
+
+/// Both DACs as one watched range, DAC1 <= EA < DAC2 (DBCR2 DAC12M 0b10), for access `a`. The compare is on the
+/// access's own address, so an access that starts below `lo` and runs into the range doesn't hit. Refuses if
+/// either DAC is in use. Returns DBCR2 as it was, for [`clear_watch_range`].
+pub fn set_watch_range<J: Jtag>(o: &mut Once<J>, lo: u32, hi: u32, a: Access) -> Result<u32, Error> {
+    o.while_halted(|o| set_range_halted(o, lo, hi, a))
+}
+
+fn set_range_halted<J: Jtag>(o: &mut Once<J>, lo: u32, hi: u32, a: Access) -> Result<u32, Error> {
+    if hi <= lo {
+        return Err(err(format!("range {lo:#010x}-{hi:#010x}: empty")));
+    }
+    if enables(o)? & DAC_ALL != 0 {
+        return Err(err("a range takes both data watchpoints (DAC1-2): clear them first"));
+    }
+    let bits = match a {
+        Access::Read => dbcr0::DAC1R | dbcr0::DAC2R,
+        Access::Write => dbcr0::DAC1W | dbcr0::DAC2W,
+        Access::Any => DAC_ALL,
+    };
+    let old = o.read32(rs::DBCR2)?;
+    o.write32(rs::DAC1, lo)?;
+    o.write32(rs::DAC2, hi)?;
+    o.write32(rs::DBCR2, old & !DBCR2_DAC12M | DBCR2_DAC_RANGE)?;
+    let en = enables(o)?;
+    o.set_dbcr0(en | bits)?;
+    let back = (o.read32(rs::DAC1)?, o.read32(rs::DAC2)?, o.read32(rs::DBCR2)? & DBCR2_DAC12M);
+    if back != (lo, hi, DBCR2_DAC_RANGE) {
+        return Err(err(format!("DAC1 {:#010x} DAC2 {:#010x} DAC12M {:#x} read back: not the range asked for", back.0, back.1, back.2 >> 22)));
+    }
+    Ok(old)
+}
+
+/// Clear a range set by [`set_watch_range`]: both DACs off, DBCR2 back to `old` (or to exact compares with None)
+pub fn clear_watch_range<J: Jtag>(o: &mut Once<J>, old: Option<u32>) -> Result<(), Error> {
+    o.while_halted(|o| clear_range_halted(o, old))
+}
+
+fn clear_range_halted<J: Jtag>(o: &mut Once<J>, old: Option<u32>) -> Result<(), Error> {
+    let en = enables(o)?;
+    o.set_dbcr0(en & !DAC_ALL)?;
+    let v = match old {
+        Some(v) => v,
+        None => o.read32(rs::DBCR2)? & !DBCR2_DAC12M,
+    };
+    o.write32(rs::DBCR2, v)?;
+    Ok(())
+}
 
 /// What [`capture`] watches: one word, or every store in [lo, hi)
 #[derive(Debug, Clone, Copy)]
@@ -443,7 +522,6 @@ pub enum Watch {
 /// followed. The watchpoint is cleared after. `quiet`: a `timeout` with no hit ends the capture with what it has
 /// (a boot's writes, then nothing), instead of an error. `each` sees every hit as it comes.
 pub fn capture<J: Jtag>(o: &mut Once<J>, w: Watch, read: bool, count: usize, timeout: Duration, quiet: bool, each: &mut dyn FnMut(&Hit)) -> Result<Vec<Hit>, Error> {
-    let (en1, en2) = if read { (dbcr0::DAC1R, dbcr0::DAC2R) } else { (dbcr0::DAC1W, dbcr0::DAC2W) };
     let was_halted = o.halted();
     if !was_halted {
         o.halt()?;
@@ -454,19 +532,7 @@ pub fn capture<J: Jtag>(o: &mut Once<J>, w: Watch, read: bool, count: usize, tim
             (a, None)
         }
         Watch::Range(lo, hi) => {
-            if enables(o)? & (dbcr0::DAC1R | dbcr0::DAC1W | dbcr0::DAC2R | dbcr0::DAC2W) != 0 {
-                return Err(err("a range takes both data watchpoints (DAC1-2): clear them first"));
-            }
-            let old = o.read32(rs::DBCR2)?;
-            o.write32(rs::DAC1, lo)?;
-            o.write32(rs::DAC2, hi)?;
-            o.write32(rs::DBCR2, old & !DBCR2_DAC12M | DBCR2_DAC_RANGE)?;
-            let en = enables(o)?;
-            o.set_dbcr0(en | en1 | en2)?;
-            let back = (o.read32(rs::DAC1)?, o.read32(rs::DAC2)?, o.read32(rs::DBCR2)? & DBCR2_DAC12M);
-            if back != (lo, hi, DBCR2_DAC_RANGE) {
-                return Err(err(format!("DAC1 {:#010x} DAC2 {:#010x} DAC12M {:#x} read back: not the range asked for", back.0, back.1, back.2 >> 22)));
-            }
+            let old = set_range_halted(o, lo, hi, if read { Access::Read } else { Access::Write })?;
             (lo, Some(old))
         }
     };
@@ -504,9 +570,7 @@ pub fn capture<J: Jtag>(o: &mut Once<J>, w: Watch, read: bool, count: usize, tim
             clear(o, Some(addr))?;
         }
         Some(old) => {
-            let en = enables(o)?;
-            o.set_dbcr0(en & !(en1 | en2))?;
-            o.write32(rs::DBCR2, old)?;
+            clear_range_halted(o, Some(old))?;
         }
     }
     if !was_halted {

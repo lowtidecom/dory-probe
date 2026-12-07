@@ -2212,8 +2212,8 @@ struct GdbCores {
     /// stepped or written, its pc from the PC FIFO and its memory over its Nexus, as `--cpu 1` alone
     c1_ro: bool,
     breaks: Vec<u32>,
-    /// gdb's watchpoints, Core0's DACs: (Z kind 2 write, 3 read, 4 access; address)
-    watches: Vec<(u8, u32)>,
+    /// gdb's watchpoints, Core0's DACs: (Z kind 2 write, 3 read, 4 access; address; length)
+    watches: Vec<(u8, u32, u32)>,
     /// A pc gdb set, and the jump image that holds it (a no-op at pc - 4): reported while the core still holds
     /// that image, since the image's own PC is the no-op's
     set_pc: [Option<(u32, e200::Cpuscr)>; 2],
@@ -2232,6 +2232,15 @@ fn gs<T>(r: Result<T, Error>) -> Result<T, String> {
 }
 
 impl GdbCores {
+    /// Take one of gdb's watches off Core0's DACs: a range clears both
+    fn unwatch(&mut self, kind: u8, addr: u32, len: u32) -> Result<(), String> {
+        if watch_is_range(addr, len) {
+            self.on(0, |o| dbg::clear_watch_range(o, None))
+        } else {
+            self.on(0, |o| dbg::clear_watch(o, addr, z_access(kind)).map(|_| ()))
+        }
+    }
+
     /// As `on_core`, but the engine comes back whatever `f` did: a refused load (an unmapped address gdb asked for)
     /// mustn't end the session
     fn on<T>(&mut self, cpu: usize, f: impl FnOnce(&mut O) -> Result<T, Error>) -> Result<T, String> {
@@ -2266,6 +2275,11 @@ impl GdbCores {
         }
         Ok(())
     }
+}
+
+/// A gdb watch of `len` bytes at `addr` needs both DACs as a range: wider than a word, or crossing one
+fn watch_is_range(addr: u32, len: u32) -> bool {
+    (addr & 3) as u64 + len as u64 > 4
 }
 
 /// gdb's Z kind (2 write, 3 read, 4 access) as a DAC's
@@ -2450,25 +2464,38 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
     }
 
     /// Core0's DACs (two), whatever this session does with Core1. The DAC compares the access's exact address, so a
-    /// watch on a word sees word accesses to it and a byte or halfword access only at its first byte
+    /// watch on a word sees word accesses to it and a byte or halfword access only at its first byte. Anything
+    /// wider than a word, or crossing one, is a range on both DACs (DAC1 <= address < DAC2): every access that
+    /// starts inside it, but only one such watch and nothing else watched beside it.
     fn set_watch(&mut self, kind: u8, addr: u32, len: u32) -> Option<Result<(), String>> {
         Some((|| {
-            if len == 0 || len > 4 {
-                return Err(format!("{len} bytes: a watchpoint here is one DAC, an access at one address (4 bytes at most)"));
+            if len == 0 {
+                return Err("0 bytes: nothing to watch".into());
             }
-            if self.watches.contains(&(kind, addr)) {
+            if self.watches.contains(&(kind, addr, len)) {
                 return Ok(());
             }
-            self.on(0, |o| dbg::set_watch(o, addr, z_access(kind)).map(|_| ()))?;
-            self.watches.push((kind, addr));
+            if watch_is_range(addr, len) {
+                let hi = addr.checked_add(len).ok_or_else(|| format!("{addr:#010x}+{len} runs past the address space"))?;
+                if !self.watches.is_empty() {
+                    return Err(format!("{len} bytes at {addr:#010x} needs both DACs as one range: delete the other watchpoints first"));
+                }
+                self.on(0, |o| dbg::set_watch_range(o, addr, hi, z_access(kind)).map(|_| ()))?;
+            } else {
+                if self.watches.iter().any(|w| watch_is_range(w.1, w.2)) {
+                    return Err("both DACs are one range watch already: delete it first".into());
+                }
+                self.on(0, |o| dbg::set_watch(o, addr, z_access(kind)).map(|_| ()))?;
+            }
+            self.watches.push((kind, addr, len));
             Ok(())
         })())
     }
 
-    fn clear_watch(&mut self, kind: u8, addr: u32, _len: u32) -> Option<Result<(), String>> {
+    fn clear_watch(&mut self, kind: u8, addr: u32, len: u32) -> Option<Result<(), String>> {
         Some((|| {
-            self.on(0, |o| dbg::clear_watch(o, addr, z_access(kind)).map(|_| ()))?;
-            self.watches.retain(|&w| w != (kind, addr));
+            self.unwatch(kind, addr, len)?;
+            self.watches.retain(|&w| w != (kind, addr, len));
             Ok(())
         })())
     }
@@ -2553,8 +2580,8 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
                 self.on(cpu, |o| dbg::clear_break(o, a).map(|_| ()))?;
             }
         }
-        for (k, a) in std::mem::take(&mut self.watches) {
-            self.on(0, |o| dbg::clear_watch(o, a, z_access(k)).map(|_| ()))?;
+        for (k, a, n) in std::mem::take(&mut self.watches) {
+            self.unwatch(k, a, n)?;
         }
         self.resume_all()
     }
@@ -2574,7 +2601,18 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
                 }
                 out += &format!("breakpoints (IAC, on {}): {}\n", if self.c1_ro { "Core0" } else { "every core" }, self.breaks.iter().map(|a| format!("{a:#010x}")).collect::<Vec<_>>().join(" "));
                 if !self.watches.is_empty() {
-                    let w: Vec<String> = self.watches.iter().map(|(k, a)| format!("{a:#010x} {}", ["write", "read", "access"][(*k as usize).clamp(2, 4) - 2])).collect();
+                    let w: Vec<String> = self
+                        .watches
+                        .iter()
+                        .map(|(k, a, n)| {
+                            let kind = ["write", "read", "access"][(*k as usize).clamp(2, 4) - 2];
+                            if watch_is_range(*a, *n) {
+                                format!("{a:#010x}-{:#010x} {kind} (range, both DACs)", a.wrapping_add(*n))
+                            } else {
+                                format!("{a:#010x} {kind}")
+                            }
+                        })
+                        .collect();
                     out += &format!("watchpoints (DAC, on Core0): {}\n", w.join(", "));
                 }
                 Ok(out)

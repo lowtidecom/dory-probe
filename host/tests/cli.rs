@@ -914,7 +914,6 @@ fn e200_gdbserver_core0_full_core1_read_only() {
     assert_eq!(ask("P5=12345678"), "OK");
     assert_eq!(ask("P6=40000400"), "OK");
     assert_eq!(ask("P40=40000300"), "OK");
-    assert!(ask("Z2,40000400,8").starts_with("E."), "8 bytes is more than one DAC");
     assert_eq!(ask("Z2,40000400,4"), "OK");
     let st = String::from_utf8(unhex_t(&ask("qRcmd,737461747573"))).unwrap();
     assert!(st.contains("watchpoints (DAC, on Core0): 0x40000400 write"), "{st}");
@@ -926,6 +925,20 @@ fn e200_gdbserver_core0_full_core1_read_only() {
     assert_eq!(ask("z3,40000400,4"), "OK");
     assert_eq!(ask("Z4,40000400,4"), "OK");
     assert_eq!(ask("c"), "T05awatch:40000400;thread:1;");
+    assert_eq!(ask("z4,40000400,4"), "OK");
+    // wider than a word: both DACs as a range, reported at its low end; nothing else beside it
+    assert_eq!(ask("Z2,400003fc,8"), "OK");
+    let st = String::from_utf8(unhex_t(&ask("qRcmd,737461747573"))).unwrap();
+    assert!(st.contains("0x400003fc-0x40000404 write (range, both DACs)"), "{st}");
+    assert!(ask("Z2,40000500,4").starts_with("E."), "a range has both DACs");
+    assert!(ask("Z3,40000500,10").starts_with("E."), "one range only");
+    assert_eq!(ask("c"), "T05watch:400003fc;thread:1;");
+    assert_eq!(ask("z2,400003fc,8"), "OK");
+    // a word that crosses a word boundary is a range too
+    assert_eq!(ask("Z3,400003fe,4"), "OK");
+    assert_eq!(ask("c"), "T05rwatch:400003fe;thread:1;");
+    assert_eq!(ask("z3,400003fe,4"), "OK");
+    assert_eq!(ask("Z4,40000400,4"), "OK");
     // two DACs: a third watchpoint is refused
     assert_eq!(ask("Z2,40000500,4"), "OK");
     assert!(ask("Z2,40000600,4").starts_with("E."));
