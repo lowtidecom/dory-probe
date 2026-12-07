@@ -118,3 +118,28 @@ Out of the run: `monitor flash` (G4 by the run's own rule: no flash writes in th
 without `--allow-ncf42`, and Core1 doesn't run on stock). The README's sentence 'it halts both cores when gdb
 connects' is out of date since N11 (Core1 is read-only now, `--allow-ncf42` halts both); I'll fix that whatever GD3
 shows.
+
+### Run GD3 results (2026-12-06, `nexus-runs/gd3`, Dory 5777w a8485bb)
+
+gdb rc 0 and server rc 0 on all 3 boots; every CLI command rc 0 (23 of 23). The three gdb transcripts are the same
+apart from where Core0 was caught in the idle loop (0x0081_AB42 or 0x0081_AB2E) and CR.
+
+| # | Got | Prediction |
+|---|---|---|
+| 1 | one thread, 'Thread 1 (Core0)' at 0x0081_AB2E/AB42; server JSON `cores: 1` | held |
+| 2 | pc in the loop, r1 0x4000_2FF0, msr 0x9000 (EE, ME), lr 0x0081_AB0E, ctr 0x0081_456E | held |
+| 3 | `info mem`: the C55 blocks as flash regions (four 64 KB at 0, 32 x 256 KB from 0x80_0000), the rest rw; RCHW 0x015A_0000, entry 0x0080_0400 | held |
+| 4 | 0x4007_FF00: 0 --> 0x5A5A_1234 --> 0 | held |
+| 5 | `hbreak` (Z1) at 0x0081_AA2C: 'Breakpoint 1' twice, pc 0x0081_AA2C | held |
+| 6 | stepi: 0x0081_AA30, then 0x0081_AA32 | held |
+| 7 | `thread 2`: 'Unknown thread 2.'. `rwatch`: gdb takes the command, then the server answers Z3 with an empty reply (not supported) and gdb says 'Could not insert hardware watchpoint 2 ... You may have requested too many hardware breakpoints/watchpoints', aborting the stepi | held (on the resume) |
+| 8 | `monitor status`, `dis`, `safety` (as SF2), `edma a` (EMLM, ch0/ch3 as before), `etpu status a` (DID 0x4822_401D, running, DS STP) | held |
+| 9 | `monitor reset halt`: pc 0xFFFF_FFFC | held |
+| 10 | after detach: OSR 0x201, PC FIFO all 0x0081_AB2E | held |
+| 11 | `gdbserver --cpu 1`: the server refuses before it listens ('Core1 is held in reset (OSR 0x241 [MCLK RESET]): nothing running to look at', rc 1), so gdb only sees 'Connection timed out' | (a reading) |
+
+So on the stock image the gdbserver is a one-core server, as the README says; the two-thread view needs Core1
+running (N11 on dual-loop). What doesn't work: watchpoints, Z2-Z4 are unanswered, and gdb's own message for that
+blames 'too many' breakpoints, which is misleading. And `--cpu 1` on stock leaves gdb to time out where the server
+already said why. Docs fixed: the README said the server 'halts both cores when gdb connects', true only of
+`--allow-ncf42` since N11.

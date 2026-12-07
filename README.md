@@ -674,9 +674,13 @@ the ELF the walk just didn't get to. See `bench/mpc5777c/coverage.md`.
 
 ### gdbserver & Flash
 
-`e200 gdbserver` serves gdb on port 3333 (`--port`). On an MPC5777C it halts both cores when gdb connects, or
-just Core0 if Core1 is held in reset, as it is on the stock image. It sends gdb a memory map with the C55 flash
-blocks in it, so `load` programs code flash through the same planner `dory flash` uses:
+`e200 gdbserver` serves gdb on port 3333 (`--port`). On an MPC5777C, Core0 is thread 1, halted when gdb
+connects, and a running Core1 is thread 2, read-only: never halted (a halt sets the FCCU's NCF 42), pc from the
+PC FIFO, memory over its own Nexus. `--allow-ncf42` gives you the old session that halts both. On the stock image
+Core1 is held in reset, so you just get Core0. Breakpoints are hardware (IACs); there are no watchpoints yet, so if
+gdb says 'You may have requested too many hardware breakpoints/watchpoints' after a `watch`, that's what it means.
+It sends gdb a memory map with the C55 flash blocks in it, so `load` programs code flash through the same planner
+`dory flash` uses:
 
 ```
 (gdb) set endian big
