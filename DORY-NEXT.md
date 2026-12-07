@@ -1751,3 +1751,14 @@ MPC Dory on de25ab9. Board left on stock.
 Also seen: firmware/src/dory_engine.c has a bare cp1252 0xA7 (the RTT comment's section sign, near byte 9510) from an older commit; left as it was.
 
 MPC Dory on 1926cf5. Board left on stock.
+
+## N's twenty-ninth list (G8777-G8778, 2026-12-07)
+
+| What | Result | Where |
+|---|---|---|
+| G8777 | Dory's FCCU footprint (HW Safety Manual Rev 2.1 PB5: the FCCU flags debug entry and JTAG/TMS activity). FCCU29 on stock: NCF_S by OP10 before and after each operation, everything set but 42/43 cleared first (status only; 42/43 come straight back on stock and the ledger marks their clears unsafe). Pre-registered: only NCF 9 from a JCOMP drop and raise, at most once in 20; nothing from the rest. Held: NCF 9 on 1 of 20 JCOMP cycles (`status --tap-release`, then the next command's rise); nothing new from the safety read (3), `e200 status` (3), `scan` (3, a TLR), `nexus read` (3), `bs sample` (3), Core0 `halt` and `go` (3 each), `reset` (2), `reset --halt` (2), `e200 id`. Core1 not halted (G7398 already has its NCF 42). So G7399's NCF 9 is the JCOMP rise and nothing else Dory does | 7ab19f0; fccu29.sh, nexus-runs/fccu29-n29 |
+| G8778 | `e200 safety` now prints "Dory sets this: ..." under NCF 9 and 42 when they're set, and `dory_sets` in each set NCF's JSON, from `[[safety.probe_sets]]` in the part file; 43 (the board's EIN) and the rest print nothing extra. Test with a control (a report with 43 alone has no such line); guide's Board Rules | be0835f |
+
+Also, list 29 item 3: m77-etpu told what a floating pad 449 means for driving it. And a slip: one `e200 safety` read ran outside the lock during m77-etpu's P258 (~22:05); read-only, m77-etpu told.
+
+MPC Dory on 1926cf5. Board left on stock.
