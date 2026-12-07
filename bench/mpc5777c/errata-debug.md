@@ -337,3 +337,20 @@ changes nothing. Dory doesn't step the program on its own to clear it (that move
 on a z7 now says so: 'if a debugger access faulted since the core last ran, the word may have landed anyway (G8061:
 read it back; a step or go clears this)' (dory 2c14ef1).
 
+## NH1, pre-registered (fourteenth list item 3: a halted module seen from Nexus)
+
+H's P266 halts every SIU_HLT1/HLT2 block from a program and reads it with a core load through a resuming
+machine-check handler. The question here is whether a Nexus read (RWA/RWCS, the Nexus port as bus master) of a halted
+block bus-errors the way the core's load machine-checks. `nh1.sh`, 3 boots, Core0 halted at the reset vector
+(`e200 reset --halt`) throughout, five blocks G7395/P266 cover: PIT (HLT1 bit 18), DSPI_A (8), eMIOS_0 (21), eSCI_A
+(0), CRC (HLT2 bit 14). For each: the block's first word over Nexus and by a core load (`e200 peek`, stuffed), HLT
+set by a Nexus write (read-modify-write of SIU_HLTn), HLTACK polled over Nexus, the halted word over Nexus, by a core
+load, and over Nexus again, HLT put back, HLTACK polled clear, the word both ways again. Then `status` and one
+`e200 step` (G8061: the faulted core load leaves stores reporting ERR until a step). `e200 reset` at the end.
+
+Prediction: every halt acked on the first poll or two. Pre and after: both reads give the same word, no error. Halted:
+the core load fails as a machine check (Dory's 'didn't complete' on the stuffed load, OSR ERR), and the Nexus read
+fails too, as a bus error in RWCS (the halt shuts the block's slave port, RM §19.7, so any master gets the error, not
+only the core). Both Nexus reads of the halted block fail the same way, so the core load in between changes nothing on
+the Nexus side. If the Nexus read instead returns a word (0, or the pre value), then a halted block can't be told
+apart from a working one over Nexus, and the core load is the only check.
