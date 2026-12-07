@@ -163,3 +163,8 @@ fs1.sh since, not re-run). So that check is missing.
 - No NCF 17 by the time `safety` read, after the erase. The reset after clears it, I think; nothing here shows
   whether it set, since `safety` only ran at the end.
 - The image is a RAM build, so it only went in as bytes. A Dulse image that boots from flash is F1-F3.
+
+## Run FS1b: FS1 again with the "after" read fixed (eighteenth list, pre-registered 2026-12-07)
+
+`fs1.sh` as fixed (the address in hex), same image, same block, 3 rounds. Predictions as FS1, and the check FS1
+missed: the 16 bytes after the image (0x0084_1340) read 0xFF in every round, so the program wrote only the image.
