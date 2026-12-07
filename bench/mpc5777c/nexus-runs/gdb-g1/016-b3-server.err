@@ -1,0 +1,69 @@
+dory: gdbserver on 127.0.0.1:3333, 2 cores as threads 1 and 2 (target remote :3333)
+<- qSupported:multiprocess+;swbreak+;hwbreak+;qRelocInsn+;fork-events+;vfork-events+;exec-events+;vContSupported+;QThreadEvents+;QThreadOptions+;no-resumed+;memory-tagging+;xmlRegisters=i386;error-message+
+-> PacketSize=4000;qXfer:features:read+;QStartNoAckMode+
+<- vCont?
+-> 
+<- vMustReplyEmpty
+-> 
+<- QStartNoAckMode
+-> OK
+<- Hg0
+-> OK
+<- qXfer:features:read:target.xml:0,1000
+-> l<?xml version="1.0"?>
+<!DOCTYPE target SYSTEM "gdb-target.dtd">
+<target version="1.0">
+<architecture>powerpc:common</ar...
+<- qTStatus
+-> 
+<- ?
+-> T05thread:1;
+<- qfThreadInfo
+-> m1,2
+<- qsThreadInfo
+-> l
+<- qAttached
+-> 1
+<- qXfer:features:read:target.xml:0,1000
+-> l<?xml version="1.0"?>
+<!DOCTYPE target SYSTEM "gdb-target.dtd">
+<target version="1.0">
+<architecture>powerpc:common</ar...
+<- Hc-1
+-> OK
+<- g
+-> 0081ab0e40002ff0008254c00007f6364001020040010101c3f909b000000001ab3498fec3f8000000000400000000002820000040008f3800000000...
+<- qfThreadInfo
+-> m1,2
+<- qsThreadInfo
+-> l
+<- m60000140,4
+-> E.transport: read at 0x60000140: transport: instruction 0x53fe0000 was pre-empted by an exception (OSR 0x309 [MCLK ERR D...
+<- m6000013c,4
+-> E.the JTAG engine was lost on an earlier error
+<- m60000140,4
+-> E.the JTAG engine was lost on an earlier error
+<- m6000013c,4
+-> E.the JTAG engine was lost on an earlier error
+<- qfThreadInfo
+-> m1,2
+<- qsThreadInfo
+-> l
+<- qThreadExtraInfo,1
+-> 436f726530
+<- qThreadExtraInfo,2
+-> 436f726531
+<- m60000140,4
+-> E.the JTAG engine was lost on an earlier error
+<- m6000013c,4
+-> E.the JTAG engine was lost on an earlier error
+<- m60000140,4
+-> E.the JTAG engine was lost on an earlier error
+<- m6000013c,4
+-> E.the JTAG engine was lost on an earlier error
+<- Hg2
+-> OK
+<- g
+-> E.the JTAG engine was lost on an earlier error
+<- D
+-> E.the JTAG engine was lost on an earlier error

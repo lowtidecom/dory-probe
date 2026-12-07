@@ -1,0 +1,82 @@
+GAS LISTING ncf9-mon.s 			page 1
+
+
+   1              	# NCF 9 watcher, for the G7399 bisect (ncf9.md). Run from SRAM on Core0 with `dory e200 run-ram ncf
+   2              	# --at 0x40010000 --swt-off` after `e200 reset --halt`.
+   3              	# Turns the timebase on, then forever: FCCU OP10, a short wait, NCF_S0. Each time NCF 9 (bit 9, 0x2
+   4              	# logs TBL and NCF_S0, then clears it (NCFK key, then w1c 0x200). Also writes TBL to HB every pass,
+   5              	# line the log up with its own clock.
+   6              	# The log is zeroed first (130 words: SRAM ECC, so the host can read all of it).
+   7              	# LOG = 0x40010400: +0 events, +4 HB (TBL, every pass), +8 passes, +0x10.. 64 x (TBL, NCF_S0).
+   8              	        .section .text
+   9              	        .globl _start
+  10              	_start:
+  11 0000 7C70FAA6 	        mfspr   %r3, 1008
+  12 0004 7068C000 	        e_or2i  %r3, 0x4000
+  13 0008 7C70FBA6 	        mtspr   1008, %r3
+  14 000c 7088E001 	        e_lis   %r4, 0x4001
+  15 0010 7080C400 	        e_or2i  %r4, 0x0400
+  16 0014 7138E3F8 	        e_lis   %r9, 0xC3F8
+  17 0018 7115E334 	        e_lis   %r8, 0xAB34
+  18 001c 7113C0FE 	        e_or2i  %r8, 0x98FE
+  19 0020 71E00000 	        e_li    %r15, 0
+  20 0024 72200000 	        e_li    %r17, 0
+  21 0028 55E40000 	        e_stw   %r15, 0(%r4)
+  22 002c 55E40008 	        e_stw   %r15, 8(%r4)
+  23 0030 1A048010 	        e_addi  %r16, %r4, 0x10
+  24 0034 71600082 	        e_li    %r11, 130
+  25              	z1:
+  26 0038 55F00000 	        e_stw   %r15, 0(%r16)
+  27 003c 1A108004 	        e_addi  %r16, %r16, 4
+  28 0040 196B84FF 	        e_addi  %r11, %r11, -1
+  29 0044 700B9800 	        e_cmp16i %r11, 0
+  30 0048 7A02FFF0 	        e_bne   z1
+  31 004c 1A048010 	        e_addi  %r16, %r4, 0x10
+  32              	loop:
+  33 0050 7140000A 	        e_li    %r10, 0xA
+  34 0054 55490000 	        e_stw   %r10, 0(%r9)
+  35 0058 71600040 	        e_li    %r11, 64
+  36              	d1:
+  37 005c 196B84FF 	        e_addi  %r11, %r11, -1
+  38 0060 700B9800 	        e_cmp16i %r11, 0
+  39 0064 7A02FFF8 	        e_bne   d1
+  40 0068 51890080 	        e_lwz   %r12, 0x80(%r9)
+  41 006c 7DCC42A6 	        mfspr   %r14, 268
+  42 0070 55C40004 	        e_stw   %r14, 4(%r4)
+  43 0074 1A318001 	        e_addi  %r17, %r17, 1
+  44 0078 56240008 	        e_stw   %r17, 8(%r4)
+  45 007c 7D8D6378 	        or      %r13, %r12, %r12
+  46 0080 71A0CA00 	        e_and2i. %r13, 0x200
+  47 0084 7A12FFCC 	        e_beq   loop
+  48 0088 700F9840 	        e_cmp16i %r15, 64
+  49 008c 7A000010 	        e_bge   full
+  50 0090 55D00000 	        e_stw   %r14, 0(%r16)
+  51 0094 55900004 	        e_stw   %r12, 4(%r16)
+  52 0098 1A108008 	        e_addi  %r16, %r16, 8
+  53              	full:
+  54 009c 19EF8001 	        e_addi  %r15, %r15, 1
+  55 00a0 55E40000 	        e_stw   %r15, 0(%r4)
+  56 00a4 55090090 	        e_stw   %r8, 0x90(%r9)
+  57 00a8 71400200 	        e_li    %r10, 0x200
+GAS LISTING ncf9-mon.s 			page 2
+
+
+  58 00ac 55490080 	        e_stw   %r10, 0x80(%r9)
+  59 00b0 71600040 	        e_li    %r11, 64
+  60              	d2:
+  61 00b4 196B84FF 	        e_addi  %r11, %r11, -1
+  62 00b8 700B9800 	        e_cmp16i %r11, 0
+  63 00bc 7A02FFF8 	        e_bne   d2
+  64 00c0 79FFFF90 	        e_b     loop
+GAS LISTING ncf9-mon.s 			page 3
+
+
+DEFINED SYMBOLS
+          ncf9-mon.s:10     .text:0000000000000000 _start
+          ncf9-mon.s:25     .text:0000000000000038 z1
+          ncf9-mon.s:32     .text:0000000000000050 loop
+          ncf9-mon.s:36     .text:000000000000005c d1
+          ncf9-mon.s:53     .text:000000000000009c full
+          ncf9-mon.s:60     .text:00000000000000b4 d2
+
+NO UNDEFINED SYMBOLS

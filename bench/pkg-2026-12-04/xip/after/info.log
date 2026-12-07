@@ -1,0 +1,4 @@
+Dory engine v2: script up to 20480 bytes, 8 slots, 1040 byte response buffer
+firmware: 017b603, op table 1 (this dory's)
+chip: SYSINFO CHIP_ID 0x20004927 (part 0x0004, revision 2)
+rc=0 wall=0.104s

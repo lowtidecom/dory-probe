@@ -1,0 +1,20 @@
+{
+  "exit": 2,
+  "json": {
+    "command": "e200 pmc",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "usage",
+      "message": "--events fish: not an event (a name `dory e200 pmc --help` lists, or a number 0-255)"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": null,
+    "result": {},
+    "tck_khz": null,
+    "warnings": []
+  }
+}

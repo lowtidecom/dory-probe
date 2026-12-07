@@ -97,18 +97,65 @@ pub struct PartFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flash: Option<Flash>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub flash_c55: Option<FlashC55>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bus: Option<BusSection>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clocks: Option<Clocks>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub safety: Option<Safety>,
+    #[serde(default)]
+    pub edma: Option<Edma>,
+}
+
+/// The safety blocks `dory e200 safety` reads (an MPC5777C): where they are, and the names of the FCCU's NCF
+/// channels and the ERM's channels, by number
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Safety {
+    pub fccu: u32,
+    pub erm: u32,
+    /// ERM channels in use (the ERM has SR0-SR2: channels 0-19)
+    pub erm_channels: u32,
+    pub siu_rsr: u32,
+    pub siu_lockstep: u32,
+    pub pmc: u32,
+    /// CMU_0's base; CMU_n at `cmu + n * cmu_step`
+    pub cmu: u32,
+    pub cmu_step: u32,
+    pub cmus: u32,
+    /// NCF names, by channel number
+    pub ncf: Vec<String>,
+    /// ERM channel names, by channel number
+    pub erm_names: Vec<String>,
+    pub cite: String,
+    #[serde(default = "not_run")]
+    pub checked: String,
+}
+
+/// The eDMA instances `dory e200 edma` reads (an MPC5777C)
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Edma {
+    /// (name, base), e.g. ("eDMA_A", 0xFFF44000)
+    pub instances: Vec<(String, u32)>,
+    pub channels: u32,
+    pub cite: String,
+    #[serde(default = "not_run")]
+    pub checked: String,
 }
 
 /// The named behaviours in Rust a part file can ask for (docs/147 §147.5, Q5): logic data can't say, at the family
 /// level, each with its numbers from the file. Each says why it isn't data. The count shows in `dory parts list`.
 pub const BEHAVIOURS: &[(&str, &str)] = &[
     ("mpc560xb-me-cgm", "an MPC560xB's system clock: ME_GS's clock select, and on the FMPLL the crystal x NDIV / IDF / ODF (a formula; no expression language for one)"),
+    ("mpc5777c-siu-plldig", "an MPC5777C's core clock: SIU_SYSDIV's source (or SIU_PCSIFR's, under the PCS) and divider, PLL0 and PLL1 from PLLDIG's dividers and PLL1's fraction (formulas; no expression language for one)"),
     ("stm32f4-rcc", "an STM32F4's bus clocks for `dory bus` (docs/152 W10): RCC_CFGR's SWS and prescalers, and on the PLL PLLCFGR's M, N and P (a formula; no expression language for one)"),
     ("mpc56-censorship", "an MPC56xx shadow-sector write checked against RM Table 5-4: whether the new censorship words leave JTAG open (safety logic)"),
 ];
+
+/// The clock readers and the registers each needs in `[clocks] regs`, by name
+pub const CLOCK_READERS: &[(&str, &[&str])] = &[("mpc560xb-me-cgm", &["me_gs", "fmpll_cr"]), ("mpc5777c-siu-plldig", &["sysdiv", "pcsifr", "plldig"])];
 
 /// How `dory` works out the core clock (`--khz auto` on an e200, `dory e200 clocks`): a named behaviour and its
 /// registers
@@ -119,10 +166,9 @@ pub struct Clocks {
     pub reader: String,
     /// the crystal, as fitted on the usual board (`DORY_FXOSC_HZ` for another)
     pub fxosc_hz: u32,
-    /// ME_GS (its S_SYSCLK field, bits 3:0)
-    pub me_gs: u32,
-    /// FMPLL_CR (IDF, ODF, NDIV)
-    pub fmpll_cr: u32,
+    /// The reader's registers by the names [`CLOCK_READERS`] gives: on an MPC560xB ME_GS (S_SYSCLK, bits 3:0) and
+    /// FMPLL_CR (IDF, ODF, NDIV); on an MPC5777C SIU_SYSDIV, SIU_PCSIFR and PLLDIG's base
+    pub regs: BTreeMap<String, u32>,
     /// STM_CR; STM_CNT is the next word (for the measured clock)
     pub stm: u32,
     pub cite: String,
@@ -399,6 +445,45 @@ pub struct Flash {
 
 fn default_page() -> u32 {
     256
+}
+
+/// How `dory flash` programs a C55FMC flash (an MPC5777C's, RM ch. 26): from the host over Nexus, no routine in
+/// RAM (flash_c55.rs). A part has this or `[flash]`, not both. The blocks are `[memory] flash`'s sectors.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FlashC55 {
+    /// the controller: MCR; LOCK0-3 at +0x10, SEL0-3 at +0x38, OPP0-3 at +0x80
+    pub regs: u32,
+    /// PASS_LCSTAT: nothing is erased or programmed unless its LIFE field (bits 2:0) says Customer Delivery (011)
+    pub lcstat: u32,
+    /// the erase blocks, one entry per `[memory] flash` region that has them
+    pub blocks: Vec<C55Blocks>,
+    /// every area of the flash space a write could aim at, lowest first: need `nothing` (blocks this file names) or
+    /// `refused` (never written, with what it is)
+    pub area: Vec<FlashArea>,
+    pub cite: String,
+    #[serde(default = "not_run")]
+    pub checked: String,
+}
+
+/// A `[memory] flash` region's blocks and their lock bits
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct C55Blocks {
+    pub region: String,
+    /// one per sector, lowest first: "R.B", LOCKR/SELR/OPPR bit B (value 1 << B, B counted from the LSB)
+    pub locks: Vec<String>,
+}
+
+/// A C55 lock name: "2.31" -> (2, 31)
+pub fn c55_lock(s: &str) -> Result<(u8, u32), String> {
+    let bad = || format!("lock {s:?}: register 0-3, a dot, bit 0-31");
+    let (r, b) = s.split_once('.').ok_or_else(bad)?;
+    let (r, b): (u8, u32) = (r.parse().map_err(|_| bad())?, b.parse().map_err(|_| bad())?);
+    if r > 3 || b > 31 {
+        return Err(bad());
+    }
+    Ok((r, b))
 }
 
 /// The shadow sector's configuration words (MPC56xx RM ch. 5 and 30): the user area ends at `user_end`
@@ -748,7 +833,8 @@ pub struct Bscan {
     /// instructions the manual lists that a boundary-scan command never loads, and why
     #[serde(default)]
     pub not_loaded: Vec<NotLoaded>,
-    /// behaviours the checks need to know: "sample-turns-pulls-off", "extest-resets-mcu"
+    /// behaviours the checks need to know: "sample-turns-pulls-off", "extest-resets-mcu", and
+    /// "siul-frozen-after-debug-reset" (an MPC560xB: the SIUL runs only once the mode entry module is told to)
     #[serde(default)]
     pub quirks: Vec<String>,
     /// where the cell map comes from: "bsdl" (the user's vendor file), "measured"
@@ -779,7 +865,7 @@ pub struct NotLoaded {
     pub why: String,
 }
 
-pub const QUIRKS: &[&str] = &["sample-turns-pulls-off", "extest-resets-mcu"];
+pub const QUIRKS: &[&str] = &["sample-turns-pulls-off", "extest-resets-mcu", "siul-frozen-after-debug-reset"];
 
 /// "15:8" or "3" to (high, low)
 pub fn bit_range(s: &str) -> Result<(u32, u32), String> {
@@ -979,10 +1065,14 @@ impl PartFile {
             }
         }
         if let Some(c) = &self.clocks {
-            if c.reader != "mpc560xb-me-cgm" {
-                return Err(format!("[clocks] reader {:?}: not a clock reader dory has ({})", c.reader, BEHAVIOURS.iter().map(|b| b.0).filter(|n| n.contains("cgm")).collect::<Vec<_>>().join(", ")));
+            let Some((_, need)) = CLOCK_READERS.iter().find(|r| r.0 == c.reader) else {
+                return Err(format!("[clocks] reader {:?}: not a clock reader dory has ({})", c.reader, CLOCK_READERS.iter().map(|r| r.0).collect::<Vec<_>>().join(", ")));
+            };
+            let have: Vec<&str> = c.regs.keys().map(|k| k.as_str()).collect();
+            if have != need.iter().copied().collect::<std::collections::BTreeSet<_>>().into_iter().collect::<Vec<_>>() {
+                return Err(format!("[clocks] regs {}: the reader {} reads {}", have.join(", "), c.reader, need.join(", ")));
             }
-            for (n, a) in [("me_gs", c.me_gs), ("fmpll_cr", c.fmpll_cr), ("stm", c.stm)] {
+            for (n, a) in c.regs.iter().map(|(n, a)| (n.as_str(), *a)).chain([("stm", c.stm)]) {
                 if !a.is_multiple_of(4) {
                     return Err(format!("[clocks] {n} {a:#010x}: not word aligned"));
                 }
@@ -1062,6 +1152,55 @@ impl PartFile {
                     }
                 }
                 Arch::E200 => self.validate_c90(f, m)?,
+            }
+        }
+        if let Some(f) = &self.flash_c55 {
+            self.validate_c55(f)?;
+        }
+        Ok(())
+    }
+
+    /// `[flash_c55]`: an e200's, without `[flash]`; each block region a `[memory] flash` region with sectors and a
+    /// lock each, no lock twice; the areas in order, `nothing` only over named blocks
+    fn validate_c55(&self, f: &FlashC55) -> Result<(), String> {
+        if self.part.arch != Arch::E200 || self.flash.is_some() {
+            return Err("[flash_c55] is an e200's, and a part has it or [flash], not both".into());
+        }
+        let m = self.memory.as_ref().ok_or("[flash_c55] with no [memory]: the blocks are [memory] flash's sectors")?;
+        if !f.regs.is_multiple_of(4) || !f.lcstat.is_multiple_of(4) {
+            return Err(format!("[flash_c55] regs {:#010x}, lcstat {:#010x}: word aligned", f.regs, f.lcstat));
+        }
+        if f.blocks.is_empty() || f.area.is_empty() {
+            return Err("[flash_c55] needs its blocks and [[flash_c55.area]] entries".into());
+        }
+        let mut seen = vec![];
+        let mut spans = vec![];
+        for b in &f.blocks {
+            let r = m.flash.iter().find(|r| r.name == b.region).ok_or_else(|| format!("[flash_c55] blocks {:?}: not a [memory] flash region", b.region))?;
+            let n: u32 = r.sectors.iter().map(|s| s[0]).sum();
+            if n == 0 || b.locks.len() != n as usize {
+                return Err(format!("[flash_c55] blocks {}: {} locks for {n} sectors", b.region, b.locks.len()));
+            }
+            for l in &b.locks {
+                let k = c55_lock(l).map_err(|e| format!("[flash_c55] blocks {}: {e}", b.region))?;
+                if seen.contains(&k) {
+                    return Err(format!("[flash_c55] blocks {}: lock {l} for two blocks", b.region));
+                }
+                seen.push(k);
+            }
+            spans.push((r.base as u64, r.base as u64 + r.len()));
+        }
+        let mut at = 0u64;
+        for a in &f.area {
+            if (a.base as u64) < at || a.end <= a.base || !a.base.is_multiple_of(8) || !a.end.is_multiple_of(8) {
+                return Err(format!("[[flash_c55.area]] {:#010x}..{:#010x} ({}): 8-byte aligned, lowest first, not overlapping", a.base, a.end, a.what));
+            }
+            at = a.end as u64;
+            match a.need {
+                Need::Refused => {}
+                Need::Nothing if spans.iter().any(|&(s, e)| s <= a.base as u64 && a.end as u64 <= e) => {}
+                Need::Nothing => return Err(format!("[[flash_c55.area]] {:#010x}..{:#010x} ({}): need nothing outside the block regions", a.base, a.end, a.what)),
+                n => return Err(format!("[[flash_c55.area]] {:#010x}..{:#010x}: need {}; a C55 area is nothing or refused", a.base, a.end, n.name())),
             }
         }
         Ok(())
@@ -1609,6 +1748,11 @@ fn stricter_than_builtin(f: &PartFile) -> Result<(), String> {
     let Some(b) = BUILTIN.iter().filter_map(|(_, t)| PartFile::parse(t).ok()).find(|b| b.part.name == f.part.name) else {
         return Ok(());
     };
+    if let (Some(bf), Some(ef)) = (&b.flash_c55, &f.flash_c55) {
+        if let Some((s, e, mine, theirs)) = looser(&ef.area, &bf.area) {
+            return Err(format!("[[flash_c55.area]] {s:#010x}..{e:#010x}: need {} here, {} in the built-in {}: a part file from --parts can make an area stricter, never looser", mine.name(), theirs.name(), f.part.name));
+        }
+    }
     let (Some(bf), Some(ef)) = (&b.flash, &f.flash) else {
         return Ok(());
     };

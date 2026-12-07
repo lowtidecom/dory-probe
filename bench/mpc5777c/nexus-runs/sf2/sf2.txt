@@ -1,0 +1,9 @@
+b1 safety rc=0
+b1 pins rc=0
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+b2 safety rc=0
+b2 pins rc=0
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+b3 safety rc=0
+b3 pins rc=0
+IDCODE 0x1837701d  OSR 0x201 [MCLK]

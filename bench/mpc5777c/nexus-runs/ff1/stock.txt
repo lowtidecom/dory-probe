@@ -1,0 +1,1 @@
+{"state":"NORMAL","stat":"0x00000010","ncf_s":["0x00000000","0x00000c00"],"irq_stat":"0x00000000","n2af":"0x00000000","set":[{"ncf":42,"name":"LOCKSTEP_MODE","reaction":"none (not enabled)"},{"ncf":43,"name":"ERROR_IN","reaction":"none (not enabled)"}],"rsr":"0x40008080","reset":["ERS (external pin)"]}

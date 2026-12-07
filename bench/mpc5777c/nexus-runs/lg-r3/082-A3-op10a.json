@@ -1,0 +1,1 @@
+{"command":"e200 poke","elapsed_ms":184,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"addr":"0xc3f80000","idcode":"0x1837701d","read_back":["0x000000c0"],"was_running":true},"tck_khz":5000,"warnings":["0xc3f80000 reads 0x000000c0 after writing 0x0000000a"]}

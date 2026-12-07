@@ -1,0 +1,50 @@
+The target is set to big endian.
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0x40010060 in ?? ()
+  Id   Target Id                   Frame 
+* 1    Thread 1 (Core0)            0x40010060 in ?? ()
+  2    Thread 2 (Core1, read-only) 0x400101aa in ?? ()
+==t1
+[Switching to thread 1 (Thread 1)]
+#0  0x40010060 in ?? ()
+$1 = 0x40010060
+$2 = 0xf6772
+0x40010200:	0x000f6771
+0x40010200:	0x000f6771
+==t2
+[Switching to thread 2 (Thread 2)]
+#0  0x400101aa in ?? ()
+$3 = 0x400101aa
+$4 = <unavailable>
+0x40010208:	0x00141a5c
+0x40010208:	0x0017efec
+==t2-refused
+warning: Remote failure reply: E.read-only: this session never halts Core1 (a Core1 halt in lockstep sets NCF 42, G7398); start it with --allow-ncf42 for one that halts
+
+Thread 2 stopped.
+0x400101aa in ?? ()
+NOT REFUSED: stepi
+refused: set var *(unsigned int *)0x40010300 = 1: Cannot access memory at address 0x40010300
+refused: set var $r3 = 1: Could not write register "r3"; remote failure reply 'read-only: this session never halts Core1 (a Core1 halt in lockstep sets NCF 42, G7398); start it with --allow-ncf42 for one that halts'
+==t1-control
+[Switching to thread 1 (Thread 1)]
+#0  0x40010060 in ?? ()
+0x40010064 in ?? ()
+$5 = 0x40010064
+0x40010300:	0x5a5a1234
+Breakpoint 1 at 0x40010060
+
+Thread 1 hit Breakpoint 1, 0x40010060 in ?? ()
+==after-break
+  Id   Target Id                   Frame 
+* 1    Thread 1 (Core0)            0x40010060 in ?? ()
+  2    Thread 2 (Core1, read-only) 0x400101aa in ?? ()
+$6 = 0x40010060
+$7 = 0xf6773
+==monitor
+core 0: OSR 0x209 [MCLK DEBUG] pc 0x40010060
+core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x400101aa
+breakpoints (IAC, on Core0): 
+==detach
+[Inferior 1 (Remote target) detached]

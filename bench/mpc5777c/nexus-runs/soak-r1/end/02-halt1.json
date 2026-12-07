@@ -1,0 +1,1 @@
+{"command":"e200 halt","elapsed_ms":673,"error":{"hint":null,"kind":"wire_error","message":"transport: halt: no debug mode after 500ms (OSR 0x241 [MCLK RESET])"},"findings":[],"level":null,"ok":false,"part":null,"probe":"1C3EB85637B5D9F5","result":{"idcode":"0x1837701d"},"tck_khz":5000,"warnings":[]}

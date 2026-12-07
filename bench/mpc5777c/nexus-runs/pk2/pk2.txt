@@ -1,0 +1,15 @@
+b1 halted {"pc":8497974,"msr":36864,"srr0":8497986,"srr1":36864,"esr":0}
+b1 old poke LDVAL rc=0 nexus 0x11111111 {"pc":8497974,"msr":36864,"srr0":8497986,"srr1":36864,"esr":0}
+b1 new poke 0xC3FF00F0 0x22222222 rc=0 nexus 0x22222222 {"pc":8497974,"msr":36864,"srr0":8497986,"srr1":36864,"esr":0}
+b1 new poke 0xC3FF0000 0x1 rc=0 nexus 0x00000001 {"pc":8497974,"msr":36864,"srr0":8497986,"srr1":36864,"esr":0}
+b1 new poke 0xC3FF00F8 0x0 rc=0 nexus 0x00000000 {"pc":8497974,"msr":36864,"srr0":8497986,"srr1":36864,"esr":0}
+b2 halted {"pc":8497966,"msr":36864,"srr0":8497986,"srr1":36864,"esr":0}
+b2 old poke LDVAL rc=0 nexus 0x11111111 {"pc":8497966,"msr":36864,"srr0":8497986,"srr1":36864,"esr":0}
+b2 new poke 0xC3FF00F0 0x22222222 rc=0 nexus 0x22222222 {"pc":8497966,"msr":36864,"srr0":8497986,"srr1":36864,"esr":0}
+b2 new poke 0xC3FF0000 0x1 rc=0 nexus 0x00000001 {"pc":8497966,"msr":36864,"srr0":8497986,"srr1":36864,"esr":0}
+b2 new poke 0xC3FF00F8 0x0 rc=0 nexus 0x00000000 {"pc":8497966,"msr":36864,"srr0":8497986,"srr1":36864,"esr":0}
+b3 halted {"pc":8497966,"msr":36864,"srr0":8497986,"srr1":36864,"esr":0}
+b3 old poke LDVAL rc=0 nexus 0x11111111 {"pc":8497966,"msr":36864,"srr0":8497986,"srr1":36864,"esr":0}
+b3 new poke 0xC3FF00F0 0x22222222 rc=0 nexus 0x22222222 {"pc":8497966,"msr":36864,"srr0":8497986,"srr1":36864,"esr":0}
+b3 new poke 0xC3FF0000 0x1 rc=0 nexus 0x00000001 {"pc":8497966,"msr":36864,"srr0":8497986,"srr1":36864,"esr":0}
+b3 new poke 0xC3FF00F8 0x0 rc=0 nexus 0x00000000 {"pc":8497966,"msr":36864,"srr0":8497986,"srr1":36864,"esr":0}

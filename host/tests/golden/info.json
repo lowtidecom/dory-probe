@@ -16,6 +16,12 @@
         "script_max": 1024,
         "slots": 8,
         "version": 2
+      },
+      "firmware": {
+        "build": "fake",
+        "host_ops": 1,
+        "matches": true,
+        "ops": 1
       }
     },
     "tck_khz": null,

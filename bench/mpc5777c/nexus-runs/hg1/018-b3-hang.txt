@@ -1,0 +1,6 @@
+$ dory e200 run-ram nexus-runs/hg1/p217.vle.bin --at 0x4007e000 --entry 0x4007e000 --stop 0x4007e68e --seconds 15 --swt-off --khz 6000 --probe 1C3EB85637B5D9F5 --tap-enable GP8
+SWT off (SWT_CR 0xff00010a)
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+1824 bytes at 0x4007e000, read back (0.25 s)
+dory e200 run-ram: transport: no stop at 0x4007e68e in 15s; halted at pc 0x4007e090 (OSR 0x201 [MCLK])
+(rc 3)

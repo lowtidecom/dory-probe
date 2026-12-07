@@ -1,0 +1,1 @@
+{"command":"e200 wait","elapsed_ms":3178,"error":{"hint":null,"kind":"timeout","message":"still running after 3 s"},"findings":[],"level":null,"ok":false,"part":null,"probe":"1C3EB85637B5D9F5","result":{"idcode":"0x1837701d","running":true},"tck_khz":5000,"warnings":[]}

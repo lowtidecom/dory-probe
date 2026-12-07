@@ -18,8 +18,11 @@
 //!   is one IR scan, one DR scan and IDCODE loaded again, in one probe command ([`super::target::sample`]).
 //! - EXTEST asserts the MCU's internal reset (RM §35.8.4.3): the core leaves debug mode and the SIUL resets, so
 //!   `extest_end` resets into debug. Nothing has to be held for it.
-//! - After a reset into debug the SIUL is frozen until the mode entry module runs it ([`siul_clock_on`]). That and the
-//!   SWT are still the MPC5606BK's registers in Rust here: docs/147 §147.4's `[after_debug_reset]`, not built yet.
+//! - On an MPC560xB (the part file's quirk "siul-frozen-after-debug-reset") the SIUL is frozen after a reset into
+//!   debug until the mode entry module runs it ([`siul_clock_on`]): the MPC5606BK's registers in Rust here, docs/147
+//!   §147.4's `[after_debug_reset]` not built yet. The MPC5777C's SIU has no such gate.
+//! - On a z7 (the MPC5777C) the pin pass's register reads and writes go over Nexus, 32 bits each: the core's own
+//!   stores there are 64-bit, which would read and write the neighbouring register too.
 //! - The pads are bidirectional cells (one cell captures the pad and drives it) with a control cell each.
 
 use super::target::{err, unsupported, Opcodes, Target, J};
@@ -36,6 +39,8 @@ const ACCESS_AUX_TAP_ONCE: u64 = e200::IR_ACCESS_AUX_TAP_ONCE as u64;
 pub struct OnceBs<T: Transport> {
     pub o: Once<Dap<T>>,
     ops: Opcodes,
+    /// the part's "siul-frozen-after-debug-reset" quirk
+    siul_frozen: bool,
     /// the part's title, for messages
     title: String,
     /// pin name to BSDL port, from the part file
@@ -78,7 +83,8 @@ impl<T: Transport> OnceBs<T> {
         let b = part.bscan.as_ref().ok_or_else(|| unsupported(&part.part.name, "no [bscan] in the part file"))?;
         let ops = Opcodes::from_part(b, &part.part.name).map_err(Error::Unsupported)?;
         let ports = part.pins.iter().flat_map(|p| &p.pin).filter_map(|d| d.port.clone().map(|x| (d.name.clone(), x))).collect();
-        Ok(OnceBs { o, ops, title: part.part.title.clone(), ports, in_once: true, last_ir: None, reset_hold: Duration::from_millis(20), reset_at_end: true, as_found: false, extest_reset: false })
+        let siul_frozen = b.quirks.iter().any(|q| q == "siul-frozen-after-debug-reset");
+        Ok(OnceBs { o, ops, siul_frozen, title: part.part.title.clone(), ports, in_once: true, last_ir: None, reset_hold: Duration::from_millis(20), reset_at_end: true, as_found: false, extest_reset: false })
     }
 
     fn enter(&mut self) -> Result<(), Error> {
@@ -111,7 +117,7 @@ impl<T: Transport> OnceBs<T> {
         Ok(())
     }
 
-    /// Reset into debug: the core halted before its first instruction, the SIUL running
+    /// Reset into debug: the core halted, the SIUL running (on an MPC560xB, started here)
     pub fn reset_halt(&mut self) -> Result<(), Error> {
         if !self.in_once && self.last_ir == Some(self.ops.extest) {
             self.o.j.scans(&[Scan::ir(self.ops.idcode, self.ops.ir_len)])?;
@@ -119,7 +125,10 @@ impl<T: Transport> OnceBs<T> {
         }
         self.enter()?;
         self.o.reset_halt(self.reset_hold)?;
-        siul_clock_on(&mut self.o).map(|_| ())
+        if self.siul_frozen {
+            siul_clock_on(&mut self.o)?;
+        }
+        Ok(())
     }
 }
 
@@ -134,16 +143,18 @@ impl<T: Transport> Target for OnceBs<T> {
 
     fn cpu(&mut self, steps: &[Step]) -> Result<Vec<Vec<u32>>, Error> {
         self.enter()?;
+        let nexus = self.o.has_edbsr();
         let mut out = vec![];
         for s in steps {
             match s {
+                Step::Write(a, v) if nexus => self.o.nexus_write_words(*a, &[*v], crate::e200_nexus::Size::Word)?,
                 Step::Write(a, v) => self.o.write32_mem(*a, *v)?,
                 Step::Delay(us) => crate::clock::sleep(Duration::from_micros(*us as u64)),
                 Step::Sample(addrs, times) => {
                     let mut w = vec![];
                     for _ in 0..*times {
                         for &a in addrs {
-                            w.push(self.o.read32_mem(a)?);
+                            w.push(if nexus { self.o.nexus_read_words(a, 1, crate::e200_nexus::Size::Word)?[0] } else { self.o.read32_mem(a)? });
                         }
                     }
                     out.push(w);

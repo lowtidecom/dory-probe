@@ -2,12 +2,13 @@
 # docs/147 §147.4.
 #
 # Written by hand on 2026-12-04 from the MPC5777C RM Rev. 8.1 (MPC5777CRM) and its embedded pin table
-# (MPC5777C_System_IO_Definition.xlsx), with what the MPC5777C-DEVB on bench-d9 read. There is no Dulse model of
-# the part's GPIO or flash yet (dulse branches mpc5777c-ingest and mpc5777c-model), so no [pins], [flash] or
-# [clocks]: dory has no C55 flash routine, and the doctor's register checks are the MPC5606BK's only.
+# (MPC5777C_System_IO_Definition.xlsx), with what the MPC5777C-DEVB on bench-d9 read. [pins] is generated from that
+# sheet by scripts/part_pins_mpc5777c.py. [bscan] from RM ch. 55 (no cell map: no BSDL in hand). [clocks] reads SIU_SYSDIV and PLLDIG. The flash is [flash_c55]: dory programs the
+# C55FMC from the host over Nexus, with no routine (flash_c55.rs).
 #
-# Core0 is what dory reaches today: its OnCE answers ACCESS_AUX_TAP_ONCE (10001) as the MPC5606BK's does. Core1's
-# OnCE is ACCESS_AUX_ONCE_1 (11001, RM Table 58-2 p.2924), which dory doesn't load yet.
+# Core0's OnCE answers ACCESS_AUX_TAP_ONCE (10001) as the MPC5606BK's does; Core1's is ACCESS_AUX_ONCE_1 (11001, RM
+# Table 58-2 p.2924), which the e200 commands load with --cpu 1. Core1 is held in reset until Core0 writes
+# SIU_RSTVEC1 (RM §8.2.41, 0xC3F9_09B0).
 
 format = 1
 
@@ -15,7 +16,7 @@ format = 1
 name = "mpc5777c"
 title = "MPC5777C (2x e200z759n3)"
 arch = "e200"
-source = "hand: MPC5777C RM Rev. 8.1 and its IO definition sheet; no Dulse model of the pins or flash yet"
+source = "hand: MPC5777C RM Rev. 8.1 and its IO definition sheet, [pins] generated from the sheet (scripts/part_pins_mpc5777c.py)"
 
 [identify]
 jtag = [0x1837701D, 0x0837701D]
@@ -27,15 +28,2603 @@ jtag = [{ idcode = 0x1837701D, ir_len = 5, what = "JTAGC; Core0's OnCE behind AC
 once = { idcode = 0x07C4601D, ir_len = 10, what = "Core0's e200z759n3 OnCE: the chain while ACCESS_AUX_TAP_ONCE is in effect" }
 tap_enable = { pin = "JCOMP", level = "high", what = "JCOMP has a weak internal pull-down (and 10 kohm R21 on the MPC5777C-DEVB): low holds the JTAGC and every TAP behind it in reset, TDO high-Z, so nothing answers. Wire it to a free Dory pin and pass --tap-enable GPn" }
 cite = "RM Rev. 8.1 ch. 55 (JTAGC: §55.1.3 the reset sources, §55.4.1 'enabled by setting JCOMP to a logic 1 value', a 5-bit IR p.2841), Table 58-2 p.2924 (the ACCESS_AUX opcodes), p.2938 (JCOMP asserted resets all TAP controllers); the IO definition sheet's Misc Pins (JCOMP on VDDE2 with a pull-down)"
-checked = "bench 2026-12-04, MPC5777C-DEVB (J115, JCOMP on Dory GP8): one TAP, IR 5, Capture-IR 0b00001; Core0's OnCE JTAG ID 0x07C4601D; a halt kept across a JCOMP release between two dory commands"
+checked = "bench 2026-12-04, MPC5777C-DEVB (J115, JCOMP on Dory GP8): one TAP, IR 5, Capture-IR 0b00001; Core0's OnCE JTAG ID 0x07C4601D, and Core1's the same through 11001 (OSR RESET until SIU_RSTVEC1 released it; then halted, read and resumed); a halt kept across a JCOMP release between two dory commands"
 
 [memory]
 flash = [
-    { name = "LowMid", base = 0x00000000, size = 0x40000, what = "flash low and mid blocks, 256 KB" },
-    { name = "High", base = 0x00600000, size = 0x8000, what = "flash high blocks, 32 KB" },
-    { name = "Large", base = 0x00800000, size = 0x800000, what = "flash large blocks: the RM's 8 MB address range" },
+    { name = "LowMid", base = 0x00000000, sectors = [[4, 0x10000]], what = "flash low and mid blocks, 4 x 64 KB" },
+    { name = "High", base = 0x00600000, size = 0x8000, what = "flash high blocks, 32 KB (the CSE's)" },
+    { name = "Large", base = 0x00800000, sectors = [[32, 0x40000]], what = "flash large blocks: the RM's 8 MB address range, 32 x 256 KB" },
 ]
 ram = [{ name = "SRAM", base = 0x40000000, size = 0x80000, what = "512 KB: 64 KB standby, then 192 KB and 256 KB on XBAR ports 2 and 4" }]
 boot_rom = { name = "BAM", base = 0xFFFFC000, size = 0x4000, what = "the boot assist module" }
 cite = "RM Rev. 8.1 Table 4-1 (system memory map, pp.129-133) and Table 4-2 (flash memory map)"
 checked = "bench 2026-12-04: Core0 halted at 0x0081AB42 (Large blocks), the DEVB's previous image running; SRAM at 0x40000000 read and written by the e200 doctor's clock check"
+
+[safety]
+fccu = 0xC3F80000
+erm = 0xFFF60000
+erm_channels = 20
+siu_rsr = 0xC3F9000C
+siu_lockstep = 0xC3F909D4
+pmc = 0xC3FBC000
+cmu = 0xC3E6C200
+cmu_step = 0x40
+cmus = 9
+ncf = [
+    "TEMP_ERROR", "LVD_ERROR", "HVD_ERROR", "DPMC_SELF_TEST", "MEMORY_DCF_SAFETY_ERR", "SSCM_XFER_ERR", "STCU_UF", "STCU_RF",
+    "STCU_LMBIST_USR_ERR", "SPURIOUS_DEBUG_SSCM_ACTIVATION", "RCCU_0", "RCCU_1", "WDRS_DBRC0", "WDRS_DBRC1", "SWTRS0", "SWTRS1",
+    "SWTINT0", "FLASH_INIT", "SSCM_INIT", "PER_CE", "PER_UCE", "FLS_CE", "FLS_UCE", "PLL_0",
+    "PLL_1", "CMU_0_OSC", "CMU_0_PLL", "CMU_COMP", "CMU_OTHER", "EDC_ECC_FLASH", "EDC_ECC_FLASH_C", "ENC_ERR_FLASH",
+    "ADDR_FDBK_ECC_ERR (flash)", "XBAR", "ADDR_FDBK_ECC_ERR (RAM)", "SSCM_PASS_ECC_ERR", "EDC_ERR_PRAM", "DFT1", "DFT2", "DFT3",
+    "DFT4", "SAFETY_CORE", "LOCKSTEP_MODE", "ERROR_IN", "unused", "ERM_CE", "ERM_UCE",
+]
+erm_names = [
+    "PRAMC_0", "PRAMC_1", "eDMA_A TCD", "eDMA_B TCD", "FEC MIB", "FEC RIF", "PFLASH port 0", "PFLASH port 1", "AIPS_0", "AIPS_1",
+    "FEC e2eECC", "CSE", "SIPI", "Core0 instruction", "Core0 data", "Core1 instruction", "Core1 data", "eDMA_A e2eECC", "eDMA_B e2eECC", "EBI e2eECC",
+]
+cite = "RM Rev. 8 Table 62-2 (the NCF mapping; names as printed, some wrapped in the PDF and joined here: 3, 4, 9, 29-32, 34-36; 41-43 named from their descriptions), Table 18-1 (ERM channels; the PDF's column is off by a row at the top, read with H's P77: channel 1 is PRAMC_1), the SVD (FCCU, ERM, SIU RSR/LOCKSTEP, PMC, CMU_0-8 bases and fields), §62.10.13 (FCCU_STAT after OP3)"
+
+[edma]
+instances = [["eDMA_A", 0xFFF44000], ["eDMA_B", 0xFFF54000]]
+channels = 64
+cite = "RM Rev. 8 ch. 16 (§16.4: CR, ES, ERQ/EEI/INT/ERR/HRS H:L, DCHPRI at 0x100, TCDs at 0x1000 + 32 n). Bases as H's probes use them on silicon (P21-P25, P60, P66): the extracted memory map table in chapter 2 reads a row late here (it prints eDMA_A at 0xFFF4_8000, STM_A at 0xFFF4_0000, ERM at 0xFFF6_4000)"
+
+[flash_c55]
+regs = 0xFFFE8000
+lcstat = 0xFFFF4000
+blocks = [
+    { region = "LowMid", locks = ["0.16", "0.17", "0.0", "0.1"] },
+    { region = "Large", locks = ["2.0", "2.1", "2.2", "2.3", "2.4", "2.5", "2.6", "2.7", "2.8", "2.9", "2.10", "2.11", "2.12", "2.13", "2.14", "2.15", "2.16", "2.17", "2.18", "2.19", "2.20", "2.21", "2.22", "2.23", "2.24", "2.25", "2.26", "2.27", "2.28", "2.29", "2.30", "2.31"] },
+]
+area = [
+    { base = 0x00000000, end = 0x00040000, need = "nothing", what = "Low blocks 0-1 and Mid blocks 0-1" },
+    { base = 0x00400000, end = 0x00404000, need = "refused", what = "the UTest block: OTP, never written here" },
+    { base = 0x00600000, end = 0x00608000, need = "refused", what = "the High blocks, the CSE's (their keys): never written here" },
+    { base = 0x00800000, end = 0x01000000, need = "nothing", what = "Large blocks 0-31" },
+]
+cite = "RM Rev. 8.1 Table 4-2 (flash memory map), ch. 26 (C55FMC at 0xFFFE_8000: MCR, LOCK0-3, SEL0-3, OPP0-3; Low blocks in LOCK0 bits 16-17, Mid in bits 0-1, Large block k in LOCK2 bit k, as integers), §67.3.7 (PASS_LCSTAT LIFE)"
+checked = "bench 2026-12-04/05, MPC5777C-DEVB on bench-d9: Large 0 erased (0.81 s) and the stock image programmed back with dory e200 c55, read back by sha256 and booted; 2026-12-05 dory flash: plan and verify running, a 1 KB write into blank Large 1 and its erase, the image with one word changed (the erase path) and the stock image back, booted with --reset-after"
+
+[bscan]
+shape = "e200-jtagc-once"
+ir_len = 5
+opcodes = [
+    { name = "IDCODE", opcode = 0b00001 },
+    { name = "SAMPLE/PRELOAD", opcode = 0b00010 },
+    { name = "SAMPLE", opcode = 0b00011 },
+    { name = "EXTEST", opcode = 0b00100 },
+    { name = "BYPASS", opcode = 0b11111 },
+]
+not_loaded = [
+    { name = "ACCESS_AUX_TAP_ONCE", opcode = 0b10001, why = "hands the TAP to Core0's OnCE: only the core access loads it" },
+    { name = "ACCESS_AUX_ONCE_1", opcode = 0b11001, why = "hands the TAP to Core1's OnCE: only the core access loads it" },
+    { name = "ENABLE_JTAG_PASSWORD", opcode = 0b00111, why = "the JTAG password register: never touched (coordinator G4, 2026-12-04)" },
+    { name = "HIGHZ", opcode = 0b01001, why = "three-states every output and resets the MCU: not a check's" },
+    { name = "CLAMP", opcode = 0b01100, why = "drives the preloaded values and resets the MCU: not a check's" },
+]
+quirks = ["extest-resets-mcu"]
+cells = "bsdl"
+cite = "MPC5777C RM Rev. 8.1 Table 55-5 (IDCODE, SAMPLE/PRELOAD, SAMPLE, EXTEST, ENABLE_JTAG_PASSWORD, HIGHZ, CLAMP, BYPASS: 5-bit codes), §55.5.4.4 (EXTEST asserts the internal system reset), §55.5.4.3 (SAMPLE is transparent to the system: unlike the MPC5606BK's, no word that it turns the pulls off), Table 58-2 (ACCESS_AUX_TAP_ONCE, ACCESS_AUX_ONCE_1). The cell map is the user's BSDL (none in hand)"
+
+# The SIU's GPIO pads, from the RM's IO definition sheet by scripts/part_pins_mpc5777c.py (see its header for the
+# rules): 247 pads with a GPIO[n] function on the 516-ball package. The 22 input-only GPI pads are left out.
+[clocks]
+reader = "mpc5777c-siu-plldig"
+fxosc_hz = 40000000
+regs = { sysdiv = 0xC3F909A0, pcsifr = 0xC3F909DC, plldig = 0xFFE74000 }
+stm = 0xFFF3C000
+cite = "RM Rev. 8: SIU_SYSDIV at 0xC3F9_09A0 (§8.2.37) and SIU_PCSIFR at 0xC3F9_09DC (§8.2.52); PLLDIG at 0xFFE7_4000 with PLL0CR/DV at +0/+8 and PLL1CR/DV/FD at +0x20/+0x28/+0x30, the equations in §21.8.2; the clock tree in Figure 19-1 and Table 19-1 (core_clk after SYSCLKDIV), §19.8 (plat_clk half the core clock); STM_CR at 0xFFF3_C000 (§33.4.1), counting the system clock (§33.5), which is plat_clk. The crystal is the MPC5777C-DEVB's 40 MHz Y1 (SCH-29962 sheet 4): DORY_FXOSC_HZ for another board"
+checked = "bench 2026-12-05, MPC5777C-DEVB running its stock image: dory e200 clocks (over Nexus, the core running) read SIU_SYSDIV 0x04003110 (PLL0, /1) and PLL0DV 0x2004200A, 40 MHz x 10 / 2 / 4 = 50.00 MHz; the STM over 5 s gave 49.99 MHz (25.0 MHz a count x 2) and a 39.99 MHz crystal. --khz auto then worked from it"
+
+[pins]
+cite = "MPC5777C RM Rev. 8.1 embedded MPC5777C_System_IO_Definition.xlsx V1.13 (IO Signal Table: pad, SIU_A PCR#, the GPIO function's PA value and width, 516 PBGA ball); the SIU's PCR fields from the SVD (WPS 0, WPE 1, ODE 5, IBE 8, OBE 9, PA from 10: dulse hw/svd/nxp/MPC5777C.svd PCR75), PCR n at SIU 0xC3F9_0040 + 2n, GPDO n at 0xC3F9_0600 + n and GPDI n at 0xC3F9_0E00 + n (SIU_GPDIn, RM §8.2.73; not SIU_GPDInL at 0x800 + n, which stops at pad 253), one byte each, the bit in bit 0 (RM ch. 8 SIU)"
+checked = "bench 2026-12-05, MPC5777C-DEVB on bench-d9: dory check --pins (the pull pass, no walk): 247 tested, 227 floating, held low CNRXA TXDA RXDA PCSB2 PCSB5 ETPUA3 ETPUA10 ETPUA11 ETPUA26 PLLCFG2 BOOTCFG0 BOOTCFG1 FEC_RX_DV FEC_RXD0 FEC_RXD1, held high PCSA3 CNRXD ETPUC5 ETPUC6, PCSA4 active. Against the DEVB board file (dulse ff09f3cb, SCH-29962): 17 of the 20 fit: the BOOTCFG straps (10 kohm down), the TJA1100 PHY driving RX_DV/RXD0-3 low and RX_CLK (PCSA4) running, MDIO (PCSA3) up, the eSCI_A pair to the FT232 (not on USB), the CAN RXDs, ETPUA3/11 to the SBC IO_2/3, ETPUA10 = FCCU_EIN low with the SBC holding FS0B; ETPUA26, ETPUC5 (header net eTPUC9) and ETPUC6 (M_IRQ2) the board file does not cover. Then the walk with bench/mpc5777c/devb-pins.csv (41 lines on the SBC, CAN, LIN, PHY, FT232, FCCU, straps and SIPI pulled only): 203 pads driven high and low, each read its own drive back, no shorts and no one-way joins (75 s, the core reset to run after). The GPDI addresses are 0xE00 + n since that run found every pad above 255 reading 0 at 0x800 + n"
+setup = []
+registers = [
+    0xC3F90648, 0xC3F9064C, 0xC3F90650, 0xC3F90654, 0xC3F90658, 0xC3F9065C,
+    0xC3F90660, 0xC3F90664, 0xC3F90668, 0xC3F9066C, 0xC3F90670, 0xC3F90674,
+    0xC3F90678, 0xC3F9067C, 0xC3F90680, 0xC3F90684, 0xC3F90688, 0xC3F9068C,
+    0xC3F90690, 0xC3F90694, 0xC3F90698, 0xC3F9069C, 0xC3F906A0, 0xC3F906A4,
+    0xC3F906A8, 0xC3F906AC, 0xC3F906B0, 0xC3F906B4, 0xC3F906B8, 0xC3F906BC,
+    0xC3F906C0, 0xC3F906C4, 0xC3F906C8, 0xC3F906CC, 0xC3F906D0, 0xC3F906D4,
+    0xC3F906DC, 0xC3F906E4, 0xC3F906E8, 0xC3F906EC, 0xC3F906F0, 0xC3F906F4,
+    0xC3F906F8, 0xC3F906FC, 0xC3F90700, 0xC3F90704, 0xC3F90708, 0xC3F9070C,
+    0xC3F90710, 0xC3F90714, 0xC3F90718, 0xC3F9071C, 0xC3F90720, 0xC3F90724,
+    0xC3F90728, 0xC3F9072C, 0xC3F90730, 0xC3F907B0, 0xC3F907B4, 0xC3F907B8,
+    0xC3F907BC, 0xC3F907C0, 0xC3F907C4, 0xC3F907C8, 0xC3F907CC, 0xC3F907D0,
+    0xC3F907D4, 0xC3F907D8, 0xC3F900D4, 0xC3F900D8, 0xC3F900DC, 0xC3F900E0,
+    0xC3F900E4, 0xC3F900E8, 0xC3F900EC, 0xC3F900F0, 0xC3F900F4, 0xC3F900F8,
+    0xC3F900FC, 0xC3F90100, 0xC3F90104, 0xC3F90108, 0xC3F9010C, 0xC3F90110,
+    0xC3F90114, 0xC3F90118, 0xC3F9011C, 0xC3F90120, 0xC3F90124, 0xC3F90128,
+    0xC3F9012C, 0xC3F90130, 0xC3F90134, 0xC3F90138, 0xC3F9013C, 0xC3F90140,
+    0xC3F90144, 0xC3F90148, 0xC3F9014C, 0xC3F90150, 0xC3F90154, 0xC3F90158,
+    0xC3F9015C, 0xC3F90160, 0xC3F90164, 0xC3F90168, 0xC3F9016C, 0xC3F90170,
+    0xC3F90174, 0xC3F90178, 0xC3F9017C, 0xC3F90180, 0xC3F90184, 0xC3F90188,
+    0xC3F9018C, 0xC3F90190, 0xC3F90194, 0xC3F90198, 0xC3F9019C, 0xC3F901A0,
+    0xC3F901A4, 0xC3F901A8, 0xC3F901AC, 0xC3F901B0, 0xC3F901B4, 0xC3F901B8,
+    0xC3F901BC, 0xC3F901C0, 0xC3F901C4, 0xC3F901C8, 0xC3F901CC, 0xC3F901D0,
+    0xC3F901D4, 0xC3F901D8, 0xC3F901E0, 0xC3F901E4, 0xC3F901E8, 0xC3F901F8,
+    0xC3F901FC, 0xC3F9020C, 0xC3F90210, 0xC3F90214, 0xC3F90218, 0xC3F9021C,
+    0xC3F90220, 0xC3F90224, 0xC3F90228, 0xC3F9022C, 0xC3F90230, 0xC3F90234,
+    0xC3F90238, 0xC3F90240, 0xC3F90244, 0xC3F90248, 0xC3F9024C, 0xC3F90250,
+    0xC3F90254, 0xC3F90258, 0xC3F9025C, 0xC3F90260, 0xC3F90264, 0xC3F90268,
+    0xC3F9026C, 0xC3F90270, 0xC3F90274, 0xC3F90278, 0xC3F9027C, 0xC3F90280,
+    0xC3F90284, 0xC3F90288, 0xC3F9028C, 0xC3F90290, 0xC3F90294, 0xC3F90298,
+    0xC3F9029C, 0xC3F902A0, 0xC3F902A4, 0xC3F903A0, 0xC3F903A4, 0xC3F903A8,
+    0xC3F903B4, 0xC3F903B8, 0xC3F903BC, 0xC3F903C0, 0xC3F903C4, 0xC3F903C8,
+    0xC3F903CC, 0xC3F903D0, 0xC3F903D4, 0xC3F903D8, 0xC3F903DC, 0xC3F903E0,
+    0xC3F903E4, 0xC3F903E8, 0xC3F903EC, 0xC3F903F0,
+]
+
+[[pins.pin]]
+name = "MDO4"
+read = 0xC3F90E48
+bit = 0
+pull_up = [{ addr = 0xC3F900D4, mask = 0x00000323, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F900D4, mask = 0x00000323, value = 0x00000102 }]
+float = [{ addr = 0xC3F900D4, mask = 0x00000323, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90648, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F900D4, mask = 0x00000323, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90648, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F900D4, mask = 0x00000323, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "MDO5"
+read = 0xC3F90E4C
+bit = 24
+pull_up = [{ addr = 0xC3F900D8, mask = 0x03230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F900D8, mask = 0x03230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F900D8, mask = 0x03230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F9064C, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F900D8, mask = 0x03230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F9064C, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F900D8, mask = 0x03230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "MDO6"
+read = 0xC3F90E4C
+bit = 16
+pull_up = [{ addr = 0xC3F900D8, mask = 0x00000323, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F900D8, mask = 0x00000323, value = 0x00000102 }]
+float = [{ addr = 0xC3F900D8, mask = 0x00000323, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F9064C, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F900D8, mask = 0x00000323, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F9064C, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F900D8, mask = 0x00000323, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "MDO7"
+read = 0xC3F90E4C
+bit = 8
+pull_up = [{ addr = 0xC3F900DC, mask = 0x03230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F900DC, mask = 0x03230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F900DC, mask = 0x03230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F9064C, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F900DC, mask = 0x03230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F9064C, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F900DC, mask = 0x03230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "MDO8"
+read = 0xC3F90E4C
+bit = 0
+pull_up = [{ addr = 0xC3F900DC, mask = 0x00000323, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F900DC, mask = 0x00000323, value = 0x00000102 }]
+float = [{ addr = 0xC3F900DC, mask = 0x00000323, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F9064C, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F900DC, mask = 0x00000323, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F9064C, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F900DC, mask = 0x00000323, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "MDO9"
+read = 0xC3F90E50
+bit = 24
+pull_up = [{ addr = 0xC3F900E0, mask = 0x03230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F900E0, mask = 0x03230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F900E0, mask = 0x03230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90650, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F900E0, mask = 0x03230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90650, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F900E0, mask = 0x03230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "MDO10"
+read = 0xC3F90E50
+bit = 16
+pull_up = [{ addr = 0xC3F900E0, mask = 0x00000323, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F900E0, mask = 0x00000323, value = 0x00000102 }]
+float = [{ addr = 0xC3F900E0, mask = 0x00000323, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90650, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F900E0, mask = 0x00000323, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90650, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F900E0, mask = 0x00000323, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "MDO11"
+read = 0xC3F90E50
+bit = 8
+pull_up = [{ addr = 0xC3F900E4, mask = 0x03230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F900E4, mask = 0x03230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F900E4, mask = 0x03230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90650, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F900E4, mask = 0x03230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90650, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F900E4, mask = 0x03230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "CNTXA"
+read = 0xC3F90E50
+bit = 0
+pull_up = [{ addr = 0xC3F900E4, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F900E4, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F900E4, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90650, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F900E4, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90650, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F900E4, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "CNRXA"
+read = 0xC3F90E54
+bit = 24
+pull_up = [{ addr = 0xC3F900E8, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F900E8, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F900E8, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90654, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F900E8, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90654, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F900E8, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "CNTXB"
+read = 0xC3F90E54
+bit = 16
+pull_up = [{ addr = 0xC3F900E8, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F900E8, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F900E8, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90654, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F900E8, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90654, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F900E8, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "CNRXB"
+read = 0xC3F90E54
+bit = 8
+pull_up = [{ addr = 0xC3F900EC, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F900EC, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F900EC, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90654, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F900EC, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90654, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F900EC, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "CNTXC"
+read = 0xC3F90E54
+bit = 0
+pull_up = [{ addr = 0xC3F900EC, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F900EC, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F900EC, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90654, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F900EC, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90654, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F900EC, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "CNRXC"
+read = 0xC3F90E58
+bit = 24
+pull_up = [{ addr = 0xC3F900F0, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F900F0, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F900F0, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90658, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F900F0, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90658, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F900F0, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "TXDA"
+read = 0xC3F90E58
+bit = 16
+pull_up = [{ addr = 0xC3F900F0, mask = 0x00000723, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F900F0, mask = 0x00000723, value = 0x00000102 }]
+float = [{ addr = 0xC3F900F0, mask = 0x00000723, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90658, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F900F0, mask = 0x00000723, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90658, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F900F0, mask = 0x00000723, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "RXDA"
+read = 0xC3F90E58
+bit = 8
+pull_up = [{ addr = 0xC3F900F4, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F900F4, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F900F4, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90658, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F900F4, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90658, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F900F4, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "TXDB"
+read = 0xC3F90E58
+bit = 0
+pull_up = [{ addr = 0xC3F900F4, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F900F4, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F900F4, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90658, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F900F4, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90658, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F900F4, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "RXDB"
+read = 0xC3F90E5C
+bit = 24
+pull_up = [{ addr = 0xC3F900F8, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F900F8, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F900F8, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F9065C, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F900F8, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F9065C, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F900F8, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "SCKA"
+read = 0xC3F90E5C
+bit = 16
+pull_up = [{ addr = 0xC3F900F8, mask = 0x00001F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F900F8, mask = 0x00001F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F900F8, mask = 0x00001F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F9065C, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F900F8, mask = 0x00001F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F9065C, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F900F8, mask = 0x00001F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "SINA"
+read = 0xC3F90E5C
+bit = 8
+pull_up = [{ addr = 0xC3F900FC, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F900FC, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F900FC, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F9065C, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F900FC, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F9065C, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F900FC, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "SOUTA"
+read = 0xC3F90E5C
+bit = 0
+pull_up = [{ addr = 0xC3F900FC, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F900FC, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F900FC, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F9065C, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F900FC, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F9065C, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F900FC, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "PCSA0"
+read = 0xC3F90E60
+bit = 24
+pull_up = [{ addr = 0xC3F90100, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90100, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90100, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90660, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90100, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90660, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90100, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "PCSA1"
+read = 0xC3F90E60
+bit = 16
+pull_up = [{ addr = 0xC3F90100, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90100, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90100, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90660, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90100, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90660, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90100, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "PCSA2"
+read = 0xC3F90E60
+bit = 8
+pull_up = [{ addr = 0xC3F90104, mask = 0x1F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90104, mask = 0x1F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90104, mask = 0x1F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90660, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F90104, mask = 0x1F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90660, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F90104, mask = 0x1F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "PCSA3"
+read = 0xC3F90E60
+bit = 0
+pull_up = [{ addr = 0xC3F90104, mask = 0x00001F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90104, mask = 0x00001F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90104, mask = 0x00001F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90660, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F90104, mask = 0x00001F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90660, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F90104, mask = 0x00001F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "PCSA4"
+read = 0xC3F90E64
+bit = 24
+pull_up = [{ addr = 0xC3F90108, mask = 0x1F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90108, mask = 0x1F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90108, mask = 0x1F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90664, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90108, mask = 0x1F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90664, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90108, mask = 0x1F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "PCSA5"
+read = 0xC3F90E64
+bit = 16
+pull_up = [{ addr = 0xC3F90108, mask = 0x00001F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90108, mask = 0x00001F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90108, mask = 0x00001F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90664, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90108, mask = 0x00001F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90664, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90108, mask = 0x00001F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "SCKB"
+read = 0xC3F90E64
+bit = 8
+pull_up = [{ addr = 0xC3F9010C, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F9010C, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F9010C, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90664, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F9010C, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90664, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F9010C, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "SINB"
+read = 0xC3F90E64
+bit = 0
+pull_up = [{ addr = 0xC3F9010C, mask = 0x00000723, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F9010C, mask = 0x00000723, value = 0x00000102 }]
+float = [{ addr = 0xC3F9010C, mask = 0x00000723, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90664, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F9010C, mask = 0x00000723, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90664, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F9010C, mask = 0x00000723, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "SOUTB"
+read = 0xC3F90E68
+bit = 24
+pull_up = [{ addr = 0xC3F90110, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90110, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90110, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90668, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90110, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90668, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90110, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "PCSB0"
+read = 0xC3F90E68
+bit = 16
+pull_up = [{ addr = 0xC3F90110, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90110, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90110, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90668, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90110, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90668, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90110, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "PCSB1"
+read = 0xC3F90E68
+bit = 8
+pull_up = [{ addr = 0xC3F90114, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90114, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90114, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90668, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F90114, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90668, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F90114, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "PCSB2"
+read = 0xC3F90E68
+bit = 0
+pull_up = [{ addr = 0xC3F90114, mask = 0x00001F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90114, mask = 0x00001F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90114, mask = 0x00001F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90668, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F90114, mask = 0x00001F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90668, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F90114, mask = 0x00001F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "PCSB3"
+read = 0xC3F90E6C
+bit = 24
+pull_up = [{ addr = 0xC3F90118, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90118, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90118, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F9066C, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90118, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F9066C, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90118, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "PCSB4"
+read = 0xC3F90E6C
+bit = 16
+pull_up = [{ addr = 0xC3F90118, mask = 0x00001F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90118, mask = 0x00001F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90118, mask = 0x00001F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F9066C, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90118, mask = 0x00001F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F9066C, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90118, mask = 0x00001F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "PCSB5"
+read = 0xC3F90E6C
+bit = 8
+pull_up = [{ addr = 0xC3F9011C, mask = 0x1F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F9011C, mask = 0x1F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F9011C, mask = 0x1F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F9066C, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F9011C, mask = 0x1F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F9066C, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F9011C, mask = 0x1F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "TCRCLKA"
+read = 0xC3F90E70
+bit = 16
+pull_up = [{ addr = 0xC3F90120, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90120, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90120, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90670, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90120, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90670, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90120, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUA0"
+read = 0xC3F90E70
+bit = 8
+pull_up = [{ addr = 0xC3F90124, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90124, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90124, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90670, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F90124, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90670, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F90124, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUA1"
+read = 0xC3F90E70
+bit = 0
+pull_up = [{ addr = 0xC3F90124, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90124, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90124, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90670, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F90124, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90670, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F90124, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUA2"
+read = 0xC3F90E74
+bit = 24
+pull_up = [{ addr = 0xC3F90128, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90128, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90128, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90674, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90128, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90674, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90128, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUA3"
+read = 0xC3F90E74
+bit = 16
+pull_up = [{ addr = 0xC3F90128, mask = 0x00001F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90128, mask = 0x00001F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90128, mask = 0x00001F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90674, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90128, mask = 0x00001F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90674, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90128, mask = 0x00001F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUA4"
+read = 0xC3F90E74
+bit = 8
+pull_up = [{ addr = 0xC3F9012C, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F9012C, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F9012C, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90674, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F9012C, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90674, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F9012C, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUA5"
+read = 0xC3F90E74
+bit = 0
+pull_up = [{ addr = 0xC3F9012C, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F9012C, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F9012C, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90674, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F9012C, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90674, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F9012C, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUA6"
+read = 0xC3F90E78
+bit = 24
+pull_up = [{ addr = 0xC3F90130, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90130, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90130, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90678, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90130, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90678, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90130, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUA7"
+read = 0xC3F90E78
+bit = 16
+pull_up = [{ addr = 0xC3F90130, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90130, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90130, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90678, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90130, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90678, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90130, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUA8"
+read = 0xC3F90E78
+bit = 8
+pull_up = [{ addr = 0xC3F90134, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90134, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90134, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90678, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F90134, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90678, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F90134, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUA9"
+read = 0xC3F90E78
+bit = 0
+pull_up = [{ addr = 0xC3F90134, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90134, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90134, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90678, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F90134, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90678, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F90134, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUA10"
+read = 0xC3F90E7C
+bit = 24
+pull_up = [{ addr = 0xC3F90138, mask = 0x1F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90138, mask = 0x1F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90138, mask = 0x1F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F9067C, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90138, mask = 0x1F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F9067C, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90138, mask = 0x1F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUA11"
+read = 0xC3F90E7C
+bit = 16
+pull_up = [{ addr = 0xC3F90138, mask = 0x00001F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90138, mask = 0x00001F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90138, mask = 0x00001F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F9067C, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90138, mask = 0x00001F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F9067C, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90138, mask = 0x00001F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUA12"
+read = 0xC3F90E7C
+bit = 8
+pull_up = [{ addr = 0xC3F9013C, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F9013C, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F9013C, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F9067C, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F9013C, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F9067C, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F9013C, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUA13"
+read = 0xC3F90E7C
+bit = 0
+pull_up = [{ addr = 0xC3F9013C, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F9013C, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F9013C, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F9067C, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F9013C, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F9067C, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F9013C, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUA14"
+read = 0xC3F90E80
+bit = 24
+pull_up = [{ addr = 0xC3F90140, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90140, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90140, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90680, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90140, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90680, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90140, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUA15"
+read = 0xC3F90E80
+bit = 16
+pull_up = [{ addr = 0xC3F90140, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90140, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90140, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90680, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90140, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90680, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90140, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUA16"
+read = 0xC3F90E80
+bit = 8
+pull_up = [{ addr = 0xC3F90144, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90144, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90144, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90680, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F90144, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90680, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F90144, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUA17"
+read = 0xC3F90E80
+bit = 0
+pull_up = [{ addr = 0xC3F90144, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90144, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90144, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90680, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F90144, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90680, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F90144, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUA18"
+read = 0xC3F90E84
+bit = 24
+pull_up = [{ addr = 0xC3F90148, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90148, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90148, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90684, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90148, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90684, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90148, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUA19"
+read = 0xC3F90E84
+bit = 16
+pull_up = [{ addr = 0xC3F90148, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90148, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90148, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90684, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90148, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90684, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90148, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUA20"
+read = 0xC3F90E84
+bit = 8
+pull_up = [{ addr = 0xC3F9014C, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F9014C, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F9014C, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90684, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F9014C, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90684, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F9014C, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUA21"
+read = 0xC3F90E84
+bit = 0
+pull_up = [{ addr = 0xC3F9014C, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F9014C, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F9014C, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90684, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F9014C, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90684, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F9014C, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUA22"
+read = 0xC3F90E88
+bit = 24
+pull_up = [{ addr = 0xC3F90150, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90150, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90150, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90688, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90150, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90688, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90150, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUA23"
+read = 0xC3F90E88
+bit = 16
+pull_up = [{ addr = 0xC3F90150, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90150, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90150, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90688, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90150, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90688, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90150, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUA24"
+read = 0xC3F90E88
+bit = 8
+pull_up = [{ addr = 0xC3F90154, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90154, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90154, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90688, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F90154, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90688, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F90154, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUA25"
+read = 0xC3F90E88
+bit = 0
+pull_up = [{ addr = 0xC3F90154, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90154, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90154, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90688, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F90154, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90688, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F90154, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUA26"
+read = 0xC3F90E8C
+bit = 24
+pull_up = [{ addr = 0xC3F90158, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90158, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90158, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F9068C, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90158, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F9068C, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90158, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUA27"
+read = 0xC3F90E8C
+bit = 16
+pull_up = [{ addr = 0xC3F90158, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90158, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90158, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F9068C, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90158, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F9068C, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90158, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUA28"
+read = 0xC3F90E8C
+bit = 8
+pull_up = [{ addr = 0xC3F9015C, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F9015C, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F9015C, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F9068C, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F9015C, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F9068C, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F9015C, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUA29"
+read = 0xC3F90E8C
+bit = 0
+pull_up = [{ addr = 0xC3F9015C, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F9015C, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F9015C, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F9068C, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F9015C, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F9068C, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F9015C, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUA30"
+read = 0xC3F90E90
+bit = 24
+pull_up = [{ addr = 0xC3F90160, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90160, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90160, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90690, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90160, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90690, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90160, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUA31"
+read = 0xC3F90E90
+bit = 16
+pull_up = [{ addr = 0xC3F90160, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90160, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90160, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90690, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90160, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90690, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90160, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "TCRCLKB"
+read = 0xC3F90E90
+bit = 8
+pull_up = [{ addr = 0xC3F90164, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90164, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90164, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90690, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F90164, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90690, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F90164, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUB0"
+read = 0xC3F90E90
+bit = 0
+pull_up = [{ addr = 0xC3F90164, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90164, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90164, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90690, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F90164, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90690, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F90164, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUB1"
+read = 0xC3F90E94
+bit = 24
+pull_up = [{ addr = 0xC3F90168, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90168, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90168, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90694, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90168, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90694, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90168, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUB2"
+read = 0xC3F90E94
+bit = 16
+pull_up = [{ addr = 0xC3F90168, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90168, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90168, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90694, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90168, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90694, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90168, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUB3"
+read = 0xC3F90E94
+bit = 8
+pull_up = [{ addr = 0xC3F9016C, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F9016C, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F9016C, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90694, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F9016C, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90694, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F9016C, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUB4"
+read = 0xC3F90E94
+bit = 0
+pull_up = [{ addr = 0xC3F9016C, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F9016C, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F9016C, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90694, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F9016C, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90694, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F9016C, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUB5"
+read = 0xC3F90E98
+bit = 24
+pull_up = [{ addr = 0xC3F90170, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90170, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90170, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90698, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90170, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90698, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90170, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUB6"
+read = 0xC3F90E98
+bit = 16
+pull_up = [{ addr = 0xC3F90170, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90170, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90170, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90698, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90170, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90698, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90170, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUB7"
+read = 0xC3F90E98
+bit = 8
+pull_up = [{ addr = 0xC3F90174, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90174, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90174, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90698, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F90174, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90698, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F90174, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUB8"
+read = 0xC3F90E98
+bit = 0
+pull_up = [{ addr = 0xC3F90174, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90174, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90174, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90698, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F90174, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90698, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F90174, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUB9"
+read = 0xC3F90E9C
+bit = 24
+pull_up = [{ addr = 0xC3F90178, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90178, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90178, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F9069C, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90178, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F9069C, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90178, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUB10"
+read = 0xC3F90E9C
+bit = 16
+pull_up = [{ addr = 0xC3F90178, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90178, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90178, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F9069C, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90178, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F9069C, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90178, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUB11"
+read = 0xC3F90E9C
+bit = 8
+pull_up = [{ addr = 0xC3F9017C, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F9017C, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F9017C, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F9069C, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F9017C, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F9069C, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F9017C, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUB12"
+read = 0xC3F90E9C
+bit = 0
+pull_up = [{ addr = 0xC3F9017C, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F9017C, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F9017C, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F9069C, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F9017C, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F9069C, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F9017C, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUB13"
+read = 0xC3F90EA0
+bit = 24
+pull_up = [{ addr = 0xC3F90180, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90180, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90180, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906A0, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90180, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906A0, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90180, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUB14"
+read = 0xC3F90EA0
+bit = 16
+pull_up = [{ addr = 0xC3F90180, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90180, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90180, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906A0, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90180, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906A0, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90180, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUB15"
+read = 0xC3F90EA0
+bit = 8
+pull_up = [{ addr = 0xC3F90184, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90184, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90184, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906A0, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F90184, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906A0, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F90184, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUB16"
+read = 0xC3F90EA0
+bit = 0
+pull_up = [{ addr = 0xC3F90184, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90184, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90184, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906A0, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F90184, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906A0, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F90184, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUB17"
+read = 0xC3F90EA4
+bit = 24
+pull_up = [{ addr = 0xC3F90188, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90188, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90188, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906A4, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90188, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906A4, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90188, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUB18"
+read = 0xC3F90EA4
+bit = 16
+pull_up = [{ addr = 0xC3F90188, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90188, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90188, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906A4, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90188, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906A4, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90188, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUB19"
+read = 0xC3F90EA4
+bit = 8
+pull_up = [{ addr = 0xC3F9018C, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F9018C, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F9018C, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906A4, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F9018C, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906A4, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F9018C, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUB20"
+read = 0xC3F90EA4
+bit = 0
+pull_up = [{ addr = 0xC3F9018C, mask = 0x00000723, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F9018C, mask = 0x00000723, value = 0x00000102 }]
+float = [{ addr = 0xC3F9018C, mask = 0x00000723, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906A4, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F9018C, mask = 0x00000723, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906A4, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F9018C, mask = 0x00000723, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUB21"
+read = 0xC3F90EA8
+bit = 24
+pull_up = [{ addr = 0xC3F90190, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90190, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90190, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906A8, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90190, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906A8, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90190, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUB22"
+read = 0xC3F90EA8
+bit = 16
+pull_up = [{ addr = 0xC3F90190, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90190, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90190, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906A8, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90190, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906A8, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90190, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUB23"
+read = 0xC3F90EA8
+bit = 8
+pull_up = [{ addr = 0xC3F90194, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90194, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90194, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906A8, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F90194, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906A8, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F90194, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUB24"
+read = 0xC3F90EA8
+bit = 0
+pull_up = [{ addr = 0xC3F90194, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90194, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90194, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906A8, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F90194, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906A8, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F90194, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUB25"
+read = 0xC3F90EAC
+bit = 24
+pull_up = [{ addr = 0xC3F90198, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90198, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90198, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906AC, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90198, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906AC, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90198, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUB26"
+read = 0xC3F90EAC
+bit = 16
+pull_up = [{ addr = 0xC3F90198, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90198, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90198, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906AC, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90198, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906AC, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90198, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUB27"
+read = 0xC3F90EAC
+bit = 8
+pull_up = [{ addr = 0xC3F9019C, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F9019C, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F9019C, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906AC, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F9019C, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906AC, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F9019C, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUB28"
+read = 0xC3F90EAC
+bit = 0
+pull_up = [{ addr = 0xC3F9019C, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F9019C, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F9019C, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906AC, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F9019C, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906AC, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F9019C, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUB29"
+read = 0xC3F90EB0
+bit = 24
+pull_up = [{ addr = 0xC3F901A0, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F901A0, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F901A0, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906B0, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F901A0, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906B0, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F901A0, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUB30"
+read = 0xC3F90EB0
+bit = 16
+pull_up = [{ addr = 0xC3F901A0, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F901A0, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F901A0, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906B0, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F901A0, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906B0, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F901A0, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUB31"
+read = 0xC3F90EB0
+bit = 8
+pull_up = [{ addr = 0xC3F901A4, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F901A4, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F901A4, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906B0, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F901A4, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906B0, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F901A4, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "EMIOS0"
+read = 0xC3F90EB0
+bit = 0
+pull_up = [{ addr = 0xC3F901A4, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F901A4, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F901A4, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906B0, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F901A4, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906B0, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F901A4, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "EMIOS1"
+read = 0xC3F90EB4
+bit = 24
+pull_up = [{ addr = 0xC3F901A8, mask = 0x1F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F901A8, mask = 0x1F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F901A8, mask = 0x1F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906B4, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F901A8, mask = 0x1F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906B4, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F901A8, mask = 0x1F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "EMIOS2"
+read = 0xC3F90EB4
+bit = 16
+pull_up = [{ addr = 0xC3F901A8, mask = 0x00001F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F901A8, mask = 0x00001F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F901A8, mask = 0x00001F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906B4, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F901A8, mask = 0x00001F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906B4, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F901A8, mask = 0x00001F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "EMIOS3"
+read = 0xC3F90EB4
+bit = 8
+pull_up = [{ addr = 0xC3F901AC, mask = 0x1F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F901AC, mask = 0x1F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F901AC, mask = 0x1F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906B4, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F901AC, mask = 0x1F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906B4, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F901AC, mask = 0x1F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "EMIOS4"
+read = 0xC3F90EB4
+bit = 0
+pull_up = [{ addr = 0xC3F901AC, mask = 0x00001F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F901AC, mask = 0x00001F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F901AC, mask = 0x00001F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906B4, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F901AC, mask = 0x00001F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906B4, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F901AC, mask = 0x00001F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "EMIOS5"
+read = 0xC3F90EB8
+bit = 24
+pull_up = [{ addr = 0xC3F901B0, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F901B0, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F901B0, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906B8, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F901B0, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906B8, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F901B0, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "EMIOS6"
+read = 0xC3F90EB8
+bit = 16
+pull_up = [{ addr = 0xC3F901B0, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F901B0, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F901B0, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906B8, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F901B0, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906B8, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F901B0, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "EMIOS7"
+read = 0xC3F90EB8
+bit = 8
+pull_up = [{ addr = 0xC3F901B4, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F901B4, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F901B4, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906B8, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F901B4, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906B8, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F901B4, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "EMIOS8"
+read = 0xC3F90EB8
+bit = 0
+pull_up = [{ addr = 0xC3F901B4, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F901B4, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F901B4, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906B8, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F901B4, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906B8, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F901B4, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "EMIOS9"
+read = 0xC3F90EBC
+bit = 24
+pull_up = [{ addr = 0xC3F901B8, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F901B8, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F901B8, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906BC, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F901B8, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906BC, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F901B8, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "EMIOS10"
+read = 0xC3F90EBC
+bit = 16
+pull_up = [{ addr = 0xC3F901B8, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F901B8, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F901B8, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906BC, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F901B8, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906BC, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F901B8, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "EMIOS11"
+read = 0xC3F90EBC
+bit = 8
+pull_up = [{ addr = 0xC3F901BC, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F901BC, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F901BC, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906BC, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F901BC, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906BC, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F901BC, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "EMIOS12"
+read = 0xC3F90EBC
+bit = 0
+pull_up = [{ addr = 0xC3F901BC, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F901BC, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F901BC, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906BC, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F901BC, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906BC, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F901BC, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "EMIOS13"
+read = 0xC3F90EC0
+bit = 24
+pull_up = [{ addr = 0xC3F901C0, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F901C0, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F901C0, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906C0, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F901C0, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906C0, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F901C0, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "EMIOS14"
+read = 0xC3F90EC0
+bit = 16
+pull_up = [{ addr = 0xC3F901C0, mask = 0x00001F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F901C0, mask = 0x00001F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F901C0, mask = 0x00001F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906C0, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F901C0, mask = 0x00001F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906C0, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F901C0, mask = 0x00001F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "EMIOS15"
+read = 0xC3F90EC0
+bit = 8
+pull_up = [{ addr = 0xC3F901C4, mask = 0x1F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F901C4, mask = 0x1F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F901C4, mask = 0x1F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906C0, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F901C4, mask = 0x1F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906C0, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F901C4, mask = 0x1F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "EMIOS16"
+read = 0xC3F90EC0
+bit = 0
+pull_up = [{ addr = 0xC3F901C4, mask = 0x00001F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F901C4, mask = 0x00001F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F901C4, mask = 0x00001F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906C0, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F901C4, mask = 0x00001F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906C0, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F901C4, mask = 0x00001F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "EMIOS17"
+read = 0xC3F90EC4
+bit = 24
+pull_up = [{ addr = 0xC3F901C8, mask = 0x1F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F901C8, mask = 0x1F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F901C8, mask = 0x1F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906C4, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F901C8, mask = 0x1F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906C4, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F901C8, mask = 0x1F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "EMIOS18"
+read = 0xC3F90EC4
+bit = 16
+pull_up = [{ addr = 0xC3F901C8, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F901C8, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F901C8, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906C4, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F901C8, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906C4, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F901C8, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "EMIOS19"
+read = 0xC3F90EC4
+bit = 8
+pull_up = [{ addr = 0xC3F901CC, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F901CC, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F901CC, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906C4, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F901CC, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906C4, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F901CC, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "EMIOS20"
+read = 0xC3F90EC4
+bit = 0
+pull_up = [{ addr = 0xC3F901CC, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F901CC, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F901CC, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906C4, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F901CC, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906C4, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F901CC, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "EMIOS21"
+read = 0xC3F90EC8
+bit = 24
+pull_up = [{ addr = 0xC3F901D0, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F901D0, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F901D0, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906C8, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F901D0, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906C8, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F901D0, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "EMIOS22"
+read = 0xC3F90EC8
+bit = 16
+pull_up = [{ addr = 0xC3F901D0, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F901D0, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F901D0, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906C8, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F901D0, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906C8, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F901D0, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "EMIOS23"
+read = 0xC3F90EC8
+bit = 8
+pull_up = [{ addr = 0xC3F901D4, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F901D4, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F901D4, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906C8, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F901D4, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906C8, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F901D4, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "EMIOS24"
+read = 0xC3F90EC8
+bit = 0
+pull_up = [{ addr = 0xC3F901D4, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F901D4, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F901D4, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906C8, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F901D4, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906C8, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F901D4, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "EMIOS25"
+read = 0xC3F90ECC
+bit = 24
+pull_up = [{ addr = 0xC3F901D8, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F901D8, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F901D8, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906CC, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F901D8, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906CC, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F901D8, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "PLLCFG0"
+read = 0xC3F90ED0
+bit = 24
+pull_up = [{ addr = 0xC3F901E0, mask = 0x1F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F901E0, mask = 0x1F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F901E0, mask = 0x1F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906D0, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F901E0, mask = 0x1F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906D0, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F901E0, mask = 0x1F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "PLLCFG1"
+read = 0xC3F90ED0
+bit = 16
+pull_up = [{ addr = 0xC3F901E0, mask = 0x00001F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F901E0, mask = 0x00001F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F901E0, mask = 0x00001F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906D0, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F901E0, mask = 0x00001F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906D0, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F901E0, mask = 0x00001F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "PLLCFG2"
+read = 0xC3F90ED0
+bit = 8
+pull_up = [{ addr = 0xC3F901E4, mask = 0x1F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F901E4, mask = 0x1F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F901E4, mask = 0x1F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906D0, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F901E4, mask = 0x1F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906D0, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F901E4, mask = 0x1F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "BOOTCFG0"
+read = 0xC3F90ED0
+bit = 0
+pull_up = [{ addr = 0xC3F901E4, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F901E4, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F901E4, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906D0, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F901E4, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906D0, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F901E4, mask = 0x00000F23, value = 0x00000300 }]
+roles = ["boot"]
+
+[[pins.pin]]
+name = "BOOTCFG1"
+read = 0xC3F90ED4
+bit = 24
+pull_up = [{ addr = 0xC3F901E8, mask = 0x1F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F901E8, mask = 0x1F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F901E8, mask = 0x1F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906D4, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F901E8, mask = 0x1F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906D4, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F901E8, mask = 0x1F230000, value = 0x03000000 }]
+roles = ["boot"]
+
+[[pins.pin]]
+name = "WKPCFG"
+read = 0xC3F90ED4
+bit = 16
+pull_up = [{ addr = 0xC3F901E8, mask = 0x00001F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F901E8, mask = 0x00001F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F901E8, mask = 0x00001F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906D4, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F901E8, mask = 0x00001F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906D4, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F901E8, mask = 0x00001F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "MDO0"
+read = 0xC3F90EDC
+bit = 24
+pull_up = [{ addr = 0xC3F901F8, mask = 0x03230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F901F8, mask = 0x03230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F901F8, mask = 0x03230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906DC, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F901F8, mask = 0x03230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906DC, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F901F8, mask = 0x03230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "MDO1"
+read = 0xC3F90EDC
+bit = 16
+pull_up = [{ addr = 0xC3F901F8, mask = 0x00000323, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F901F8, mask = 0x00000323, value = 0x00000102 }]
+float = [{ addr = 0xC3F901F8, mask = 0x00000323, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906DC, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F901F8, mask = 0x00000323, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906DC, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F901F8, mask = 0x00000323, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "MDO2"
+read = 0xC3F90EDC
+bit = 8
+pull_up = [{ addr = 0xC3F901FC, mask = 0x03230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F901FC, mask = 0x03230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F901FC, mask = 0x03230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906DC, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F901FC, mask = 0x03230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906DC, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F901FC, mask = 0x03230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "MDO3"
+read = 0xC3F90EDC
+bit = 0
+pull_up = [{ addr = 0xC3F901FC, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F901FC, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F901FC, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906DC, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F901FC, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906DC, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F901FC, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "MDO12"
+read = 0xC3F90EE4
+bit = 0
+pull_up = [{ addr = 0xC3F9020C, mask = 0x00000323, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F9020C, mask = 0x00000323, value = 0x00000102 }]
+float = [{ addr = 0xC3F9020C, mask = 0x00000323, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906E4, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F9020C, mask = 0x00000323, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906E4, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F9020C, mask = 0x00000323, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "MDO13"
+read = 0xC3F90EE8
+bit = 24
+pull_up = [{ addr = 0xC3F90210, mask = 0x03230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90210, mask = 0x03230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90210, mask = 0x03230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906E8, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90210, mask = 0x03230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906E8, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90210, mask = 0x03230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "MDO14"
+read = 0xC3F90EE8
+bit = 16
+pull_up = [{ addr = 0xC3F90210, mask = 0x00000323, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90210, mask = 0x00000323, value = 0x00000102 }]
+float = [{ addr = 0xC3F90210, mask = 0x00000323, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906E8, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90210, mask = 0x00000323, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906E8, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90210, mask = 0x00000323, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "MDO15"
+read = 0xC3F90EE8
+bit = 8
+pull_up = [{ addr = 0xC3F90214, mask = 0x03230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90214, mask = 0x03230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90214, mask = 0x03230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906E8, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F90214, mask = 0x03230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906E8, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F90214, mask = 0x03230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "SCKC"
+read = 0xC3F90EE8
+bit = 0
+pull_up = [{ addr = 0xC3F90214, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90214, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90214, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906E8, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F90214, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906E8, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F90214, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "SINC"
+read = 0xC3F90EEC
+bit = 24
+pull_up = [{ addr = 0xC3F90218, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90218, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90218, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906EC, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90218, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906EC, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90218, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "SOUTC"
+read = 0xC3F90EEC
+bit = 16
+pull_up = [{ addr = 0xC3F90218, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90218, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90218, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906EC, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90218, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906EC, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90218, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "PCSC0"
+read = 0xC3F90EEC
+bit = 8
+pull_up = [{ addr = 0xC3F9021C, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F9021C, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F9021C, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906EC, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F9021C, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906EC, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F9021C, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "PCSC1"
+read = 0xC3F90EEC
+bit = 0
+pull_up = [{ addr = 0xC3F9021C, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F9021C, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F9021C, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906EC, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F9021C, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906EC, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F9021C, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "PCSC2"
+read = 0xC3F90EF0
+bit = 24
+pull_up = [{ addr = 0xC3F90220, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90220, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90220, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906F0, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90220, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906F0, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90220, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "PCSC3"
+read = 0xC3F90EF0
+bit = 16
+pull_up = [{ addr = 0xC3F90220, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90220, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90220, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906F0, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90220, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906F0, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90220, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "PCSC4"
+read = 0xC3F90EF0
+bit = 8
+pull_up = [{ addr = 0xC3F90224, mask = 0x1F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90224, mask = 0x1F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90224, mask = 0x1F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906F0, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F90224, mask = 0x1F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906F0, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F90224, mask = 0x1F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "PCSC5"
+read = 0xC3F90EF0
+bit = 0
+pull_up = [{ addr = 0xC3F90224, mask = 0x00001F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90224, mask = 0x00001F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90224, mask = 0x00001F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906F0, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F90224, mask = 0x00001F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906F0, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F90224, mask = 0x00001F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "TXDC"
+read = 0xC3F90EF4
+bit = 24
+pull_up = [{ addr = 0xC3F90228, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90228, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90228, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906F4, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90228, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906F4, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90228, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "RXDC"
+read = 0xC3F90EF4
+bit = 16
+pull_up = [{ addr = 0xC3F90228, mask = 0x00000723, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90228, mask = 0x00000723, value = 0x00000102 }]
+float = [{ addr = 0xC3F90228, mask = 0x00000723, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906F4, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90228, mask = 0x00000723, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906F4, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90228, mask = 0x00000723, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "CNTXD"
+read = 0xC3F90EF4
+bit = 8
+pull_up = [{ addr = 0xC3F9022C, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F9022C, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F9022C, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906F4, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F9022C, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906F4, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F9022C, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "CNRXD"
+read = 0xC3F90EF4
+bit = 0
+pull_up = [{ addr = 0xC3F9022C, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F9022C, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F9022C, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906F4, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F9022C, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906F4, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F9022C, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "FEC_TXD0"
+read = 0xC3F90EF8
+bit = 24
+pull_up = [{ addr = 0xC3F90230, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90230, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90230, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906F8, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90230, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906F8, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90230, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "FEC_RX_DV"
+read = 0xC3F90EF8
+bit = 16
+pull_up = [{ addr = 0xC3F90230, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90230, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90230, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906F8, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90230, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906F8, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90230, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "FEC_RXD0"
+read = 0xC3F90EF8
+bit = 8
+pull_up = [{ addr = 0xC3F90234, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90234, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90234, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906F8, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F90234, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906F8, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F90234, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "FEC_TXD1"
+read = 0xC3F90EF8
+bit = 0
+pull_up = [{ addr = 0xC3F90234, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90234, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90234, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906F8, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F90234, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906F8, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F90234, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "FEC_TX_EN"
+read = 0xC3F90EFC
+bit = 24
+pull_up = [{ addr = 0xC3F90238, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90238, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90238, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F906FC, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90238, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F906FC, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90238, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "FEC_RXD1"
+read = 0xC3F90EFC
+bit = 16
+pull_up = [{ addr = 0xC3F90238, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90238, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90238, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F906FC, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90238, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F906FC, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90238, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_CS0"
+read = 0xC3F90F00
+bit = 24
+pull_up = [{ addr = 0xC3F90240, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90240, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90240, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90700, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90240, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90700, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90240, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_CS2"
+read = 0xC3F90F00
+bit = 16
+pull_up = [{ addr = 0xC3F90240, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90240, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90240, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90700, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90240, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90700, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90240, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_CS3"
+read = 0xC3F90F00
+bit = 8
+pull_up = [{ addr = 0xC3F90244, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90244, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90244, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90700, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F90244, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90700, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F90244, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_ADD12"
+read = 0xC3F90F00
+bit = 0
+pull_up = [{ addr = 0xC3F90244, mask = 0x00000723, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90244, mask = 0x00000723, value = 0x00000102 }]
+float = [{ addr = 0xC3F90244, mask = 0x00000723, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90700, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F90244, mask = 0x00000723, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90700, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F90244, mask = 0x00000723, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_ADD13"
+read = 0xC3F90F04
+bit = 24
+pull_up = [{ addr = 0xC3F90248, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90248, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90248, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90704, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90248, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90704, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90248, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_ADD14"
+read = 0xC3F90F04
+bit = 16
+pull_up = [{ addr = 0xC3F90248, mask = 0x00000723, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90248, mask = 0x00000723, value = 0x00000102 }]
+float = [{ addr = 0xC3F90248, mask = 0x00000723, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90704, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90248, mask = 0x00000723, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90704, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90248, mask = 0x00000723, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_ADD15"
+read = 0xC3F90F04
+bit = 8
+pull_up = [{ addr = 0xC3F9024C, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F9024C, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F9024C, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90704, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F9024C, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90704, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F9024C, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_ADD16"
+read = 0xC3F90F04
+bit = 0
+pull_up = [{ addr = 0xC3F9024C, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F9024C, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F9024C, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90704, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F9024C, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90704, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F9024C, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_ADD17"
+read = 0xC3F90F08
+bit = 24
+pull_up = [{ addr = 0xC3F90250, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90250, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90250, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90708, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90250, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90708, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90250, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_ADD18"
+read = 0xC3F90F08
+bit = 16
+pull_up = [{ addr = 0xC3F90250, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90250, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90250, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90708, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90250, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90708, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90250, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_ADD19"
+read = 0xC3F90F08
+bit = 8
+pull_up = [{ addr = 0xC3F90254, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90254, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90254, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90708, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F90254, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90708, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F90254, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_ADD20"
+read = 0xC3F90F08
+bit = 0
+pull_up = [{ addr = 0xC3F90254, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90254, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90254, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90708, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F90254, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90708, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F90254, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_ADD21"
+read = 0xC3F90F0C
+bit = 24
+pull_up = [{ addr = 0xC3F90258, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90258, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90258, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F9070C, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90258, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F9070C, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90258, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_ADD22"
+read = 0xC3F90F0C
+bit = 16
+pull_up = [{ addr = 0xC3F90258, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90258, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90258, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F9070C, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90258, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F9070C, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90258, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_ADD23"
+read = 0xC3F90F0C
+bit = 8
+pull_up = [{ addr = 0xC3F9025C, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F9025C, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F9025C, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F9070C, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F9025C, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F9070C, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F9025C, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_ADD24"
+read = 0xC3F90F0C
+bit = 0
+pull_up = [{ addr = 0xC3F9025C, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F9025C, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F9025C, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F9070C, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F9025C, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F9070C, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F9025C, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_ADD25"
+read = 0xC3F90F10
+bit = 24
+pull_up = [{ addr = 0xC3F90260, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90260, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90260, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90710, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90260, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90710, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90260, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_ADD26"
+read = 0xC3F90F10
+bit = 16
+pull_up = [{ addr = 0xC3F90260, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90260, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90260, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90710, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90260, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90710, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90260, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_ADD27"
+read = 0xC3F90F10
+bit = 8
+pull_up = [{ addr = 0xC3F90264, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90264, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90264, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90710, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F90264, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90710, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F90264, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_ADD28"
+read = 0xC3F90F10
+bit = 0
+pull_up = [{ addr = 0xC3F90264, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90264, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90264, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90710, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F90264, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90710, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F90264, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_ADD29"
+read = 0xC3F90F14
+bit = 24
+pull_up = [{ addr = 0xC3F90268, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90268, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90268, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90714, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90268, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90714, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90268, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_ADD30"
+read = 0xC3F90F14
+bit = 16
+pull_up = [{ addr = 0xC3F90268, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90268, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F90268, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90714, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90268, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90714, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90268, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_DAT0"
+read = 0xC3F90F14
+bit = 8
+pull_up = [{ addr = 0xC3F9026C, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F9026C, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F9026C, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90714, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F9026C, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90714, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F9026C, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_DAT1"
+read = 0xC3F90F14
+bit = 0
+pull_up = [{ addr = 0xC3F9026C, mask = 0x00000723, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F9026C, mask = 0x00000723, value = 0x00000102 }]
+float = [{ addr = 0xC3F9026C, mask = 0x00000723, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90714, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F9026C, mask = 0x00000723, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90714, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F9026C, mask = 0x00000723, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_DAT2"
+read = 0xC3F90F18
+bit = 24
+pull_up = [{ addr = 0xC3F90270, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90270, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90270, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90718, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90270, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90718, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90270, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_DAT3"
+read = 0xC3F90F18
+bit = 16
+pull_up = [{ addr = 0xC3F90270, mask = 0x00000723, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90270, mask = 0x00000723, value = 0x00000102 }]
+float = [{ addr = 0xC3F90270, mask = 0x00000723, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90718, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90270, mask = 0x00000723, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90718, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90270, mask = 0x00000723, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_DAT4"
+read = 0xC3F90F18
+bit = 8
+pull_up = [{ addr = 0xC3F90274, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90274, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90274, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90718, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F90274, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90718, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F90274, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_DAT5"
+read = 0xC3F90F18
+bit = 0
+pull_up = [{ addr = 0xC3F90274, mask = 0x00000723, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90274, mask = 0x00000723, value = 0x00000102 }]
+float = [{ addr = 0xC3F90274, mask = 0x00000723, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90718, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F90274, mask = 0x00000723, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90718, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F90274, mask = 0x00000723, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_DAT6"
+read = 0xC3F90F1C
+bit = 24
+pull_up = [{ addr = 0xC3F90278, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90278, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90278, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F9071C, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90278, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F9071C, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90278, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_DAT7"
+read = 0xC3F90F1C
+bit = 16
+pull_up = [{ addr = 0xC3F90278, mask = 0x00000723, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90278, mask = 0x00000723, value = 0x00000102 }]
+float = [{ addr = 0xC3F90278, mask = 0x00000723, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F9071C, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90278, mask = 0x00000723, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F9071C, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90278, mask = 0x00000723, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_DAT8"
+read = 0xC3F90F1C
+bit = 8
+pull_up = [{ addr = 0xC3F9027C, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F9027C, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F9027C, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F9071C, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F9027C, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F9071C, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F9027C, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_DAT9"
+read = 0xC3F90F1C
+bit = 0
+pull_up = [{ addr = 0xC3F9027C, mask = 0x00000723, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F9027C, mask = 0x00000723, value = 0x00000102 }]
+float = [{ addr = 0xC3F9027C, mask = 0x00000723, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F9071C, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F9027C, mask = 0x00000723, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F9071C, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F9027C, mask = 0x00000723, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_DAT10"
+read = 0xC3F90F20
+bit = 24
+pull_up = [{ addr = 0xC3F90280, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90280, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90280, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90720, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90280, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90720, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90280, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_DAT11"
+read = 0xC3F90F20
+bit = 16
+pull_up = [{ addr = 0xC3F90280, mask = 0x00000723, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90280, mask = 0x00000723, value = 0x00000102 }]
+float = [{ addr = 0xC3F90280, mask = 0x00000723, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90720, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90280, mask = 0x00000723, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90720, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90280, mask = 0x00000723, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_DAT12"
+read = 0xC3F90F20
+bit = 8
+pull_up = [{ addr = 0xC3F90284, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90284, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90284, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90720, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F90284, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90720, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F90284, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_DAT13"
+read = 0xC3F90F20
+bit = 0
+pull_up = [{ addr = 0xC3F90284, mask = 0x00000723, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90284, mask = 0x00000723, value = 0x00000102 }]
+float = [{ addr = 0xC3F90284, mask = 0x00000723, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90720, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F90284, mask = 0x00000723, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90720, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F90284, mask = 0x00000723, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_DAT14"
+read = 0xC3F90F24
+bit = 24
+pull_up = [{ addr = 0xC3F90288, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90288, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90288, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90724, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90288, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90724, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90288, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_DAT15"
+read = 0xC3F90F24
+bit = 16
+pull_up = [{ addr = 0xC3F90288, mask = 0x00000723, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90288, mask = 0x00000723, value = 0x00000102 }]
+float = [{ addr = 0xC3F90288, mask = 0x00000723, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90724, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90288, mask = 0x00000723, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90724, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90288, mask = 0x00000723, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_RD_WR"
+read = 0xC3F90F24
+bit = 8
+pull_up = [{ addr = 0xC3F9028C, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F9028C, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F9028C, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90724, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F9028C, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90724, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F9028C, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_WE0"
+read = 0xC3F90F24
+bit = 0
+pull_up = [{ addr = 0xC3F9028C, mask = 0x00000723, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F9028C, mask = 0x00000723, value = 0x00000102 }]
+float = [{ addr = 0xC3F9028C, mask = 0x00000723, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90724, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F9028C, mask = 0x00000723, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90724, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F9028C, mask = 0x00000723, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_WE1"
+read = 0xC3F90F28
+bit = 24
+pull_up = [{ addr = 0xC3F90290, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90290, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90290, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90728, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90290, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90728, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90290, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_OE"
+read = 0xC3F90F28
+bit = 16
+pull_up = [{ addr = 0xC3F90290, mask = 0x00000723, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90290, mask = 0x00000723, value = 0x00000102 }]
+float = [{ addr = 0xC3F90290, mask = 0x00000723, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90728, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90290, mask = 0x00000723, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90728, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90290, mask = 0x00000723, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_TS"
+read = 0xC3F90F28
+bit = 8
+pull_up = [{ addr = 0xC3F90294, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90294, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90294, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90728, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F90294, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90728, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F90294, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_ALE"
+read = 0xC3F90F28
+bit = 0
+pull_up = [{ addr = 0xC3F90294, mask = 0x00000723, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90294, mask = 0x00000723, value = 0x00000102 }]
+float = [{ addr = 0xC3F90294, mask = 0x00000723, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90728, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F90294, mask = 0x00000723, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90728, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F90294, mask = 0x00000723, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_TA"
+read = 0xC3F90F2C
+bit = 24
+pull_up = [{ addr = 0xC3F90298, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F90298, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F90298, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F9072C, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F90298, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F9072C, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F90298, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_CS1"
+read = 0xC3F90F2C
+bit = 16
+pull_up = [{ addr = 0xC3F90298, mask = 0x00000723, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F90298, mask = 0x00000723, value = 0x00000102 }]
+float = [{ addr = 0xC3F90298, mask = 0x00000723, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F9072C, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F90298, mask = 0x00000723, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F9072C, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F90298, mask = 0x00000723, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_BDIP"
+read = 0xC3F90F2C
+bit = 8
+pull_up = [{ addr = 0xC3F9029C, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F9029C, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F9029C, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F9072C, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F9029C, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F9072C, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F9029C, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_WE2"
+read = 0xC3F90F2C
+bit = 0
+pull_up = [{ addr = 0xC3F9029C, mask = 0x00000723, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F9029C, mask = 0x00000723, value = 0x00000102 }]
+float = [{ addr = 0xC3F9029C, mask = 0x00000723, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F9072C, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F9029C, mask = 0x00000723, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F9072C, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F9029C, mask = 0x00000723, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_WE3"
+read = 0xC3F90F30
+bit = 24
+pull_up = [{ addr = 0xC3F902A0, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F902A0, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F902A0, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90730, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F902A0, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90730, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F902A0, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_ADD9"
+read = 0xC3F90F30
+bit = 16
+pull_up = [{ addr = 0xC3F902A0, mask = 0x00000723, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F902A0, mask = 0x00000723, value = 0x00000102 }]
+float = [{ addr = 0xC3F902A0, mask = 0x00000723, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90730, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F902A0, mask = 0x00000723, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90730, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F902A0, mask = 0x00000723, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "D_ADD10"
+read = 0xC3F90F30
+bit = 8
+pull_up = [{ addr = 0xC3F902A4, mask = 0x07230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F902A4, mask = 0x07230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F902A4, mask = 0x07230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F90730, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F902A4, mask = 0x07230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F90730, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F902A4, mask = 0x07230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "D_ADD11"
+read = 0xC3F90F30
+bit = 0
+pull_up = [{ addr = 0xC3F902A4, mask = 0x00000723, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F902A4, mask = 0x00000723, value = 0x00000102 }]
+float = [{ addr = 0xC3F902A4, mask = 0x00000723, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F90730, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F902A4, mask = 0x00000723, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F90730, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F902A4, mask = 0x00000723, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "EMIOS26"
+read = 0xC3F90FB0
+bit = 24
+pull_up = [{ addr = 0xC3F903A0, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F903A0, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F903A0, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F907B0, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F903A0, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F907B0, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F903A0, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "EMIOS27"
+read = 0xC3F90FB0
+bit = 16
+pull_up = [{ addr = 0xC3F903A0, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F903A0, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F903A0, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F907B0, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F903A0, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F907B0, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F903A0, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "EMIOS28"
+read = 0xC3F90FB0
+bit = 8
+pull_up = [{ addr = 0xC3F903A4, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F903A4, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F903A4, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F907B0, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F903A4, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F907B0, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F903A4, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "EMIOS29"
+read = 0xC3F90FB0
+bit = 0
+pull_up = [{ addr = 0xC3F903A4, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F903A4, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F903A4, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F907B0, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F903A4, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F907B0, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F903A4, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "EMIOS30"
+read = 0xC3F90FB4
+bit = 24
+pull_up = [{ addr = 0xC3F903A8, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F903A8, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F903A8, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F907B4, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F903A8, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F907B4, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F903A8, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "EMIOS31"
+read = 0xC3F90FB4
+bit = 16
+pull_up = [{ addr = 0xC3F903A8, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F903A8, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F903A8, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F907B4, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F903A8, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F907B4, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F903A8, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUC2"
+read = 0xC3F90FB8
+bit = 0
+pull_up = [{ addr = 0xC3F903B4, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F903B4, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F903B4, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F907B8, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F903B4, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F907B8, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F903B4, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUC4"
+read = 0xC3F90FBC
+bit = 16
+pull_up = [{ addr = 0xC3F903B8, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F903B8, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F903B8, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F907BC, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F903B8, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F907BC, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F903B8, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUC5"
+read = 0xC3F90FBC
+bit = 8
+pull_up = [{ addr = 0xC3F903BC, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F903BC, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F903BC, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F907BC, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F903BC, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F907BC, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F903BC, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUC6"
+read = 0xC3F90FBC
+bit = 0
+pull_up = [{ addr = 0xC3F903BC, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F903BC, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F903BC, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F907BC, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F903BC, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F907BC, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F903BC, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUC7"
+read = 0xC3F90FC0
+bit = 24
+pull_up = [{ addr = 0xC3F903C0, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F903C0, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F903C0, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F907C0, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F903C0, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F907C0, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F903C0, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUC8"
+read = 0xC3F90FC0
+bit = 16
+pull_up = [{ addr = 0xC3F903C0, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F903C0, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F903C0, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F907C0, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F903C0, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F907C0, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F903C0, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUC10"
+read = 0xC3F90FC0
+bit = 0
+pull_up = [{ addr = 0xC3F903C4, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F903C4, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F903C4, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F907C0, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F903C4, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F907C0, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F903C4, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUC11"
+read = 0xC3F90FC4
+bit = 24
+pull_up = [{ addr = 0xC3F903C8, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F903C8, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F903C8, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F907C4, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F903C8, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F907C4, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F903C8, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUC12"
+read = 0xC3F90FC4
+bit = 16
+pull_up = [{ addr = 0xC3F903C8, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F903C8, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F903C8, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F907C4, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F903C8, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F907C4, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F903C8, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUC13"
+read = 0xC3F90FC4
+bit = 8
+pull_up = [{ addr = 0xC3F903CC, mask = 0x1F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F903CC, mask = 0x1F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F903CC, mask = 0x1F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F907C4, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F903CC, mask = 0x1F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F907C4, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F903CC, mask = 0x1F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUC14"
+read = 0xC3F90FC4
+bit = 0
+pull_up = [{ addr = 0xC3F903CC, mask = 0x00001F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F903CC, mask = 0x00001F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F903CC, mask = 0x00001F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F907C4, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F903CC, mask = 0x00001F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F907C4, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F903CC, mask = 0x00001F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUC15"
+read = 0xC3F90FC8
+bit = 24
+pull_up = [{ addr = 0xC3F903D0, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F903D0, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F903D0, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F907C8, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F903D0, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F907C8, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F903D0, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUC16"
+read = 0xC3F90FC8
+bit = 16
+pull_up = [{ addr = 0xC3F903D0, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F903D0, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F903D0, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F907C8, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F903D0, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F907C8, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F903D0, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUC17"
+read = 0xC3F90FC8
+bit = 8
+pull_up = [{ addr = 0xC3F903D4, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F903D4, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F903D4, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F907C8, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F903D4, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F907C8, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F903D4, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUC18"
+read = 0xC3F90FC8
+bit = 0
+pull_up = [{ addr = 0xC3F903D4, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F903D4, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F903D4, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F907C8, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F903D4, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F907C8, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F903D4, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUC19"
+read = 0xC3F90FCC
+bit = 24
+pull_up = [{ addr = 0xC3F903D8, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F903D8, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F903D8, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F907CC, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F903D8, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F907CC, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F903D8, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUC20"
+read = 0xC3F90FCC
+bit = 16
+pull_up = [{ addr = 0xC3F903D8, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F903D8, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F903D8, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F907CC, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F903D8, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F907CC, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F903D8, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUC21"
+read = 0xC3F90FCC
+bit = 8
+pull_up = [{ addr = 0xC3F903DC, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F903DC, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F903DC, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F907CC, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F903DC, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F907CC, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F903DC, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUC22"
+read = 0xC3F90FCC
+bit = 0
+pull_up = [{ addr = 0xC3F903DC, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F903DC, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F903DC, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F907CC, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F903DC, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F907CC, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F903DC, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUC23"
+read = 0xC3F90FD0
+bit = 24
+pull_up = [{ addr = 0xC3F903E0, mask = 0x1F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F903E0, mask = 0x1F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F903E0, mask = 0x1F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F907D0, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F903E0, mask = 0x1F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F907D0, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F903E0, mask = 0x1F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUC24"
+read = 0xC3F90FD0
+bit = 16
+pull_up = [{ addr = 0xC3F903E0, mask = 0x00001F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F903E0, mask = 0x00001F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F903E0, mask = 0x00001F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F907D0, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F903E0, mask = 0x00001F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F907D0, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F903E0, mask = 0x00001F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUC25"
+read = 0xC3F90FD0
+bit = 8
+pull_up = [{ addr = 0xC3F903E4, mask = 0x1F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F903E4, mask = 0x1F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F903E4, mask = 0x1F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F907D0, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F903E4, mask = 0x1F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F907D0, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F903E4, mask = 0x1F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUC26"
+read = 0xC3F90FD0
+bit = 0
+pull_up = [{ addr = 0xC3F903E4, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F903E4, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F903E4, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F907D0, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F903E4, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F907D0, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F903E4, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUC27"
+read = 0xC3F90FD4
+bit = 24
+pull_up = [{ addr = 0xC3F903E8, mask = 0x1F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F903E8, mask = 0x1F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F903E8, mask = 0x1F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F907D4, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F903E8, mask = 0x1F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F907D4, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F903E8, mask = 0x1F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUC28"
+read = 0xC3F90FD4
+bit = 16
+pull_up = [{ addr = 0xC3F903E8, mask = 0x00001F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F903E8, mask = 0x00001F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F903E8, mask = 0x00001F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F907D4, mask = 0x00010000, value = 0x00010000 }, { addr = 0xC3F903E8, mask = 0x00001F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F907D4, mask = 0x00010000, value = 0x00000000 }, { addr = 0xC3F903E8, mask = 0x00001F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUC29"
+read = 0xC3F90FD4
+bit = 8
+pull_up = [{ addr = 0xC3F903EC, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F903EC, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F903EC, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F907D4, mask = 0x00000100, value = 0x00000100 }, { addr = 0xC3F903EC, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F907D4, mask = 0x00000100, value = 0x00000000 }, { addr = 0xC3F903EC, mask = 0x0F230000, value = 0x03000000 }]
+
+[[pins.pin]]
+name = "ETPUC30"
+read = 0xC3F90FD4
+bit = 0
+pull_up = [{ addr = 0xC3F903EC, mask = 0x00000F23, value = 0x00000103 }]
+pull_down = [{ addr = 0xC3F903EC, mask = 0x00000F23, value = 0x00000102 }]
+float = [{ addr = 0xC3F903EC, mask = 0x00000F23, value = 0x00000100 }]
+drive_high = [{ addr = 0xC3F907D4, mask = 0x00000001, value = 0x00000001 }, { addr = 0xC3F903EC, mask = 0x00000F23, value = 0x00000300 }]
+drive_low = [{ addr = 0xC3F907D4, mask = 0x00000001, value = 0x00000000 }, { addr = 0xC3F903EC, mask = 0x00000F23, value = 0x00000300 }]
+
+[[pins.pin]]
+name = "ETPUC31"
+read = 0xC3F90FD8
+bit = 24
+pull_up = [{ addr = 0xC3F903F0, mask = 0x0F230000, value = 0x01030000 }]
+pull_down = [{ addr = 0xC3F903F0, mask = 0x0F230000, value = 0x01020000 }]
+float = [{ addr = 0xC3F903F0, mask = 0x0F230000, value = 0x01000000 }]
+drive_high = [{ addr = 0xC3F907D8, mask = 0x01000000, value = 0x01000000 }, { addr = 0xC3F903F0, mask = 0x0F230000, value = 0x03000000 }]
+drive_low = [{ addr = 0xC3F907D8, mask = 0x01000000, value = 0x00000000 }, { addr = 0xC3F903F0, mask = 0x0F230000, value = 0x03000000 }]

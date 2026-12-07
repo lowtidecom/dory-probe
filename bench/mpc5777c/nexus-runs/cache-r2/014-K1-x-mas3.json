@@ -1,0 +1,1 @@
+{"command":"e200 exec","elapsed_ms":174,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"booke":false,"idcode":"0x1837701d","osr":"0x209 [MCLK DEBUG]","ran":true,"tap_enable_kept":true,"was_running":false,"wbbr_lo":"0x4001003f"},"tck_khz":5000,"warnings":[]}

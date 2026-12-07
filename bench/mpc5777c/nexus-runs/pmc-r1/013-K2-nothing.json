@@ -1,0 +1,1 @@
+{"command":"e200 pmc","elapsed_ms":1236,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"counts":[{"count":0,"event":"0","number":0}],"idcode":"0x1837701d","seconds":1.002076312,"word":{"addr":"0x40010100","after":"0x000eae0c","before":"0x000b3b37","delta":226005}},"tck_khz":5000,"warnings":[]}

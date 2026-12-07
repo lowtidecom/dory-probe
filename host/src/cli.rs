@@ -214,10 +214,11 @@ pub mod groups {
     /// A probe by serial, or a fake bench
     pub const PROBE: &[Arg] = &[
         opt("--probe", Ty::Text, "SERIAL", "the probe (dory list); needed when more than one is attached"),
-        opt("--fake", Ty::Choice(&["f4", "f4-rst", "f4-live", "f4-bus", "f407", "e200", "bs-t8", "not-arm"]), "BENCH", "a simulated probe and target (src/fake_bench.rs)"),
+        opt("--fake", Ty::Choice(&["f4", "f4-rst", "f4-live", "f4-bus", "f407", "e200", "e200z7", "e200z7-c1reset", "e200z7-sick", "e200z7-ncf42", "e200z7-vector", "bs-t8", "not-arm"]), "BENCH", "a simulated probe and target (src/fake_bench.rs)"),
         opt("--part", Ty::Text, "NAME", "the part file to use, when the target doesn't pick one (dory parts list)"),
         opt("--parts", Ty::File, "DIR", "part files that add to the built-in set or replace one of it"),
-        opt("--tap-enable", Ty::Text, "GPn[=high|low]", "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects to the end"),
+        opt("--tap-enable", Ty::Text, "GPn[=high|low]", "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects, and left driven after (G7399)"),
+        flag("--tap-release", "with --tap-enable: let the pin go at the end, an input again so the board's pull decides (each rise of an MPC5777C's JCOMP sets NCF 9 about 1 time in 280)"),
     ];
     /// The clock, found by `auto`
     pub const CLOCK: &[Arg] = &[
@@ -230,6 +231,8 @@ pub mod groups {
         flag("--rescan", "with auto: search again"),
         flag("--tlr", "a Test-Logic-Reset first (forgets the OnCE's breakpoints)"),
         flag("--slow", "no engine: every word by plain CMSIS-DAP, for timing the two"),
+        opt("--cpu", Ty::Num, "N", "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)"),
+        flag("--force", "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)"),
     ];
 }
 
@@ -242,7 +245,7 @@ pub struct Fail {
 }
 
 /// The kinds an agent branches on (docs/148 §148.2). refused_by_level waits for the lock (firmware).
-pub const KINDS: &[&str] = &["usage", "no_probe", "probe_busy", "no_target", "wire_error", "target_fault", "timeout", "refused_by_level", "refused_by_policy", "unsupported"];
+pub const KINDS: &[&str] = &["usage", "no_probe", "probe_busy", "no_target", "wire_error", "target_fault", "timeout", "refused_by_level", "refused_by_policy", "unsupported", "firmware_mismatch"];
 
 impl Fail {
     pub fn new(kind: &'static str, message: impl Into<String>) -> Fail {
@@ -321,6 +324,8 @@ pub struct Bench {
     pub clocks: BTreeMap<&'static str, u32>,
     /// How many times this session checked or searched for a clock
     pub clock_checks: u32,
+    /// How many times this session stopped and drained a left-over engine script ([`crate::base_cli::settle`])
+    pub flushes: u32,
     /// A session's Dory interface has had any left-over engine script stopped and drained, and no command has
     /// failed since (one could have left a script running): no need to do it again
     pub settled: bool,
@@ -331,10 +336,21 @@ pub struct Bench {
     pub held: Option<crate::pkg_cli::Held>,
     /// `--tap-enable`: the Dory pin wired to the target's TAP enable and the level that enables it
     pub tap_enable: Option<(u8, bool)>,
-    /// the pin is being driven now, and is let go when the bench is dropped (the command's or the session's end)
+    /// the pin is being driven now
     tap_enable_on: bool,
+    /// `--tap-release`: let the pin go when the bench is dropped (the command's or the session's end). Without it the
+    /// pin stays driven: on the MPC5777C each JCOMP rise sets NCF 9 about 1 time in 280 (G7399, ncf9.md run 12: 0 in
+    /// 1400 processes kept against 5 in 1400 released)
+    pub tap_release: bool,
+    /// the command leaves a core halted: the pin stays driven past the end, since letting a z7's JCOMP go frees the
+    /// core (a reset-vector halt ran the stock image a second later, 3 of 3, session H 2026-12-05)
+    tap_enable_keep: bool,
     /// a `--tap-enable` that didn't parse: the first command that would touch the wire fails with it
     tap_enable_bad: Option<String>,
+    /// The Dory's op table (INFO's ops byte) has been checked against this host's: once a bench
+    ops_checked: bool,
+    /// G7398's warning (a Core1 halt in lockstep sets NCF 42) has been given: once a bench
+    pub ncf42_warned: bool,
 }
 
 /// The tap a session keeps on: its ports and bauds, and the host buffer every TAP record lands in
@@ -365,9 +381,10 @@ pub fn parse_tap_enable(spec: &str) -> Result<(u8, bool), String> {
 }
 
 impl Drop for Bench {
-    /// The TAP-enable pin let go at the end: an input again, so the board's own pull (JCOMP's pull-down) decides
+    /// With --tap-release, the TAP-enable pin let go at the end: an input again, so the board's own pull (JCOMP's
+    /// pull-down) decides. Never while a command leaves a core halted.
     fn drop(&mut self) {
-        if !self.tap_enable_on {
+        if !self.tap_enable_on || self.tap_enable_keep || !self.tap_release {
             return;
         }
         if let Some((pin, _)) = self.tap_enable.take() {
@@ -383,7 +400,7 @@ impl Drop for Bench {
 impl Bench {
     pub fn new(serial: Option<&str>, fake: Option<&str>) -> Bench {
         let t = fake.and_then(dory_probe::fake_bench::bench).map(|t| dory_probe::fake_link::Shared(std::rc::Rc::new(std::cell::RefCell::new(t))));
-        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, settled: false, tap: None, held: None, tap_enable: None, tap_enable_on: false, tap_enable_bad: None }
+        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, flushes: 0, settled: false, tap: None, held: None, tap_enable: None, tap_enable_on: false, tap_release: false, tap_enable_keep: false, tap_enable_bad: None, ops_checked: false, ncf42_warned: false }
     }
 
     /// A bench that keeps what it opens, for a session
@@ -462,6 +479,12 @@ impl Bench {
         Ok(())
     }
 
+    /// Leave the `--tap-enable` pin driven when the command ends (a core left halted); true if there is one
+    pub fn keep_tap_enable(&mut self) -> bool {
+        self.tap_enable_keep = self.tap_enable_on;
+        self.tap_enable_keep
+    }
+
     fn drive_tap_enable(l: &mut dyn Link, pin: u8, high: bool) -> Result<(), Error> {
         let f = l.request(&[0x05, pin, if high { 2 } else { 1 }])?;
         if f.first() == Some(&0x85) {
@@ -482,7 +505,20 @@ impl Bench {
     }
 
     /// Dory's own interface
+    /// Dory's interface, its op table checked against this host's first (link.rs OPS): a Dory on another one
+    /// answers nonsense rather than errors, so it is refused before anything else is sent to it
     pub fn link(&mut self) -> Result<Box<dyn Link>, Error> {
+        let mut l = self.link_unchecked()?;
+        if !self.ops_checked {
+            dory_probe::link::Info::read(&mut *l)?.check()?;
+            self.ops_checked = true;
+        }
+        Ok(l)
+    }
+
+    /// Dory's interface with no op-table check: for `dory info` and a session's open (the lock's status and the
+    /// tap, which tolerate a failure), so a stale Dory can still be looked at
+    pub fn link_unchecked(&mut self) -> Result<Box<dyn Link>, Error> {
         if let Some(l) = &self.link_kept {
             return Ok(Box::new(l.clone()));
         }
@@ -610,6 +646,8 @@ pub struct Ctx {
     vals: BTreeMap<&'static str, Vec<String>>,
     pub bench: Bench,
     pub result: Map<String, Value>,
+    /// An MPC5777C command on a running Core1: the NCF 42 words connect read (G7398), for the warning if it halts it
+    pub core1_ncf42: Option<dory_probe::e200_multi::Ncf42>,
     pub findings: Vec<String>,
     pub warnings: Vec<String>,
     pub tck_khz: Option<u32>,
@@ -633,7 +671,8 @@ impl Ctx {
                 Err(e) => bench.tap_enable_bad = Some(e),
             }
         }
-        Ctx { cmd, json, vals, bench, result: Map::new(), findings: vec![], warnings: vec![], tck_khz: None, level: None, part: None, events: None }
+        bench.tap_release |= vals.contains_key("--tap-release");
+        Ctx { cmd, json, vals, bench, result: Map::new(), core1_ncf42: None, findings: vec![], warnings: vec![], tck_khz: None, level: None, part: None, events: None }
     }
 
     /// A line for a person: printed now, or left out with --json (the result has the facts)
@@ -946,11 +985,11 @@ pub fn run(table: &'static [Cmd], args: &[String]) -> i32 {
 }
 
 /// The table as Markdown, for the README (tests/cli.rs checks the README's copy). `--probe`, `--fake`, `--json`,
-/// `--part`, `--parts` and `--tap-enable` are left out of the rows: the README says them once.
+/// `--part`, `--parts`, `--tap-enable` and `--tap-release` are left out of the rows: the README says them once.
 pub fn markdown(table: &'static [Cmd]) -> String {
     let mut s = String::from("| Command | Arguments | Level | What it does |\n|---|---|---|---|\n");
     for c in table {
-        let args: Vec<String> = c.all_args().filter(|a| !["--probe", "--fake", "--json", "--part", "--parts", "--tap-enable"].contains(&a.name)).map(|a| a.word()).collect();
+        let args: Vec<String> = c.all_args().filter(|a| !["--probe", "--fake", "--json", "--part", "--parts", "--tap-enable", "--tap-release"].contains(&a.name)).map(|a| a.word()).collect();
         let args = args.join(" ").replace('|', r"\|");
         let level = if c.level_note.is_empty() { c.level.name().to_string() } else { format!("{} ({})", c.level.name(), c.level_note) };
         s.push_str(&format!("| `dory {}` | {} | {} | {} |\n", c.name(), if args.is_empty() { String::new() } else { format!("`{args}`") }, level, c.summary.replace('|', r"\|")));

@@ -9,7 +9,10 @@
  * live watch, capture-and-continue, PC sampling and fault capture are all scripts the host builds.
  *
  * Framing, both ways: u16 length (little-endian) then that many payload bytes. Host to probe:
- *   0x00 INFO                                         -> 0x00 ver u8, max_script u16, slots u8, rbuf u16, chip_id u32, clk_sys_hz u32
+ *   0x00 INFO                                         -> 0x00 ver u8, max_script u16, slots u8, rbuf u16, chip_id u32, clk_sys_hz u32,
+ *                                                        ops u8, then the build's commit (PROBE_VERSION, no NUL)
+ *        ops is DORY_OPS (dory_engine.h): the host refuses a Dory whose ops isn't its own (firmware before it has
+ *        no byte 15, which the host reads as 0). Bump it with any change to an op's number or layout.
  *   0x01 RUN script...                                -> 0x01 status u8 (0 started, 1 busy, 2 bad script)
  *   0x02 STOP                                         -> 0x02
  *   0x03 PADS mask u32, pull u8 (0 none 1 up 2 down), settle_us u16
@@ -131,6 +134,7 @@
 #include "cdc_uart.h"
 #include "jtag_gpio.h"
 #include "dory_trig.h"
+#include "probe/version.h"
 #include "swo_rx.pio.h"
 
 #define FRAME_MAX   20484
@@ -262,7 +266,10 @@ static void tap_task(void *arg)
     }
 }
 
-static void emit(uint8_t slot, const uint8_t *data, uint16_t n)
+/* The script loop (job) and what it calls per op are in RAM, marked __not_in_flash_func: a script waits on the
+ * wire between ops. INFO, part handling and the rest of handle() run from flash (DORY-NEXT.md, "Code in flash,
+ * hot paths in RAM"). */
+static void __not_in_flash_func(emit)(uint8_t slot, const uint8_t *data, uint16_t n)
 {
     uint8_t h[8];
     h[0] = 0x10;
@@ -272,7 +279,7 @@ static void emit(uint8_t slot, const uint8_t *data, uint16_t n)
     send_frame(h, 8, data, n);
 }
 
-static uint16_t dap_run(const uint8_t *cmd, uint16_t n)
+static uint16_t __not_in_flash_func(dap_run)(const uint8_t *cmd, uint16_t n)
 {
     if (n > RBUF) n = RBUF;
     memset(req, 0, 4);
@@ -285,14 +292,14 @@ static uint16_t dap_run(const uint8_t *cmd, uint16_t n)
     return R_len;
 }
 
-static uint32_t R_word(uint16_t off)
+static uint32_t __not_in_flash_func(R_word)(uint16_t off)
 {
     if ((uint32_t)off + 4 > R_len) return 0;
     return rd32(R + off);
 }
 
 /* Length of the op at p (0 when malformed or past the end) */
-static uint32_t op_len(const uint8_t *p, uint32_t left)
+static uint32_t __not_in_flash_func(op_len)(const uint8_t *p, uint32_t left)
 {
     if (left < 1) return 0;
     uint32_t n;
@@ -355,7 +362,7 @@ static bool script_ok(void)
 }
 
 /* pc of the op after the END matching the LOOP body that starts at `from` */
-static uint32_t skip_to_end(uint32_t from)
+static uint32_t __not_in_flash_func(skip_to_end)(uint32_t from)
 {
     int depth = 0;
     uint32_t pc = from;
@@ -372,7 +379,7 @@ static uint32_t skip_to_end(uint32_t from)
 }
 
 /* The op after the next n ops at this level (a LOOP counts as one, with its body) */
-static uint32_t skip_ops(uint32_t pc, uint16_t n)
+static uint32_t __not_in_flash_func(skip_ops)(uint32_t pc, uint16_t n)
 {
     while (n-- && pc < script_len) {
         uint8_t op = script[pc];
@@ -396,7 +403,7 @@ static inline void bit_flip(uint8_t *b, uint32_t i) { b[i >> 3] ^= (uint8_t)(1u 
 
 /* One DR scan of `len` bits from bs_img, from Run-Test/Idle back to it; the TDO bits into tdo (packed, word aligned).
  * One PIO set-up for the whole scan (src/jtag_pio.c). false when JTAG isn't connected. */
-static bool bs_scan(uint32_t len, uint32_t *tdo)
+static bool __not_in_flash_func(bs_scan)(uint32_t len, uint32_t *tdo)
 {
 #if PROBE_JTAG
     if (!jtag_gpio_active) return false;
@@ -411,7 +418,7 @@ static bool bs_scan(uint32_t len, uint32_t *tdo)
 }
 
 /* Run a format-1 program; the kept bits into out (count u16, then the bits). false when malformed */
-static bool bs_program(const uint8_t *p, uint32_t n, uint8_t *out, uint16_t *out_len)
+static bool __not_in_flash_func(bs_program)(const uint8_t *p, uint32_t n, uint8_t *out, uint16_t *out_len)
 {
     static uint32_t tdo_w[BS_BITS / 32];
     const uint8_t *tdo = (const uint8_t *)tdo_w;
@@ -450,7 +457,7 @@ static bool bs_program(const uint8_t *p, uint32_t n, uint8_t *out, uint16_t *out
     return true;
 }
 
-static void job(void *arg)
+static void __not_in_flash_func(job)(void *arg)
 {
     (void)arg;
     for (;;) {
@@ -669,7 +676,8 @@ static void handle(const uint8_t *f, uint32_t n)
         wr16(out + 5, RBUF);
         wr32(out + 7, sysinfo_hw->chip_id); /* revision in bits 31:28 */
         wr32(out + 11, clock_get_hz(clk_sys)); /* SWCLK is clk_sys / (4 n), probe.c */
-        send_frame(out, 15, NULL, 0);
+        out[15] = DORY_OPS;
+        send_frame(out, 16, (const uint8_t *)PROBE_VERSION, sizeof(PROBE_VERSION) - 1);
         break;
     case 0x01:
         out[0] = 0x01;
@@ -847,12 +855,22 @@ static void handle(const uint8_t *f, uint32_t n)
     case 0x05:
         if (n < 3 || f[1] >= 30) return;
         if (!dory_lock_pins_ok(1u << f[1])) { out[0] = 0x85; send_frame(out, 1, NULL, 0); break; }
-        gpio_init(f[1]);
+        /* G7399: gpio_init() makes the pin an input (and its output low) first, so driving a pin that was already
+         * driven floated it for a moment. Every new `dory` process drives --tap-enable again, and with an
+         * MPC5777C's JCOMP held high over a halted core the board's pull-down sometimes won that moment: the JTAGC
+         * went through reset and the FCCU flagged NCF 9 (spurious debug), about 1 process in 120. So a drive now
+         * sets the level, then the direction, then hands the pin to SIO, never an input in between. */
+        if (f[2] == 0) {
+            gpio_init(f[1]);
+            gpio_set_dir(f[1], GPIO_IN);
+        } else {
+            gpio_put(f[1], f[2] == 2);
+            gpio_set_dir(f[1], GPIO_OUT);
+            gpio_set_function(f[1], GPIO_FUNC_SIO);
+        }
 #if PICO_RP2350
         hw_clear_bits(&pads_bank0_hw->io[f[1]], PADS_BANK0_GPIO0_ISO_BITS);
 #endif
-        if (f[2] == 0) gpio_set_dir(f[1], GPIO_IN);
-        else { gpio_put(f[1], f[2] == 2); gpio_set_dir(f[1], GPIO_OUT); }
         out[0] = 0x05;
         send_frame(out, 1, NULL, 0);
         break;

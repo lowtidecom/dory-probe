@@ -1,0 +1,48 @@
+00000000 <_start>:
+   0:	70 62 e0 07 	e_lis   r3,4103
+   4:	7c 70 9b a6 	mtspr   624,r3
+   8:	70 70 e0 00 	e_lis   r3,32768
+   c:	70 60 c1 00 	e_or2i  r3,256
+  10:	7c 71 9b a6 	mtmas1  r3
+  14:	70 6a e0 01 	e_lis   r3,20481
+  18:	7c 72 9b a6 	mtspr   626,r3
+  1c:	70 68 e0 01 	e_lis   r3,16385
+  20:	70 60 c0 3f 	e_or2i  r3,63
+  24:	7c 73 9b a6 	mtspr   627,r3
+  28:	7c 00 04 ac 	msync
+  2c:	7c 00 07 a4 	tlbwe
+  30:	00 01       	se_isync
+  32:	70 80 00 02 	e_li    r4,2
+  36:	7c 00 04 ac 	msync
+  3a:	00 01       	se_isync
+  3c:	7c 92 fb a6 	mtspr   1010,r4
+  40:	00 01       	se_isync
+
+00000042 <inv>:
+  42:	7c 92 fa a6 	mfspr   r4,1010
+  46:	18 84 c8 02 	e_andi. r4,r4,2
+  4a:	7a 02 ff f8 	e_bne   42 <inv>
+  4e:	70 80 00 01 	e_li    r4,1
+  52:	7c 00 04 ac 	msync
+  56:	00 01       	se_isync
+  58:	7c 92 fb a6 	mtspr   1010,r4
+  5c:	00 01       	se_isync
+  5e:	70 aa e0 01 	e_lis   r5,20481
+  62:	70 a1 c0 00 	e_or2i  r5,2048
+  66:	70 ca e0 01 	e_lis   r6,20481
+  6a:	70 c1 c0 40 	e_or2i  r6,2112
+  6e:	70 e8 e0 01 	e_lis   r7,16385
+  72:	70 e1 c0 80 	e_or2i  r7,2176
+  76:	51 05 00 00 	e_lwz   r8,0(r5)
+  7a:	51 06 00 00 	e_lwz   r8,0(r6)
+  7e:	70 60 00 00 	e_li    r3,0
+
+00000082 <loop>:
+  82:	18 63 80 01 	e_addi  r3,r3,1
+  86:	54 65 00 00 	e_stw   r3,0(r5)
+  8a:	54 66 00 00 	e_stw   r3,0(r6)
+  8e:	7c 00 30 ac 	dcbf    0,r6
+  92:	7c 00 04 ac 	msync
+  96:	54 67 00 00 	e_stw   r3,0(r7)
+  9a:	79 ff ff e8 	e_b     82 <loop>
+	...

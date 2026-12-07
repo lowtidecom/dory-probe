@@ -1,0 +1,1 @@
+{"command":"e200 etpu regs","elapsed_ms":212,"error":{"hint":"give --cpba, the serviced channel's","kind":"not_found","message":"the nonce 0xa55d40 isn't in any enabled channel's frame (CPBAs )"},"findings":[],"level":null,"ok":false,"part":null,"probe":"1C3EB85637B5D9F5","result":{"idcode":"0x1837701d","tap_enable_kept":true},"tck_khz":5000,"warnings":[]}

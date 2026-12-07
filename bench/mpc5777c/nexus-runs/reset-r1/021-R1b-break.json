@@ -1,0 +1,1 @@
+{"command":"e200 break","elapsed_ms":181,"error":{"hint":null,"kind":"wire_error","message":"transport: IAC2 reads back 0x00000000, not 0x0081ab2e: this core may not have it"},"findings":[],"level":null,"ok":false,"part":null,"probe":"1C3EB85637B5D9F5","result":{"idcode":"0x1837701d","tap_enable_kept":true},"tck_khz":5000,"warnings":[]}

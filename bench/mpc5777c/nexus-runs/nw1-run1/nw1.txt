@@ -1,0 +1,31 @@
+b1      20 b1-loop flash ok
+b1      20 b1-loop siu ok
+b1      20 b1-loop sram ok
+b1 loop halted at 8497986
+b1       4 b1-wait flash DIFF
+b1      16 b1-wait flash ok
+b1      20 b1-wait siu DIFF
+b1      20 b1-wait sram DIFF
+b1 wait halt 1 at {"pc":null,"msr":null,"srr0":null}
+b1 wait halt 2 at {"pc":null,"msr":null,"srr0":null}
+b1 wait halt 3 at {"pc":null,"msr":null,"srr0":null}
+b2      20 b2-loop flash DIFF
+b2      20 b2-loop siu DIFF
+b2      20 b2-loop sram DIFF
+b2 loop halted at 1074262020
+b2      20 b2-wait flash DIFF
+b2      20 b2-wait siu DIFF
+b2      20 b2-wait sram DIFF
+b2 wait halt 1 at {"pc":null,"msr":null,"srr0":null}
+b2 wait halt 2 at {"pc":null,"msr":null,"srr0":null}
+b2 wait halt 3 at {"pc":null,"msr":null,"srr0":null}
+b3      20 b3-loop flash DIFF
+b3      20 b3-loop siu DIFF
+b3      20 b3-loop sram DIFF
+b3 loop halted at null
+b3      20 b3-wait flash DIFF
+b3      20 b3-wait siu DIFF
+b3      20 b3-wait sram DIFF
+b3 wait halt 1 at {"pc":null,"msr":null,"srr0":null}
+b3 wait halt 2 at {"pc":null,"msr":null,"srr0":null}
+b3 wait halt 3 at {"pc":null,"msr":null,"srr0":null}

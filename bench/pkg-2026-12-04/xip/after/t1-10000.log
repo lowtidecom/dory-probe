@@ -1,0 +1,5 @@
+trigger on GP14, high for 1000 ns, 10000.000 us (1500000 cycles of 150000000 Hz = 10000000.0 ns) after nRESET's release
+shot 1: released at 54885279 us, the shot took 10048 us by the probe's clock
+shot 2: released at 54915730 us, the shot took 10048 us by the probe's clock
+shot 3: released at 54946129 us, the shot took 10066 us by the probe's clock
+rc=0 wall=0.201s

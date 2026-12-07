@@ -1,0 +1,46 @@
+# The MPC5777C-DEVB (SCH-29962 Rev A2) for `dory check --pins --board`: the pins with something on them, from the
+# dulse board file hw/boards/mpc5777c-devb.toml (dulse ff09f3cb). Every row is "pull": never driven, the walk only
+# pulls them. Pins not listed are taken as headers only (the eTPU/eMIOS/DSPI headers, the motor connector with
+# nothing plugged in, J35's MDO): a pin the pull pass finds floating is driven, one at a time.
+pin,test,net,expect,why
+SCKB,pull,SBC_SPI,,"DSPI_B to U3 (FS65 SBC) through J43, shunts drawn closed, and SCKB/SOUTB/SINB also to U6's SPI: a stray frame could reconfigure the SBC that powers the MCU, so never driven (sheet 6, 8)"
+SOUTB,pull,SBC_SPI,,"DSPI_B to U3 (FS65 SBC) through J43, shunts drawn closed, and SCKB/SOUTB/SINB also to U6's SPI: a stray frame could reconfigure the SBC that powers the MCU, so never driven (sheet 6, 8)"
+SINB,pull,SBC_SPI,,"DSPI_B to U3 (FS65 SBC) through J43, shunts drawn closed, and SCKB/SOUTB/SINB also to U6's SPI: a stray frame could reconfigure the SBC that powers the MCU, so never driven (sheet 6, 8)"
+PCSB0,pull,SBC_SPI,,"DSPI_B to U3 (FS65 SBC) through J43, shunts drawn closed, and SCKB/SOUTB/SINB also to U6's SPI: a stray frame could reconfigure the SBC that powers the MCU, so never driven (sheet 6, 8)"
+PCSB1,pull,CAN_FD_CS,,U6 TJA1145 SCSN on DSPI_B (sheet 8): never driven
+ETPUA3,pull,FCCU_E0_E1,,"FCCU error outputs to U3 IO_2/IO_3 through J42 (drawn fitted) and U7 B3/B4: a drive could trip the SBC's fail-safe, so never driven (sheets 4, 6, 10)"
+ETPUA11,pull,FCCU_E0_E1,,"FCCU error outputs to U3 IO_2/IO_3 through J42 (drawn fitted) and U7 B3/B4: a drive could trip the SBC's fail-safe, so never driven (sheets 4, 6, 10)"
+ETPUA10,pull,FCCU_EIN,,"SBC_FS0_B (U3 FS0B, R48 5.1 kohm up) through J43 11-12 and R9: the SBC drives it (sheet 6)"
+CNTXA,pull,CAN_FD_TXD,,U6 TJA1145 TXD through J60 (1-2 = CNTXA drawn): never driven (sheet 8)
+CNTXB,pull,CAN_FD_TXD,,U6 TJA1145 TXD through J60 (1-2 = CNTXA drawn): never driven (sheet 8)
+CNRXA,pull,CAN_FD_RXD,,U6 RXD output through J58 (sheet 8)
+CNRXB,pull,CAN_FD_RXD,,U6 RXD output through J58 (sheet 8)
+CNTXC,pull,CAN_SBC_TXD,,U3's CAN TXD through J50 (1-2 = CNTXD drawn): never driven (sheet 6)
+CNTXD,pull,CAN_SBC_TXD,,U3's CAN TXD through J50 (1-2 = CNTXD drawn): never driven (sheet 6)
+CNRXC,pull,CAN_SBC_RXD,,U3's CAN RXD output through J48 (sheet 6)
+CNRXD,pull,CAN_SBC_RXD,,U3's CAN RXD output through J48 (sheet 6)
+TXDC,pull,LIN,,"U3's LIN TXDL/RXDL through J54/J51, drawn open (sheet 6): left undriven anyway"
+RXDC,pull,LIN,,"U3's LIN TXDL/RXDL through J54/J51, drawn open (sheet 6): left undriven anyway"
+TXDA,pull,UART_TX,,"FT232 RXD through R22 1 kohm; the pad is at 5 V and the FT232 at 3.3 V (G6967): never driven (sheets 4, 5)"
+RXDA,pull,UART_RX,,FT232 TXD through R23 1 kohm (sheet 5)
+FEC_TX_EN,pull,ETH_TX,,"U4 TJA1100 inputs through 50 ohm: a drive would send on the 100BASE-T1 link, so never driven (sheet 7)"
+FEC_TXD0,pull,ETH_TX,,"U4 TJA1100 inputs through 50 ohm: a drive would send on the 100BASE-T1 link, so never driven (sheet 7)"
+FEC_TXD1,pull,ETH_TX,,"U4 TJA1100 inputs through 50 ohm: a drive would send on the 100BASE-T1 link, so never driven (sheet 7)"
+PCSA2,pull,ETH_TX,,"U4 TJA1100 inputs through 50 ohm: a drive would send on the 100BASE-T1 link, so never driven (sheet 7)"
+PCSA5,pull,ETH_TX,,"U4 TJA1100 inputs through 50 ohm: a drive would send on the 100BASE-T1 link, so never driven (sheet 7)"
+FEC_RX_DV,pull,ETH_RX,,"U4 TJA1100 outputs through 50 ohm (RX_DV, RXD0-3, RX_CLK) (sheet 7)"
+FEC_RXD0,pull,ETH_RX,,"U4 TJA1100 outputs through 50 ohm (RX_DV, RXD0-3, RX_CLK) (sheet 7)"
+FEC_RXD1,pull,ETH_RX,,"U4 TJA1100 outputs through 50 ohm (RX_DV, RXD0-3, RX_CLK) (sheet 7)"
+PCSB5,pull,ETH_RX,,"U4 TJA1100 outputs through 50 ohm (RX_DV, RXD0-3, RX_CLK) (sheet 7)"
+PCSB2,pull,ETH_RX,,"U4 TJA1100 outputs through 50 ohm (RX_DV, RXD0-3, RX_CLK) (sheet 7)"
+PCSA4,pull,ETH_RX,,"U4 TJA1100 outputs through 50 ohm (RX_DV, RXD0-3, RX_CLK) (sheet 7)"
+PCSB4,pull,ETH_MDIO,,U4 MDC and MDIO (sheet 7): never driven
+PCSA3,pull,ETH_MDIO,,U4 MDC and MDIO (sheet 7): never driven
+BOOTCFG0,pull,BOOT_CFG,,"J66/J67 10 kohm straps, drawn to GND (sheets 4, 11): sampled at reset; pulled only"
+BOOTCFG1,pull,BOOT_CFG,,"J66/J67 10 kohm straps, drawn to GND (sheets 4, 11): sampled at reset; pulled only"
+PLLCFG0,pull,SIPI,,"SIPI nets to sheet 10 (PLLCFG2 = SIPI_REFCLK, also U7 TXB0108 B5): pulled only"
+PLLCFG1,pull,SIPI,,"SIPI nets to sheet 10 (PLLCFG2 = SIPI_REFCLK, also U7 TXB0108 B5): pulled only"
+PLLCFG2,pull,SIPI,,"SIPI nets to sheet 10 (PLLCFG2 = SIPI_REFCLK, also U7 TXB0108 B5): pulled only"
+WKPCFG,pull,SIPI_RX_N,,SIPI_RX_N and through R11 NMI_B (J46 open): pulled only
+EMIOS14,pull,M_IRQ,,"motor-board IRQ nets (sheet 10), J30/J31 to the header drawn open: pulled only"
+EMIOS15,pull,M_IRQ,,"motor-board IRQ nets (sheet 10), J30/J31 to the header drawn open: pulled only"

@@ -6,7 +6,7 @@
     "error": {
       "hint": "dory flash FILE ADDR plans the same way as it writes, and skips what is already there",
       "kind": "unsupported",
-      "message": "dory flash plan is a Cortex-M's for now: an e200's plan reads each sector's CRC-32 with the routine, which halts the core"
+      "message": "dory flash plan on an MPC56xx: its plan reads each sector's CRC-32 with the routine, which halts the core"
     },
     "findings": [],
     "level": null,

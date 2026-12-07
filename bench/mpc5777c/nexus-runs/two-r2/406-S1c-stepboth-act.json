@@ -1,0 +1,1 @@
+{"command":"e200 step","elapsed_ms":191,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"cores":[{"cpu":0,"halted":true,"osr":"0x209 [MCLK DEBUG]","pc":"0x40010064","tb":null},{"cpu":1,"halted":true,"osr":"0x209 [MCLK DEBUG]","pc":"0x400101b2","tb":null}],"idcode":"0x1837701d","tap_enable_kept":true},"tck_khz":5000,"warnings":[]}

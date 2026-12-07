@@ -1,0 +1,7 @@
+status1 0
+halt1 1
+op10 0
+ncf 0
+reset 0
+status 0
+pcfifo 0

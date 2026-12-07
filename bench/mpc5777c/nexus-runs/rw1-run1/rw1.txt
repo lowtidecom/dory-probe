@@ -1,0 +1,18 @@
+b1 set       null null null 
+b1 control   null null null 
+b1 RESET_B   null null null 
+b1 set again null null null 
+b1 SSR       null null null 
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+b2 set       null null null 
+b2 control   null null null 
+b2 RESET_B   null null null 
+b2 set again null null null 
+b2 SSR       null null null 
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+b3 set       null null null 
+b3 control   null null null 
+b3 RESET_B   null null null 
+b3 set again null null null 
+b3 SSR       null null null 
+IDCODE 0x1837701d  OSR 0x201 [MCLK]

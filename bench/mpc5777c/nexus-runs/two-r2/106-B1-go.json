@@ -1,0 +1,1 @@
+{"command":"e200 go","elapsed_ms":176,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"cores":[{"cpu":0,"halted":false,"osr":"0x201 [MCLK]","pc":null,"tb":null},{"cpu":1,"halted":false,"osr":"0x201 [MCLK]","pc":null,"tb":null}],"idcode":"0x1837701d","par_osr":"0x201"},"tck_khz":5000,"warnings":[]}

@@ -1,0 +1,18 @@
+pad  name       PCR     PA OBE IBE ODE pull       GPDO GPDI
+445  ETPUC4     0x0003 0  0   0   0   up         0    0
+440  -          0x0003 0  0   0   0   up         0    0
+449  ETPUC8     0x0003 0  0   0   0   up         0    0
+450  -          0x0003 0  0   0   0   up         0    0
+451  ETPUC10    0x0003 0  0   0   0   up         0    0
+462  ETPUC21    0x0003 0  0   0   0   up         0    0
+463  ETPUC22    0x0003 0  0   0   0   up         0    0
+193  EMIOS14    0x0003 0  0   0   0   up         0    0
+93   SCKA       0x0003 0  0   0   0   up         0    0
+94   SINA       0x0003 0  0   0   0   up         0    0
+95   SOUTA      0x0003 0  0   0   0   up         0    0
+96   PCSA0      0x0003 0  0   0   0   up         0    0
+235  SCKC       0x0003 0  0   0   0   up         0    0
+236  SINC       0x0003 0  0   0   0   up         0    0
+237  SOUTC      0x0003 0  0   0   0   up         0    0
+238  PCSC0      0x0003 0  0   0   0   up         0    0
+IMUX0 0x00000000  IMUX1 0x00000000  IMUX2 0x00000000  IMUX3 0x00000000  IMUX4 0x00000000  IMUX5 0x00000000  IMUX7 0x00000000  IMUX10 0x00000000  IMUX12 0x00000000

@@ -1,0 +1,1 @@
+{"command":"e200 run-ram","elapsed_ms":554,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"at":"0x40010000","bam_mmu":true,"bytes":2240,"entry":"0x40010000","idcode":"0x1837701d","running":true},"tck_khz":5000,"warnings":[]}

@@ -1,0 +1,1 @@
+{"command":"e200 breaks","elapsed_ms":174,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"idcode":"0x1837701d","points":{"breaks":[[2,"0x0081ab2e"]],"watches":[]},"tap_enable_kept":true},"tck_khz":5000,"warnings":[]}

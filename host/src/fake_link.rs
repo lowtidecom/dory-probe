@@ -31,6 +31,9 @@ pub struct FakeDory<T: Transport + ?Sized> {
     pub t: Shared<T>,
     pub serial: String,
     pub engine_version: u8,
+    /// INFO's ops byte (link.rs OPS unless a test wants a stale Dory) and the build it names
+    pub ops: u8,
+    pub build: String,
     pub clk_sys: u32,
     pub chip_id: u32,
     /// The pins the target holds high and low (bit n is GPn); the others keep what Dory's pull left
@@ -70,6 +73,8 @@ impl<T: Transport + ?Sized> FakeDory<T> {
             t,
             serial: serial.into(),
             engine_version: 2,
+            ops: crate::link::OPS,
+            build: "fake".into(),
             clk_sys: 150_000_000,
             chip_id: 0x0000_4927,
             held_high: (1 << 1) | (1 << 3) | (1 << 6),
@@ -205,6 +210,8 @@ impl<T: Transport + ?Sized> FakeDory<T> {
                 f.extend(1040u16.to_le_bytes());
                 f.extend(self.chip_id.to_le_bytes());
                 f.extend(self.clk_sys.to_le_bytes());
+                f.push(self.ops);
+                f.extend(self.build.as_bytes());
                 f
             }
             0x01 => {
@@ -335,10 +342,10 @@ impl<T: Transport + ?Sized> FakeDory<T> {
             // LAARM, LASTAT, LAREAD, LASTOP, LAMARKS (firmware dory_la.c): done at once, every pin high. Never
             // armed (each command's link is a new fake), it answers as if GP0-GP7 had been taken at 1 MHz.
             0x13 => {
-                self.la = Some((p[1], p[2], u32::from_le_bytes([p[6], p[7], p[8], p[9]]).min(63 * 1024), p[10], p[11]));
+                self.la = Some((p[1], p[2], u32::from_le_bytes([p[6], p[7], p[8], p[9]]).min(crate::la::MAX_WORDS), p[10], p[11]));
                 self.la_div = (u16::from_le_bytes([p[3], p[4]]) as u32) << 8 | p[5] as u32;
                 let mut f = vec![0x13, 0];
-                f.extend((63 * 1024u32).to_le_bytes());
+                f.extend(crate::la::MAX_WORDS.to_le_bytes());
                 f
             }
             0x14 => {

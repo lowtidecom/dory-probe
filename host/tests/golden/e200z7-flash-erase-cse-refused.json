@@ -1,0 +1,25 @@
+{
+  "exit": 1,
+  "json": {
+    "command": "flash erase",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "refused_by_policy",
+      "message": "transport: refused: 0x00600000 is the High blocks, the CSE's (their keys): never written here"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": {
+      "by": "IDCODE 0x1837701d",
+      "name": "mpc5777c",
+      "part_source": "builtin",
+      "title": "MPC5777C (2x e200z759n3)"
+    },
+    "probe": "FAKE0001",
+    "result": {},
+    "tck_khz": null,
+    "warnings": []
+  }
+}

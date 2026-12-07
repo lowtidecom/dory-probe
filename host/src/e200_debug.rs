@@ -20,6 +20,7 @@ fn err(s: impl Into<String>) -> Error {
 }
 
 const IAC: [(u16, u32); 4] = [(rs::IAC1, dbcr0::IAC1), (rs::IAC2, dbcr0::IAC2), (rs::IAC3, dbcr0::IAC3), (rs::IAC4, dbcr0::IAC4)];
+const IAC_AT: [&str; 4] = ["IAC1 (the pc is its address)", "IAC2 (the pc is its address)", "IAC3 (the pc is its address)", "IAC4 (the pc is its address)"];
 const DAC: [(u16, u32, u32); 2] = [(rs::DAC1, dbcr0::DAC1R, dbcr0::DAC1W), (rs::DAC2, dbcr0::DAC2R, dbcr0::DAC2W)];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -69,6 +70,10 @@ pub fn set_break<J: Jtag>(o: &mut Once<J>, addr: u32) -> Result<usize, Error> {
     if addr & 1 != 0 {
         return Err(err(format!("{addr:#010x}: instructions are halfword aligned")));
     }
+    o.while_halted(|o| set_break_halted(o, addr))
+}
+
+fn set_break_halted<J: Jtag>(o: &mut Once<J>, addr: u32) -> Result<usize, Error> {
     let en = enables(o)?;
     for (k, (r, bit)) in IAC.iter().enumerate() {
         if en & bit != 0 && o.read32(*r)? == addr {
@@ -78,6 +83,9 @@ pub fn set_break<J: Jtag>(o: &mut Once<J>, addr: u32) -> Result<usize, Error> {
     for k in [1, 2, 3, 0] {
         let (r, bit) = IAC[k];
         if en & bit == 0 {
+            // EDM first: right after a reset EDM is clear and the z7 drops an IAC write (reads back 0, 2026-12-05
+            // R0/R1 on the DEVB), as run_until found
+            o.set_dbcr0(en)?;
             o.write32(r, addr)?;
             o.set_dbcr0(en | bit)?;
             if o.read32(r)? != addr {
@@ -91,6 +99,10 @@ pub fn set_break<J: Jtag>(o: &mut Once<J>, addr: u32) -> Result<usize, Error> {
 
 /// A data watchpoint on accesses to `addr` in the first free DAC. Returns the slot (1-2).
 pub fn set_watch<J: Jtag>(o: &mut Once<J>, addr: u32, a: Access) -> Result<usize, Error> {
+    o.while_halted(|o| set_watch_halted(o, addr, a))
+}
+
+fn set_watch_halted<J: Jtag>(o: &mut Once<J>, addr: u32, a: Access) -> Result<usize, Error> {
     let en = enables(o)?;
     for (k, (r, rd, wr)) in DAC.iter().enumerate() {
         if en & (rd | wr) == 0 {
@@ -112,6 +124,10 @@ pub fn set_watch<J: Jtag>(o: &mut Once<J>, addr: u32, a: Access) -> Result<usize
 
 /// Clear the breakpoints and watchpoints at `addr` (all of them with None); returns how many
 pub fn clear<J: Jtag>(o: &mut Once<J>, addr: Option<u32>) -> Result<usize, Error> {
+    o.while_halted(|o| clear_halted(o, addr))
+}
+
+fn clear_halted<J: Jtag>(o: &mut Once<J>, addr: Option<u32>) -> Result<usize, Error> {
     let mut en = enables(o)?;
     let mut n = 0;
     for (r, bit) in IAC {
@@ -128,6 +144,70 @@ pub fn clear<J: Jtag>(o: &mut Once<J>, addr: Option<u32>) -> Result<usize, Error
     }
     o.set_dbcr0(en)?;
     Ok(n)
+}
+
+/// Clear the instruction breakpoints (IACs) at `addr`, leaving any watchpoint there; returns how many
+pub fn clear_break<J: Jtag>(o: &mut Once<J>, addr: u32) -> Result<usize, Error> {
+    o.while_halted(|o| {
+        let mut en = enables(o)?;
+        let mut n = 0;
+        for (r, bit) in IAC {
+            if en & bit != 0 && o.read32(r)? == addr {
+                en &= !bit;
+                n += 1;
+            }
+        }
+        o.set_dbcr0(en)?;
+        Ok(n)
+    })
+}
+
+/// Clear the data watchpoints (DACs) on `addr` set for access `a`, leaving breakpoints; returns how many
+pub fn clear_watch<J: Jtag>(o: &mut Once<J>, addr: u32, a: Access) -> Result<usize, Error> {
+    o.while_halted(|o| {
+        let mut en = enables(o)?;
+        let mut n = 0;
+        for (r, rd, wr) in DAC {
+            let bits = match a {
+                Access::Read => rd,
+                Access::Write => wr,
+                Access::Any => rd | wr,
+            };
+            if en & (rd | wr) == bits && o.read32(r)? == addr {
+                en &= !bits;
+                n += 1;
+            }
+        }
+        o.set_dbcr0(en)?;
+        Ok(n)
+    })
+}
+
+/// On a halted core: the data watchpoint that stopped it, as (DAC slot 1-2, its address, the access that hit), from
+/// the event status. If that's empty (the z7's EDBSR0 doesn't outlive the JTAGC taking the TAP back) and exactly one
+/// DAC is set with no IAC at the pc, that one, with the access it was set for. None for anything else.
+pub fn watch_hit<J: Jtag>(o: &mut Once<J>) -> Result<Option<(usize, u32, Access)>, Error> {
+    let d = o.events()?;
+    for (k, (r, _, _)) in DAC.iter().enumerate() {
+        let (rb, wb) = if k == 0 { (dbsr::DAC1R, dbsr::DAC1W) } else { (dbsr::DAC2R, dbsr::DAC2W) };
+        let a = match (d & rb != 0, d & wb != 0) {
+            (true, true) => Access::Any,
+            (true, false) => Access::Read,
+            (false, true) => Access::Write,
+            _ => continue,
+        };
+        return Ok(Some((k + 1, o.read32(*r)?, a)));
+    }
+    if d != 0 {
+        return Ok(None);
+    }
+    let p = points(o)?;
+    let pc = o.entry.map(|e| e.pc);
+    if p.watches.len() != 1 || p.breaks.iter().any(|(_, a)| Some(u32::from_str_radix(a.trim_start_matches("0x"), 16).unwrap_or(0)) == pc) {
+        return Ok(None);
+    }
+    let (k, a, acc) = &p.watches[0];
+    Ok(Some((*k, u32::from_str_radix(a.trim_start_matches("0x"), 16).unwrap_or(0), *acc)))
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -147,8 +227,21 @@ pub fn wait<J: Jtag>(o: &mut Once<J>, timeout: Duration) -> Result<Option<Stop>,
         if s.debug() {
             let c = o.read_cpuscr()?;
             o.entry = Some(c);
-            let d = o.read32(rs::DBSR)?;
+            let d = o.events()?;
             let mut why = dbsr::names(d);
+            if why.is_empty() && o.has_edbsr() {
+                // EDBSR0 is cleared with EDBCR0 whenever the JTAGC takes the TAP back, so a hit that happened
+                // under an earlier command has no status left: say which breakpoint is at the pc
+                let en = enables(o)?;
+                for (k, (r, bit)) in IAC.iter().enumerate() {
+                    if en & bit != 0 && o.read32(*r)? == c.pc {
+                        why.push(IAC_AT[k]);
+                    }
+                }
+                if why.is_empty() && en & (dbcr0::DAC1R | dbcr0::DAC1W | dbcr0::DAC2R | dbcr0::DAC2W) != 0 {
+                    why.push("a watchpoint, likely (one is set; the z7 keeps no event status from an earlier command)");
+                }
+            }
             if why.is_empty() {
                 why.push("no DBSR event (OCR[DR], or se_illegal with FDB)");
             }
@@ -322,20 +415,61 @@ pub struct Hit {
     pub pc: u32,
     #[serde(serialize_with = "crate::hex::u32")]
     pub lr: u32,
+    /// The watched word after the store (a single-address watch only: a range doesn't say which word)
     #[serde(serialize_with = "crate::hex::u32")]
     pub value: u32,
+    /// A range watch: r0-r31 at the hit, so the store's address and value can be worked out from the instruction
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gprs: Option<Vec<String>>,
+    /// A range watch: the 8 bytes before the pc (the store is the instruction that ends there), hex
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
 }
 
-/// `dory capture` for the e200: a write watchpoint on `addr`; at each hit the PC (the instruction after the
-/// store), LR and the word stored, then the core runs on. Host-driven: each hit costs a halt and a resume
-/// over JTAG (tens of ms), so a fast loop is sampled, not followed. The watchpoint is cleared after. `each` sees
-/// every hit as it comes.
-pub fn capture<J: Jtag>(o: &mut Once<J>, addr: u32, count: usize, timeout: Duration, each: &mut dyn FnMut(&Hit)) -> Result<Vec<Hit>, Error> {
+/// DBCR2[DAC12M] (bits 8-9): 0b10 is DAC1 <= EA < DAC2, the two DACs as one range
+const DBCR2_DAC12M: u32 = 0x00C0_0000;
+const DBCR2_DAC_RANGE: u32 = 0x0080_0000;
+
+/// What [`capture`] watches: one word, or every store in [lo, hi)
+#[derive(Debug, Clone, Copy)]
+pub enum Watch {
+    Word(u32),
+    Range(u32, u32),
+}
+
+/// `dory capture` for the e200: a write watchpoint on a word or a range; at each hit the PC (the instruction after
+/// the store), LR and for a word the value stored, for a range r0-r31 and the code before the pc, then the core runs
+/// on. Host-driven: each hit costs a halt and a resume over JTAG (tens of ms), so a fast loop is sampled, not
+/// followed. The watchpoint is cleared after. `quiet`: a `timeout` with no hit ends the capture with what it has
+/// (a boot's writes, then nothing), instead of an error. `each` sees every hit as it comes.
+pub fn capture<J: Jtag>(o: &mut Once<J>, w: Watch, read: bool, count: usize, timeout: Duration, quiet: bool, each: &mut dyn FnMut(&Hit)) -> Result<Vec<Hit>, Error> {
+    let (en1, en2) = if read { (dbcr0::DAC1R, dbcr0::DAC2R) } else { (dbcr0::DAC1W, dbcr0::DAC2W) };
     let was_halted = o.halted();
     if !was_halted {
         o.halt()?;
     }
-    set_watch(o, addr, Access::Write)?;
+    let (addr, dbcr2) = match w {
+        Watch::Word(a) => {
+            set_watch(o, a, if read { Access::Read } else { Access::Write })?;
+            (a, None)
+        }
+        Watch::Range(lo, hi) => {
+            if enables(o)? & (dbcr0::DAC1R | dbcr0::DAC1W | dbcr0::DAC2R | dbcr0::DAC2W) != 0 {
+                return Err(err("a range takes both data watchpoints (DAC1-2): clear them first"));
+            }
+            let old = o.read32(rs::DBCR2)?;
+            o.write32(rs::DAC1, lo)?;
+            o.write32(rs::DAC2, hi)?;
+            o.write32(rs::DBCR2, old & !DBCR2_DAC12M | DBCR2_DAC_RANGE)?;
+            let en = enables(o)?;
+            o.set_dbcr0(en | en1 | en2)?;
+            let back = (o.read32(rs::DAC1)?, o.read32(rs::DAC2)?, o.read32(rs::DBCR2)? & DBCR2_DAC12M);
+            if back != (lo, hi, DBCR2_DAC_RANGE) {
+                return Err(err(format!("DAC1 {:#010x} DAC2 {:#010x} DAC12M {:#x} read back: not the range asked for", back.0, back.1, back.2 >> 22)));
+            }
+            (lo, Some(old))
+        }
+    };
     let t = Instant::now();
     let mut hits = vec![];
     let r = (|| -> Result<(), Error> {
@@ -346,17 +480,35 @@ pub fn capture<J: Jtag>(o: &mut Once<J>, addr: u32, count: usize, timeout: Durat
             o.resume()?;
             let Some(s) = wait(o, timeout)? else {
                 o.halt()?;
-                return Err(Error::Timeout(format!("no store to {addr:#010x} in {timeout:?} (after {} hits)", hits.len())));
+                if quiet {
+                    return Ok(());
+                }
+                return Err(Error::Timeout(format!("no {} {addr:#010x} in {timeout:?} (after {} hits)", if read { "load from" } else { "store to" }, hits.len())));
             };
             let lr = o.read_spr(spr::LR)?;
-            let value = o.read32_mem(addr)?;
-            let h = Hit { t_s: t.elapsed().as_secs_f64(), pc: s.pc, lr, value };
+            let h = match w {
+                Watch::Word(a) => Hit { t_s: t.elapsed().as_secs_f64(), pc: s.pc, lr, value: o.read32_mem(a)?, gprs: None, code: None },
+                Watch::Range(..) => {
+                    let g = (0..32).map(|n| o.read_gpr(n).map(|v| format!("{v:#010x}"))).collect::<Result<Vec<_>, _>>()?;
+                    let code = o.read_bytes(s.pc.wrapping_sub(8), 8).map(|b| b.iter().map(|x| format!("{x:02x}")).collect::<String>()).unwrap_or_default();
+                    Hit { t_s: t.elapsed().as_secs_f64(), pc: s.pc, lr, value: 0, gprs: Some(g), code: Some(code) }
+                }
+            };
             each(&h);
             hits.push(h);
         }
         Ok(())
     })();
-    clear(o, Some(addr))?;
+    match dbcr2 {
+        None => {
+            clear(o, Some(addr))?;
+        }
+        Some(old) => {
+            let en = enables(o)?;
+            o.set_dbcr0(en & !(en1 | en2))?;
+            o.write32(rs::DBCR2, old)?;
+        }
+    }
     if !was_halted {
         o.resume()?;
     }
@@ -419,6 +571,9 @@ pub fn tck_plan<T: Transport, R: crate::e200_fast::Runner<T>>(
     let slow = slow_khz * 1000;
     let was_running = !o.halted();
     if was_running {
+        if let Some(at) = nexus_reference(&o) {
+            return tck_plan_nexus(o, clk_sys, slow_khz, steps, plan, bits, (at, ram.1));
+        }
         o.halt()?;
     }
     o.j.dap.swj_clock(slow)?;
@@ -436,10 +591,11 @@ pub fn tck_plan<T: Transport, R: crate::e200_fast::Runner<T>>(
     // park before every release: the entry image (PC, MSR) and the clobbered GPRs go back, or the next attach
     // reads the state the debugger's own instructions left (a PC of 0x80000008 on the board, 2026-11-30)
     o.park()?;
+    let aux = o.aux_ir;
     let mut j = o.release()?;
     let want = vec![Some(e200::idcode(&mut j)?)];
     let expect = tck::bypass_loopback(&mut j.dap, bits, 1, None)?.delay;
-    let mut state = Some(Once::attach(j, false)?);
+    let mut state = Some(Once::attach_core(j, false, aux)?);
     let mut broken: Option<Error> = None;
     let mut seed = 2u32;
     let s = tck::run(steps, plan, |k| tck::jtag_actual_hz(clk_sys, k * 1000), |k, full| {
@@ -457,7 +613,7 @@ pub fn tck_plan<T: Transport, R: crate::e200_fast::Runner<T>>(
             v.push(tck::bypass_outcome(tck::bypass_loopback(&mut j.dap, n, seed, expect), expect));
             v.push(tck::idcode_outcome(e200::idcode(&mut j).map(|i| vec![Some(i)]), &want));
             j.dap.swj_clock(slow)?;
-            let mut o = Once::attach(j, false)?;
+            let mut o = Once::attach_core(j, false, aux)?;
             if full && v.iter().all(|x| x.ok) {
                 o.j.dap.swj_clock(k * 1000)?;
                 let got = o.read_words(ram.0, ram.1);
@@ -505,6 +661,84 @@ pub fn tck_plan<T: Transport, R: crate::e200_fast::Runner<T>>(
     Ok((s, o))
 }
 
+/// Where a running z7's clock check reads its reference words, over Nexus: the start of the part file's largest
+/// flash region (on the MPC5777C the Large blocks, with the RCHW). None for a core with no Nexus path here (the
+/// z0h), or no part file with flash.
+fn nexus_reference<J: crate::e200::Jtag>(o: &Once<J>) -> Option<u32> {
+    if !o.has_edbsr() {
+        return None;
+    }
+    let l = crate::parts::active().by_once_id(o.once_id)?;
+    // len(), not size: a region given by its sectors has no size (G7413: High, the CSE's, was picked and machine-checks)
+    l.file.memory.as_ref()?.flash.iter().max_by_key(|r| r.len()).map(|r| r.base)
+}
+
+/// [`tck_plan`] for a running z7: the core is never halted and nothing is written. The memory check is a Nexus
+/// block read of flash at each step, compared with the same words read at the slow clock (bench 2026-12-04:
+/// the old check halted the DEVB's program and wrote its SRAM at 0x40000000).
+fn tck_plan_nexus<T: Transport, R: crate::e200_fast::Runner<T>>(
+    o: Once<crate::e200_fast::EngineJtag<T, R>>,
+    clk_sys: u32,
+    slow_khz: u32,
+    steps: &[u32],
+    plan: crate::tck::Plan,
+    bits: usize,
+    reference_at: (u32, usize),
+) -> Result<(crate::tck::Sweep, Once<crate::e200_fast::EngineJtag<T, R>>), Error> {
+    use crate::e200_nexus::Size;
+    use crate::tck::{self, Outcome};
+    let slow = slow_khz * 1000;
+    let (at, n) = (reference_at.0, reference_at.1 & !1);
+    let mut o = o;
+    o.j.dap.swj_clock(slow)?;
+    let reference = o.nexus_read_words(at, n, Size::Double)?;
+    let aux = o.aux_ir;
+    let mut j = o.release()?;
+    let want = vec![Some(e200::idcode(&mut j)?)];
+    let expect = tck::bypass_loopback(&mut j.dap, bits, 1, None)?.delay;
+    let mut state = Some(Once::attach_core(j, false, aux)?);
+    let mut broken: Option<Error> = None;
+    let mut seed = 2u32;
+    let s = tck::run(steps, plan, |k| tck::jtag_actual_hz(clk_sys, k * 1000), |k, full| {
+        seed += 1;
+        let Some(o) = state.take() else {
+            return vec![Outcome::bad("attach", "the OnCE was lost at an earlier step")];
+        };
+        let mut v = vec![];
+        let r = (|| -> Result<Once<_>, Error> {
+            let mut j = o.release()?;
+            j.dap.swj_clock(k * 1000)?;
+            let bn = if full { bits } else { bits.min(1024) };
+            v.push(tck::bypass_outcome(tck::bypass_loopback(&mut j.dap, bn, seed, expect), expect));
+            v.push(tck::idcode_outcome(e200::idcode(&mut j).map(|i| vec![Some(i)]), &want));
+            j.dap.swj_clock(slow)?;
+            let mut o = Once::attach_core(j, false, aux)?;
+            if full && v.iter().all(|x| x.ok) {
+                o.j.dap.swj_clock(k * 1000)?;
+                let got = o.nexus_read_words(at, n, Size::Double);
+                o.j.dap.swj_clock(slow)?;
+                v.push(tck::pattern_outcome("nexus-read", &reference, got));
+            }
+            Ok(o)
+        })();
+        match r {
+            Ok(o) => state = Some(o),
+            Err(e) => {
+                v.push(Outcome::bad("attach", format!("at the slow clock between checks: {e}")));
+                broken.get_or_insert(e);
+            }
+        }
+        v
+    });
+    let mut o = match (state, broken) {
+        (Some(o), _) => o,
+        (None, Some(e)) => return Err(e),
+        (None, None) => return Err(err("the OnCE was lost during the speed sweep")),
+    };
+    o.j.dap.swj_clock(s.chosen_khz.unwrap_or(steps[0]) * 1000)?;
+    Ok((s, o))
+}
+
 /// A runner that may be Dory's interface (where `--khz auto` keeps its record)
 pub trait MaybeDory {
     fn dory(&mut self) -> Option<&mut (dyn crate::link::Link + 'static)> {
@@ -530,76 +764,128 @@ pub struct E200Target<T: Transport, R: crate::e200_fast::Runner<T>> {
     pub halted_running: bool,
 }
 
-/// The part file's `[clocks]` for the part with this JTAGC IDCODE, if it names the MPC560xB reader (docs/147 §147.5's
-/// named behaviour `mpc560xb-me-cgm`)
+/// The part file's `[clocks]` for the part with this JTAGC IDCODE, if it names a clock reader dory has (docs/147
+/// §147.5's named behaviours: `mpc560xb-me-cgm`, `mpc5777c-siu-plldig`)
 pub fn clocks_for(idcode: u32) -> Option<crate::parts::Clocks> {
-    crate::parts::active().by_idcode(idcode).and_then(|l| l.file.clocks.clone()).filter(|c| c.reader == "mpc560xb-me-cgm")
+    crate::parts::active().by_idcode(idcode).and_then(|l| l.file.clocks.clone()).filter(|c| crate::parts::CLOCK_READERS.iter().any(|r| r.0 == c.reader))
 }
 
-/// The crystal: `DORY_FXOSC_HZ`, else the part file's (the usual board's: the TRK-MPC5606B's 8 MHz)
+/// The crystal: `DORY_FXOSC_HZ`, else the part file's (the usual board's: the TRK-MPC5606B's 8 MHz, the
+/// MPC5777C-DEVB's 40 MHz)
 fn fxosc(c: &crate::parts::Clocks) -> u32 {
     std::env::var("DORY_FXOSC_HZ").ok().and_then(|v| v.parse().ok()).unwrap_or(c.fxosc_hz)
 }
 
-/// An MPC560xB's system clock from its Mode Entry and CGM registers (RM rev 2: ME_GS.S_SYSCLK; FIRC 16 MHz;
-/// FMPLL_CR IDF, ODF, NDIV), at the addresses the part file's `[clocks]` gives: None for a part with no such section
+/// What a clock reader made of its registers
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reading {
+    /// The core clock, when the reader works this source out
+    pub hz: Option<u32>,
+    pub source: String,
+    /// The crystal is in the core clock's path, so a measured core clock gives a measured crystal
+    pub crystal: bool,
+    /// Core clocks per STM count at prescaler 1
+    pub stm_div: u32,
+}
+
+/// The words a reader reads: its names for them and their addresses
+fn clock_words(c: &crate::parts::Clocks) -> Vec<(&'static str, u32)> {
+    let r = |n: &str| c.regs.get(n).copied().unwrap_or(0);
+    match c.reader.as_str() {
+        "mpc5777c-siu-plldig" => {
+            let p = r("plldig");
+            // PLLDIG's 0x0C-0x1C are reserved: a read there is a bus error (bench 2026-12-05)
+            vec![("SIU_SYSDIV", r("sysdiv")), ("SIU_PCSIFR", r("pcsifr")), ("PLL0CR", p), ("PLL0DV", p + 0x08), ("PLL1CR", p + 0x20), ("PLL1DV", p + 0x28), ("PLL1FD", p + 0x30)]
+        }
+        _ => vec![("ME_GS", r("me_gs")), ("FMPLL_CR", r("fmpll_cr"))],
+    }
+}
+
+/// The reader's arithmetic on the words [`clock_words`] names, read in that order
+pub fn work_out(reader: &str, w: &[u32], fxosc: u32) -> Reading {
+    match reader {
+        "mpc5777c-siu-plldig" => mpc5777c_core_hz(w[0], w[1], [w[2], w[3]], [w[4], w[5], w[6]], fxosc),
+        _ => {
+            let s = sysclk_hz(w[0], w[1], fxosc);
+            Reading { crystal: matches!(w[0] & 0xF, 0x2 | 0x4), hz: s.as_ref().map(|s| s.0), source: s.map(|s| s.1).unwrap_or_else(|| format!("S_SYSCLK {:#x} (not worked out here)", w[0] & 0xF)), stm_div: 1 }
+        }
+    }
+}
+
+/// A word for a clock reader: over Nexus when `nexus`, else through the halted core
+fn clk_rd<J: crate::e200::Jtag>(o: &mut Once<J>, nexus: bool, a: u32) -> Result<u32, Error> {
+    Ok(if nexus { o.nexus_read_words(a, 1, crate::e200_nexus::Size::Word)?[0] } else { o.read_words(a, 1)?[0] })
+}
+
+fn clk_wr<J: crate::e200::Jtag>(o: &mut Once<J>, nexus: bool, a: u32, v: u32) -> Result<(), Error> {
+    if nexus { o.nexus_write_words(a, &[v], crate::e200_nexus::Size::Word) } else { o.write_words(a, &[v]) }
+}
+
+/// Run `f` with the clock registers in reach: over Nexus on a running z7 (the core isn't stopped), else with the core
+/// halted and resumed as it was
+fn clk_access<J: crate::e200::Jtag, T>(o: &mut Once<J>, f: impl FnOnce(&mut Once<J>, bool) -> Result<T, Error>) -> Result<T, Error> {
+    let running = !o.halted();
+    let nexus = running && o.has_edbsr();
+    if running && !nexus {
+        o.halt()?;
+    }
+    let r = f(o, nexus);
+    if running && !nexus {
+        o.resume()?;
+    }
+    r
+}
+
+fn read_clock_words<J: crate::e200::Jtag>(o: &mut Once<J>, nexus: bool, c: &crate::parts::Clocks) -> Result<Vec<(&'static str, u32)>, Error> {
+    clock_words(c).into_iter().map(|(n, a)| Ok((n, clk_rd(o, nexus, a)?))).collect()
+}
+
+/// The core clock from the registers the part file's `[clocks]` names: None for a part with no such section
 pub fn core_hz<J: crate::e200::Jtag>(o: &mut Once<J>, idcode: u32) -> Result<Option<(u32, String)>, Error> {
     let Some(c) = clocks_for(idcode) else {
         return Ok(None);
     };
-    let fxosc = fxosc(&c);
-    let was_running = !o.halted();
-    if was_running {
-        o.halt()?;
-    }
-    let r = o.read_words(c.me_gs, 1).and_then(|gs| Ok((gs[0], o.read_words(c.fmpll_cr, 1)?[0])));
-    if was_running {
-        o.resume()?;
-    }
-    let (gs, cr) = r?;
-    Ok(sysclk_hz(gs, cr, fxosc))
+    let w = clk_access(o, |o, nx| read_clock_words(o, nx, &c))?;
+    let r = work_out(&c.reader, &w.iter().map(|x| x.1).collect::<Vec<_>>(), fxosc(&c));
+    Ok(r.hz.map(|h| (h, r.source)))
 }
 
 /// What `dory e200 clocks` measured (Q9)
 #[derive(Debug, Clone, Serialize)]
 pub struct Clocks {
-    pub me_gs: u32,
-    pub fmpll_cr: u32,
-    /// The clock source ME_GS names
+    /// The reader's registers as read, in its order
+    pub registers: Vec<(String, String)>,
+    /// The clock source the registers name
     pub source: String,
     /// The core clock the registers give, with the crystal taken as `fxosc_assumed_hz`
     pub from_registers_hz: Option<u32>,
     pub fxosc_assumed_hz: u32,
-    /// The STM's count over `seconds`, at prescaler 1: the system clock
+    /// The core clock from the STM's count over `seconds` at prescaler 1 (times `stm_div`)
     pub measured_hz: u32,
+    /// Core clocks per STM count: 1 on an MPC560xB, 2 on an MPC5777C (its STM runs on the platform clock)
+    pub stm_div: u32,
     pub seconds: f64,
-    /// The crystal the measurement implies (None on the FIRC: the crystal isn't in the path)
+    /// The crystal the measurement implies (None when the crystal isn't in the path)
     pub fxosc_measured_hz: Option<u32>,
     /// The measured crystal is more than 3% off the one taken
     pub disagrees: bool,
 }
 
-/// Measure the MPC5606BK's system clock with its STM, and from it the crystal (Q9). The core is halted for about
-/// `secs` (the STM counts on: STM_CR.FRZ is cleared for the count) and left as found; STM_CR is put back, and the
-/// count too when the STM was off.
+/// Measure the core clock with the STM, and from it the crystal (Q9). On a running z7 everything goes over Nexus and
+/// the core runs on; otherwise the core is halted for about `secs` (the STM counts on: STM_CR.FRZ is cleared for the
+/// count) and left as found. STM_CR is put back, and the count too when the STM was off.
 pub fn measure_clocks<J: crate::e200::Jtag>(o: &mut Once<J>, idcode: u32, secs: f64) -> Result<Clocks, Error> {
     let c = clocks_for(idcode).ok_or_else(|| err(format!("no part file with a [clocks] section for IDCODE {idcode:#010x}")))?;
     let (stm_cr_at, stm_cnt_at) = (c.stm, c.stm + 4);
     let fxosc = fxosc(&c);
-    let (me_gs, fmpll) = (c.me_gs, c.fmpll_cr);
-    let was_running = !o.halted();
-    if was_running {
-        o.halt()?;
-    }
-    let r = (|| -> Result<Clocks, Error> {
-        let gs = o.read_words(me_gs, 1)?[0];
-        let cr = o.read_words(fmpll, 1)?[0];
-        let stm = o.read_words(stm_cr_at, 2)?;
-        let (stm_cr, stm_cnt) = (stm[0], stm[1]);
-        o.write_words(stm_cr_at, &[0x0000_0001])?; // TEN, prescaler 1, FRZ clear
+    clk_access(o, |o, nx| {
+        let words = read_clock_words(o, nx, &c)?;
+        let reading = work_out(&c.reader, &words.iter().map(|x| x.1).collect::<Vec<_>>(), fxosc);
+        let (stm_cr, stm_cnt) = (clk_rd(o, nx, stm_cr_at)?, clk_rd(o, nx, stm_cnt_at)?);
+        clk_wr(o, nx, stm_cr_at, 0x0000_0001)?; // TEN, prescaler 1, FRZ clear
         let read = |o: &mut Once<J>| -> Result<(u32, crate::clock::Instant), Error> {
             let t = crate::clock::Instant::now();
-            let c = o.read_words(stm_cnt_at, 1)?[0];
+            let c = clk_rd(o, nx, stm_cnt_at)?;
             let half = t.elapsed() / 2;
             Ok((c, t + half))
         };
@@ -611,39 +897,33 @@ pub fn measure_clocks<J: crate::e200::Jtag>(o: &mut Once<J>, idcode: u32, secs: 
             Ok(((b.wrapping_sub(a) as f64 / dt) as u32, dt))
         })();
         // STM_CR first: a timer that was off stops before its count goes back (the other order left it 0.7 ms on)
-        o.write_words(stm_cr_at, &[stm_cr])?;
+        clk_wr(o, nx, stm_cr_at, stm_cr)?;
         if stm_cr & 1 == 0 {
-            o.write_words(stm_cnt_at, &[stm_cnt])?;
+            clk_wr(o, nx, stm_cnt_at, stm_cnt)?;
         }
-        let (hz, dt) = measured?;
-        let regs = sysclk_hz(gs, cr, fxosc);
-        let (idf, odf, ndiv) = ((cr >> 26 & 0xF) + 1, 2u32 << (cr >> 24 & 0x3), cr >> 16 & 0x7F);
-        let xtal = match gs & 0xF {
-            0x2 => Some(hz),
-            0x4 if ndiv > 0 => Some((hz as u64 * idf as u64 * odf as u64 / ndiv as u64) as u32),
+        let (stm_hz, dt) = measured?;
+        let hz = (stm_hz as u64 * reading.stm_div as u64) as u32;
+        let xtal = match reading.hz {
+            Some(r) if reading.crystal && r > 0 => Some((fxosc as u64 * hz as u64 / r as u64) as u32),
             _ => None,
         };
         let disagrees = xtal.is_some_and(|x| (x as f64 - fxosc as f64).abs() > 0.03 * fxosc as f64);
         Ok(Clocks {
-            me_gs: gs,
-            fmpll_cr: cr,
-            source: regs.as_ref().map(|r| r.1.clone()).unwrap_or_else(|| format!("S_SYSCLK {:#x} (not worked out here)", gs & 0xF)),
-            from_registers_hz: regs.map(|r| r.0),
+            registers: words.iter().map(|(n, v)| (n.to_string(), format!("{v:#010x}"))).collect(),
+            source: reading.source,
+            from_registers_hz: reading.hz,
             fxosc_assumed_hz: fxosc,
             measured_hz: hz,
+            stm_div: reading.stm_div,
             seconds: dt,
             fxosc_measured_hz: xtal,
             disagrees,
         })
-    })();
-    if was_running {
-        o.resume()?;
-    }
-    r
+    })
 }
 
-/// [`core_hz`]'s arithmetic: ME_GS's S_SYSCLK picks the source; the FMPLL runs at crystal x NDIV / (IDF + 1) /
-/// 2^(ODF + 1)
+/// [`core_hz`]'s arithmetic on an MPC560xB: ME_GS's S_SYSCLK picks the source; the FMPLL runs at crystal x NDIV /
+/// (IDF + 1) / 2^(ODF + 1)
 pub fn sysclk_hz(gs: u32, fmpll_cr: u32, fxosc: u32) -> Option<(u32, String)> {
     match gs & 0xF {
         0x0 => Some((16_000_000, "the 16 MHz FIRC".to_string())),
@@ -657,6 +937,77 @@ pub fn sysclk_hz(gs: u32, fmpll_cr: u32, fxosc: u32) -> Option<(u32, String)> {
     }
 }
 
+/// An MPC5777C's core clock (RM Rev. 8 ch. 19, §8.2.37, §8.2.52, ch. 21). Fields LSB-numbered:
+/// - SIU_SYSDIV: PLL0SEL 28 (0 XOSC, 1 IRC), PLL1SEL 26 (0 XOSC, 1 PLL0 PHI1), SYSCLKSEL 13:12 (IRC, XOSC, PLL1,
+///   PLL0), SYSCLKDIV 4:2 (/2, /4, /8, /16, then /1), PCSEN 0. Under the PCS (PCSEN) SIU_PCSIFR's PCSMS (2:1) is
+///   the source that drives the clock, in SYSCLKSEL's code.
+/// - PLLxCR CLKCFG 9:8, 11 on. PLL0DV: RFDPHI1 30:27, RFDPHI 21:16, PREDIV 14:12 (0 inhibits), MFD 6:0;
+///   PLL0 PHI = ref x MFD / (PREDIV x RFDPHI), PHI1 the same with RFDPHI1 (Figures 21-9, 21-10).
+/// - PLL1DV: RFDPHI 21:16, MFD 6:0; PLL1FD: FDEN 30, DTHDIS1 17, FRCDIV 11:0; PLL1 PHI = ref x (MFD + FRCDIV/2^12
+///   + 1/2^13 while FDEN with dither) / (2 x RFDPHI) (Figures 21-11, 21-12).
+/// - The STM runs on plat_clk, half the core clock (§19.8, a fixed 2:1); the bench 2026-12-05 counted 25.0 MHz with
+///   the registers giving 50 MHz.
+pub fn mpc5777c_core_hz(sysdiv: u32, pcsifr: u32, pll0: [u32; 2], pll1: [u32; 3], fxosc: u32) -> Reading {
+    const IRC: f64 = 16e6;
+    let x = fxosc as f64;
+    let xm = fxosc / 1_000_000;
+    let on = |cr: u32| cr >> 8 & 3 == 3;
+    // PLL0's PHI and PHI1 and whether the crystal feeds it
+    let pll0_out = || -> Option<(f64, f64, bool, String)> {
+        let dv = pll0[1];
+        let (rfd1, rfd, pre, mfd) = (dv >> 27 & 0xF, dv >> 16 & 0x3F, dv >> 12 & 7, dv & 0x7F);
+        if !on(pll0[0]) || pre == 0 || rfd == 0 {
+            return None;
+        }
+        let (r, xt, rn) = if sysdiv >> 28 & 1 == 1 { (IRC, false, "the 16 MHz IRC".to_string()) } else { (x, true, format!("the {xm} MHz crystal")) };
+        let phi = r * mfd as f64 / (pre * rfd) as f64;
+        let phi1 = if rfd1 == 0 { 0.0 } else { r * mfd as f64 / (pre * rfd1) as f64 };
+        Some((phi, phi1, xt, format!("{rn} x {mfd} / {pre} / {rfd}")))
+    };
+    let pll1_out = || -> Option<(f64, bool, String)> {
+        let (cr, dv, fd) = (pll1[0], pll1[1], pll1[2]);
+        let (rfd, mfd) = (dv >> 16 & 0x3F, dv & 0x7F);
+        if !on(cr) || rfd == 0 {
+            return None;
+        }
+        let (r, xt, rn) = if sysdiv >> 26 & 1 == 1 {
+            let (_, phi1, xt, _) = pll0_out()?;
+            (phi1, xt, format!("PLL0 PHI1 ({:.2} MHz)", phi1 / 1e6))
+        } else {
+            (x, true, format!("the {xm} MHz crystal"))
+        };
+        let frac = if fd >> 30 & 1 == 1 { (fd & 0xFFF) as f64 / 4096.0 + if fd >> 17 & 1 == 0 { 1.0 / 8192.0 } else { 0.0 } } else { 0.0 };
+        let m = mfd as f64 + frac;
+        let ms = if frac == 0.0 { format!("{mfd}") } else { format!("{m:.5}") };
+        Some((r * m / (2 * rfd) as f64, xt, format!("{rn} x {ms} / 2 / {rfd}")))
+    };
+    let pcs = sysdiv & 1 == 1;
+    let sel = if pcs { pcsifr >> 1 & 3 } else { sysdiv >> 12 & 3 };
+    let div = match sysdiv >> 2 & 7 {
+        0 => 2,
+        1 => 4,
+        2 => 8,
+        3 => 16,
+        _ => 1,
+    };
+    let src: Option<(f64, bool, String)> = match sel {
+        0 => Some((IRC, false, "the 16 MHz IRC".into())),
+        1 => Some((x, true, format!("the crystal ({xm} MHz taken)"))),
+        2 => pll1_out().map(|(f, xt, s)| (f, xt, format!("PLL1 ({s})"))),
+        _ => pll0_out().map(|(f, _, xt, s)| (f, xt, format!("PLL0 ({s})"))),
+    };
+    let how = if pcs { " (SIU_PCSIFR: the PCS's switch)" } else { "" };
+    match src {
+        Some((f, xt, s)) => Reading {
+            hz: Some((f / div as f64).round() as u32),
+            source: if div == 1 { format!("{s}{how}") } else { format!("{s} / {div}{how}") },
+            crystal: xt,
+            stm_div: 2,
+        },
+        None => Reading { hz: None, source: format!("{} off or not set up (not worked out here){how}", ["", "", "PLL1", "PLL0"][sel as usize]), crystal: false, stm_div: 2 },
+    }
+}
+
 impl<T: Transport, R: crate::e200_fast::Runner<T>> E200Target<T, R> {
     pub fn id(&mut self, jtagc_idcode: u32) -> Result<String, Error> {
         let o = self.o.as_mut().ok_or_else(|| err("no OnCE"))?;
@@ -664,8 +1015,9 @@ impl<T: Transport, R: crate::e200_fast::Runner<T>> E200Target<T, R> {
     }
     fn run(&mut self, slow: u32, steps: &[u32], plan: crate::tck::Plan, bits: usize, ram: (u32, usize)) -> Result<crate::tck::Sweep, Error> {
         let o = self.o.take().ok_or_else(|| err("the OnCE was lost in an earlier sweep"))?;
-        // tck_plan halts a running core for the whole run (SRAM checks, the park before each release)
-        self.halted_running |= !o.halted();
+        // tck_plan halts a running core for the whole run (SRAM checks, the park before each release), except a
+        // z7's, whose check reads over Nexus
+        self.halted_running |= !o.halted() && nexus_reference(&o).is_none();
         let (s, o) = tck_plan(o, self.clk_sys, slow, steps, plan, bits, ram)?;
         self.o = Some(o);
         Ok(s)
@@ -963,6 +1315,56 @@ mod tests {
         assert_eq!(points(&mut o).unwrap().breaks.len(), 3);
     }
 
+    /// The e200z759n3 (MPC5777C, bench 2026-12-04): a breakpoint set while the core runs still takes (halted for the
+    /// write), EDM is set through EDBCR0 and again at each attach, and resuming on the breakpoint steps past it.
+    /// Control: the same core driven the z0h way (EDM through DBCR0, no re-arm) never stops.
+    #[test]
+    fn z7_breakpoint_set_while_running_stops_the_program() {
+        fn run(z0h_way: bool) -> Option<Stop> {
+            let mut f = FakeE200::new_z7();
+            // e_ori r3,r3,0 x3 then e_b back to the start: the breakpoint is passed on every lap
+            f.poke_be(0x4000_0000, &[0x18, 0x63, 0xD0, 0x00, 0x18, 0x63, 0xD0, 0x00, 0x18, 0x63, 0xD0, 0x00, 0x79, 0xFF, 0xFF, 0xF4]);
+            f.run_pc = 0x4000_0000;
+            f.run_limit = 40;
+            if z0h_way {
+                f.jtag_id = Some(crate::fake_e200::CORE_JTAG_ID);
+            }
+            let mut d = Dap::new(f);
+            d.connect(crate::dap::Port::Jtag).unwrap();
+            let mut o = Once::attach(d, true).unwrap();
+            // running: the write needs a halt on this core, which set_break does
+            assert!(!o.halted());
+            // the z0h way never sets EDBCR0[EDM], and with it clear the z7 drops the IAC write
+            if z0h_way && set_break(&mut o, 0x4000_0008).is_err() {
+                return None;
+            }
+            if !z0h_way {
+                set_break(&mut o, 0x4000_0008).unwrap();
+            }
+            assert!(!o.halted(), "set_break leaves a running core running");
+            // the command ends: the JTAGC takes the TAP back, which clears EDBCR0
+            o.park().unwrap();
+            let j = o.release().unwrap();
+            let mut o = Once::attach(j, false).unwrap();
+            // the fake runs a lap per Go+Exit: halt and resume once so it runs past the breakpoint's address
+            o.halt().unwrap();
+            o.set_pc(0x4000_0000).unwrap();
+            o.resume().unwrap();
+            let s = wait(&mut o, Duration::from_millis(50)).unwrap();
+            if let Some(s) = &s {
+                // and going on from the breakpoint steps past it, to stop there again on the next lap
+                o.resume().unwrap();
+                let again = wait(&mut o, Duration::from_millis(50)).unwrap().expect("the next lap stops again");
+                assert_eq!(again.pc, s.pc);
+            }
+            s
+        }
+        let s = run(false).expect("the z7 way stops at the breakpoint");
+        assert_eq!(s.pc, 0x4000_0008);
+        assert!(s.why.contains(&"IAC2"), "{:?}", s.why);
+        assert!(run(true).is_none(), "driven the z0h way, the z7 never stops");
+    }
+
     #[test]
     fn watchpoint_on_a_store() {
         let mut f = FakeE200::new();
@@ -999,12 +1401,64 @@ mod tests {
         o.write_gpr(4, 0x4001_0000).unwrap();
         o.set_pc(0x4000_0000).unwrap();
         let mut seen = vec![];
-        let h = capture(&mut o, 0x4001_0200, 3, Duration::from_millis(100), &mut |x| seen.push(x.value)).unwrap();
+        let h = capture(&mut o, Watch::Word(0x4001_0200), false, 3, Duration::from_millis(100), false, &mut |x| seen.push(x.value)).unwrap();
         assert_eq!(h.iter().map(|x| x.value).collect::<Vec<_>>(), vec![1, 2, 3]);
         assert_eq!(seen, vec![1, 2, 3], "each hit seen as it came");
         assert!(h.iter().all(|x| x.pc == 0x4000_000C));
         assert!(points(&mut o).unwrap().watches.is_empty(), "cleared after");
         assert!(o.halted(), "left as it was found");
+    }
+
+    /// A range: DAC1-2 with DBCR2 DAC12M 0b10; a store inside stops the core with its registers, one outside
+    /// doesn't, and DBCR2 is put back
+    #[test]
+    fn capture_a_range() {
+        let mut f = FakeE200::new();
+        f.poke_be(0x4000_0000, &[0x70, 0x60, 0x00, 0x00, 0x18, 0x63, 0x80, 0x01, 0x54, 0x64, 0x02, 0x00, 0x79, 0xFF, 0xFF, 0xF8]);
+        let mut d = Dap::new(f);
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(d, true).unwrap();
+        o.halt().unwrap();
+        o.write_gpr(4, 0x4001_0000).unwrap();
+        o.set_pc(0x4000_0000).unwrap();
+        let h = capture(&mut o, Watch::Range(0x4001_0100, 0x4001_0300), false, 2, Duration::from_millis(100), false, &mut |_| {}).unwrap();
+        assert_eq!(h.len(), 2);
+        assert!(h.iter().all(|x| x.pc == 0x4000_000C));
+        let g = h[1].gprs.as_ref().unwrap();
+        assert_eq!(g[3], "0x00000002");
+        assert_eq!(g[4], "0x40010000");
+        assert_eq!(h[0].code.as_deref(), Some("1863800154640200"), "the e_addi and e_stw before the pc");
+        assert_eq!(o.read32(rs::DBCR2).unwrap(), 0, "DBCR2 put back");
+        assert!(points(&mut o).unwrap().watches.is_empty(), "cleared after");
+        // a range that misses the store: quiet ends with nothing, not an error
+        let h = capture(&mut o, Watch::Range(0x4001_0204, 0x4001_0300), false, 2, Duration::from_millis(50), true, &mut |_| {}).unwrap();
+        assert!(h.is_empty());
+        // the same store loop watched for loads: none
+        let h = capture(&mut o, Watch::Range(0x4001_0100, 0x4001_0300), true, 2, Duration::from_millis(50), true, &mut |_| {}).unwrap();
+        assert!(h.is_empty(), "a store isn't a load");
+    }
+
+    /// `--read`: a load loop (e_lwz r5,0x100(r4); e_b back) halts after each load in the range, r5 the word loaded
+    #[test]
+    fn capture_the_loads_in_a_range() {
+        let mut f = FakeE200::new();
+        f.poke_be(0x4000_0000, &[0x50, 0xA4, 0x01, 0x00, 0x79, 0xFF, 0xFF, 0xFC]);
+        f.poke_be(0x4001_0100, &[0xCA, 0xFE, 0xF0, 0x0D]);
+        let mut d = Dap::new(f);
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(d, true).unwrap();
+        o.halt().unwrap();
+        o.write_gpr(4, 0x4001_0000).unwrap();
+        o.set_pc(0x4000_0000).unwrap();
+        let h = capture(&mut o, Watch::Range(0x4001_0100, 0x4001_0104), true, 3, Duration::from_millis(100), false, &mut |_| {}).unwrap();
+        assert_eq!(h.len(), 3);
+        assert!(h.iter().all(|x| x.pc == 0x4000_0004), "{:?}", h.iter().map(|x| x.pc).collect::<Vec<_>>());
+        assert_eq!(h[2].gprs.as_ref().unwrap()[5], "0xcafef00d");
+        assert_eq!(o.read32(rs::DBCR2).unwrap(), 0, "DBCR2 put back");
+        assert!(points(&mut o).unwrap().watches.is_empty(), "cleared after");
+        // a store-only watch on the load loop: nothing
+        let h = capture(&mut o, Watch::Range(0x4001_0100, 0x4001_0104), false, 1, Duration::from_millis(50), true, &mut |_| {}).unwrap();
+        assert!(h.is_empty());
     }
 
     #[test]
@@ -1064,6 +1518,68 @@ mod tests {
         assert_eq!(c.source, "cached", "{c:?}");
         assert!(c.check.as_deref().unwrap().contains("sram"), "{c:?}");
         assert_eq!(t.o.as_ref().unwrap().j.dap.hz, c.khz * 1000, "left at the clock chosen");
+    }
+
+    /// G7413: the MPC5777C's LowMid and Large are given by their sectors (no size): the largest is still Large
+    #[test]
+    fn the_z7s_clocks_measured_over_nexus_while_it_runs() {
+        let mut d = Dap::new(crate::fake_e200::FakeE200::new_z7());
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(d, false).unwrap();
+        assert!(!o.halted());
+        assert_eq!(core_hz(&mut o, 0x1837_701D).unwrap().map(|x| x.0), Some(50_000_000));
+        let c = measure_clocks(&mut o, 0x1837_701D, 0.2).unwrap();
+        assert_eq!((c.from_registers_hz, c.stm_div, c.disagrees), (Some(50_000_000), 2, false), "{c:?}");
+        assert!((c.measured_hz as f64 / 50e6 - 1.0).abs() < 0.1, "{c:?}");
+        assert!(c.fxosc_measured_hz.is_some_and(|x| (x as f64 / 40e6 - 1.0).abs() < 0.1), "{c:?}");
+        assert_eq!(c.registers[0], ("SIU_SYSDIV".to_string(), "0x04003110".to_string()));
+        assert!(!o.halted());
+        let f = &o.j.transport;
+        assert_eq!((f.halts, f.stm_cr), (0, 0), "the core ran on, and the STM is off again");
+    }
+
+    #[test]
+    fn the_z7_clock_check_reads_the_large_blocks() {
+        let mut d = Dap::new(crate::fake_e200::FakeE200::new_z7());
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let o = Once::attach(d, true).unwrap();
+        assert_eq!(nexus_reference(&o), Some(0x0080_0000));
+    }
+
+    #[test]
+    fn auto_tck_on_a_running_z7_reads_over_nexus_and_never_halts() {
+        use crate::e200_fast::{EngineJtag, ModelRunner};
+        use crate::tck_cache::{choose, Kind, MemStore, Where};
+        let mut f = FakeE200::new_z7();
+        f.jtag_id = Some(0x07C4_601D); // the MPC5777C's Core0 OnCE: the part file names its flash
+        f.max_request = 1040;
+        f.poke_be(0x0080_0000, &[0x01, 0x5A, 0, 0, 0x00, 0x80, 0x04, 0x00]);
+        let mut dap = Dap::new(f);
+        dap.connect(crate::dap::Port::Jtag).unwrap();
+        let o = Once::attach(EngineJtag { dap, runner: ModelRunner, off: false }, false).unwrap();
+        assert!(!o.halted());
+        let mut t = E200Target { o: Some(o), clk_sys: 150_000_000, idcode: 0, halted_running: false };
+        let id = t.id(0x1837_701D).unwrap();
+        let mut st = Where::Mem(MemStore::default());
+        let c = choose(&mut t, &mut st, Kind::E200, &id, false, false).unwrap();
+        assert!(!c.halted_core, "{c:?}");
+        let fk = &t.o.as_ref().unwrap().j.dap.transport;
+        assert_eq!(fk.halts, 0, "the core was never asked to halt");
+        assert!(fk.nexus_accesses > 0, "the memory check went over Nexus");
+        assert!(!t.o.as_ref().unwrap().halted());
+        // control: the same with a z0h's OnCE halts it for the SRAM checks
+        let mut f = FakeE200::new();
+        f.max_request = 1040;
+        f.poke_be(0x4000_0000, &[0u8; 1024]);
+        let mut dap = Dap::new(f);
+        dap.connect(crate::dap::Port::Jtag).unwrap();
+        let o = Once::attach(EngineJtag { dap, runner: ModelRunner, off: false }, false).unwrap();
+        let mut t = E200Target { o: Some(o), clk_sys: 150_000_000, idcode: 0, halted_running: false };
+        let id = t.id(0x06A4_401D).unwrap();
+        let mut st = Where::Mem(MemStore::default());
+        let c = choose(&mut t, &mut st, Kind::E200, &id, false, false).unwrap();
+        assert!(c.halted_core);
+        assert!(t.o.as_ref().unwrap().j.dap.transport.halts > 0);
     }
 
     #[test]
@@ -1144,5 +1660,37 @@ mod tests {
         assert_eq!(sysclk_hz(0x301F_0074, 0x0240_0119, 8_000_000).unwrap().0, 64_000_000);
         assert_eq!(sysclk_hz(0x301F_0010, 0, 8_000_000).unwrap().0, 16_000_000);
         assert_eq!(sysclk_hz(0x301F_0011, 0, 8_000_000), None, "a divided FIRC isn't worked out");
+    }
+
+    #[test]
+    fn the_mpc5777cs_clock_from_its_registers() {
+        // the DEVB's image, bench 2026-12-05: the system clock on PLL0 (40 MHz x 10 / 2 / 4), PLL1 from PLL0's PHI1
+        // with the dithered fraction on; the STM counted 25.0 MHz
+        let (sd, pll0, pll1) = (0x0400_3110, [0x0000_0300, 0x2004_200A], [0x0000_0300, 0x0005_000A, 0x4000_0000]);
+        let r = mpc5777c_core_hz(sd, 0x7, pll0, pll1, 40_000_000);
+        assert_eq!((r.hz, r.crystal, r.stm_div), (Some(50_000_000), true, 2), "{}", r.source);
+        // the same with SYSCLKSEL on PLL1: 50 MHz x (10 + 1/8192) / 10
+        let r = mpc5777c_core_hz(sd & !0x1000, 0, pll0, pll1, 40_000_000);
+        assert_eq!(r.hz, Some(50_000_610), "{}", r.source);
+        // reset: the IRC, SYSCLKDIV 100 (/1); then the crystal / 4 (SYSCLKDIV 001)
+        assert_eq!(mpc5777c_core_hz(0x10, 0, [0; 2], [0; 3], 40_000_000).hz, Some(16_000_000));
+        assert_eq!(mpc5777c_core_hz(0x1004, 0, [0; 2], [0; 3], 40_000_000).hz, Some(10_000_000));
+        // PCSEN: PCSMS, not SYSCLKSEL, names the source (here still the IRC)
+        assert_eq!(mpc5777c_core_hz(0x3011, 0x1, pll0, pll1, 40_000_000).hz, Some(16_000_000));
+        // PLL0 off
+        assert_eq!(mpc5777c_core_hz(sd, 0, [0, 0x2004_200A], pll1, 40_000_000).hz, None);
+    }
+
+    #[test]
+    fn a_breakpoint_right_after_a_reset_halt_takes_on_the_z7() {
+        // the DEVB 2026-12-05 (R0): `reset --halt` then `break` got IAC2 reading back 0, EDM clear after the reset
+        let mut d = Dap::new(FakeE200::new_z7());
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(d, true).unwrap();
+        o.reset_halt(std::time::Duration::from_millis(1)).unwrap();
+        // a new command: on the board the JTAGC taking the TAP back between commands cleared EDM (the fake keeps it)
+        o.write32(rs::EDBCR0, 0).unwrap();
+        let k = set_break(&mut o, 0x0081_AB2E).unwrap();
+        assert_eq!(points(&mut o).unwrap().breaks, vec![(k, "0x0081ab2e".to_string())]);
     }
 }

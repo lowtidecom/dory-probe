@@ -96,7 +96,8 @@ class FakeDevice {
       const f = d.subarray(2, 2 + n);
       if (f[0] === 0x00) {
         // INFO: version 2, then sizes and clocks as fold2 sends them (values here are made up)
-        const body = Uint8Array.of(0x00, 2, 0x00, 0x04, 4, 0x00, 0x10, 0x01, 0x20, 0x00, 0x00, 0x00, 0xe1, 0xf5, 0x05);
+        // then the op table (host link.rs OPS) and the build, as firmware from 2026-12-04 on sends them
+        const body = Uint8Array.of(0x00, 2, 0x00, 0x04, 4, 0x00, 0x10, 0x01, 0x20, 0x00, 0x00, 0x00, 0xe1, 0xf5, 0x05, 1, ...new TextEncoder().encode('fake-usb'));
         this.push(8, new Uint8Array([body.length, 0, ...body]));
       } else if (f[0] === 0x03 && this.mode === 'locked') {
         this.push(8, Uint8Array.of(1, 0, 0x83));

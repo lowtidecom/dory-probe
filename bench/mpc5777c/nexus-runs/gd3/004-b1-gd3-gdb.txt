@@ -1,0 +1,126 @@
+The target is set to big endian.
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0x0081ab42 in ?? ()
+==threads
+  Id   Target Id         Frame 
+* 1    Thread 1 (Core0)  0x0081ab42 in ?? ()
+==regs
+$1 = 0x81ab42
+$2 = 0x40002ff0
+$3 = 0x9000
+$4 = 0x81ab0e
+r0             0x81ab0e            8497934
+r3             0xfff48130          4294213936
+cr             0x44200000          1142947840
+ctr            0x81456e            8471918
+xer            0x20000000          536870912
+==mem
+Using memory regions provided by the target.
+Num Enb Low Addr   High Addr  Attrs 
+0   y  	0x00000000 0x00010000 flash blocksize 0x10000 nocache 
+1   y  	0x00010000 0x00020000 flash blocksize 0x10000 nocache 
+2   y  	0x00020000 0x00030000 flash blocksize 0x10000 nocache 
+3   y  	0x00030000 0x00040000 flash blocksize 0x10000 nocache 
+4   y  	0x00040000 0x00800000 rw nocache 
+5   y  	0x00800000 0x00840000 flash blocksize 0x40000 nocache 
+6   y  	0x00840000 0x00880000 flash blocksize 0x40000 nocache 
+7   y  	0x00880000 0x008c0000 flash blocksize 0x40000 nocache 
+8   y  	0x008c0000 0x00900000 flash blocksize 0x40000 nocache 
+9   y  	0x00900000 0x00940000 flash blocksize 0x40000 nocache 
+10  y  	0x00940000 0x00980000 flash blocksize 0x40000 nocache 
+11  y  	0x00980000 0x009c0000 flash blocksize 0x40000 nocache 
+12  y  	0x009c0000 0x00a00000 flash blocksize 0x40000 nocache 
+13  y  	0x00a00000 0x00a40000 flash blocksize 0x40000 nocache 
+14  y  	0x00a40000 0x00a80000 flash blocksize 0x40000 nocache 
+15  y  	0x00a80000 0x00ac0000 flash blocksize 0x40000 nocache 
+16  y  	0x00ac0000 0x00b00000 flash blocksize 0x40000 nocache 
+17  y  	0x00b00000 0x00b40000 flash blocksize 0x40000 nocache 
+18  y  	0x00b40000 0x00b80000 flash blocksize 0x40000 nocache 
+19  y  	0x00b80000 0x00bc0000 flash blocksize 0x40000 nocache 
+20  y  	0x00bc0000 0x00c00000 flash blocksize 0x40000 nocache 
+21  y  	0x00c00000 0x00c40000 flash blocksize 0x40000 nocache 
+22  y  	0x00c40000 0x00c80000 flash blocksize 0x40000 nocache 
+23  y  	0x00c80000 0x00cc0000 flash blocksize 0x40000 nocache 
+24  y  	0x00cc0000 0x00d00000 flash blocksize 0x40000 nocache 
+25  y  	0x00d00000 0x00d40000 flash blocksize 0x40000 nocache 
+26  y  	0x00d40000 0x00d80000 flash blocksize 0x40000 nocache 
+27  y  	0x00d80000 0x00dc0000 flash blocksize 0x40000 nocache 
+28  y  	0x00dc0000 0x00e00000 flash blocksize 0x40000 nocache 
+29  y  	0x00e00000 0x00e40000 flash blocksize 0x40000 nocache 
+30  y  	0x00e40000 0x00e80000 flash blocksize 0x40000 nocache 
+31  y  	0x00e80000 0x00ec0000 flash blocksize 0x40000 nocache 
+32  y  	0x00ec0000 0x00f00000 flash blocksize 0x40000 nocache 
+33  y  	0x00f00000 0x00f40000 flash blocksize 0x40000 nocache 
+34  y  	0x00f40000 0x00f80000 flash blocksize 0x40000 nocache 
+35  y  	0x00f80000 0x00fc0000 flash blocksize 0x40000 nocache 
+36  y  	0x00fc0000 0x01000000 flash blocksize 0x40000 nocache 
+37  y  	0x01000000 0x100000000 rw nocache 
+0x800000:	0x015a0000	0x00800400
+0x4007ff00:	0x00000000
+0x4007ff00:	0x5a5a1234
+0x4007ff00:	0x00000000
+==hbreak
+Hardware assisted breakpoint 1 at 0x81aa2c
+
+Breakpoint 1, 0x0081aa2c in ?? ()
+$5 = 0x81aa2c
+
+Breakpoint 1, 0x0081aa2c in ?? ()
+$6 = 0x81aa2c
+==stepi
+0x0081aa30 in ?? ()
+$7 = 0x81aa30
+0x0081aa32 in ?? ()
+$8 = 0x81aa32
+==refused
+refused: thread 2: Unknown thread 2.
+Hardware read watchpoint 2: *(unsigned int *)0x4007ff00
+NOT REFUSED: rwatch *(unsigned int *)0x4007ff00
+Num     Type            Disp Enb Address    What
+2       read watchpoint keep y              *(unsigned int *)0x4007ff00
+Warning:
+Could not insert hardware watchpoint 2.
+Could not insert hardware breakpoints:
+You may have requested too many hardware breakpoints/watchpoints.
+
+refused: stepi with rwatch set: Command aborted.
+==monitor
+core 0: OSR 0x209 [MCLK DEBUG] pc 0x0081aa32
+breakpoints (IAC, on every core): 
+=> 0x0081aa32  se_stw r0,44(r1)
+   0x0081aa34  e_stmw r29,28(r1)
+   0x0081aa38  neg r7,r3
+   0x0081aa3c  se_and r7,r3
+   0x0081aa3e  cntlzw r7,r7
+   0x0081aa42  e_addi r7,r7,-32
+   0x0081aa46  se_cmpi r7,0
+   0x0081aa48  e_blt 0x81aa52
+   0x0081aa4c  se_illegal
+   0x0081aa4e  e_b 0x81aa4e
+   0x0081aa52  se_mr r29,r4
+   0x0081aa54  se_mr r31,r3
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+eDMA_A at 0xfff44000: CR 0x0000e480 [EMLM], ES 0x00000000 (no error)
+  ERQ 3
+  EEI 0,3
+  ch0  0x400011b4 4 32-bit -> 0xfff80010 0 32-bit, NBYTES_MLOFFNO 4, CITER 512 / BITER 512, SLAST -2048, CSR DREQ INTMAJOR
+  ch3  0xfff80036 0 16-bit -> 0x400019b4 2 16-bit, NBYTES_MLOFFNO 2, CITER 512 / BITER 512, DLAST -1024, CSR INTMAJOR [ERQ]
+DID 0x4822401d
+eTPU_A (NDEDI ENGINE1): running
+DC 0x00000000 
+DS 0x00000010 STP
+(microPC and CFSR read 0 unless halted)
+==reset
+reset into debug: Core0 at the reset vector, the BAM's MMU map, SWT_CR 0xff00010a; Core1 held in reset until software starts it
+$9 = 0xfffffffc
+==detach
+[Inferior 1 (Remote target) detached]

@@ -17,7 +17,20 @@ On GitHub: lowtidecom/dory-probe (private; lowtidecom/dulse-dory until 2026-11-2
 - Draft, nothing approved or built (2026-12-01): dulse-design docs/149 (Dory on FPGAs: boundary scan, a bring-up
   image loaded by Dory, pulls by frame writes; XC7A35T/50T and iCE40 first). Its Q1-Q7 are open, and its
   section 149.10 is the list of checks to make before any build.
-- Two Dorys on this PC: D63AAE3CF3F431C4 on the NUCLEO-F429ZI, 1C3EB85637B5D9F5 on the TRK-MPC560xB.
+- Which Dory runs what (2026-12-04). Firmware from d245dbb on says its commit and op table (`dory info`), and
+  `dory` refuses a Dory on another op table (`firmware_mismatch`, "reflash this Dory"). Older builds show as op
+  table 0, so every command but `dory info` refuses them until they're reflashed.
+  - D63AAE3CF3F431C4, NUCLEO-F429ZI, this PC: master 017b603 (code in flash, LA 288 KB), op table 1 (pico2
+    sha256 5656847a...ad83), 2026-12-04. Op table unchanged, but a Dory left on d245dbb's image refuses a default
+    `la capture` (the host now asks for 72 K words), so anything reflashed from here on wants 017b603's or later.
+  - D862B9E03D302176, the uaEFI f2's F407 module (J101), now on bench-33 (lock `/run/bench-locks/uaefi-f2.lock`):
+    last known on the d153-build image (4ec331b's firmware, from before the trigger ops moved; sha256 a73466a5...).
+    NOT reflashed: it isn't on this PC and the uaEFI session has it. Needs 017b603's image before this `dory` talks
+    to it.
+  - 1C3EB85637B5D9F5, MPC5777C-DEVB on bench-d9: 2b756e6 (sha256 9118abab...80ef3, out/dory_on_pico2.n7-2b756e6.uf2),
+    flashed 2026-12-06 by session N (`dory bootsel`, then ~/rp2350/bin/picotool load -x --ser on bench-d9) for the
+    G7399 PINDRIVE fix; op table 1, unchanged. Before that d1b633e, 2026-12-04.
+  - 34FB66857DDFD38C, the FI session's: 5f98696 (theirs to reflash; op table 0 to this `dory` until then).
 
 ## Where to start (2026-11-30 evening)
 
@@ -69,7 +82,7 @@ Read in this order:
 
 - Package view (docs/152 W8), 2026-12-02, branch d152-pkg: `parts/packages/` (F42x LQFP144, F40x LQFP100, MPC5606BK LQFP144 from the data sheets' tables, checked against ST's PIN_MAPs and the part files), `package.rs` (geometry only), `pinstate.rs` (one Backend, core and boundary scan; bs refuses pulls), a `float` op in the part files, `dory pkg show|get|set|cross`, `web/page/views/package.js`. F429: `pkg cross` 38 of 38 agree; F407 core only (TDI not wired), Dory's UART as a second instrument both ways. A drive needs the pin to float first when a board file is given, `--allow` with none. `outbox/2026-12-02-dory-d152-pkg-w8.md`, Q1-Q4.
 - Buses on pins (docs/152 W9), 2026-12-02: `bus.rs` (I2C, SPI mode 0, UART TX over a PinBus: the core's register writes as one engine script, or EXTEST scans as a probe scan program), `dory bus i2c|i2c-scan|spi|uart`, a Bus panel in the package view, fake bench `f4-bus` (I2C device 0x76, SPI NOR EF4018). F429 speeds both about 10k edges or scans a second. Real-device check waits on wiring (no I2C part, SPI flash or analyser on any board). UART TX bit-bang not yet right on the F407 (Dory's tap: right byte count at 4800/9600, wrong values); the tap loses bytes while an engine script busy-waits. `outbox/2026-12-02-dory-d152-pkg-w9.md`.
-- Bus routines on the target (docs/152 W10), 2026-12-03: `dory bus uart|i2c|i2c-scan|spi` now default to `--via core`, a routine in the target's RAM (`host/flash/stm32f4_bus.c`, `host/src/busrun.rs`) on the chip's own USART/I2C/SPI where the pins have the AF, else a bit-bang on DWT CYCCNT; W9's probe-side bit-bang is `--via core-direct`. `[bus]` in the F40x/F42x part files. On the F407: PD5 into Dory GP5 right at 2400-460800 (USART2) and 9600/115200 (bit-bang); 1200 loses the last 1-4 bytes in Dory's tap (the routine's CYCCNT says it sent them all; the same receiver bug as docs/153 Q10), open. `pins.rs`'s put-back (W9's path, `pkg set`) wrote ODR before MODER, a ~50 us glitch on a pin that was an input: fixed 2026-12-03 (d9fc0e6, the tap heard 1 byte on each of 10 put-backs before, 0 of 10 after). With the engine DELAY fix (a1b0759) on the F407's Dory, core-direct gets the byte values right at 1200-4800 now but the tap still loses the tail. Both bench Dorys now run master 4ec331b's firmware (the LA ops 0x13-0x17), pico2 image sha256 a73466a5...: the F429's reflashed 2026-12-03 (`doctor` clean at 18.75 MHz, `bus uart PD8` on USART3 at 115200/9600, `la capture` answers), the F407's has the d153-build image, the same bytes. The routine turns the MPU off for the run (the board's firmware has SRAM XN: the first run faulted it, a reset put it back). `outbox/2026-12-03-dory-d152-pkg-w10.md`.
+- Bus routines on the target (docs/152 W10), 2026-12-03: `dory bus uart|i2c|i2c-scan|spi` now default to `--via core`, a routine in the target's RAM (`host/flash/stm32f4_bus.c`, `host/src/busrun.rs`) on the chip's own USART/I2C/SPI where the pins have the AF, else a bit-bang on DWT CYCCNT; W9's probe-side bit-bang is `--via core-direct`. `[bus]` in the F40x/F42x part files. On the F407: PD5 into Dory GP5 right at 2400-460800 (USART2) and 9600/115200 (bit-bang); 1200 loses the last 1-4 bytes in Dory's tap (the routine's CYCCNT says it sent them all; the same receiver bug as docs/153 Q10), open. `pins.rs`'s put-back (W9's path, `pkg set`) wrote ODR before MODER, a ~50 us glitch on a pin that was an input: fixed 2026-12-03 (d9fc0e6, the tap heard 1 byte on each of 10 put-backs before, 0 of 10 after). With the engine DELAY fix (a1b0759) on the F407's Dory, core-direct gets the byte values right at 1200-4800 now but the tap still loses the tail. The F429's Dory went to 4ec331b's firmware 2026-12-03 and to d245dbb's 2026-12-04 (see "Which Dory runs what" above). The routine turns the MPU off for the run (the board's firmware has SRAM XN: the first run faulted it, a reset put it back). `outbox/2026-12-03-dory-d152-pkg-w10.md`.
 Known open, in short: G6920 (MPC Dory deaf on the ASMedia/VIA port; host no longer cancels reads, not proven), G6796
 (later, F429 Dory first), engine scripts (`read`, watch, profile) don't step down on wire errors, JTAG-DP wire errors
 tested on fakes only, the e200z7 parts (MPC5777C, MPC5676R) and the MPC5748G not reached by Dory yet.
@@ -128,6 +141,9 @@ OpenOCD over SWD through Dory.
   exporter; a Rust one on dulse branch board-links `crates/boardlinks/src/export.rs`, never run against a probe yet).
   Later, not asked for yet: `--net NAME` on pin commands, and a probe panel in netlift through `dory serve`. A
   finding for part files: a per-pad "not a GPIO" fact (the RP2354A's QSPI pads came out as free).
+10. Host tests: `tests/session.rs` `serve_says_the_standing_facts_once_and_holds_a_halt` fails its timing check
+   (each command after the first under 45 ms) on the f4 fake's peek: 64 ms, every run on 2026-12-05 (branch
+   mpc5777c, Windows host). Master code, not touched by the MPC5777C work. Flaky timing, left as is.
 
 ## Pins (Pico and Pico 2, `firmware/include/board_pico_config.h`)
 
@@ -155,6 +171,32 @@ cd host && cargo test && cargo run -- scan --fake
 
 On this PC the WSL pico-sdk in `~/pico-sdk` is 1.5.1, too old (no RP2350, and the firmware wants
 2.3.0 or newer); 2.3 is in `~/dory/pico-sdk`.
+
+## Code in flash, hot paths in RAM (owner's decision, 2026-12-04)
+
+The image used to be copied whole to RAM (`copy_to_ram`), so every feature took its code size off the logic
+analyser's buffer. Now it runs from flash through the XIP cache (16 KB), and only the hot paths are in RAM.
+So when you add code, decide which it is:
+
+- Hot: waits on the wire, or sits between two wire actions, or runs per transfer, per script op or in an IRQ
+  the capture or trigger depends on. Today that's probe.c, sw_dp_pio.c, jtag_pio.c, CMSIS-DAP's DAP.c and
+  JTAG_DP.c, dory_trig.c, dory_la.c and the FreeRTOS kernel (whole files, in `firmware/ld/default_text_excludes.incl`
+  and `default_rodata_excludes.incl`), plus the engine's script loop (`job` and what it calls per op) and the
+  lock's per-transfer hooks (`dory_lock_before/after/jtag_index`), marked `__not_in_flash_func`. The flash
+  write and BOOTSEL read code in dory_lock.c/dory_button.c was already in RAM and has to stay there.
+- Cold: everything else. USB descriptors and setup, TinyUSB, INFO, part handling, doctor, the lock's commands,
+  boot, RTT and SWO setup. New cold code costs the LA nothing.
+
+A whole new file that's hot goes in both `.incl` lists; a hot function in a cold file gets `__not_in_flash_func`.
+Check with the disassembly (`arm-none-eabi-objdump -D -j .data`) that a hot function doesn't call into flash
+per transfer: those calls go through `__*_veneer`. Hot code calling flash for setup (pio_add_program, gpio_init)
+is fine.
+
+What it bought: RAM code and data 82.7 KB --> 41.3 KB, LA_WORDS 63 K --> 72 K (252 --> 288 KB), 7.5 KB spare
+(it moves in 4 KB steps, as autobaud.c's 4 KB-aligned buffer leads .bss). What it cost: nothing measurable,
+once the FreeRTOS kernel went back in. With `tasks.c` in flash a 256 KB read at 37.5 MHz went from 775 to
+950 ms. Numbers, and the bisect that found it, in `bench/pkg-2026-12-04/xip/`. The Pico (RP2040) build gets
+the same layout and builds, but no RP2040 Dory has run it.
 
 ## Journal (dated, oldest first; each section keeps its date and branch)
 
@@ -797,7 +839,8 @@ T1 fires 3 of 3; T2 says "no edge came on GP15", nothing being wired to trigger-
 
 The depth it cost: LA_WORDS 64 K -> 63 K words (256 -> 252 KB), because the trigger's code put .heap 632 bytes
 past the end of RAM on a Pico 2. 1,888 bytes spare now, so the next addition to this image needs a decision
-about what comes off.
+about what comes off. (Decided the same day: code went to flash, and LA_WORDS is 72 K, see "Code in flash, hot
+paths in RAM".)
 
 ### T2 is built, 2026-12-04
 
@@ -889,16 +932,563 @@ The owner OKs flashing and erasing this board, and reflashing this Dory (2026-12
   the Large blocks (the board's old image), engine reads 11.9 KB/s at 1 MHz, clean to 12.5 MHz TCK.
 - REACH.md (dulse-bench mpc5777c-ingest): P0 0x1837701D = 3N45H, P1 IR 5 one TAP, P2 for Core0 only.
 
+Done the night of 2026-12-04 (session D, all on master, pushed):
+- **z7 breakpoints** (d1b633e): IAC/DAC/DBCR0 take writes only while the core is halted; EDM goes in EDBCR0 (OnCE RS
+  0x2E), not DBCR0; events land in EDBSR0 (0x2F); the JTAGC taking the TAP back clears EDBCR0/EDBSR0 at each
+  command's end, so attach sets EDM again while DBCR0 has enables. An IAC fires before its instruction: resume
+  steps past it.
+- **Core1** (4a61e23): `--cpu 1` loads ACCESS_AUX_ONCE_1; Core1 sits in reset until SIU_RSTVEC1 (0xC3F909B0) has RST
+  clear. 64-bit SRAM writes (ECC per doubleword), the debug MMU bypass (OCR D_DMDIS|D_DI|D_DG), reset-halt asks
+  again after the release.
+- **REACH P3-P5**: reset-halt landed at 0x00800526 after the BAM ran; SIU_RSR 0xC0008080, PFCR1 0x601 by stuffing;
+  `e200 exec` (b7246cc): the stuffed IR decodes by CTL IRSTAT8 (Book E or VLE).
+- **Nexus 3 RWA** (eac5b74): `e200 nexus reg|read|write`; RWD byte-swapped, first doubleword pass = lower address;
+  172 KB/s running in engine commands; peek/read and the `--khz` check use it on a running z7, never halting it.
+  A 32-bit write into never-written SRAM is RWCS ERR and harmless; a stuffed load of bad ECC once sent the
+  program into its handler.
+- **run-ram** (3443283): SRAM code runs to an IAC1 stop. The IAC1 refusal: the z7 drops an IAC write while
+  EDBCR0[EDM] is clear, as it is after a reset (DBCR0 0, so attach doesn't set it); run_until sets EDM first now.
+  On a z7 run-ram writes the BAM's TLB1 map (RM Table 51-2, entries 0-4) and reads it back with tlbre; `--keep-mmu`
+  skips it. After `reset --halt` the core stops at 0x00800526, in the image after the BAM, so its map is there
+  anyway: both ways ran `t1.bin` to its stop with r3 0x2C (2026-12-04).
+- **C55 flash**: `dory flash`, `flash plan|verify|erase` from the part file's `[flash_c55]` (flash_c55.rs; the
+  `e200 c55` commands it replaced are gone). On the DEVB 2026-12-05: plan "same" and verify with the core running,
+  1 KB into blank Large 1 programmed in place (4.4 s, mostly the two 256 KB block reads) and erased, the image with
+  one word changed (erase path, 11.7 s), the stock image back (11.6 s) and `--reset-after` booted it to its idle
+  loop. Block 1 programmed and erased earlier with the low-level commands. A program whose
+  interlock write was read back before EHV wrote all ones (PEG set, TDM_LFPAR latched): never read the array mid-
+  sequence. PASS LIFE 011 (Customer Delivery), OPP 0, TDM diary unset, PFAPR all 11 on this board.
+- The flash as it came: dulse-bench results/mpc5777c-flash-2026-12 (High = CSE, not readable by the core).
+- **End to end**: boot block 0 erased (0.81 s), the saved image programmed back (71752 bytes, 563 quad pages,
+  13.6 s: 5.3 KB/s, each quad page a few USB round trips), read back the same (sha256 e4079722...), and after
+  `e200 reset` the board ran its own image from the RCHW to its idle loop (pc 0x0081AB2E).
+
 Open, in order:
-1. **Breakpoints don't stick on the z7**: `e200 break` writes IAC2 and reads back 0. The z0h path sets IACs with
-   stuffed mtspr; on the e200z759n3 with DBCR0[EDM] set they are probably the OnCE's to write (core manual ch. 12,
-   the OnCE register select), not the core's. Not looked at beyond the one failure.
-2. Core1: ACCESS_AUX_ONCE_1 (11001). Nothing loads it; needs a core choice on the e200 commands and the part file.
-3. REACH P3-P5: reset-halt (the BAM at 0xFFFF_C000, RCHW search order of AN5191 Table 1), the SIU_RSR/PFCR reads
-   by stuffing then Nexus RWA (MPC5777C-OUTBOX Q2, proposed: stuffing with D_DMDIS first), one VLE and one Book E
-   stuffed instruction.
-4. Flash: a C55 routine (the RM's flash chapter); `dory flash` refuses the part until then. Never censorship,
-   passwords or the shadow/UTEST areas (coordinator, 2026-12-04).
+1. C55 speed (2026-12-05): with an engine each quad page is one step of a script, MCR <- PGM, the data, MCR <-
+   PGM|EHV, then WAITDAP polls MCR.DONE on the probe and one more read brings MCR (PEG) back; about 20 pages a
+   script (`Once::nexus_steps`, no firmware change). The stock image: program 1.98 s (was 5.13, 9 ms a page in two
+   batches), the whole erase-path write 7.1 s (was 10.3). Left: the erased block is read whole twice, 2.2 s each
+   (118 KB/s, word reads); 64-bit reads would halve the RWCS scans.
+2. `e200 stub` on the z7 (2026-12-05): G7412 closed on dulse dev, and `dulsec debug stub stubs/devb_mpc5777c`
+   (on dulse dev 1221be2a) places a DEVB stub (rsr, sysdiv, emios14, stm). `e200 stub` writes the BAM's TLB map first, as
+   run-ram does (`--keep-mmu` skips it), and on a z7 writes the stub's stack as whole doublewords (SRAM ECC). On the
+   DEVB after `e200 reset --halt`: loaded in 0.94 s, 7-9 ms a call, every result as expected (dulse
+   tests/vle_board/stub_devb.json).
+3. Pins (2026-12-05): `[pins]` (247 GPIO pads from the RM's IO sheet, scripts/part_pins_mpc5777c.py) and `[bscan]`
+   (RM Table 55-5) in the part file; `dory check --pins` ran the pull pass on the DEVB (227 floating, 15 low, 4 high,
+   1 active; the list in the part file's checked line). The z7's pin steps go over Nexus, 32-bit; the MPC560xB's
+   SIUL clock start is now its part file's quirk `siul-frozen-after-debug-reset`. GPDI is 0xE00 + n: the GPDInL
+   bytes at 0x800 + n stop at pad 253, and the first run read every higher pad as 0. The held pins against the DEVB board file (dulse ff09f3cb): 17 of 20 fit, ETPUA26/ETPUC5/ETPUC6
+   not covered there. The walk (bench/mpc5777c/devb-pins.csv, 41 pins pull-only):
+   203 pads driven, each read its own drive back, no shorts (75 s). Left: a BSDL for the cell map (EXTEST),
+   and the three held pads the board file doesn't cover. `[clocks]` (2026-12-05): the named reader `mpc5777c-siu-plldig` (SIU_SYSDIV, or the PCS's PCSIFR; PLL0/PLL1 from
+   PLLDIG with PLL1's fraction); `[clocks] regs` is now a table of the reader's registers by name, the MPC560xB's too.
+   On the DEVB's image the core runs at 50 MHz on PLL0 and the STM counts half that (plat_clk). A running z7's clock
+   reads and the STM count go over Nexus; the core never stops.
+   G7413 (fixed 2026-12-05): the running z7's `--khz` check chose the "largest" flash region by `size`, which a
+   region given by sectors doesn't have, so it read High (the CSE's) and machine-checked: now by length.
+   G7376 (fixed 2026-12-05): `e200 reset --halt` on the z7 asked for debug again from the host after RESET_B's
+   release, one or two USB round trips a round, and the stock image always ran first: 15 of 15 halts landed at
+   0x0080_0526, inside its SRAM loop (session M saw its INTC state once). The rounds now run on the probe's engine,
+   straight after the release: 15 of 15 at 0xFFFF_FFFC, the reset vector, SIU_SYSDIV at its reset 0x10 (the image
+   sets 0x0400_3110). The BAM hasn't run there, so the command writes the BAM's TLB1 map after (`--keep-mmu` skips
+   it); `flash`, `stub` and `peek` checked on the DEVB after it. A probe with no engine keeps the host loop.
+   The halt lasted only as long as the command, though: letting `--tap-enable`'s pin go at the end drops JCOMP, and
+   one second later the stock image was running, 3 of 3 (session H). Now a command that leaves the core halted
+   leaves the pin driven (`tap_enable_kept` in its JSON); one that leaves it running lets it go. On the DEVB:
+   pin let go, 3 of 3 running a second later; kept, 3 of 3 still at the vector after 2 s; `e200 go` runs it again.
+4. Never censorship, passwords, the TDM diary/override, or the shadow/UTEST areas (coordinator, 2026-12-04).
+
+### Nexus over JTAG alone (2026-12-05, branch mpc5777c)
+
+The DEVB has J115's TDI/TDO/TCK/TMS/RESET_B and JCOMP on GP8, nothing else: no MDO, MSEO, MCKO, EVTI or EVTO, and
+the owner can't add pins. So this is what the MPC5777C's Nexus and OnCE give over JTAG only (RM Rev. 8 ch. 58-60,
+e200z759n3 CRM Rev. 2 ch. 12-13). New in `host/src/e200_watch.rs`:
+
+- `e200 pcfifo`: the OnCE PC FIFO (CRM §12.4.10), the last eight change-of-flow targets, oldest first. Table 12-26
+  says it reads with the core running, and it does. It's where the core last branched to, not the PC: the OnCE only
+  gives the PC through CPUSCR, which needs a halt, so there is no running 'PC snapshot' on this core.
+- `e200 profile` on a z7 now samples the FIFO's newest entry (the old halting way is `--halt`).
+- `e200 count --dac|--iac|--insns|--irqs`: the debug counter, DBCR3 CONFIG (one 32-bit counter) with the events
+  left off in DBCR0 so nothing halts. It halts twice, to set up and to read the end, and reads the counter with the
+  core running in between. CRM §12.4.7 says read until two reads agree, but a counter going at MHz never reads the
+  same twice (6 of 8 counts failed that way in run 1), so a reading is three reads that never go up.
+- `e200 nexus watch ADDR [--end] [--read|--write]`: data-trace range 1 (DTC/DTSA1/DTEA1) as a watchpoint. It asserts
+  watchpoint #27 whether trace is on or not, WT's DTS = 0xF with DTSTC bit 27 turns that into DC1's data trace
+  enable, and DC1 reads back over JTAG. A one-shot latch, all over Nexus, the core never stopped.
+
+All of these last only for one command: JCOMP dropping resets every Nexus block (RM §59.5.7) and the JTAGC taking
+the TAP back clears EDBCR0's EDM.
+
+Bench checks pre-registered in `bench/mpc5777c/nexus-jtag-only.md` (committed e099b1a before any ran), run by
+`nexus-jtag-only.sh`, scored by `nexus-jtag-only-score.py`; the JSON for all three runs is in
+`bench/mpc5777c/nexus-runs/`. The program is `nexus-loop.s` in SRAM: a counter at 0x4001_0100 bumped once a pass,
+six instructions and three branch targets a pass, 225,900 passes/s after `e200 reset --halt` (reset clocks, SRAM
+cache inhibited).
+
+| Check | Run 2 | Run 3 |
+|---|---|---|
+| C1 FIFO running: only the three targets, in loop order; halted, two reads the same; stock image, no SRAM targets | pass | pass |
+| C2 loop rate during the FIFO profile / during `--halt` (of free) | 1.0028 / 0.645 | 1.0006 / 0.633 |
+| C3 FIFO profile shares (pre-registered 20-47% each) | F 53.1, LOOP 33.3, RET 13.6: FAIL | 51.4 / 34.1 / 14.5: FAIL |
+| C4 stores counted at the counter vs its change | 226,067 = 226,067 | 226,076 = 226,076 |
+| C4 control, stores at 0x4001_0104 (only loaded) | 0 | 0 |
+| C4 control, loads at 0x4001_0104 (pre-registered: equal) | 226,131 vs 226,132: FAIL | 226,107 = 226,107 |
+| C5 instructions vs 6 x passes (within 6) | 1,356,676 vs 1,356,678 | 1,356,706 vs 1,356,702 |
+| C6 IAC on the loop top / on se_blr / on code never run | 226,051 (+226,052) / 226,032 (=) / 0 | 226,151 (+226,152) / 226,166 (=) / 0 |
+| C7 interrupts, loop (MSR[EE] 0) | 0 | 0 |
+| C8 nexus watch: store at the counter / load at +4 | hit in 0.44 ms / 0.21 ms | 0.23 / 0.23 ms |
+| C8 controls: store at +0x40, load at the counter | no hit in 2 s (187 polls each) | no hit (186) |
+| C9 running readings only go up, rereads | yes, 0 | yes, 0 |
+
+Run 1 had C1, C2, C8 the same and every non-zero count failed on the two-reads rule (fixed, with a test whose old
+rule is seen to fail). The two FAILs are my predictions, not the tool: C3's three targets are exactly the loop's but
+I guessed even-ish shares (by instruction count RET would be 17%, it gets 14%). The C4 load control is off by one
+when the halt lands between a pass's store and its load, so it should have been "within 1". The store count is exact
+in every run.
+
+Stock image readings (nothing predicted): the FIFO is eight copies of 0x0081_AB2E, its idle loop (1977-1986 of 2000
+profile reads); 1002 interrupts a second; 9.47M instructions a second at 50 MHz.
+
+What isn't reachable without trace pins:
+- Program trace (branch and history messages), data trace messages, ownership trace (OTM: the PID itself reads by
+  stuffing mfspr when halted), watchpoint messages, data acquisition messages, program correlation and error
+  messages: all are only ever sent out MDO/MSEO (CRM §13.1.3, §13.16). There is no trace-to-memory mode: the NPC
+  has disabled, reduced and full port modes only (RM §59.2.3), and the message queues aren't readable through JTAG.
+  Don't set OVCR STEN with no port: a full queue would stall the core.
+- NXDM/NXSI (eDMA and SIPI data trace, RM §58.4): messages and EVTO only. Tried 2026-12-05 (`e200 nexus bus-watch`,
+  `bench/mpc5777c/nexus-bus.md`, run `bus-r1`): the three clients answer (JTAGC IR 0b10011 eDMA_A, 0b10111 eDMA_B,
+  0b10101 SIPI, then a 4-bit IR of 0, which captures 0b1110), and their registers take writes and read back. But
+  watchpoint #1 on an address eDMA_A was reading or writing 120,000 times a second, with WT starting data trace on
+  it, changed nothing JTAG can read (DC1, DC2, WT, DTC, DTSA1, DTEA1, BWC1, BWA1), 3 boots of 3. eDMA_A is at
+  0xFFF4_4000 and eDMA_B at 0xFFF5_4000 (the RM's map prints them a row low).
+- The eTPU's NDEDI trace and its message queue (§60.7.10): the queue only drains to MDO. Its microcode breakpoints
+  and debug status are JTAG registers (§60.7.4-60.7.5), the eTPU session's.
+- EVTO on a watchpoint (DC1 EOC, DC2/DC3 EWC) and EVTI: not wired.
+- Performance monitor counters (PMC0-3): mfpmr by stuffing while halted would work, not built. Their watchpoints
+  (#23-26) could feed WT like DTC1 does.
+
+### Both cores at once (2026-12-05, branch mpc5777c)
+
+`e200 halt|go|step|status --both` (`host/src/e200_multi.rs`): one OCR[DR] write, or one Go+Exit, through the JTAGC's
+ACCESS_AUX_PAR (0b11010; the RM's Table 58-2 description column is printed one row low, as is its memory map). Each
+core's CPUSCR still goes through its own OnCE before and after. `--tb` reads each halted core's timebase. Pre-registered
+in `bench/mpc5777c/nexus-two-core.md` (3e6cf81, T6 added 13a27e9 before run 2), runs in `nexus-runs/two-r1`,
+`two-r2`, `t6-r1`, each with its `score.txt`. Program `dual-loop.s`: Core0 starts Core1 through SIU_RSTVEC1 and both
+bump a counter forever, lockstep on.
+
+| Check | Result (both runs the same) |
+|---|---|
+| T1 `halt --both` / `go --both` | both stop in their loops, counters still while halted, both move after |
+| T2 TB skew, halt-go-halt with `--both` | moves by -6 to +14 ticks (pre-registered <= 200) |
+| T2 control: sequential halt / sequential go | skew moves by 2.93-2.97M / 2.96-3.13M ticks |
+| T2 TB while halted, 1 s | +0 on both cores (frozen) |
+| T3 G7398: NCF 42 after `halt --both`, Core0 then Core1, Core1 alone | set in all three orders, 3 boots each; clear before, after attaching to Core1's OnCE, and with only Core0 halted; stays set after both run again |
+| T4/T6 ERR009856: SWTs with one core stepped and the other halted | not seen: about 70 (A) / 35 (B) ticks in 3 s, the same as doing nothing, for `step`, `step 10`, `step --cpu 1` and a stuffed load; SWTs started while running stop at the halt and stay stopped through a one-core step (T6 36/36) |
+| T4 control, SWTs with both cores running | 62.3M ticks in 3.76-4.13 s: 16 MHz, not 40 (FAIL: my prediction) |
+| T5 Core1: pcfifo / profile 1000 samples / stores at X1 / instructions | all 0x4001_01AA / 1000 at LOOP1, rate 1.0000 of free / 494,552 = 494,552 / 1,483,615 vs 1,483,614 |
+| T5 control, Core1's stores at X0 | 0 while X0 went up 498,581 |
+
+The 12 fails in each two-core run are the six T4 controls (SWT clock) and the six ERR009856 predictions.
+
+- The SWTs count the 16 MHz IRC with CSL 1 (RM boot chapter: "392400 cycles of the Internal RC Oscillator"), not
+  the crystal. SWT_B is at 0xFFF3_4000, SWT_A 0xFFF3_8000, STM 0xFFF3_C000 (read on the board: the RM list is
+  shifted). SWT_CO only reads the counter with the SWT off.
+- NCF_S1 bit 11 (NCF 43) was already set at every boot before anything was halted (0x800). Not looked into.
+- G7398 answered: no halt order keeps NCF 42 clear. A halted Core1 is a disabled checker however it got there.
+- ERR009856 doesn't show on this 3N45H, at least the way the sheet describes it over JTAG (12 boots, 2 SWT start
+  kinds). `step --both` is there anyway.
+- TB reading: Core0's TB went +30.7-30.9M across one `go --both`, 1 s sleep and the next halt (1.76-1.77 s host).
+
+`e200 pmc` (`host/src/e200_pmc.rs`, 47e6d34): the performance monitor registers, stuffed mfpmr/mtpmr on a halted z7.
+Plain, it reads them all. With `--events` (names or numbers, up to four) it halts, saves, counts for `--seconds`,
+halts, reads and puts every PMR back. Checks in `nexus-pmc.md`. ERR007305 (JTAG reads of PMCs unreliable) is H's.
+
+`nexus-runs/pmc-r1`, 13 pass 0 fail. On `nexus-loop.bin` after `reset --halt` (3 boots): stores and loads equal the
+counter's change exactly, instructions within 3 of 6x, taken branches within 2 of 3x, branches 3x, simple integer 1x.
+Event 0 counts 0. Cycles: 15.82M in 1.00 s, so the core is on the 16 MHz IRC after `reset --halt`, at 11.67 cycles an
+instruction from cache-inhibited SRAM. Stock image: PMC 9,446,815 instructions/s against the debug counter's
+9,447,165 (1.0000), cycles 50.0M/s. P3 (PMRs put back) passed but is weak: they were all 0 both times.
+
+`e200 reset --halt --entry` (z7): after the reset halt, finds the first valid RCHW (0x0080_0000, 0x2_0000, 0x3_0000,
+0, 0x1_0000) over Nexus and runs to the start address it names, so the halt is on the image's first instruction
+instead of the reset vector. Fake bench `e200z7-vector` for it.
+
+Debug across resets, `bench/mpc5777c/nexus-reset.md` (f52310a), runs `reset-r1` and `reset-r2`:
+- `break` right after `reset --halt` used to fail ("IAC2 reads back 0"): EDM was clear and the z7 drops an IAC write
+  then. Fixed in 9cc7483 (EDM first). With it, R0 stops on the stock image's idle loop (0x0081_AB2E, IAC2).
+- R1, a breakpoint across `reset --halt`: NOT kept, 3 boots of 3. `breaks` lists it before the reset and nothing
+  after, and `go` + `wait 3` runs on. My CRM-based guess (EDM 1 at the reset keeps hardware-owned debug resources)
+  was wrong for nRESET on this part. dory's own reset path keeps DBCR0's user bits, so it's the part clearing them.
+  Not split: whether the IAC itself is cleared or only DBCR0's enable (no raw OnCE read command yet). So a breakpoint
+  wanted after a reset has to be armed after `reset --halt`, which is what `--entry` does with IAC1.
+- R2, `reset --halt --entry`: stops at 0x0080_0400, the start address in the RCHW at 0x0080_0000, 3 of 3, and the
+  image runs normally from there (FIFO on the idle loop after `go`). Plain `reset --halt` stops at 0xFFFF_FFFC.
+
+### The D-cache against Nexus, and an OCR bug (2026-12-05, branch mpc5777c)
+
+`e200 peek --view nexus|bypass|cached|mmu` (z7) reads a word four ways: Nexus RWA, the usual halted 1:1 cache-inhibited
+stuffed load, a 1:1 cacheable one, or through the program's TLB. Checks in `bench/mpc5777c/nexus-cache.md`, runs
+`cache-r1` to `cache-r6b`, program `cache-view-cb.s` (a copyback window over SRAM, L1CSR0 DCE + DCWM):
+- Nexus RWA never sees the D-cache: a dirty line reads its old SRAM value running and halted (0xC0C0_C0C0 while the
+  count was 0xA14BF), and a Nexus write to it leaves the cached copy alone. Every stuffed view reads the core's value
+  (CI is ignored on a hit, CRM §11.7.5). A line written back each pass with dcbf matches either way.
+- L1CSR0[DCWM] resets to 0, which makes the cache writethrough whatever the W bit says. With it 0, Nexus and the core
+  agree (run 1, which I first read as Nexus being coherent).
+- Bug fixed (b52915e): `ocr::D_DI` was 0x1000 and `ocr::D_DG` 0x0400, which are D_DW and D_DM (CRM Table 12-25: D_DI
+  is bit 20, 0x0800, D_DG bit 22, 0x0200). So since 2026-12-04 every halted data access dory made on the z7 was
+  cacheable writethrough and not guarded. With the D-cache on, a halted peek filled a line, and the program's own
+  cache-inhibited stores to that line then went only to the cache in copyback mode: U stopped in SRAM while the core
+  kept counting (run 4, 3 of 3). After the fix a halted read doesn't allocate (run 6). Anything read halted from a
+  peripheral with the D-cache on before b52915e could have left a stale line behind it.
+
+### The stock image for an hour (2026-12-05, branch mpc5777c)
+
+`bench/mpc5777c/soak.md`, 60 samples a minute apart, each under its own lock hold: OSR 0x201 in all 60 (no reset in
+the hour), idle-loop share 0.965-1.000 under `profile --samples 200`, ERM SR0 0 throughout, and no store into the
+flash image range in 60 x 5 s of `nexus watch`. NCF 9 (G7399) was set in 7 samples and gone again by the next, so
+something clears it, the image or another session in the gaps; this run can't say which. NCF 42 + 43 never changed.
+Core1 stays in reset under the stock image (OSR 0x241). The image also halts the FEC and SIPI/LFAST clocks (SIU_HLT2
+0x8000_E333), which any check of those blocks has to undo with a reset first. My EAR/SYN read (32 bytes at
+0xFFF6_0100) bus-errored at +0x108 every time.
+
+### SIPI talking to itself through LFAST's loopback (2026-12-05, branch mpc5777c)
+
+`bench/mpc5777c/sipi-loop.md`, runs 2-6, all Nexus writes with Core0 halted at its reset entry: LFAST as master at
+low speed (XOSC / 2 in SIU_LFCLKCFG, no LFAST PLL), TMCR LPMOD 010 + LPON, and the SIPI is its own target. ID, read
+and write requests all come back; with LPON 0 they time out (TOE3). That answers m77-sipi-1 without a link partner:
+CSR3's RAR and ACKR are w1c like CSR0's. On the way: SIPI is at 0xFFE6_C000 (the map's row-off again), the chip ID
+answer is 0x0837_701D (the IDCODE with version 0), TID is a shared 3-bit counter, and the stock image halts SIPI/LFAST
+in SIU_HLT2. The "loose end" I reported here (a read that set RAR but left CDR3 alone) was my scoring, not the SIPI:
+run 2's lines name both the CDR3 preset write and the read `t3-cdr3`, and the scorer took the preset's readback. The
+read returned the right word every time (runs 2, 5, 7, 11, 14). Withdrawn 2026-12-06, sipi-loop.md run 14;
+`sipi-loop-score.py` now takes the later step when a name repeats.
+
+## NCF 9 was Dory's PINDRIVE (G7399, 2026-12-06)
+
+The FCCU's NCF 9 (SPURIOUS_DEBUG) that the soak and H kept seeing comes from `--tap-enable` being driven again by
+each new `dory` process while a core is halted. Firmware's PINDRIVE started with `gpio_init()`, which floats the pin
+for a moment, and with GP8 already high (kept over a halt) the DEVB's 10k pull-down on JCOMP sometimes won: the
+JTAGC went through reset, and the FCCU flagged it. With the core running, JCOMP is low between commands anyway, so
+it never happened then. Bisect in `bench/mpc5777c/ncf9.md`, runs 1-9, data in `nexus-runs/ncf9-r*`:
+
+| case | NCF 9 events |
+|---|---|
+| core running, every command kind (runs 1-3: IDCODE, OnCE, Nexus RWA, stuffing, halt/go, PAR, watch, profile, clock check, tck-scan, resets) | 0 |
+| core halted, separate `dory` processes, old firmware (run 7) | 5 in 300 samples (about 1 per 120 processes) |
+| core halted, one `dory serve` session, as fast (run 7) or paced to the same 54 s (run 8) | 0 in 600 |
+| core halted, separate processes, 2b756e6 (run 9) | 0 in 450 (about 7 expected at the old rate) |
+
+The stock image doesn't clear NCF 9; a reset does (run 3). So: no Dory command sets NCF 9 by itself, and only the
+pin re-drive at a process start did, only over a halt. Fixed in 2b756e6 (PINDRIVE sets the level, then the
+direction, then the function, never an input in between) and on 1C3EB85637B5D9F5. Other Dorys keep the old
+behaviour until reflashed, which only matters with a tap-enable pin held over a halt (the MPC parts).
+
+**Not the whole story** (endurance.md runs 1-3, below): under load NCF 9 comes back with the core running too, on
+2b756e6, about 1 in 70 processes, and never inside one `dory serve` session. G7399 is open again.
+
+**The rest of it** (ncf9.md runs 10-12, N's fourth list): it's the JCOMP rise itself, about 1 in 280 rises.
+Processes that only open and close with no tap-enable: 0 in 1400; the same with JCOMP cycled: 6 in 1400. Driving
+it low before letting go changes nothing (15 vs 16 in 2800), so it isn't the fall. Kept up between processes: 0 in
+1400 against 5 in 1400 released, interleaved. So `--tap-enable` now leaves the pin driven at the end, and
+`--tap-release` lets it go (owner to confirm the default). Host only; the Dory wasn't reflashed.
+
+## eTPU Nexus: `e200 etpu` (NDEDI/NSEDI, 2026-12-06)
+
+`dory e200 etpu id|status|halt|step|force|break|go` reach an MPC5777C's eTPU engines through the NDEDI (JTAGC IR
+0b10010, engines A and B by CSC 2 and 3) and the NSEDI (0b10110, engine C, CSC 0xA). Code in
+`host/src/e200_etpu.rs`; runs in `bench/mpc5777c/etpu-nexus.md`, data in `nexus-runs/etpu-r1..r3`. All on the
+DEVB with the eTPU session's P101 and P104 images, three boots each, every boot alike.
+
+- Table 58-2's description column is one row low here too: 0b10010/0b10110 are the eTPU's (DID 0x4822_401D and
+  0x4812_401D, Table 60-1's, read with the eTPU running), and 0b10011/0b10111 are the eDMA Nexus clients (DID 1, 7).
+- Under the stock image the DID reads 0 on both: the eTPU is in MDIS there. `status` prints the DID now.
+- Halt (DC DBE+DBR) takes one status poll; MPC and CFSR read 0 while running, as the RM says.
+- MPC is a byte address (word x 4) and reads as the next word to run; while idle it stays one word past the last END.
+- Step: CBR is DC bit 24 (the figure's ambiguity). From a forced jump inside a thread, one word a step, and the END
+  clears DS HAT. No step from halt_idle (§37.15.11.6).
+- Forced instructions (INST, index 69): a jump with flush moves the MPC inside a thread. In halt_idle a forced jump
+  did nothing visible (MPC unchanged), which §37.15.11.7 doesn't say.
+- Breakpoint (BWC1 0x4002_0000 = BWE 01, BWO 100, any channel; BWA1 0xFFFC_0000 | byte address): halts before the
+  word, DS HWB + BP:BWC1, MPC the breakpoint's address; a word that never runs never halts (the 0x804 control).
+
+- Registers: `e200 etpu regs` forces the eTPU session's 20 B2 words (`p = REG; chan_prm[AID] = p`, P first) into the
+  serviced channel's frame and reads them from SDM, then puts P[23:0] back with A1 `p = imm`. The frame is found with
+  a nonce stored in an extra slot (runs 4-5 read CPBA 0x40 while P104's thread was channel 3's at CPBA 0, so every
+  register read 0 there; P104 leaves every CnCR 0, so the search covers disabled channels too). Run 8, three boots:
+  CHAN 3, RAR 0x3FFF, the rest 0, MCR, CFSR and the halt untouched. Only P checked against a known value so far.
+- Reading SDM nobody wrote fails its ECC check and sets MCR SDMERR (run 6): `regs` reads only the frames it searches.
+- The eTPU session stepped P130's thread with these (their P137): step 64 from a breakpoint at 0x800, SDM writes on
+  the steps dulse's listing says, HAT gone after the END, and TCR1 kept counting while halted (reset TBCR, no freeze).
+
+Not done: SCMSK/SCMV channel breakpoints, watchpoints (BWD), run to a microPC, register values checked one by one.
+
+## `e200 gdbserver` for the z7 (2026-12-06)
+
+GDB's remote protocol on 127.0.0.1 for one connection (`host/src/gdb_rsp.rs`, the cores in `e200_cli.rs`). An
+MPC5777C's two cores are threads 1 and 2, all-stop, resumed together through ACCESS_AUX_PAR. Registers r0-r31, pc,
+msr, cr, lr, ctr, xer; memory through the halted path; Z0/Z1 as IACs on both cores; stepi on one core. Run G2 on
+the DEVB with dual-loop.bin (`bench/mpc5777c/gdb-z7.md`, three boots): threads, registers (Core0's r6 0xC3F9_09B0,
+Core1's 0x4E20), stepi, a breakpoint on each core, a register write stored by the program (X0 = 0x1000), detach with
+both running after. gdb-multiarch 17.1 on bench-d9:
+
+```
+dory e200 gdbserver --port 3333 --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 5000
+gdb-multiarch -ex 'set endian big' -ex 'target remote :3333'
+```
+
+- `set endian big` is needed: target.xml can't say it, and with no ELF gdb guessed little (G1 failed on that).
+- No VLE disassembly: gdb 17 lists powerpc:vle but won't use it as the target architecture, and the disassembler
+  option doesn't take on powerpc:common. Maybe with a VLE ELF loaded; not tried.
+- A step of one core, and a resume of a core sitting on its own IAC, are ERR009856's case (both SWTs start).
+- Not done: watchpoints (Z2-Z4), monitor reset, vCont/non-stop, a single-core part beyond the fake.
+
+## Lockstep guard for Core1 halts (G7398, 2026-12-06)
+
+Any command that would halt a running Core1 now reads SIU_LOCKSTEP and the FCCU's NCF 42 words first (over Core0's
+Nexus, nothing halted for it). Lockstep on and NCF 42 enabled: refused (`refused_by_policy`) unless `--force`. Not
+enabled: one warning a bench. The gate sits in `Once::halt`, because run 2 found `clear --cpu 1` (and so `break` and
+`watchpoint`) halting Core1 for a moment inside `while_halted`: that alone set NCF 42 and ALARM, 3 of 3.
+`--both` and `gdbserver` check before their PAR halt. bench/mpc5777c/lockstep-guard.md.
+
+| Run | What | Result |
+|---|---|---|
+| 1 | stock FCCU (dual-loop) and P46's armed NCF 42, 3 boots each | refusals right, but NCF 42 already set before the forced halt |
+| 2 | one candidate a boot, 15 boots | only `clear --cpu 1` sets NCF 42 (0xC00, IRQ_STAT 2); the guard's own reads and refusals leave it clear |
+| 3 | run 1 again on the fixed Dory | all six refused, NCF 42 clear until `--force`, then 0xC00 and ALARM; 3/3 |
+
+## N's third list: endurance, gdb `load`, `top`, eTPU regs (2026-12-06)
+
+Lockstep guard is the section above. The rest, all on the DEVB, Dory 1C3EB85637B5D9F5 fw 2b756e6:
+
+| What | Result | Where |
+|---|---|---|
+| halt/go Core0 (stock), Core1, `--both` (dual-loop), 1000 each | 0 fails in 6000; ERM 0; FCCU STAT/IRQ_STAT clear; images survive | endurance.md run 1 |
+| gdbserver attach/detach, 1000 | 0 fails, 2 threads every time | endurance.md run 1 |
+| NCF 9 under that load | set from batch 100-800 in every kind | E2 fails |
+| NCF 9, 300 halt/go + 300 status, separate processes | 39 events (11 halt, 6 go, 22 status) in about 2700 processes | E7: not halt/go |
+| the same 900 lines in one `dory serve` | 0 events in 2704 requests | E8: per-process connect/release |
+| gdb `load` of C's devb_blink into code flash | 4928 bytes, 5.6 s for erase + program + read back (about 900 B/s as gdb counts it); blink runs from its RCHW; stock restored, 7.2 s | gdb-flash.md F3, and F4 on C's rebuilt ELF (dulsec now adds `.dulse.head` over the RCHW) |
+| `top`, stock / dual-loop / C's S6r1 | 500 samples in 5.4 s (11 ms a sample, both PC FIFOs + 3 eTPU words); idle loop 99%; S6r1 two disjoint PC sets; nothing halted, NCF 42 clear | top.md T0-T3 |
+| eTPU `regs` against P141's constants | every register right, from a plain halt and a step halt (DBR clear) | etpu-nexus.md run 9 |
+
+Fixed on the way: a core held in reset (Core1 on the stock image) is skipped by `top` (its PC FIFO is stale) and
+by the gdbserver (it serves Core0 alone); `p`/`P` use gdb's register numbers (pc..xer 64-69, as target.xml says);
+`etpu regs`/`force` hold DC DBR around forced words (G7706).
+
+## N's fourth list: G7399's rest, `safety`, `edma`, `dis`, `coverage` (2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| NCF 9 with JCOMP kept up vs released, `e200 status` x 700 a block | K 0 in 1400, R 5 in 1400; every process rc 0 | ncf9.md run 12 |
+| `e200 safety` on stock | lockstep on, SIU_RSR 0x4000_8080, NORMAL, NCF 42+43 (NCF_S1 0xC00), reset enables NCF 6/12/14, ERM/PMC/CMU clean; 250 ms | safety.md SF1a |
+| `e200 safety` on C's S6r1 / S6r3c at 25 s | S6r1: NCF_S1 0x800, NCF 42 armed (alarm, time-out, NCF_TO 4000), NORMAL. S6r3c: FAULT (STAT 0x3B/0x0B by OP3) with IRQ_STAT 0x2, where the image's own OP10-only log says NORMAL | safety.md SF1b/c |
+| `e200 edma` after H's P66, halted then running | the same JSON both ways; ch0-ch5 as P66 left them (ELINK mismatch on ch4, ch5's mapped word read in the MLNO view with the MLOFFYES reading beside it, ES 0x508 kept with VLD clear); 2 block reads, 64 TCDs | edma.md E1 |
+| `e200 edma` on stock | eDMA_A EMLM on, ch0 512 commands into eQADC_A CFPR0 (done), ch3 results from RFPR1 (ERQ on); eDMA_B idle | edma.md E1j |
+| `e200 dis` / `monitor dis` | VLE by objdump 2.46 (bench) on a VLE-flagged ELF of the bytes; idle loop at 0x0081_AB2E, `wrteei 0` at the entry | vle-dis.md D1 |
+| a core on 1 MHz (SIU_SYSDIV /16) | old build: status, regs and `reset` all fail on the stuffing check, 3/3. Now `reset`/`status` skip the check, the rest warn and go on at 1000 kHz: `reset --halt` with no `--khz` recovers (SYSDIV back to 0x10, stock runs) 3/3 | sick.md K1 |
+| `e200 coverage` on devb_dual, 20 s + 5 s, with a 2000-step trace | 3728 reads a core in 20 s; ran main (Core0) + core1 (Core1) + __reset (stepped); never seen: 22 (exception stubs, core1's start); ran-but-unreachable: none; DONE 3 | coverage.md C1, C1r2 |
+| gdb `monitor` safety / edma / etpu status / dis / reset halt on stock | all answer as the CLI does (NORMAL + NCF 42/43, eDMA_A ch0/ch3, eTPU_A/C running, VLE at the idle loop); reset halt --> pc 0xfffffffc; gdb rc 0, 3/3 | monitor.md GM1 |
+
+Things these turned up:
+- FCCU_STAT's state is only refreshed by OP3 (C's guess, now seen): S6r3c is in FAULT while STAT read after OP10
+  says NORMAL. Anything that reads STAT should do OP3 first.
+- After an SGE (unaligned DLASTSGA with ESG), eDMA ch3's DADDR was written back as DADDR + DLAST_SGA
+  (0x4007_F210 + 0x4007_F408 = 0x800F_E618), as if the scatter/gather pointer were an adjustment. Not in the RM
+  that I can see. H confirmed it on silicon: G7627 (P183).
+- The extracted memory map table in RM chapter 2 reads a row late around 0xFFF4_xxxx-0xFFF8_xxxx (eDMA_A, ERM,
+  eQADC_A); H's probes and the part file use the silicon's addresses.
+- `e200 trace` on the z7 never mapped SRAM (it was only run on z4 parts before), so it failed with OSR ERR at the
+  image write. Now it sets the BAM map like `run-ram` (c3144e4).
+- The stock half of coverage C1 was parked: dulsec's walk of devb-stock2.elf doesn't end on its 4M-step default
+  budget. Ran as C1s with DULSE_WALK_BUDGET=300000 (C's advice), below.
+
+## N's fifth list: flash ECC inject, gdb `monitor`, the README guide, C1 stock (2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| `e200 ecc-inject` on Large 1, 9 over-programs (U = two-bit-plus, S1-S8 one bit each) | the C55 refused 7 (PEG clear, MCR 0x411), took S3 and S8; every read clean (no EER/SBC, ERM SR 0, MCSR 0, no new NCF); same 3/3 | ecc.md X1 |
+| the cells after a refused over-program (U, S1; S3 control) | the AND of both doublewords (U 0000_0000_0000_0000, S1 FFFF_FFFF_FFFF_FFFC), clean both ways; MCR 0x400 after, C55 ADR latched 0x0804_0100; 3/3 | ecc.md X2 |
+| `e200 coverage` on stock, 20 s x 3 boots, 300k-step walk (118 of 228 reached) | ran 7-12 functions (_start, IVOR4, the idle loop's f_0081aa2c ~3800 reads); never seen 108-110; ran-but-unreachable 2-6, all with direct e_bl callers the budget cut off | coverage.md C1s |
+| gdb `monitor reset`/`reset halt` on a sick core (fake) and stock | 1 MHz pin reset then the session clock back; Core1 dropped if in reset, else halted | monitor.md GM1 |
+
+Things these turned up:
+- No flash ECC error can be made by over-programming on this part. A refused program still writes the AND, and the
+  ECC with it (it reads clean), so the only ways left are UTEST/self-test ones, which are off limits. ecc-inject
+  stays as a tool that says so.
+- C's fault record and ERM handling (item 1's other half) have nothing to see as a result.
+
+## N's sixth list: the CI flake, Core1 without a halt, the C1s walk, debug freeze (2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| `serve_says_the_standing_facts_once_and_holds_a_halt` | now counts the session's flushes (`flushes` in `session`) instead of a 45 ms limit; a watch's `polls` zeroed in the goldens too (bus-watch flipped 4/2 on a loaded box); CI 47655099552 green on its first attempt | cb35f17, d172b2f |
+| NCF 42 after Core1 accesses that don't halt it (dual-loop, lockstep on) | `status`, `nexus read`, `pcfifo`, `profile`, `nexus watch` (all `--cpu 1`) and `top`: clear 3/3; `halt --cpu 1` sets it 3/3 | core1-nohalt.md N1-N8 |
+| PIT, STM, SWT_A with FRZ 1, JCOMP kept up (today's default) | 0 counts with both cores running, never halted, 3/3; FRZ 0: 7.9 / 7.9 / 15.9 M/s | freeze.md FZ1-FZ3 |
+| the same on 13a27e9 vs today | old: SWT_A 18.8 M ticks/s window, STM moving; new: 0. Bisect: 72a2c04 (JCOMP kept up) | freeze.md FZ3, FZ4 |
+| with `--tap-release`: halt Core0 / halt Core1 | Core0's halt: FRZ 1 timers 0 (ratio 0.000); Core1's halt: still counting (0.85, the reads' own JCOMP time); FRZ 0 ratio 0.99-1.02 | freeze.md FZ5 |
+| eTPU_A TCR1 | counts through a Core0 halt, JCOMP up (ratio 1.00): no freeze | freeze.md FZ1 |
+| eTPU NDEDI DC out of reset; CBI alone; CBI + DBE | DC 0; CBI (0x4000) doesn't halt the engines; CBI + DBE (0x6000) stops both engines' threads 0 rounds in 2 s, TCR1 still counting, stays stopped with Core0 running and JCOMP up, runs again on `cbi off --dbe` (3/3, E's P168 image) | freeze.md FZ6-FZ8, `e200 etpu cbi` |
+
+Things these turned up:
+- Since 72a2c04 Dory's default (JCOMP kept up, against NCF 9) holds the MPC5777C's debug freeze, so every FRZ-1
+  module stops for as long as the probe holds the pin, Dory exited or not, cores running. SWT_A's reset CR has FRZ,
+  so a touched board's watchdog doesn't count. README notes it; which default wins (NCF 9 vs a frozen target) is
+  the coordinator's or owner's call.
+- A Core1 halt alone doesn't freeze PIT/STM/SWT_A; only Core0's debug mode or JCOMP does. Sent to M as a table.
+- eMIOS (my set-up never counted) and DECFILTER (no counter) aren't measured.
+
+## N's seventh list: slow-core reset, JCOMP vs the NDEDI, gdb on Core1 (2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| SIU_SYSDIV /16 on purpose, then a plain `reset` | old build (13a27e9-era) `regs`/`reset --halt` fail 'e_ori r30 didn't complete' 3/3; today's `status` and `regs` rc 0, `peek` warns and goes on at 1000 kHz, plain `reset` (no `--khz`) rc 0, then OSR 0x201, 3/3. Fixed in 387f5b8 already | sick.md K2 |
+| CBI + DBE on, JCOMP let go ~3 s (`status --tap-release`), raised again | DC 0 and DS 0 on both engines after, both running; prm2 +1.56 M / +1.64 M across the drop (~2.6 s at 600 k/s); still running with JCOMP up. So a JCOMP fall resets the NDEDI. Sent to E for G7746 | freeze.md FZ9 |
+| `e200 gdbserver --cpu 1` (read-only by default) | memory over Core1's Nexus, pc from the PC FIFO, other registers 'x'; c/s/Z/M/P refused; NCF 42 clear 3/3, X1 counting, OSR 0x201. Control `--allow-ncf42`: NCF 42 set 3/3 | core1-nohalt.md N9/N10, a31e6fb |
+
+Things these turned up:
+- gdb takes an E reply to `c` or `s` as a warning, then says "Program stopped." So a script sees no error for a
+  refused continue. The server did refuse, and nothing ran or stopped. A refused memory write shows only as
+  "Cannot access memory".
+- The pc a read-only gdb shows is the last branch target, which on a tight loop is the loop's top, not the
+  instruction the core is on.
+
+## N's eighth list: boot-write audit, FCCU fake faults (2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| `e200 capture LO --end HI` | DAC1-2 as one range (DBCR2 DAC12M 0b10), r0-r31 and the 8 code bytes before the pc at each hit, `--quiet` ends on a quiet wait; control on dual-loop: pc 0x4001_0064 after the `e_stw`, 5/5 in range, 0 outside, 3/3 | 467d963, boot-writes.md |
+| stock boot's stores to FCCU, SWT, SIU clocks, PLLDIG, CMU, ERM | 0, 6, 60, 8, 18, 0 a boot, identical 3/3; every store pc a walk site; the walk's sites keep one register per pc (SWT_A and CMU_1-8 dropped) | boot-writes.md BW1, G7880 |
+| NCFF fakes, stock enables (6, 12, 14 at NCFSC 2) + 30 | 6 ignored (6/6); 12 and 14: FAULT, one FCCURS reset within ~0.5 s, FAULT held after, no loop (PC FIFO in the idle loop), NCFK + w1c back to NORMAL; 30 latches, no reaction; `safety` right on every one | fccu-fake.md FF1b-FF3, G7881 |
+
+Things these turned up:
+- bash `$(( ))` gives decimal and dory refuses a bare decimal address, so FF1 sent nothing. A script building an
+  address wants `printf 0x%08X`.
+- `cargo fmt` in this repo rewrites ~110 files (no rustfmt.toml, long-line style); don't.
+
+## N's ninth list: eTPU trace, one gdb for both cores, safety --watch, C1s (2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| eTPU program trace over NDEDI | not over JTAG: the NDEDI message queue only drains to MDO (RM §60.7.10), and the DEVB has J115's JTAG and JCOMP only. Nothing run | "Nexus over JTAG alone" above |
+| `e200 gdbserver`, Core1 running | now Core0 as thread 1 (everything) and Core1 as thread 2 read-only (PC FIFO pc, Nexus memory, breakpoints on Core0 alone); `--allow-ncf42` is the old both-halting one. gdb-multiarch on dual-loop: NCF 42 clear 3/3, X1 counting, Core0's stepi/write/breakpoint as normal; the control sets NCF 42 3/3 | core1-nohalt.md N11/N12 |
+| `e200 safety --watch` | report once, then only changes, timestamped; a reset is one 'reads failing' line | safety-watch.md |
+| an hour of it on stock (W1) | 3410 polls, 0 failed; nothing moved but FCCU_STAT[5:4], the EOUT pins toggling in dual-rail (FCCU_CFG 0), 2287 times. Now masked; W2, 10 min: 0 changes | safety-watch.md W1/W2 |
+| C1s on the 4M walk | 4 h 18 min, ended on its budget, 121 functions vs 118; the six C1s saw run are still unreached, and the 55 boot store sites too. Their reached callers branch on SIU_SYSDIV (jump table at 0x0082_0E28, case 3 on the board) | coverage.md, G7882 to C |
+| G7880 rerun | with C's (pc, register) sites every boot store is a site | boot-writes.md |
+
+## N's tenth list: SYSDIV ground truth, hang recovery, debug errata, read audit (2026-12-06, paused)
+
+| What | Result | Where |
+|---|---|---|
+| G7882 ground truth for C | SYSDIV is 0x0400_3110 after the boot's RMW chain; case 3 of f_008135b8's switch, so f_008132ec from 0x0081_361C and f_00813574 from 0x0081_3646. The other four (f_0081a87c's chain) are the serial command loop in f_0081ad5c (0x0081_AF54, bytes 'g'/'p'), not SYSDIV: the walk reaches f_0081ad5c and drops before the call at 0x0081_AF60 (f_00817698 returns 0 twice on the board). Values and pcs sent to C | sysdiv-truth.md SD1-SD6 |
+| G7883 (Dory bug) | `e200 go` from an IAC hit came straight back to it: the step off the breakpoint took the interrupt that went pending during the halt (stock timer, MSR EE), and rfi returned to the breakpoint. Fixed d8827ce: `Once::step_masked` clears EE/CE for that one step unless the instruction writes the MSR; SRR1/CSRR1 patched if an exception is taken anyway. SD5 3/3 showed it, SD6 3/3 fixed | sysdiv-truth.md SD5/SD6 |
+| Hang recovery | already there: since 387f5b8 `e200 reset` needs no TCK check. HG1 repeated P217 (EIM ch1 two-bit, PRAMC_1) 3/3: `status` ok, `peek` fails the check, old dory-819cd22's reset fails, today's reset recovers (OSR 0x201). Only the warning text changed (points at `e200 reset`). H confirms their stuck-state commands were all 819cd22 | hang-reset.md |
+| ERR001279 (G7884) | core Nexus RWA cleared by the RESET_B pin (JCOMP held), kept across an SSR from Nexus or the core (RSR SSRS seen). RWD reads 0 whatever was written, RWCS as written | errata-debug.md RW1/RW2 |
+| ERR007545 | 6 and 18.75 MHz 50/50; 37.5 MHz 0/50, the IR capture reads 0b00011 (a bit late). Fits the 14 ns, not proof (wiring delay unmeasured) | errata-debug.md TK1 |
+| ERR002996 | not seen: RTI_CVAL across 450 debug halts with PIT FRZ 1, the halted reads equal 150/150 a boot, never backwards or jumping; FRZ 0 control runs while halted 20/20 (run 1 was a set-up miss, see below) | errata-debug.md RT1 |
+| `e200 count --dac A --end B` | DAC1-2 as a range (DBCR2 DAC12M 0b10), DAC2/DBCR2 put back; fake-z7 test | 546a704 |
+| Read audit RA1 | pre-registered (read-audit.md, ra1.sh, ra1long.sh), NOT run: the walk has CMU reads in boot code only and none of FCCU/ERM/SWT; prediction 0 loads at run time | read-audit.md |
+
+Not run, with why: the IAC/DAC, step/halt, OnCE status and PC FIFO items of an e200z7 core errata document (none in
+hw/vendor-docs; Q11); ERR006990 (cJTAG, Dory is 4-wire), ERR008340 (EVTO not wired), the trace-message ones (no
+MDO/MSEO). ERR009856, ERR010610, ERR050782 were already run (T4/T6, P152, P3/P12).
+
+In flight at the pause: nothing. RT1 run 2 finished 3/3 (written up), board on the stock image, lock free.
+
+Next, in order: run RA1 (`ra1.sh DORY OUT 0`,
+then `ra1long.sh` once per block, a lock each, ~1 h 20 min all told) with dory n35 (546a704 + scripts); then the poke
+question below.
+
+Things only this session knew:
+- `e200 poke` to PIT_MCR (0xC3FF_0000), LDVAL (0xF0) and TCTRL (0xF8) failed with "read at ADDR+4 ... pre-empted by an
+  exception" (RT1 run 1, nexus-runs/rt1-run1/b*.err). `poke` writes then `read_words(a, n)`; with n = 1 that's one
+  e_lwz at `a`, so the +4 is unexplained. Could be the write's own machine check reported late. Nexus write/read of
+  the same registers is fine (run 2). Unresolved; worth a look on the fake with a hole after the word.
+- With JCOMP held (the default since 72a2c04) a PIT/STM with FRZ 1 is frozen the whole session, not just while halted
+  (FZ5). Anything that needs a freeze edge per halt has to `go --tap-release`.
+- RWD (Nexus reg 0xA) never reads back what was written; use RWA (0x9) as the marker.
+- `e200 nexus reg INDEX [VALUE]` is the command (not `nexus-reg`); RW1 run 1 lost a run to that.
+- Repeated identical hits from any IAC run before d8827ce (SD3, SD4, older probes) only prove one hit.
+- The stock image's command loop: f_0081a87c(obj 0x0081_D528, buf 0x4000_1F18, 1, 200) returns 3 (timeout?) with
+  the byte 0 every pass; f_0081aa2c is the wait (0x0081_AB2E), called with 200.
+
+Owner questions:
+- Q11 summary: the e200z7 core errata the list names aren't on disk. Proposed: fetch NXP's e200z759n3 core errata
+  (a download, so G1 applies) and run its IAC/DAC, step/halt, OnCE status and PC FIFO items. Decision: tried under
+  G1 2026-12-06, nxp.com refuses scripts (every /docs/en/errata/ URL, even ones its search lists, gives the same 746
+  byte 404 page), so it's the owner's to fetch. Open.
+- Q12 summary: `e200 step` still takes a pending interrupt (only the step off a breakpoint masks now). Proposed: mask
+  EE/CE on every step by default, `--ints` to let them in, as Dory's ARM `step` already does. Decision: taken as
+  proposed under G6 (owner to confirm), built 2b9c05f, ST1 3/3 (eleventh list).
+
+## N's eleventh list: RA1, the poke fault, masked steps (2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| RA1 read audit | 3 boots plus 15 min a block. FCCU, ERM, SWT_A/B: 0 loads, captured or counted. CMU: one load, the walk's CMU_5 ISR site at 0x0081_4536 (LR 0x0081_4296), reading 0, 4.97 a second, the same rate as the loop's control word, so once a loop pass, not boot-only as I'd read the walk. Range control counts 2x the word (one more load in those 16 bytes) | read-audit.md, nexus-runs/ra1 |
+| Poke +4 fault (G8060) | Dory's: on a z7 `write_words` padded a one-word write to an aligned doubleword, reading and rewriting the word next door; at PIT_MCR that's the hole at 0xC3FF_0004. From 0xC000_0000 up the z7 now writes one e_stw a word, SRAM keeps the pairs. Fake PIT with the hole, test. PK2 3/3 clean | 90d52cb, errata-debug.md PK1/PK2 |
+| Sticky ERR after a fault (G8061, open) | once a debugger load has machine-checked, later stuffed stores in that boot report OSR ERR and still land, across dory processes, until a reset (PK1 3/3; PK2 without the fault 3/3 clean). MCSR not read yet | errata-debug.md PK1/PK2 |
+| Q12 | `e200 step` masks EE/CE each instruction, `--ints` lets them in; gdbserver step and its step off a breakpoint masked; `step --both` isn't. The fake now loads the image MSR on a Go without exit. ST1: plain step lands on 0x0081_AE4A, `--ints` takes the interrupt as SD5, 3/3 each | 2b9c05f, errata-debug.md ST1 |
+| Q11 | nxp.com refuses scripts; the owner's | above |
+
+Board: stock image, lock free. lockrun.sh (scratchpad) now waits 90 s after giving the lock back, so H's and eTPU's
+probes get a turn (coordinator).
+
+Next: G8061 (read MCSR after a faulted load; does clearing MCSR or the OnCE ERR stop it without a reset), and who calls
+the CMU_5 ISR read from the loop (0x0081_4292) and what it does when the ISR isn't 0. Item 5 (eTPU's angle-mode TCR2
+freeze) waits on eTPU asking.
+
+## N's twelfth list: G8061's MCSR, the CMU_5 reader, Nexus reads in `wait` (2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| G8061, what MCSR shows | the faulted debugger load is a real machine-check interrupt: MCSR 0x0008_A008, MCAR 0xC3FF_0004, MCSRR0 the halted program pc, MCSRR1 0x1000. The next store adds 0x0001_0000. Clearing MCSR (`set-spr mcsr`) doesn't end the ERR on later stores, which still land; stuffed mfspr/mtspr stay clean. So not MCSR: something on the store path stays set until a reset. MCAR outlasts a reset. Still open | errata-debug.md PK3 |
+| `e200 spr` / `set-spr` | one SPR by name or number; mcsrr0, mcsrr1, mcar names added (also for `trace --spr`) | 80a04c5 |
+| The CMU_5 ISR reader | the loop's wait f_0081aa2c asks f_008141f4 for clock 26's frequency (for PIT channel 3's 200 ms load); f_008141f4 reads CMU_5 (0xC3E6_C340) ISR and maps exactly one flag to an error code 0x1401-0x1404; two or more flags at once fall through as fine (G8062, image). A non-zero return hits an se_illegal assert. CM1 3/3: case-1 path gives r3 0x1403 and stops at the assert | read-audit.md, CM1 |
+| se_illegal under Dory | Dory's OCR[FDB] stays set while the core runs, so the image's asserts halt the core (a stop with no DBSR event) instead of taking IVOR6 into the `e_b .` at 0x0081_1800 | read-audit.md CM1 |
+| G8063 (Dory bug) | OSR bit 2 is WAIT; Dory took the low three bits as the fixed capture and refused a core in `wait` as 'the OnCE TAP didn't answer', `reset` included. The board sat in my SRAM wait loop 19:44-19:50 (Board state line in the overnight file). Fixed 7614914 | read-audit.md NW1 run 1 |
+| Nexus reads with Core0 in `wait` (G7100 question) | 360/360 running reads equal, stock loop and `wait` alike; the wait phase halts at 0x4007_F004, SRR0 the same (woken by interrupts). The stock image has no `wait`, so the test used a two-word SRAM loop. MC_ME low-power modes not tried | read-audit.md NW1 run 2 |
+
+Next: G8061 on SRAM stores after the fault (store path or only the bridge) and the PBRIDGE/XBAR error registers over
+Nexus; the e200z759n3 CRM's MCSR bit table (on disk it isn't: the owner's, with Q11).
+
+## N's thirteenth list: G8061 settled, `e200 pins`, safety on the wired board (2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| G8061 after a run (PK4) | not 'until a reset': a 2 s run clears it, 3/3, with MCSR still 0x0009_A008. SRAM stores hit too, 1/3 (PIT 3/3). Every store lands, ERR or not | errata-debug.md PK4 |
+| G8061 after a step (PK5) | one masked `e200 step` clears it, 3/3, and it stays clean after ten more. Dory doesn't step on its own (that moves the program on); a z7 store error now ends with the G8061 hint 'read it back; a step or go clears this' | errata-debug.md PK5, 2c14ef1 |
+| XBIC over Nexus | a 32-byte read of 0xFFF0_8000 bus-errors at +0x10 (RWCS 0x1000_0022), before and after the fault; nothing learned about the fault from it | errata-debug.md PK5 |
+| `e200 pins PADS` | per pad: SIU PCR decoded (PA, OBE, IBE, ODE, pull), GPDO, GPDI, plus the nine SIU_IMUX words; pads by number or part-file pin name. Read only, over Nexus | 2c14ef1, 4c605e6 |
+| `e200 safety` on the wired board (SF2) | same as SF1a 3/3: FCCU NORMAL, NCF_S1 0xC00 (42, 43, not enabled), ERM/PMC/CMU 0. The 16 wired pads read PCR 0x0003 (pull-up, PA 0, buffers off), IMUX all 0, the same 3/3: the stock image doesn't touch them. IMUX4 reads 0, not H's 01 | safety.md SF2 |
+| eTPU help | m77-etpu didn't ask | |
+
+Next: the PBRIDGE/XBAR error registers over Nexus, if anyone still wants G8061's cause (its behaviour is settled).
+The MCSR bit table stays with the owner (Q11).
+
+## N's fourteenth list: gdb on stock, logging stores, halted blocks over Nexus (2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| gdb on the stock image (GD3) | Core0 alone (Core1 held in reset; two threads need it running, N11). Registers, `info mem`, memory write, `hbreak` x2, stepi, every documented `monitor` command, `monitor reset halt`, detach: all as the README says, 3/3. Watchpoints don't work: Z2-Z4 unanswered, and gdb's message blames 'too many' breakpoints (G8064). `--cpu 1` on stock refuses before listening, so gdb only times out | gdb-z7.md GD3 |
+| README's gdbserver paragraph | said it halts both cores; now says Core0 full, Core1 read-only, `--allow-ncf42` halts both, no watchpoints | 35bd530 |
+| Every store to an SRAM range, stock running (NX1) | no message log over JTAG (the RM sends DTMs out the aux port only). On the stock stack: `count` exact without halting (about 5,250 a second), `nexus watch` latches in 1-2 ms, `capture --end` logs every store by halting at each, about 140 times slower while watched (50 of 50, all from the interrupt entry 0x0081_1AB4-1AD2). Stock fine after | read-audit.md NX1 |
+| Halted block over Nexus (NH1) | 5 blocks x 3 boots: Nexus read bus-errors (RWCS 0x1000_0006), the core load machine-checks, both read the old word once unhalted. Agrees with H's P266 (G8006). 0x1000_0006 isn't the unmapped 0x1000_0022 (G8065) | errata-debug.md NH1 |
+
+Next: gdb watchpoints (Z2-Z4 on Core0's DACs, the same arming `capture` does, a `watch:` stop reply), and
+`gdbserver --cpu 1` listening long enough to hand gdb its error.
+
+## N's fifteenth list: gdb watchpoints (G8064, 2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| Z2/Z3/Z4 in `e200 gdbserver` | Core0's DAC1-2 (`e200_debug::set_watch`), one word each, two at once; stop replies `watch:`/`rwatch:`/`awatch:` from EDBSR0's DAC bits (or the one DAC set, if the status was lost); detach clears them; `monitor status` lists them; breakpoint and watchpoint clears no longer clear each other (`clear_break`, `clear_watch`). Fake test: a load/store loop in SRAM gives all three kinds, a third watch is refused | 5f5af32 |
+| GW1 on the stock image | `watch`, `rwatch`, `awatch` on the interrupt frame's saved SRR0 (0x4000_2FAC): 20 of 20 stops each, 3 boots of 3, about 0.11-0.15 s a stop; `watch` needed 27-28 DAC hits for 20 changes (gdb skips equal values). CLI counts: 1,001-1,002 a second both ways, and the same on the multiple's second word. Stock fine after | gdb-z7.md GW1 |
+
+Next: `gdbserver --cpu 1` listening long enough to hand gdb its error; a watch of more than 4 bytes (DAC1-2 as a
+range, as `capture --end` does) if anyone needs it.
+
 
 ### The clock check fails a whole command when the MPU refuses the debugger (dulse-bench G8082, 2026-12-06)
 

@@ -1,0 +1,45 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 coverage",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "errors": [
+        null,
+        null
+      ],
+      "functions": 0,
+      "halted_reads": [
+        0,
+        0
+      ],
+      "idcode": "0x1837701d",
+      "outside": [],
+      "ran": [],
+      "ran_unreachable": null,
+      "reachable_not_run": null,
+      "reads": [
+        0,
+        0
+      ],
+      "reset_reads": [
+        0,
+        0
+      ],
+      "seconds": 0,
+      "stepped": 0,
+      "targets": [
+        [],
+        []
+      ],
+      "walk": null
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

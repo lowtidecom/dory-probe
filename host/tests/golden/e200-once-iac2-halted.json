@@ -1,0 +1,22 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 once",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "idcode": "0x06a4401d",
+      "osr": "0x209 [MCLK DEBUG]",
+      "rs": "0x21",
+      "value": "0x40000100",
+      "was_running": true,
+      "wrote": "0x40000100"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

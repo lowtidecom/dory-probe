@@ -1,0 +1,1 @@
+{"command":"e200 nexus read","elapsed_ms":183,"error":{"hint":null,"kind":"target_fault","message":"transport: Nexus read at 0xfff60108: bus error (RWCS 0x10000022)"},"findings":[],"level":null,"ok":false,"part":null,"probe":"1C3EB85637B5D9F5","result":{"idcode":"0x1837701d"},"tck_khz":5000,"warnings":[]}

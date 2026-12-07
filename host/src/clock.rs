@@ -17,6 +17,12 @@ mod imp {
     pub fn unix_secs() -> u64 {
         std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
     }
+
+    /// The nanoseconds within the current Unix second, for nonces that only need to differ run to run
+    #[allow(clippy::disallowed_methods)]
+    pub fn unix_subsec_nanos() -> u32 {
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0)
+    }
 }
 
 #[cfg(target_family = "wasm")]
@@ -86,6 +92,11 @@ mod imp {
     pub fn unix_secs() -> u64 {
         (unsafe { unix_ms() } / 1000.0) as u64
     }
+
+    /// `Date.now()` only has milliseconds, so this is in steps of 1 ms
+    pub fn unix_subsec_nanos() -> u32 {
+        ((unsafe { unix_ms() } % 1000.0) * 1e6) as u32
+    }
 }
 
-pub use imp::{sleep, unix_secs, Instant};
+pub use imp::{sleep, unix_secs, unix_subsec_nanos, Instant};

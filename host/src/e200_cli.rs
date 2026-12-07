@@ -8,6 +8,7 @@ use crate::base_cli::DapB;
 use dory_probe::dap::{Error, Port};
 use dory_probe::e200::{self, Once};
 use dory_probe::e200_debug as dbg;
+use dory_probe::e200_watch as watch;
 use dory_probe::e200_fast::EngineJtag;
 use dory_probe::flash_mpc56::C90;
 use dory_probe::link::Link;
@@ -26,27 +27,112 @@ fn hex(v: u32) -> String {
 /// JTAG at `--khz` (auto by default: started at tck::START_KHZ, then the cached or searched clock), then the JTAGC's
 /// IDCODE and the OnCE TAP
 fn connect(ctx: &mut Ctx) -> Result<(O, u32), Fail> {
+    connect_with(ctx, true)
+}
+
+/// `check` false: auto TCK stays at the start clock with no check. The check stuffs instructions into the core, and a
+/// core on a slow clock (H's P159 left SIU_SYSDIV at /16, 1 MHz on the IRC) can't finish them, so `reset` and `status`,
+/// which only need OnCE scans and the pin, don't depend on it (overnight 2026-12-06 05:11-05:23)
+fn connect_with(ctx: &mut Ctx, check: bool) -> Result<(O, u32), Fail> {
     let mut j = engine(ctx)?;
     let id = e200::idcode(&mut j)?;
-    let mut o = Once::attach(j, false)?;
+    let aux = match ctx.num_or("--cpu", 0) {
+        0 => e200::IR_ACCESS_AUX_TAP_ONCE,
+        1 => e200::IR_ACCESS_AUX_ONCE_1,
+        n => return Err(Fail::usage(format!("--cpu {n}: 0 or 1"))),
+    };
+    let mut o = Once::attach_core(j, false, aux)?;
+    if aux == e200::IR_ACCESS_AUX_ONCE_1 && !o.halted() {
+        ncf42_arm(ctx, &mut o)?;
+    }
     let mode = ctx.khz(dory_probe::tck::JTAG_DEFAULT);
     if let (true, false, Some(k)) = (mode.is_auto(), ctx.flag("--rescan"), ctx.bench.kept_clock("e200")) {
         // a session picked it already: no check, so no halt of a running core (dory serve)
         o.j.dap.swj_clock(k * 1000)?;
         crate::tck_cli::kept(ctx, k);
+    } else if mode.is_auto() && !check {
+        ctx.put("tck", json!({"khz": dory_probe::tck::START_KHZ, "source": "start clock, no check (this command needs no instruction stuffing)"}));
     } else if mode.is_auto() {
         // the clock found before for this target, checked, or a sweep (tck_cache.rs)
         let sys = dory_probe::doctor::clk_sys(&mut *o.j.runner)?;
         let mut w = dory_probe::tck_cache::Where::for_probe(&mut *o.j.runner)?;
         let mut t = dbg::E200Target { o: Some(o), clk_sys: sys, idcode: id, halted_running: false };
         let tid = t.id(id)?;
-        let c = dory_probe::tck_cache::choose(&mut t, &mut w, dory_probe::tck_cache::Kind::E200, &tid, ctx.flag("--rescan"), mode == Khz::AutoThorough)?;
-        crate::tck_cli::report(ctx, &c);
-        ctx.bench.chose_clock("e200", c.khz);
-        o = t.o.take().unwrap();
+        match dory_probe::tck_cache::choose(&mut t, &mut w, dory_probe::tck_cache::Kind::E200, &tid, ctx.flag("--rescan"), mode == Khz::AutoThorough) {
+            Ok(c) => {
+                crate::tck_cli::report(ctx, &c);
+                ctx.bench.chose_clock("e200", c.khz);
+                o = t.o.take().unwrap();
+            }
+            // a core whose clock is too slow for the check's stuffed instructions: the command goes on at the start
+            // clock rather than fail here (it may still fail on its own stuffing, but not on the check's)
+            Err(e) => {
+                let k = dory_probe::tck::START_KHZ;
+                ctx.warn(format!("TCK check failed ({e}); going on at {k} kHz unchecked. A core that can't run stuffed instructions does this (a slow clock, SIU_SYSDIV /16; or a hang, as P217's machine checks): `e200 reset` needs no check and recovers it (hang-reset.md)"));
+                ctx.put("tck", json!({"khz": k, "source": "start clock: the check failed", "check_error": e.to_string()}));
+                ctx.tck_khz = Some(k);
+                o = match t.o.take() {
+                    Some(o) => o,
+                    None => {
+                        let j = engine(ctx)?;
+                        let aux = if ctx.num_or("--cpu", 0) == 1 { e200::IR_ACCESS_AUX_ONCE_1 } else { e200::IR_ACCESS_AUX_TAP_ONCE };
+                        Once::attach_core(j, false, aux)?
+                    }
+                };
+                o.j.dap.swj_clock(k * 1000)?;
+            }
+        }
     }
     ctx.put("idcode", hex(id));
     Ok((o, id))
+}
+
+/// `e200 status|halt|go|step --both`: an MPC5777C's two cores through ACCESS_AUX_PAR. Each core's state as the command
+/// leaves it, and with `--tb` each halted core's timebase and `tb_skew` (Core0's less Core1's)
+fn both(ctx: &mut Ctx, what: &str) -> Result<(), Fail> {
+    use dory_probe::e200_multi as multi;
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("--both: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    let tb = ctx.flag("--tb");
+    // step --both wants both halted already, so only halt can halt Core1 here
+    if what == "halt" {
+        j = ncf42_guard_j(ctx, j)?;
+    }
+    let (_j, cores) = match what {
+        "status" => multi::status_both(j, tb)?,
+        "halt" => {
+            let (j, par, v) = multi::halt_both(j, tb)?;
+            ctx.put("par_osr", format!("{:#05x}", par.0));
+            (j, v)
+        }
+        "go" => {
+            let (j, par, v) = multi::go_both(j)?;
+            ctx.put("par_osr", format!("{:#05x}", par.0));
+            (j, v)
+        }
+        _ => multi::step_both(j, ctx.num_or("N", 1) as usize, tb)?,
+    };
+    for c in &cores {
+        let pc = c.pc.map(|p| format!("  pc {}", hex(p))).unwrap_or_default();
+        let t = c.tb.map(|t| format!("  tb {t}")).unwrap_or_default();
+        ctx.say(format!("core {}: OSR {}{pc}{t}", c.cpu, c.osr));
+    }
+    if let (Some(a), Some(b)) = (cores[0].tb, cores[1].tb) {
+        let d = a.wrapping_sub(b) as i64;
+        ctx.say(format!("timebase, Core0 less Core1: {d}"));
+        ctx.put("tb_skew", d);
+    }
+    let halted = cores.iter().any(|c| c.halted);
+    let cj: Vec<_> = cores.iter().map(|c| json!({"cpu": c.cpu, "osr": c.osr, "halted": c.halted, "pc": c.pc.map(hex), "tb": c.tb})).collect();
+    ctx.put("cores", cj);
+    if halted && ctx.bench.keep_tap_enable() {
+        ctx.put("tap_enable_kept", true);
+    }
+    Ok(())
 }
 
 /// The probe, flushed, in JTAG at `--khz`, the OnCE not yet attached
@@ -71,13 +157,74 @@ fn engine(ctx: &mut Ctx) -> Result<J, Fail> {
 }
 
 fn finish(ctx: &mut Ctx, mut o: O) -> Result<(), Fail> {
+    if o.halts > 0 {
+        if let Some(n) = ctx.core1_ncf42.take() {
+            ncf42_halted(ctx, n);
+        }
+    }
     if o.redone > 0 {
         ctx.note(format!("({} words went the slow way: the fast path saw a late or failed instruction)", o.redone));
         ctx.put("redone_slowly", o.redone);
     }
     o.park()?;
+    let halted = o.halted();
     o.release()?;
+    // a halt outlasts the command only while the TAP stays enabled: the pin isn't let go then
+    if halted && ctx.bench.keep_tap_enable() {
+        ctx.put("tap_enable_kept", true);
+    }
     Ok(())
+}
+
+/// G7398: the words that say what the FCCU does when NCF 42 sets, as a result field
+fn ncf42_json(n: &dory_probe::e200_multi::Ncf42) -> serde_json::Value {
+    json!({"lockstep": n.lockstep, "enabled": n.enabled, "reaction": n.reaction(), "words": n.words.iter().map(|w| hex(*w)).collect::<Vec<_>>()})
+}
+
+fn ncf42_refusal(n: &dory_probe::e200_multi::Ncf42) -> String {
+    format!("Core1 runs in lockstep and the FCCU has NCF 42 enabled: halting Core1 sets NCF 42 (G7398), and the FCCU would react: {}. --force halts it anyway", n.reaction())
+}
+
+/// After a command halted a running Core1 in lockstep: the warning (with `--force` and NCF 42 armed), or the plain
+/// G7398 one, once a bench
+fn ncf42_halted(ctx: &mut Ctx, n: dory_probe::e200_multi::Ncf42) {
+    ctx.put("ncf42", ncf42_json(&n));
+    if !n.lockstep {
+        return;
+    }
+    if n.enabled {
+        ctx.warn(format!("--force: this halt of Core1 set NCF 42 (G7398), and the FCCU reacts: {}", n.reaction()));
+    } else if !ctx.bench.ncf42_warned {
+        ctx.bench.ncf42_warned = true;
+        ctx.warn("halting Core1 in lockstep sets NCF 42 (G7398); no reaction is armed, so it only latches in NCF_S1");
+    }
+}
+
+/// A command on a running Core1's OnCE: the NCF 42 words read through Core0's Nexus (no halt), and the gate set
+/// in the OnCE so any halt the command would make is refused when the FCCU would react (G7398). Run 1 of
+/// lockstep-guard.md: `clear --cpu 1` halts the core for a moment too (while_halted), and set NCF 42 and ALARM.
+fn ncf42_arm(ctx: &mut Ctx, o: &mut O) -> Result<(), Fail> {
+    let n = o.detour(|j| dory_probe::e200_multi::on_core(j, 0, dory_probe::e200_multi::read_ncf42).map(|(_, n)| n))?;
+    if n.armed() && !ctx.flag("--force") {
+        o.halt_gate = Some(ncf42_refusal(&n));
+        ctx.put("ncf42", ncf42_json(&n));
+    }
+    ctx.core1_ncf42 = Some(n);
+    Ok(())
+}
+
+/// Before an MPC5777C command halts both cores through ACCESS_AUX_PAR (`halt --both`, gdbserver), if Core1 is
+/// running: refused when the FCCU would react, else the warning as [`ncf42_halted`]
+fn ncf42_guard_j(ctx: &mut Ctx, j: J) -> Result<J, Fail> {
+    let (j, halted, n) = dory_probe::e200_multi::core1_ncf42(j)?;
+    if !halted {
+        if n.armed() && !ctx.flag("--force") && !ctx.flag("--allow-ncf42") {
+            ctx.put("ncf42", ncf42_json(&n));
+            return Err(Fail::new("refused_by_policy", ncf42_refusal(&n)));
+        }
+        ncf42_halted(ctx, n);
+    }
+    Ok(j)
 }
 
 /// Halt if running; true if this command did, so it resumes after
@@ -98,6 +245,28 @@ fn done_with(ctx: &mut Ctx, mut o: O, was_running: bool) -> Result<(), Fail> {
     finish(ctx, o)
 }
 
+/// Run `f` for a memory read: on a running e200z7 over Nexus with the core left running (`nexus` true), else
+/// with the core halted as [`halted`] does
+fn for_read<T>(ctx: &mut Ctx, nexus_ok: bool, f: impl FnOnce(&mut Ctx, &mut O, bool) -> Result<T, Fail>) -> Result<T, Fail> {
+    let (mut o, _) = connect(ctx)?;
+    if nexus_ok && o.has_edbsr() && !o.halted() {
+        let r = f(ctx, &mut o, true);
+        ctx.say("(the core running: read over Nexus)");
+        ctx.put("was_running", true);
+        ctx.put("nexus", true);
+        let d = finish(ctx, o);
+        let v = r?;
+        d?;
+        return Ok(v);
+    }
+    let was = ensure_halted(&mut o)?;
+    let r = f(ctx, &mut o, false);
+    let d = done_with(ctx, o, was);
+    let v = r?;
+    d?;
+    Ok(v)
+}
+
 /// Run `f` with the core halted (halted here if it was running, and resumed after), then let the OnCE go
 fn halted<T>(ctx: &mut Ctx, f: impl FnOnce(&mut Ctx, &mut O) -> Result<T, Fail>) -> Result<T, Fail> {
     let (mut o, _) = connect(ctx)?;
@@ -111,7 +280,11 @@ fn halted<T>(ctx: &mut Ctx, f: impl FnOnce(&mut Ctx, &mut O) -> Result<T, Fail>)
 
 /// Run `f` on the attached OnCE, then let it go whatever happened
 fn attached<T>(ctx: &mut Ctx, f: impl FnOnce(&mut Ctx, &mut O, u32) -> Result<T, Fail>) -> Result<T, Fail> {
-    let (mut o, id) = connect(ctx)?;
+    attached_with(ctx, true, f)
+}
+
+fn attached_with<T>(ctx: &mut Ctx, check: bool, f: impl FnOnce(&mut Ctx, &mut O, u32) -> Result<T, Fail>) -> Result<T, Fail> {
+    let (mut o, id) = connect_with(ctx, check)?;
     let r = f(ctx, &mut o, id);
     let d = finish(ctx, o);
     let v = r?;
@@ -152,8 +325,10 @@ pub fn clocks(ctx: &mut Ctx) -> Result<(), Fail> {
     attached(ctx, |ctx, o, idcode| {
         let c = dbg::measure_clocks(o, idcode, secs)?;
         let mhz = |h: u32| format!("{:.2} MHz", h as f64 / 1e6);
-        ctx.say(format!("ME_GS {:#010x}, FMPLL_CR {:#010x}: the core runs on {}", c.me_gs, c.fmpll_cr, c.source));
-        ctx.say(format!("measured (STM over {:.2} s): {}", c.seconds, mhz(c.measured_hz)));
+        let regs: Vec<String> = c.registers.iter().map(|(n, v)| format!("{n} {v}")).collect();
+        ctx.say(format!("{}: the core runs on {}", regs.join(", "), c.source));
+        let per = if c.stm_div == 1 { String::new() } else { format!(", {} core clocks a count", c.stm_div) };
+        ctx.say(format!("measured (STM over {:.2} s{per}): {}", c.seconds, mhz(c.measured_hz)));
         if let Some(r) = c.from_registers_hz {
             ctx.say(format!("from the registers, the crystal taken as {}: {}", mhz(c.fxosc_assumed_hz), mhz(r)));
         }
@@ -165,7 +340,7 @@ pub fn clocks(ctx: &mut Ctx) -> Result<(), Fail> {
                 ctx.findings.push(f);
             }
             Some(x) => ctx.say(format!("crystal: measured {}, agrees with the {} taken", mhz(x), mhz(c.fxosc_assumed_hz))),
-            None => ctx.say("crystal: not in the clock path now (the core is on the FIRC), so not measured"),
+            None => ctx.say("crystal: not in the clock path now (the core is on the internal RC oscillator), so not measured"),
         }
         ctx.put("clocks", &c);
         Ok(())
@@ -262,19 +437,284 @@ pub fn faults(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
+/// A PC's region by the part file the IDCODE picks
+fn region_by(id: u32, pc: u32) -> String {
+    dbg::region_of(dory_probe::parts::active().by_idcode(id).map(|l| &l.file), pc)
+}
+
 pub fn profile(ctx: &mut Ctx) -> Result<(), Fail> {
     let n = ctx.num_or("--samples", 200) as usize;
-    attached(ctx, |ctx, o, _| {
+    attached(ctx, |ctx, o, id| {
         let t = Instant::now();
+        if o.has_edbsr() && !ctx.flag("--halt") {
+            // the z7's PC FIFO, read with the core running (e200_watch.rs)
+            if o.halted() {
+                return Err(Fail::new("target_fault", "the core is halted: profile samples a running core (dory e200 go)"));
+            }
+            let p = watch::fifo_profile(o, n, Duration::from_millis(ctx.num_or("--gap-ms", 2) as u64))?;
+            let secs = t.elapsed().as_secs_f64();
+            let fresh = p.reads;
+            ctx.say(format!("{} PC FIFO reads in {secs:.2} s, the core never halted; {} the same as the read before", p.reads, p.unchanged));
+            ctx.say("the latest branch target at each read (where the core last branched to, not the PC):");
+            for (a, c) in p.newest.iter().take(20) {
+                ctx.say(format!("  {a:#010x} {c:>6}  {:5.1}%  {}", 100.0 * *c as f64 / fresh.max(1) as f64, region_by(id, *a)));
+            }
+            if p.halted_reads > 0 {
+                ctx.note(format!("{} reads found the core in debug mode: something else halted it", p.halted_reads));
+            }
+            ctx.put("method", "pcfifo");
+            ctx.put("samples", p.reads);
+            ctx.put("unchanged", p.unchanged);
+            ctx.put("halted_reads", p.halted_reads);
+            ctx.put("seconds", secs);
+            ctx.put("targets", p.newest.iter().map(|(a, c)| json!({"target": hex(*a), "count": c, "region": region_by(id, *a)})).collect::<Vec<_>>());
+            ctx.put("anywhere", p.anywhere.iter().take(64).map(|(a, c)| json!({"target": hex(*a), "reads": c})).collect::<Vec<_>>());
+            return Ok(());
+        }
         let (h, total) = dbg::profile(o, n, Duration::from_millis(2))?;
         let secs = t.elapsed().as_secs_f64();
         ctx.say(format!("{total} PC samples in {secs:.2} s (each one halts the core for a few ms):"));
         for (p, c) in h.iter().take(20) {
-            ctx.say(format!("  {p:#010x} {c:>6}  {:5.1}%  {}", 100.0 * *c as f64 / total as f64, dbg::region(*p)));
+            ctx.say(format!("  {p:#010x} {c:>6}  {:5.1}%  {}", 100.0 * *c as f64 / total as f64, region_by(id, *p)));
         }
+        ctx.put("method", "halt");
         ctx.put("samples", total);
         ctx.put("seconds", secs);
-        ctx.put("pcs", h.iter().map(|(p, c)| json!({"pc": hex(*p), "count": c, "region": dbg::region(*p)})).collect::<Vec<_>>());
+        ctx.put("pcs", h.iter().map(|(p, c)| json!({"pc": hex(*p), "count": c, "region": region_by(id, *p)})).collect::<Vec<_>>());
+        Ok(())
+    })
+}
+
+/// `dory e200 pcfifo`: the z7's last eight change-of-flow targets, oldest first; the core isn't stopped
+pub fn pcfifo(ctx: &mut Ctx) -> Result<(), Fail> {
+    attached(ctx, |ctx, o, id| {
+        if !o.has_edbsr() {
+            return Err(Fail::new("unsupported", "the PC FIFO is the e200z759n3's (MPC5777C); this core's OnCE ID isn't one"));
+        }
+        let f = watch::pcfifo(o)?;
+        let state = if o.last_osr.debug() { "halted" } else { "running" };
+        ctx.say(format!("the last eight branch targets, oldest first (the core {state}, not stopped for this):"));
+        for a in f {
+            ctx.say(format!("  {a:#010x}  {}", region_by(id, a)));
+        }
+        ctx.put("core", state);
+        ctx.put("targets", f.iter().map(|a| hex(*a)).collect::<Vec<_>>());
+        Ok(())
+    })
+}
+
+/// `dory e200 count`: one kind of event counted by the debug counter while the core runs
+pub fn count(ctx: &mut Ctx) -> Result<(), Fail> {
+    let kinds = [ctx.has("--dac"), ctx.has("--iac"), ctx.flag("--insns"), ctx.flag("--irqs")];
+    if kinds.iter().filter(|&&k| k).count() != 1 {
+        return Err(Fail::usage("one of --dac ADDR, --iac ADDR, --insns, --irqs"));
+    }
+    if (ctx.flag("--read") || ctx.flag("--write") || ctx.has("--end")) && !ctx.has("--dac") {
+        return Err(Fail::usage("--read, --write and --end go with --dac"));
+    }
+    let ev = if let Some(a) = ctx.num("--dac") {
+        let (r, w) = match (ctx.flag("--read"), ctx.flag("--write")) {
+            (false, false) => (true, true),
+            x => x,
+        };
+        watch::Event::Data { addr: a, end: ctx.num("--end"), read: r, write: w }
+    } else if let Some(a) = ctx.num("--iac") {
+        if a & 1 != 0 {
+            return Err(Fail::usage(format!("--iac {a:#010x}: instructions are halfword aligned")));
+        }
+        watch::Event::Insn { addr: a }
+    } else if ctx.flag("--insns") {
+        watch::Event::Instructions
+    } else {
+        watch::Event::Interrupts
+    };
+    let secs = ctx.float_or("--seconds", 1.0);
+    let every = Duration::from_secs_f64(ctx.float_or("--every", 0.25));
+    let words: Vec<u32> = ctx.num("--word").into_iter().collect();
+    attached(ctx, |ctx, o, _| {
+        if o.halted() {
+            return Err(Fail::new("target_fault", "the core is halted: count needs it running (dory e200 go)"));
+        }
+        let events = ctx.events.clone();
+        let c = watch::count(o, ev, secs, every, &words, &mut |r| {
+            if let Some(f) = &events {
+                f(json!({"kind": "reading", "t_s": r.t_s, "count": r.count}));
+            }
+        })?;
+        for r in &c.readings {
+            ctx.say(format!("{:8.3} s  {:>12}  (read with the core running)", r.t_s, r.count));
+        }
+        ctx.say(format!("{} events in {:.3} s ({:.0} a second), the core halted only to set up and to read the end", c.count, c.seconds, c.count as f64 / c.seconds.max(1e-9)));
+        if c.saturated {
+            ctx.note("the counter reached 0 and stopped: 2^32 events or more");
+        }
+        if let (Some(b), Some(a)) = (c.before.first(), c.after.first()) {
+            ctx.say(format!("--word {:#010x}: {b:#010x} before, {a:#010x} after ({} more)", words[0], a.wrapping_sub(*b)));
+            ctx.put("word", json!({"addr": hex(words[0]), "before": hex(*b), "after": hex(*a), "delta": a.wrapping_sub(*b)}));
+        }
+        ctx.put("event", ev);
+        ctx.put("count", c.count);
+        ctx.put("seconds", c.seconds);
+        ctx.put("saturated", c.saturated);
+        ctx.put("reread", c.reread);
+        ctx.put("readings", &c.readings);
+        Ok(())
+    })
+}
+
+/// `dory e200 pmc`: the performance monitor registers, or a count of up to four events (e200_pmc.rs)
+pub fn pmc(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_pmc as pm;
+    let events = match ctx.get("--events").map(str::to_string) {
+        Some(l) => l.split(',').filter(|x| !x.is_empty()).map(|x| pm::event_number(x).ok_or_else(|| Fail::usage(format!("--events {x}: not an event (a name `dory e200 pmc --help` lists, or a number 0-255)")))).collect::<Result<Vec<_>, _>>()?,
+        None => vec![],
+    };
+    if events.len() > 4 {
+        return Err(Fail::usage(format!("--events: {} given, the core has four counters", events.len())));
+    }
+    if events.is_empty() && (ctx.has("--seconds") || ctx.has("--word")) {
+        return Err(Fail::usage("--seconds and --word go with --events"));
+    }
+    let secs = ctx.float_or("--seconds", 1.0);
+    let words: Vec<u32> = ctx.num("--word").into_iter().collect();
+    attached(ctx, |ctx, o, _| {
+        if !o.has_edbsr() {
+            return Err(Fail::new("target_fault", "the performance monitor is the e200z759n3's (MPC5777C): this core hasn't one"));
+        }
+        if events.is_empty() {
+            let was = ensure_halted(o)?;
+            let p = match pm::read_all(o) {
+                Ok(p) => p,
+                Err(e) => {
+                    if was {
+                        o.resume()?;
+                    }
+                    return Err(e.into());
+                }
+            };
+            ctx.say(format!("PMGC0 {:#010x}{}", p.pmgc0, if p.pmgc0 & pm::FAC != 0 { " (frozen)" } else { "" }));
+            for k in 0..4 {
+                let ev = p.pmlca[k] >> 16 & 0xFF;
+                ctx.say(format!("PMC{k} {:>10}  PMLCa{k} {:#010x} (event {}{})  PMLCb{k} {:#010x}", p.pmc[k], p.pmlca[k], pm::event_name(ev), if p.pmlca[k] & pm::FC != 0 { ", frozen" } else { "" }, p.pmlcb[k]));
+            }
+            ctx.put("pmgc0", hex(p.pmgc0));
+            ctx.put("pmc", p.pmc.to_vec());
+            ctx.put("pmlca", p.pmlca.iter().map(|&x| hex(x)).collect::<Vec<_>>());
+            ctx.put("pmlcb", p.pmlcb.iter().map(|&x| hex(x)).collect::<Vec<_>>());
+            if was {
+                o.resume()?;
+                ctx.say("(the core was running: halted for this and resumed)");
+            }
+            ctx.put("was_running", was);
+            return Ok(());
+        }
+        if o.halted() {
+            return Err(Fail::new("target_fault", "the core is halted: a count needs it running (dory e200 go)"));
+        }
+        let c = pm::count(o, &events, secs, &words)?;
+        for (e, n) in &c.counts {
+            ctx.say(format!("{:>12}  {} ({:.0} a second)", n, pm::event_name(*e), *n as f64 / c.seconds.max(1e-9)));
+        }
+        ctx.say(format!("in {:.3} s, the core halted only to set up and to read the end; the registers put back", c.seconds));
+        if let (Some(b), Some(a)) = (c.before.first(), c.after.first()) {
+            ctx.say(format!("--word {:#010x}: {b:#010x} before, {a:#010x} after ({} more)", words[0], a.wrapping_sub(*b)));
+            ctx.put("word", json!({"addr": hex(words[0]), "before": hex(*b), "after": hex(*a), "delta": a.wrapping_sub(*b)}));
+        }
+        ctx.put("counts", c.counts.iter().map(|(e, n)| json!({"event": pm::event_name(*e), "number": e, "count": n})).collect::<Vec<_>>());
+        ctx.put("seconds", c.seconds);
+        Ok(())
+    })
+}
+
+/// `dory e200 nexus watch`: a data-trace range as a watchpoint, latched in DC1, the core never stopped
+pub fn nexus_watch(ctx: &mut Ctx) -> Result<(), Fail> {
+    let a = ctx.num("ADDR").unwrap();
+    let end = ctx.num_or("--end", a | 3);
+    if ctx.flag("--read") && ctx.flag("--write") {
+        return Err(Fail::usage("--read and --write together: give neither for any access"));
+    }
+    let (r, w) = match (ctx.flag("--read"), ctx.flag("--write")) {
+        (false, false) => (true, true),
+        x => x,
+    };
+    let secs = ctx.float_or("--seconds", 5.0);
+    attached(ctx, |ctx, o, _| {
+        let l = watch::dtc_latch(o, a, end, r, w, secs, Duration::from_millis(ctx.num_or("--every-ms", 10) as u64))?;
+        let what = match (r, w) {
+            (true, true) => "an access",
+            (true, false) => "a load",
+            _ => "a store",
+        };
+        match l.hit_s {
+            Some(t) => ctx.say(format!("{what} in {a:#010x}..={end:#010x} within {t:.3} s of arming (poll {} of DC1, {:#010x})", l.polls, l.dc1)),
+            None => ctx.say(format!("no {} in {a:#010x}..={end:#010x} in {secs} s ({} polls of DC1)", what.trim_start_matches("a ").trim_start_matches("an "), l.polls)),
+        }
+        if l.saw_halt {
+            ctx.note("the core was in debug mode at some poll: something else halted it");
+        }
+        ctx.put("hit", l.hit_s.is_some());
+        ctx.put("latch", &l);
+        ctx.put("range", json!({"start": hex(a), "end": hex(end), "read": r, "write": w}));
+        if l.hit_s.is_none() {
+            return Err(Fail::new("timeout", format!("no hit in {secs} s")));
+        }
+        Ok(())
+    })
+}
+
+pub fn bus_watch(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_client as cl;
+    let a = ctx.num("ADDR").unwrap();
+    let name = ctx.get("--client").unwrap_or("nxdm").to_string();
+    let Some(ir) = cl::client_ir(&name) else {
+        return Err(Fail::usage(format!("--client {name}: nxdm, nxdm-b or sipi")));
+    };
+    let acc = match (ctx.flag("--read"), ctx.flag("--write")) {
+        (true, true) => return Err(Fail::usage("--read and --write together: give neither for any access")),
+        (true, false) => cl::Access::Read,
+        (false, true) => cl::Access::Write,
+        _ => cl::Access::Any,
+    };
+    let secs = ctx.float_or("--seconds", 5.0);
+    let every = Duration::from_millis(ctx.num_or("--every-ms", 10) as u64);
+    attached(ctx, |ctx, o, id| {
+        if id & 0x0FFF_FFFF != 0x0837_701D {
+            return Err(Fail::usage("bus-watch: the MPC5777C's NXDM/NXSI clients; this isn't one"));
+        }
+        let w = cl::bus_watch(&mut o.j, ir, a, acc, secs, every);
+        // the OnCE back, whatever happened
+        {
+            use dory_probe::e200::Jtag;
+            o.j.pause_dr()?;
+            o.j.scans(&[e200::Scan::ir(o.aux_ir as u64, e200::JTAGC_IR_LEN)])?;
+        }
+        let w = w?;
+        ctx.say(format!("{}: IR captured {:#06b}; watchpoint #1 on {acc:?} accesses at {a:#010x}, WT DTS 0b101", w.client, w.ir_capture));
+        let show = |v: &Vec<(String, u32)>| v.iter().map(|(n, x)| format!("{n} {x:#010x}")).collect::<Vec<_>>().join(" ");
+        ctx.say(format!("before: {}", show(&w.before)));
+        ctx.say(format!("armed:  {}", show(&w.armed)));
+        match w.changed_s {
+            Some(t) => {
+                let moved: Vec<String> = w.at_end.iter().zip(&w.expected).filter(|(x, e)| x.1 != e.1).map(|(x, e)| format!("{} {:#010x} -> {:#010x}", x.0, e.1, x.1)).collect();
+                ctx.say(format!("moved within {t:.3} s (poll {}): {}", w.polls, moved.join(", ")));
+            }
+            None => ctx.say(format!("nothing moved in {secs} s ({} polls)", w.polls)),
+        }
+        ctx.say("(disarmed: WT, BWC1, DC1 0)");
+        ctx.put("hit", w.changed_s.is_some());
+        ctx.put("watch", json!({"addr": hex(a), "access": format!("{acc:?}"), "client": name}));
+        let hexes = |v: &Vec<(String, u32)>| v.iter().map(|(n, x)| (n.clone(), json!(hex(*x)))).collect::<serde_json::Map<_, _>>();
+        ctx.put("client", w.client);
+        ctx.put("ir_capture", format!("{:#06b}", w.ir_capture));
+        ctx.put("before", hexes(&w.before));
+        ctx.put("expected", hexes(&w.expected));
+        ctx.put("armed", hexes(&w.armed));
+        ctx.put("at_end", hexes(&w.at_end));
+        ctx.put("changed_s", w.changed_s);
+        ctx.put("polls", w.polls);
+        if w.changed_s.is_none() {
+            return Err(Fail::new("timeout", format!("nothing moved in {secs} s")));
+        }
         Ok(())
     })
 }
@@ -283,9 +723,16 @@ pub fn capture(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let count = ctx.num_or("--count", 10) as usize;
     let secs = ctx.float_or("--seconds", 5.0);
+    let quiet = ctx.flag("--quiet");
+    let read = ctx.flag("--read");
+    let w = match ctx.num("--end") {
+        None => dbg::Watch::Word(a),
+        Some(e) if e > a => dbg::Watch::Range(a, e),
+        Some(e) => return Err(Fail::usage(format!("--end {e:#010x}: past ADDR {a:#010x}"))),
+    };
     attached(ctx, |ctx, o, _| {
         let events = ctx.events.clone();
-        let h = dbg::capture(o, a, count, Duration::from_secs_f64(secs), &mut |h| {
+        let h = dbg::capture(o, w, read, count, Duration::from_secs_f64(secs), quiet, &mut |h| {
             if let Some(f) = &events {
                 let mut e = serde_json::to_value(h).unwrap_or_default();
                 e["kind"] = json!("hit");
@@ -293,8 +740,15 @@ pub fn capture(ctx: &mut Ctx) -> Result<(), Fail> {
             }
         })?;
         for x in &h {
-            ctx.say(format!("{:8.3} s  hit: pc={:#010x} lr={:#010x} [{a:#010x}] = {:#010x}", x.t_s, x.pc, x.lr, x.value));
+            match w {
+                dbg::Watch::Word(_) => ctx.say(format!("{:8.3} s  hit: pc={:#010x} lr={:#010x} [{a:#010x}] = {:#010x}", x.t_s, x.pc, x.lr, x.value)),
+                dbg::Watch::Range(..) => ctx.say(format!("{:8.3} s  hit: pc={:#010x} lr={:#010x} code before pc {}", x.t_s, x.pc, x.lr, x.code.as_deref().unwrap_or("?"))),
+            }
         }
+        if let dbg::Watch::Range(lo, hi) = w {
+            ctx.put("range", [hex(lo), hex(hi)]);
+        }
+        ctx.put("access", if read { "load" } else { "store" });
         ctx.put("hits", &h);
         Ok(())
     })
@@ -359,7 +813,10 @@ pub fn id(ctx: &mut Ctx) -> Result<(), Fail> {
 }
 
 pub fn status(ctx: &mut Ctx) -> Result<(), Fail> {
-    attached(ctx, |ctx, o, idcode| {
+    if ctx.flag("--both") {
+        return both(ctx, "status");
+    }
+    attached_with(ctx, false, |ctx, o, idcode| {
         let s = o.status()?;
         ctx.say(format!("IDCODE {idcode:#010x}  OSR {s}"));
         ctx.put("osr", format!("{:#05x}", s.0));
@@ -373,6 +830,9 @@ pub fn status(ctx: &mut Ctx) -> Result<(), Fail> {
 }
 
 pub fn halt(ctx: &mut Ctx) -> Result<(), Fail> {
+    if ctx.flag("--both") {
+        return both(ctx, "halt");
+    }
     attached(ctx, |ctx, o, _| {
         let e = o.halt()?;
         print_cpuscr(ctx, &e);
@@ -382,6 +842,9 @@ pub fn halt(ctx: &mut Ctx) -> Result<(), Fail> {
 }
 
 pub fn go(ctx: &mut Ctx) -> Result<(), Fail> {
+    if ctx.flag("--both") {
+        return both(ctx, "go");
+    }
     attached(ctx, |ctx, o, _| {
         if !o.halted() {
             ctx.say("already running");
@@ -397,16 +860,53 @@ pub fn go(ctx: &mut Ctx) -> Result<(), Fail> {
 }
 
 pub fn step(ctx: &mut Ctx) -> Result<(), Fail> {
+    if ctx.flag("--both") {
+        return both(ctx, "step");
+    }
     let n = ctx.num_or("N", 1);
+    // MSR EE/CE off for each instruction unless --ints, as the ARM `step` (Q12): otherwise a timer that kept
+    // running while halted has its interrupt taken, and the step lands in the handler
+    let ints = ctx.flag("--ints");
     attached(ctx, |ctx, o, _| {
         ensure_halted(o)?;
         let mut steps = vec![];
         for _ in 0..n {
-            let c = o.step()?;
+            let c = if ints { o.step()? } else { o.step_masked()? };
             print_cpuscr(ctx, &c);
             steps.push(cpuscr_json(&c));
         }
         ctx.put("steps", steps);
+        Ok(())
+    })
+}
+
+fn spr_arg(ctx: &Ctx) -> Result<(String, u32), Fail> {
+    let name = ctx.get("NAME").unwrap_or_default().to_ascii_lowercase();
+    let n = crate::e200_trace::spr_number(&name).ok_or_else(|| Fail::usage(format!("NAME {name}: not an SPR name or a number below 1024")))?;
+    Ok((name, n))
+}
+
+pub fn spr(ctx: &mut Ctx) -> Result<(), Fail> {
+    let (name, n) = spr_arg(ctx)?;
+    halted(ctx, |ctx, o| {
+        let v = o.read_spr(n)?;
+        ctx.say(format!("{name} (SPR {n}) {v:#010x}"));
+        ctx.put("spr", n);
+        ctx.put("value", hex(v));
+        Ok(())
+    })
+}
+
+pub fn set_spr(ctx: &mut Ctx) -> Result<(), Fail> {
+    let (name, n) = spr_arg(ctx)?;
+    let v = ctx.num("VALUE").unwrap();
+    halted(ctx, |ctx, o| {
+        o.write_spr(n, v)?;
+        let back = o.read_spr(n)?;
+        ctx.say(format!("{name} (SPR {n}) written {v:#010x}, reads {back:#010x}"));
+        ctx.put("spr", n);
+        ctx.put("written", hex(v));
+        ctx.put("value", hex(back));
         Ok(())
     })
 }
@@ -437,11 +937,210 @@ pub fn regs(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
+pub fn exec(ctx: &mut Ctx) -> Result<(), Fail> {
+    let w = ctx.num("WORD").unwrap();
+    let wbbr = ctx.num_or("--wbbr", 0);
+    let (ffra, booke) = (ctx.flag("--ffra"), ctx.flag("--booke"));
+    halted(ctx, |ctx, o| {
+        let r = o.exec_word(w, wbbr, ffra, booke);
+        let osr = o.last_osr;
+        match r {
+            Ok(c) => {
+                ctx.say(format!("{w:#010x} ({}) ran: WBBRlow {:#010x}, pc {:#010x}, ctl {:#010x} (OSR {osr})", if booke { "Book E" } else { "VLE" }, c.wbbr_lo, c.pc, c.ctl));
+                ctx.put("ran", true);
+                ctx.put("wbbr_lo", hex(c.wbbr_lo));
+            }
+            Err(e) => {
+                ctx.say(format!("{w:#010x} ({}) didn't run: {e}", if booke { "Book E" } else { "VLE" }));
+                ctx.put("ran", false);
+                ctx.put("error", e.to_string());
+            }
+        }
+        ctx.put("osr", osr.to_string());
+        ctx.put("booke", booke);
+        Ok(())
+    })
+}
+
+pub fn once_reg(ctx: &mut Ctx) -> Result<(), Fail> {
+    let rs = ctx.num("RS").unwrap();
+    if rs > 0x7F {
+        return Err(Fail::usage(format!("RS {rs:#x}: a register select is 7 bits")));
+    }
+    let n = ctx.num_or("--bits", 32) as usize;
+    if n == 0 || n > 128 {
+        return Err(Fail::usage("--bits: 1 to 128"));
+    }
+    let v = match ctx.get("VALUE") {
+        Some(x) => Some(crate::cli::num(x).map_err(|e| Fail::usage(format!("VALUE: {e}")))?),
+        None => None,
+    };
+    let f = move |ctx: &mut Ctx, o: &mut O| -> Result<(), Fail> {
+        if let Some(v) = v {
+            o.write_reg(rs as u16, e200::bits(v as u128, n))?;
+            ctx.put("wrote", format!("{v:#x}"));
+        }
+        let r = e200::value(&o.read_reg(rs as u16, n)?);
+        ctx.say(format!("RS {rs:#04x}: {r:#0w$x}{} (OSR {})", v.map(|v| if v as u128 != r { format!(" (wrote {v:#x})") } else { String::new() }).unwrap_or_default(), o.last_osr, w = 2 + n.div_ceil(4)));
+        ctx.put("rs", format!("{rs:#04x}"));
+        ctx.put("value", format!("{r:#x}"));
+        ctx.put("osr", o.last_osr.to_string());
+        Ok(())
+    };
+    if ctx.flag("--halted") {
+        halted(ctx, f)
+    } else {
+        attached(ctx, |ctx, o, _| f(ctx, o))
+    }
+}
+
+fn nexus_size(ctx: &Ctx) -> crate::e200_nexus::Size {
+    if ctx.flag("--double") {
+        crate::e200_nexus::Size::Double
+    } else {
+        crate::e200_nexus::Size::Word
+    }
+}
+
+pub fn nexus_reg(ctx: &mut Ctx) -> Result<(), Fail> {
+    let idx = ctx.num("INDEX").unwrap();
+    if idx > 0x7F {
+        return Err(Fail::usage(format!("INDEX {idx:#x}: a Nexus register index is 7 bits")));
+    }
+    let v = match ctx.get("VALUE") {
+        Some(x) => Some(crate::cli::num(x).map_err(|e| Fail::usage(format!("VALUE: {e}")))?),
+        None => None,
+    };
+    attached(ctx, |ctx, o, _| {
+        if let Some(v) = v {
+            o.nexus_write(idx as u8, v)?;
+            ctx.put("wrote", hex(v));
+        }
+        let r = o.nexus_read(idx as u8)?;
+        ctx.say(format!("Nexus register {idx:#04x}: {r:#010x}{} (OSR {})", v.map(|v| if v != r { format!(" (wrote {v:#010x})") } else { String::new() }).unwrap_or_default(), o.last_osr));
+        ctx.put("index", format!("{idx:#04x}"));
+        ctx.put("value", hex(r));
+        ctx.put("osr", o.last_osr.to_string());
+        Ok(())
+    })
+}
+
+pub fn nexus_read(ctx: &mut Ctx) -> Result<(), Fail> {
+    let a = ctx.num("ADDR").unwrap();
+    let n = ctx.num("BYTES").unwrap() as usize;
+    let size = nexus_size(ctx);
+    if a & 3 != 0 || !n.is_multiple_of(4) {
+        return Err(Fail::usage("ADDR and BYTES: whole words"));
+    }
+    attached(ctx, |ctx, o, _| {
+        let running = !o.status()?.debug();
+        let t = Instant::now();
+        let w = o.nexus_read_words(a, n / 4, size)?;
+        let secs = t.elapsed().as_secs_f64();
+        let b: Vec<u8> = w.iter().flat_map(|x| x.to_be_bytes()).collect();
+        ctx.put("addr", hex(a));
+        ctx.put("bytes", n);
+        ctx.put("core_running", running);
+        ctx.put("redone", o.redone);
+        let how = if running { "the core running" } else { "the core halted" };
+        match ctx.get("--out").map(str::to_string) {
+            Some(f) => {
+                ctx.write_file(&f, &b)?;
+                ctx.say(format!("{n} bytes from {a:#010x} to {f} in {secs:.2} s ({:.0} B/s), {how}", n as f64 / secs));
+                ctx.put("out", f);
+            }
+            None => {
+                for (i, x) in w.iter().enumerate() {
+                    ctx.say(format!("{:#010x}: {x:#010x}", a + 4 * i as u32));
+                }
+                ctx.say(format!("({how})"));
+                ctx.put("words", w.iter().map(|x| hex(*x)).collect::<Vec<_>>());
+            }
+        }
+        Ok(())
+    })
+}
+
+pub fn nexus_write(ctx: &mut Ctx) -> Result<(), Fail> {
+    let a = ctx.num("ADDR").unwrap();
+    let vals = ctx.nums("VALUE");
+    let size = nexus_size(ctx);
+    attached(ctx, |ctx, o, _| {
+        o.nexus_write_words(a, &vals, size)?;
+        ctx.put("addr", hex(a));
+        if ctx.flag("--no-readback") {
+            ctx.say(format!("{} words written at {a:#010x} (not read back)", vals.len()));
+            ctx.put("written", vals.len());
+            return Ok(());
+        }
+        let back = o.nexus_read_words(a, vals.len(), size)?;
+        for (i, x) in back.iter().enumerate() {
+            ctx.say(format!("{:#010x}: {x:#010x}{}", a + 4 * i as u32, if *x != vals[i] { format!(" (wrote {:#010x})", vals[i]) } else { String::new() }));
+            if *x != vals[i] {
+                ctx.warnings.push(format!("{:#010x} reads {x:#010x} after writing {:#010x}", a + 4 * i as u32, vals[i]));
+            }
+        }
+        ctx.put("addr", hex(a));
+        ctx.put("words", back.iter().map(|x| hex(*x)).collect::<Vec<_>>());
+        Ok(())
+    })
+}
+
+/// `peek --view`: which path a read takes on an e200z7 (the default: Nexus if the core runs, else `bypass`)
+fn peek_view(ctx: &mut Ctx, a: u32, n: usize, view: &str) -> Result<(), Fail> {
+    let (mut o, _) = connect(ctx)?;
+    if !o.has_edbsr() {
+        let _ = finish(ctx, o);
+        return Err(Fail::usage("--view: an e200z7's paths (Nexus, the OCR's debug MMU bypass); this core has one way"));
+    }
+    let say = |ctx: &mut Ctx, w: &[u32], how: &str| {
+        for (i, x) in w.iter().enumerate() {
+            ctx.say(format!("{:#010x}: {x:#010x}", (a & !3) + 4 * i as u32));
+        }
+        ctx.say(how);
+        ctx.put("addr", hex(a & !3));
+        ctx.put("words", w.iter().map(|x| hex(*x)).collect::<Vec<_>>());
+        ctx.put("view", view);
+    };
+    if view == "nexus" {
+        let r = o.nexus_read_words(a & !3, n, crate::e200_nexus::Size::Word).map_err(Fail::from);
+        if let Ok(w) = &r {
+            say(ctx, w, "(Nexus RWA: the system bus, past the core's cache; the core not stopped)");
+        }
+        let d = finish(ctx, o);
+        r?;
+        return d;
+    }
+    let was = ensure_halted(&mut o)?;
+    let session = o.ocr_session();
+    let (ocr, how) = match view {
+        "bypass" => (session, "(stuffed load, OCR D_DMDIS + D_DI + D_DG: 1:1, cache inhibited, guarded; dory's usual way)"),
+        "cached" => (session & !(e200::ocr::D_DI | e200::ocr::D_DG), "(stuffed load, OCR D_DMDIS with D_DI and D_DG clear: 1:1 and cacheable, so it sees the core's D-cache)"),
+        _ => (session & !(e200::ocr::DMDIS | e200::ocr::D_DI | e200::ocr::D_DG), "(stuffed load through the program's own TLB entries: the address is an EA, the attributes the program's)"),
+    };
+    let r = (|| -> Result<Vec<u32>, Fail> {
+        o.write32(e200::rs::OCR, ocr)?;
+        let w = o.read_words(a & !3, n);
+        o.write32(e200::rs::OCR, session)?;
+        Ok(w?)
+    })();
+    if let Ok(w) = &r {
+        say(ctx, w, how);
+        ctx.put("ocr", hex(ocr));
+    }
+    let d = done_with(ctx, o, was);
+    r?;
+    d
+}
+
 pub fn peek(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let n = ctx.num_or("WORDS", 1) as usize;
-    halted(ctx, |ctx, o| {
-        let w = o.read_words(a & !3, n)?;
+    if let Some(v) = ctx.get("--view").map(str::to_string) {
+        return peek_view(ctx, a, n, &v);
+    }
+    for_read(ctx, true, |ctx, o, nexus| {
+        let w = if nexus { o.nexus_read_words(a & !3, n, crate::e200_nexus::Size::Word)? } else { o.read_words(a & !3, n)? };
         for (i, x) in w.iter().enumerate() {
             ctx.say(format!("{:#010x}: {x:#010x}", (a & !3) + 4 * i as u32));
         }
@@ -472,9 +1171,15 @@ pub fn poke(ctx: &mut Ctx) -> Result<(), Fail> {
 pub fn read(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let n = ctx.num("BYTES").unwrap() as usize;
-    halted(ctx, |ctx, o| {
+    let aligned = a & 3 == 0 && n.is_multiple_of(4);
+    for_read(ctx, aligned, |ctx, o, nexus| {
         let t = Instant::now();
-        let b = o.read_bytes(a, n)?;
+        let b = if nexus {
+            let size = if a & 7 == 0 && n.is_multiple_of(8) { crate::e200_nexus::Size::Double } else { crate::e200_nexus::Size::Word };
+            o.nexus_read_words(a, n / 4, size)?.iter().flat_map(|x| x.to_be_bytes()).collect()
+        } else {
+            o.read_bytes(a, n)?
+        };
         let secs = t.elapsed().as_secs_f64();
         ctx.put("addr", hex(a));
         ctx.put("bytes", n);
@@ -497,12 +1202,46 @@ pub fn read(ctx: &mut Ctx) -> Result<(), Fail> {
 }
 
 pub fn reset(ctx: &mut Ctx) -> Result<(), Fail> {
-    attached(ctx, |ctx, o, _| {
+    attached_with(ctx, false, |ctx, o, _| {
+        if ctx.flag("--entry") && !ctx.flag("--halt") {
+            return Err(Fail::usage("--entry goes with --halt"));
+        }
         if ctx.flag("--halt") {
             let e = o.reset_halt(Duration::from_millis(20))?;
+            if ctx.flag("--entry") {
+                if !o.has_edbsr() {
+                    return Err(Fail::usage("--entry: an MPC5777C (its BAM's RCHW search); this core isn't an e200z7"));
+                }
+                // the BAM's search (RM Rev. 8 Table 51-6), read over Nexus: BOOTID 0x5A in the RCHW's low byte
+                let mut found = None;
+                for a in [0x0080_0000u32, 0x0002_0000, 0x0003_0000, 0x0000_0000, 0x0001_0000] {
+                    let w = o.nexus_read_words(a, 2, dory_probe::e200_nexus::Size::Word)?;
+                    if w[0] >> 16 & 0xFF == 0x5A {
+                        found = Some((a, w[0] >> 16, w[1]));
+                        break;
+                    }
+                }
+                let Some((at, rchw, entry)) = found else {
+                    return Err(Fail::new("target_fault", "no RCHW (BOOTID 0x5A) at any of the BAM's five places: it would go to serial boot"));
+                };
+                ctx.say(format!("RCHW {rchw:#06x} at {at:#010x}: the image starts at {entry:#010x}"));
+                ctx.put("rchw", json!({"at": hex(at), "rchw": format!("{rchw:#06x}"), "entry": hex(entry)}));
+                let h = o.run_until(e.pc, entry, Duration::from_secs(2))?;
+                ctx.say("stopped on the image's first instruction, the BAM run (its MMU map and SWT settings in place)");
+                print_cpuscr(ctx, &h);
+                ctx.put("cpuscr", cpuscr_json(&h));
+                return Ok(());
+            }
             ctx.say("reset into debug mode");
             print_cpuscr(ctx, &e);
             ctx.put("cpuscr", cpuscr_json(&e));
+            // the z7 now stops at the reset vector, before the BAM has mapped anything (G7376): its map, so a load
+            // through the core finds the flash, SRAM and the bridges as it did when the BAM had run
+            if o.has_edbsr() && !ctx.flag("--keep-mmu") {
+                o.bam_mmu()?;
+                ctx.say("MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)");
+                ctx.put("bam_mmu", true);
+            }
         } else {
             o.reset_run(Duration::from_millis(20))?;
             crate::clock::sleep(Duration::from_millis(20));
@@ -559,6 +1298,11 @@ pub fn run_ram(ctx: &mut Ctx) -> Result<(), Fail> {
             let cr = e200::swt_off(o)?;
             ctx.say(format!("SWT off (SWT_CR {cr:#010x})"));
         }
+        if o.has_edbsr() && !ctx.flag("--keep-mmu") {
+            o.bam_mmu()?;
+            ctx.say("MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)");
+            ctx.put("bam_mmu", true);
+        }
         let t = Instant::now();
         o.write_words(at, &words)?;
         let back = o.read_words(at, words.len())?;
@@ -594,6 +1338,15 @@ pub fn stub(ctx: &mut Ctx) -> Result<(), Fail> {
     crate::arm_cli::known_calls(&img, &calls)?;
     attached(ctx, |ctx, o, _| {
         ensure_halted(o)?;
+        if ctx.flag("--swt-off") {
+            let cr = e200::swt_off(o)?;
+            ctx.say(format!("SWT off (SWT_CR {cr:#010x})"));
+        }
+        if o.has_edbsr() && !ctx.flag("--keep-mmu") {
+            o.bam_mmu()?;
+            ctx.say("MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)");
+            ctx.put("bam_mmu", true);
+        }
         let t = Instant::now();
         e200::load_stub(o, &img)?;
         ctx.say(format!("{}: {} bytes at {:#010x} ({} ms)", img.part, img.bytes.len() / 2, img.load, t.elapsed().as_millis()));
@@ -885,4 +1638,1866 @@ pub fn flash_erase(ctx: &mut Ctx, c90: &C90) -> Result<(), Fail> {
         ctx.put("erased", done);
         reset_after(ctx, o)
     })
+}
+
+/// `dory flash FILE ADDR` on a C55 (the MPC5777C): a reset into debug first unless --no-reset, then
+/// flash_c55::flash: read, erase only the blocks that need it, program, every touched block read back
+pub fn c55_flash_write(ctx: &mut Ctx, c: &crate::flash_c55::C55) -> Result<(), Fail> {
+    let path = ctx.req("FILE").to_string();
+    let at = ctx.num("ADDR").unwrap();
+    let img = ctx.read_file(&path)?;
+    c.blocks_in(at, img.len() as u32).map_err(refused)?;
+    attached(ctx, |ctx, o, _| {
+        fresh(ctx, o)?;
+        let t = Instant::now();
+        let r = crate::flash_c55::flash(o, c, at, &img, Duration::from_secs(1))?;
+        let secs = t.elapsed().as_secs_f64();
+        ctx.say(format!("{}: {} bytes at {at:#010x} in {secs:.1} s", c.part, img.len()));
+        for b in &r.blocks {
+            ctx.say(format!("  {:#010x} {:>4} KB  {:<9} {}", b.base, b.size / 1024, format!("{:?}", b.action).to_lowercase(), b.name));
+        }
+        ctx.say(format!("  read {:.2} s, erase {:.2} s, program {:.2} s ({} bytes, {} quad pages), read back {:.2} s ({} bytes read in all)", r.read_s, r.erase_s, r.program_s, r.bytes_programmed, r.quad_pages, r.verify_s, r.bytes_read));
+        ctx.say(format!("  verified (the image read back, and an erased block whole){}", if ctx.flag("--reset-after") { "" } else { "; the core is halted (dory e200 reset to boot it)" }));
+        ctx.put("report", serde_json::to_value(&r).unwrap_or_default());
+        ctx.put("seconds", secs);
+        reset_after(ctx, o)
+    })
+}
+
+/// `dory flash verify FILE ADDR` on a C55: read over Nexus, the core left as it is
+pub fn c55_flash_verify(ctx: &mut Ctx, c: &crate::flash_c55::C55) -> Result<(), Fail> {
+    let path = ctx.req("FILE").to_string();
+    let at = ctx.num("ADDR").unwrap();
+    let img = ctx.read_file(&path)?;
+    c.blocks_in(at, img.len() as u32).map_err(refused)?;
+    attached(ctx, |ctx, o, _| {
+        let t = Instant::now();
+        let start = at & !7;
+        let n = ((at as usize + img.len() + 7) & !7) - start as usize;
+        let w = o.nexus_read_words(start, n / 4, crate::e200_nexus::Size::Double)?;
+        let got: Vec<u8> = w.iter().flat_map(|x| x.to_be_bytes()).skip((at - start) as usize).take(img.len()).collect();
+        let secs = t.elapsed().as_secs_f64();
+        let diffs = got.iter().zip(&img).filter(|(a, b)| a != b).count();
+        ctx.put("same", diffs == 0);
+        ctx.put("bytes_differ", diffs);
+        match got.iter().zip(&img).position(|(a, b)| a != b) {
+            None => ctx.say(format!("{} bytes at {at:#010x} are the file's ({secs:.1} s, over Nexus)", img.len())),
+            Some(k) => {
+                ctx.say(format!("{diffs} of {} bytes differ, the first at {:#010x} ({:#04x}, the file {:#04x})", img.len(), at + k as u32, got[k], img[k]));
+                ctx.findings.push(format!("the flash at {at:#010x} isn't {path}"));
+            }
+        }
+        Ok(())
+    })
+}
+
+/// `dory flash erase ADDR..` on a C55: whole blocks by their first addresses, read back blank
+pub fn c55_flash_erase(ctx: &mut Ctx, c: &crate::flash_c55::C55) -> Result<(), Fail> {
+    let addrs = ctx.nums("ADDR");
+    for &a in &addrs {
+        c.block_at(a).map_err(refused)?;
+    }
+    attached(ctx, |ctx, o, _| {
+        fresh(ctx, o)?;
+        let r = crate::flash_c55::erase(o, c, &addrs, Duration::from_secs(10))?;
+        ctx.say(format!("erased {} in {:.2} s, reads blank (MCR {})", r.erased.join(", "), r.seconds, r.mcr_after));
+        ctx.put("erased", &r.erased);
+        ctx.put("seconds", r.seconds);
+        reset_after(ctx, o)
+    })
+}
+
+/// The flash and ERM status `e200 ecc-inject` reads around each step, over Nexus
+fn ecc_snap(o: &mut O, c: &crate::flash_c55::C55) -> serde_json::Value {
+    let rd = |o: &mut O, a: u32| o.nexus_read_words(a, 1, crate::e200_nexus::Size::Word).map(|w| hex(w[0])).unwrap_or_else(|e| format!("error: {e}"));
+    let mcr = rd(o, c.regs);
+    let adr = rd(o, c.regs + 0x50);
+    let sr: Vec<String> = (0..3).map(|k| rd(o, 0xFFF6_0010 + 4 * k)).collect();
+    let pfcr3 = rd(o, 0xFFF6_8008);
+    json!({"c55_mcr": mcr, "c55_adr": adr, "erm_sr": sr, "pfcr3": pfcr3})
+}
+
+/// C55FMC_MCR's error bits (SVD bit offsets): EER uncorrectable, RWE read-while-write, SBC single-bit corrected
+fn mcr_ecc(v: &serde_json::Value) -> String {
+    let Some(m) = v["c55_mcr"].as_str().and_then(|s| u32::from_str_radix(s.trim_start_matches("0x"), 16).ok()) else { return "MCR not read".into() };
+    let f: Vec<&str> = [(15, "EER"), (14, "RWE"), (13, "SBC"), (9, "PEG"), (10, "DONE")].iter().filter(|(b, _)| m >> b & 1 != 0).map(|(_, n)| *n).collect();
+    format!("MCR {m:#010x} [{}], ADR {}", f.join(" "), v["c55_adr"].as_str().unwrap_or("?"))
+}
+
+fn dw64(ctx: &Ctx, name: &str) -> Result<[u32; 2], Fail> {
+    let s = ctx.get(name).ok_or_else(|| Fail::usage(format!("ecc-inject: {name} DW is needed")))?.replace('_', "");
+    let v = u64::from_str_radix(s.trim_start_matches("0x"), 16).map_err(|_| Fail::usage(format!("{name} {s}: a 64-bit hex doubleword")))?;
+    Ok([(v >> 32) as u32, v as u32])
+}
+
+/// `dory e200 ecc-inject ADDR --first DW --second DW`: an ECC error in code flash on purpose. The doubleword at ADDR
+/// (a blank scratch block, Large 1-31 only) is programmed with --first, then --second over it without an erase, so
+/// the cells hold the AND of the two, data and ECC alike. Then it's read over Nexus and from Core0 (a stuffed load,
+/// MSR[ME] set for it so a machine check is an exception, not a checkstop), with the C55, ERM and FCCU read around
+/// each step. Refused if an FCCU flash or ERM fault would reset the part. The block is left as it is: `flash erase`.
+pub fn ecc_inject(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_safety as sf;
+    let addr = ctx.num("ADDR").unwrap();
+    let (first, second) = (dw64(ctx, "--first")?, dw64(ctx, "--second")?);
+    let c = crate::flash_c55::C55::named("mpc5777c").map_err(Fail::usage)?;
+    let b = c.block_at(addr).map_err(refused)?.clone();
+    if addr & 7 != 0 {
+        return Err(Fail::usage(format!("ecc-inject: {addr:#010x} isn't a doubleword")));
+    }
+    if !b.name.starts_with("Large") || b.base == 0x0080_0000 {
+        return Err(Fail::new("refused_by_policy", format!("ecc-inject: {addr:#010x} is in {}; scratch blocks only (Large 1-31, not Large 0, which holds the boot image)", b.name)));
+    }
+    let sfp = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.safety.clone()).ok_or_else(|| Fail::new("unsupported", "no [safety] in the mpc5777c part file"))?;
+    // the FCCU faults a flash or ERM ECC error raises
+    let names = ["FLASH_INIT", "FLS_CE", "FLS_UCE", "EDC_ECC_FLASH", "EDC_ECC_FLASH_C", "ENC_ERR_FLASH", "ADDR_FDBK_ECC_ERR (flash)", "PER_CE", "PER_UCE", "ERM_CE", "ERM_UCE"];
+    let ncfs: Vec<u32> = names.iter().filter_map(|n| sfp.ncf.iter().position(|x| x == n).map(|i| i as u32)).collect();
+    attached(ctx, |ctx, o, id| {
+        if id & 0x0FFF_FFFF != 0x0837_701D {
+            return Err(Fail::usage(format!("ecc-inject: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+        }
+        ensure_halted(o)?;
+        // 1. the FCCU: no reset for any of these
+        let r0 = sf::read(o, &sfp)?;
+        let bit = |a: &[Option<u32>; 2], n: u32| a[(n / 32) as usize].is_some_and(|v| v >> (n % 32) & 1 != 0);
+        let mut reactions = vec![];
+        for &n in &ncfs {
+            let en = bit(&r0.ncf_e, n);
+            let reset = en && r0.ncfs_cfg.get((n / 16) as usize).copied().flatten().is_some_and(|v| v >> (2 * (n % 16)) & 3 != 0);
+            if reset {
+                return Err(Fail::new("refused_by_policy", format!("ecc-inject: FCCU NCF {n} ({}) is enabled with a reset reaction; it would reset the part", sfp.ncf[n as usize])));
+            }
+            reactions.push(json!({"ncf": n, "name": sfp.ncf[n as usize], "enabled": en, "alarm_irq": bit(&r0.irq_alarm_en, n), "nmi": bit(&r0.nmi_en, n)}));
+        }
+        ctx.say(format!("FCCU: none of the {} flash/ERM faults resets the part ({} enabled)", ncfs.len(), reactions.iter().filter(|r| r["enabled"] == true).count()));
+        ctx.put("fccu_reactions", &reactions);
+        // 2. the block blank (a scratch block), the doubleword included
+        let words = o.nexus_read_words(b.base, (b.size / 4) as usize, crate::e200_nexus::Size::Double)?;
+        if let Some(k) = words.iter().position(|&w| w != 0xFFFF_FFFF) {
+            return Err(Fail::new("refused_by_policy", format!("ecc-inject: {} isn't blank ({:#010x} at {:#010x}); erase it first, scratch blocks only", b.name, words[k], b.base + 4 * k as u32)));
+        }
+        let mut steps = vec![];
+        let snap = |o: &mut O, what: &str, steps: &mut Vec<serde_json::Value>| {
+            let mut v = ecc_snap(o, &c);
+            v["step"] = json!(what);
+            steps.push(v);
+        };
+        snap(o, "before", &mut steps);
+        // 3. the two programs
+        let m1 = crate::flash_c55::overprogram(o, &c, addr, first, Duration::from_secs(1))?;
+        // the C55 can refuse the second (PEG clear: X1 on the DEVB, 2026-12-06); what the cells hold then is
+        // part of the answer, so the reads go on
+        let (m2, refused) = match crate::flash_c55::overprogram(o, &c, addr, second, Duration::from_secs(1)) {
+            Ok(m) => (format!("{m:#010x}"), None),
+            Err(e) if e.to_string().contains("PEG clear") => {
+                let m = o.nexus_read_words(c.regs, 1, crate::e200_nexus::Size::Word).map(|w| hex(w[0])).unwrap_or_default();
+                (m, Some(e.to_string()))
+            }
+            Err(e) => return Err(e.into()),
+        };
+        ctx.say(format!(
+            "{} {addr:#010x}: programmed {:08x}_{:08x} (MCR {m1:#010x}), then {:08x}_{:08x} over it ({})",
+            b.name,
+            first[0],
+            first[1],
+            second[0],
+            second[1],
+            match &refused { None => format!("MCR {m2}"), Some(e) => format!("REFUSED: {e}") }
+        ));
+        ctx.put("second_program", json!({"mcr_after": m2, "refused": refused}));
+        // the blank check read this block through the PFLASH line buffers: another part of it read now, so the
+        // reads below come from the array
+        let away = if addr - b.base < b.size / 2 { b.base + b.size / 2 } else { b.base };
+        o.nexus_read_words(away, 1024, crate::e200_nexus::Size::Double)?;
+        snap(o, "programmed", &mut steps);
+        // 4. over Nexus
+        let nx = o.nexus_read_words(addr, 2, crate::e200_nexus::Size::Double);
+        let nx_s = match &nx {
+            Ok(w) => format!("{:08x}_{:08x}", w[0], w[1]),
+            Err(e) => format!("error: {e}"),
+        };
+        snap(o, "after the Nexus read", &mut steps);
+        // 5. from the core, MSR[ME] set for the load
+        let msr0 = o.entry.as_ref().map(|e| e.msr).unwrap_or(0);
+        if let Some(e) = o.entry.as_mut() {
+            e.msr |= 0x1000;
+        }
+        let core = o.read_words_slow(addr, 2);
+        let osr = o.last_osr.to_string();
+        let core_s = match &core {
+            Ok(w) => format!("{:08x}_{:08x}", w[0], w[1]),
+            Err(e) => format!("error: {e}"),
+        };
+        let mut spr = serde_json::Map::new();
+        for (n, k) in [("mcsr", 572), ("mcar", 573), ("mcsrr0", 570), ("mcsrr1", 571), ("esr", 62), ("dear", 61)] {
+            spr.insert(n.into(), json!(o.read_spr(k).map(hex).unwrap_or_else(|e| format!("error: {e}"))));
+        }
+        if let Some(e) = o.entry.as_mut() {
+            e.msr = msr0;
+        }
+        snap(o, "after the core read", &mut steps);
+        let r1 = sf::read(o, &sfp)?;
+        let (lines, sv) = sf::report(&r1, &sfp);
+        // 6. the flags this run set, cleared, so the part is as it was for whoever reads the FCCU next: the C55
+        // MCR's EER/RWE/SBC (write 1), the ERM's SR (write 1), MCSR (mtspr clears the bits written), and the FCCU
+        // NCF status bits that weren't set before (NCFK key, then write 1). NCF bits set before are left alone
+        let mut cleared = vec![];
+        let nx1 = |o: &mut O, a: u32| o.nexus_read_words(a, 1, crate::e200_nexus::Size::Word).map(|w| w[0]);
+        let nxw = |o: &mut O, a: u32, v: u32| o.nexus_write_words(a, &[v], crate::e200_nexus::Size::Word);
+        if let Ok(m) = nx1(o, c.regs) {
+            if m & 0xE000 != 0 {
+                nxw(o, c.regs, m & 0xE000)?;
+                cleared.push(format!("C55 MCR {:#06x}", m & 0xE000));
+            }
+        }
+        for k in 0..3 {
+            if let Ok(v) = nx1(o, 0xFFF6_0010 + 4 * k) {
+                if v != 0 {
+                    nxw(o, 0xFFF6_0010 + 4 * k, v)?;
+                    cleared.push(format!("ERM SR{k} {v:#010x}"));
+                }
+            }
+        }
+        if let Ok(m) = o.read_spr(572) {
+            if m != 0 {
+                o.write_spr(572, m)?;
+                cleared.push(format!("MCSR {m:#010x}"));
+            }
+        }
+        for k in 0..2 {
+            let new = r1.ncf_s[k].unwrap_or(0) & !r0.ncf_s[k].unwrap_or(0);
+            if new != 0 {
+                nxw(o, sfp.fccu + 0x90, 0xAB34_98FE)?;
+                nxw(o, sfp.fccu + 0x80 + 4 * k as u32, new)?;
+                cleared.push(format!("FCCU NCF_S{k} {new:#010x}"));
+            }
+        }
+        let r2 = sf::read(o, &sfp)?;
+        let left: Vec<String> = (0..2).filter_map(|k| {
+            let v = r2.ncf_s[k].unwrap_or(0) & !r0.ncf_s[k].unwrap_or(0);
+            (v != 0).then(|| format!("NCF_S{k} {v:#010x}"))
+        }).collect();
+        let mut v = ecc_snap(o, &c);
+        v["step"] = json!("after clearing");
+        steps.push(v);
+        let expect = [first[0] & second[0], first[1] & second[1]];
+        ctx.say(format!("cells should hold {:08x}_{:08x}{}", expect[0], expect[1], if refused.is_some() { " if the second program had been taken" } else { "" }));
+        ctx.say(format!("Nexus read: {nx_s}"));
+        ctx.say(format!("core read:  {core_s} (OSR {osr}); MCSR {}, MCAR {}, MCSRR0 {}", spr["mcsr"].as_str().unwrap_or(""), spr["mcar"].as_str().unwrap_or(""), spr["mcsrr0"].as_str().unwrap_or("")));
+        for s in &steps {
+            ctx.say(format!("  {:<22} {}, ERM SR {}, PFCR3 {}", s["step"].as_str().unwrap_or(""), mcr_ecc(s), s["erm_sr"].as_array().map(|a| a.iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join(" ")).unwrap_or_default(), s["pfcr3"].as_str().unwrap_or("")));
+        }
+        ctx.say("after:");
+        for l in lines {
+            ctx.say(format!("  {l}"));
+        }
+        ctx.say(format!("cleared: {}", if cleared.is_empty() { "nothing was set".to_string() } else { cleared.join(", ") }));
+        if !left.is_empty() {
+            ctx.say(format!("still set after the clear (new this run): {}", left.join(", ")));
+            ctx.findings.push(format!("FCCU status this run set didn't clear: {}", left.join(", ")));
+        }
+        ctx.say(format!("{} left as it is (dory flash erase {:#010x} to clean it)", b.name, b.base));
+        ctx.put("cleared", &cleared);
+        ctx.put("ncf_left", &left);
+        ctx.put("addr", hex(addr));
+        ctx.put("block", &b.name);
+        ctx.put("first", format!("{:08x}_{:08x}", first[0], first[1]));
+        ctx.put("second", format!("{:08x}_{:08x}", second[0], second[1]));
+        ctx.put("cells", format!("{:08x}_{:08x}", expect[0], expect[1]));
+        ctx.put("nexus_read", nx_s);
+        ctx.put("core_read", core_s);
+        ctx.put("core_osr", osr);
+        ctx.put("spr", serde_json::Value::Object(spr));
+        ctx.put("steps", steps);
+        ctx.put("safety_after", sv);
+        Ok(())
+    })
+}
+
+/// `dory flash plan FILE ADDR` on a C55: what a write would do to each block, read over Nexus with the core left
+/// as it is; nothing written
+pub fn c55_flash_plan(ctx: &mut Ctx, c: &crate::flash_c55::C55) -> Result<(), Fail> {
+    let path = ctx.req("FILE").to_string();
+    let at = ctx.num("ADDR").unwrap();
+    let img = ctx.read_file(&path)?;
+    c.blocks_in(at, img.len() as u32).map_err(refused)?;
+    attached(ctx, |ctx, o, _| {
+        let p = crate::flash_c55::plan(o, c, at, &img)?;
+        ctx.say(format!("{}: {} bytes at {at:#010x}", c.part, img.len()));
+        for b in &p {
+            ctx.say(format!("  {:#010x} {:>4} KB  {:<9} {} ({} doublewords to program)", b.base, b.size / 1024, format!("{:?}", b.action).to_lowercase(), b.name, b.doublewords));
+        }
+        ctx.say(format!("nothing written; to write it: dory flash {path} {at:#010x}"));
+        ctx.put("blocks", serde_json::to_value(&p).unwrap_or_default());
+        Ok(())
+    })
+}
+
+// ---- the eTPU Nexus (NDEDI/NSEDI), e200_etpu.rs
+
+fn etpu_pick(ctx: &Ctx) -> Result<dory_probe::e200_etpu::Engine, Fail> {
+    let n = ctx.get("--engine").unwrap_or("a").to_string();
+    dory_probe::e200_etpu::engine(&n).ok_or_else(|| Fail::usage(format!("--engine {n}: a, b or c")))
+}
+
+/// The OnCE back on the JTAGC, whatever the eTPU access did
+fn etpu_back(o: &mut O) -> Result<(), Fail> {
+    use dory_probe::e200::Jtag;
+    o.j.pause_dr()?;
+    o.j.scans(&[e200::Scan::ir(o.aux_ir as u64, e200::JTAGC_IR_LEN)])?;
+    Ok(())
+}
+
+/// Run `f` on engine `e`'s interface (entered, CSC set), then hand the TAP back to the OnCE
+fn etpu_on<T>(o: &mut O, e: dory_probe::e200_etpu::Engine, f: impl FnOnce(&mut O) -> Result<T, Fail>) -> Result<T, Fail> {
+    let r = (|| -> Result<T, Fail> {
+        dory_probe::e200_etpu::open(&mut o.j, e)?;
+        f(o)
+    })();
+    let b = etpu_back(o);
+    let v = r?;
+    b?;
+    Ok(v)
+}
+
+/// The lines of `e200 etpu status` (and gdb's `monitor etpu status`)
+fn etpu_lines(e: &dory_probe::e200_etpu::Engine, s: &dory_probe::e200_etpu::Status) -> Vec<String> {
+    use dory_probe::e200_etpu as et;
+    let mut v = vec![
+        format!("{}: {}", e.name, if s.halted { "halted" } else { "running" }),
+        format!("DC {:#010x} {}", s.dc, et::dc_names(s.dc).join(" ")),
+        format!("DS {:#010x} {}", s.ds, et::ds_names(s.ds).join(" ")),
+    ];
+    if s.halted {
+        v.push(format!("microPC {:#06x}", s.mpc));
+        let f = et::cfsr_fields(s.cfsr);
+        let line = f.iter().map(|(n, v)| format!("{n} {v}")).collect::<Vec<_>>().join(" ");
+        v.push(format!("CFSR {:#010x}: {line}", s.cfsr));
+    } else {
+        v.push("(microPC and CFSR read 0 unless halted)".into());
+    }
+    v
+}
+
+fn etpu_say(ctx: &mut Ctx, e: &dory_probe::e200_etpu::Engine, s: &dory_probe::e200_etpu::Status) {
+    use dory_probe::e200_etpu as et;
+    for l in etpu_lines(e, s) {
+        ctx.say(l);
+    }
+    ctx.put("engine", e.name);
+    ctx.put("halted", s.halted);
+    ctx.put("dc", hex(s.dc));
+    ctx.put("dc_fields", et::dc_names(s.dc));
+    ctx.put("ds", hex(s.ds));
+    ctx.put("ds_fields", et::ds_names(s.ds));
+    ctx.put("mpc", hex(s.mpc));
+    ctx.put("cfsr", hex(s.cfsr));
+    ctx.put("cfsr_fields", et::cfsr_fields(s.cfsr).into_iter().map(|(n, v)| (n.to_string(), json!(v))).collect::<serde_json::Map<_, _>>());
+}
+
+fn etpu_check(id: u32) -> Result<(), Fail> {
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage("etpu: the MPC5777C's NDEDI/NSEDI; this isn't one"));
+    }
+    Ok(())
+}
+
+/// `e200 etpu id`: each candidate JTAGC instruction's client DID (which one is the eTPU's)
+pub fn etpu_id(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_etpu as et;
+    attached(ctx, |ctx, o, id| {
+        etpu_check(id)?;
+        let mut rows = Vec::new();
+        for (ir, what) in [(0b10010u32, "ACCESS_AUX_eTPU"), (0b10011, "ACCESS_AUX_NXDM"), (0b10110, "ACCESS_AUX_eTPU_Secondary"), (0b10111, "ACCESS_AUX_NXDM_B")] {
+            let r = (|| -> Result<(u32, u32), Fail> {
+                let cap = et::enter(&mut o.j, ir)?;
+                Ok((cap, et::read(&mut o.j, et::reg::DID)?))
+            })();
+            etpu_back(o)?;
+            let (cap, did) = r?;
+            let says = match did {
+                et::DID_NDEDI => "NDEDI (eTPU_A/B)",
+                et::DID_NSEDI => "NSEDI (eTPU_C)",
+                _ => "not an eTPU Nexus",
+            };
+            ctx.say(format!("IR {ir:#07b} {what:26} client IR captured {cap:#06b}, DID {did:#010x}: {says}"));
+            rows.push(json!({"ir": format!("{ir:#07b}"), "name": what, "ir_capture": format!("{cap:#06b}"), "did": hex(did), "is": says}));
+        }
+        ctx.put("clients", rows);
+        Ok(())
+    })
+}
+
+pub fn etpu_status(ctx: &mut Ctx) -> Result<(), Fail> {
+    let e = etpu_pick(ctx)?;
+    attached(ctx, |ctx, o, id| {
+        etpu_check(id)?;
+        let (did, s) = etpu_on(o, e, |o| Ok((dory_probe::e200_etpu::read(&mut o.j, dory_probe::e200_etpu::reg::DID)?, dory_probe::e200_etpu::status(&mut o.j)?)))?;
+        ctx.say(format!("DID {did:#010x}"));
+        ctx.put("did", hex(did));
+        etpu_say(ctx, &e, &s);
+        Ok(())
+    })
+}
+
+pub fn etpu_halt(ctx: &mut Ctx) -> Result<(), Fail> {
+    let e = etpu_pick(ctx)?;
+    let secs = ctx.float_or("--seconds", 1.0);
+    attached(ctx, |ctx, o, id| {
+        etpu_check(id)?;
+        let s = etpu_on(o, e, |o| {
+            dory_probe::e200_etpu::halt(&mut o.j, secs)?;
+            Ok(dory_probe::e200_etpu::status(&mut o.j)?)
+        })?;
+        etpu_say(ctx, &e, &s);
+        Ok(())
+    })
+}
+
+/// `e200 etpu step N`: halt if running, N microcycles, the microPC after each; halted at the end unless --go
+pub fn etpu_step(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_etpu as et;
+    let e = etpu_pick(ctx)?;
+    let n = ctx.num_or("N", 1) as usize;
+    let secs = ctx.float_or("--seconds", 1.0);
+    let resume = ctx.flag("--go");
+    attached(ctx, |ctx, o, id| {
+        etpu_check(id)?;
+        let (first, trail, s, after) = etpu_on(o, e, |o| {
+            let was = et::status(&mut o.j)?;
+            if !was.halted {
+                et::halt(&mut o.j, secs)?;
+            }
+            let first = et::read(&mut o.j, et::reg::MPC)?;
+            let mut trail = Vec::with_capacity(n);
+            for _ in 0..n {
+                let (d, m) = et::step(&mut o.j, secs)?;
+                trail.push((m, d, et::read(&mut o.j, et::reg::CFSR)?));
+            }
+            let s = et::status(&mut o.j)?;
+            let after = if resume { Some(et::go(&mut o.j, false)?) } else { None };
+            Ok((first, trail, s, after))
+        })?;
+        ctx.say(format!("from microPC {first:#06x}"));
+        for (i, (m, d, c)) in trail.iter().enumerate() {
+            ctx.say(format!("step {:4}: microPC {m:#06x}  DS {d:#010x}  CFSR {c:#010x}", i + 1));
+        }
+        etpu_say(ctx, &e, &s);
+        ctx.put("from_mpc", hex(first));
+        ctx.put("steps", trail.iter().map(|(m, d, c)| json!({"mpc": hex(*m), "ds": hex(*d), "cfsr": hex(*c)})).collect::<Vec<_>>());
+        if let Some(d) = after {
+            ctx.say(format!("resumed: DS {d:#010x}"));
+            ctx.put("resumed_ds", hex(d));
+        }
+        Ok(())
+    })
+}
+
+pub fn etpu_go(ctx: &mut Ctx) -> Result<(), Fail> {
+    let e = etpu_pick(ctx)?;
+    let keep = ctx.flag("--keep-debug");
+    attached(ctx, |ctx, o, id| {
+        etpu_check(id)?;
+        let s = etpu_on(o, e, |o| {
+            dory_probe::e200_etpu::go(&mut o.j, keep)?;
+            Ok(dory_probe::e200_etpu::status(&mut o.j)?)
+        })?;
+        etpu_say(ctx, &e, &s);
+        Ok(())
+    })
+}
+
+/// `e200 etpu cbi on|off`: DC CBI, an engine's halt on the device's debug request (RM 37.15.11.2); DC read back
+pub fn etpu_cbi(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_etpu as et;
+    let e = etpu_pick(ctx)?;
+    let on = match ctx.get("STATE") {
+        Some("on") => true,
+        Some("off") => false,
+        _ => return Err(Fail::usage("cbi: on or off")),
+    };
+    // --dbe: DBE with it (on), or both off; DBE alone halts nothing without a breakpoint or DBR
+    let bits = if ctx.flag("--dbe") { dory_probe::e200_etpu::dc::CBI | dory_probe::e200_etpu::dc::DBE } else { dory_probe::e200_etpu::dc::CBI };
+    attached(ctx, |ctx, o, id| {
+        etpu_check(id)?;
+        let (before, after, s) = etpu_on(o, e, |o| {
+            // CBR is write-only (reads 0), so a read-modify-write never writes it
+            let before = et::read(&mut o.j, et::reg::DC)?;
+            let v = if on { before | bits } else { before & !bits };
+            et::write(&mut o.j, et::reg::DC, v & !et::dc::CBR)?;
+            let after = et::read(&mut o.j, et::reg::DC)?;
+            Ok((before, after, et::status(&mut o.j)?))
+        })?;
+        let took = if on { after & bits == bits } else { after & bits == 0 };
+        ctx.say(format!("DC {before:#010x} --> {after:#010x}: CBI {}{}", if after & et::dc::CBI != 0 { "on" } else { "off" }, if took { "" } else { " (didn't take)" }));
+        ctx.put("dc_before", hex(before));
+        ctx.put("dc_after", hex(after));
+        ctx.put("took", took);
+        etpu_say(ctx, &e, &s);
+        Ok(())
+    })
+}
+
+/// `e200 etpu force WORD`: one microinstruction through INST on a halted engine; the microPC before and after
+pub fn etpu_force(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_etpu as et;
+    let e = etpu_pick(ctx)?;
+    let word = ctx.num("WORD").ok_or_else(|| Fail::usage("force: WORD, the microinstruction"))?;
+    attached(ctx, |ctx, o, id| {
+        etpu_check(id)?;
+        let (before, s) = etpu_on(o, e, |o| {
+            let before = et::read(&mut o.j, et::reg::MPC)?;
+            Ok((before, et::force(&mut o.j, word)?))
+        })?;
+        ctx.say(format!("forced {word:#010x}: microPC {before:#06x} --> {:#06x}", s.mpc));
+        ctx.put("word", hex(word));
+        ctx.put("from_mpc", hex(before));
+        etpu_say(ctx, &e, &s);
+        Ok(())
+    })
+}
+
+/// `e200 etpu break [MPC]`: an instruction breakpoint (BWC1/BWA1, or 2), DC DBE on; with --wait, poll for the halt.
+/// --clear turns the slot off. Exit 3 (timeout) if --wait sees no halt.
+pub fn etpu_break(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_etpu as et;
+    let e = etpu_pick(ctx)?;
+    let slot = ctx.num_or("--slot", 1) as u8;
+    let clear = ctx.flag("--clear");
+    let mpc = ctx.num("MPC");
+    let wait = ctx.get("--wait").map(|v| v.parse::<f64>().expect("checked by the parser"));
+    if clear == mpc.is_some() {
+        return Err(Fail::usage("break: MPC (a byte address, e.g. 0x80c for word 0x203) or --clear, one of them"));
+    }
+    attached(ctx, |ctx, o, id| {
+        etpu_check(id)?;
+        let (bwc, bwa, hit, s) = etpu_on(o, e, |o| {
+            let (bwc, bwa) = et::set_break(&mut o.j, slot, mpc)?;
+            let hit = match wait {
+                Some(w) => et::wait_dbs(&mut o.j, true, w).ok(),
+                None => None,
+            };
+            Ok((bwc, bwa, hit, et::status(&mut o.j)?))
+        })?;
+        ctx.say(format!("breakpoint {slot}: BWC {bwc:#010x} BWA {bwa:#010x}{}", if clear { " (off)" } else { "" }));
+        ctx.put("slot", slot);
+        ctx.put("bwc", hex(bwc));
+        ctx.put("bwa", hex(bwa));
+        etpu_say(ctx, &e, &s);
+        if let Some(w) = wait {
+            ctx.put("hit", hit.is_some());
+            if hit.is_none() {
+                return Err(Fail::new("timeout", format!("no halt in {w} s")));
+            }
+        }
+        Ok(())
+    })
+}
+
+/// The program's next instruction from a debug-entry image: the CPUSCR PC with PCOFST 0 (2026-11-30, e200_trace.rs);
+/// with a PC offset, where [`e200::Cpuscr::resume_image`]'s no-op hands on to (its PC + 4)
+fn gdb_pc(c: &e200::Cpuscr) -> u32 {
+    if c.ctl & e200::ctl::PCOFST == 0 {
+        return c.pc;
+    }
+    c.resume_image().map(|i| i.pc.wrapping_add(4)).unwrap_or(c.pc)
+}
+
+/// `e200 gdbserver`'s cores. The JTAG engine is held for the whole session (the TAP enable kept), each access on one
+/// core's OnCE ([`dory_probe::e200_multi::on_core`]); an MPC5777C's two cores halt and resume together through
+/// ACCESS_AUX_PAR.
+struct GdbCores {
+    j: Option<J>,
+    cores: usize,
+    /// Core1 served read-only (the default on an MPC5777C with Core1 running): it's thread 2 but never halted,
+    /// stepped or written, its pc from the PC FIFO and its memory over its Nexus, as `--cpu 1` alone
+    c1_ro: bool,
+    breaks: Vec<u32>,
+    /// gdb's watchpoints, Core0's DACs: (Z kind 2 write, 3 read, 4 access; address)
+    watches: Vec<(u8, u32)>,
+    /// A pc gdb set, and the jump image that holds it (a no-op at pc - 4): reported while the core still holds
+    /// that image, since the image's own PC is the no-op's
+    set_pc: [Option<(u32, e200::Cpuscr)>; 2],
+    /// The part's code flash (an MPC5777C): `load` programs it through vFlash*, done at vFlashDone through
+    /// flash_c55::flash (only the blocks that change are erased; every touched block read back)
+    c55: Option<crate::flash_c55::C55>,
+    /// What gdb erased and wrote since the last vFlashDone
+    erased: Vec<(u32, u32)>,
+    written: Vec<(u32, Vec<u8>)>,
+    /// What the last vFlashDone did, for `monitor flash`
+    flashed: Vec<String>,
+}
+
+fn gs<T>(r: Result<T, Error>) -> Result<T, String> {
+    r.map_err(|e| e.to_string())
+}
+
+impl GdbCores {
+    /// As `on_core`, but the engine comes back whatever `f` did: a refused load (an unmapped address gdb asked for)
+    /// mustn't end the session
+    fn on<T>(&mut self, cpu: usize, f: impl FnOnce(&mut O) -> Result<T, Error>) -> Result<T, String> {
+        let j = self.j.take().ok_or("the JTAG engine was lost on an earlier error")?;
+        let mut o = gs(Once::attach_core(j, false, dory_probe::e200_multi::CORES[cpu]))?;
+        if cpu == 1 && self.c1_ro {
+            o.halt_gate = Some(CORE1_RO.into());
+        }
+        let r = f(&mut o);
+        let parked = o.park();
+        self.j = Some(gs(o.release())?);
+        let v = gs(r)?;
+        gs(parked)?;
+        Ok(v)
+    }
+
+    fn both<T>(&mut self, f: impl FnOnce(J) -> Result<(J, T), Error>) -> Result<T, String> {
+        let j = self.j.take().ok_or("the JTAG engine was lost on an earlier error")?;
+        let (j, v) = gs(f(j))?;
+        self.j = Some(j);
+        Ok(v)
+    }
+
+    /// The cores this session halts, steps and sets breakpoints on: Core0 alone when Core1 is read-only
+    fn halting(&self) -> usize {
+        if self.c1_ro { 1 } else { self.cores }
+    }
+
+    fn refuse_c1(&self, t: usize) -> Result<(), String> {
+        if t == 1 && self.c1_ro {
+            return Err(CORE1_RO.into());
+        }
+        Ok(())
+    }
+}
+
+/// gdb's Z kind (2 write, 3 read, 4 access) as a DAC's
+fn z_access(kind: u8) -> dbg::Access {
+    match kind {
+        3 => dbg::Access::Read,
+        4 => dbg::Access::Any,
+        _ => dbg::Access::Write,
+    }
+}
+
+/// A core halted on one of its own IACs is stepped past it alone, that IAC off for the step (as Once::resume does),
+/// since a resume through ACCESS_AUX_PAR refuses it. ERR009856: with the other core halted this starts both SWTs.
+fn step_off_iac(o: &mut O) -> Result<(), Error> {
+    use e200::{dbcr0, rs};
+    let Some(e) = o.entry else { return Ok(()) };
+    let Ok(img) = e.resume_image() else { return Ok(()) };
+    let en = o.read32(rs::DBCR0)? & dbcr0::USER;
+    let mut at = 0;
+    for (r, bit) in [(rs::IAC1, dbcr0::IAC1), (rs::IAC2, dbcr0::IAC2), (rs::IAC3, dbcr0::IAC3), (rs::IAC4, dbcr0::IAC4)] {
+        if en & bit != 0 && o.read32(r)? == img.pc {
+            at |= bit;
+        }
+    }
+    if at != 0 {
+        o.set_dbcr0(en & !at)?;
+        let r = o.step_masked();
+        o.set_dbcr0(en)?;
+        match r {
+            Ok(_) | Err(Error::Fault(_)) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
+impl dory_probe::gdb_rsp::Target for GdbCores {
+    fn threads(&self) -> usize {
+        self.cores
+    }
+
+    fn thread_name(&self, t: usize) -> String {
+        if t == 1 && self.c1_ro { "Core1, read-only".into() } else { format!("Core{t}") }
+    }
+
+    fn halt_all(&mut self) -> Result<(), String> {
+        if self.halting() == 2 {
+            return self.both(|j| dory_probe::e200_multi::halt_both(j, false).map(|(j, _, _)| (j, ())));
+        }
+        self.on(0, |o| o.halt().map(|_| ()))
+    }
+
+    fn resume_all(&mut self) -> Result<(), String> {
+        for cpu in 0..self.halting() {
+            self.on(cpu, step_off_iac)?;
+        }
+        if self.halting() == 2 {
+            return self.both(|j| dory_probe::e200_multi::go_both(j).map(|(j, _, _)| (j, ())));
+        }
+        self.on(0, |o| o.resume())
+    }
+
+    fn stopped(&mut self) -> Result<Option<usize>, String> {
+        for cpu in 0..self.halting() {
+            if self.on(cpu, |o| Ok(o.halted()))? {
+                return Ok(Some(cpu));
+            }
+        }
+        Ok(None)
+    }
+
+    fn step(&mut self, t: usize) -> Result<(), String> {
+        self.refuse_c1(t)?;
+        self.on(t, |o| match o.step_masked() {
+            // an exception taken instead: the core is in its handler, which is where a step goes
+            Ok(_) | Err(Error::Fault(_)) => Ok(()),
+            Err(e) => Err(e),
+        })
+    }
+
+    fn read_regs(&mut self, t: usize) -> Result<[u32; dory_probe::gdb_rsp::NREGS], String> {
+        use dory_probe::gdb_rsp as g;
+        if t == 1 && self.c1_ro {
+            return Err("only the pc can be read without a halt".into());
+        }
+        let (mut r, e) = self.on(t, |o| {
+            let e = o.entry.ok_or_else(|| Error::Transport("the core isn't halted".into()))?;
+            let mut r = [0u32; g::NREGS];
+            for n in 0..32 {
+                r[n] = o.read_gpr(n as u32)?;
+            }
+            r[g::REG_PC] = gdb_pc(&e);
+            r[g::REG_MSR] = e.msr;
+            r[g::REG_CR] = o.read_cr()?;
+            r[g::REG_LR] = o.read_spr(e200::spr::LR)?;
+            r[g::REG_CTR] = o.read_spr(e200::spr::CTR)?;
+            r[g::REG_XER] = o.read_spr(e200::spr::XER)?;
+            Ok((r, e))
+        })?;
+        if let Some((pc, img)) = self.set_pc[t] {
+            if img == e {
+                r[g::REG_PC] = pc;
+            }
+        }
+        Ok(r)
+    }
+
+    /// A read-only Core1: the newest PC FIFO entry as the pc, the rest unavailable
+    fn read_regs_opt(&mut self, t: usize) -> Result<[Option<u32>; dory_probe::gdb_rsp::NREGS], String> {
+        if t == 1 && self.c1_ro {
+            let f = self.on(1, watch::pcfifo)?;
+            let mut r = [None; dory_probe::gdb_rsp::NREGS];
+            r[dory_probe::gdb_rsp::REG_PC] = Some(f[7]);
+            return Ok(r);
+        }
+        self.read_regs(t).map(|r| r.map(Some))
+    }
+
+    fn write_reg(&mut self, t: usize, n: usize, v: u32) -> Result<(), String> {
+        use dory_probe::gdb_rsp as g;
+        self.refuse_c1(t)?;
+        let mut set = None;
+        self.on(t, |o| match n {
+            0..=31 => o.write_gpr(n as u32, v),
+            g::REG_PC => o.set_pc(v).map(|()| set = o.entry.map(|e| (v, e))),
+            g::REG_MSR => {
+                let mut e = o.entry.ok_or_else(|| Error::Transport("the core isn't halted".into()))?;
+                e.msr = v;
+                o.entry = Some(e);
+                Ok(())
+            }
+            g::REG_CR => o.write_cr(v),
+            g::REG_LR => o.write_spr(e200::spr::LR, v),
+            g::REG_CTR => o.write_spr(e200::spr::CTR, v),
+            g::REG_XER => o.write_spr(e200::spr::XER, v),
+            _ => Err(Error::Transport(format!("register {n}: no such register"))),
+        })?;
+        if set.is_some() {
+            self.set_pc[t] = set;
+        }
+        Ok(())
+    }
+
+    fn read_mem(&mut self, t: usize, addr: u32, len: usize) -> Result<Vec<u8>, String> {
+        if t == 1 && self.c1_ro {
+            return self.on(1, |o| nexus_bytes(o, addr, len));
+        }
+        self.on(t, |o| o.read_bytes(addr, len))
+    }
+
+    /// Whole words written as they are; a part word is read, merged and written back
+    fn write_mem(&mut self, t: usize, addr: u32, data: &[u8]) -> Result<(), String> {
+        self.refuse_c1(t)?;
+        self.on(t, |o| {
+            let start = addr & !3;
+            let end = (addr as u64 + data.len() as u64 + 3) & !3;
+            let n = ((end - start as u64) / 4) as usize;
+            let mut b: Vec<u8> = if start == addr && data.len().is_multiple_of(4) { vec![0; n * 4] } else { o.read_bytes(start, n * 4)? };
+            let off = (addr - start) as usize;
+            b[off..off + data.len()].copy_from_slice(data);
+            o.write_words(start, &be_words(&b))
+        })
+    }
+
+    /// An IAC on each core this session halts (Core0 alone when Core1 is read-only: an IAC hit would halt it)
+    fn set_break(&mut self, addr: u32) -> Result<(), String> {
+        for cpu in 0..self.halting() {
+            self.on(cpu, |o| dbg::set_break(o, addr).map(|_| ()))?;
+        }
+        if !self.breaks.contains(&addr) {
+            self.breaks.push(addr);
+        }
+        Ok(())
+    }
+
+    fn clear_break(&mut self, addr: u32) -> Result<(), String> {
+        for cpu in 0..self.halting() {
+            self.on(cpu, |o| dbg::clear_break(o, addr).map(|_| ()))?;
+        }
+        self.breaks.retain(|&a| a != addr);
+        Ok(())
+    }
+
+    /// Core0's DACs (two), whatever this session does with Core1. The DAC compares the access's exact address, so a
+    /// watch on a word sees word accesses to it and a byte or halfword access only at its first byte
+    fn set_watch(&mut self, kind: u8, addr: u32, len: u32) -> Option<Result<(), String>> {
+        Some((|| {
+            if len == 0 || len > 4 {
+                return Err(format!("{len} bytes: a watchpoint here is one DAC, an access at one address (4 bytes at most)"));
+            }
+            if self.watches.contains(&(kind, addr)) {
+                return Ok(());
+            }
+            self.on(0, |o| dbg::set_watch(o, addr, z_access(kind)).map(|_| ()))?;
+            self.watches.push((kind, addr));
+            Ok(())
+        })())
+    }
+
+    fn clear_watch(&mut self, kind: u8, addr: u32, _len: u32) -> Option<Result<(), String>> {
+        Some((|| {
+            self.on(0, |o| dbg::clear_watch(o, addr, z_access(kind)).map(|_| ()))?;
+            self.watches.retain(|&w| w != (kind, addr));
+            Ok(())
+        })())
+    }
+
+    fn stop_watch(&mut self, t: usize) -> Option<(u8, u32)> {
+        if t != 0 || self.watches.is_empty() {
+            return None;
+        }
+        let (_, a, acc) = self.on(0, dbg::watch_hit).ok()??;
+        // gdb's own kind for that address (an access watch hit by a store is still gdb's 'awatch')
+        let kind = self.watches.iter().find(|w| w.1 == a).map(|w| w.0).unwrap_or(match acc {
+            dbg::Access::Read => 3,
+            dbg::Access::Write => 2,
+            dbg::Access::Any => 4,
+        });
+        Some((kind, a))
+    }
+
+    fn memory_map(&mut self) -> Option<String> {
+        let c = self.c55.as_ref()?;
+        let (mut fl, mut rom) = (vec![], vec![]);
+        for b in &c.blocks {
+            if c.block_at(b.base).is_ok() {
+                fl.push((b.base, b.size, b.size));
+            } else {
+                rom.push((b.base, b.size));
+            }
+        }
+        Some(dory_probe::gdb_rsp::memory_map_xml(&fl, &rom))
+    }
+
+    fn flash_erase(&mut self, addr: u32, len: u32) -> Result<(), String> {
+        let c = self.c55.as_ref().ok_or("no flash")?;
+        c.blocks_in(addr, len).map_err(|e| e.to_string())?;
+        self.erased.push((addr, len));
+        Ok(())
+    }
+
+    fn flash_write(&mut self, addr: u32, data: &[u8]) -> Result<(), String> {
+        let c = self.c55.as_ref().ok_or("no flash")?;
+        c.blocks_in(addr, data.len() as u32).map_err(|e| e.to_string())?;
+        self.written.push((addr, data.to_vec()));
+        Ok(())
+    }
+
+    /// Each run of erased (or written) bytes as one image: 0xFF where gdb erased and wrote nothing, gdb's bytes
+    /// where it wrote; flash_c55::flash on Core0's OnCE, the cores halted as they are
+    fn flash_done(&mut self) -> Result<(), String> {
+        let c = self.c55.clone().ok_or("no flash")?;
+        let erased = std::mem::take(&mut self.erased);
+        let written = std::mem::take(&mut self.written);
+        let mut runs: Vec<(u64, u64)> = erased.iter().map(|&(a, l)| (a as u64, a as u64 + l as u64)).chain(written.iter().map(|(a, d)| (*a as u64, *a as u64 + d.len() as u64))).collect();
+        runs.sort();
+        let mut merged: Vec<(u64, u64)> = vec![];
+        for (a, e) in runs {
+            match merged.last_mut() {
+                Some(m) if a <= m.1 => m.1 = m.1.max(e),
+                _ => merged.push((a, e)),
+            }
+        }
+        self.flashed.clear();
+        for (a, e) in merged {
+            let mut img = vec![0xFFu8; (e - a) as usize];
+            for (wa, d) in &written {
+                let wa = *wa as u64;
+                if wa >= a && wa + d.len() as u64 <= e {
+                    img[(wa - a) as usize..(wa - a) as usize + d.len()].copy_from_slice(d);
+                }
+            }
+            let r = self.on(0, |o| crate::flash_c55::flash(o, &c, a as u32, &img, Duration::from_secs(1)))?;
+            for b in &r.blocks {
+                self.flashed.push(format!("{:#010x} {:>4} KB {:?} {}", b.base, b.size / 1024, b.action, b.name));
+            }
+            self.flashed.push(format!("{} bytes at {a:#010x}: erase {:.2} s, program {:.2} s, read back {:.2} s", img.len(), r.erase_s, r.program_s, r.verify_s));
+        }
+        Ok(())
+    }
+
+    fn detach(&mut self) -> Result<(), String> {
+        for a in std::mem::take(&mut self.breaks) {
+            for cpu in 0..self.halting() {
+                self.on(cpu, |o| dbg::clear_break(o, a).map(|_| ()))?;
+            }
+        }
+        for (k, a) in std::mem::take(&mut self.watches) {
+            self.on(0, |o| dbg::clear_watch(o, a, z_access(k)).map(|_| ()))?;
+        }
+        self.resume_all()
+    }
+
+    fn monitor(&mut self, cmd: &str) -> Result<String, String> {
+        match cmd.trim() {
+            "status" | "" => {
+                let mut out = String::new();
+                for cpu in 0..self.cores {
+                    if cpu == 1 && self.c1_ro {
+                        let (osr, f) = self.on(1, |o| Ok((o.status()?.to_string(), watch::pcfifo(o)?)))?;
+                        out += &format!("core 1: OSR {osr}, read-only (never halted here), last branch target {:#010x}\n", f[7]);
+                        continue;
+                    }
+                    let (osr, pc) = self.on(cpu, |o| Ok((o.status()?.to_string(), o.entry.map(|e| gdb_pc(&e)))))?;
+                    out += &format!("core {cpu}: OSR {osr}{}\n", pc.map(|p| format!(" pc {p:#010x}")).unwrap_or_default());
+                }
+                out += &format!("breakpoints (IAC, on {}): {}\n", if self.c1_ro { "Core0" } else { "every core" }, self.breaks.iter().map(|a| format!("{a:#010x}")).collect::<Vec<_>>().join(" "));
+                if !self.watches.is_empty() {
+                    let w: Vec<String> = self.watches.iter().map(|(k, a)| format!("{a:#010x} {}", ["write", "read", "access"][(*k as usize).clamp(2, 4) - 2])).collect();
+                    out += &format!("watchpoints (DAC, on Core0): {}\n", w.join(", "));
+                }
+                Ok(out)
+            }
+            "flash" => Ok(if self.flashed.is_empty() { "no flash written this session
+".into() } else { self.flashed.join("
+") + "
+" }),
+            "reset" | "reset halt" => {
+                // Core0 into debug at the vector (G7376), the BAM's MMU map and the SWTs off, as `e200 reset --halt`;
+                // Core1 is held in reset until software starts it. The reset itself at the start clock (1 MHz), as a
+                // core on a slow clock (SIU_SYSDIV /16, sick.md K1) may not keep up with the session's; the part
+                // comes out of reset on its own clock, so the session's goes back on for the rest
+                let cr = self.on(0, |o| {
+                    let hz = o.j.dap.hz;
+                    o.j.dap.swj_clock(dory_probe::tck::START_KHZ * 1000)?;
+                    let r = o.reset_halt(Duration::from_millis(20));
+                    o.j.dap.swj_clock(hz)?;
+                    r?;
+                    o.bam_mmu()?;
+                    e200::swt_off(o)
+                })?;
+                self.set_pc = [None, None];
+                // a two-core session: Core1 is in reset now (the part's own reset holds it), so gdb gets Core0 alone,
+                // as when gdbserver starts on a part with Core1 in reset; if something did start it, it's halted
+                let mut c1 = String::new();
+                if self.cores == 2 {
+                    if self.on(1, |o| Ok(o.status()?.0 & e200::osr::RESET != 0))? {
+                        self.cores = 1;
+                        c1 = " (gdb's thread 2 is gone: Core1 is in reset)".into();
+                    } else if self.c1_ro {
+                        c1 = " (Core1 isn't in reset here: left running, read-only)".into();
+                    } else {
+                        self.on(1, |o| o.halt().map(|_| ()))?;
+                        c1 = " (Core1 isn't in reset here: halted)".into();
+                    }
+                }
+                Ok(format!("reset into debug: Core0 at the reset vector, the BAM's MMU map, SWT_CR {cr:#010x}; Core1 held in reset until software starts it{c1}
+"))
+            }
+            c if c == "dis" || c.starts_with("dis ") => {
+                // `dis` (core 0's pc), `dis 1` (core 1's), `dis 0xADDR`: VLE by objdump, 12 instructions
+                let arg = c[3..].trim();
+                let cmd = crate::vle_dis::find(None).ok_or("no powerpc objdump on this host (binutils-powerpc-linux-gnu, or DORY_OBJDUMP)")?;
+                let (cpu, addr) = match arg {
+                    "" | "0" => (0, None),
+                    "1" if self.cores == 2 => (1, None),
+                    a => (0, Some(u32::from_str_radix(a.trim_start_matches("0x"), 16).map_err(|_| format!("monitor dis {a}: a core (0 or 1) or a hex address"))?)),
+                };
+                let (at, words) = self.on(cpu, |o| {
+                    let at = match addr {
+                        Some(a) => a,
+                        None if cpu == 1 && o.entry.is_none() && o.halt_gate.is_some() => watch::pcfifo(o)?[7],
+                        None => o.entry.map(|e| gdb_pc(&e)).ok_or_else(|| Error::Transport("the core isn't halted".into()))?,
+                    };
+                    Ok((at, o.nexus_read_words(at & !3, 13, dory_probe::e200_nexus::Size::Word)?))
+                })?;
+                let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_be_bytes()).skip((at & 3) as usize).collect();
+                let v = crate::vle_dis::run(&cmd, at, &bytes, false)?;
+                Ok(v.iter().take(12).map(|i| format!("{} {:#010x}  {}
+", if i.addr == at { "=>" } else { "  " }, i.addr, i.text)).collect())
+            }
+            "safety" => {
+                let sf = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.safety.clone()).ok_or("no [safety] in the mpc5777c part file")?;
+                let r = self.on(0, |o| dory_probe::e200_safety::read(o, &sf))?;
+                Ok(dory_probe::e200_safety::report(&r, &sf).0.join("
+") + "
+")
+            }
+            c if c == "edma" || c.starts_with("edma ") => {
+                // `edma` (both instances' active channels), `edma a` / `edma b`
+                let e = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.edma.clone()).ok_or("no [edma] in the mpc5777c part file")?;
+                let w = c[4..].trim().to_ascii_uppercase();
+                let inst: Vec<_> = e.instances.iter().filter(|(n, _)| w.is_empty() || n.to_ascii_uppercase().ends_with(&format!("_{w}"))).cloned().collect();
+                if inst.is_empty() {
+                    return Err(format!("monitor {c}: 'edma', 'edma a' or 'edma b'"));
+                }
+                let mut out = String::new();
+                for (name, base) in inst {
+                    let r = self.on(0, |o| dory_probe::e200_edma::read(o, base, e.channels as usize))?;
+                    out += &(dory_probe::e200_edma::report(&name, base, &r, None).0.join("
+") + "
+");
+                }
+                Ok(out)
+            }
+            c if c == "etpu" || c.starts_with("etpu ") => {
+                // `etpu status [a|b|c]` (a by default)
+                use dory_probe::e200_etpu as et;
+                let mut w = c.split_whitespace().skip(1);
+                let (what, n) = (w.next().unwrap_or("status"), w.next().unwrap_or("a"));
+                let e = match (what, et::engine(n), w.next()) {
+                    ("status", Some(e), None) => e,
+                    _ => return Err(format!("monitor {c}: 'etpu status [a|b|c]'")),
+                };
+                let (did, st) = self.on(0, |o| {
+                    use dory_probe::e200::Jtag;
+                    let r = (|| {
+                        et::open(&mut o.j, e)?;
+                        Ok((et::read(&mut o.j, et::reg::DID)?, et::status(&mut o.j)?))
+                    })();
+                    // the TAP back to the OnCE whatever happened
+                    o.j.pause_dr()?;
+                    o.j.scans(&[e200::Scan::ir(o.aux_ir as u64, e200::JTAGC_IR_LEN)])?;
+                    r
+                })?;
+                Ok(format!("DID {did:#010x}
+") + &etpu_lines(&e, &st).join("
+") + "
+")
+            }
+            c => Err(format!("monitor {c}: 'status', 'flash', 'reset [halt]', 'dis [0|1|ADDR]', 'safety', 'edma [a|b]' or 'etpu status [a|b|c]'")),
+        }
+    }
+}
+
+/// LEN bytes at ADDR over the core's Nexus read access, whole words read, the core never stopped
+fn nexus_bytes(o: &mut O, addr: u32, len: usize) -> Result<Vec<u8>, Error> {
+    let start = addr & !3;
+    let end = (addr as u64 + len as u64 + 3) & !3;
+    let n = ((end - start as u64) / 4) as usize;
+    let w = o.nexus_read_words(start, n, dory_probe::e200_nexus::Size::Word)?;
+    let b: Vec<u8> = w.iter().flat_map(|x| x.to_be_bytes()).collect();
+    let off = (addr - start) as usize;
+    Ok(b[off..off + len].to_vec())
+}
+
+/// What a read-only Core1 session says when gdb asks for anything that would stop the core or change it
+const CORE1_RO: &str = "read-only: this session never halts Core1 (a Core1 halt in lockstep sets NCF 42, G7398); start it with --allow-ncf42 for one that halts";
+
+/// `e200 safety --watch`: the report once, then a poll every --interval-ms with only what changed, each line with the
+/// time of day (UTC) and the seconds since the start. A poll that fails (or reads nothing, as in a reset) is one line
+/// when it starts failing and one when reads come back; the words are then set against the last good poll.
+fn safety_watch(ctx: &mut Ctx, mut j: J, s: &dory_probe::parts::Safety, first: dory_probe::e200_safety::Raw) -> Result<(), Fail> {
+    use dory_probe::e200_multi::on_core;
+    use dory_probe::e200_safety as sf;
+    let secs = ctx.float_or("--seconds", 0.0);
+    let gap = Duration::from_millis(ctx.num_or("--interval-ms", 1000).max(10) as u64);
+    let _ctrl_c = dory_probe::interrupt::arm();
+    for l in sf::report(&first, s).0 {
+        ctx.say(l);
+    }
+    ctx.say(format!("watching every {} ms{}; only changes from here", gap.as_millis(), if secs > 0.0 { format!(" for {secs} s") } else { " until Ctrl-C".into() }));
+    let t = Instant::now();
+    let stamp = |el: f64| {
+        let ms = crate::clock::unix_secs() * 1000 + crate::clock::unix_subsec_nanos() as u64 / 1_000_000;
+        let d = ms % 86_400_000;
+        format!("{:02}:{:02}:{:02}.{:03}Z +{el:.1} s", d / 3_600_000, d / 60_000 % 60, d / 1000 % 60, d % 1000)
+    };
+    let mut good = first;
+    let (mut polls, mut failed, mut failing) = (1usize, 0usize, None::<String>);
+    let mut seen = vec![];
+    loop {
+        crate::clock::sleep(gap);
+        let el = t.elapsed().as_secs_f64();
+        if dory_probe::interrupt::hit() || (secs > 0.0 && el >= secs) {
+            break;
+        }
+        polls += 1;
+        let r = on_core(&mut j, 0, |o| sf::read(o, s)).map(|(_, r)| r);
+        // a poll that read none of the words is a failed one (the part in reset, the probe gone), not a change
+        let bad = match &r {
+            Ok(r) if r.errors.is_empty() => None,
+            Ok(r) if sf::watched(r).iter().any(|(_, v)| v.is_some()) => None,
+            Ok(r) => Some(r.errors.first().cloned().unwrap_or_default()),
+            Err(e) => Some(e.to_string()),
+        };
+        if let Some(e) = bad {
+            failed += 1;
+            if failing.is_none() {
+                let l = format!("{} reads failing: {e}", stamp(el));
+                ctx.say(&l);
+                seen.push(json!({"seconds": (el * 10.0).round() / 10.0, "line": l}));
+                failing = Some(e);
+            }
+            continue;
+        }
+        let r = r.map_err(Fail::from)?;
+        if failing.take().is_some() {
+            let l = format!("{} reads back", stamp(el));
+            ctx.say(&l);
+            seen.push(json!({"seconds": (el * 10.0).round() / 10.0, "line": l}));
+        }
+        for c in sf::changes(&good, &r, s) {
+            let l = format!("{} {c}", stamp(el));
+            ctx.say(&l);
+            seen.push(json!({"seconds": (el * 10.0).round() / 10.0, "line": l}));
+        }
+        good = r;
+    }
+    let el = t.elapsed().as_secs_f64();
+    ctx.say(format!("{el:.1} s, {polls} polls ({failed} failed), {} change lines", seen.len()));
+    ctx.put("seconds", (el * 10.0).round() / 10.0);
+    ctx.put("polls", polls);
+    ctx.put("failed_polls", failed);
+    ctx.put("changes", seen);
+    if let serde_json::Value::Object(m) = sf::report(&good, s).1 {
+        ctx.put("last", serde_json::Value::Object(m));
+    }
+    Ok(())
+}
+
+/// `e200 gdbserver --cpu 1`: an MPC5777C's Core1 seen and never stopped. Memory over Core1's Nexus read access,
+/// the pc as the newest PC FIFO entry (the last branch target, so a little behind), every other register
+/// unavailable. Halts, steps, breakpoints and writes are refused, and the OnCE's halt gate is set as well, so nothing
+/// here can halt the core by mistake (core1-nohalt.md: these reads leave NCF 42 clear)
+struct GdbCore1Ro {
+    j: Option<J>,
+}
+
+impl GdbCore1Ro {
+    fn on<T>(&mut self, f: impl FnOnce(&mut O) -> Result<T, Error>) -> Result<T, String> {
+        let j = self.j.take().ok_or("the JTAG engine was lost on an earlier error")?;
+        let mut o = gs(Once::attach_core(j, false, e200::IR_ACCESS_AUX_ONCE_1))?;
+        o.halt_gate = Some(CORE1_RO.into());
+        let r = f(&mut o);
+        self.j = Some(gs(o.release())?);
+        gs(r)
+    }
+}
+
+impl dory_probe::gdb_rsp::Target for GdbCore1Ro {
+    fn threads(&self) -> usize {
+        1
+    }
+    fn thread_name(&self, _t: usize) -> String {
+        "Core1, read-only".into()
+    }
+    fn halt_all(&mut self) -> Result<(), String> {
+        Err(CORE1_RO.into())
+    }
+    fn resume_all(&mut self) -> Result<(), String> {
+        Err(CORE1_RO.into())
+    }
+    fn stopped(&mut self) -> Result<Option<usize>, String> {
+        Ok(None)
+    }
+    fn step(&mut self, _t: usize) -> Result<(), String> {
+        Err(CORE1_RO.into())
+    }
+    fn read_regs(&mut self, _t: usize) -> Result<[u32; dory_probe::gdb_rsp::NREGS], String> {
+        Err("only the pc can be read without a halt".into())
+    }
+    fn read_regs_opt(&mut self, _t: usize) -> Result<[Option<u32>; dory_probe::gdb_rsp::NREGS], String> {
+        let f = self.on(watch::pcfifo)?;
+        let mut r = [None; dory_probe::gdb_rsp::NREGS];
+        r[dory_probe::gdb_rsp::REG_PC] = Some(f[7]);
+        Ok(r)
+    }
+    fn write_reg(&mut self, _t: usize, _n: usize, _v: u32) -> Result<(), String> {
+        Err(CORE1_RO.into())
+    }
+    fn read_mem(&mut self, _t: usize, addr: u32, len: usize) -> Result<Vec<u8>, String> {
+        self.on(|o| nexus_bytes(o, addr, len))
+    }
+    fn write_mem(&mut self, _t: usize, _addr: u32, _data: &[u8]) -> Result<(), String> {
+        Err(CORE1_RO.into())
+    }
+    fn set_break(&mut self, _addr: u32) -> Result<(), String> {
+        Err(CORE1_RO.into())
+    }
+    fn clear_break(&mut self, _addr: u32) -> Result<(), String> {
+        Err(CORE1_RO.into())
+    }
+    /// Nothing was set and nothing was stopped, so nothing to undo
+    fn detach(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+    fn monitor(&mut self, cmd: &str) -> Result<String, String> {
+        match cmd.trim() {
+            "status" | "" => {
+                let (osr, f) = self.on(|o| Ok((o.status()?.to_string(), watch::pcfifo(o)?)))?;
+                Ok(format!(
+                    "core 1: OSR {osr}, read-only (never halted here)\nlast eight branch targets, oldest first: {}\n",
+                    f.iter().map(|a| format!("{a:#010x}")).collect::<Vec<_>>().join(" ")
+                ))
+            }
+            c => Err(format!("monitor {c}: 'status' (a read-only Core1 session has only that)")),
+        }
+    }
+}
+
+/// `e200 gdbserver --cpu 1` without --allow-ncf42: [`GdbCore1Ro`], gdb told the core is stopped (it has to be, for
+/// gdb) though it never is
+fn gdbserver_core1_ro(ctx: &mut Ctx, port: u16, log: bool) -> Result<(), Fail> {
+    use dory_probe::gdb_rsp as g;
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("--cpu 1: an MPC5777C's Core1 (IDCODE {id:#010x} isn't one)")));
+    }
+    let (j, osr) = dory_probe::e200_multi::on_core(j, 1, |o| o.status())?;
+    if osr.0 & e200::osr::RESET != 0 {
+        return Err(Fail::new("target_fault", format!("Core1 is held in reset (OSR {osr}): nothing running to look at")));
+    }
+    let l = std::net::TcpListener::bind(("127.0.0.1", port)).map_err(|e| Fail::usage(format!("127.0.0.1:{port}: {e}")))?;
+    let port = l.local_addr().map(|a| a.port()).unwrap_or(port);
+    eprintln!("dory: gdbserver on 127.0.0.1:{port}, Core1 read-only: memory and pc only, never halted (target remote :{port})");
+    let (mut c, peer) = l.accept().map_err(|e| Fail::new("wire_error", format!("accept: {e}")))?;
+    c.set_nodelay(true).ok();
+    let mut s = g::Session::new(GdbCore1Ro { j: Some(j) }, "powerpc:common");
+    if log {
+        s.log = Some(Box::new(|m: &str| eprintln!("{m}")));
+    }
+    let served = s.serve(&mut c).map_err(|e| Fail::new("wire_error", format!("gdb connection: {e}")));
+    ctx.put("peer", peer.to_string());
+    ctx.put("port", port);
+    ctx.put("cores", 1);
+    ctx.put("cpu", 1);
+    ctx.put("read_only", true);
+    served
+}
+
+/// `e200 gdbserver`: GDB's remote protocol on 127.0.0.1:PORT for one connection. The cores are halted when gdb
+/// connects; `detach` clears the breakpoints this session set and resumes them, `kill` clears them and leaves the
+/// cores halted.
+pub fn gdbserver(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::gdb_rsp::{self as g, Target as _};
+    let port = ctx.num_or("--port", 3333);
+    let Ok(port) = u16::try_from(port) else {
+        return Err(Fail::usage(format!("--port {port}: 0 to 65535")));
+    };
+    let log = ctx.flag("--log");
+    match ctx.num_or("--cpu", 0) {
+        0 => {}
+        1 if !ctx.flag("--allow-ncf42") => return gdbserver_core1_ro(ctx, port, log),
+        1 => {}
+        n => return Err(Fail::usage(format!("--cpu {n}: 0 or 1"))),
+    }
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    let mpc5777c = id & 0x0FFF_FFFF == 0x0837_701D;
+    let mut cores = if mpc5777c { 2 } else { 1 };
+    // Core1 read-only unless --allow-ncf42 asks for a session that halts it too
+    let mut c1_ro = mpc5777c && !ctx.flag("--allow-ncf42");
+    if mpc5777c {
+        // Core1 held in reset (the stock image never starts it) can't be halted: serve Core0 alone
+        let (j1, c1_reset) = dory_probe::e200_multi::on_core(j, 1, |o| Ok(o.status()?.0 & e200::osr::RESET != 0))?;
+        j = j1;
+        if c1_reset {
+            cores = 1;
+            c1_ro = false;
+            ctx.put("core1", "held in reset");
+            ctx.note("Core1 is held in reset (OSR RESET), so only Core0 is served (thread 1)");
+        } else if c1_ro {
+            ctx.put("core1", "read-only");
+        } else {
+            j = ncf42_guard_j(ctx, j)?;
+        }
+    }
+    // an MPC5777C: its code flash in gdb's memory map, so `load` programs it
+    let c55 = if mpc5777c { crate::flash_c55::C55::named("mpc5777c").ok() } else { None };
+    let l = std::net::TcpListener::bind(("127.0.0.1", port)).map_err(|e| Fail::usage(format!("127.0.0.1:{port}: {e}")))?;
+    let port = l.local_addr().map(|a| a.port()).unwrap_or(port);
+    // on stderr at once, so a script can wait for it (stdout is the result at the end)
+    let what = match (cores, c1_ro) {
+        (2, true) => "Core0 as thread 1, Core1 read-only as thread 2 (never halted)",
+        (2, false) => "2 cores as threads 1 and 2",
+        _ => "1 core",
+    };
+    eprintln!("dory: gdbserver on 127.0.0.1:{port}, {what} (target remote :{port})");
+    let (mut c, peer) = l.accept().map_err(|e| Fail::new("wire_error", format!("accept: {e}")))?;
+    c.set_nodelay(true).ok();
+    let mut s = g::Session::new(GdbCores { j: Some(j), cores, c1_ro, breaks: vec![], watches: vec![], set_pc: [None, None], c55, erased: vec![], written: vec![], flashed: vec![] }, "powerpc:common");
+    if log {
+        s.log = Some(Box::new(|m: &str| eprintln!("{m}")));
+    }
+    let start = s.t.halt_all().map_err(|m| Fail::new("wire_error", format!("halting at the start: {m}")));
+    let served = start.and_then(|()| s.serve(&mut c).map_err(|e| Fail::new("wire_error", format!("gdb connection: {e}"))));
+    // whatever happened: our breakpoints off; a detach resumed (it answered OK), a kill or a dropped line leaves them
+    let mut t = s.t;
+    for a in t.breaks.clone() {
+        let _ = dory_probe::gdb_rsp::Target::clear_break(&mut t, a);
+    }
+    ctx.put("peer", peer.to_string());
+    ctx.put("port", port);
+    ctx.put("cores", cores);
+    if !t.flashed.is_empty() {
+        ctx.put("flashed", t.flashed.clone());
+    }
+    served?;
+    Ok(())
+}
+
+/// `e200 etpu regs`: the microengine's registers, each forced into the serviced channel's frame (chan_prm[AID + i])
+/// and read back from SDM through the halted core; P[23:0] put back after (A1 `p = imm`). Engine halted inside a
+/// thread (DS HAT) only: forced channel accesses in halt_idle are unspecified. The frame is found, not guessed (run 4
+/// read the wrong one): P is stored first, then a nonce loaded into P and stored in slot AID + 20, and the frame
+/// holding the nonce is the serviced one (the enabled channels' frames searched first, then every other
+/// channel's: a disabled channel's thread can still be running). `--cpba` skips the search.
+/// TB1R/TB2R read just before and after, as a check on TCR1/TCR2.
+pub fn etpu_regs(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_etpu as et;
+    let e = etpu_pick(ctx)?;
+    let given = ctx.num("--cpba");
+    let aid = ctx.num_or("--aid", 0x20);
+    let n = et::DUMP.len() as u32;
+    if aid + n + 1 > 128 {
+        return Err(Fail::usage(format!("--aid {aid:#x}: the {} slots must fit below AID 0x80", n + 1)));
+    }
+    let (sdm, base) = if e.ir == et::IR_NSEDI { (et::SDM_C, 0xFFE0_0000u32) } else { (et::SDM_AB, 0xC3FC_0000u32) };
+    // channel n's CnCR: +0x400 + 0x10n; engine 2's channels at +0x800 more
+    let cncr0 = base + 0x400 + if e.src == 3 { 0x800 } else { 0 };
+    attached(ctx, |ctx, o, id| {
+        etpu_check(id)?;
+        if !o.halted() {
+            return Err(Fail::usage("regs: halt the core first (the SDM is read with the core's loads)"));
+        }
+        let tb = if e.src == 3 { base + 0x44 } else { base + 0x24 };
+        let tb_before = o.read_words(tb, 2)?;
+        let ns = crate::clock::unix_subsec_nanos();
+        let nonce = 0xA5_0000 | ((ns >> 8) ^ tb_before[0]) & 0xFFFF;
+        let st = etpu_on(o, e, |o| {
+            let st = et::status(&mut o.j)?;
+            if !st.halted || st.ds & et::ds::HAT == 0 {
+                return Err(Fail::usage(format!("regs: the engine must be halted inside a thread (DS {:#010x}: {})", st.ds, et::ds_names(st.ds).join(" "))));
+            }
+            let (_, p_word) = et::DUMP[0];
+            // DBR held for the forced words (G7706), DC put back after them all
+            let dc0 = et::hold(&mut o.j)?;
+            et::write(&mut o.j, et::reg::INST, p_word | aid)?;
+            et::write(&mut o.j, et::reg::INST, et::a1_p(nonce))?;
+            et::write(&mut o.j, et::reg::INST, p_word | (aid + n))?;
+            for (i, (_, w)) in et::DUMP.iter().enumerate().skip(1) {
+                et::write(&mut o.j, et::reg::INST, w | (aid + i as u32))?;
+            }
+            Ok((st, dc0))
+        })?;
+        let (st, dc0) = st;
+        let tb_after = o.read_words(tb, 2)?;
+        // the frame: given, or the enabled channel whose slot AID + 20 holds the nonce
+        let cncr: Vec<u32> = o.read_words(cncr0, 32 * 4)?.chunks(4).map(|c| c[0]).collect();
+        let cpba = match given {
+            Some(c) => c,
+            None => {
+                let mut seen = vec![];
+                let mut found = None;
+                // the enabled channels first; then the rest, since a disabled channel's thread can still be the one
+                // running (P104's WMO 1 trial, run 7)
+                let mut order: Vec<(usize, &u32)> = cncr.iter().enumerate().filter(|(_, cr)| *cr >> 28 & 3 != 0).collect();
+                order.extend(cncr.iter().enumerate().filter(|(_, cr)| *cr >> 28 & 3 == 0));
+                for (ch, cr) in order {
+                    let c = cr & 0x7FF;
+                    if seen.contains(&c) {
+                        continue;
+                    }
+                    seen.push(c);
+                    if let Ok(w) = o.read_words(sdm + c * 8 + (aid + n) * 4, 1) {
+                        if w[0] & 0xFF_FFFF == nonce {
+                            found = Some((ch, c));
+                            break;
+                        }
+                    }
+                }
+                match found {
+                    Some((_, c)) => c,
+                    None => {
+                        // P is the nonce now: back to what the frame-less read can't give, so DC only (the engine
+                        // stays halted); P's old value is lost with the frame
+                        let _ = etpu_on(o, e, |o| Ok(et::write(&mut o.j, et::reg::DC, dc0)?));
+                        return Err(Fail::new("target_fault", format!("the nonce {nonce:#08x} isn't in any channel's frame (CPBAs {}); P holds it now", seen.iter().map(|c| format!("{c:#x}")).collect::<Vec<_>>().join(" "))).hint("give --cpba, the serviced channel's"))
+                    }
+                }
+            }
+        };
+        let slot0 = sdm + cpba * 8 + aid * 4;
+        let words = o.read_words(slot0, n as usize + 1)?;
+        let p0 = words[0] & 0xFF_FFFF;
+        let after = etpu_on(o, e, |o| {
+            et::hold(&mut o.j)?;
+            et::write(&mut o.j, et::reg::INST, et::a1_p(p0))?;
+            et::write(&mut o.j, et::reg::DC, dc0)?;
+            Ok(et::status(&mut o.j)?)
+        })?;
+        let chan = words[17] & 0x1F;
+        let chan_cpba = cncr[chan as usize] & 0x7FF;
+        ctx.say(format!(
+            "{}: frame CPBA {cpba:#x}{} (channel {chan}'s CnCR CPBA {chan_cpba:#x}{}), slots AID {aid:#x}.. at {slot0:#010x}; P[23:0] put back",
+            e.name,
+            if given.is_some() { " as given" } else { ", found by the nonce" },
+            if chan_cpba == cpba { "" } else { ": NOT the frame used" }
+        ));
+        let nonce_ok = words[n as usize] & 0xFF_FFFF == nonce;
+        if !nonce_ok {
+            ctx.note(format!("the nonce slot reads {:#010x}, not {nonce:#08x}: the frame is wrong, or the stores didn't land", words[n as usize]));
+        }
+        let mut m = serde_json::Map::new();
+        for ((name, _), w) in et::DUMP.iter().zip(&words) {
+            ctx.say(format!("{name:12} {:#08x}{}", w & 0xFF_FFFF, if w >> 24 != 0 { format!("   (word {w:#010x})") } else { String::new() }));
+            m.insert(name.to_string(), json!(format!("{:#08x}", w & 0xFF_FFFF)));
+        }
+        ctx.say(format!("TB1R {:#08x} --> {:#08x}, TB2R {:#08x} --> {:#08x} (bus, before and after)", tb_before[0], tb_after[0], tb_before[1], tb_after[1]));
+        ctx.say(format!("CFSR {:#010x} before, {:#010x} after (flags should be untouched)", st.cfsr, after.cfsr));
+        ctx.put("regs", m);
+        ctx.put("cpba", format!("{cpba:#x}"));
+        ctx.put("cpba_given", given.is_some());
+        ctx.put("chan_cncr_cpba", format!("{chan_cpba:#x}"));
+        ctx.put("cncr", cncr.iter().map(|w| hex(*w)).collect::<Vec<_>>());
+        ctx.put("nonce", format!("{nonce:#08x}"));
+        ctx.put("nonce_ok", nonce_ok);
+        ctx.put("words", words.iter().map(|w| hex(*w)).collect::<Vec<_>>());
+        ctx.put("slot0", hex(slot0));
+        ctx.put("tb_before", tb_before.iter().map(|w| hex(*w)).collect::<Vec<_>>());
+        ctx.put("tb_after", tb_after.iter().map(|w| hex(*w)).collect::<Vec<_>>());
+        ctx.put("cfsr_before", hex(st.cfsr));
+        ctx.put("cfsr_after", hex(after.cfsr));
+        ctx.put("mpc", hex(after.mpc));
+        ctx.put("ds_after", hex(after.ds));
+        Ok(())
+    })
+}
+
+/// `e200 top`: an MPC5777C's two cores and eTPU engine A sampled together, nothing halted. Each sample reads
+/// Core0's and Core1's PC FIFO (the newest branch target, as `profile`) and, over Core0's Nexus, ETPU_AB's
+/// engine-1 channel service status: CSSR (the channel being serviced), CPSSR (channels waiting) and IDLER. The
+/// eTPU's microPC reads 0 unless the engine is halted (etpu-nexus.md), so the channel stands in for it.
+pub fn top(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_multi::on_core;
+    use std::collections::BTreeMap;
+    const CPSSR: u32 = 0xC3FC_0280;
+    const CSSR: u32 = 0xC3FC_0290;
+    const IDLER: u32 = 0xC3FC_0068;
+    let n = ctx.num_or("--samples", 200) as usize;
+    let gap = Duration::from_millis(ctx.num_or("--gap-ms", 2) as u64);
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("top: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    let word = |o: &mut Once<&mut J>, a: u32| o.nexus_read_words(a, 1, dory_probe::e200_nexus::Size::Word).map(|w| w[0]);
+    let mut pcs: [BTreeMap<u32, usize>; 2] = Default::default();
+    let mut halted = [0usize; 2];
+    // a core held in reset still answers its OnCE, but its PC FIFO is whatever it held before (a stale target)
+    let mut in_reset = [0usize; 2];
+    let mut c1_err: Option<String> = None;
+    let (mut serviced, mut pending): (BTreeMap<String, usize>, BTreeMap<u32, usize>) = Default::default();
+    let mut etpu_err: Option<String> = None;
+    let mut idle: Vec<u32> = vec![];
+    let t = Instant::now();
+    let mut reads = 0;
+    for _ in 0..n {
+        if dory_probe::interrupt::hit() {
+            break;
+        }
+        let (_, (f0, d0, e)) = on_core(&mut j, 0, |o| {
+            let f = watch::pcfifo(o)?;
+            let d = (o.last_osr.debug(), o.last_osr.0 & e200::osr::RESET != 0);
+            let e = (|| -> Result<(u32, u32, u32), Error> { Ok((word(o, CSSR)?, word(o, CPSSR)?, word(o, IDLER)?)) })();
+            Ok((f[7], d, e))
+        })?;
+        if d0.1 {
+            in_reset[0] += 1;
+        } else {
+            *pcs[0].entry(f0).or_insert(0) += 1;
+            halted[0] += d0.0 as usize;
+        }
+        match e {
+            Ok((ss, ps, idl)) => {
+                let k = if ss == 0 { "idle".to_string() } else { (0..32).filter(|b| ss >> b & 1 != 0).map(|b| format!("ch{b}")).collect::<Vec<_>>().join("+") };
+                *serviced.entry(k).or_insert(0) += 1;
+                for b in (0..32).filter(|b| ps >> b & 1 != 0) {
+                    *pending.entry(b).or_insert(0) += 1;
+                }
+                idle.push(idl);
+            }
+            Err(m) => etpu_err = etpu_err.or(Some(m.to_string())),
+        }
+        if c1_err.is_none() {
+            match on_core(&mut j, 1, |o| Ok((watch::pcfifo(o)?[7], o.last_osr.debug(), o.last_osr.0 & e200::osr::RESET != 0))) {
+                Ok((_, (_, _, true))) => in_reset[1] += 1,
+                Ok((_, (f1, d1, false))) => {
+                    *pcs[1].entry(f1).or_insert(0) += 1;
+                    halted[1] += d1 as usize;
+                }
+                Err(m) => c1_err = Some(m.to_string()),
+            }
+        }
+        reads += 1;
+        if !gap.is_zero() {
+            crate::clock::sleep(gap);
+        }
+    }
+    let secs = t.elapsed().as_secs_f64();
+    let sorted = |m: &BTreeMap<u32, usize>| {
+        let mut v: Vec<(u32, usize)> = m.iter().map(|(a, c)| (*a, *c)).collect();
+        v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+        v
+    };
+    ctx.say(format!("{reads} samples in {secs:.2} s, nothing halted for them"));
+    let mut cores = vec![];
+    for (cpu, m) in pcs.iter().enumerate() {
+        let v = sorted(m);
+        let got: usize = v.iter().map(|x| x.1).sum();
+        if cpu == 1 {
+            if let Some(e) = &c1_err {
+                ctx.say(format!("Core1: no PC FIFO ({e}){}", if got > 0 { format!(", after {got} reads") } else { String::new() }));
+            }
+        }
+        if in_reset[cpu] > 0 {
+            ctx.say(format!("Core{cpu}: held in reset (OSR RESET) in {} reads; its PC FIFO is left from before, so those aren't counted", in_reset[cpu]));
+        }
+        if got > 0 {
+            ctx.say(format!("Core{cpu} (latest branch target):"));
+            for (a, c) in v.iter().take(10) {
+                ctx.say(format!("  {a:#010x} {c:>6}  {:5.1}%  {}", 100.0 * *c as f64 / got as f64, region_by(id, *a)));
+            }
+            if halted[cpu] > 0 {
+                ctx.note(format!("Core{cpu}: {} reads found it in debug mode (halted by something else)", halted[cpu]));
+            }
+        }
+        cores.push(json!({"cpu": cpu, "reads": got, "halted_reads": halted[cpu], "reset_reads": in_reset[cpu], "error": if cpu == 1 { c1_err.clone() } else { None },
+            "targets": v.iter().map(|(a, c)| json!({"target": hex(*a), "count": c, "region": region_by(id, *a)})).collect::<Vec<_>>()}));
+    }
+    let got: usize = serviced.values().sum();
+    if got > 0 {
+        let mut v: Vec<(&String, &usize)> = serviced.iter().collect();
+        v.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+        ctx.say("eTPU engine A (CSSR, the channel in service; its microPC can't be read while it runs):");
+        for (k, c) in v.iter().take(10) {
+            ctx.say(format!("  {k:<10} {c:>6}  {:5.1}%", 100.0 * **c as f64 / got as f64));
+        }
+        if let (Some(a), Some(b)) = (idle.first(), idle.last()) {
+            ctx.say(format!("  IDLER {a:#010x} --> {b:#010x}"));
+        }
+    }
+    if let Some(e) = &etpu_err {
+        ctx.say(format!("eTPU engine A: not read ({e})"));
+    }
+    ctx.put("samples", reads);
+    ctx.put("seconds", secs);
+    ctx.put("cores", cores);
+    ctx.put("etpu_a", json!({"reads": got, "error": etpu_err, "serviced": serviced, "pending": pending.iter().map(|(b, c)| (format!("ch{b}"), *c)).collect::<BTreeMap<_, _>>(),
+        "idler_first": idle.first().map(|w| hex(*w)), "idler_last": idle.last().map(|w| hex(*w))}));
+    Ok(())
+}
+
+/// `e200 dis`: VLE (or Book E) disassembly by objdump, of bytes read over Nexus, around the pc or ADDR
+pub fn dis(ctx: &mut Ctx) -> Result<(), Fail> {
+    use crate::vle_dis;
+    let cmd = vle_dis::find(ctx.get("--objdump")).ok_or_else(|| {
+        Fail::new("unsupported", "no powerpc objdump: install binutils-powerpc-linux-gnu (user-space works: apt download + dpkg -x), or give --objdump PATH / DORY_OBJDUMP")
+    })?;
+    let count = ctx.num_or("--count", 16).clamp(1, 1024) as usize;
+    let before = ctx.num_or("--before", 0) & !1;
+    let booke = ctx.flag("--booke");
+    let given = ctx.num("ADDR");
+    attached(ctx, |ctx, o, id| {
+        let (at, from) = match given {
+            Some(a) => (a, "given"),
+            None if o.last_osr.debug() => (o.read_cpuscr()?.pc, "the pc (halted)"),
+            None if o.has_edbsr() => (watch::pcfifo(o)?[7], "the newest PC FIFO target (running, not stopped for this)"),
+            None => return Err(Fail::usage("the core is running and has no PC FIFO: give ADDR, or halt it")),
+        };
+        let start = at.wrapping_sub(before) & !1;
+        let a0 = start & !3;
+        let len = (start - a0) as usize + before as usize + count * 4;
+        let words = o.nexus_read_words(a0, len.div_ceil(4), dory_probe::e200_nexus::Size::Word)?;
+        let bytes: Vec<u8> = words.iter().flat_map(|w| w.to_be_bytes()).skip((start - a0) as usize).collect();
+        let v = vle_dis::run(&cmd, start, &bytes, booke).map_err(|m| Fail::new("unsupported", m))?;
+        let mut shown = vec![];
+        let mut after = 0;
+        for i in v {
+            if i.addr >= at {
+                after += 1;
+                if after > count {
+                    break;
+                }
+            }
+            shown.push(i);
+        }
+        ctx.say(format!("{at:#010x}, {from}; {} by {}:", if booke { "Book E" } else { "VLE" }, cmd.join(" ")));
+        if before > 0 && !shown.iter().any(|i| i.addr == at) {
+            ctx.note(format!("no instruction starts at {at:#010x} counting from {start:#010x}: the start is mid-instruction, try another --before"));
+        }
+        for i in &shown {
+            let b: String = i.bytes.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ");
+            ctx.say(format!("{} {:#010x}  {b:<12} {}", if i.addr == at { "=>" } else { "  " }, i.addr, i.text));
+        }
+        ctx.put("addr", hex(at));
+        ctx.put("from", from);
+        ctx.put("region", region_by(id, at));
+        ctx.put("objdump", cmd.join(" "));
+        ctx.put("insns", shown.iter().map(|i| json!({"addr": hex(i.addr), "bytes": i.bytes.iter().map(|b| format!("{b:02x}")).collect::<String>(), "text": i.text, "at": i.addr == at})).collect::<Vec<_>>());
+        Ok(())
+    })
+}
+
+/// `e200 safety`: the safety blocks in one read (e200_safety.rs), over Core0's Nexus
+pub fn coverage(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_cov as cov;
+    use dory_probe::e200_multi::on_core;
+    use std::collections::{BTreeMap, BTreeSet};
+    let read = |p: &str| std::fs::read(p).map_err(|e| Fail::usage(format!("{p}: {e}")));
+    let funcs = match ctx.get("--elf").map(str::to_string) {
+        Some(p) => cov::elf_funcs(&read(&p)?).map_err(|e| Fail::usage(format!("--elf {p}: {e}")))?,
+        None => vec![],
+    };
+    let walk = match ctx.get("--walk").map(str::to_string) {
+        Some(_) if funcs.is_empty() => return Err(Fail::usage("coverage: --walk needs --elf (the walk names functions; the ELF says where they are)")),
+        Some(p) => {
+            let v: serde_json::Value = serde_json::from_slice(&read(&p)?).map_err(|e| Fail::usage(format!("--walk {p}: {e}")))?;
+            Some(cov::walk_from_json(&v).map_err(|e| Fail::usage(format!("--walk {p}: {e}")))?)
+        }
+        None => None,
+    };
+    let mut stepped = BTreeSet::new();
+    if let Some(p) = ctx.get("--trace").map(str::to_string) {
+        let v: serde_json::Value = serde_json::from_slice(&read(&p)?).map_err(|e| Fail::usage(format!("--trace {p}: {e}")))?;
+        for s in v["steps"].as_array().ok_or_else(|| Fail::usage(format!("--trace {p}: no steps (an `e200 trace --out` file)")))? {
+            if let Some(pc) = s["pc"].as_u64() {
+                stepped.insert(pc as u32);
+            }
+        }
+    }
+    let secs = ctx.float_or("--seconds", 10.0);
+    let gap = Duration::from_millis(ctx.num_or("--gap-ms", 0) as u64);
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("coverage: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    let mut seen: [BTreeMap<u32, usize>; 2] = Default::default();
+    let (mut reads, mut halted, mut in_reset) = ([0usize; 2], [0usize; 2], [0usize; 2]);
+    let mut errs: [Option<String>; 2] = [None, None];
+    let t = Instant::now();
+    while t.elapsed().as_secs_f64() < secs && !dory_probe::interrupt::hit() {
+        for cpu in 0..2 {
+            if errs[cpu].is_some() {
+                continue;
+            }
+            match on_core(&mut j, cpu, |o| Ok((watch::pcfifo(o)?, o.last_osr.debug(), o.last_osr.0 & e200::osr::RESET != 0))) {
+                // a core held in reset keeps a stale FIFO, a halted one a frozen one: neither is running code
+                Ok((_, (_, _, true))) => in_reset[cpu] += 1,
+                Ok((_, (_, true, _))) => halted[cpu] += 1,
+                Ok((_, (f, false, false))) => {
+                    reads[cpu] += 1;
+                    for a in f.iter().copied().filter(|&a| a != 0 && a != u32::MAX).collect::<BTreeSet<_>>() {
+                        *seen[cpu].entry(a).or_insert(0) += 1;
+                    }
+                }
+                Err(e) => errs[cpu] = Some(e.to_string()),
+            }
+        }
+        if !gap.is_zero() {
+            crate::clock::sleep(gap);
+        }
+    }
+    let el = t.elapsed().as_secs_f64();
+    ctx.say(format!(
+        "{el:.1} s: Core0 {} reads ({} halted, {} in reset), Core1 {} reads ({} halted, {} in reset); nothing halted for them",
+        reads[0], halted[0], in_reset[0], reads[1], halted[1], in_reset[1]
+    ));
+    for (cpu, e) in errs.iter().enumerate() {
+        if let Some(e) = e {
+            ctx.say(format!("Core{cpu}: {e}"));
+        }
+    }
+    ctx.put("seconds", (el * 10.0).round() / 10.0);
+    ctx.put("reads", json!(reads));
+    ctx.put("halted_reads", json!(halted));
+    ctx.put("reset_reads", json!(in_reset));
+    ctx.put("errors", json!(errs));
+    let funcs = match &walk {
+        Some(w) => cov::with_walk_names(&funcs, w),
+        None => funcs,
+    };
+    let (lines, v) = cov::compare(&funcs, walk.as_ref(), &seen, &stepped);
+    if funcs.is_empty() {
+        for (cpu, m) in seen.iter().enumerate() {
+            let mut t: Vec<_> = m.iter().collect();
+            t.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+            ctx.say(format!("Core{cpu}: {} distinct targets", t.len()));
+            for (a, c) in t.iter().take(40) {
+                ctx.say(format!("  {:#010x} {c}", a));
+            }
+        }
+    } else {
+        for l in lines {
+            ctx.say(l);
+        }
+    }
+    if let serde_json::Value::Object(m) = v {
+        for (k, v) in m {
+            ctx.put(&k, v);
+        }
+    }
+    Ok(())
+}
+
+pub fn edma(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_multi::on_core;
+    let e = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.edma.clone()).ok_or_else(|| Fail::new("unsupported", "no [edma] in the mpc5777c part file"))?;
+    let n = e.channels as usize;
+    let inst: Vec<(String, u32)> = match ctx.get("--instance").map(|s| s.to_ascii_uppercase()) {
+        None => e.instances.clone(),
+        Some(w) => {
+            let v: Vec<_> = e.instances.iter().filter(|(name, _)| name.to_ascii_uppercase().ends_with(&format!("_{w}")) || name.eq_ignore_ascii_case(&w)).cloned().collect();
+            if v.is_empty() {
+                return Err(Fail::usage(format!("edma: --instance {w}: one of {}", e.instances.iter().map(|i| i.0.as_str()).collect::<Vec<_>>().join(", "))));
+            }
+            v
+        }
+    };
+    let only: Option<Vec<usize>> = if ctx.flag("--all") {
+        Some((0..n).collect())
+    } else if let Some(c) = ctx.get("--channel") {
+        let mut v = vec![];
+        for s in c.split(',') {
+            match crate::cli::num(s.trim()) {
+                Ok(x) if (x as usize) < n => v.push(x as usize),
+                _ => return Err(Fail::usage(format!("edma: --channel {s}: 0 to {}", n - 1))),
+            }
+        }
+        Some(v)
+    } else {
+        None
+    };
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("edma: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    let mut out = serde_json::Map::new();
+    for (name, base) in inst {
+        let (_, r) = on_core(&mut j, 0, |o| dory_probe::e200_edma::read(o, base, n))?;
+        let (lines, v) = dory_probe::e200_edma::report(&name, base, &r, only.as_deref());
+        for l in lines {
+            ctx.say(l);
+        }
+        out.insert(name, v);
+    }
+    ctx.put("edma", serde_json::Value::Object(out));
+    Ok(())
+}
+
+/// The SIU_IMUX registers the MPC5777C has (SVD: 0x1200 + 4n, no 6, 8, 9 or 11)
+const IMUX: [u32; 9] = [0, 1, 2, 3, 4, 5, 7, 10, 12];
+
+/// A pad by number, or by a pin name from the part file: its GPDI byte (0xE00 + n) is where `read` and `bit` point
+fn pad_of(name: &str) -> Result<u32, Fail> {
+    if let Ok(n) = crate::cli::num(name) {
+        return if n < 512 { Ok(n) } else { Err(Fail::usage(format!("pad {n}: the SIU has pads 0-511"))) };
+    }
+    let p = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.pins.clone());
+    let d = p.as_ref().and_then(|p| p.pin.iter().find(|d| d.name.eq_ignore_ascii_case(name)));
+    match d {
+        Some(d) if (0xC3F9_0E00..0xC3F9_1000).contains(&d.read) => Ok(d.read - 0xC3F9_0E00 + 3 - d.bit as u32 / 8),
+        _ => Err(Fail::usage(format!("{name}: not a pad number or a pin name in the mpc5777c part file"))),
+    }
+}
+
+pub fn pins(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_nexus::Size;
+    let names: Vec<String> = ctx.get("PADS").unwrap_or_default().split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect();
+    let pads = names.iter().map(|n| pad_of(n)).collect::<Result<Vec<_>, _>>()?;
+    attached(ctx, |ctx, o, id| {
+        if id & 0x0FFF_FFFF != 0x0837_701D {
+            return Err(Fail::usage(format!("pins: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+        }
+        let mut rd = |a: u32| -> Result<u32, Fail> { Ok(o.nexus_read_words(a & !3, 1, Size::Word)?[0]) };
+        let mut rows = vec![];
+        ctx.say("pad  name       PCR     PA OBE IBE ODE pull       GPDO GPDI");
+        let part = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.pins.clone());
+        let known = |n: u32| part.as_ref().and_then(|p| p.pin.iter().find(|d| (0xC3F9_0E00..0xC3F9_1000).contains(&d.read) && d.read - 0xC3F9_0E00 + 3 - d.bit as u32 / 8 == n)).map(|d| d.name.clone());
+        for (given, &n) in names.iter().zip(&pads) {
+            let name = known(n).unwrap_or_else(|| if crate::cli::num(given).is_ok() { "-".into() } else { given.clone() });
+            let a = 0xC3F9_0040 + 2 * n;
+            let w = rd(a)?;
+            let pcr = if a & 2 == 0 { w >> 16 } else { w & 0xFFFF };
+            let byte = |a: u32, w: u32| (w >> (8 * (3 - (a & 3)))) & 0xFF;
+            let (go, gi) = (0xC3F9_0600 + n, 0xC3F9_0E00 + n);
+            let gpdo = byte(go, rd(go)?) & 1;
+            let gpdi = byte(gi, rd(gi)?) & 1;
+            let pa = (pcr >> 10) & 0xF;
+            let bit = |b: u32| (pcr >> b) & 1;
+            let pull = match (bit(1), bit(0)) {
+                (0, _) => "none",
+                (_, 1) => "up",
+                _ => "down",
+            };
+            ctx.say(format!("{n:<4} {name:<10} {pcr:#06x} {pa:<2} {:<3} {:<3} {:<3} {pull:<10} {gpdo:<4} {gpdi}", bit(9), bit(8), bit(5)));
+            rows.push(serde_json::json!({"pad": n, "name": name, "pcr": format!("{pcr:#06x}"), "pa": pa, "obe": bit(9) == 1, "ibe": bit(8) == 1, "ode": bit(5) == 1, "pull": pull, "gpdo": gpdo, "gpdi": gpdi}));
+        }
+        let mut imux = serde_json::Map::new();
+        let mut line = vec![];
+        for n in IMUX {
+            let v = rd(0xC3F9_1200 + 4 * n)?;
+            imux.insert(format!("imux{n}"), hex(v).into());
+            line.push(format!("IMUX{n} {v:#010x}"));
+        }
+        ctx.say(line.join("  "));
+        ctx.put("pads", rows);
+        ctx.put("imux", imux);
+        Ok(())
+    })
+}
+
+pub fn safety(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_multi::on_core;
+    let s = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.safety.clone()).ok_or_else(|| Fail::new("unsupported", "no [safety] in the mpc5777c part file"))?;
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("safety: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    let (_, r) = on_core(&mut j, 0, |o| dory_probe::e200_safety::read(o, &s))?;
+    if ctx.flag("--watch") {
+        return safety_watch(ctx, j, &s, r);
+    }
+    let (lines, v) = dory_probe::e200_safety::report(&r, &s);
+    for l in lines {
+        ctx.say(l);
+    }
+    if let serde_json::Value::Object(m) = v {
+        for (k, v) in m {
+            ctx.put(&k, v);
+        }
+    }
+    Ok(())
 }

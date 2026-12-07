@@ -1,0 +1,21 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 set-spr",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "idcode": "0x1837701d",
+      "spr": 272,
+      "value": "0x00001234",
+      "was_running": true,
+      "written": "0x00001234"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

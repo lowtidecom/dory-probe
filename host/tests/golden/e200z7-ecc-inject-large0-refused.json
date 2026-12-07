@@ -1,0 +1,20 @@
+{
+  "exit": 1,
+  "json": {
+    "command": "e200 ecc-inject",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "refused_by_policy",
+      "message": "ecc-inject: 0x00800100 is in Large 0; scratch blocks only (Large 1-31, not Large 0, which holds the boot image)"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": null,
+    "result": {},
+    "tck_khz": null,
+    "warnings": []
+  }
+}

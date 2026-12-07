@@ -1,0 +1,50 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 halt",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "cores": [
+        {
+          "cpu": 0,
+          "halted": true,
+          "osr": "0x209 [MCLK DEBUG]",
+          "pc": "0x00003000",
+          "tb": 0
+        },
+        {
+          "cpu": 1,
+          "halted": true,
+          "osr": "0x209 [MCLK DEBUG]",
+          "pc": "0x40010800",
+          "tb": 0
+        }
+      ],
+      "idcode": "0x1837701d",
+      "ncf42": {
+        "enabled": false,
+        "lockstep": true,
+        "reaction": "none (NCF 42 not enabled: it latches in NCF_S1 only)",
+        "words": [
+          "0x00000001",
+          "0x00000000",
+          "0x00000000",
+          "0x00000000",
+          "0x00000000",
+          "0x00000000"
+        ]
+      },
+      "par_osr": "0x209",
+      "tb_skew": 0
+    },
+    "tck_khz": 1000,
+    "warnings": [
+      "halting Core1 in lockstep sets NCF 42 (G7398); no reaction is armed, so it only latches in NCF_S1"
+    ]
+  }
+}

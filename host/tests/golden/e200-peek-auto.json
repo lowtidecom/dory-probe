@@ -1,0 +1,39 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 peek",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "addr": "0x40000000",
+      "idcode": "0x06a4401d",
+      "tck": {
+        "capped": null,
+        "check": null,
+        "check_ms": null,
+        "halted_core": true,
+        "highest_clean_khz": 40000,
+        "id": "e200 06a4401d once 07c1c01d",
+        "khz": 20000,
+        "lowered_from": null,
+        "plan": "search",
+        "scan_ms": 0,
+        "source": "scanned",
+        "store": "probe RAM",
+        "why": "nothing cached"
+      },
+      "was_running": true,
+      "words": [
+        "0x70629b63"
+      ]
+    },
+    "tck_khz": 20000,
+    "warnings": [
+      "NOTE: Core halted for check, specify connect frequency with --khz to avoid this"
+    ]
+  }
+}

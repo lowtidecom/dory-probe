@@ -1,0 +1,1 @@
+{"command":"e200 wait","elapsed_ms":174,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"halted":{"dbsr":"0x00000000","pc":"0x0081aa74","why":["no DBSR event (OCR[DR], or se_illegal with FDB)"]},"idcode":"0x1837701d","tap_enable_kept":true},"tck_khz":6000,"warnings":[]}

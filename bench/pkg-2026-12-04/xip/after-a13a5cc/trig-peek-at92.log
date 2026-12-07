@@ -1,0 +1,6 @@
+trigger on GP14, high on edge 92 of a word read from 0x20010000, released after 150 cycles of 150000000 Hz (1000 ns)
+shot 1: fired, the transaction answered 0x7d3b0846
+shot 2: fired, the transaction answered 0x7d3b0846
+shot 3: fired, the transaction answered 0x7d3b0846
+3 of 3 shot(s) fired
+rc=0 wall=0.301s

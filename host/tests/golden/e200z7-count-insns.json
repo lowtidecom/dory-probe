@@ -1,0 +1,23 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 count",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "count": 0,
+      "event": "Instructions",
+      "idcode": "0x1837701d",
+      "readings": [],
+      "reread": 0,
+      "saturated": false,
+      "seconds": 0
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

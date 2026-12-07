@@ -1,0 +1,18 @@
+b1 stock MCR 0x00000000 LDVAL 0x00000000
+b1 old poke MCR rc=1 nexus MCR 0x00000000
+b1 new poke 0xC3FF0000 0x1 rc=1 nexus 0x00000001
+b1 new poke 0xC3FF00F0 0x12345678 rc=1 nexus 0x12345678
+b1 new poke 0xC3FF00F8 0x0 rc=1 nexus 0x00000000
+b1 status rc=0 OSR 0x209 [MCLK DEBUG]
+b2 stock MCR 0x00000000 LDVAL 0x00000000
+b2 old poke MCR rc=1 nexus MCR 0x00000000
+b2 new poke 0xC3FF0000 0x1 rc=1 nexus 0x00000001
+b2 new poke 0xC3FF00F0 0x12345678 rc=1 nexus 0x12345678
+b2 new poke 0xC3FF00F8 0x0 rc=1 nexus 0x00000000
+b2 status rc=0 OSR 0x209 [MCLK DEBUG]
+b3 stock MCR 0x00000000 LDVAL 0x00000000
+b3 old poke MCR rc=1 nexus MCR 0x00000000
+b3 new poke 0xC3FF0000 0x1 rc=1 nexus 0x00000001
+b3 new poke 0xC3FF00F0 0x12345678 rc=1 nexus 0x12345678
+b3 new poke 0xC3FF00F8 0x0 rc=1 nexus 0x00000000
+b3 status rc=0 OSR 0x209 [MCLK DEBUG]

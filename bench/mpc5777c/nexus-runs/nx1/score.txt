@@ -1,0 +1,42 @@
+b1 r1 0x40002FF0 range 0x40002DF0-0x400030F0
+b1 count: {"ok":true,"r":{"count":10510,"event":{"Data":{"addr":1073753584,"end":1073754352,"read":false,"write":true}},"idcode":"0x1837701d","readings":[{"count":1310,"t_s":0.251253021},{"count":2665,"t_s":0.502564523},{"count":3975,"t_s":0.754064548},{"count":5280,"t_s":1.005525133},{"count":6585,"t_s":1.257002298},{"count":7945,"t_s":1.50825926},{"count":9250,"t_s":1.7597237300000002}],"reread":0,"satura
+b1 watch: {"ok":true,"r":{"hit":true,"idcode":"0x1837701d","latch":{"dc1":"0x00000002","hit_s":0.000513751,"polls":1,"saw_halt":false},"range":{"end":"0x400030ef","read":false,"start":"0x40002df0","write":true}}}
+b1 capture: {"ok":true,"n":50,"err":null} in 1.506127907 s
+b1   t_s first/last: [0.024761703,1.319539203]
+b1        10 0x00811ad2
+b1        10 0x00811acc
+b1        10 0x00811aba
+b1        10 0x00811ab8
+b1        10 0x00811ab4
+b1 status: "0x201"
+b1 pcfifo: ["0x0081ab2e","0x0081ab2e","0x0081ab2e","0x0081ab2e","0x0081ab2e","0x0081ab2e","0x0081ab2e","0x0081ab2e"]
+b1 safety: {"state":"NORMAL","ncf_s":["0x00000000","0x00000c00"],"irq":"0x00000000"}
+
+b2 r1 0x40002FF0 range 0x40002DF0-0x400030F0
+b2 count: {"ok":true,"r":{"count":10505,"event":{"Data":{"addr":1073753584,"end":1073754352,"read":false,"write":true}},"idcode":"0x1837701d","readings":[{"count":1305,"t_s":0.251140074},{"count":2665,"t_s":0.502543454},{"count":3970,"t_s":0.753931494},{"count":5275,"t_s":1.00552579},{"count":6585,"t_s":1.25700981},{"count":7940,"t_s":1.508572704},{"count":9250,"t_s":1.760178608}],"reread":0,"saturated":fal
+b2 watch: {"ok":true,"r":{"hit":true,"idcode":"0x1837701d","latch":{"dc1":"0x00000002","hit_s":0.001679115,"polls":2,"saw_halt":false},"range":{"end":"0x400030ef","read":false,"start":"0x40002df0","write":true}}}
+b2 capture: {"ok":true,"n":50,"err":null} in 1.529557865 s
+b2   t_s first/last: [0.025565765,1.342160526]
+b2        10 0x00811ad2
+b2        10 0x00811acc
+b2        10 0x00811aba
+b2        10 0x00811ab8
+b2        10 0x00811ab4
+b2 status: "0x201"
+b2 pcfifo: ["0x0081ab2e","0x0081ab2e","0x0081ab2e","0x0081ab2e","0x0081ab2e","0x0081ab2e","0x0081ab2e","0x0081ab2e"]
+b2 safety: {"state":"NORMAL","ncf_s":["0x00000000","0x00000c00"],"irq":"0x00000000"}
+
+b3 r1 0x40002FF0 range 0x40002DF0-0x400030F0
+b3 count: {"ok":true,"r":{"count":10510,"event":{"Data":{"addr":1073753584,"end":1073754352,"read":false,"write":true}},"idcode":"0x1837701d","readings":[{"count":1310,"t_s":0.251567147},{"count":2670,"t_s":0.503202083},{"count":3975,"t_s":0.754791227},{"count":5285,"t_s":1.005954209},{"count":6590,"t_s":1.257277682},{"count":7945,"t_s":1.508746864},{"count":9255,"t_s":1.7603448560000001}],"reread":0,"satur
+b3 watch: {"ok":true,"r":{"hit":true,"idcode":"0x1837701d","latch":{"dc1":"0x00000002","hit_s":0.00035131,"polls":1,"saw_halt":false},"range":{"end":"0x400030ef","read":false,"start":"0x40002df0","write":true}}}
+b3 capture: {"ok":true,"n":50,"err":null} in 1.525550649 s
+b3   t_s first/last: [0.024134643,1.335844209]
+b3        10 0x00811ad2
+b3        10 0x00811acc
+b3        10 0x00811aba
+b3        10 0x00811ab8
+b3        10 0x00811ab4
+b3 status: "0x201"
+b3 pcfifo: ["0x0081ab2e","0x0081ab2e","0x0081ab2e","0x0081ab2e","0x0081ab2e","0x0081ab2e","0x0081ab2e","0x0081ab2e"]
+b3 safety: {"state":"NORMAL","ncf_s":["0x00000000","0x00000c00"],"irq":"0x00000000"}
+

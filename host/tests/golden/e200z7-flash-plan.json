@@ -1,0 +1,31 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "flash plan",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": {
+      "by": "IDCODE 0x1837701d",
+      "name": "mpc5777c",
+      "part_source": "builtin",
+      "title": "MPC5777C (2x e200z759n3)"
+    },
+    "probe": "FAKE0001",
+    "result": {
+      "blocks": [
+        {
+          "action": "program",
+          "base": 8388608,
+          "doublewords": 1,
+          "name": "Large 0",
+          "size": 262144
+        }
+      ],
+      "idcode": "0x1837701d"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

@@ -1,0 +1,323 @@
+# eTPU Nexus (NDEDI/NSEDI) from Dory
+
+*🤖WARNING🤖: This file LLM generated and may read oddly. Will eventually be human-edited for that real-life touch and typos.*
+
+Session N's second list, item 3: `dory e200 etpu id|status|halt|step|go` for the eTPU engines, so the eTPU session
+(m77-etpu) can step its microcode. Code in `host/src/e200_etpu.rs`, RM Rev. 8 ch. 60. Board: MPC5777C-DEVB on
+bench-d9, Dory 1C3EB85637B5D9F5, `--tap-enable GP8 --khz 5000`.
+
+What I'm going on, from the RM:
+- Table 58-2's description column is printed one row low (as it was for NXDM/NXSI), so by the instruction names the
+  NDEDI (eTPU_A = ENGINE1, eTPU_B = ENGINE2) is ACCESS_AUX_eTPU 0b10010 and the NSEDI (eTPU_C) is
+  ACCESS_AUX_eTPU_Secondary 0b10110. The eTPU session's README has 0b10011/0b10111 (the descriptions' rows), which
+  are the eDMA Nexus clients.
+- DID (index 0): NDEDI 0x4822_401D, NSEDI 0x4812_401D (Table 60-1: PRN 4, DC 0x20, PIN 0x224/0x124, MIC 0xE).
+- CSC (index 1, 8 bits) picks the engine: 2 and 3 on the NDEDI, 0xA on the NSEDI.
+- DC (index 2): DBE bit 13, DBR 12, SS 8, CBR 24 (write-only; the figure has it between 25 and 24, so a step is the
+  test). DS (4): DBS bit 5, SSS 0, HAT 28. MPC (70) and CFSR (71) read 0 unless halted.
+
+## Run 1 (pre-registered): `etpu1.sh`
+
+Three boots of each: P101 (eTPU_A on, five channels, threads that end) and P104 (the watchdog probe), both run as
+the eTPU session runs them (`reset --halt`, `run-ram --at 0x4007e000 --entry 0x4007e000 --stop ... --swt-off`), so
+Core0 is left halted at the stop and the TAP enable is kept between commands. Then on engine A: `status`, `halt`,
+`status` again (a new command), `step 3`, `go`, `status`. Engines B and C: `status` only (never started). `e200 etpu
+id` once at the start, under the stock image.
+
+| # | Prediction |
+|---|---|
+| id | 0b10010 DID 0x4822_401D, 0b10110 0x4812_401D, 0b10011 and 0b10111 something else (the eDMA clients) |
+| status (first) | running: DS DBS 0, MPC and CFSR 0 |
+| halt | DS DBS 1 within 1 s. HAT 0 (no thread running: P101's threads are done; P104's watchdog ends its loops). MPC: no guess |
+| status again | still halted (DC kept, since the core is halted and JCOMP stays high) |
+| step 3 | each step comes back halted with SSS; with no thread, the microPC doesn't move (my guess) |
+| go | DS DBS 0, then status running |
+| B, C | running or stopped, DBS 0 (B and C never ran), DID-level access fine |
+
+### Run 1 results (2026-12-06, `nexus-runs/etpu-r1`)
+
+All 63 commands rc 0, and the three boots of each image came out the same, word for word.
+
+| # | P101 (x3) | P104 (x3) | Prediction |
+|---|---|---|---|
+| id (stock image) | 10010 and 10110: DID 0, IR captured 0b0000. 10011 and 10111: DID 1 and 7, captured 0b1110 | (same run) | FAILED, see below |
+| status (first) | running, DS 0, MPC 0, CFSR 0 | same | held |
+| halt | DS 0x20 (DBS), MPC 0x868, CFSR 0x8000 (SRI) | DS 0x1000_0020 (DBS, HAT), MPC 0x800, CFSR 0x9000 | DBS held. HAT 0 held for P101, FAILED for P104 |
+| status again | still halted, same values | same | held |
+| step 3 | DS 0x21 (DBS, SSS) each, MPC 0x868 all three | DS 0x1000_0021, MPC 0x800 all three | held, but says nothing yet (below) |
+| go | DS 0, then status running | same | held |
+| B | DS 0x10 (STP), not halted | same | held (stopped: B was never enabled) |
+| C | DS 0 | same | held |
+
+So the halt, status, go and the CSC select on all three engines work, through 0b10010 (ENGINE1/2) and 0b10110 (the
+NSEDI). Those are the eTPU's instructions, as I read Table 58-2: halt and status on 10010 and 10110 answered as eTPU
+debug registers would, and 10011/10111 captured 0b1110, not the 0b0001 the NDEDI/NSEDI give.
+
+The id failure. Under the stock image 10010 and 10110 read DID 0, not 0x4822_401D, and their client IR captured
+0b0000. The status path reads registers fine after the CSC write, so either the DID needs the eTPU out of MDIS
+(the stock image never starts it), or a DID read needs an engine selected first. Run 2 reads `id` with the eTPU on,
+and `status` now prints the DID read after the CSC select.
+
+The microPC is a byte address: 0x800 is word 0x200, P104's `jump 0x200` (`p104_listing.txt`), the thread that jumps to
+itself until the watchdog ends it. Its last trials run with WMO 1, which (per the eTPU session's README) leaves the
+thread running, and that's why P104 halted with HAT set. So a step that stays at 0x800 is what a working step
+does there. P101 halted with its threads finished, in halt_idle at 0x868 (word 0x21A, one past its last word), and
+§37.15.11.6 only single-steps from halt_exec. So run 1 can't tell a working step from a step that does nothing,
+and the CBR bit (24 or 25) is still open. Run 2 moves the microPC with a forced jump first.
+
+## Run 2 (pre-registered): `etpu2.sh`
+
+P104 only, three boots, same start as run 1. Then `id` (eTPU running now), `status`, `halt`, `force 0xf7c0407f`
+(`jump 0x203` with flush, from `etpu_asm.jump`), `step 3`, `force 0xf7c0401f` (`jump 0x200`), `step 2`, `go`,
+`status`. P104's code: 0x200 `jump 0x200`, 0x201 `end`, 0x202 `link = chan; end`, 0x203 `nop`, 0x204 `link = chan;
+end`.
+
+| # | Prediction |
+|---|---|
+| id | 10010 DID 0x4822_401D, 10110 0x4812_401D (the eTPU is out of MDIS now). If still 0: a DID read needs the CSC first, and `status`'s DID (read after the CSC) says so |
+| status | running; its DID line 0x4822_401D |
+| halt | MPC 0x800, HAT (as run 1) |
+| force jump 0x203 | MPC 0x80C, still halted (§37.15.11.7: a forced branch loads PC with BAF) |
+| step 3 | the microPC leaves 0x80C within the three steps, which is the test of the step itself (CBR at bit 24). Step 1 runs the NOP the flush left; I'd guess 0x810 after it. Word 0x204 ends the thread, so the last step may land anywhere (idle, or the channel's next entry, the link being to itself) |
+| force jump 0x200 | MPC 0x800 (a second forced jump, to a known target) |
+| step 2 | stays at 0x800 (the control: P104's jump to itself, as in run 1) |
+| go, status | running |
+
+If the microPC never leaves 0x80C, the step is broken (most likely CBR is bit 25), and run 3 tries that.
+
+### Run 2 results (2026-12-06, `nexus-runs/etpu-r2`)
+
+All 35 commands rc 0; the three boots identical.
+
+| # | Got | Prediction |
+|---|---|---|
+| id (eTPU on) | 10010 DID 0x4822_401D, 10110 0x4812_401D; 10011/10111 1 and 7 as before | held |
+| status | running, its DID 0x4822_401D | held |
+| halt | MPC 0x800, DS 0x1000_0020 (HAT) | held |
+| force jump 0x203 | MPC 0x80C, still halted, HAT | held |
+| step 3 | 0x810 (HAT), 0x814 (HAT gone), 0x814 | held: the step works with CBR at bit 24 |
+| force jump 0x200 | MPC stays 0x814 | FAILED |
+| step 2 | 0x814, 0x814 | (the control, but from 0x814, not 0x800) |
+| go, status | running | held |
+
+So the DID read 0 in run 1 because the stock image leaves the eTPU in MDIS: with the engine on, both DIDs are
+Table 60-1's. The step works, and CBR at bit 24 is right.
+
+Reading the step trail against P104's code: from the forced 0x80C, the first step left MPC at 0x810 and the second
+at 0x814 with HAT clear. Word 0x204 is `link = chan; end`, so the second step ran it and ended the thread, and MPC
+stays one word past the END while idle (as P101's 0x868 was). So MPC reads as the next word to run, and the NOP the
+flushed jump left in the pipeline didn't cost a step of its own (or the first step ran it and 0x203 together; the
+trail can't tell those apart, and 0x203 is a NOP anyway).
+
+The failure: a forced `jump 0x200` with the engine in halt_idle left MPC at 0x814. §37.15.11.7 says forced
+instructions work in halt_idle too, and only the ones that depend on the serviced channel are unspecified there; a
+jump doesn't. Either the jump didn't load the PC in halt_idle, or MPC doesn't show it until a thread starts. Not
+chased further: the eTPU session's uses all halt inside a thread (breakpoints), where it worked. The step 2 control
+then ran in halt_idle, so it only repeats run 1's P101 result (no step from halt_idle, as §37.15.11.6 says).
+
+## Run 3 (pre-registered): `etpu3.sh`, the instruction breakpoint
+
+`e200 etpu break MPC` writes BWC1 0 (§60.6.1.7 wants BWE off while other fields change), BWA1 = BWAM all ones |
+the byte address, BWC1 with BWE 00, then BWE 01 (breakpoint) with BWO 100 (instruction address) and SCMSK 0 (any
+channel), then sets DC DBE. `--wait` polls DS DBS. Field positions are my reading of Figures 60-7 and 60-9, whose
+text columns are hard to line up: BWE 31:30, BWO 17:15, SCMSK 10:6, SCMV 4:0, BWAM 31:18, BWA 15:2.
+
+P104 again, three boots. Its WMO 1 thread sits in `jump 0x200` (byte 0x800), so word 0x201 (0x804, `end`) never runs.
+
+| # | Prediction |
+|---|---|
+| break 0x804 --wait 1 | the control: no halt in 1 s (exit 3). BWC1 reads 0x4002_0000, BWA1 0xFFFC_0804 |
+| break --clear | BWC1 0 |
+| break 0x800 --wait 1 | halts at once: DBS, DS BP field BWC1 (DS bit 14) and HWB, microPC 0x800 |
+| status | still halted, same |
+| clear, go, status | running |
+
+If 0x800 doesn't halt either, the field positions are wrong (the first suspect is BWO, then BWE).
+
+### Run 3 results (2026-12-06, `nexus-runs/etpu-r3`)
+
+All as predicted, three boots identical:
+
+| # | Got |
+|---|---|
+| break 0x804 --wait 1 | no halt (exit 3); BWC1 0x4002_0000, BWA1 0xFFFC_0804 read back as written; DC DBE |
+| clear | BWC1 0 |
+| break 0x800 --wait 1 | halted: DS 0x1000_4024 = HAT, DBS, HWB, BP:BWC1; MPC 0x800 |
+| status | the same |
+| clear, go, status | running, DC 0 |
+
+So my reading of Figures 60-7 and 60-9 is right for BWE, BWO and the address (a byte microPC in BWA 15:2, the mask in
+31:18), and a breakpoint halts before the word runs (MPC is the breakpoint's own address). SCMSK/SCMV (a breakpoint
+on one channel only) are untested: `break` always sets SCMSK 0.
+
+## Run 4 (pre-registered): `etpu4.sh`, the register dump
+
+`e200 etpu regs --cpba N [--aid K]` forces the eTPU session's 20 words (one B2 `p[23:0] = REG; chan_prm[AID] =
+p[23:0]` per register, P first since each overwrites it; their message of 2026-12-06), AID K.. K+19 (0x20 by
+default), then reads the 20 slots at SDM + CPBA x 8 + AID x 4 through the halted core, and forces A1 `p = P[23:0]`
+to put P back (A1's immediate bits laid out as etpu_asm.enc does it, checked against five of its words). TB1R/TB2R
+are read over the bus just before and after. It refuses unless the engine is halted with DS HAT (in halt_idle the
+RM leaves channel-dependent forced instructions unspecified). Only the P and TCR1 words had run on silicon before.
+
+P104, three boots: the slots read first (P104 zeroed SDM 0x200-0x2FF, its channels' frame, CPBA 0x40), halt, `regs`
+twice, status, go, status.
+
+| # | Prediction |
+|---|---|
+| slots before | all 20 zero (the control: anything nonzero after was written by the dump) |
+| regs (1st) | 20 slots written. TCR1 within [TB1R before, TB1R after] (24 bits, mod 2^24), same for TCR2/TB2R. CHAN below 8 (P104's thread-length channels are 0-7). CFSR the same before and after (B2 with CCS 1 and A1 leave the flags) |
+| regs (2nd) | every register as the 1st except TCR1/TCR2 (which may move); P[23:0] and P[31:24] the same, which says the A1 put P back and didn't touch P[31:24] |
+| status after | still halted, MPC 0x800, HAT: forced non-branch words don't move the PC |
+| go, status | running |
+
+No prediction for A, B, C, D, SR, DIOB, ERTA/B, TPR, TRR, RAR, MACH/L or the bases: this run is about the words
+doing what they say and agreeing with themselves. Their values against something known come later, as the eTPU
+session suggests (forced loads).
+
+### Run 4 results (2026-12-06, `nexus-runs/etpu-r4`): inconclusive
+
+All 29 commands rc 0; three boots alike. The slots read zero before (as predicted), and every one of the 20 registers
+read 0 in both dumps, TB1R and TB2R too. CFSR (0x9000) was the same before and after each dump, MPC stayed 0x800
+with HAT, and `go` ran the engine again: so the 22 forced words didn't move the PC, end the thread or touch the flags.
+
+But all-zero can't tell "each word wrote its register, which is 0" from "nothing was written". Most zeros are
+believable for P104 (its thread is `jump 0x200`, it never starts the time base, so TB1R 0 and TCR1 0 agree, ETB 0),
+but not all: CHAN_BASE 0 with CPBA 0x40 looks wrong unless CHAN_BASE means something else. The control I wrote
+(zero slots before) can't catch this. Run 5 puts a known value in P first.
+
+## Run 5 (pre-registered): `etpu5.sh`, the dump with a known P
+
+P104, three boots: halt, `force 0x05512d40` (A1 `p = 0x123456`, `etpu_asm.enc("A1", IMM=0x123456, T2D=0)`),
+`regs`, `regs`, `force 0x00000400` (`p = 0`, P104's P as run 4 read it, if run 4 read anything), `regs`, go.
+
+| # | Prediction |
+|---|---|
+| force p = 0x123456 | still halted, MPC 0x800, HAT |
+| regs (1st) | P[23:0] 0x123456 in slot AID 0x20. That's the test: it shows the forced A1 and the B2 store to the frame both work, and that the slots are where `regs` reads them |
+| regs (2nd) | P[23:0] still 0x123456 (the A1 put it back); other registers as in the 1st |
+| force p = 0, regs | P[23:0] 0 |
+| go, status | running |
+
+If P reads 0 after the A1: either the forced A1 didn't load P, or the B2 stores land somewhere else (a different
+frame: CHAN_BASE/CPBA units), and the next step is to read the whole of SDM 0x000-0x3FF around a dump.
+
+### Run 5 results (2026-12-06, `nexus-runs/etpu-r5`): FAILED
+
+All rc 0, three boots alike. After the forced A1 `p = 0x123456` the engine stayed halted at 0x800 with HAT, but
+every dump read P[23:0] 0 and every other register 0, CFSR 0x9000 throughout. So either the A1 didn't load P, or the
+B2 stores don't land in the slots `regs` reads (or don't land at all while halted).
+
+## Run 6 (pre-registered): `etpu6.sh`, where do the stores go
+
+P104, three boots: the eTPU MCR and all 6 KB of eTPU_A/B's SDM (0xC3FC_8000, in 256-byte reads, since SDM nobody
+wrote may fail its ECC check) read before; halt, force `p =
+0x123456`, `regs`; SDM and MCR read again; go.
+
+| # | Prediction |
+|---|---|
+| SDM diff | some word changed. If the 0x123456 shows up, its address says where chan_prm[0x20] really is (frame or units wrong in `regs`), and the A1 works. If only other words change, the stores land but P wasn't loaded. No change at all: forced stores don't reach SDM while halted (or never ran) |
+| MCR | the same before and after (no global exception, SDMERR or ILF from the forced words) |
+| go, status | running |
+
+Control: two SDM reads with nothing forced between them would say what moves on its own; here P104's thread is held
+in a halt, so I expect nothing to move except what the dump wrote. Not a separate step.
+
+### Run 6 results (2026-12-06, `nexus-runs/etpu-r6`): the stores land, in another frame
+
+The 0x123456 turned up at SDM 0x080 on boot 1: AID 0x20 of a frame at CPBA 0, not 0x40. Boots 2 and 3 showed no
+change only because SDM keeps its contents over a reset, so the value was already there. The 20 slots at
+0x080-0x0CF, the same after each of the three dumps:
+
+| P[23:0] | P[31:24] | A, SR, DIOB, TCR1, TCR2, ERTA, ERTB, D, C, TPR, B, TRR | RAR | MACH, MACL | CHAN | CHAN_BASE, ENGINE_BASE |
+|---|---|---|---|---|---|---|
+| 0x123456 | 0 | 0 | 0x3FFF | 0 | 3 | 0 |
+
+So the forced A1 loads P and the B2 words store each register into the serviced channel's frame: the whole dump
+works, and only `regs` read the wrong place. The thread halted in P104 is channel 3's, whose frame is at CPBA 0
+(CHAN_BASE 0 agrees), and runs 4 and 5 had written there too (0x3FFF and 3 were in SDM before boot 1). RAR 0x3FFF
+is believable for a thread that never called anything. Most of SDM outside 0x000-0x0FF and 0x200-0x2FF failed to
+read (ECC: never written), which is expected.
+
+MCR went from 0x000B_0000 to 0x400B_0000 on every boot: bit 30, SDMERR if I have §37.6's MCR right. Between the
+two reads came both the dump and 21 core reads of unwritten SDM that failed, so this run can't say which; my guess is
+the core's reads.
+
+## Run 7 (pre-registered): `etpu7.sh`, the frame found by a nonce
+
+`regs` now finds the frame: it stores P (slot AID), loads a nonce into P with A1, stores P again (slot AID + 20),
+dumps the rest, then looks for the nonce in the frames of the enabled channels (CnCR CPR != 0), reads all 21 slots
+there and puts P back. `--cpba` skips the search, and the nonce slot is checked either way.
+
+P104, three boots: MCR, halt, `regs`, MCR, `regs`, `regs --cpba 0x40` (the control), MCR, go, status.
+
+| # | Prediction |
+|---|---|
+| regs (found) | CPBA 0, CHAN 3, channel 3's CnCR CPBA 0, nonce found; P[23:0] whatever P104 leaves (no guess), RAR 0x3FFF, CHAN_BASE 0; CFSR unchanged; still halted at 0x800 with HAT |
+| MCR around it | unchanged (no SDMERR: this time only written SDM is read) |
+| regs again | the same registers, P the same (the A1 put it back) |
+| regs --cpba 0x40 | nonce_ok false (the control: slots read from a frame that wasn't written) |
+| go, status | running |
+
+### Run 7 results (2026-12-06, `nexus-runs/etpu-r7`): FAILED, an empty search
+
+Every `regs` without `--cpba` stopped with "the nonce isn't in any enabled channel's frame (CPBAs )": no channel had
+CnCR CPR != 0 at the halt, so there was nothing to search. Channel 3's thread runs on with the channel disabled (P104's
+last trials are WMO 1, which leaves the thread running). The rest held on all three boots: MCR 0x000B_0000 before,
+between and after (so run 6's SDMERR came from the core's reads of unwritten SDM, not from the dump), CFSR and MPC/HAT
+unchanged, `--cpba 0x40` said nonce_ok false (the control), and go ran the engine.
+
+Fixed: the search takes the enabled channels' frames first, then every other channel's, and `regs` puts all 32
+CnCR words in its result.
+
+## Run 8 (pre-registered): `etpu7.sh` again with the fix
+
+Same script and predictions as run 7. Added: the CnCR words are recorded, and the frame found is CPBA 0 by the second
+pass (a disabled channel's), unless channel 3's CnCR reads something else, in which case the CnCR list says why.
+
+### Run 8 results (2026-12-06, `nexus-runs/etpu-r8`): PASS
+
+All rc 0, three boots alike. `regs` found the frame at CPBA 0 by the second pass (every CnCR reads 0 at the halt,
+so channel 3 is disabled and its CPBA field is 0, which agrees). Both dumps on each boot: CHAN 3, RAR 0x3FFF, P[23:0]
+0, every other register 0; the nonce read back; MCR 0x000B_0000 throughout; CFSR 0x9000 and MPC 0x800 with HAT
+unchanged; `--cpba 0x40` gave nonce_ok false (the control); go ran the engine.
+
+So `e200 etpu regs` works. What's left unchecked is the value of each register against something known (only P
+here, through the A1): A-D after forced loads, TCR1/TCR2 on an image that runs the time base. The eTPU session saw
+TCR1 counting while the engine is Nexus-halted (their P137), so a TCR1 read is a moment, not a frozen value.
+
+
+## Run 9, pre-registered before it ran: `regs` against known values (P141), and G7706
+
+N's third list, item 2, and m77-etpu's G7706 (dulse-bench ee442e18e): on Set 2, `regs` at a breakpoint halt (P139)
+or after a step (P140) found no nonce, and the engine then ran on to the end of the thread. My reading: halted by
+a breakpoint or a step, DC DBR is clear, and with no halt request standing the first forced instruction lets the
+thread go on; run 8's halt was `etpu halt`, which sets DBR. Fix (this commit): `et::hold` sets DBE|DBR before the
+forced words and DC goes back after (also in `etpu force`); the not_found path now puts DC back and says P holds the
+nonce.
+
+m77-etpu's P141 (dulse-bench fd37168e8): engine A, channel 0 (CnCR 0x30000020, CPBA 0x20), a thread that loads
+known constants and spins on a jump-to-self at byte 0x868. `etpu9.sh`, 3 boots: `reset --halt`, `run-ram p141
+--stop 0x4007e342`, then (a) `etpu halt`, `etpu status`, `etpu regs`, `etpu status`; (b) `etpu step 1`, `etpu
+status`, `etpu regs`, `etpu status`; `etpu go`; `reset`.
+
+| # | Check | Prediction | Control |
+|---|---|---|---|
+| R9a | `regs` after `etpu halt` | frame CPBA 0x20 found by the nonce; A 0x110A01, SR 0x220B02, DIOB 0x330C03, ERTA 0x440D04, ERTB 0x550E05, TRR 0x660F06, C 0x771007, B 0x991209, D 0xAA130A, MACH 0xBB150C, MACL 0xCC160D, P[31:24] 0xEE, P[23:0] 0xDD170E; TPR's and RAR's low bits as 0x881108 and 0x00140B (their widths may cut the top); CHAN 0. TCR1 differs between before and after | each value against the others: a register read from the wrong source would show another register's top byte |
+| R9b | the same after `etpu step 1` (DBR clear, the G7706 case) | the same values; status after `regs` still DBS with HAT, microPC 0x868 (the spin), so the engine didn't run on | P140 on the old Dory: not_found, and the engine ran to the thread's end |
+| R9c | P put back | the status/regs after show P[23:0] 0xDD170E again in (b), after (a)'s regs put it back | none |
+
+### Run 9 results (2026-12-06, `nexus-runs/etpu-r9`, dory-probe fc6d52f): PASS
+
+Every rc 0, three boots, the same values each time. Frame found by the nonce (CPBA 0x20, `cpba_given` false).
+
+| # | Got | Prediction |
+|---|---|---|
+| R9a | A 0x110A01, SR 0x220B02, DIOB 0x330C03, ERTA 0x440D04, ERTB 0x550E05, TRR 0x660F06, C 0x771007, B 0x991209, D 0xAA130A, MACH 0xBB150C, MACL 0xCC160D, P[31:24] 0xEE, P[23:0] 0xDD170E, TPR 0x1108, RAR 0x140B, CHAN 0, CHAN_BASE 0x100, ENGINE_BASE 0, TCR2 0; TCR1 0x22D663 then 0x51B4BA | held, every register; TPR and RAR as the low bits (16 and 16) |
+| R9b | after `etpu step 1`: DC 0x2100 (DBE + SS, DBR clear: the G7706 case), DS 0x1000_0021; `regs` gave the same values and status after still MPC 0x868 with HAT | held: the engine didn't run on |
+| R9c | P[23:0] 0xDD170E in (b) after (a)'s `regs` | held |
+
+So the dump is right register by register, and G7706 is fixed for a step halt. m77-etpu's P139/P140 (a
+breakpoint halt) is the case they'll rerun.
+
+m77-etpu's reruns on the G7706 build: P140 (step halts) and P139 (`regs` at the entry breakpoint, DS HWB) both
+passed every line (G7707, dulse-bench 64eb8a6c4 and 9e08b1911). So G7706 is closed for breakpoint and step halts.

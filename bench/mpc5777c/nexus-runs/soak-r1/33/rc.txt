@@ -1,0 +1,8 @@
+status 0
+profile 0
+op10 0
+ncf 0
+stat 0
+erm-sr 0
+erm-ear 1
+watch 3

@@ -1,0 +1,1 @@
+{"command":"e200 pcfifo","elapsed_ms":199,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"core":"running","idcode":"0x1837701d","targets":["0x4001005c","0x40010050","0x4001005c","0x4001005c","0x4001005c","0x4001005c","0x4001005c","0x4001005c"]},"tck_khz":5000,"warnings":[]}

@@ -1,0 +1,373 @@
+CMU-b1 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c200] CMU_0.CSR          = 0x00000000
+CMU-b1 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c210] CMU_0.ISR          = 0x0000000f
+CMU-b1 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c240] CMU_1.CSR          = 0x00000000
+CMU-b1 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c250] CMU_1.ISR          = 0x0000000f
+CMU-b1 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c280] CMU_2.CSR          = 0x00000000
+CMU-b1 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c290] CMU_2.ISR          = 0x0000000f
+CMU-b1 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c2c0] CMU_3.CSR          = 0x00000000
+CMU-b1 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c2d0] CMU_3.ISR          = 0x0000000f
+CMU-b1 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c300] CMU_4.CSR          = 0x00000000
+CMU-b1 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c310] CMU_4.ISR          = 0x0000000f
+CMU-b1 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c340] CMU_5.CSR          = 0x00000000
+CMU-b1 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c350] CMU_5.ISR          = 0x0000000f
+CMU-b1 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c380] CMU_6.CSR          = 0x00000000
+CMU-b1 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c390] CMU_6.ISR          = 0x0000000f
+CMU-b1 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c3c0] CMU_7.CSR          = 0x00000000
+CMU-b1 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c3d0] CMU_7.ISR          = 0x0000000f
+CMU-b1 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c400] CMU_8.CSR          = 0x00000000
+CMU-b1 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c410] CMU_8.ISR          = 0x0000000f
+CMU-b2 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c200] CMU_0.CSR          = 0x00000000
+CMU-b2 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c210] CMU_0.ISR          = 0x0000000f
+CMU-b2 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c240] CMU_1.CSR          = 0x00000000
+CMU-b2 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c250] CMU_1.ISR          = 0x0000000f
+CMU-b2 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c280] CMU_2.CSR          = 0x00000000
+CMU-b2 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c290] CMU_2.ISR          = 0x0000000f
+CMU-b2 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c2c0] CMU_3.CSR          = 0x00000000
+CMU-b2 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c2d0] CMU_3.ISR          = 0x0000000f
+CMU-b2 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c300] CMU_4.CSR          = 0x00000000
+CMU-b2 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c310] CMU_4.ISR          = 0x0000000f
+CMU-b2 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c340] CMU_5.CSR          = 0x00000000
+CMU-b2 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c350] CMU_5.ISR          = 0x0000000f
+CMU-b2 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c380] CMU_6.CSR          = 0x00000000
+CMU-b2 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c390] CMU_6.ISR          = 0x0000000f
+CMU-b2 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c3c0] CMU_7.CSR          = 0x00000000
+CMU-b2 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c3d0] CMU_7.ISR          = 0x0000000f
+CMU-b2 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c400] CMU_8.CSR          = 0x00000000
+CMU-b2 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c410] CMU_8.ISR          = 0x0000000f
+CMU-b3 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c200] CMU_0.CSR          = 0x00000000
+CMU-b3 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c210] CMU_0.ISR          = 0x0000000f
+CMU-b3 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c240] CMU_1.CSR          = 0x00000000
+CMU-b3 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c250] CMU_1.ISR          = 0x0000000f
+CMU-b3 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c280] CMU_2.CSR          = 0x00000000
+CMU-b3 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c290] CMU_2.ISR          = 0x0000000f
+CMU-b3 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c2c0] CMU_3.CSR          = 0x00000000
+CMU-b3 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c2d0] CMU_3.ISR          = 0x0000000f
+CMU-b3 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c300] CMU_4.CSR          = 0x00000000
+CMU-b3 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c310] CMU_4.ISR          = 0x0000000f
+CMU-b3 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c340] CMU_5.CSR          = 0x00000000
+CMU-b3 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c350] CMU_5.ISR          = 0x0000000f
+CMU-b3 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c380] CMU_6.CSR          = 0x00000000
+CMU-b3 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c390] CMU_6.ISR          = 0x0000000f
+CMU-b3 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c3c0] CMU_7.CSR          = 0x00000000
+CMU-b3 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c3d0] CMU_7.ISR          = 0x0000000f
+CMU-b3 store at 0x00813800 se_stw r5,0(r6)          [0xc3e6c400] CMU_8.CSR          = 0x00000000
+CMU-b3 store at 0x00813804 se_stw r4,16(r6)         [0xc3e6c410] CMU_8.ISR          = 0x0000000f
+PLLDIG-b1 store at 0x00813816 se_stw r7,0(r5)          [0xffe74000] PLLDIG.PLL0CR      = 0x00000000
+PLLDIG-b1 store at 0x0081381e se_stw r7,32(r5)         [0xffe74020] PLLDIG.PLL1CR      = 0x00000000
+PLLDIG-b1 store at 0x00813872 se_stw r7,8(r5)          [0xffe74008] PLLDIG.PLL0DV      = 0x2004200a
+PLLDIG-b1 store at 0x00813892 se_stw r7,0(r5)          [0xffe74000] PLLDIG.PLL0CR      = 0x00000300
+PLLDIG-b1 store at 0x008138c0 se_stw r7,40(r5)         [0xffe74028] PLLDIG.PLL1DV      = 0x0005000a
+PLLDIG-b1 store at 0x00813900 se_stw r6,48(r7)         [0xffe74030] PLLDIG.PLL1FD      = 0x40000000
+PLLDIG-b1 store at 0x00813934 se_stw r7,44(r6)         [0xffe7402c] PLLDIG.PLL1FM      = 0x00000000
+PLLDIG-b1 store at 0x00813954 se_stw r7,32(r6)         [0xffe74020] PLLDIG.PLL1CR      = 0x00000300
+PLLDIG-b2 store at 0x00813816 se_stw r7,0(r5)          [0xffe74000] PLLDIG.PLL0CR      = 0x00000000
+PLLDIG-b2 store at 0x0081381e se_stw r7,32(r5)         [0xffe74020] PLLDIG.PLL1CR      = 0x00000000
+PLLDIG-b2 store at 0x00813872 se_stw r7,8(r5)          [0xffe74008] PLLDIG.PLL0DV      = 0x2004200a
+PLLDIG-b2 store at 0x00813892 se_stw r7,0(r5)          [0xffe74000] PLLDIG.PLL0CR      = 0x00000300
+PLLDIG-b2 store at 0x008138c0 se_stw r7,40(r5)         [0xffe74028] PLLDIG.PLL1DV      = 0x0005000a
+PLLDIG-b2 store at 0x00813900 se_stw r6,48(r7)         [0xffe74030] PLLDIG.PLL1FD      = 0x40000000
+PLLDIG-b2 store at 0x00813934 se_stw r7,44(r6)         [0xffe7402c] PLLDIG.PLL1FM      = 0x00000000
+PLLDIG-b2 store at 0x00813954 se_stw r7,32(r6)         [0xffe74020] PLLDIG.PLL1CR      = 0x00000300
+PLLDIG-b3 store at 0x00813816 se_stw r7,0(r5)          [0xffe74000] PLLDIG.PLL0CR      = 0x00000000
+PLLDIG-b3 store at 0x0081381e se_stw r7,32(r5)         [0xffe74020] PLLDIG.PLL1CR      = 0x00000000
+PLLDIG-b3 store at 0x00813872 se_stw r7,8(r5)          [0xffe74008] PLLDIG.PLL0DV      = 0x2004200a
+PLLDIG-b3 store at 0x00813892 se_stw r7,0(r5)          [0xffe74000] PLLDIG.PLL0CR      = 0x00000300
+PLLDIG-b3 store at 0x008138c0 se_stw r7,40(r5)         [0xffe74028] PLLDIG.PLL1DV      = 0x0005000a
+PLLDIG-b3 store at 0x00813900 se_stw r6,48(r7)         [0xffe74030] PLLDIG.PLL1FD      = 0x40000000
+PLLDIG-b3 store at 0x00813934 se_stw r7,44(r6)         [0xffe7402c] PLLDIG.PLL1FM      = 0x00000000
+PLLDIG-b3 store at 0x00813954 se_stw r7,32(r6)         [0xffe74020] PLLDIG.PLL1CR      = 0x00000300
+SIUCLK-b1 store at 0x008137c4 e_stw r6,2468(r7)        [0xc3f909a4] SIU.HLT1           = 0x40000000
+SIUCLK-b1 store at 0x008137d6 e_stw r6,2492(r7)        [0xc3f909bc] SIU.HLT2           = 0x00000000
+SIUCLK-b1 store at 0x008137e2 e_stw r6,2464(r7)        [0xc3f909a0] SIU.SYSDIV         = 0x00000010
+SIUCLK-b1 store at 0x00813844 e_stw r7,2464(r4)        [0xc3f909a0] SIU.SYSDIV         = 0x00000010
+SIUCLK-b1 store at 0x008138a8 e_stw r7,2464(r4)        [0xc3f909a0] SIU.SYSDIV         = 0x04000010
+SIUCLK-b1 store at 0x008139ae e_stw r7,2464(r6)        [0xc3f909a0] SIU.SYSDIV         = 0x04003010
+SIUCLK-b1 store at 0x008139e0 e_stw r7,2464(r6)        [0xc3f909a0] SIU.SYSDIV         = 0x04003010
+SIUCLK-b1 store at 0x00813a52 e_stw r7,2464(r6)        [0xc3f909a0] SIU.SYSDIV         = 0x04003010
+SIUCLK-b1 store at 0x00813a96 e_stw r7,2464(r6)        [0xc3f909a0] SIU.SYSDIV         = 0x04003010
+SIUCLK-b1 store at 0x00813ac2 e_stw r7,2464(r6)        [0xc3f909a0] SIU.SYSDIV         = 0x04003010
+SIUCLK-b1 store at 0x00813b18 e_stw r7,2464(r6)        [0xc3f909a0] SIU.SYSDIV         = 0x04003110
+SIUCLK-b1 store at 0x00813b30 e_stw r7,2464(r6)        [0xc3f909a0] SIU.SYSDIV         = 0x04003110
+SIUCLK-b1 store at 0x00813e36 e_stw r6,2500(r7)        [0xc3f909c4] SIU.SDCLKCFG       = 0x00000009
+SIUCLK-b1 store at 0x00813e4c e_stw r6,2508(r7)        [0xc3f909cc] SIU.PSCLKCFG       = 0x00000000
+SIUCLK-b1 store at 0x00813e62 e_stw r6,2508(r7)        [0xc3f909cc] SIU.PSCLKCFG       = 0x00000000
+SIUCLK-b1 store at 0x00813b88 e_stw r7,2504(r6)        [0xc3f909c8] SIU.LFCLKCFG       = 0x00002000
+SIUCLK-b1 store at 0x00813e96 e_stw r6,2504(r7)        [0xc3f909c8] SIU.LFCLKCFG       = 0x00002000
+SIUCLK-b1 store at 0x00813eac e_stw r6,2436(r7)        [0xc3f90984] SIU.ECCR           = 0x00000001
+SIUCLK-b1 store at 0x00813ec0 e_stw r6,2436(r7)        [0xc3f90984] SIU.ECCR           = 0x00000081
+SIUCLK-b1 store at 0x00813ed4 e_stw r6,2436(r7)        [0xc3f90984] SIU.ECCR           = 0x00000080
+SIUCLK-b1 store at 0x00813ef0 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x50000000
+SIUCLK-b1 store at 0x00813f0e e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x58000000
+SIUCLK-b1 store at 0x00813f2c e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5c000000
+SIUCLK-b1 store at 0x00813f4a e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5e000000
+SIUCLK-b1 store at 0x00813f68 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f000000
+SIUCLK-b1 store at 0x00813f86 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f000000
+SIUCLK-b1 store at 0x00813fa4 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f000000
+SIUCLK-b1 store at 0x00813fc0 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f200000
+SIUCLK-b1 store at 0x00813fde e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f300000
+SIUCLK-b1 store at 0x00813ffa e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f380000
+SIUCLK-b1 store at 0x00814018 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f380000
+SIUCLK-b1 store at 0x00814034 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f388000
+SIUCLK-b1 store at 0x00814050 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38c000
+SIUCLK-b1 store at 0x0081406c e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38e000
+SIUCLK-b1 store at 0x00814088 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38f000
+SIUCLK-b1 store at 0x008140a4 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38f800
+SIUCLK-b1 store at 0x008140c0 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38fc00
+SIUCLK-b1 store at 0x008140dc e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38fe00
+SIUCLK-b1 store at 0x008140f8 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff00
+SIUCLK-b1 store at 0x00814116 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff80
+SIUCLK-b1 store at 0x00814134 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff80
+SIUCLK-b1 store at 0x00814152 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff80
+SIUCLK-b1 store at 0x00814170 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff80
+SIUCLK-b1 store at 0x0081418e e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff80
+SIUCLK-b1 store at 0x008141aa e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff80
+SIUCLK-b1 store at 0x008141bc e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff80
+SIUCLK-b1 store at 0x00813b9e e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x80000000
+SIUCLK-b1 store at 0x00813bbc e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x80000000
+SIUCLK-b1 store at 0x00813bda e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x80000000
+SIUCLK-b1 store at 0x00813bf8 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x80000000
+SIUCLK-b1 store at 0x00813c16 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x80000000
+SIUCLK-b1 store at 0x00813c34 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x80008000
+SIUCLK-b1 store at 0x00813c50 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000c000
+SIUCLK-b1 store at 0x00813c6e e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000e000
+SIUCLK-b1 store at 0x00813c8c e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000e200
+SIUCLK-b1 store at 0x00813caa e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000e300
+SIUCLK-b1 store at 0x00813cc8 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000e320
+SIUCLK-b1 store at 0x00813ce6 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000e330
+SIUCLK-b1 store at 0x00813d04 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000e332
+SIUCLK-b1 store at 0x00813d18 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000e333
+SIUCLK-b2 store at 0x008137c4 e_stw r6,2468(r7)        [0xc3f909a4] SIU.HLT1           = 0x40000000
+SIUCLK-b2 store at 0x008137d6 e_stw r6,2492(r7)        [0xc3f909bc] SIU.HLT2           = 0x00000000
+SIUCLK-b2 store at 0x008137e2 e_stw r6,2464(r7)        [0xc3f909a0] SIU.SYSDIV         = 0x00000010
+SIUCLK-b2 store at 0x00813844 e_stw r7,2464(r4)        [0xc3f909a0] SIU.SYSDIV         = 0x00000010
+SIUCLK-b2 store at 0x008138a8 e_stw r7,2464(r4)        [0xc3f909a0] SIU.SYSDIV         = 0x04000010
+SIUCLK-b2 store at 0x008139ae e_stw r7,2464(r6)        [0xc3f909a0] SIU.SYSDIV         = 0x04003010
+SIUCLK-b2 store at 0x008139e0 e_stw r7,2464(r6)        [0xc3f909a0] SIU.SYSDIV         = 0x04003010
+SIUCLK-b2 store at 0x00813a52 e_stw r7,2464(r6)        [0xc3f909a0] SIU.SYSDIV         = 0x04003010
+SIUCLK-b2 store at 0x00813a96 e_stw r7,2464(r6)        [0xc3f909a0] SIU.SYSDIV         = 0x04003010
+SIUCLK-b2 store at 0x00813ac2 e_stw r7,2464(r6)        [0xc3f909a0] SIU.SYSDIV         = 0x04003010
+SIUCLK-b2 store at 0x00813b18 e_stw r7,2464(r6)        [0xc3f909a0] SIU.SYSDIV         = 0x04003110
+SIUCLK-b2 store at 0x00813b30 e_stw r7,2464(r6)        [0xc3f909a0] SIU.SYSDIV         = 0x04003110
+SIUCLK-b2 store at 0x00813e36 e_stw r6,2500(r7)        [0xc3f909c4] SIU.SDCLKCFG       = 0x00000009
+SIUCLK-b2 store at 0x00813e4c e_stw r6,2508(r7)        [0xc3f909cc] SIU.PSCLKCFG       = 0x00000000
+SIUCLK-b2 store at 0x00813e62 e_stw r6,2508(r7)        [0xc3f909cc] SIU.PSCLKCFG       = 0x00000000
+SIUCLK-b2 store at 0x00813b88 e_stw r7,2504(r6)        [0xc3f909c8] SIU.LFCLKCFG       = 0x00002000
+SIUCLK-b2 store at 0x00813e96 e_stw r6,2504(r7)        [0xc3f909c8] SIU.LFCLKCFG       = 0x00002000
+SIUCLK-b2 store at 0x00813eac e_stw r6,2436(r7)        [0xc3f90984] SIU.ECCR           = 0x00000001
+SIUCLK-b2 store at 0x00813ec0 e_stw r6,2436(r7)        [0xc3f90984] SIU.ECCR           = 0x00000081
+SIUCLK-b2 store at 0x00813ed4 e_stw r6,2436(r7)        [0xc3f90984] SIU.ECCR           = 0x00000080
+SIUCLK-b2 store at 0x00813ef0 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x50000000
+SIUCLK-b2 store at 0x00813f0e e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x58000000
+SIUCLK-b2 store at 0x00813f2c e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5c000000
+SIUCLK-b2 store at 0x00813f4a e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5e000000
+SIUCLK-b2 store at 0x00813f68 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f000000
+SIUCLK-b2 store at 0x00813f86 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f000000
+SIUCLK-b2 store at 0x00813fa4 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f000000
+SIUCLK-b2 store at 0x00813fc0 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f200000
+SIUCLK-b2 store at 0x00813fde e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f300000
+SIUCLK-b2 store at 0x00813ffa e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f380000
+SIUCLK-b2 store at 0x00814018 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f380000
+SIUCLK-b2 store at 0x00814034 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f388000
+SIUCLK-b2 store at 0x00814050 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38c000
+SIUCLK-b2 store at 0x0081406c e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38e000
+SIUCLK-b2 store at 0x00814088 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38f000
+SIUCLK-b2 store at 0x008140a4 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38f800
+SIUCLK-b2 store at 0x008140c0 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38fc00
+SIUCLK-b2 store at 0x008140dc e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38fe00
+SIUCLK-b2 store at 0x008140f8 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff00
+SIUCLK-b2 store at 0x00814116 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff80
+SIUCLK-b2 store at 0x00814134 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff80
+SIUCLK-b2 store at 0x00814152 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff80
+SIUCLK-b2 store at 0x00814170 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff80
+SIUCLK-b2 store at 0x0081418e e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff80
+SIUCLK-b2 store at 0x008141aa e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff80
+SIUCLK-b2 store at 0x008141bc e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff80
+SIUCLK-b2 store at 0x00813b9e e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x80000000
+SIUCLK-b2 store at 0x00813bbc e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x80000000
+SIUCLK-b2 store at 0x00813bda e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x80000000
+SIUCLK-b2 store at 0x00813bf8 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x80000000
+SIUCLK-b2 store at 0x00813c16 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x80000000
+SIUCLK-b2 store at 0x00813c34 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x80008000
+SIUCLK-b2 store at 0x00813c50 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000c000
+SIUCLK-b2 store at 0x00813c6e e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000e000
+SIUCLK-b2 store at 0x00813c8c e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000e200
+SIUCLK-b2 store at 0x00813caa e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000e300
+SIUCLK-b2 store at 0x00813cc8 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000e320
+SIUCLK-b2 store at 0x00813ce6 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000e330
+SIUCLK-b2 store at 0x00813d04 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000e332
+SIUCLK-b2 store at 0x00813d18 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000e333
+SIUCLK-b3 store at 0x008137c4 e_stw r6,2468(r7)        [0xc3f909a4] SIU.HLT1           = 0x40000000
+SIUCLK-b3 store at 0x008137d6 e_stw r6,2492(r7)        [0xc3f909bc] SIU.HLT2           = 0x00000000
+SIUCLK-b3 store at 0x008137e2 e_stw r6,2464(r7)        [0xc3f909a0] SIU.SYSDIV         = 0x00000010
+SIUCLK-b3 store at 0x00813844 e_stw r7,2464(r4)        [0xc3f909a0] SIU.SYSDIV         = 0x00000010
+SIUCLK-b3 store at 0x008138a8 e_stw r7,2464(r4)        [0xc3f909a0] SIU.SYSDIV         = 0x04000010
+SIUCLK-b3 store at 0x008139ae e_stw r7,2464(r6)        [0xc3f909a0] SIU.SYSDIV         = 0x04003010
+SIUCLK-b3 store at 0x008139e0 e_stw r7,2464(r6)        [0xc3f909a0] SIU.SYSDIV         = 0x04003010
+SIUCLK-b3 store at 0x00813a52 e_stw r7,2464(r6)        [0xc3f909a0] SIU.SYSDIV         = 0x04003010
+SIUCLK-b3 store at 0x00813a96 e_stw r7,2464(r6)        [0xc3f909a0] SIU.SYSDIV         = 0x04003010
+SIUCLK-b3 store at 0x00813ac2 e_stw r7,2464(r6)        [0xc3f909a0] SIU.SYSDIV         = 0x04003010
+SIUCLK-b3 store at 0x00813b18 e_stw r7,2464(r6)        [0xc3f909a0] SIU.SYSDIV         = 0x04003110
+SIUCLK-b3 store at 0x00813b30 e_stw r7,2464(r6)        [0xc3f909a0] SIU.SYSDIV         = 0x04003110
+SIUCLK-b3 store at 0x00813e36 e_stw r6,2500(r7)        [0xc3f909c4] SIU.SDCLKCFG       = 0x00000009
+SIUCLK-b3 store at 0x00813e4c e_stw r6,2508(r7)        [0xc3f909cc] SIU.PSCLKCFG       = 0x00000000
+SIUCLK-b3 store at 0x00813e62 e_stw r6,2508(r7)        [0xc3f909cc] SIU.PSCLKCFG       = 0x00000000
+SIUCLK-b3 store at 0x00813b88 e_stw r7,2504(r6)        [0xc3f909c8] SIU.LFCLKCFG       = 0x00002000
+SIUCLK-b3 store at 0x00813e96 e_stw r6,2504(r7)        [0xc3f909c8] SIU.LFCLKCFG       = 0x00002000
+SIUCLK-b3 store at 0x00813eac e_stw r6,2436(r7)        [0xc3f90984] SIU.ECCR           = 0x00000001
+SIUCLK-b3 store at 0x00813ec0 e_stw r6,2436(r7)        [0xc3f90984] SIU.ECCR           = 0x00000081
+SIUCLK-b3 store at 0x00813ed4 e_stw r6,2436(r7)        [0xc3f90984] SIU.ECCR           = 0x00000080
+SIUCLK-b3 store at 0x00813ef0 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x50000000
+SIUCLK-b3 store at 0x00813f0e e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x58000000
+SIUCLK-b3 store at 0x00813f2c e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5c000000
+SIUCLK-b3 store at 0x00813f4a e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5e000000
+SIUCLK-b3 store at 0x00813f68 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f000000
+SIUCLK-b3 store at 0x00813f86 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f000000
+SIUCLK-b3 store at 0x00813fa4 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f000000
+SIUCLK-b3 store at 0x00813fc0 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f200000
+SIUCLK-b3 store at 0x00813fde e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f300000
+SIUCLK-b3 store at 0x00813ffa e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f380000
+SIUCLK-b3 store at 0x00814018 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f380000
+SIUCLK-b3 store at 0x00814034 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f388000
+SIUCLK-b3 store at 0x00814050 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38c000
+SIUCLK-b3 store at 0x0081406c e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38e000
+SIUCLK-b3 store at 0x00814088 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38f000
+SIUCLK-b3 store at 0x008140a4 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38f800
+SIUCLK-b3 store at 0x008140c0 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38fc00
+SIUCLK-b3 store at 0x008140dc e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38fe00
+SIUCLK-b3 store at 0x008140f8 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff00
+SIUCLK-b3 store at 0x00814116 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff80
+SIUCLK-b3 store at 0x00814134 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff80
+SIUCLK-b3 store at 0x00814152 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff80
+SIUCLK-b3 store at 0x00814170 e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff80
+SIUCLK-b3 store at 0x0081418e e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff80
+SIUCLK-b3 store at 0x008141aa e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff80
+SIUCLK-b3 store at 0x008141bc e_stw r7,2468(r6)        [0xc3f909a4] SIU.HLT1           = 0x5f38ff80
+SIUCLK-b3 store at 0x00813b9e e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x80000000
+SIUCLK-b3 store at 0x00813bbc e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x80000000
+SIUCLK-b3 store at 0x00813bda e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x80000000
+SIUCLK-b3 store at 0x00813bf8 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x80000000
+SIUCLK-b3 store at 0x00813c16 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x80000000
+SIUCLK-b3 store at 0x00813c34 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x80008000
+SIUCLK-b3 store at 0x00813c50 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000c000
+SIUCLK-b3 store at 0x00813c6e e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000e000
+SIUCLK-b3 store at 0x00813c8c e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000e200
+SIUCLK-b3 store at 0x00813caa e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000e300
+SIUCLK-b3 store at 0x00813cc8 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000e320
+SIUCLK-b3 store at 0x00813ce6 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000e330
+SIUCLK-b3 store at 0x00813d04 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000e332
+SIUCLK-b3 store at 0x00813d18 e_stw r7,2492(r6)        [0xc3f909bc] SIU.HLT2           = 0x8000e333
+SWT-b1 store at 0x008004ea e_stw r3,16(r4)          [0xfff34010] SWT_B.SR           = 0x0000c520
+SWT-b1 store at 0x008004f2 e_stw r3,16(r4)          [0xfff34010] SWT_B.SR           = 0x0000d928
+SWT-b1 store at 0x008004fe e_stw r3,0(r4)           [0xfff34000] SWT_B.CR           = 0xff00010a
+SWT-b1 store at 0x008004ea e_stw r3,16(r4)          [0xfff38010] SWT_A.SR           = 0x0000c520
+SWT-b1 store at 0x008004f2 e_stw r3,16(r4)          [0xfff38010] SWT_A.SR           = 0x0000d928
+SWT-b1 store at 0x008004fe e_stw r3,0(r4)           [0xfff38000] SWT_A.CR           = 0xff00010a
+SWT-b2 store at 0x008004ea e_stw r3,16(r4)          [0xfff34010] SWT_B.SR           = 0x0000c520
+SWT-b2 store at 0x008004f2 e_stw r3,16(r4)          [0xfff34010] SWT_B.SR           = 0x0000d928
+SWT-b2 store at 0x008004fe e_stw r3,0(r4)           [0xfff34000] SWT_B.CR           = 0xff00010a
+SWT-b2 store at 0x008004ea e_stw r3,16(r4)          [0xfff38010] SWT_A.SR           = 0x0000c520
+SWT-b2 store at 0x008004f2 e_stw r3,16(r4)          [0xfff38010] SWT_A.SR           = 0x0000d928
+SWT-b2 store at 0x008004fe e_stw r3,0(r4)           [0xfff38000] SWT_A.CR           = 0xff00010a
+SWT-b3 store at 0x008004ea e_stw r3,16(r4)          [0xfff34010] SWT_B.SR           = 0x0000c520
+SWT-b3 store at 0x008004f2 e_stw r3,16(r4)          [0xfff34010] SWT_B.SR           = 0x0000d928
+SWT-b3 store at 0x008004fe e_stw r3,0(r4)           [0xfff34000] SWT_B.CR           = 0xff00010a
+SWT-b3 store at 0x008004ea e_stw r3,16(r4)          [0xfff38010] SWT_A.SR           = 0x0000c520
+SWT-b3 store at 0x008004f2 e_stw r3,16(r4)          [0xfff38010] SWT_A.SR           = 0x0000d928
+SWT-b3 store at 0x008004fe e_stw r3,0(r4)           [0xfff38000] SWT_A.CR           = 0xff00010a
+
+== CMU: 18 distinct (store pc, register)
+  0x00813800 CMU_0.CSR          in the walk
+  0x00813800 CMU_1.CSR          in the walk
+  0x00813800 CMU_2.CSR          in the walk
+  0x00813800 CMU_3.CSR          in the walk
+  0x00813800 CMU_4.CSR          in the walk
+  0x00813800 CMU_5.CSR          in the walk
+  0x00813800 CMU_6.CSR          in the walk
+  0x00813800 CMU_7.CSR          in the walk
+  0x00813800 CMU_8.CSR          in the walk
+  0x00813804 CMU_0.ISR          in the walk
+  0x00813804 CMU_1.ISR          in the walk
+  0x00813804 CMU_2.ISR          in the walk
+  0x00813804 CMU_3.ISR          in the walk
+  0x00813804 CMU_4.ISR          in the walk
+  0x00813804 CMU_5.ISR          in the walk
+  0x00813804 CMU_6.ISR          in the walk
+  0x00813804 CMU_7.ISR          in the walk
+  0x00813804 CMU_8.ISR          in the walk
+== PLLDIG: 8 distinct (store pc, register)
+  0x00813816 PLLDIG.PLL0CR      in the walk
+  0x0081381e PLLDIG.PLL1CR      in the walk
+  0x00813872 PLLDIG.PLL0DV      in the walk
+  0x00813892 PLLDIG.PLL0CR      in the walk
+  0x008138c0 PLLDIG.PLL1DV      in the walk
+  0x00813900 PLLDIG.PLL1FD      in the walk
+  0x00813934 PLLDIG.PLL1FM      in the walk
+  0x00813954 PLLDIG.PLL1CR      in the walk
+== SIUCLK: 60 distinct (store pc, register)
+  0x008137c4 SIU.HLT1           in the walk
+  0x008137d6 SIU.HLT2           in the walk
+  0x008137e2 SIU.SYSDIV         in the walk
+  0x00813844 SIU.SYSDIV         in the walk
+  0x008138a8 SIU.SYSDIV         in the walk
+  0x008139ae SIU.SYSDIV         in the walk
+  0x008139e0 SIU.SYSDIV         in the walk
+  0x00813a52 SIU.SYSDIV         in the walk
+  0x00813a96 SIU.SYSDIV         in the walk
+  0x00813ac2 SIU.SYSDIV         in the walk
+  0x00813b18 SIU.SYSDIV         in the walk
+  0x00813b30 SIU.SYSDIV         in the walk
+  0x00813b88 SIU.LFCLKCFG       in the walk
+  0x00813b9e SIU.HLT2           in the walk
+  0x00813bbc SIU.HLT2           in the walk
+  0x00813bda SIU.HLT2           in the walk
+  0x00813bf8 SIU.HLT2           in the walk
+  0x00813c16 SIU.HLT2           in the walk
+  0x00813c34 SIU.HLT2           in the walk
+  0x00813c50 SIU.HLT2           in the walk
+  0x00813c6e SIU.HLT2           in the walk
+  0x00813c8c SIU.HLT2           in the walk
+  0x00813caa SIU.HLT2           in the walk
+  0x00813cc8 SIU.HLT2           in the walk
+  0x00813ce6 SIU.HLT2           in the walk
+  0x00813d04 SIU.HLT2           in the walk
+  0x00813d18 SIU.HLT2           in the walk
+  0x00813e36 SIU.SDCLKCFG       in the walk
+  0x00813e4c SIU.PSCLKCFG       in the walk
+  0x00813e62 SIU.PSCLKCFG       in the walk
+  0x00813e96 SIU.LFCLKCFG       in the walk
+  0x00813eac SIU.ECCR           in the walk
+  0x00813ec0 SIU.ECCR           in the walk
+  0x00813ed4 SIU.ECCR           in the walk
+  0x00813ef0 SIU.HLT1           in the walk
+  0x00813f0e SIU.HLT1           in the walk
+  0x00813f2c SIU.HLT1           in the walk
+  0x00813f4a SIU.HLT1           in the walk
+  0x00813f68 SIU.HLT1           in the walk
+  0x00813f86 SIU.HLT1           in the walk
+  0x00813fa4 SIU.HLT1           in the walk
+  0x00813fc0 SIU.HLT1           in the walk
+  0x00813fde SIU.HLT1           in the walk
+  0x00813ffa SIU.HLT1           in the walk
+  0x00814018 SIU.HLT1           in the walk
+  0x00814034 SIU.HLT1           in the walk
+  0x00814050 SIU.HLT1           in the walk
+  0x0081406c SIU.HLT1           in the walk
+  0x00814088 SIU.HLT1           in the walk
+  0x008140a4 SIU.HLT1           in the walk
+  0x008140c0 SIU.HLT1           in the walk
+  0x008140dc SIU.HLT1           in the walk
+  0x008140f8 SIU.HLT1           in the walk
+  0x00814116 SIU.HLT1           in the walk
+  0x00814134 SIU.HLT1           in the walk
+  0x00814152 SIU.HLT1           in the walk
+  0x00814170 SIU.HLT1           in the walk
+  0x0081418e SIU.HLT1           in the walk
+  0x008141aa SIU.HLT1           in the walk
+  0x008141bc SIU.HLT1           in the walk
+== SWT: 6 distinct (store pc, register)
+  0x008004ea SWT_A.SR           in the walk
+  0x008004ea SWT_B.SR           in the walk
+  0x008004f2 SWT_A.SR           in the walk
+  0x008004f2 SWT_B.SR           in the walk
+  0x008004fe SWT_A.CR           in the walk
+  0x008004fe SWT_B.CR           in the walk

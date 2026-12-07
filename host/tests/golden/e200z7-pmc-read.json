@@ -1,0 +1,37 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 pmc",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "idcode": "0x1837701d",
+      "pmc": [
+        0,
+        0,
+        0,
+        0
+      ],
+      "pmgc0": "0x00000000",
+      "pmlca": [
+        "0x00000000",
+        "0x00000000",
+        "0x00000000",
+        "0x00000000"
+      ],
+      "pmlcb": [
+        "0x00000000",
+        "0x00000000",
+        "0x00000000",
+        "0x00000000"
+      ],
+      "was_running": true
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 peek",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "addr": "0x00000000",
+      "idcode": "0x1837701d",
+      "ocr": "0x00000006",
+      "view": "mmu",
+      "was_running": true,
+      "words": [
+        "0xffffffff"
+      ]
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

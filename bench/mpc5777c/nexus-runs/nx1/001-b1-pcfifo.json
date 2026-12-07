@@ -1,0 +1,3 @@
+{"command":"e200 pcfifo","elapsed_ms":204,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"core":"running","idcode":"0x1837701d","targets":["0x0081ab2e","0x0081ab2e","0x0081ab2e","0x0081ab2e","0x0081ab2e","0x0081ab2e","0x0081ab2e","0x0081ab2e"]},"tck_khz":6000,"warnings":[]}
+
+(rc 0)

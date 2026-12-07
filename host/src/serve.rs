@@ -107,8 +107,8 @@ impl Session {
     /// Open a session on a probe (or a fake bench) and read its lock. Nothing on the target is touched.
     pub fn open(table: &'static [Cmd], probe: Option<&str>, fake: Option<&str>, max_level: Level, core: Option<Core>) -> Result<Session, Fail> {
         let mut bench = Bench::session(probe, fake);
-        let core = core.unwrap_or(if fake == Some("e200") { Core::E200 } else { Core::CortexM });
-        let mut link = bench.link()?;
+        let core = core.unwrap_or(if matches!(fake, Some("e200" | "e200z7" | "e200z7-c1reset" | "e200z7-sick" | "e200z7-ncf42" | "e200z7-vector")) { Core::E200 } else { Core::CortexM });
+        let mut link = bench.link_unchecked()?;
         let (probe_level, lock_note) = match crate::lock::usb::status(&mut *link) {
             Ok(s) => (s.level.map(lock_to_cli), Some(s.words())),
             Err(e) => (None, Some(format!("no lock on this probe's firmware ({e}): nothing refused by the probe"))),
@@ -169,6 +169,7 @@ impl Session {
             "part": Value::Null,
             "clocks": b.clocks,
             "clock_checks": b.clock_checks,
+            "flushes": b.flushes,
             "requests": self.requests,
             "uart_tap": b.tap.as_ref().map(|t| json!({"mask": t.mask, "baud": t.baud})),
             "pins_held": b.held.as_ref().map(|h| json!({"part": h.part_name()})),

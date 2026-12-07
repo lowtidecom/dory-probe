@@ -1,0 +1,6 @@
+trigger on GP14, high on edge 105 of a write of 0x7d3b0846 to 0x20010000, released after 150 cycles of 150000000 Hz (1000 ns)
+shot 1: fired
+shot 2: fired
+shot 3: fired
+3 of 3 shot(s) fired
+rc=0 wall=0.320s

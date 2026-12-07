@@ -128,7 +128,8 @@ fn normalise(v: &mut Value) {
     match v {
         Value::Object(m) => {
             for (k, x) in m.iter_mut() {
-                let timing = ["elapsed_ms", "seconds", "us", "secs"].contains(&k.as_str()) || k.ends_with("_s") || k.ends_with("_ms") || k.ends_with("_us") || k.ends_with("_secs");
+                // polls: how many times a watch read its register in its time, so a count of wall-clock too
+                let timing = ["elapsed_ms", "seconds", "us", "secs", "polls"].contains(&k.as_str()) || k.ends_with("_s") || k.ends_with("_ms") || k.ends_with("_us") || k.ends_with("_secs");
                 if timing && x.is_number() {
                     *x = Value::from(0);
                 } else if timing && x.is_array() {
@@ -305,11 +306,15 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200-doctor", &["e200", "doctor", "--fake", "e200"]),
     ("e200-id", &["e200", "id", "--fake", "e200", "--khz", "1000"]),
     ("e200-status-auto", &["e200", "status", "--fake", "e200"]),
+    ("e200-peek-auto", &["e200", "peek", "0x40000000", "--fake", "e200"]),
     ("e200-halt", &["e200", "halt", "--fake", "e200", "--khz", "1000"]),
     ("e200-go", &["e200", "go", "--fake", "e200", "--khz", "1000"]),
     ("e200-step", &["e200", "step", "2", "--fake", "e200", "--khz", "1000"]),
     ("e200-regs", &["e200", "regs", "--fake", "e200", "--khz", "1000"]),
     ("e200-set-pc", &["e200", "set-pc", "0x40000000", "--fake", "e200", "--khz", "1000"]),
+    ("e200-spr", &["e200", "spr", "mcsr", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200-pins", &["e200", "pins", "445,440,EMIOS14", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200-set-spr", &["e200", "set-spr", "sprg0", "0x1234", "--fake", "e200z7", "--khz", "1000"]),
     ("e200-reset", &["e200", "reset", "--fake", "e200", "--khz", "1000"]),
     ("e200-reset-halt", &["e200", "reset", "--halt", "--fake", "e200", "--khz", "1000"]),
     ("e200-break", &["e200", "break", "0x00003000", "--fake", "e200", "--khz", "1000"]),
@@ -322,13 +327,91 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200-profile", &["e200", "profile", "--samples", "3", "--fake", "e200", "--khz", "1000"]),
     ("e200-sample", &["e200", "sample", "0xC3F90004", "--count", "2", "--seconds", "0.01", "--fake", "e200", "--khz", "1000"]),
     ("e200-capture", &["e200", "capture", "0x40000000", "--count", "1", "--seconds", "0.05", "--fake", "e200", "--khz", "1000"]),
+    ("e200z7-capture-range-quiet", &["e200", "capture", "0xC3F80000", "--end", "0xC3F80114", "--count", "5", "--seconds", "0.05", "--quiet", "--fake", "e200z7", "--khz", "1000"]),
     ("e200-peek", &["e200", "peek", "0xC3F90004", "2", "--fake", "e200", "--khz", "1000"]),
+    ("e200z7-nexus-reg-rwa", &["e200", "nexus", "reg", "9", "0x40000100", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-nexus-write-double", &["e200", "nexus", "write", "0x40000100", "0x11111111", "0x22222222", "--double", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-nexus-write-word-unwritten", &["e200", "nexus", "write", "0x40000200", "0x1", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-nexus-read-flash", &["e200", "nexus", "read", "0x0", "32", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-profile", &["e200", "profile", "--samples", "3", "--gap-ms", "0", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-profile-halt", &["e200", "profile", "--samples", "3", "--halt", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-pcfifo", &["e200", "pcfifo", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-pmc-read", &["e200", "pmc", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-pmc-count", &["e200", "pmc", "--events", "insns,stores,taken,cycles", "--seconds", "0.01", "--word", "0x3000", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-pmc-five-events", &["e200", "pmc", "--events", "insns,stores,taken,cycles,loads", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-pmc-bad-event", &["e200", "pmc", "--events", "insns,fish", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200-pmc-not-z7", &["e200", "pmc", "--fake", "e200", "--khz", "1000"]),
+    ("e200z7-reset-entry", &["e200", "reset", "--halt", "--entry", "--fake", "e200z7-vector", "--khz", "1000"]),
+    ("e200z7-reset-entry-needs-halt", &["e200", "reset", "--entry", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200-reset-entry-not-z7", &["e200", "reset", "--halt", "--entry", "--fake", "e200", "--khz", "1000"]),
+    ("e200z7-bus-watch-nothing", &["e200", "nexus", "bus-watch", "0x40010300", "--write", "--seconds", "0.02", "--every-ms", "5", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-bus-watch-both-kinds", &["e200", "nexus", "bus-watch", "0x40010300", "--read", "--write", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200-bus-watch-not-mpc5777c", &["e200", "nexus", "bus-watch", "0x40010300", "--fake", "e200", "--khz", "1000"]),
+    ("e200z7-etpu-id", &["e200", "etpu", "id", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-etpu-status", &["e200", "etpu", "status", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-etpu-halt", &["e200", "etpu", "halt", "--engine", "c", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-etpu-step", &["e200", "etpu", "step", "3", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-etpu-step-go", &["e200", "etpu", "step", "--engine", "b", "--go", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-etpu-cbi", &["e200", "etpu", "cbi", "on", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-etpu-go", &["e200", "etpu", "go", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-etpu-break", &["e200", "etpu", "break", "0x80c", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-etpu-break-neither", &["e200", "etpu", "break", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-gdbserver-bad-port", &["e200", "gdbserver", "--port", "70000", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-etpu-regs-running", &["e200", "etpu", "regs", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-etpu-force-running", &["e200", "etpu", "force", "0xf7c0407f", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200-etpu-not-mpc5777c", &["e200", "etpu", "status", "--fake", "e200", "--khz", "1000"]),
+    ("e200z7-halt-both-tb", &["e200", "halt", "--both", "--tb", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-status-both", &["e200", "status", "--both", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-go-both-running", &["e200", "go", "--both", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-step-both-running", &["e200", "step", "2", "--both", "--fake", "e200z7", "--khz", "1000"]),
+    // G7398: a Core1 halt with lockstep on (the fakes' SIU_LOCKSTEP LSE 1)
+    ("e200z7-dis-bad-addr", &["e200", "dis", "0xZZ", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-safety", &["e200", "safety", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-edma", &["e200", "edma", "--fake", "e200z7", "--khz", "1000", "--channel", "0,63"]),
+    ("e200z7-coverage-none", &["e200", "coverage", "--fake", "e200z7", "--khz", "1000", "--seconds", "0"]),
+    ("e200z7-top", &["e200", "top", "--samples", "5", "--gap-ms", "0", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-top-c1reset", &["e200", "top", "--samples", "5", "--gap-ms", "0", "--fake", "e200z7-c1reset", "--khz", "1000"]),
+    ("e200z7-halt-cpu1", &["e200", "halt", "--cpu", "1", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-halt-cpu1-ncf42", &["e200", "halt", "--cpu", "1", "--fake", "e200z7-ncf42", "--khz", "1000"]),
+    ("e200z7-halt-cpu1-ncf42-force", &["e200", "halt", "--cpu", "1", "--force", "--fake", "e200z7-ncf42", "--khz", "1000"]),
+    ("e200z7-halt-both-ncf42", &["e200", "halt", "--both", "--fake", "e200z7-ncf42", "--khz", "1000"]),
+    ("e200z7-break-cpu1-ncf42", &["e200", "break", "0x40010800", "--cpu", "1", "--fake", "e200z7-ncf42", "--khz", "1000"]),
+    ("e200z7-gdbserver-cpu1-c1reset", &["e200", "gdbserver", "--cpu", "1", "--port", "0", "--fake", "e200z7-c1reset", "--khz", "1000"]),
+    ("e200z7-gdbserver-cpu2", &["e200", "gdbserver", "--cpu", "2", "--port", "0", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-halt-cpu0-ncf42", &["e200", "halt", "--fake", "e200z7-ncf42", "--khz", "1000"]),
+    // a hidden halt (clear's while_halted, lockstep-guard.md run 2) is refused the same way; a command that doesn't halt isn't
+    ("e200z7-clear-cpu1-ncf42", &["e200", "clear", "--cpu", "1", "--fake", "e200z7-ncf42", "--khz", "1000"]),
+    ("e200z7-status-cpu1-ncf42", &["e200", "status", "--cpu", "1", "--fake", "e200z7-ncf42", "--khz", "1000"]),
+    ("e200-halt-both-not-mpc5777c", &["e200", "halt", "--both", "--fake", "e200", "--khz", "1000"]),
+    ("e200-pcfifo-not-z7", &["e200", "pcfifo", "--fake", "e200", "--khz", "1000"]),
+    ("e200z7-count-dac", &["e200", "count", "--dac", "0x40000100", "--write", "--seconds", "0.01", "--every", "0.005", "--word", "0x3000", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-count-insns", &["e200", "count", "--insns", "--seconds", "0.01", "--every", "1", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-count-two-kinds", &["e200", "count", "--insns", "--irqs", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-nexus-watch-no-hit", &["e200", "nexus", "watch", "0x40000100", "--write", "--seconds", "0.01", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-peek-running", &["e200", "peek", "0xC3F90004", "2", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-peek-view-nexus", &["e200", "peek", "0x0", "2", "--view", "nexus", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-peek-view-cached", &["e200", "peek", "0x0", "2", "--view", "cached", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-peek-view-mmu", &["e200", "peek", "0x0", "--view", "mmu", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200-peek-view-not-z7", &["e200", "peek", "0x0", "--view", "cached", "--fake", "e200", "--khz", "1000"]),
+    ("e200z7-flash", &["flash", "e200.bin", "0x00801000", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-check-pins", &["check", "--pins", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-flash-plan", &["flash", "plan", "e200.bin", "0x00801000", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-flash-verify", &["flash", "verify", "e200.bin", "0x00801000", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-flash-erase", &["flash", "erase", "0x00800000", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-flash-erase-cse-refused", &["flash", "erase", "0x00600000", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-flash-shadow-refused", &["flash", "e200.bin", "0x00801000", "--shadow", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200-exec-e-ori", &["e200", "exec", "0x1BFFD000", "--wbbr", "0x1234", "--ffra", "--fake", "e200", "--khz", "1000"]),
+    ("e200-once-jtag-id", &["e200", "once", "0x02", "--fake", "e200", "--khz", "1000"]),
+    ("e200-once-iac2-halted", &["e200", "once", "0x21", "0x40000100", "--halted", "--fake", "e200", "--khz", "1000"]),
     ("e200-poke", &["e200", "poke", "0x40000000", "0x11223344", "0x55667788", "--fake", "e200", "--khz", "1000"]),
     ("e200-read", &["e200", "read", "0xC3F90004", "8", "--fake", "e200", "--khz", "1000"]),
     ("e200-load", &["e200", "load", "e200.bin", "--at", "0x40000000", "--fake", "e200", "--khz", "1000"]),
     ("e200-run-ram", &["e200", "run-ram", "e200.bin", "--at", "0x40000000", "--fake", "e200", "--khz", "1000"]),
     ("e200-stub", &["e200", "stub", "--image", "e200-stub.json", "add:40:2", "add:0x10:0x20", "--fake", "e200", "--khz", "1000"]),
     ("e200-trace", &["e200", "trace", "e200.bin", "--at", "0x40000000", "--steps", "2", "--fill", "0x40000100:16", "--out", "trace.json", "--fake", "e200", "--khz", "1000"]),
+    ("e200z7-ecc-inject", &["e200", "ecc-inject", "0x00840100", "--first", "FFFFFFFF_FFFFFFFE", "--second", "FFFFFFFF_FFFFFFFC", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-ecc-inject-large0-refused", &["e200", "ecc-inject", "0x00800100", "--first", "FFFFFFFF_FFFFFFFE", "--second", "FFFFFFFF_FFFFFFFC", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-trace", &["e200", "trace", "e200.bin", "--at", "0x40000000", "--steps", "2", "--out", "trace.json", "--fake", "e200z7", "--khz", "1000"]),
     ("flash-e200-write", &["flash", "e200.bin", "0x00040000", "--fake", "e200", "--khz", "1000"]),
     ("flash-e200-write-shadow-refused", &["flash", "e200.bin", "0x00203E00", "--fake", "e200", "--khz", "1000"]),
     ("flash-e200-verify", &["flash", "verify", "e200.bin", "0x00040000", "--fake", "e200", "--khz", "1000"]),
@@ -540,4 +623,503 @@ fn parts_dir_and_part() {
     let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
     assert_eq!(j["part"]["name"], "mpc5606b");
     assert!(j["part"]["by"].as_str().unwrap().starts_with("--part mpc5606b; the chain read IDCODEs 0x4ba00477 0x06419041"), "{}", j["part"]);
+}
+
+fn unhex_t(s: &str) -> Vec<u8> {
+    (0..s.len()).step_by(2).map(|i| u8::from_str_radix(&s[i..i + 2], 16).unwrap()).collect()
+}
+
+/// `e200 gdbserver --allow-ncf42` on the fake z7, driven over TCP as gdb would: both cores as threads, both halted,
+/// registers, memory, a breakpoint, flash through vFlash, a step, detach
+#[test]
+fn e200_gdbserver_on_the_fake_z7() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::process::Stdio;
+    let mut child = Command::new(DORY)
+        .args(["e200", "gdbserver", "--allow-ncf42", "--port", "0", "--fake", "e200z7", "--khz", "1000", "--json"])
+        .current_dir(fixtures())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut err = BufReader::new(child.stderr.take().unwrap());
+    let mut line = String::new();
+    let port: u16 = loop {
+        line.clear();
+        assert!(err.read_line(&mut line).unwrap() > 0, "dory ended before it listened");
+        if let Some(p) = line.split("127.0.0.1:").nth(1) {
+            break p.split(|c: char| !c.is_ascii_digit()).next().unwrap().parse().unwrap();
+        }
+    };
+    assert!(line.contains("2 cores"), "{line}");
+    let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let mut ask = |body: &str| -> String {
+        let sum = body.bytes().fold(0u8, |a, b| a.wrapping_add(b));
+        write!(c, "${body}#{sum:02x}").unwrap();
+        let mut b = [0u8; 1];
+        c.read_exact(&mut b).unwrap();
+        assert_eq!(b[0], b'+', "{body}: not acked");
+        let mut r = Vec::new();
+        loop {
+            c.read_exact(&mut b).unwrap();
+            if b[0] == b'$' {
+                break;
+            }
+        }
+        loop {
+            c.read_exact(&mut b).unwrap();
+            if b[0] == b'#' {
+                break;
+            }
+            r.push(b[0]);
+        }
+        let mut cs = [0u8; 2];
+        c.read_exact(&mut cs).unwrap();
+        c.write_all(b"+").unwrap();
+        String::from_utf8(r).unwrap()
+    };
+    assert!(ask("qSupported:multiprocess+").contains("qXfer:features:read+"));
+    assert!(ask("qXfer:features:read:target.xml:0,fff").contains("org.gnu.gdb.power.core"));
+    assert_eq!(ask("qfThreadInfo"), "m1,2");
+    assert_eq!(ask("?"), "T05thread:1;");
+    let g0 = ask("g");
+    assert_eq!(g0.len(), 38 * 8, "{g0}");
+    assert_eq!(ask("Hg2"), "OK");
+    let g1 = ask("g");
+    assert_eq!(g1.len(), 38 * 8);
+    assert_ne!(&g0[32 * 8..33 * 8], &g1[32 * 8..33 * 8], "both cores at the same pc: thread 2 isn't Core1");
+    assert_eq!(ask("P5=12345678"), "OK");
+    assert_eq!(ask("p5"), "12345678");
+    // whole words first (SRAM ECC: a part word is read, merged and written, and unwritten SRAM can't be read)
+    assert_eq!(ask("M40000100,8:0102030405060708"), "OK");
+    assert_eq!(ask("M40000105,2:a6a7"), "OK");
+    assert_eq!(ask("m40000101,6"), "02030405a6a7");
+    assert_eq!(ask("Z0,40000200,4"), "OK");
+    // the code flash: in gdb's memory map, and `load`'s vFlash packets program it (flash_c55, the fake's C55)
+    assert!(ask("qSupported:multiprocess+").contains("qXfer:memory-map:read+"));
+    let mut map = String::new();
+    loop {
+        let r = ask(&format!("qXfer:memory-map:read::{:x},fff", map.len()));
+        map += &r[1..];
+        if r.starts_with('l') {
+            break;
+        }
+    }
+    assert!(map.contains("<memory type=\"flash\" start=\"0x800000\" length=\"0x40000\"><property name=\"blocksize\">0x40000</property>"), "{map}");
+    assert!(map.contains("<memory type=\"ram\" start=\"0x1000000\" length=\"0xff000000\"/>"), "{map}");
+    assert!(map.ends_with("</memory-map>
+"), "{map}");
+    assert_eq!(ask("vFlashErase:800000,40000"), "OK");
+    assert_eq!(ask("vFlashWrite:801000:"), "OK");
+    assert_eq!(ask("vFlashDone"), "OK");
+    assert_eq!(ask("m801000,8"), "0102030405060708");
+    assert_eq!(ask("m800ff8,8"), "ffffffffffffffff");
+    assert!(String::from_utf8(unhex_t(&ask("qRcmd,666c617368"))).unwrap().contains("Program"));
+    // outside the part file's flash areas: refused
+    assert!(ask("vFlashErase:40000000,4000").starts_with('E'));
+    assert!(ask("qRcmd,737461747573").len() > 10);
+    // the newer monitor commands answer on the fake (text back), and a wrong one names them all
+    let mon = |ask: &mut dyn FnMut(&str) -> String, c: &str| -> String {
+        let r = ask(&format!("qRcmd,{}", c.bytes().map(|b| format!("{b:02x}")).collect::<String>()));
+        assert!(!r.starts_with('E'), "monitor {c}: {r}");
+        String::from_utf8(unhex_t(&r)).unwrap()
+    };
+    assert!(mon(&mut ask, "safety").contains("FCCU"), "monitor safety");
+    assert!(mon(&mut ask, "edma").contains("eDMA_A"), "monitor edma");
+    assert!(mon(&mut ask, "edma b").contains("eDMA_B"), "monitor edma b");
+    assert!(mon(&mut ask, "etpu status").contains("DID"), "monitor etpu status");
+    assert!(ask("qRcmd,6e6f7065").starts_with('E') || String::from_utf8(unhex_t(&ask("qRcmd,6e6f7065"))).unwrap().contains("etpu status"));
+    // Core1 runs two `e_b .` words from 0x4001_0800 (fake_e200.rs): the pc set to the second, a step stays there
+    assert_eq!(&g1[32 * 8..33 * 8], "40010800");
+    assert_eq!(ask("P40=40010804"), "OK");
+    assert_eq!(ask("p40"), "40010804");
+    assert_eq!(ask("s"), "T05thread:2;");
+    assert_eq!(ask("p40"), "40010804");
+    assert!(mon(&mut ask, "reset halt").contains("reset into debug"), "monitor reset halt");
+    assert_eq!(ask("D"), "OK");
+    let mut out = String::new();
+    child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+    assert!(child.wait().unwrap().success(), "{out}");
+    assert!(out.contains("\"cores\":2"), "{out}");
+}
+
+/// `e200 safety --watch` on the fake: the report once, polls at the interval, nothing changes on a fake that holds
+/// still, and the JSON says how many polls and none failed
+#[test]
+fn e200_safety_watch_on_the_fake() {
+    let o = dory(&["e200", "safety", "--watch", "--seconds", "0.5", "--interval-ms", "100", "--fake", "e200z7", "--khz", "1000", "--json"]);
+    assert_eq!(o.code, 0, "{}", o.stdout);
+    let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+    let r = &j["result"];
+    assert!(r["polls"].as_u64().unwrap() >= 3, "{r}");
+    assert_eq!(r["failed_polls"], 0, "{r}");
+    assert_eq!(r["changes"].as_array().unwrap().len(), 0, "{r}");
+    assert!(r["last"]["fccu"]["state"].is_string(), "{r}");
+    let t = dory(&["e200", "safety", "--watch", "--seconds", "0.3", "--interval-ms", "100", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("watching every 100 ms for 0.3 s; only changes from here"), "{}", t.stdout);
+}
+
+/// `e200 gdbserver` with Core1 running: Core0 is thread 1 with everything, Core1 thread 2 read-only (as --cpu 1).
+/// Core0 halts, steps, takes writes and a breakpoint; on thread 2 the pc comes from the PC FIFO, memory over Nexus,
+/// and a step or write is refused; a continue runs Core0 alone; Core1 is never halted (no DEBUG in its OSR)
+#[test]
+fn e200_gdbserver_core0_full_core1_read_only() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::process::Stdio;
+    let mut child = Command::new(DORY)
+        .args(["e200", "gdbserver", "--port", "0", "--fake", "e200z7", "--khz", "1000", "--json"])
+        .current_dir(fixtures())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut err = BufReader::new(child.stderr.take().unwrap());
+    let mut line = String::new();
+    let port: u16 = loop {
+        line.clear();
+        assert!(err.read_line(&mut line).unwrap() > 0, "dory ended before it listened");
+        if let Some(p) = line.split("127.0.0.1:").nth(1) {
+            break p.split(|c: char| !c.is_ascii_digit()).next().unwrap().parse().unwrap();
+        }
+    };
+    assert!(line.contains("Core0 as thread 1, Core1 read-only as thread 2"), "{line}");
+    let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let mut ask = |body: &str| -> String {
+        let sum = body.bytes().fold(0u8, |a, b| a.wrapping_add(b));
+        write!(c, "${body}#{sum:02x}").unwrap();
+        let mut b = [0u8; 1];
+        c.read_exact(&mut b).unwrap();
+        assert_eq!(b[0], b'+', "{body}: not acked");
+        let mut r = Vec::new();
+        loop {
+            c.read_exact(&mut b).unwrap();
+            if b[0] == b'$' {
+                break;
+            }
+        }
+        loop {
+            c.read_exact(&mut b).unwrap();
+            if b[0] == b'#' {
+                break;
+            }
+            r.push(b[0]);
+        }
+        let mut cs = [0u8; 2];
+        c.read_exact(&mut cs).unwrap();
+        c.write_all(b"+").unwrap();
+        String::from_utf8(r).unwrap()
+    };
+    assert_eq!(ask("qfThreadInfo"), "m1,2");
+    assert_eq!(String::from_utf8(unhex_t(&ask("qThreadExtraInfo,1"))).unwrap(), "Core0");
+    assert_eq!(String::from_utf8(unhex_t(&ask("qThreadExtraInfo,2"))).unwrap(), "Core1, read-only");
+    assert_eq!(ask("?"), "T05thread:1;");
+    // thread 1: Core0, halted, everything there and writable
+    let g0 = ask("g");
+    assert_eq!(g0.len(), 38 * 8, "{g0}");
+    assert!(!g0.contains('x'), "{g0}");
+    assert_eq!(ask("P5=12345678"), "OK");
+    assert_eq!(ask("p5"), "12345678");
+    assert_eq!(ask("M40000100,8:0102030405060708"), "OK");
+    assert_eq!(ask("m40000100,8"), "0102030405060708");
+    // thread 2: Core1, the pc only, memory over its Nexus, nothing changed or stopped
+    assert_eq!(ask("Hg2"), "OK");
+    let g1 = ask("g");
+    assert_eq!(&g1[..8], "xxxxxxxx", "r0 should be unavailable: {g1}");
+    assert!(!g1[32 * 8..33 * 8].contains('x'), "the pc should be there: {g1}");
+    let m = ask("m40010800,8");
+    assert_eq!(m.len(), 16, "{m}");
+    for p in ["P5=12345678", "M40000100,4:01020304"] {
+        let r = ask(p);
+        assert!(r.starts_with("E.") && r.contains("read-only"), "{p}: {r}");
+    }
+    assert_eq!(ask("Hc2"), "OK");
+    let r = ask("s");
+    assert!(r.starts_with("E.") && r.contains("read-only"), "s on thread 2: {r}");
+    // a breakpoint goes on Core0 alone
+    assert_eq!(ask("Hg1"), "OK");
+    assert_eq!(ask("Hc1"), "OK");
+    assert_eq!(ask("Z0,40000200,4"), "OK");
+    assert_eq!(ask("z0,40000200,4"), "OK");
+    assert_eq!(ask("s"), "T05thread:1;");
+    let st = String::from_utf8(unhex_t(&ask("qRcmd,737461747573"))).unwrap();
+    assert!(st.contains("core 0: OSR") && st.contains("core 1: OSR") && st.contains("read-only"), "{st}");
+    let c1 = st.lines().find(|l| l.starts_with("core 1")).unwrap();
+    assert!(!c1.contains("DEBUG"), "{st}");
+    assert!(st.contains("breakpoints (IAC, on Core0)"), "{st}");
+    // watchpoints on Core0's DACs: a loop at 0x4000_0300 that loads, then stores, the word at 0x4000_0400
+    assert_eq!(ask("M40000300,10:50e6000054a6000079fffff800000000"), "OK");
+    assert_eq!(ask("M40000400,8:0000000000000000"), "OK");
+    assert_eq!(ask("P5=12345678"), "OK");
+    assert_eq!(ask("P6=40000400"), "OK");
+    assert_eq!(ask("P40=40000300"), "OK");
+    assert!(ask("Z2,40000400,8").starts_with("E."), "8 bytes is more than one DAC");
+    assert_eq!(ask("Z2,40000400,4"), "OK");
+    let st = String::from_utf8(unhex_t(&ask("qRcmd,737461747573"))).unwrap();
+    assert!(st.contains("watchpoints (DAC, on Core0): 0x40000400 write"), "{st}");
+    assert_eq!(ask("c"), "T05watch:40000400;thread:1;");
+    assert_eq!(ask("m40000400,4"), "12345678");
+    assert_eq!(ask("z2,40000400,4"), "OK");
+    assert_eq!(ask("Z3,40000400,4"), "OK");
+    assert_eq!(ask("c"), "T05rwatch:40000400;thread:1;");
+    assert_eq!(ask("z3,40000400,4"), "OK");
+    assert_eq!(ask("Z4,40000400,4"), "OK");
+    assert_eq!(ask("c"), "T05awatch:40000400;thread:1;");
+    // two DACs: a third watchpoint is refused
+    assert_eq!(ask("Z2,40000500,4"), "OK");
+    assert!(ask("Z2,40000600,4").starts_with("E."));
+    assert_eq!(ask("z2,40000500,4"), "OK");
+    assert_eq!(ask("D"), "OK");
+    let mut out = String::new();
+    child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+    assert!(child.wait().unwrap().success(), "{out}");
+    assert!(out.contains("\"core1\":\"read-only\""), "{out}");
+}
+
+/// `e200 gdbserver --cpu 1`: Core1 read-only. gdb gets memory and the pc (the rest 'x', unavailable); a continue, a
+/// step, a breakpoint, a write and a register write are refused, and the core is never halted (OSR without DEBUG at
+/// the end)
+#[test]
+fn e200_gdbserver_core1_read_only() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::process::Stdio;
+    let mut child = Command::new(DORY)
+        .args(["e200", "gdbserver", "--cpu", "1", "--port", "0", "--fake", "e200z7", "--khz", "1000", "--json"])
+        .current_dir(fixtures())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut err = BufReader::new(child.stderr.take().unwrap());
+    let mut line = String::new();
+    let port: u16 = loop {
+        line.clear();
+        assert!(err.read_line(&mut line).unwrap() > 0, "dory ended before it listened");
+        if let Some(p) = line.split("127.0.0.1:").nth(1) {
+            break p.split(|c: char| !c.is_ascii_digit()).next().unwrap().parse().unwrap();
+        }
+    };
+    assert!(line.contains("Core1 read-only"), "{line}");
+    let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let mut ask = |body: &str| -> String {
+        let sum = body.bytes().fold(0u8, |a, b| a.wrapping_add(b));
+        write!(c, "${body}#{sum:02x}").unwrap();
+        let mut b = [0u8; 1];
+        c.read_exact(&mut b).unwrap();
+        assert_eq!(b[0], b'+', "{body}: not acked");
+        let mut r = Vec::new();
+        loop {
+            c.read_exact(&mut b).unwrap();
+            if b[0] == b'$' {
+                break;
+            }
+        }
+        loop {
+            c.read_exact(&mut b).unwrap();
+            if b[0] == b'#' {
+                break;
+            }
+            r.push(b[0]);
+        }
+        let mut cs = [0u8; 2];
+        c.read_exact(&mut cs).unwrap();
+        c.write_all(b"+").unwrap();
+        String::from_utf8(r).unwrap()
+    };
+    assert_eq!(ask("qfThreadInfo"), "m1");
+    assert_eq!(String::from_utf8(unhex_t(&ask("qThreadExtraInfo,1"))).unwrap(), "Core1, read-only");
+    assert_eq!(ask("?"), "T05thread:1;");
+    let g = ask("g");
+    assert_eq!(g.len(), 38 * 8, "{g}");
+    assert_eq!(&g[..8], "xxxxxxxx", "r0 should be unavailable: {g}");
+    assert!(!g[32 * 8..33 * 8].contains('x'), "the pc should be there: {g}");
+    assert_eq!(ask("p3"), "xxxxxxxx");
+    // Core1's loop in the fake (fake_e200.rs): two `e_b .` words from 0x4001_0800, read over Nexus
+    let m = ask("m40010800,8");
+    assert_eq!(m.len(), 16, "{m}");
+    assert!(!m.starts_with('E'), "{m}");
+    for p in ["c", "s", "Z0,40010800,4", "M40000100,4:01020304", "P5=12345678"] {
+        let r = ask(p);
+        assert!(r.starts_with("E.") && r.contains("read-only"), "{p}: {r}");
+    }
+    let st = String::from_utf8(unhex_t(&ask("qRcmd,737461747573"))).unwrap();
+    assert!(st.contains("core 1: OSR") && !st.contains("DEBUG"), "{st}");
+    assert_eq!(ask("D"), "OK");
+    let mut out = String::new();
+    child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+    assert!(child.wait().unwrap().success(), "{out}");
+    assert!(out.contains("\"read_only\":true"), "{out}");
+}
+
+/// The DEVB's stock image leaves Core1 held in reset (OSR 0x241): it can't be halted, so the gdbserver serves Core0
+/// alone, and `load` still reaches the flash
+#[test]
+fn e200_gdbserver_with_core1_in_reset() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::process::Stdio;
+    let mut child = Command::new(DORY)
+        .args(["e200", "gdbserver", "--port", "0", "--fake", "e200z7-c1reset", "--khz", "1000", "--json"])
+        .current_dir(fixtures())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut err = BufReader::new(child.stderr.take().unwrap());
+    let mut line = String::new();
+    let port: u16 = loop {
+        line.clear();
+        assert!(err.read_line(&mut line).unwrap() > 0, "dory ended before it listened");
+        if let Some(p) = line.split("127.0.0.1:").nth(1) {
+            break p.split(|c: char| !c.is_ascii_digit()).next().unwrap().parse().unwrap();
+        }
+    };
+    assert!(line.contains("1 core "), "{line}");
+    let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let mut ask = |body: &str| -> String {
+        let sum = body.bytes().fold(0u8, |a, b| a.wrapping_add(b));
+        write!(c, "${body}#{sum:02x}").unwrap();
+        let mut b = [0u8; 1];
+        c.read_exact(&mut b).unwrap();
+        assert_eq!(b[0], b'+', "{body}: not acked");
+        let mut r = Vec::new();
+        loop {
+            c.read_exact(&mut b).unwrap();
+            if b[0] == b'$' {
+                break;
+            }
+        }
+        loop {
+            c.read_exact(&mut b).unwrap();
+            if b[0] == b'#' {
+                break;
+            }
+            r.push(b[0]);
+        }
+        let mut cs = [0u8; 2];
+        c.read_exact(&mut cs).unwrap();
+        c.write_all(b"+").unwrap();
+        String::from_utf8(r).unwrap()
+    };
+    assert!(ask("qSupported:multiprocess+").contains("qXfer:memory-map:read+"));
+    assert_eq!(ask("qfThreadInfo"), "m1");
+    assert_eq!(ask("?"), "T05thread:1;");
+    assert_eq!(ask("g").len(), 38 * 8);
+    assert_eq!(ask("vFlashErase:800000,40000"), "OK");
+    assert_eq!(ask("vFlashWrite:801000:"), "OK");
+    assert_eq!(ask("vFlashDone"), "OK");
+    assert_eq!(ask("m801000,8"), "0102030405060708");
+    assert_eq!(ask("D"), "OK");
+    let mut out = String::new();
+    child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+    assert!(child.wait().unwrap().success(), "{out}");
+    assert!(out.contains("\"cores\":1") && out.contains("\"core1\":\"held in reset\""), "{out}");
+    assert!(out.contains("\"flashed\":["), "{out}");
+}
+
+/// gdb on a core too slow for stuffed instructions (the e200z7-sick fake): a register read fails, `monitor reset
+/// halt` gets it back (the pin reset, at the start clock), and then the registers read
+#[test]
+fn e200_gdbserver_monitor_reset_halt_on_a_sick_core() {
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::process::Stdio;
+    let mut child = Command::new(DORY)
+        .args(["e200", "gdbserver", "--port", "0", "--fake", "e200z7-sick", "--json"])
+        .current_dir(fixtures())
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut err = BufReader::new(child.stderr.take().unwrap());
+    let mut line = String::new();
+    let port: u16 = loop {
+        line.clear();
+        assert!(err.read_line(&mut line).unwrap() > 0, "dory ended before it listened");
+        if let Some(p) = line.split("127.0.0.1:").nth(1) {
+            break p.split(|c: char| !c.is_ascii_digit()).next().unwrap().parse().unwrap();
+        }
+    };
+    let mut c = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let mut ask = |body: &str| -> String {
+        let sum = body.bytes().fold(0u8, |a, b| a.wrapping_add(b));
+        write!(c, "${body}#{sum:02x}").unwrap();
+        let mut b = [0u8; 1];
+        c.read_exact(&mut b).unwrap();
+        assert_eq!(b[0], b'+', "{body}: not acked");
+        let mut r = Vec::new();
+        loop {
+            c.read_exact(&mut b).unwrap();
+            if b[0] == b'$' {
+                break;
+            }
+        }
+        loop {
+            c.read_exact(&mut b).unwrap();
+            if b[0] == b'#' {
+                break;
+            }
+            r.push(b[0]);
+        }
+        let mut cs = [0u8; 2];
+        c.read_exact(&mut cs).unwrap();
+        c.write_all(b"+").unwrap();
+        String::from_utf8(r).unwrap()
+    };
+    assert!(ask("qSupported:multiprocess+").contains("qXfer:memory-map:read+"));
+    assert!(ask("g").starts_with('E'), "the sick fake's registers read before the reset");
+    let hexed = |t: &str| t.bytes().map(|b| format!("{b:02x}")).collect::<String>();
+    let r = ask(&format!("qRcmd,{}", hexed("reset halt")));
+    assert!(!r.starts_with('E'), "monitor reset halt: {r}");
+    assert!(String::from_utf8(unhex_t(&r)).unwrap().contains("reset into debug"));
+    let g = ask("g");
+    assert_eq!(g.len(), 38 * 8, "{g}");
+    assert_eq!(ask("D"), "OK");
+    let mut out = String::new();
+    child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
+    assert!(child.wait().unwrap().success(), "{out}");
+}
+
+/// `e200 dis` on the fake's Core1 loop (two `e_b .` at 0x4001_0800): VLE by objdump. Skipped where there's no
+/// powerpc objdump (the golden table can't hold it: the text is binutils')
+#[test]
+fn e200_dis_vle_by_objdump() {
+    if dory_probe::vle_dis::find(None).is_none() {
+        eprintln!("no powerpc objdump: skipped");
+        return;
+    }
+    let out = Command::new(DORY).args(["e200", "dis", "0x40010800", "--count", "2", "--fake", "e200z7", "--khz", "1000", "--json"]).current_dir(fixtures()).output().unwrap();
+    let s = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{s}");
+    let v: serde_json::Value = serde_json::from_str(&s).unwrap();
+    let i = v["result"]["insns"].as_array().unwrap();
+    assert_eq!(i.len(), 2, "{s}");
+    assert_eq!(i[0]["addr"], "0x40010800");
+    assert_eq!(i[0]["at"], true);
+    assert!(i[0]["text"].as_str().unwrap().starts_with("e_b"), "{s}");
+}
+
+/// A core on a clock too slow for stuffed instructions (H's P159 left SIU_SYSDIV /16, overnight 2026-12-06): with no
+/// --khz, `status` and `reset --halt` don't run the TCK check and get through, and a command that does check goes on
+/// at the start clock with a warning rather than failing on the check
+#[test]
+fn a_sick_core_still_resets() {
+    let run = |a: &[&str]| {
+        let out = Command::new(DORY).args(a).args(["--fake", "e200z7-sick", "--json"]).current_dir(fixtures()).output().unwrap();
+        let s = String::from_utf8_lossy(&out.stdout).to_string();
+        (out.status.success(), serde_json::from_str::<serde_json::Value>(&s).unwrap_or(serde_json::Value::Null), s)
+    };
+    let (ok, v, s) = run(&["e200", "status"]);
+    assert!(ok, "{s}");
+    assert_eq!(v["result"]["halted"], true, "{s}");
+    assert_eq!(v["tck_khz"], 1000, "{s}");
+    let (ok, v, s) = run(&["e200", "reset", "--halt"]);
+    assert!(ok, "{s}");
+    assert_eq!(v["result"]["bam_mmu"], true, "{s}");
+    let (_, v, s) = run(&["e200", "regs"]);
+    let w = v["warnings"].as_array().unwrap();
+    assert!(w.iter().any(|x| x.as_str().unwrap_or("").starts_with("TCK check failed")), "{s}");
+    assert_eq!(v["result"]["tck"]["source"], "start clock: the check failed", "{s}");
 }

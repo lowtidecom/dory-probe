@@ -137,3 +137,13 @@ pub fn temp_dir() -> std::path::PathBuf {
     #[cfg(target_family = "wasm")]
     return std::path::PathBuf::from("/no-temp-on-the-page");
 }
+
+/// This process's id, for temp file names two dory processes mustn't share. The page has no processes (std's
+/// panics on wasm32): 0, and its temp folder is one no file system has anyway
+pub fn process_id() -> u32 {
+    #[cfg(not(target_family = "wasm"))]
+    #[allow(clippy::disallowed_methods)]
+    return std::process::id();
+    #[cfg(target_family = "wasm")]
+    return 0;
+}

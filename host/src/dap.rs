@@ -39,6 +39,8 @@ pub enum Error {
     Refused(String),
     /// The target took the access and refused it (an e200 load or store pre-empted by an exception)
     Fault(String),
+    /// The probe's firmware speaks another op table than this host (link.rs OPS): reflash it
+    Firmware(String),
 }
 
 impl Error {
@@ -51,6 +53,7 @@ impl Error {
             Error::Unsupported(_) => "unsupported",
             Error::Refused(_) => "refused_by_policy",
             Error::Fault(_) => "target_fault",
+            Error::Firmware(_) => "firmware_mismatch",
             // FAULT: the target answered and refused the access; no ACK at all: nothing there
             Error::Transfer { ack, .. } if ack.0 & 0x0F == 0x04 => "target_fault",
             Error::Transfer { ack, .. } if ack.0 & 0x0F == 0x07 => "no_target",
@@ -72,7 +75,7 @@ impl fmt::Display for Error {
             Error::Unsupported(s) => write!(f, "unsupported: {s}"),
             Error::Wire(s) => write!(f, "wire errors: {s}"),
             Error::NoProbe(s) | Error::ProbeBusy(s) | Error::Timeout(s) | Error::Fault(s) => write!(f, "transport: {s}"),
-            Error::Refused(s) => write!(f, "{s}"),
+            Error::Refused(s) | Error::Firmware(s) => write!(f, "{s}"),
         }
     }
 }
@@ -377,16 +380,7 @@ impl<T: Transport> Dap<T> {
     /// DAP_JTAG_Sequence. Each sequence is (TCK count 1..=64, TMS, TDI bits LSB first, capture
     /// TDO). Returns the captured TDO bits, concatenated per sequence, LSB first.
     pub fn jtag_sequence(&mut self, seqs: &[JtagSeq]) -> Result<Vec<u8>, Error> {
-        let mut req = vec![ID_JTAG_SEQUENCE, seqs.len() as u8];
-        for s in seqs {
-            assert!((1..=64).contains(&s.tck));
-            let info = (s.tck % 64) | if s.tms { 0x40 } else { 0 } | if s.capture { 0x80 } else { 0 };
-            req.push(info);
-            let n = (s.tck as usize).div_ceil(8);
-            let mut tdi = s.tdi.to_le_bytes().to_vec();
-            tdi.truncate(n);
-            req.extend_from_slice(&tdi);
-        }
+        let req = jtag_sequence_request(seqs);
         let r = self.run_status(&req)?;
         Ok(r[2..].to_vec())
     }
@@ -502,6 +496,19 @@ impl<T: Transport> Dap<T> {
 
 fn show_hz(hz: u32) -> String {
     if hz >= 1_000_000 { format!("{:.3} MHz", hz as f64 / 1e6) } else { format!("{} kHz", hz / 1000) }
+}
+
+/// The DAP_JTAG_Sequence request for `seqs` (each 1..=64 TCKs)
+pub fn jtag_sequence_request(seqs: &[JtagSeq]) -> Vec<u8> {
+    let mut req = vec![ID_JTAG_SEQUENCE, seqs.len() as u8];
+    for s in seqs {
+        assert!((1..=64).contains(&s.tck));
+        let info = (s.tck % 64) | if s.tms { 0x40 } else { 0 } | if s.capture { 0x80 } else { 0 };
+        req.push(info);
+        let n = (s.tck as usize).div_ceil(8);
+        req.extend_from_slice(&s.tdi.to_le_bytes()[..n]);
+    }
+    req
 }
 
 /// One DAP_JTAG_Sequence entry: up to 64 TCK cycles with TMS held, TDI from `tdi` LSB first.

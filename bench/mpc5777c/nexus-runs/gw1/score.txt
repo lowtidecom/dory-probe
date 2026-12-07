@@ -1,0 +1,48 @@
+b1 counts in 1 s: FAC write 1002 read 1001; FB0 write 1002 read 1002; FA0 write 1007
+b1 gdb rc=0
+b1 server rc=0 {"ok":true,"err":null}
+b1   ==watch set: Hardware watchpoint 1: *(unsigned int *)0x40002fac
+b1   ==watch hit 0: 
+b1   ==watch hit 1: 
+b1   ==watch hits 20 in 2.93 s; stops {'other': 20}; pcs {'0x811ab8': 20}; words {'0x81ab38': 1, '0x81ab42': 7, '0x81ab36': 7, '0x81ab2e': 4, '0x81ab3c': 1}
+b1   ==rwatch set: Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+b1   ==rwatch hit 0: 
+b1   ==rwatch hit 1: 
+b1   ==rwatch hits 20 in 2.33 s; stops {'other': 20}; pcs {'0x811af2': 20}; words {'0x81ab2e': 20}
+b1   ==awatch set: Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+b1   ==awatch hit 0: 
+b1   ==awatch hit 1: 
+b1   ==awatch hits 20 in 2.25 s; stops {'other': 20}; pcs {'0x811ab8': 10, '0x811af2': 10}; words {'0x81ab2e': 20}
+
+b2 counts in 1 s: FAC write 1002 read 1002; FB0 write 1002 read 1002; FA0 write 1007
+b2 gdb rc=0
+b2 server rc=0 {"ok":true,"err":null}
+b2   ==watch set: Hardware watchpoint 1: *(unsigned int *)0x40002fac
+b2   ==watch hit 0: 
+b2   ==watch hit 1: 
+b2   ==watch hits 20 in 3.02 s; stops {'other': 20}; pcs {'0x811ab8': 20}; words {'0x81ab46': 1, '0x81ab36': 7, '0x81ab42': 5, '0x81ab2e': 4, '0x81ab3c': 3}
+b2   ==rwatch set: Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+b2   ==rwatch hit 0: 
+b2   ==rwatch hit 1: 
+b2   ==rwatch hits 20 in 2.28 s; stops {'other': 20}; pcs {'0x811af2': 20}; words {'0x81ab2e': 20}
+b2   ==awatch set: Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+b2   ==awatch hit 0: 
+b2   ==awatch hit 1: 
+b2   ==awatch hits 20 in 2.18 s; stops {'other': 20}; pcs {'0x811ab8': 10, '0x811af2': 10}; words {'0x81ab2e': 20}
+
+b3 counts in 1 s: FAC write 1001 read 1001; FB0 write 1002 read 1002; FA0 write 1006
+b3 gdb rc=0
+b3 server rc=0 {"ok":true,"err":null}
+b3   ==watch set: Hardware watchpoint 1: *(unsigned int *)0x40002fac
+b3   ==watch hit 0: 
+b3   ==watch hit 1: 
+b3   ==watch hits 20 in 3.06 s; stops {'other': 20}; pcs {'0x811ab8': 20}; words {'0x81ab46': 1, '0x81ab2e': 4, '0x81ab42': 7, '0x81ab36': 8}
+b3   ==rwatch set: Hardware read watchpoint 2: *(unsigned int *)0x40002fac
+b3   ==rwatch hit 0: 
+b3   ==rwatch hit 1: 
+b3   ==rwatch hits 20 in 2.32 s; stops {'other': 20}; pcs {'0x811af2': 20}; words {'0x81ab36': 20}
+b3   ==awatch set: Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40002fac
+b3   ==awatch hit 0: 
+b3   ==awatch hit 1: 
+b3   ==awatch hits 20 in 2.25 s; stops {'other': 20}; pcs {'0x811ab8': 10, '0x811af2': 10}; words {'0x81ab36': 20}
+

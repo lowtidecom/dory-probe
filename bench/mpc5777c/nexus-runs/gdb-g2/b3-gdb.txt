@@ -1,0 +1,50 @@
+The target is set to big endian.
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0x4001005c in ?? ()
+  Id   Target Id         Frame 
+* 1    Thread 1 (Core0)  0x4001005c in ?? ()
+  2    Thread 2 (Core1)  0x400101aa in ?? ()
+==T1 pc
+$1 = 0x4001005c
+$2 = 0xc3f909b0
+[Switching to thread 2 (Thread 2)]
+#0  0x400101aa in ?? ()
+==T2 pc
+$3 = 0x400101aa
+$4 = 0x4e20
+0x40010200:	0x0007a145	0x00000000	0x0007a145	0x00000000
+==dis
+   0x4001005c:	stxvp   vs34,-32768(r3)
+   0x40010060:	clrrwi  r4,r3,31
+   0x40010064:	.long 0x79fffff8
+[Switching to thread 1 (Thread 1)]
+#0  0x4001005c in ?? ()
+==stepi
+0x40010060 in ?? ()
+$5 = 0x40010060
+0x40010064 in ?? ()
+$6 = 0x40010064
+==break0
+Breakpoint 1 at 0x40010060
+
+Thread 1 hit Breakpoint 1, 0x40010060 in ?? ()
+$7 = 0x40010060
+  Id   Target Id         Frame 
+* 1    Thread 1 (Core0)  0x40010060 in ?? ()
+  2    Thread 2 (Core1)  0x400101aa in ?? ()
+==setr3
+0x40010064 in ?? ()
+0x40010200:	0x00001000
+$8 = 0x40010064
+==break1
+Breakpoint 2 at 0x400101ae
+[Switching to Thread 2]
+
+Thread 2 hit Breakpoint 2, 0x400101ae in ?? ()
+$9 = 0x400101ae
+  Id   Target Id         Frame 
+  1    Thread 1 (Core0)  0x4001005c in ?? ()
+* 2    Thread 2 (Core1)  0x400101ae in ?? ()
+==detach
+[Inferior 1 (Remote target) detached]

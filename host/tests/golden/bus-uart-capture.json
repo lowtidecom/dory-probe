@@ -24,7 +24,7 @@
         ],
         "rate_hz": 1000000.0,
         "right": false,
-        "samples": 2064384,
+        "samples": 2359296,
         "trigger_sample": 0,
         "wire_hex": ""
       },

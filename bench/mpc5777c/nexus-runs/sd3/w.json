@@ -1,0 +1,1 @@
+{"command":"e200 wait","elapsed_ms":176,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"halted":{"dbsr":"0x00200010","pc":"0x00819a38","why":["IAC3"]},"idcode":"0x1837701d","tap_enable_kept":true},"tck_khz":6000,"warnings":[]}

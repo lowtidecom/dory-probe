@@ -1,0 +1,9 @@
+'set disassembler-options ...' is not supported on this architecture.
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0x5c000140 in ?? ()
+  Id   Target Id         Frame 
+* 1    Thread 1 (Core0)  0x5c000140 in ?? ()
+  2    Thread 2 (Core1)  /home/bench/dory-n11/bench/mpc5777c/gdb1.gdb:6: Error in sourced command file:
+Could not read registers; remote failure reply 'the JTAG engine was lost on an earlier error'
+can't detach process: E.the JTAG engine was lost on an earlier error

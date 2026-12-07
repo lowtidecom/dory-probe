@@ -1,0 +1,96 @@
+b1-start NCF_S1 0x00000800 ncf42 0 X0 0x0007074d 0x000a846f X1 0x0008553b 0x000bfa13
+b1-N11   dory: gdbserver on 127.0.0.1:3333, Core0 as thread 1, Core1 read-only as thread 2 (never halted) (target remote :3333)
+b1-N11 gdb rc=0
+b1-N11 server rc=0 {"ok":true,"cores":2,"core1":"read-only","err":null}
+b1-N11   * 1    Thread 1 (Core0)            0x4001005c in ?? ()
+b1-N11     2    Thread 2 (Core1, read-only) 0x400101aa in ?? ()
+b1-N11   ==t1
+b1-N11   ==t2
+b1-N11   $4 = <unavailable>
+b1-N11   ==t2-refused
+b1-N11   
+b1-N11   refused: set var *(unsigned int *)0x40010300 = 1: Cannot access memory at address 0x40010300
+b1-N11   refused: set var $r3 = 1: Could not write register "r3"; remote failure reply 'read-only: this session never halts Core1 (a Core1 halt in lockstep sets NCF 42, G7398); start it with --allow-ncf42 for one that halts'
+b1-N11   ==t1-control
+b1-N11   0x40010300:	0x5a5a1234
+b1-N11   
+b1-N11   Thread 1 hit Breakpoint 1, 0x40010060 in ?? ()
+b1-N11   ==after-break
+b1-N11   * 1    Thread 1 (Core0)            0x40010060 in ?? ()
+b1-N11     2    Thread 2 (Core1, read-only) 0x400101aa in ?? ()
+b1-N11   ==monitor
+b1-N11   core 0: OSR 0x209 [MCLK DEBUG] pc 0x40010060
+b1-N11   core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x400101aa
+b1-N11   ==detach
+b1-N11 NCF_S1 0x00000800 ncf42 0 X0 0x0012bba8 0x00163a46 X1 0x0020df58 0x00247481
+b1-N12   dory: gdbserver on 127.0.0.1:3333, 2 cores as threads 1 and 2 (target remote :3333)
+b1-N12 gdb rc=0
+b1-N12 server rc=0 {"ok":true,"cores":2,"core1":null,"err":null}
+b1-N12   * 1    Thread 1 (Core0)  0x40010060 in ?? ()
+b1-N12     2    Thread 2 (Core1)  0x400101ae in ?? ()
+b1-N12 NCF_S1 0x00000c00 ncf42 1 X0 0x001d5e4d 0x0020d8a9 X1 0x002b8128 0x002efb31
+
+b2-start NCF_S1 0x00000800 ncf42 0 X0 0x00074e8f 0x000af0c4 X1 0x0008bbb1 0x000c4510
+b2-N11   dory: gdbserver on 127.0.0.1:3333, Core0 as thread 1, Core1 read-only as thread 2 (never halted) (target remote :3333)
+b2-N11 gdb rc=0
+b2-N11 server rc=0 {"ok":true,"cores":2,"core1":"read-only","err":null}
+b2-N11   * 1    Thread 1 (Core0)            0x40010060 in ?? ()
+b2-N11     2    Thread 2 (Core1, read-only) 0x400101aa in ?? ()
+b2-N11   ==t1
+b2-N11   ==t2
+b2-N11   $4 = <unavailable>
+b2-N11   ==t2-refused
+b2-N11   
+b2-N11   refused: set var *(unsigned int *)0x40010300 = 1: Cannot access memory at address 0x40010300
+b2-N11   refused: set var $r3 = 1: Could not write register "r3"; remote failure reply 'read-only: this session never halts Core1 (a Core1 halt in lockstep sets NCF 42, G7398); start it with --allow-ncf42 for one that halts'
+b2-N11   ==t1-control
+b2-N11   0x40010300:	0x5a5a1234
+b2-N11   
+b2-N11   Thread 1 hit Breakpoint 1, 0x40010060 in ?? ()
+b2-N11   ==after-break
+b2-N11   * 1    Thread 1 (Core0)            0x40010060 in ?? ()
+b2-N11     2    Thread 2 (Core1, read-only) 0x400101aa in ?? ()
+b2-N11   ==monitor
+b2-N11   core 0: OSR 0x209 [MCLK DEBUG] pc 0x40010060
+b2-N11   core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x400101aa
+b2-N11   ==detach
+b2-N11 NCF_S1 0x00000800 ncf42 0 X0 0x0012c8f2 0x00162f63 X1 0x0020ea39 0x002451ea
+b2-N12   dory: gdbserver on 127.0.0.1:3333, 2 cores as threads 1 and 2 (target remote :3333)
+b2-N12 gdb rc=0
+b2-N12 server rc=0 {"ok":true,"cores":2,"core1":null,"err":null}
+b2-N12   * 1    Thread 1 (Core0)  0x4001005c in ?? ()
+b2-N12     2    Thread 2 (Core1)  0x400101ae in ?? ()
+b2-N12 NCF_S1 0x00000c00 ncf42 1 X0 0x001d36c8 0x0020b623 X1 0x002b57a8 0x002ee5f1
+
+b3-start NCF_S1 0x00000800 ncf42 0 X0 0x0007187c 0x000aa917 X1 0x00087af6 0x000c05bb
+b3-N11   dory: gdbserver on 127.0.0.1:3333, Core0 as thread 1, Core1 read-only as thread 2 (never halted) (target remote :3333)
+b3-N11 gdb rc=0
+b3-N11 server rc=0 {"ok":true,"cores":2,"core1":"read-only","err":null}
+b3-N11   * 1    Thread 1 (Core0)            0x4001005c in ?? ()
+b3-N11     2    Thread 2 (Core1, read-only) 0x400101aa in ?? ()
+b3-N11   ==t1
+b3-N11   ==t2
+b3-N11   $4 = <unavailable>
+b3-N11   ==t2-refused
+b3-N11   
+b3-N11   refused: set var *(unsigned int *)0x40010300 = 1: Cannot access memory at address 0x40010300
+b3-N11   refused: set var $r3 = 1: Could not write register "r3"; remote failure reply 'read-only: this session never halts Core1 (a Core1 halt in lockstep sets NCF 42, G7398); start it with --allow-ncf42 for one that halts'
+b3-N11   ==t1-control
+b3-N11   0x40010300:	0x5a5a1234
+b3-N11   
+b3-N11   Thread 1 hit Breakpoint 1, 0x40010060 in ?? ()
+b3-N11   ==after-break
+b3-N11   * 1    Thread 1 (Core0)            0x40010060 in ?? ()
+b3-N11     2    Thread 2 (Core1, read-only) 0x400101aa in ?? ()
+b3-N11   ==monitor
+b3-N11   core 0: OSR 0x209 [MCLK DEBUG] pc 0x40010060
+b3-N11   core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x400101aa
+b3-N11   ==detach
+b3-N11 NCF_S1 0x00000800 ncf42 0 X0 0x0011a5ee 0x00152942 X1 0x001ff976 0x00237c9c
+b3-N12   dory: gdbserver on 127.0.0.1:3333, 2 cores as threads 1 and 2 (target remote :3333)
+b3-N12 gdb rc=0
+b3-N12 server rc=0 {"ok":true,"cores":2,"core1":null,"err":null}
+b3-N12   * 1    Thread 1 (Core0)  0x4001005c in ?? ()
+b3-N12     2    Thread 2 (Core1)  0x400101aa in ?? ()
+b3-N12 NCF_S1 0x00000c00 ncf42 1 X0 0x001c4447 0x001fb4f1 X1 0x002a97e3 0x002e05d1
+

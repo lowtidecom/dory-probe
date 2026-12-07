@@ -1,0 +1,1 @@
+{"command":"e200 gdbserver","elapsed_ms":2109,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"core1":"read-only","cores":2,"idcode":"0x1837701d","peer":"127.0.0.1:59350","port":3333},"tck_khz":6000,"warnings":[]}
