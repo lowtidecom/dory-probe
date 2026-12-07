@@ -27,7 +27,8 @@ On GitHub: lowtidecom/dory-probe (private; lowtidecom/dulse-dory until 2026-11-2
     last known on the d153-build image (4ec331b's firmware, from before the trigger ops moved; sha256 a73466a5...).
     NOT reflashed: it isn't on this PC and the uaEFI session has it. Needs 017b603's image before this `dory` talks
     to it.
-  - 1C3EB85637B5D9F5, MPC5777C-DEVB on bench-d9: 2b756e6 (sha256 9118abab...80ef3, out/dory_on_pico2.n7-2b756e6.uf2),
+  - 1C3EB85637B5D9F5, MPC5777C-DEVB on bench-d9: fcebc59 (sha256 190a0b86...61219, out/dory_on_pico2.n21-fcebc59.uf2),
+    flashed 2026-12-07 by session N for PINDRIVE's mode-before byte (Q13); op table 1, unchanged. Before that 2b756e6 (sha256 9118abab...80ef3, out/dory_on_pico2.n7-2b756e6.uf2),
     flashed 2026-12-06 by session N (`dory bootsel`, then ~/rp2350/bin/picotool load -x --ser on bench-d9) for the
     G7399 PINDRIVE fix; op table 1, unchanged. Before that d1b633e, 2026-12-04.
   - 34FB66857DDFD38C, the FI session's: 5f98696 (theirs to reflash; op table 0 to this `dory` until then).
@@ -925,14 +926,17 @@ trace, C55 flash (program, plan, verify, erase, crc, and gdb `load`), pins and `
 gdbserver with watchpoints, `monitor` commands and Core1 as a read-only thread (G8365), the sick-core reset,
 `ecc-inject` (which shows the C55 won't make one), and a fake-target case for every one of these (f5700a8). Closed
 along the way: G7376, G7398, G7399, G7412, G7413, G7900, G8061 (behaviour; the cause is item 6), G8064, G8066-G8068,
-G8360-G8371, Q12, RA1, the poke fault.
+G8360-G8371, G8375-G8377, Q12, Q13 (as proposed, owner to confirm), RA1, the poke fault.
 
 Open, most useful first:
 
-1. gdb: no VLE disassembly in gdb itself (`monitor dis` does it), and no vCont/non-stop, so gdb shows Core1's
-   thread as stopped while it runs and a `stepi` on it gets a warning.
-2. eTPU: data watchpoints (BWD) and a run-to-microPC; `etpu break` is the instruction breakpoint only.
-3. C55: the erased-block check reads the block twice at 118 KB/s (2.2 s each); 64-bit Nexus reads would halve it.
+1. gdb: no vCont/non-stop, so gdb shows Core1's thread as stopped while it runs and a `stepi` on it gets a
+   warning. (VLE disassembly in gdb itself can't come from the server: G8378, `monitor dis` stays.)
+2. eTPU: data watchpoints (BWD); `etpu break` and `etpu go --to` (G8377) are instruction breakpoints only. Wants
+   the RM's BWC fields for a data access read again from the PDF first (the column trouble of run 3).
+3. C55: the erased-block check is one 256 KB read, 2.18 s (120 KB/s), and it's already 64-bit accesses (G8379), so
+   the "halve it" in this item was wrong. What's left is the per-access RWCS read (3 scans for 8 bytes); dropping
+   it for a check at the end would trade the DV guard for maybe 1.5x. Same question as item 9's pacing.
 4. G8082: with an MPU that gives the debugger nothing, `--khz auto`'s clock read fails every command. Written down,
    not to be built yet (coordinator, 2026-12-06).
 5. An ECC error made some other way (the C55 refuses the double program), if one is wanted, before `flash verify`'s
@@ -959,10 +963,14 @@ Dory is reflashed). A session (`serve`) raises it once, so says it once. JSON ge
 `--tap-release` is given, since then the freeze ends with the command.
 Example:
 
+From runto.sh on the DEVB, the pin let go by the command before:
+
 ```
 $ dory e200 status --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
 (JCOMP is up from here on, which on the MPC5777C holds the debug freeze: SWT_A, PIT, STM and the other FRZ-1 timers stop until it goes; --tap-release lets it go at the end, which sets NCF 9 about 1 rise in 280)
-...
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+$ dory e200 status --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
 ```
 
 Rules that stay: never censorship, passwords, DCF/UTEST, the TDM diary, self-tests or PLL changes (G4); never drive
@@ -1626,3 +1634,18 @@ other sessions didn't get their turn between them. guide-ex2's own script left C
 before `sample` and `nexus watch`, which is why those two are from guide-ex3. On P210 the halt caught eTPU_C
 between threads (HAT clear, microPC 0x1770), so its step didn't move, `regs` refused and a breakpoint there never
 hit; the thread examples are from P104 instead (guide-ex3, ex4). Board left on stock, Core0 running.
+
+## N's twenty-first list (G8375-G8379, 2026-12-07)
+
+| What | Result | Where |
+|---|---|---|
+| ci-local's exit | it already exits 1 when any step fails (`FAILED: host` on its last line); 783c2ce went out because my background wrapper ended in `tail`, which hid rc 1. ci-local is now the last command of the job and its last line read before a push | scripts/ci-local.sh (unchanged) |
+| G8375 | `top` loops on the probe: each pass both OnCEs through the JTAGC hand-over (Core0 PC FIFO, Nexus, Core1 PC FIFO) and the eTPU words, one engine script. Board: stock 100 samples 0.28 s (host loop 0.82 s), 769 us a pass at `--gap-ms 0`; devb_dual both cores and eTPU_A, 0.28 s against 1.03 s, the same targets | 9749497, top-probe.sh |
+| G8376 / Q13 | JCOMP stays up by default, `--tap-release` lets it go, and the command that raises it from an input says so once (`freeze_started` in JSON). PINDRIVE now answers the pin's mode before (firmware fcebc59, the MPC Dory reflashed). The first build said nothing on the board: the pin is raised where Dory's interface first opens, a path that ignored the answer (fixed 25ce761). runto.sh: released, then the notice, then none | fcebc59, 25ce761, runto.sh |
+| G8377 | `etpu go --to MPC [--wait S]`: breakpoint in a free slot, resume, wait, slot cleared. P104: 0x800 halts (DS 0x1000_2024, BP:BWC2), 0x804 (never runs) exit 3 with the engine running on. The fake eTPU now halts on an armed breakpoint, which changed `e200z7-etpu-break`'s golden to the halt the DEVB shows | 25ce761, runto.sh |
+| G8378 | gdb VLE disassembly: Ubuntu's gdb-multiarch 17.1 decodes VLE as Book E with `set disassembler-options vle`, and refuses a VLE ELF ("Architecture of file not recognized"), so nothing from the server fixes it. `monitor dis` stays; noted in the guide | bench-d9, fake gdbserver |
+| G8379 | the C55 erased check: 256 KB in 2.18/2.16 s (120 KB/s) by `e200 read`, already 64-bit accesses; item 3's premise was stale | top-probe.sh |
+
+Firmware fcebc59 is on the MPC Dory only (1C3EB85637B5D9F5, sha256 190a0b86...61219, out/dory_on_pico2.n21-fcebc59.uf2);
+op table unchanged, so the other Dorys work with this host as before (they answer PINDRIVE without the byte, which
+reads as "raised", so an e200 command with `--tap-enable` prints the notice every time until they are reflashed). Board left on stock, Core0 running.

@@ -1,0 +1,4 @@
+$ dory e200 status
+(JCOMP is up from here on, which on the MPC5777C holds the debug freeze: SWT_A, PIT, STM and the other FRZ-1 timers stop until it goes; --tap-release lets it go at the end, which sets NCF 9 about 1 rise in 280)
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+(rc 0)

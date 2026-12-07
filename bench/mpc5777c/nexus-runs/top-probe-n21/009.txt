@@ -1,0 +1,4 @@
+$ dory e200 read 0x00840000 262144 --out /tmp/large1.bin
+262144 bytes from 0x00840000 to /tmp/large1.bin in 2.16 s (121221 B/s)
+(the core running: read over Nexus)
+(rc 0)

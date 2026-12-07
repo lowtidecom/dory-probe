@@ -1,0 +1,14 @@
+$ dory e200 top --samples 100 --host-loop
+100 samples in 1.03 s, looped on the host, nothing halted for them
+Core0 (latest branch target):
+  0x4000035a     67   67.0%  SRAM
+  0x40000324     21   21.0%  SRAM
+  0x40000348     12   12.0%  SRAM
+Core1 (latest branch target):
+  0x40000496     66   66.0%  SRAM
+  0x40000460     26   26.0%  SRAM
+  0x40000484      8    8.0%  SRAM
+eTPU engine A (CSSR, the channel in service; its microPC can't be read while it runs):
+  idle          100  100.0%
+  IDLER 0x00a0e1ce --> 0x00de798c
+(rc 0)
