@@ -1,0 +1,6 @@
+$ dory e200 nexus read 0x40000000 8
+TCK check failed (transport: Nexus read at 0xc3f909a0: bus error (RWCS 0x10000006)); going on at 1000 kHz unchecked. A core that can't run stuffed instructions does this (a slow clock, SIU_SYSDIV /16; or a hang, as P217's machine checks): `e200 reset` needs no check and recovers it (hang-reset.md)
+0x40000000: 0x7800000c
+0x40000004: 0x31323334
+(the core running)
+(rc 0)

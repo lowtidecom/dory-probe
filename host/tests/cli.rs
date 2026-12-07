@@ -1349,6 +1349,31 @@ fn e200_dis_vle_by_objdump() {
     assert!(i[0]["text"].as_str().unwrap().starts_with("e_b"), "{s}");
 }
 
+/// MP25 (G8765): an image whose MPU table refuses the clock registers (dulse's devb_crc, W9341). `status` and `reset`
+/// don't check the clock, so no warning; a command that does goes on at 1000 kHz and names the refused read, not a
+/// slow core. Control: the same command on the plain z7 checks cleanly, with no warning
+#[test]
+fn an_mpu_that_refuses_the_clock_check() {
+    let run = |fake: &str, a: &[&str]| {
+        let out = Command::new(DORY).args(a).args(["--fake", fake, "--json"]).current_dir(fixtures()).output().unwrap();
+        let s = String::from_utf8_lossy(&out.stdout).to_string();
+        (out.status.success(), serde_json::from_str::<serde_json::Value>(&s).unwrap_or(serde_json::Value::Null), s)
+    };
+    let warned = |v: &serde_json::Value| v["warnings"].as_array().map(|w| w.iter().filter_map(|x| x.as_str()).filter(|x| x.starts_with("TCK check failed")).map(String::from).collect::<Vec<_>>()).unwrap_or_default();
+    for a in [&["e200", "status"][..], &["e200", "reset"][..]] {
+        let (ok, v, s) = run("e200z7-mpu", a);
+        assert!(ok, "{s}");
+        assert!(warned(&v).is_empty(), "{a:?}: {s}");
+    }
+    let (ok, v, s) = run("e200z7-mpu", &["e200", "nexus", "read", "0xC3F800B4", "4"]);
+    assert!(ok, "{s}");
+    let w = warned(&v);
+    assert!(w.len() == 1 && w[0].contains("bus error") && w[0].contains("MPU table") && !w[0].contains("slow clock"), "{s}");
+    assert_eq!(v["result"]["tck"]["khz"], 1000, "{s}");
+    let (ok, v, s) = run("e200z7", &["e200", "nexus", "read", "0xC3F800B4", "4"]);
+    assert!(ok && warned(&v).is_empty(), "{s}");
+}
+
 /// A core on a clock too slow for stuffed instructions (H's P159 left SIU_SYSDIV /16, overnight 2026-12-06): with no
 /// --khz, `status` and `reset --halt` don't run the TCK check and get through, and a command that does check goes on
 /// at the start clock with a warning rather than failing on the check

@@ -162,6 +162,9 @@ pub struct FakeE200 {
     pub sick: bool,
     /// the eTPU switched off, as the DEVB's stock image leaves it: every read of its host registers bus-errors
     pub etpu_off: bool,
+    /// Address ranges an image's MPU table leaves out: a Nexus access there bus-errors, as the debugger has Core0's
+    /// rights (G8082; MP25: devb_crc's table, W9341)
+    pub mpu_refused: Vec<(u32, u32)>,
 }
 
 /// One core's half of the fake: its OnCE, registers, where it runs, and its Nexus 3 access
@@ -350,6 +353,7 @@ impl FakeE200 {
             core1_held: false,
             sick: false,
             etpu_off: false,
+            mpu_refused: vec![],
             active: 0,
             par: false,
         };
@@ -733,6 +737,9 @@ impl FakeE200 {
 
     fn load(&mut self, a: u32, n: u32) -> Option<u32> {
         if self.z7 {
+            if self.mpu_refused.iter().any(|&(lo, hi)| (lo..hi).contains(&a)) {
+                return None;
+            }
             if let Some(v) = self.c55_load(a, n) {
                 return v;
             }

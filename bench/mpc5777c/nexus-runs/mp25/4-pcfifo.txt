@@ -1,0 +1,12 @@
+$ dory e200 pcfifo
+TCK check failed (transport: Nexus read at 0xc3f909a0: bus error (RWCS 0x10000006)); going on at 1000 kHz unchecked. A core that can't run stuffed instructions does this (a slow clock, SIU_SYSDIV /16; or a hang, as P217's machine checks): `e200 reset` needs no check and recovers it (hang-reset.md)
+the last eight branch targets, oldest first (the core running, not stopped for this):
+  0x40000cac  SRAM
+  0x40000cac  SRAM
+  0x40000cac  SRAM
+  0x40000cac  SRAM
+  0x40000cac  SRAM
+  0x40000cac  SRAM
+  0x40000cac  SRAM
+  0x40000cac  SRAM
+(rc 0)
