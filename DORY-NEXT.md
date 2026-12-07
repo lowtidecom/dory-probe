@@ -1467,3 +1467,15 @@ Nexus; the e200z759n3 CRM's MCSR bit table (on disk it isn't: the owner's, with 
 Next: the PBRIDGE/XBAR error registers over Nexus, if anyone still wants G8061's cause (its behaviour is settled).
 The MCSR bit table stays with the owner (Q11).
 
+## N's fourteenth list: gdb on stock, logging stores, halted blocks over Nexus (2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| gdb on the stock image (GD3) | Core0 alone (Core1 held in reset; two threads need it running, N11). Registers, `info mem`, memory write, `hbreak` x2, stepi, every documented `monitor` command, `monitor reset halt`, detach: all as the README says, 3/3. Watchpoints don't work: Z2-Z4 unanswered, and gdb's message blames 'too many' breakpoints (G8064). `--cpu 1` on stock refuses before listening, so gdb only times out | gdb-z7.md GD3 |
+| README's gdbserver paragraph | said it halts both cores; now says Core0 full, Core1 read-only, `--allow-ncf42` halts both, no watchpoints | 35bd530 |
+| Every store to an SRAM range, stock running (NX1) | no message log over JTAG (the RM sends DTMs out the aux port only). On the stock stack: `count` exact without halting (about 5,250 a second), `nexus watch` latches in 1-2 ms, `capture --end` logs every store by halting at each, about 140 times slower while watched (50 of 50, all from the interrupt entry 0x0081_1AB4-1AD2). Stock fine after | read-audit.md NX1 |
+| Halted block over Nexus (NH1) | 5 blocks x 3 boots: Nexus read bus-errors (RWCS 0x1000_0006), the core load machine-checks, both read the old word once unhalted. Agrees with H's P266 (G8006). 0x1000_0006 isn't the unmapped 0x1000_0022 (G8065) | errata-debug.md NH1 |
+
+Next: gdb watchpoints (Z2-Z4 on Core0's DACs, the same arming `capture` does, a `watch:` stop reply), and
+`gdbserver --cpu 1` listening long enough to hand gdb its error.
+
