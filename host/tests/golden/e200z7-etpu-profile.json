@@ -9,6 +9,7 @@
     "part": null,
     "probe": "FAKE0001",
     "result": {
+      "burst": true,
       "engines": [
         {
           "busy": 6,

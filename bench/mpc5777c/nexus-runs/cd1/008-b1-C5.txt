@@ -1,0 +1,14 @@
+$ dory e200 top --samples 200 --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+200 samples in 2.07 s, nothing halted for them
+Core0 (latest branch target):
+  0x4000035a    116   58.0%  SRAM
+  0x40000324     49   24.5%  SRAM
+  0x40000348     35   17.5%  SRAM
+Core1 (latest branch target):
+  0x40000496    139   69.5%  SRAM
+  0x40000460     49   24.5%  SRAM
+  0x40000484     12    6.0%  SRAM
+eTPU engine A (CSSR, the channel in service; its microPC can't be read while it runs):
+  idle          200  100.0%
+  IDLER 0x02dabc18 --> 0x0357131e
+(rc 0)

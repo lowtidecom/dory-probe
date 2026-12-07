@@ -8465,6 +8465,12 @@
               "type": "decimal"
             },
             {
+              "help": "clear these NCF status bits first (NCFK key, then 1 to each), and say which stayed clear",
+              "how": "opt",
+              "name": "--clear-ncf",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -10847,6 +10853,12 @@
               "how": "opt",
               "name": "--gap-us",
               "type": "number"
+            },
+            {
+              "help": "each register read on its own, not one 6-word Nexus burst a block (slower; for comparison)",
+              "how": "flag",
+              "name": "--no-burst",
+              "type": "text"
             },
             {
               "help": "function numbers to names: NXP's *_auto.h (FS_ETPU_<NAME>_FUNCTION_NUMBER) or `n NAME` lines",

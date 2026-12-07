@@ -1,0 +1,4 @@
+$ dory e200 status --both --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+core 0: OSR 0x201 [MCLK]
+core 1: OSR 0x201 [MCLK]
+(rc 0)

@@ -1,0 +1,7 @@
+$ dory e200 profile --cpu 1 --samples 500 --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+500 PC FIFO reads in 2.16 s, the core never halted; 112 the same as the read before
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x40000496    284   56.8%  SRAM
+  0x40000460    177   35.4%  SRAM
+  0x40000484     39    7.8%  SRAM
+(rc 0)

@@ -163,3 +163,28 @@ over Core0's Nexus after each step:
 
 If NCF 42 sets anywhere from C1 to C6 with Core1 never halted, that's new (it didn't on dual-loop) and the guard
 needs that command too. If the clear doesn't stick at C0, the image keeps Core1 from running as I think it does.
+
+### CD1 results (2026-12-07, `nexus-runs/cd1`, dory f8c1a11 in ~/dory-n46)
+
+As predicted, 3 boots of 3, every command rc 0 (33 of 33). Core1 was never halted.
+
+| # | Boot 1 | Boot 2 | Boot 3 |
+|---|---|---|---|
+| start | NCF_S1 0xC00: 42 SET (and 43, always) | same | same |
+| clear | 'NCF 42: cleared' | same | same |
+| C0-C6 | NCF_S1 0x800, 42 clear after every step | same | same |
+| COUNT, STEPS0, STEPS1 | moving between every pair of reads 0.2 s apart; DONE 0 throughout | same | same |
+
+- C1 `status --cpu 1`: OSR 0x201, no DEBUG.
+- C2 Core1's own Nexus read the four words in step with Core0's (COUNT 0x0008_9E7F, STEPS0 0x0004_4F5C, STEPS1
+  0x0004_4F68 on boot 1, between the Core0 reads around it).
+- C3/C4 Core1's PC FIFO: all branch targets 0x4000_0460, 0x4000_0484, 0x4000_0496, inside `core1`
+  (0x4000_0440-0x4000_0FFF); `profile --cpu 1` 500 of 500 there, in 2.25 s, never halted.
+- C5 `top`: Core0 at 0x4000_0324-0x4000_035A, inside `main`, Core1 as C4; engine A idle (this image doesn't use
+  the eTPU).
+- The two cores' counts stay within a few dozen of each other (STEPS1 a little ahead), and COUNT is their sum, so
+  the SEMA4 gate keeps working while Core1 is looked at.
+- After `reset`: OSR 0x201, stock image.
+
+So this repeats the dual-loop result on a Dulse-built two-core image: nothing that reads Core1 without halting it
+sets NCF 42, and a clear done by Dory (`safety --clear-ncf 42`) holds while Core1 runs.

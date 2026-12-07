@@ -1,0 +1,11 @@
+$ dory e200 pcfifo --cpu 1 --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+the last eight branch targets, oldest first (the core running, not stopped for this):
+  0x40000496  SRAM
+  0x40000460  SRAM
+  0x40000484  SRAM
+  0x40000496  SRAM
+  0x40000460  SRAM
+  0x40000496  SRAM
+  0x40000460  SRAM
+  0x40000484  SRAM
+(rc 0)
