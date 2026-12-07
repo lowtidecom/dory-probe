@@ -416,7 +416,8 @@ impl FakeE200 {
         // an RCHW at the BAM's second place (VLE, BOOTID 0x5A) and its image: `e_b .` at the start address
         f.poke_be(0x0002_0000, &[0x01, 0x5A, 0, 0, 0x00, 0x02, 0x00, 0x08, 0x78, 0, 0, 0]);
         f.poke_be(CORE1_PC, &[0x78, 0, 0, 0, 0x78, 0, 0, 0]);
-        for (a, w) in [(0xC3F9_09A0u32, 0x0400_3110u32), (0xC3F9_09DC, 0x7)] {
+        // SIU_HLT2 as stock leaves it: the STCU2 halted (bit 0x2000), which `safety` reads before the STCU2 (SP30b)
+        for (a, w) in [(0xC3F9_09A0u32, 0x0400_3110u32), (0xC3F9_09DC, 0x7), (0xC3F9_09BC, 0x8000_E333)] {
             for i in 0..4 {
                 f.siu.insert(a + i, (w >> (24 - 8 * i)) as u8);
             }
@@ -754,6 +755,26 @@ impl FakeE200 {
             }
             if (0xC3FF_0000..0xC3FF_4000).contains(&a) {
                 return (n == 4 && Self::pit_reg(a)).then(|| self.pit.get(&a).copied().unwrap_or(0));
+            }
+            // XBIC, PCU and SSCM as the DEVB read them on stock (SP30/SP30b 2026-12-07); the PCU's and SSCM's gaps bus-error
+            if (0xFFF0_8000..0xFFF0_8010).contains(&a) {
+                return (n == 4 && a.is_multiple_of(4)).then_some(if a == 0xFFF0_8000 { 0xFFFF_0000 } else { 0 });
+            }
+            if (0xFFF5_0000..0xFFF5_4000).contains(&a) {
+                let w = match a - 0xFFF5_0000 {
+                    0 => Some(0x0300_0000),
+                    0x10 | 0x14 | 0x20 | 0x24 | 0x30 | 0x34 => Some(0),
+                    _ => None,
+                };
+                return if n == 4 { w } else { None };
+            }
+            if (0xFFFF_8000..0xFFFF_8020).contains(&a) {
+                let w = match a - 0xFFFF_8000 {
+                    0 => Some(0x0E70_0020),
+                    4 | 0xC | 0x10 => Some(0),
+                    _ => None,
+                };
+                return if n == 4 { w } else { None };
             }
             // eDMA_A/B as after reset (e200 edma): CR's group priorities, everything else 0
             if (0xFFF4_4000..0xFFF4_5800).contains(&a) || (0xFFF5_4000..0xFFF5_5800).contains(&a) {

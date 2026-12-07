@@ -134,6 +134,33 @@ pub struct Safety {
     /// NCFs Dory's own operations set on this part, and by what (G8777): `e200 safety` says so under each
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub probe_sets: Vec<ProbeSet>,
+    /// More read-only status words `safety` reads and `--panel` shows, a line a block (G8779): STCU2 results,
+    /// PCU and XBIC error reports, SSCM. Reads only: none of these is written
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub status: Vec<StatusReg>,
+    /// A block whose status words aren't read while a gate word has a mask bit set (a halted module bus-errors)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub status_gates: Vec<StatusGate>,
+}
+
+/// Skip `block`'s status words when the word at `addr` has any `mask` bit set; `why` says what that means
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StatusGate {
+    pub block: String,
+    pub name: String,
+    pub addr: u32,
+    pub mask: u32,
+    pub why: String,
+}
+
+/// One read-only status word: its block (the panel's line), name and address
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StatusReg {
+    pub block: String,
+    pub name: String,
+    pub addr: u32,
 }
 
 /// One NCF a Dory operation sets

@@ -1,0 +1,188 @@
+$ dory e200 safety
+(JCOMP is up from here on. On the MPC5777C, once a core has halted (reset --halt counts), that holds the debug freeze through any go: SWT_A, PIT, STM, eMIOS channels with FREN and the other FRZ peripherals stay stopped until it goes (TR1); --tap-release lets it go at the end, which sets NCF 9 about 1 rise in 280)
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x00048080: last reset STCURS (self-test)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF  7 STCU_RF                          set; reaction: none (not enabled)
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+         Dory sets this: a debug halt of Core1 in lockstep (G7398); on stock it's also set after every reset while Core1 is held in reset, so it says nothing there
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+(rc 0)
+$ dory e200 nexus read 0xC3FF4000 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff4000: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF4004 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff4004: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF400C 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff400c: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF4010 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff4010: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF4014 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff4014: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF4018 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff4018: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF401C 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff401c: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF4020 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff4020: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF4024 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff4024: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF4028 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff4028: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF402C 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff402c: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF4030 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff4030: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF4034 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff4034: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF4038 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff4038: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF403C 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff403c: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF4040 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff4040: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF4044 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff4044: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF4048 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff4048: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF404C 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff404c: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF4050 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff4050: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF4054 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff4054: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF4058 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff4058: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF405C 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff405c: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF4060 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff4060: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xC3FF4064 4
+dory e200 nexus read: transport: Nexus read at 0xc3ff4064: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xFFF50000 4
+0xfff50000: 0x03000000
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xFFF50004 4
+dory e200 nexus read: transport: Nexus read at 0xfff50004: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xFFF50008 4
+dory e200 nexus read: transport: Nexus read at 0xfff50008: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xFFF5000C 4
+dory e200 nexus read: transport: Nexus read at 0xfff5000c: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xFFF50010 4
+0xfff50010: 0x00000000
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xFFF50014 4
+0xfff50014: 0x00000000
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xFFF50018 4
+dory e200 nexus read: transport: Nexus read at 0xfff50018: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xFFF5001C 4
+dory e200 nexus read: transport: Nexus read at 0xfff5001c: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xFFF50020 4
+0xfff50020: 0x00000000
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xFFF50024 4
+0xfff50024: 0x00000000
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xFFF50028 4
+dory e200 nexus read: transport: Nexus read at 0xfff50028: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xFFF5002C 4
+dory e200 nexus read: transport: Nexus read at 0xfff5002c: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xFFF50030 4
+0xfff50030: 0x00000000
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xFFF50034 4
+0xfff50034: 0x00000000
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xFFF50038 4
+dory e200 nexus read: transport: Nexus read at 0xfff50038: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xFFF5003C 4
+dory e200 nexus read: transport: Nexus read at 0xfff5003c: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xFFFF8000 4
+0xffff8000: 0x0e700020
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xFFFF8004 4
+0xffff8004: 0x00000000
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xFFFF8008 4
+dory e200 nexus read: transport: Nexus read at 0xffff8008: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xFFFF800C 4
+0xffff800c: 0x00000000
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xFFFF8010 4
+0xffff8010: 0x00000000
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xFFFF8014 4
+dory e200 nexus read: transport: Nexus read at 0xffff8014: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xFFFF8018 4
+dory e200 nexus read: transport: Nexus read at 0xffff8018: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 nexus read 0xFFFF801C 4
+dory e200 nexus read: transport: Nexus read at 0xffff801c: bus error (RWCS 0x10000006)
+(rc 1)
+$ dory e200 safety
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x00048080: last reset STCURS (self-test)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF  7 STCU_RF                          set; reaction: none (not enabled)
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+         Dory sets this: a debug halt of Core1 in lockstep (G7398); on stock it's also set after every reset while Core1 is held in reset, so it says nothing there
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+(rc 0)
+$ dory e200 status
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+(rc 0)

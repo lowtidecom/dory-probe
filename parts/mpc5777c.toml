@@ -76,6 +76,137 @@ by = "a rise of JCOMP (--tap-enable after a --tap-release or a power-up) sets it
 ncf = 42
 by = "a debug halt of Core1 in lockstep (G7398); on stock it's also set after every reset while Core1 is held in reset, so it says nothing there"
 
+# Read-only status words `safety` reads and `--panel` shows a line a block (G8779; SP30 and SP30b 2026-12-07 on the
+# DEVB, reads only). Never written. The RM system memory map as extracted (regmaps.json) has each block's name one
+# row down, on the next block's base (G8779); the bases here are the SVD's and M's PCU ledger's, which is what answers:
+#   STCU2 0xC3FF4000 (RM §63.9 offsets). Stock halts it (SIU_HLT2 0x8000E333, bit 0x2000) and a halted STCU2
+#     bus-errors at every offset (SP30b; H's P251 unhalted it to read), so it's gated on HLT2 below. Its result reaches
+#     the panel anyway as FCCU NCF 6/7 (STCU_UF/RF) and SIU_RSR STCURS.
+#   XBIC 0xFFF08000 (RM §10.6). MCR reads its reset value 0xFFFF0000.
+#   PCU 0xFFF50000 (RM §7.2, Table 4-1; not in the SVD). Words 0x0, 0x10, 0x14, 0x20, 0x24, 0x30, 0x34 answer and the
+#     ones between bus-error; the extract gives no offsets past CESR, so they're named by offset (EARn/EDRn/IRn).
+#     CESR 0x03000000 = CP1IDLE + CP0IDLE, ENB 0: the PCU is off on stock.
+#   SSCM 0xFFFF8000 (RM ch. 52; not in the SVD). Word 0 is STATUS (high half) and MEMCONFIG (low half), 0x0E700020 on
+#     stock: NXEN 1, CER/MER 0. +4 holds SSCM_ERROR in its low half if the RM's 16-bit layout holds (offset not in the
+#     extract). 0xFFFFC000, which the extract calls SSCM, is the BAM ROM.
+#   PMC 0xC3FBC000, the SVD's offsets.
+# No MCM/ECSM on this part: the ECC reports are the ERM's (already in the panel), the bus ones XBIC's and PCU's.
+# SIU_RSR keeps the last reset only (no history register in RM §8.2); the panel decodes it already.
+[[safety.status_gates]]
+block = "STCU2"
+name = "SIU_HLT2"
+addr = 0xC3F909BC
+mask = 0x00002000
+why = "the STCU2 is halted (stock sets this bit) and a halted STCU2 bus-errors"
+[[safety.status]]
+block = "STCU2"
+name = "RUN"
+addr = 0xC3FF4000
+[[safety.status]]
+block = "STCU2"
+name = "RUNSW"
+addr = 0xC3FF4004
+[[safety.status]]
+block = "STCU2"
+name = "INT_FLG"
+addr = 0xC3FF4018
+[[safety.status]]
+block = "STCU2"
+name = "ERR_STAT"
+addr = 0xC3FF4024
+[[safety.status]]
+block = "STCU2"
+name = "ERR_FM"
+addr = 0xC3FF4028
+[[safety.status]]
+block = "STCU2"
+name = "LBS"
+addr = 0xC3FF402C
+[[safety.status]]
+block = "STCU2"
+name = "LBE"
+addr = 0xC3FF4030
+[[safety.status]]
+block = "STCU2"
+name = "LBSSW"
+addr = 0xC3FF4034
+[[safety.status]]
+block = "STCU2"
+name = "LBESW"
+addr = 0xC3FF4038
+[[safety.status]]
+block = "XBIC"
+name = "MCR"
+addr = 0xFFF08000
+[[safety.status]]
+block = "XBIC"
+name = "ESR"
+addr = 0xFFF08008
+[[safety.status]]
+block = "XBIC"
+name = "EAR"
+addr = 0xFFF0800C
+[[safety.status]]
+block = "PCU"
+name = "CESR"
+addr = 0xFFF50000
+[[safety.status]]
+block = "PCU"
+name = "+10"
+addr = 0xFFF50010
+[[safety.status]]
+block = "PCU"
+name = "+14"
+addr = 0xFFF50014
+[[safety.status]]
+block = "PCU"
+name = "+20"
+addr = 0xFFF50020
+[[safety.status]]
+block = "PCU"
+name = "+24"
+addr = 0xFFF50024
+[[safety.status]]
+block = "PCU"
+name = "+30"
+addr = 0xFFF50030
+[[safety.status]]
+block = "PCU"
+name = "+34"
+addr = 0xFFF50034
+[[safety.status]]
+block = "SSCM"
+name = "STATUS:MEMCONFIG"
+addr = 0xFFFF8000
+[[safety.status]]
+block = "SSCM"
+name = "+04"
+addr = 0xFFFF8004
+[[safety.status]]
+block = "PMC"
+name = "REE"
+addr = 0xC3FBC0D0
+[[safety.status]]
+block = "PMC"
+name = "REE_TD"
+addr = 0xC3FBC090
+[[safety.status]]
+block = "PMC"
+name = "RES_TD"
+addr = 0xC3FBC094
+[[safety.status]]
+block = "PMC"
+name = "FIR"
+addr = 0xC3FBC0B8
+[[safety.status]]
+block = "PMC"
+name = "SELF_TEST"
+addr = 0xC3FBC0B4
+[[safety.status]]
+block = "PMC"
+name = "LVD_HVD_IE"
+addr = 0xC3FBC0BC
+
 [edma]
 instances = [["eDMA_A", 0xFFF44000], ["eDMA_B", 0xFFF54000]]
 channels = 64

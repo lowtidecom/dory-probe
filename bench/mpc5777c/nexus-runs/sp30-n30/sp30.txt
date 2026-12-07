@@ -1,0 +1,181 @@
+$ dory e200 safety
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+         Dory sets this: a debug halt of Core1 in lockstep (G7398); on stock it's also set after every reset while Core1 is held in reset, so it says nothing there
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+(rc 0)
+$ dory e200 nexus read 0xC3FF4000 64
+dory e200 nexus read: transport: Nexus read at 0xc3ff4000: bus error (RWCS 0x10000042)
+(rc 1)
+$ dory e200 nexus read 0xC3FF8000 64
+0xc3ff8000: 0x00000000
+0xc3ff8004: 0x00000000
+0xc3ff8008: 0x00000000
+0xc3ff800c: 0x00000000
+0xc3ff8010: 0x00000000
+0xc3ff8014: 0x00000000
+0xc3ff8018: 0x00000000
+0xc3ff801c: 0x00000000
+0xc3ff8020: 0x00000000
+0xc3ff8024: 0x00000000
+0xc3ff8028: 0x00000000
+0xc3ff802c: 0x00000000
+0xc3ff8030: 0x00000000
+0xc3ff8034: 0x00000000
+0xc3ff8038: 0x00000000
+0xc3ff803c: 0x00000000
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xFFF08000 16
+0xfff08000: 0xffff0000
+0xfff08004: 0x00000000
+0xfff08008: 0x00000000
+0xfff0800c: 0x00000000
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xFFF0C000 16
+dory e200 nexus read: transport: Nexus read at 0xfff0c004: bus error (RWCS 0x10000012)
+(rc 1)
+$ dory e200 nexus read 0xFFF50000 64
+dory e200 nexus read: transport: Nexus read at 0xfff50004: bus error (RWCS 0x10000042)
+(rc 1)
+$ dory e200 nexus read 0xFFF54000 64
+0xfff54000: 0x0000e400
+0xfff54004: 0x00000000
+0xfff54008: 0x00000000
+0xfff5400c: 0x00000000
+0xfff54010: 0x00000000
+0xfff54014: 0x00000000
+0xfff54018: 0x00000000
+0xfff5401c: 0x00000000
+0xfff54020: 0x00000000
+0xfff54024: 0x00000000
+0xfff54028: 0x00000000
+0xfff5402c: 0x00000000
+0xfff54030: 0x00000000
+0xfff54034: 0x00000000
+0xfff54038: 0x00000000
+0xfff5403c: 0x00000000
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xFFFFC000 32
+0xffffc000: 0x48000050
+0xffffc004: 0x48000344
+0xffffc008: 0x480001d0
+0xffffc00c: 0x48000150
+0xffffc010: 0x48000098
+0xffffc014: 0xc0000580
+0xffffc018: 0xffe0000a
+0xffffc01c: 0xffe0003f
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xC3F9000C 4
+0xc3f9000c: 0x40008080
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xC3F9001C 4
+0xc3f9001c: 0x00000000
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xC3F909D4 4
+0xc3f909d4: 0x00000001
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xC3FF4000 64
+dory e200 nexus read: transport: Nexus read at 0xc3ff4000: bus error (RWCS 0x10000042)
+(rc 1)
+$ dory e200 nexus read 0xC3FF8000 64
+0xc3ff8000: 0x00000000
+0xc3ff8004: 0x00000000
+0xc3ff8008: 0x00000000
+0xc3ff800c: 0x00000000
+0xc3ff8010: 0x00000000
+0xc3ff8014: 0x00000000
+0xc3ff8018: 0x00000000
+0xc3ff801c: 0x00000000
+0xc3ff8020: 0x00000000
+0xc3ff8024: 0x00000000
+0xc3ff8028: 0x00000000
+0xc3ff802c: 0x00000000
+0xc3ff8030: 0x00000000
+0xc3ff8034: 0x00000000
+0xc3ff8038: 0x00000000
+0xc3ff803c: 0x00000000
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xFFF08000 16
+0xfff08000: 0xffff0000
+0xfff08004: 0x00000000
+0xfff08008: 0x00000000
+0xfff0800c: 0x00000000
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xFFF0C000 16
+dory e200 nexus read: transport: Nexus read at 0xfff0c004: bus error (RWCS 0x10000012)
+(rc 1)
+$ dory e200 nexus read 0xFFF50000 64
+dory e200 nexus read: transport: Nexus read at 0xfff50004: bus error (RWCS 0x10000042)
+(rc 1)
+$ dory e200 nexus read 0xFFF54000 64
+0xfff54000: 0x0000e400
+0xfff54004: 0x00000000
+0xfff54008: 0x00000000
+0xfff5400c: 0x00000000
+0xfff54010: 0x00000000
+0xfff54014: 0x00000000
+0xfff54018: 0x00000000
+0xfff5401c: 0x00000000
+0xfff54020: 0x00000000
+0xfff54024: 0x00000000
+0xfff54028: 0x00000000
+0xfff5402c: 0x00000000
+0xfff54030: 0x00000000
+0xfff54034: 0x00000000
+0xfff54038: 0x00000000
+0xfff5403c: 0x00000000
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xFFFFC000 32
+0xffffc000: 0x48000050
+0xffffc004: 0x48000344
+0xffffc008: 0x480001d0
+0xffffc00c: 0x48000150
+0xffffc010: 0x48000098
+0xffffc014: 0xc0000580
+0xffffc018: 0xffe0000a
+0xffffc01c: 0xffe0003f
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xC3F9000C 4
+0xc3f9000c: 0x40008080
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xC3F9001C 4
+0xc3f9001c: 0x00000000
+(the core running)
+(rc 0)
+$ dory e200 nexus read 0xC3F909D4 4
+0xc3f909d4: 0x00000001
+(the core running)
+(rc 0)
+$ dory e200 safety
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+         Dory sets this: a debug halt of Core1 in lockstep (G7398); on stock it's also set after every reset while Core1 is held in reset, so it says nothing there
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+(rc 0)
+$ dory e200 status
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+(rc 0)

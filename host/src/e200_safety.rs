@@ -49,6 +49,10 @@ pub struct Raw {
     pub pmc_esr_td: Option<u32>,
     pub cmu_csr: Vec<Option<u32>>,
     pub cmu_isr: Vec<Option<u32>>,
+    /// The part file's [[safety.status]] words, in its order (G8779)
+    pub status: Vec<Option<u32>>,
+    /// Each [[safety.status_gates]] word, in its order
+    pub gates: Vec<Option<u32>>,
     pub errors: Vec<String>,
 }
 
@@ -120,6 +124,13 @@ pub fn read<J: Jtag>(o: &mut Once<J>, s: &Safety) -> Result<Raw, Error> {
         let b = s.cmu + n * s.cmu_step;
         r.cmu_csr.push(rd(o, b, &mut e));
         r.cmu_isr.push(rd(o, b + 0x10, &mut e));
+    }
+    for g in &s.status_gates {
+        r.gates.push(rd(o, g.addr, &mut e));
+    }
+    for w in &s.status {
+        let skip = gated(&r, s, &w.block).is_some();
+        r.status.push(if skip { None } else { rd(o, w.addr, &mut e) });
     }
     r.errors = e;
     Ok(r)
@@ -290,6 +301,7 @@ pub fn report_with(r: &Raw, s: &Safety, facts: Option<&std::collections::BTreeMa
     if r.cmu_csr.iter().all(|c| c.is_some_and(|v| v & 1 == 0)) && r.cmu_isr.iter().all(|i| *i == Some(0)) {
         l.push(format!("CMU_0-{}: all off, no events", r.cmu_csr.len().saturating_sub(1)));
     }
+    l.extend(status_lines(r, s));
     for e in &r.errors {
         l.push(format!("not read: {e}"));
     }
@@ -303,6 +315,8 @@ pub fn report_with(r: &Raw, s: &Safety, facts: Option<&std::collections::BTreeMa
         "erm": {"cr": r.erm_cr.map(hx), "sr": r.erm_sr.map(hx), "flagged": erm},
         "pmc": {"esr_td": hx(r.pmc_esr_td), "temp_events": td},
         "cmu": cmus,
+        "status": s.status.iter().zip(r.status.iter().chain(std::iter::repeat(&None))).map(|(w, v)| json!({"block": w.block, "name": w.name, "addr": format!("{:#010x}", w.addr), "value": hx(*v)})).collect::<Vec<_>>(),
+        "status_gates": s.status_gates.iter().zip(r.gates.iter().chain(std::iter::repeat(&None))).map(|(g, v)| json!({"block": g.block, "name": g.name, "addr": format!("{:#010x}", g.addr), "mask": format!("{:#010x}", g.mask), "value": hx(*v), "gated": gated(r, s, &g.block).is_some()})).collect::<Vec<_>>(),
         "errors": r.errors,
     });
     (l, v)
@@ -365,7 +379,37 @@ pub fn panel(r: &Raw, swt: &[Swt], prev: Option<&[Swt]>, dt: f64, s: &Safety) ->
     }
     let rsr: Vec<&str> = r.rsr.map(|y| RSR_BITS.iter().filter(|(n, _)| y >> n & 1 != 0).map(|(_, w)| *w).collect()).unwrap_or_default();
     l.push(format!("lockstep {}  SIU_RSR {} ({})", match r.lockstep.map(|v| v & 1) { Some(1) => "on", Some(_) => "off", None => "?" }, h(r.rsr), if rsr.is_empty() { "-".to_string() } else { rsr.join(", ") }));
+    l.extend(status_lines(r, s));
     l
+}
+
+/// The gate that keeps `block` unread, with its word, if one is set (an unread gate keeps the block unread too)
+fn gated<'a>(r: &Raw, s: &'a Safety, block: &str) -> Option<(&'a crate::parts::StatusGate, Option<u32>)> {
+    s.status_gates.iter().enumerate().filter(|(_, g)| g.block == block).find_map(|(i, g)| {
+        let v = r.gates.get(i).copied().flatten();
+        (v.is_none_or(|v| v & g.mask != 0)).then_some((g, v))
+    })
+}
+
+/// The [[safety.status]] words, a line a block in the part file's order: `STCU2    ERR_STAT 0x... LBS 0x...`.
+/// A gated block gets one line saying why it wasn't read
+pub fn status_lines(r: &Raw, s: &Safety) -> Vec<String> {
+    let mut l: Vec<(String, Vec<String>)> = vec![];
+    for (w, v) in s.status.iter().zip(r.status.iter().chain(std::iter::repeat(&None))) {
+        if let Some((g, gv)) = gated(r, s, &w.block) {
+            if !l.iter().any(|(b, _)| *b == w.block) {
+                let gv = gv.map(|v| format!("{v:#010x}")).unwrap_or_else(|| "not read".into());
+                l.push((w.block.clone(), vec![format!("not read: {} {gv}, {}", g.name, g.why)]));
+            }
+            continue;
+        }
+        let x = format!("{} {}", w.name, v.map(|v| format!("{v:#010x}")).unwrap_or_else(|| "not read".into()));
+        match l.iter_mut().find(|(b, _)| *b == w.block) {
+            Some((_, xs)) => xs.push(x),
+            None => l.push((w.block.clone(), vec![x])),
+        }
+    }
+    l.into_iter().map(|(b, xs)| format!("{b:<8} {}", xs.join("  "))).collect()
 }
 
 /// FCCU_STAT's PhysicErrorPin (bits 5:4), the EOUT pins as they are: in dual-rail mode (FCCU_CFG 0, the stock
@@ -444,6 +488,12 @@ pub fn changes(a: &Raw, b: &Raw, s: &Safety) -> Vec<String> {
             }
         }
         out.push(format!("{k} {} --> {}{}", h(x), h(y), if why.is_empty() { String::new() } else { format!(": {}", why.join(", ")) }));
+    }
+    for (i, w) in s.status.iter().enumerate() {
+        let (x, y) = (a.status.get(i).copied().flatten(), b.status.get(i).copied().flatten());
+        if x != y {
+            out.push(format!("{}_{} {} --> {}", w.block, w.name, h(x), h(y)));
+        }
     }
     out
 }
@@ -591,6 +641,34 @@ mod tests {
         let t = report(&r, &s).0.join("
 ");
         assert!(!t.contains("Dory sets this"), "{t}");
+    }
+
+    #[test]
+    fn a_halted_block_is_skipped_with_its_gate_and_an_unhalted_one_is_read() {
+        let s = safety();
+        let g = s.status_gates.iter().position(|g| g.block == "STCU2").unwrap();
+        let n = s.status.iter().filter(|w| w.block == "STCU2").count();
+        assert!(n > 0);
+        let mut r = stock();
+        r.gates = vec![None; s.status_gates.len()];
+        r.status = s.status.iter().map(|w| (w.block == "STCU2").then_some(0x108)).collect();
+        // halted: one line, the gate's word, no STCU2 values (even if some were read)
+        r.gates[g] = Some(0x8000_E333);
+        let t = status_lines(&r, &s).join("
+");
+        assert!(t.contains("STCU2    not read: SIU_HLT2 0x8000e333"), "{t}");
+        assert!(!t.contains("ERR_STAT"), "{t}");
+        // the gate unread counts as halted
+        r.gates[g] = None;
+        assert!(status_lines(&r, &s).join("
+").contains("STCU2    not read: SIU_HLT2 not read"));
+        // control: the bit clear, the words show
+        r.gates[g] = Some(0x8000_C333);
+        let t = status_lines(&r, &s).join("
+");
+        assert!(t.contains("ERR_STAT 0x00000108") && !t.contains("STCU2    not read"), "{t}");
+        let v = report(&r, &s).1;
+        assert_eq!(v["status_gates"][g]["gated"], false);
     }
 
     #[test]
