@@ -1500,3 +1500,13 @@ SRAM included. Only `reset --halt` with a fixed `--khz 1000` still worked, which
 Proposed: if the PLLDIG read fails, try one SRAM word (0x4000_0000) and the MPU_n_CESR words. If SRAM also refuses,
 say "the MPU is valid and gives the debug master nothing; reset --halt --khz 1000 recovers". Otherwise fall back to
 the part's lowest safe TCK and give the reason as a finding. Never write the MPU from Dory to get back in.
+
+## N's sixteenth list (G8066, 2026-12-06)
+
+| What | Result | Where |
+|---|---|---|
+| `gdbserver --cpu 1` with Core1 in reset | listens `--wait-s` (10 s, 0 = don't), answers qSupported with `E.reason` and `?` with `W00`, then ends rc 1 `target_fault`. Real gdb 17 prints the reason and 'The target is not running' and ends in 0.33-0.37 s, 3 boots of 3 (it hung on an `E.` stop reply, hence W00) | 6f9d541, 5995095, gdb-z7.md GD4 |
+| `e200 safety --watch` for H's FCCU fake-fault runs | already there (W1/W2); offered to H with the caveat that it holds the probe and polls every ~60 ms. Never seen a live change yet | H |
+| `flash verify`/`read`/`peek` on an ECC-error block | not checked: H has no such block, aborted C55 programs read clean (P275/P276). My guess at what they'd do is in ecc.md | ecc.md |
+
+Next: an ECC error made some other way, if one is wanted, before touching verify's error path.
