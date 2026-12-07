@@ -108,3 +108,34 @@ m77-etpu, meanwhile: P140 (step halts) passed on the G7706 build, all 14 lines (
 Every rc 0, three boots: "Loading section .dulse.head, size 0x8 lma 0x800000", then .text, "load size 4928";
 `x/2wx` 0x015a0000 0x00800008; `flash verify` same; STEPS 3 then 5; stock restored, verify same, OSR 0x201. So
 gdb `load` of a Dulse ELF as dulsec now builds it programs code flash and the image boots from it.
+
+## Run FS1: a Dulse image into a spare block, stock left running (seventeenth list, pre-registered 2026-12-06)
+
+The coordinator asked for `dory flash` end to end with a Dulse-built image in a spare code-flash block: plan,
+program, verify, read back, erase, and the stock image untouched and running at the end.
+
+The image: m77-core's devb_crc c1 (`C:/dwt/m77-core-scratch/crc/out/devb_crc.bin`, sha256 77281888...97fe6b2f1, 4928
+bytes, the image of dulse-bench results/mpc5777c-loopback-2026-12 C1). It's linked for SRAM at 0x4000_0000 (it runs
+with `run-ram`), so here it is bytes in flash and isn't run; running a Dulse image from flash is F1-F3 above, and
+that would mean taking the stock image off.
+
+The block: Large 1, 0x0084_0000-0x0087_FFFF (256 KB), the one ecc.md's X1/X2 used and left erased. It isn't one of
+the BAM's five RCHW places (0x0080_0000, 0x0002_0000, 0x0003_0000, 0, 0x0001_0000), and the stock image's RCHW at
+0x0080_0000 comes first anyway, so nothing written here can change what boots.
+
+`fs1.sh`, 3 rounds, each: `e200 reset`, `status`, SRAM's first 16 bytes over Nexus (the stock's data), `flash
+verify` of the stock image (the backup .bin) at 0x0080_0000, the whole of Large 1 read over Nexus (bytes not 0xFF);
+`flash plan`, `flash ... --reset-after`, `flash verify`, `e200 read` of the image's bytes compared with the file,
+the 16 bytes after it; `status` and SRAM again; `flash erase 0x00840000 --reset-after`, Large 1 read again, the
+stock verified again, `status`, `safety`.
+
+| # | Prediction |
+|---|---|
+| before | OSR 0x201 running, SRAM 0x0081_1800 repeated, stock verify same, Large 1 all 0xFF (0 bytes not 0xFF) |
+| plan | Large 1 only: program, no erase (it's blank), 4928 bytes |
+| flash | rc 0, a few seconds; nothing outside Large 1 touched |
+| verify, read back | same; the read-back file identical to the .bin; the 16 bytes after it 0xFF |
+| after flash | OSR 0x201 running the stock (the reset after), SRAM 0x0081_1800 again |
+| erase | rc 0; Large 1 all 0xFF again; stock verify same; OSR 0x201; FCCU NORMAL (NCF 17 sets on the erase and program, as H found, and the reset clears it, I think) |
+
+Three erase cycles on Large 1, on top of X1/X2's.
