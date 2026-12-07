@@ -1,0 +1,14 @@
+[devb_dual] $ dory e200 top --samples 100
+100 samples in 0.28 s, looped on the probe (2829 us a pass), nothing halted for them
+Core0 (latest branch target):
+  0x4000035a     58   58.0%  SRAM
+  0x40000324     26   26.0%  SRAM
+  0x40000348     16   16.0%  SRAM
+Core1 (latest branch target):
+  0x40000496     62   62.0%  SRAM
+  0x40000460     29   29.0%  SRAM
+  0x40000484      9    9.0%  SRAM
+eTPU engine A (CSSR, the channel in service; its microPC can't be read while it runs):
+  idle          100  100.0%
+  IDLER 0x00db5393 --> 0x00ebbcbb
+(rc 0, 0.52 s)

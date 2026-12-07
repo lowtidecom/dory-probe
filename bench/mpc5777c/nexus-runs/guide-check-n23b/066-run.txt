@@ -1,0 +1,7 @@
+[devb_dual] $ dory e200 nexus read 0x40040000 16 --cpu 1
+0x40040000: 0x0003c6f0
+0x40040004: 0x0001e39e
+0x40040008: 0x0001e3aa
+0x4004000c: 0x00000000
+(the core running)
+(rc 0, 0.18 s)

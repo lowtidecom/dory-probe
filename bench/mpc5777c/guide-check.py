@@ -52,13 +52,16 @@ def examples(doc):
 
 # any token with a digit in it (0x..., 1.23, ch4, f_0081a8c8, MPC5777C) is a value
 NUM = re.compile(r"[^\s,()\[\]:=]*\d[^\s,()\[\]:=]*")
-LIST = re.compile(r"([^,:]+)(?:, \1)+")
 
 
 def shape(s):
     s = " ".join(NUM.sub("#", s).split())
     # a comma list of like items ("ch# #%, ch# #%, ...") is one item, however long
-    return LIST.sub(r"\1", s)
+    out = []
+    for x in s.split(", "):
+        if not out or out[-1] != x:
+            out.append(x)
+    return ", ".join(out)
 
 
 def plain(s):
@@ -85,6 +88,13 @@ def compare(exp, act):
     """'same', 'values' or 'drift', and the lines that say why"""
     while exp and not exp[-1].strip():
         exp = exp[:-1]
+    # a `...` between rows of one shape (r0-r3 ... r28-r31) is part of that table, not a gap
+    keep = []
+    for j, l in enumerate(exp):
+        if is_gap(l) and keep and j + 1 < len(exp) and not is_gap(exp[j + 1]) and shape(keep[-1]) == shape(exp[j + 1]):
+            continue
+        keep.append(l)
+    exp = keep
     segs, cur = [], []
     lead_gap = bool(exp) and is_gap(exp[0])
     for l in exp:
@@ -111,6 +121,12 @@ def compare(exp, act):
         for i in starts:
             if i + len(s) <= len(ra) and all(a[0] == e[0] for a, e in zip(ra[i:i + len(s)], s)):
                 found = i
+                break
+            # the same lines in another order: a table sorted by a count that ties or nearly does
+            if i + len(s) <= len(ra) and sorted(a[0] for a in ra[i:i + len(s)]) == sorted(e[0] for e in s):
+                found = i
+                exact = False
+                why.append("(the same lines in another order)")
                 break
         if found is None:
             why = list(difflib.unified_diff([shape(x) for x in exp], [shape(x) for x in act], "guide", "board", lineterm="", n=1))

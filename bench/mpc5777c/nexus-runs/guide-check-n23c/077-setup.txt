@@ -1,0 +1,7 @@
+[eTPU on P210 (Set 2 on eTPU_C)] $ dory e200 run-ram /home/bench/etpu-probe/p210.vle.pre.bin --at 0x4007b000 --entry 0x4007e000 --stop 0x4007e6ee --seconds 30 --swt-off
+SWT off (SWT_CR 0xff00010a)
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+14208 bytes at 0x4007b000, read back (1.88 s)
+ran from 0x4007e000, halted at the stop
+pc 0x4007e6ee  ir 0xe800f0ac  msr 0x00001000  ctl 0x00000082  wbbr 0x00000001 0x00000000
+(rc 0, 2.43 s)

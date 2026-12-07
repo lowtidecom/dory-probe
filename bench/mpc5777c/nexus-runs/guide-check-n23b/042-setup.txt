@@ -1,0 +1,5 @@
+[SRAM] $ dory e200 reset --halt
+reset into debug mode
+pc 0xfffffffc  ir 0x4bfff054  msr 0x00000000  ctl 0x00000000  wbbr 0x00000000 0x00000000
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+(rc 0, 0.28 s)

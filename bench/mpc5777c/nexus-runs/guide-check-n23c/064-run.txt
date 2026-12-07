@@ -1,0 +1,11 @@
+[devb_dual] $ dory e200 safety --clear-ncf 42
+NCF 42: cleared
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+(rc 0, 0.29 s)

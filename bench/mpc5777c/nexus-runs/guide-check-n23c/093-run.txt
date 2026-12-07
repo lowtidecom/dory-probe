@@ -1,0 +1,8 @@
+[eTPU on P104 (eTPU_A's thread at 0x800)] $ dory e200 etpu break 0x804 --wait 1
+breakpoint 1: BWC 0x40020000 BWA 0xfffc0804
+eTPU_A (NDEDI ENGINE1): running
+DC 0x00002000 DBE
+DS 0x00000000 
+(microPC and CFSR read 0 unless halted)
+dory e200 etpu break: no halt in 1 s
+(rc 3, 1.19 s)

@@ -1,0 +1,7 @@
+[stock] $ dory e200 top --samples 100
+100 samples in 0.28 s, looped on the probe (2819 us a pass), nothing halted for them
+Core0 (latest branch target):
+  0x0081ab2e    100  100.0%  Large
+Core1: held in reset (OSR RESET) in 100 reads; its PC FIFO is left from before, so those aren't counted
+eTPU engine A: not read (transport: Nexus read at 0xc3fc0290: bus error (RWCS 0x10000006))
+(rc 0, 0.51 s)

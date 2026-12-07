@@ -1,0 +1,3 @@
+[stock] $ dory e200 status
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+(rc 0, 0.19 s)

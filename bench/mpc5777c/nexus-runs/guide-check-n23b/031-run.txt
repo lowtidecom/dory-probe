@@ -1,0 +1,4 @@
+[stock, halted] $ dory e200 break 0x0081ab2e
+breakpoint 2 (IAC2) at 0x0081ab2e
+(kept by every dory e200 command until dory e200 clear, or a --tlr)
+(rc 0, 0.18 s)

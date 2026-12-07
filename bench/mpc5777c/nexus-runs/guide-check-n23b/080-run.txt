@@ -1,0 +1,11 @@
+[eTPU on P210 (Set 2 on eTPU_C)] $ dory e200 etpu profile --engine c --samples 5000 --names set2_names.h
+5000 samples per engine in 1.84 s over Core0's Nexus, looped on the probe (362 us a pass), nothing halted (Core0 OSR 0x209 [MCLK DEBUG] after)
+eTPU_C: 5000 samples, a thread running in 192 (3.8%)
+  ch4   CFS 5  TOOTHGEN             88    1.8% of samples
+  ch0   CFS 1  CRANK                80    1.6% of samples
+  ch5   CFS 4  SPARK                 9    0.2% of samples
+  ch2   CFS 2  FUEL                  8    0.2% of samples
+  ch6   CFS 3  KNOCK_WINDOW          4    0.1% of samples
+  ch9   CFS 0  CAM                   3    0.1% of samples
+  waiting (CPSSR): ch0 1.1%, ch4 0.5%, ch2 0.4%, ch5 0.3%, ch6 0.1%, ch9 0.0%
+(rc 0, 2.02 s)

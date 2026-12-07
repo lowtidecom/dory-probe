@@ -1,0 +1,7 @@
+[stock] $ dory e200 id
+JTAGC IDCODE 0x1837701d (PRN 1, design centre 0x20, part 0x377, manufacturer 0xe): MPC5777C (2x e200z759n3)
+OnCE JTAG ID 0x07c4601d, OSR 0x201 [MCLK]
+SIU MIDR1 0x5777e010 MIDR2 0x01000000: MPC5777?00, reserved package code, 0 KB flash, major mask 1 minor mask 0
+PFLASH PFCR0 0x00000000
+(the core was running: halted for this and resumed)
+(rc 0, 0.25 s)

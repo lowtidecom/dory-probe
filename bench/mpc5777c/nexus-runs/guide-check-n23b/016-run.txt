@@ -1,0 +1,11 @@
+[stock] $ dory e200 pcfifo
+the last eight branch targets, oldest first (the core running, not stopped for this):
+  0x0081ab2e  Large
+  0x0081ab2e  Large
+  0x0081ab2e  Large
+  0x0081ab2e  Large
+  0x0081ab2e  Large
+  0x0081ab2e  Large
+  0x0081ab2e  Large
+  0x0081ab2e  Large
+(rc 0, 0.22 s)

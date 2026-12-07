@@ -1,0 +1,3 @@
+[devb_dual] $ dory e200 nexus watch 0x40040004 --write --seconds 2
+a store in 0x40040004..=0x40040007 within 0.000 s of arming (poll 1 of DC1, 0x00000002)
+(rc 0, 0.18 s)

@@ -1,0 +1,8 @@
+[stock] $ dory e200 nexus bus-watch 0x400019b4 --write --seconds 2
+NXDM (eDMA_A): IR captured 0b1110; watchpoint #1 on Write accesses at 0x400019b4, WT DTS 0b101
+before: DC1 0x00000000 DC2 0x00000000 WT 0x00000000 DTC 0x00000000 DTSA1 0x00000000 DTEA1 0x00000000 BWC1 0x00000000 BWA1 0x00000000
+armed:  DC1 0x00000000 DC2 0x00000000 WT 0x02800000 DTC 0x00000000 DTSA1 0x00000000 DTEA1 0x00000000 BWC1 0xd0028000 BWA1 0x400019b4
+nothing moved in 2 s (154 polls)
+(disarmed: WT, BWC1, DC1 0)
+dory e200 nexus bus-watch: nothing moved in 2 s
+(rc 3, 2.19 s)

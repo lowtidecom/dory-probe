@@ -1,0 +1,9 @@
+[stock] $ dory e200 profile --samples 2000 --gap-ms 0
+2000 PC FIFO reads in 0.50 s, looped on the probe, the core never halted; 1978 the same as the read before
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   1991   99.5%  Large
+  0x00811ab0      6    0.3%  Large
+  0x00813364      1    0.1%  Large
+  0x0081a28e      1    0.1%  Large
+  0x0081ab42      1    0.1%  Large
+(rc 0, 0.70 s)

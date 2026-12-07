@@ -1,0 +1,6 @@
+[flash (Large 1)] $ dory flash plan devb_crc-c1.bin 0x00840000
+part mpc5777c (IDCODE 0x1837701d)
+mpc5777c: 4928 bytes at 0x00840000
+  0x00840000  256 KB  program   Large 1 (616 doublewords to program)
+nothing written; to write it: dory flash devb_crc-c1.bin 0x00840000
+(rc 0, 0.30 s)

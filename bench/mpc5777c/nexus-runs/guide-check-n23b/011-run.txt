@@ -1,0 +1,15 @@
+[stock] $ dory e200 safety --ncf-table fccu_ncf-64a9b99f.toml
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+         seen: set after every reset while Core1 is held in reset (lockstep on, LSE 1) and back at once after a clear; a clear sticks once Core1 runs; a debug halt of Core1 sets it again until the next reset; clears: unsafe (P41, P42, P43, P46, G7398)
+         note: the RM's 'Indication of disabled Checker Core or RCCUs', named here from that description. A reset or NMI reaction on it fires on every Core1 debug halt
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+         seen: always set on the MPC5777C-DEVB: the board asserts the EIN pin; back at once after a clear; clears: unsafe (P40, P41)
+         note: a board fact, not the part's
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+(rc 0, 0.24 s)

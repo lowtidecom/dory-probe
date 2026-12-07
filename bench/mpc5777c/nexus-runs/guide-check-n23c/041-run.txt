@@ -1,0 +1,3 @@
+[SRAM] $ dory e200 reset
+reset, running (OSR 0x000 [])
+(rc 0, 0.22 s)

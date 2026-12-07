@@ -1,0 +1,6 @@
+[devb_dual] $ dory e200 capture 0x40040000 --count 4 --seconds 5
+   0.005 s  hit: pc=0x4000037e lr=0x40000270 [0x40040000] = 0x0006eb88
+   0.011 s  hit: pc=0x4000037e lr=0x40000270 [0x40040000] = 0x0006eb8a
+   0.015 s  hit: pc=0x4000037e lr=0x40000270 [0x40040000] = 0x0006eb8c
+   0.020 s  hit: pc=0x4000037e lr=0x40000270 [0x40040000] = 0x0006eb8e
+(rc 0, 0.21 s)

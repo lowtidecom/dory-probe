@@ -1,0 +1,6 @@
+[eTPU on P104 (eTPU_A's thread at 0x800)] $ dory e200 etpu go
+eTPU_A (NDEDI ENGINE1): running
+DC 0x00000000 
+DS 0x00000000 
+(microPC and CFSR read 0 unless halted)
+(rc 0, 0.18 s)

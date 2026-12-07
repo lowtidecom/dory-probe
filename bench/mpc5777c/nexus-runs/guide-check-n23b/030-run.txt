@@ -1,0 +1,3 @@
+[stock, halted] $ dory e200 exec 0x1BFFD000
+0x1bffd000 (VLE) ran: WBBRlow 0x40001ee7, pc 0x0081ab3c, ctl 0x00000002 (OSR 0x209 [MCLK DEBUG])
+(rc 0, 0.19 s)

@@ -1,0 +1,4 @@
+[safety inject (halted)] $ dory e200 safety inject 0
+NCF 0 faked (no reaction): Normal (STAT 0x10), no alarm interrupt (0x0), its status bit set
+cleared: Normal after 1 STAT read, the bit clear
+(rc 0, 0.24 s)

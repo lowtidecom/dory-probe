@@ -1,0 +1,11 @@
+[stock] $ dory e200 doctor
+1. chain      ok    1 TAP, IR 5 bits, 0x1837701d
+2. part       ok    mpc5777c (MPC5777C (2x e200z759n3)), by its IDCODE
+3. capture-ir ok    0b00001: as the 0N13E silicon (RM rev 2 says 0b10101)
+4. idcode     ok    0x1837701D or 0x0837701D (MPC5777C (2x e200z759n3)) expected: 1 MHz 0/20 wrong (last 0x1837701d), 4 MHz 0/20 wrong (last 0x1837701d), 8 MHz 0/20 wrong (last 0x1837701d)
+5. once       ok    OnCE JTAG ID 0x07c4601d (0x07C4601D expected), OSR 0x201 [MCLK], nRESET high
+6. pc         ok    0x0081ab38, Large the core was running (halted for this, resumed after)
+7. registers  warn  no SWT, reset, flash or PFCR checks for MPC5777C (2x e200z759n3): the doctor reads the MPC560xB's registers only
+8. fast-path  ok    engine reads match: 42437 B/s against 6744 B/s one word at a time
+9. tck        ok    highest clean 12.50 MHz over 2 repeats; 18.75 MHz failed (nexus-read: 1 of 256 words wrong (word 1: 0x01800400, expected 0x00800400)); chose --khz 6000 (5.36 MHz, half or less) (--khz auto would use it; this run stays at 6000 kHz)
+(rc 0, 1.42 s)

@@ -1,0 +1,7 @@
+[devb_dual] $ dory e200 profile --cpu 1 --samples 500
+500 PC FIFO reads in 1.13 s, looped on the probe, the core never halted; 6 the same as the read before
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x40000496    311   62.2%  SRAM
+  0x40000460    158   31.6%  SRAM
+  0x40000484     31    6.2%  SRAM
+(rc 0, 1.37 s)
