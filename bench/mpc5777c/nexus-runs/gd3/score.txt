@@ -1,0 +1,15 @@
+b1-gd3 gdb rc=0
+b1-gd3 server rc=0 {"ok":true,"cores":1,"err":null}
+b1-gd3c1 gdb rc=1
+b1-gd3c1 server rc=1 {"ok":false,"cores":null,"err":"Core1 is held in reset (OSR 0x241 [MCLK RESET]): nothing running to look at"}
+
+b2-gd3 gdb rc=0
+b2-gd3 server rc=0 {"ok":true,"cores":1,"err":null}
+b2-gd3c1 gdb rc=1
+b2-gd3c1 server rc=1 {"ok":false,"cores":null,"err":"Core1 is held in reset (OSR 0x241 [MCLK RESET]): nothing running to look at"}
+
+b3-gd3 gdb rc=0
+b3-gd3 server rc=0 {"ok":true,"cores":1,"err":null}
+b3-gd3c1 gdb rc=1
+b3-gd3c1 server rc=1 {"ok":false,"cores":null,"err":"Core1 is held in reset (OSR 0x241 [MCLK RESET]): nothing running to look at"}
+

@@ -175,3 +175,28 @@ So G7100 doesn't carry over: Nexus running reads hold up with Core0 in `wait`, a
 MC_ME low-power modes (STOP, HALT) gate clocks and weren't tried (mode changes are out for this list). The one thing
 `wait` did break was Dory itself (G8063, above).
 
+
+## NX1, pre-registered (fourteenth list item 2: every write to an SRAM range, stock image running)
+
+What the chip RM says first (Rev. 8.1 §58.4, §59.5.2): Nexus data trace messages (DTM) leave only through the
+auxiliary port (MDO/MSEO/MCKO), queued in a FIFO that discards on overrun; nothing in the NPC or NDI chapters reads a
+message back over JTAG. The DEVB gives Dory J115's JTAG and JCOMP only (nexus-jtag-only.md), no aux port, and the
+e200z759n3 core RM isn't on disk (Q11). So a message log of every write isn't on offer over JTAG; I'm not testing that
+further (nexus-bus.md already found the NXDM watchpoint latches nowhere JTAG reads). What JTAG does give, on a range
+of the stock image's stack:
+
+`nx1.sh`, 3 boots, each: `e200 reset`, 5 s, `regs` for r1, range = r1 - 0x200 to r1 + 0x100 (16-byte aligned), then:
+- `count --dac LO --end HI --write --seconds 2`: the exact number of stores (DAC1-2 range, debug counter, halts only
+  to set up and read). Prediction: more than 0; the stock loop makes a call chain every 200 ms (PIT 3) and the PIT
+  and eDMA interrupts push frames, so hundreds to thousands a second (a reading beyond 'more than 0').
+- `nexus watch LO --end HI-1 --write --seconds 2 --every-ms 1`: the DC1 latch. Prediction: a hit on the first poll
+  or two; it says that a store happened, not where or what.
+- `capture LO --end HI --count 50 --seconds 10`: every store, halting Core0 at each one (DAC range, pc, lr, r0-r31).
+  Prediction: 50 hits inside 10 s, pcs in function prologues (`se_stw r0,44(r1)`, `e_stmw` at 0x0081_AA32-34 as GD3
+  disassembled) and interrupt entry code. No store is missed (each halts the core), but the program runs slower while
+  it's watched.
+- After: OSR 0x201 (not halted, not in `wait`), PC FIFO in the loop (0x0081_AB2E), FCCU NORMAL with IRQ_STAT 0 and
+  NCF_S1 0xC00 as SF2.
+
+So the answer I expect: yes for every write in a range, but only by halting at each (`capture --end`), with an exact
+count of them for free (`count`); without a halt, a count and a one-shot latch only.
