@@ -219,3 +219,25 @@ As predicted, 3 boots of 3. gdb printed 'warning: Remote failure reply: Core1 is
 RESET]): nothing running to look at' and 'The target is not running (try extended-remote?)' and went on to its next
 command, 0.33-0.37 s from start to end, rc 0. The server ended rc 1 with the same reason in its JSON. OSR 0x201
 after each.
+
+## Run GW2: range watchpoints (seventeenth list, pre-registered 2026-12-06)
+
+A gdb watch wider than a word, or one that crosses a word boundary, now goes to both DACs as one range (DBCR2 DAC12M
+0b10: DAC1 <= address < DAC2), reported at its low end. Only one such watch at a time, and nothing else watched beside
+it. The compare is on each access's own address, so an access that starts below the range doesn't hit, even if it
+runs into it. That's how `capture --end` already works; the fake test has a word range, a crossing word, and the
+refusals.
+
+`gw2.sh` + `gw2.gdb`, 3 boots, each: `e200 reset`, 5 s, then gdb on `e200 gdbserver`, 20 continues for each of:
+
+| # | gdb command | Prediction |
+|---|---|---|
+| R1 | `watch *(char(*)[8])0x40002fac` (saved SRR0 + SRR1) | one `Z2,40002fac,8`; `monitor status` shows the range; 20 stops, every stop reply `watch:40002fac`, pc 0x0081_1AB8 as GW1. About as many DAC hits as GW1's 27-28 (SRR1 doesn't change, so gdb still skips equal values) |
+| R2 | `rwatch *(char(*)[8])0x40002fae` (crosses into the SRR1 word) | `Z3,40002fae,8`; 20 stops, `rwatch:40002fae`, pc 0x0081_1AF2. The load of 0x2FAC starts below the range and doesn't hit, so every hit is the multiple's second word (0x2FB0) |
+| R3 | `awatch *(char(*)[16])0x40002fa0` (back chain to SRR1) | `Z4,40002fa0,10`; 20 stops `awatch:40002fa0`. pcs: I'd guess 0x0081_1AB4 (after the `e_stwu`) for most, since that's the first access each entry and the halts keep an interrupt pending |
+| R4 | `rwatch *(unsigned int *)0x40002fac` after the ranges | `Z3,40002fac,4`; 20 stops `rwatch:40002fac` as GW1: a single watch works again once a range is cleared (DBCR2 back to exact compares) |
+| after | | detach leaves no DAC set (`clear` finds 0), OSR 0x201, FCCU NORMAL |
+
+If gdb splits the 8- or 16-byte watches into words itself, I'd see `Z2,...,4` packets instead, R1 would work on
+two single DACs, and R3 (four words) would get a refusal at its third word and 'Could not insert'. I don't expect
+that (remote targets get the whole length unless `remote hardware-watchpoint-length-limit` is set).
