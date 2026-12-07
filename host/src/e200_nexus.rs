@@ -359,6 +359,27 @@ impl<J: Jtag> Once<J> {
         Ok(out)
     }
 
+    /// Word writes in one scans batch with no RWCS read between them: the quickest Dory gets a run of bus writes out
+    /// (six scans a word), for a peripheral that times its steps (the FCCU's CONFIG window). Nothing is checked: the
+    /// caller reads back what matters
+    pub fn nexus_writes_unchecked(&mut self, w: &[(u32, u32)]) -> Result<(), Error> {
+        let mut scans = vec![ocmd()];
+        for &(addr, v) in w {
+            if !addr.is_multiple_of(4) {
+                return Err(err(format!("{addr:#010x}: not word aligned")));
+            }
+            scans.push(select(reg::RWA, true));
+            scans.push(Scan::dr(addr as u128, 32));
+            scans.push(select(reg::RWCS, true));
+            scans.push(Scan::dr((rwcs::AC | rwcs::RW | rwcs::SZ_WORD | 1 << rwcs::CNT_SHIFT) as u128, 32));
+            scans.push(select(reg::RWD, true));
+            scans.push(Scan::dr(v.swap_bytes() as u128, 32));
+        }
+        let r = self.j.scans(&scans)?;
+        self.last_osr = Osr(value(&r[0]) as u16);
+        Ok(())
+    }
+
     fn nexus_write_slow(&mut self, addr: u32, words: &[u32], size: Size) -> Result<(), Error> {
         let w = size.words();
         for (j, d) in words.chunks(w).enumerate() {

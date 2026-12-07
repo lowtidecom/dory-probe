@@ -540,6 +540,12 @@ pub mod inject {
     pub const NCFF: u32 = 0xDC;
     pub const TRANS_LOCK: u32 = 0xF0;
     pub const EOUT_SIG_EN0: u32 = 0x11C;
+    pub const CFG: u32 = 0x08;
+    /// the freeze registers: the source of the last Normal-to-Alarm, Alarm-to-Fault and Normal-to-Fault move
+    pub const N2AF: u32 = 0xC4;
+    pub const A2FF: u32 = 0xC8;
+    pub const N2FF: u32 = 0xCC;
+    pub const XTMR: u32 = 0xE8;
     pub const KEY_OP1: u32 = 0x9137_56AF;
     pub const KEY_OP2: u32 = 0x825A_132B;
     pub const KEY_NCF: u32 = 0xAB34_98FE;
@@ -590,6 +596,47 @@ pub mod inject {
         pub ctrl_in: Option<u32>,
         pub ctrl_out: Option<u32>,
         pub irq_stat_after: u32,
+        /// CTRL right after OP1 and after OP2 in each CONFIG batch, and STAT (OP3) after it: CONFIG in and out
+        pub cfg_in: Option<Trip>,
+        pub cfg_out: Option<Trip>,
+        /// in the fake's batch: CTRL after OP3 (is STAT fresh), then N2AF, A2FF, N2FF and XTMR
+        pub fake_ctrl: Option<u32>,
+        pub n2af: Option<u32>,
+        pub a2ff: Option<u32>,
+        pub n2ff: Option<u32>,
+        pub xtmr: Option<u32>,
+        /// FCCU_CFG and IRQ_STAT before anything and at the end (a CONFIG timeout sets CFG 0x8 and CFG_TO_STAT)
+        pub fccu_cfg_before: u32,
+        pub fccu_cfg_after: u32,
+        pub irq_stat_before: u32,
+        pub irq_stat_end: u32,
+        /// the fake's batch, start to end
+        pub fake_us: u32,
+        /// CFG_TO_STAT came up in this run (a CONFIG window ran out) and was written 1 to clear it
+        pub cfg_to_cleared: bool,
+    }
+
+    /// CFG_TO_STAT set by this run (not before it): cleared (w1c), as the run found it
+    fn clear_cfg_to<J: Jtag>(o: &mut Once<J>, f: u32, rep: &Report) -> Result<bool, Error> {
+        if rep.irq_stat_end & 1 != 0 && rep.irq_stat_before & 1 == 0 {
+            o.nexus_seq(&[Acc::W(f + fccu::IRQ_STAT, 1)])?;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// One CONFIG round trip
+    #[derive(Clone, Copy, Debug, Default, PartialEq)]
+    pub struct Trip {
+        /// CTRL after OP2 (OPS 7:6: 1 in progress, 2 aborted, 3 successful)
+        pub ctrl: Option<u32>,
+        /// STAT (OP3) after: Normal is 0 (0xffffffff: not read)
+        pub stat: u32,
+        /// IRQ_STAT after: CFG_TO_STAT (bit 0) set means the CONFIG window ran out first
+        pub irq_stat: u32,
+        /// the words written, TRANS_LOCK to OP2, and how long they took
+        pub writes: u32,
+        pub us: u32,
     }
 
     fn rd<J: Jtag>(o: &mut Once<J>, a: u32) -> Result<u32, Error> {
@@ -612,23 +659,25 @@ pub mod inject {
         Ok(Cfg { ncf_e: rd(o, f + fccu::NCF_E0 + c.bank)?, ncf_toe: rd(o, f + fccu::NCF_TOE0 + c.bank)?, irq_alarm_en: rd(o, f + fccu::IRQ_ALARM_EN0 + c.bank)?, ncfs_cfg: rd(o, f + c.cfg_reg)?, ncf_to: rd(o, f + fccu::NCF_TO)? })
     }
 
-    /// CONFIG, the five registers written, Normal again: one batch, well inside CFG_TO (4 ms at its reset 6). Returns
-    /// CTRL after OP2 (the caller reads the registers back to see they took)
-    fn config<J: Jtag>(o: &mut Once<J>, f: u32, c: &Ch, ctrl: u32, v: &Cfg) -> Result<u32, Error> {
+    /// CONFIG, the registers that change written, Normal again. CFG_TO is 4 ms at its reset 6 and a Nexus access
+    /// costs Dory ~0.4-0.6 ms (2026-12-07 on the DEVB: a 13-access batch 7.8 ms), so OP1 to OP2 is written as
+    /// unchecked words, the changed registers only (six scans a word); a CONFIG left open times out and puts every
+    /// register to its reset value, so the caller reads back. Then STAT (OP3) and IRQ_STAT (CFG_TO_STAT) are read
+    fn config<J: Jtag>(o: &mut Once<J>, f: u32, c: &Ch, ctrl: u32, from: &Cfg, v: &Cfg) -> Result<Trip, Error> {
         let keep = ctrl & 0xE000_0200;
-        o.nexus_seq(&[
-            Acc::W(f + TRANS_LOCK, UNLOCK),
-            Acc::W(f + CTRLK, KEY_OP1),
-            Acc::W(f + fccu::CTRL, keep | 1),
-            Acc::W(f + fccu::NCF_E0 + c.bank, v.ncf_e),
-            Acc::W(f + fccu::NCF_TOE0 + c.bank, v.ncf_toe),
-            Acc::W(f + fccu::IRQ_ALARM_EN0 + c.bank, v.irq_alarm_en),
-            Acc::W(f + c.cfg_reg, v.ncfs_cfg),
-            Acc::W(f + fccu::NCF_TO, v.ncf_to),
-            Acc::W(f + CTRLK, KEY_OP2),
-            Acc::W(f + fccu::CTRL, keep | 2),
-        ])?;
-        rd(o, f + fccu::CTRL)
+        let mut w = vec![(f + TRANS_LOCK, UNLOCK), (f + CTRLK, KEY_OP1), (f + fccu::CTRL, keep | 1)];
+        for (reg, a, b) in [(fccu::NCF_E0 + c.bank, from.ncf_e, v.ncf_e), (fccu::NCF_TOE0 + c.bank, from.ncf_toe, v.ncf_toe), (fccu::IRQ_ALARM_EN0 + c.bank, from.irq_alarm_en, v.irq_alarm_en), (c.cfg_reg, from.ncfs_cfg, v.ncfs_cfg), (fccu::NCF_TO, from.ncf_to, v.ncf_to)] {
+            if a != b {
+                w.push((f + reg, b));
+            }
+        }
+        w.push((f + CTRLK, KEY_OP2));
+        w.push((f + fccu::CTRL, keep | 2));
+        let t0 = crate::clock::Instant::now();
+        o.nexus_writes_unchecked(&w)?;
+        let us = t0.elapsed().as_micros() as u32;
+        let r = o.nexus_seq(&[Acc::R(f + fccu::CTRL), Acc::W(f + fccu::CTRL, keep | 3), Acc::R(f + fccu::STAT), Acc::R(f + fccu::IRQ_STAT)])?;
+        Ok(Trip { ctrl: r[0], stat: r[2].unwrap_or(0xFFFF_FFFF), irq_stat: r[3].unwrap_or(0), writes: w.len() as u32, us })
     }
 
     /// STAT through OP3
@@ -680,7 +729,7 @@ pub mod inject {
             return Ok(Err(why));
         }
         let before = read_cfg(o, f, &c)?;
-        let mut rep = Report { before, ..Default::default() };
+        let mut rep = Report { before, fccu_cfg_before: rd(o, f + CFG)?, irq_stat_before: rd(o, f + fccu::IRQ_STAT)?, ..Default::default() };
         let want = match r {
             Reaction::Alarm => Cfg { ncf_e: before.ncf_e | c.bit, ncf_toe: before.ncf_toe | c.bit, irq_alarm_en: before.irq_alarm_en | c.bit, ncfs_cfg: before.ncfs_cfg & !c.field, ncf_to: ALARM_TO },
             Reaction::None => Cfg { ncf_e: before.ncf_e & !c.bit, ..before },
@@ -688,22 +737,32 @@ pub mod inject {
         // a reset reaction never goes in: the channel's field is 00 whenever it's enabled
         debug_assert!(want.ncf_e & c.bit == 0 || want.ncfs_cfg & c.field == 0);
         if want != before {
-            rep.ctrl_in = Some(config(o, f, &c, ctrl, &want)?);
+            let t = config(o, f, &c, ctrl, &before, &want)?;
+            rep.ctrl_in = t.ctrl;
+            rep.cfg_in = Some(t);
             let got = read_cfg(o, f, &c)?;
             rep.during = Some(got);
             if got != want {
                 // nothing to fake against; put back whatever took
                 if got != before {
-                    rep.ctrl_out = Some(config(o, f, &c, ctrl, &before)?);
+                    let t = config(o, f, &c, ctrl, &got, &before)?;
+                    rep.ctrl_out = t.ctrl;
+                    rep.cfg_out = Some(t);
                 }
                 rep.after = read_cfg(o, f, &c)?;
+                rep.fccu_cfg_after = rd(o, f + CFG)?;
+                rep.irq_stat_end = rd(o, f + fccu::IRQ_STAT)?;
+                rep.cfg_to_cleared = clear_cfg_to(o, f, &rep)?;
                 return Ok(Err(format!(
-                    "the FCCU didn't take the configuration (CONFIG refused? CTRL {:#010x}; wanted NCF_E {:#010x} TOE {:#010x} IRQ_ALARM_EN {:#010x} NCFS_CFG {:#010x} NCF_TO {}, read {:#010x} {:#010x} {:#010x} {:#010x} {}); put back as found: {}",
-                    rep.ctrl_in.unwrap_or(0), want.ncf_e, want.ncf_toe, want.irq_alarm_en, want.ncfs_cfg, want.ncf_to, got.ncf_e, got.ncf_toe, got.irq_alarm_en, got.ncfs_cfg, got.ncf_to, rep.after == before
+                    "the FCCU didn't take the configuration ({:x?}; wanted NCF_E {:#010x} TOE {:#010x} IRQ_ALARM_EN {:#010x} NCFS_CFG {:#010x} NCF_TO {}, read {:#010x} {:#010x} {:#010x} {:#010x} {}); put back as found: {}",
+                    rep.cfg_in, want.ncf_e, want.ncf_toe, want.irq_alarm_en, want.ncfs_cfg, want.ncf_to, got.ncf_e, got.ncf_toe, got.irq_alarm_en, got.ncfs_cfg, got.ncf_to, rep.after == before
                 )));
             }
         }
-        // the fake, the status, and the clear in one batch: well inside NCF_TO, so an alarm never times out to FAULT
+        // the fake, the status, and the clear in one batch, as quick as Dory gets it: an alarm still running when NCF_TO
+        // (below FOSU_COUNT, ~0.5 ms) ends goes to FAULT, which A2FF then names; the freeze registers cleared first (OP13)
+        o.nexus_seq(&[Acc::W(f + fccu::CTRL, keep | 13)])?;
+        let t0 = crate::clock::Instant::now();
         let s = o.nexus_seq(&[
             Acc::W(f + NCFF, n),
             Acc::W(f + fccu::CTRL, keep | 3),
@@ -713,20 +772,33 @@ pub mod inject {
             Acc::R(f + fccu::NCF_S0 + c.bank),
             Acc::W(f + NCFK, KEY_NCF),
             Acc::W(f + fccu::NCF_S0 + c.bank, c.bit),
+            Acc::R(f + fccu::CTRL),
+            Acc::R(f + N2AF),
+            Acc::R(f + A2FF),
+            Acc::R(f + N2FF),
+            Acc::R(f + XTMR),
         ]);
         let s = match s {
             Ok(s) => s,
             Err(e) => {
                 // try to leave it as found all the same
                 if want != before {
-                    let _ = config(o, f, &c, ctrl, &before);
+                    if let Ok(cur) = read_cfg(o, f, &c) {
+                        let _ = config(o, f, &c, ctrl, &cur, &before);
+                    }
                 }
                 return Err(e);
             }
         };
+        rep.fake_us = t0.elapsed().as_micros() as u32;
         rep.stat = s[2];
         rep.irq_stat = s[3];
         rep.ncf_s = s[5];
+        rep.fake_ctrl = s[8];
+        rep.n2af = s[9];
+        rep.a2ff = s[10];
+        rep.n2ff = s[11];
+        rep.xtmr = s[12];
         for i in 0..2000 {
             let v = stat(o, f, keep)?;
             rep.stat_after = v;
@@ -739,9 +811,15 @@ pub mod inject {
         // ALRM_STAT follows the FCCU state (RM §62.10.19), so Normal again clears it: read for the record
         rep.irq_stat_after = rd(o, f + fccu::IRQ_STAT)?;
         if want != before {
-            rep.ctrl_out = Some(config(o, f, &c, ctrl, &before)?);
+            let cur = read_cfg(o, f, &c)?;
+            let t = config(o, f, &c, ctrl, &cur, &before)?;
+            rep.ctrl_out = t.ctrl;
+            rep.cfg_out = Some(t);
         }
         rep.after = read_cfg(o, f, &c)?;
+        rep.fccu_cfg_after = rd(o, f + CFG)?;
+        rep.irq_stat_end = rd(o, f + fccu::IRQ_STAT)?;
+        rep.cfg_to_cleared = clear_cfg_to(o, f, &rep)?;
         Ok(Ok(rep))
     }
 }

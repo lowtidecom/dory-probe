@@ -2327,8 +2327,8 @@ pub fn etpu_break(ctx: &mut Ctx) -> Result<(), Fail> {
 fn etpu_data(ctx: &Ctx, e: &dory_probe::e200_etpu::Engine) -> Result<Option<dory_probe::e200_etpu::DataBreak>, Fail> {
     use dory_probe::e200_etpu as et;
     let Some(a) = ctx.num("--data") else {
-        if ctx.get("--rw").is_some() || ctx.get("--value").is_some() {
-            return Err(Fail::usage("--rw and --value go with --data"));
+        if ctx.get("--rw").is_some() || ctx.get("--value").is_some() || ctx.get("--mask").is_some() {
+            return Err(Fail::usage("--rw, --value and --mask go with --data"));
         }
         return Ok(None);
     };
@@ -2350,7 +2350,7 @@ fn etpu_data(ctx: &Ctx, e: &dory_probe::e200_etpu::Engine) -> Result<Option<dory
     if value.is_some() && rw != et::Rw::Write {
         return Err(Fail::usage("--value matches a write's data, so it goes with --rw write (the default)"));
     }
-    Ok(Some(et::DataBreak { addr: off, rw, value }))
+    Ok(Some(et::DataBreak { addr: off, rw, value, mask: ctx.num("--mask") }))
 }
 
 /// Where `etpu go --to` / `--data` and `etpu break --data` stop
@@ -2593,7 +2593,33 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
         if t == 1 && self.c1_ro {
             return self.on(1, |o| nexus_bytes(o, addr, len));
         }
-        self.on(t, |o| o.read_bytes(addr, len))
+        // a core left running (non-stop) is read over its Nexus, never halted for it
+        self.on(t, |o| if o.halted() { o.read_bytes(addr, len) } else { nexus_bytes(o, addr, len) })
+    }
+
+    fn non_stop(&self) -> Result<(), String> {
+        if self.halting() == 2 {
+            return Err("both cores are writable here, and they halt and resume together: all-stop only (non-stop with Core1 read-only, the default)".into());
+        }
+        Ok(())
+    }
+
+    fn can_stop(&self, t: usize) -> bool {
+        !(t == 1 && self.c1_ro)
+    }
+
+    fn resume_thread(&mut self, t: usize) -> Result<(), String> {
+        self.refuse_c1(t)?;
+        self.resume_all()
+    }
+
+    fn halt_thread(&mut self, t: usize) -> Result<(), String> {
+        self.refuse_c1(t)?;
+        self.halt_all()
+    }
+
+    fn thread_halted(&mut self, t: usize) -> Result<bool, String> {
+        self.on(t, |o| Ok(o.halted()))
     }
 
     /// Whole words written as they are; a part word is read, merged and written back
@@ -4100,6 +4126,20 @@ pub fn safety_inject(ctx: &mut Ctx) -> Result<(), Fail> {
     ctx.put("irq_stat_after", hex(rep.irq_stat_after));
     ctx.put("ctrl_in", rep.ctrl_in.map(hex));
     ctx.put("ctrl_out", rep.ctrl_out.map(hex));
+    let trip = |t: &Option<inj::Trip>| t.map(|t| json!({"ctrl": t.ctrl.map(hex), "stat": hex(t.stat), "irq_stat": hex(t.irq_stat), "writes": t.writes, "us": t.us}));
+    ctx.put("cfg_to_cleared", rep.cfg_to_cleared);
+    ctx.put("fake_us", rep.fake_us);
+    ctx.put("config_in", trip(&rep.cfg_in));
+    ctx.put("config_out", trip(&rep.cfg_out));
+    ctx.put("fake_ctrl", rep.fake_ctrl.map(hex));
+    ctx.put("n2af", rep.n2af.map(hex));
+    ctx.put("a2ff", rep.a2ff.map(hex));
+    ctx.put("n2ff", rep.n2ff.map(hex));
+    ctx.put("xtmr", rep.xtmr);
+    ctx.put("fccu_cfg_before", hex(rep.fccu_cfg_before));
+    ctx.put("fccu_cfg_after", hex(rep.fccu_cfg_after));
+    ctx.put("irq_stat_before", hex(rep.irq_stat_before));
+    ctx.put("irq_stat_end", hex(rep.irq_stat_end));
     let put_back = rep.after == rep.before;
     ctx.put("put_back", put_back);
     let latched = rep.ncf_s.map(|v| v & b != 0);
@@ -4114,6 +4154,8 @@ pub fn safety_inject(ctx: &mut Ctx) -> Result<(), Fail> {
             None => "not read",
         }
     ));
+    let o = |v: Option<u32>| v.map_or("-".to_string(), |v| format!("{v:#x}"));
+    ctx.say(format!("freeze registers: N2AF {} A2FF {} N2FF {}, XTMR {} (CTRL after OP3 {})", o(rep.n2af), o(rep.a2ff), o(rep.n2ff), o(rep.xtmr), o(rep.fake_ctrl)));
     match rep.polls_to_normal {
         Some(k) => ctx.say(format!("cleared: Normal after {k} STAT read{}, the bit {}", if k == 1 { "" } else { "s" }, if rep.ncf_s_after & b == 0 { "clear" } else { "still set" })),
         None => ctx.say(format!("cleared, but the FCCU is still {} (STAT {:#x})", stat_name(rep.stat_after), rep.stat_after)),
@@ -4126,14 +4168,40 @@ pub fn safety_inject(ctx: &mut Ctx) -> Result<(), Fail> {
     if latched != Some(true) {
         bad.push("the fake didn't show in the status bit");
     }
-    if r == Reaction::Alarm && rep.stat.map(|v| v & 7) != Some(2) {
-        bad.push("the FCCU wasn't in Alarm after the fake");
+    // NCF_TO is held below FOSU_COUNT (~0.49 ms) and Dory's fake-to-clear batch takes milliseconds, so the alarm
+    // runs out into FAULT (no reaction there: the field 00, NMI and EOUT off) before the clear: ALRM_STAT shows the
+    // Alarm was entered, A2FF names the move
+    let alarmed = rep.irq_stat.is_some_and(|v| v & 2 != 0);
+    let st7 = rep.stat.map(|v| v & 7);
+    if r == Reaction::Alarm {
+        if st7 == Some(3) && alarmed {
+            ctx.say(format!("the alarm ran out into Fault before Dory's clear (NCF_TO {} IRC cycles, ~0.49 ms; the fake-to-clear batch took {} us): A2FF {}", inj::ALARM_TO, rep.fake_us, o(rep.a2ff)));
+        } else if st7 != Some(2) {
+            bad.push("the FCCU wasn't in Alarm after the fake (nor Fault after one)");
+        }
+    } else if st7 != Some(0) {
+        bad.push("the FCCU left Normal with the NCF disabled");
     }
     if rep.polls_to_normal.is_none() || rep.ncf_s_after & b != 0 {
         bad.push("it didn't clear");
     }
     if !put_back {
         bad.push("the configuration isn't as found");
+    }
+    for (t, which) in [(&rep.cfg_in, "in"), (&rep.cfg_out, "out")] {
+        if let Some(t) = t {
+            if t.stat & 7 != 0 {
+                bad.push(if which == "in" { "the FCCU wasn't back in Normal after the CONFIG round trip in" } else { "the FCCU wasn't back in Normal after the CONFIG round trip out" });
+            }
+        }
+    }
+    // a CONFIG timeout puts every configuration register to its reset value (which can look like "as found") and
+    // FCCU_CFG to 0x8, and sets CFG_TO_STAT
+    if rep.fccu_cfg_after != rep.fccu_cfg_before {
+        bad.push("FCCU_CFG changed (a CONFIG timeout?)");
+    }
+    if rep.cfg_to_cleared {
+        bad.push("CFG_TO_STAT came up: a CONFIG window ran out (cleared again)");
     }
     if !bad.is_empty() {
         return Err(Fail::new("target_fault", bad.join("; ")));

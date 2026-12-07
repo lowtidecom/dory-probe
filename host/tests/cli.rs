@@ -373,6 +373,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-etpu-go-data", &["e200", "etpu", "go", "--data", "0xffe08104", "--value", "0x123456", "--engine", "c", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-break-data", &["e200", "etpu", "break", "--data", "0x40", "--rw", "any", "--wait", "1", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-break-data-nowait", &["e200", "etpu", "break", "--data", "0x40", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-etpu-go-data-mask", &["e200", "etpu", "go", "--data", "0x180", "--mask", "0x3f80", "--engine", "c", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-go-data-read-value", &["e200", "etpu", "go", "--data", "0x40", "--rw", "read", "--value", "1", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-go-to-odd", &["e200", "etpu", "go", "--to", "0x80e", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-break", &["e200", "etpu", "break", "0x80c", "--fake", "e200z7", "--khz", "1000"]),

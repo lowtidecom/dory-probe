@@ -1,9 +1,11 @@
 #!/bin/bash
-# N, twenty-second list item 1: eTPU data breakpoints on P210 (Set 2 on eTPU_C, CRANK's frame at SDM 0x180, CPBA 0x30;
-# Set 2's auto header: LAST_TOOTH_TCR1_TIME 24 bits at 0x0D, so word 0x18C written every tooth; TOOTH_COUNTER_GAP
-# 8 bits at 0x10, the top byte of word 0x190). Pre-registered: each `--data` on a word CRANK writes halts eTPU_C with
-# DS HWB and the slot's BP bit; a value it never writes (0xEE in the gap counter) and an unused word (0x3FF0) don't
-# halt (exit 3) and leave the engine running; the slot is clear after each (`break --clear --slot 2` reads BWC 0).
+# N, twenty-second list item 1: eTPU data breakpoints on P210 (Set 2 on eTPU_C, CRANK's frame at SDM 0x180, CPBA 0x30).
+# Second pre-registration (run b). Run a guessed from Set 2's header that CRANK writes 0x18c every tooth and halted on
+# nothing (5/5 exit 3); etpu-bwd-diag.sh then read the frame three times: 0x180 and 0x19c change, 0x18c doesn't, and
+# a BWAM 0x3f80 write break or a read-or-write break on 0x18c both halt (the mechanism works; the word was wrong).
+# Pre-registered: a write break on 0x180 and on 0x19c halts eTPU_C; a read-or-write break on 0x18c halts (CRANK reads
+# it); a write break on 0x18c, a write of 0xEE to 0x19c's top byte and any access to 0x3FF0 don't halt (exit 3) and
+# leave the engine running; `break --data 0x180 --wait` halts, `break --clear --slot 2` reads BWC 0.
 # Usage: etpu-bwd.sh DORY OUTDIR P210.bin
 D=$1
 O=$2
@@ -21,13 +23,16 @@ ex e200 reset --halt
 ex e200 run-ram "$P210" --at 0x4007b000 --entry 0x4007e000 --stop 0x4007e6ee --seconds 30 --swt-off
 sleep 0.5
 ex e200 etpu status --engine c
-ex e200 etpu go --data 0xffe0818c --engine c --wait 2
+ex e200 etpu go --data 0xffe08180 --engine c --wait 2
 ex e200 etpu go --engine c
-ex e200 etpu go --data 0x190 --value 0x01000000 --engine c --wait 2
+ex e200 etpu go --data 0x19c --engine c --wait 2
 ex e200 etpu go --engine c
-ex e200 etpu go --data 0x190 --value 0xee000000 --engine c --wait 2
+ex e200 etpu go --data 0x18c --rw any --engine c --wait 2
+ex e200 etpu go --engine c
+ex e200 etpu go --data 0x18c --engine c --wait 2
+ex e200 etpu go --data 0x19c --value 0xee000000 --engine c --wait 2
 ex e200 etpu go --data 0x3ff0 --rw any --engine c --wait 2
-ex e200 etpu break --data 0x18c --engine c --wait 2 --json
+ex e200 etpu break --data 0x180 --engine c --wait 2 --json
 ex e200 etpu break --clear --slot 2 --engine c
 ex e200 etpu go --engine c
 ex e200 etpu status --engine c

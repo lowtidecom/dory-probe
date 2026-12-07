@@ -18,6 +18,7 @@ const NOPROBE: &[&[Arg]] = &[];
 /// An MPC5777C's two cores together, through ACCESS_AUX_PAR (e200_multi.rs)
 const ETPU_DATA: Arg = opt("--data", Addr, "ADDR", "a data breakpoint on an SPRAM access: an SDM offset, or the engine's SDM on the bus (0xc3fc8000, eTPU_C 0xffe08000), the 32-bit word holding it");
 const ETPU_RW: Arg = opt("--rw", Choice(&["read", "write", "any"]), "", "with --data: which accesses (write)");
+const ETPU_MASK: Arg = opt("--mask", Num, "M", "with --data: the SDM offset bits compared (BWAM; 0x3ffc, all, by default; 0 matches every access)");
 const ETPU_VALUE: Arg = opt("--value", Num, "V", "with --data: a write of this value only (a 24-bit write compares the low 24 bits, an 8-bit one the top 8)");
 const BOTH: Arg = flag("--both", "an MPC5777C: both cores on one scan (ACCESS_AUX_PAR), not --cpu's");
 const TB: Arg = flag("--tb", "an MPC5777C with --both: each halted core's timebase (a stuffed mfspr), and Core0's less Core1's");
@@ -688,6 +689,7 @@ pub static TABLE: &[Cmd] = &[
             ETPU_DATA,
             ETPU_RW,
             ETPU_VALUE,
+            ETPU_MASK,
             opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C"),
         ],
         JT,
@@ -735,6 +737,7 @@ pub static TABLE: &[Cmd] = &[
             ETPU_DATA,
             ETPU_RW,
             ETPU_VALUE,
+            ETPU_MASK,
             opt("--wait", Float, "S", "with --to or --data: how long to wait for it (1)"),
         ],
         JT,

@@ -10671,6 +10671,12 @@
               "type": "number"
             },
             {
+              "help": "with --data: the SDM offset bits compared (BWAM; 0x3ffc, all, by default; 0 matches every access)",
+              "how": "opt",
+              "name": "--mask",
+              "type": "number"
+            },
+            {
               "help": "eTPU_A (a, the default), eTPU_B or eTPU_C",
               "how": "opt",
               "name": "--engine",
@@ -11126,6 +11132,12 @@
               "help": "with --data: a write of this value only (a 24-bit write compares the low 24 bits, an 8-bit one the top 8)",
               "how": "opt",
               "name": "--value",
+              "type": "number"
+            },
+            {
+              "help": "with --data: the SDM offset bits compared (BWAM; 0x3ffc, all, by default; 0 matches every access)",
+              "how": "opt",
+              "name": "--mask",
               "type": "number"
             },
             {

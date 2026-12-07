@@ -124,6 +124,8 @@ pub struct DataBreak {
     pub addr: u32,
     pub rw: Rw,
     pub value: Option<u32>,
+    /// the address bits compared (BWAM, bits 15:2 of the SDM offset); None: all of them
+    pub mask: Option<u32>,
 }
 
 /// BWC, BWA and BWD for a data breakpoint (any channel: SCMSK 0). BWO 101 (address) or, with a value, 111 (data and
@@ -137,7 +139,8 @@ pub fn data_break(d: &DataBreak) -> Result<(u32, u32, u32), Error> {
         Rw::Write => bw::BRW_WRITE,
         Rw::Any => bw::BRW_ANY,
     };
-    let bwa = bw::BWAM_ALL | (d.addr & 0x3FFC);
+    let bwam = d.mask.map_or(bw::BWAM_ALL, |m| (m & 0xFFFC) << 16);
+    let bwa = bwam | (d.addr & 0x3FFC);
     match d.value {
         Some(_) if d.rw != Rw::Write => Err(err("a value can only be matched on a write (BWO 111)")),
         Some(v) => Ok((bw::BWE_BREAK | bw::BRW_WRITE | bw::BWO_DATA_BOTH, bwa, v)),
