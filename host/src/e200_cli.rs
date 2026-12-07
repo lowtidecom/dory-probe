@@ -3385,7 +3385,7 @@ pub fn pins(ctx: &mut Ctx) -> Result<(), Fail> {
         }
         let mut rd = |a: u32| -> Result<u32, Fail> { Ok(o.nexus_read_words(a & !3, 1, Size::Word)?[0]) };
         let mut rows = vec![];
-        ctx.say("pad  name       PCR     PA OBE IBE ODE pull       GPDO GPDI".to_string());
+        ctx.say("pad  name       PCR     PA OBE IBE ODE pull       GPDO GPDI");
         let part = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.pins.clone());
         let known = |n: u32| part.as_ref().and_then(|p| p.pin.iter().find(|d| (0xC3F9_0E00..0xC3F9_1000).contains(&d.read) && d.read - 0xC3F9_0E00 + 3 - d.bit as u32 / 8 == n)).map(|d| d.name.clone());
         for (given, &n) in names.iter().zip(&pads) {
