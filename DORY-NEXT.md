@@ -19,7 +19,9 @@ On GitHub: lowtidecom/dory-probe (private; lowtidecom/dulse-dory until 2026-11-2
   section 149.10 is the list of checks to make before any build.
 - Which Dory runs what (2026-12-04). Firmware from d245dbb on says its commit and op table (`dory info`), and
   `dory` refuses a Dory on another op table (`firmware_mismatch`, "reflash this Dory"). Older builds show as op
-  table 0, so every command but `dory info` refuses them until they're reflashed.
+  table 0, so every command but `dory info` refuses them until they're reflashed. From de25ab9 (2026-12-07, G8766)
+  the byte is a level: `dory` drives 1 to 2 (link.rs OPS_MIN..OPS), says "update dory" for a Dory above that and
+  "reflash" below it. Level 2 is the MPC Dory's JTAG stream; every other Dory stays at 1 and needs no reflash.
   - D63AAE3CF3F431C4, NUCLEO-F429ZI, this PC: master 017b603 (code in flash, LA 288 KB), op table 1 (pico2
     sha256 5656847a...ad83), 2026-12-04. Op table unchanged, but a Dory left on d245dbb's image refuses a default
     `la capture` (the host now asks for 72 K words), so anything reflashed from here on wants 017b603's or later.
@@ -27,9 +29,11 @@ On GitHub: lowtidecom/dory-probe (private; lowtidecom/dulse-dory until 2026-11-2
     last known on the d153-build image (4ec331b's firmware, from before the trigger ops moved; sha256 a73466a5...).
     NOT reflashed: it isn't on this PC and the uaEFI session has it. Needs 017b603's image before this `dory` talks
     to it.
-  - 1C3EB85637B5D9F5, MPC5777C-DEVB on bench-d9: 25c4318 (sha256 f864e3c8...8b94df69, out/dory_on_pico2.n25-25c4318.uf2),
-    flashed 2026-12-07 by session N: a DAP_JTAG_Sequence command as one PIO stream (G8478); op table 1, unchanged.
-    Wants host 1c5e97c or later for `run-ram`/`load` at 6000 kHz on a core just out of `reset --halt` (G8760).
+  - 1C3EB85637B5D9F5, MPC5777C-DEVB on bench-d9: de25ab9 (sha256 9a97a023...b701b1, out/dory_on_pico2.n26-de25ab9.uf2),
+    flashed 2026-12-07 ~15:10 by session N: 25c4318's JTAG stream at op level 2, so a host before de25ab9 refuses
+    it rather than failing on a write (G8766); H, M, eTPU and C told the minimum host first. Before that 25c4318
+    (sha256 f864e3c8...8b94df69, out/dory_on_pico2.n25-25c4318.uf2), flashed 2026-12-07: a DAP_JTAG_Sequence command
+    as one PIO stream (G8478), op table 1; an hour's soak on stock, no errors (G8767).
     On the way: 3e91490, 92bf3de, 6f33fcd (PL11a-c) and a diagnostic build (nexus-runs/diag25). Before that
     1851063 (sha256 b246023a...e3fa08, out/dory_on_pico2.n24-1851063.uf2), flashed 2026-12-07 for DONE's time split
     (G8472); op table 1, unchanged. Before that fcebc59 (sha256
@@ -933,7 +937,7 @@ gdbserver with watchpoints, `monitor` commands and Core1 as a read-only thread (
 along the way: G7376, G7398, G7399, G7412, G7413, G7900, G8061 (behaviour; the cause is item 6), G8064, G8066-G8068,
 G8360-G8371, G8375-G8377, Q12, Q13 (as proposed, owner to confirm), RA1, the poke fault.
 
-Open, most useful first (re-ranked 2026-12-07, twenty-fifth list):
+Open, most useful first (re-ranked 2026-12-07, twenty-sixth list; unchanged in order, item 5 narrowed):
 
 1. The audit can't see most of a Dulse image (G8764). Dulse's `__reset` MPU table is also the debugger's (Nexus has
    Core0's rights, G8082), so AU25 read 175 of 896 words under devb_blink and 68 under devb_crc, and SWT_A, which
@@ -951,9 +955,9 @@ Open, most useful first (re-ranked 2026-12-07, twenty-fifth list):
    pad capture, so a pin's level can't be read by boundary scan here; 190 pads mapped, written as a measured BSDL.
    EXTEST stays off on the DEVB (coordinator, 2026-12-07). ETPUA26, ETPUC5 and ETPUC6 are pull-only rows in
    devb-pins.csv, nets still unknown; ETPUC8 is unwired (G8477).
-5. On hold (coordinator, 2026-12-06): G8082, an MPU that gives the debugger nothing. AU25 narrowed it: with a fixed
-   `--khz` there's no clock check, so devb_crc (W9341) cost only SIU and PLLDIG reads (G8762); `--khz auto` under it
-   is untested since the fallback (`TCK check failed ...; going on at ... unchecked`) went in.
+5. On hold (coordinator, 2026-12-06): G8082, an MPU that gives the debugger nothing. AU25 and MP25 narrowed it: a
+   table without SIU and PLLDIG costs those reads (G8762), and `--khz auto` under one warns and goes on at 1000
+   (G8765). What's left is the audit's view, item 1.
 6. On hold: an ECC error made some other way (the C55 refuses the double program), if one is wanted, before
    `flash verify`'s error path is touched.
 7. The owner's: Q11, the e200z759n3 core errata, which nxp.com won't give a script.
@@ -1715,3 +1719,13 @@ list's landing, with DEVB output; the check below found three of those examples 
 
 Firmware 25c4318 is on the MPC Dory only (1C3EB85637B5D9F5); op table unchanged. Board left on stock, Core0
 running (OSR 0x201).
+
+## N's twenty-sixth list (G8766-G8768, 2026-12-07)
+
+| What | Result | Where |
+|---|---|---|
+| G8766 | Coordinator: a host older than the firmware needs should refuse, not fail on a write. INFO's ops byte is now a level: DORY_OPS 2 is 1's ops plus the JTAG stream, which a host has to pace for (G8760). Hosts from de25ab9 drive 1 to 2 (OPS_MIN..OPS), so the F429/F407/FI Dorys need no reflash; a Dory above OPS says "update dory", not "reflash". Hosts before de25ab9 accept only 1, and with `--tap-enable` (every DEVB run) they read INFO before any JTAG, so they refuse 2 with firmware_mismatch (checked in 819cd22's cli.rs). Their message still says "reflash this Dory", which can't be changed after the fact. Tests: a newer level refused with update-dory, every level OPS_MIN..OPS passes. MPC Dory reflashed ~15:10 after telling H, M, eTPU, C | de25ab9 |
+| G8767 | An hour of 25c4318 on stock, `e200 top --samples 2000 --gap-ms 0` and `safety --panel --seconds 20` in turn at 6000 kHz. Pre-registered zero errors (soak26.sh; amended before the hour, after a trial, for the eTPU_A read that bus-errors on stock every time). Held: 166 rounds in 3602 s; 332000 Core0 reads, all rc 0, no warning, no stderr, hot PC 0x0081ab2e on top every run; 3185 panel polls, 0 failed; FCCU NORMAL, STAT 0 apart from the EOUT pins toggling 01/10 (dual-rail, W1), NCF_S 42+43 only, ERM clear, lockstep on, every poll; OSR 0x201 at both ends. Retries aren't counted by the host's output, so only stderr's were (none) | soak26.sh, soak26_count.py, nexus-runs/soak26 |
+| G8768 | What failed for m77-etpu at 12:45-13:05 (P259, bae2508fd): its `e200 reset` and `e200 status` steps, run with its pinned host ~/h-probe/dory-819cd22 (2026-12-05), which ran the TCK check on every command and failed on "Nexus read at 0xffe74000: bus error" (PLLDIG under devb_etpu_safe's MPU table). 387f5b8 (2026-12-06) made reset and status skip it. Its 12:31 run 1 ("e_ori r30 didn't complete") was G8760: 25c4318 against a host before 1c5e97c. Neither is current Dory's; G8766 makes the next one a refusal | results/mpc5777c-etpu-2026-12 p259 run files |
+
+Firmware de25ab9 (level 2) is on the MPC Dory only. Board left on stock.
