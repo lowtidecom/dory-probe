@@ -51,7 +51,10 @@
  * answers status 2, and a script's BSPROG ends it with DONE reason 4 (src/dory_lock.c).
  * Probe to host, while a script runs:
  *   0x10 RECORD ts_us u32, slot u8, len u16, data      (an emitted response or histogram)
- *   0x11 DONE reason u8 (0 end, 1 stopped, 2 bad op, 3 wait timeout, 4 refused by the lock), iterations u32, us u32
+ *   0x11 DONE reason u8 (0 end, 1 stopped, 2 bad op, 3 wait timeout, 4 refused by the lock), iterations u32, us u32,
+ *        then dap_us u32, emit_us u32, daps u32, emits u32: where the script's time went (G8472) - in
+ *        DAP_ExecuteCommand, and in framing records and handing them to USB (which waits when USB is behind).
+ *        Hosts that read only the first ten bytes ignore them, so DORY_OPS stays as it was
  *
  * Script ops (pc moves forward; LOOP/END nest up to 4 deep):
  *   0x01 DAP     slot u8, len u16, bytes   run; R = response; emit R as `slot` unless slot = 0xFF
@@ -269,14 +272,20 @@ static void tap_task(void *arg)
 /* The script loop (job) and what it calls per op are in RAM, marked __not_in_flash_func: a script waits on the
  * wire between ops. INFO, part handling and the rest of handle() run from flash (DORY-NEXT.md, "Code in flash,
  * hot paths in RAM"). */
+/* the running script's time split (G8472), reset at its start and sent in DONE */
+static uint32_t st_dap_us, st_emit_us, st_daps, st_emits;
+
 static void __not_in_flash_func(emit)(uint8_t slot, const uint8_t *data, uint16_t n)
 {
+    uint32_t t = time_us_32();
     uint8_t h[8];
     h[0] = 0x10;
     wr32(h + 1, time_us_32());
     h[5] = slot;
     wr16(h + 6, n);
     send_frame(h, 8, data, n);
+    st_emit_us += time_us_32() - t;
+    st_emits++;
 }
 
 static uint16_t __not_in_flash_func(dap_run)(const uint8_t *cmd, uint16_t n)
@@ -285,7 +294,10 @@ static uint16_t __not_in_flash_func(dap_run)(const uint8_t *cmd, uint16_t n)
     memset(req, 0, 4);
     memcpy(req, cmd, n);
     xSemaphoreTake(dap_wire, portMAX_DELAY);
+    uint32_t t = time_us_32();
     uint32_t r = DAP_ExecuteCommand(req, R);
+    st_dap_us += time_us_32() - t;
+    st_daps++;
     xSemaphoreGive(dap_wire);
     R_len = (uint16_t)(r & 0xFFFF);
     if (R_len > RBUF) R_len = RBUF;
@@ -464,6 +476,7 @@ static void __not_in_flash_func(job)(void *arg)
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
         dory_la_script_started(); /* docs/153: a capture armed on the next script starts here */
         uint32_t t0 = time_us_32(), iterations = 0, pc = 0;
+        st_dap_us = st_emit_us = st_daps = st_emits = 0;
         uint32_t loop_pc[DEPTH], loop_left[DEPTH], loop_i[DEPTH];
         int sp = 0;
         uint8_t reason = 0;
@@ -626,12 +639,16 @@ static void __not_in_flash_func(job)(void *arg)
             pc = next;
         }
         dory_trig_disarm(); /* a script that stopped between the arm and the wait leaves no machine running */
-        uint8_t d[10];
+        uint8_t d[26];
         d[0] = 0x11;
         d[1] = reason;
         wr32(d + 2, iterations);
         wr32(d + 6, time_us_32() - t0);
-        send_frame(d, 10, NULL, 0);
+        wr32(d + 10, st_dap_us);
+        wr32(d + 14, st_emit_us);
+        wr32(d + 18, st_daps);
+        wr32(d + 22, st_emits);
+        send_frame(d, 26, NULL, 0);
         running = false;
     }
 }

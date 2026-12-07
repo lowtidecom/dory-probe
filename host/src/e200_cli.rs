@@ -453,6 +453,24 @@ fn region_by(id: u32, pc: u32) -> String {
     dbg::region_of(dory_probe::parts::active().by_idcode(id).map(|l| &l.file), pc)
 }
 
+/// Where a probe-looped script's time went (G8472), when the firmware says
+fn say_split(ctx: &mut Ctx, sp: &crate::engine::Split) {
+    let each = |us: u32, n: u32| if n == 0 { 0.0 } else { us as f64 / n as f64 };
+    let rest = sp.us.saturating_sub(sp.dap_us + sp.emit_us);
+    ctx.say(format!(
+        "on the probe: {:.2} s, {} DAP commands {:.2} s ({:.0} us each), {} records {:.2} s ({:.0} us each), the rest {:.2} s",
+        sp.us as f64 / 1e6,
+        sp.daps,
+        sp.dap_us as f64 / 1e6,
+        each(sp.dap_us, sp.daps),
+        sp.emits,
+        sp.emit_us as f64 / 1e6,
+        each(sp.emit_us, sp.emits),
+        rest as f64 / 1e6
+    ));
+    ctx.put("probe_split", sp);
+}
+
 pub fn profile(ctx: &mut Ctx) -> Result<(), Fail> {
     let n = ctx.num_or("--samples", 200) as usize;
     attached(ctx, |ctx, o, id| {
@@ -466,6 +484,7 @@ pub fn profile(ctx: &mut Ctx) -> Result<(), Fail> {
             // the loop on the probe's engine unless asked not to (G8364); a probe without one loops here
             let on_probe = if ctx.flag("--host-loop") { None } else { watch::fifo_profile_engine(o, n as u32, gap.as_micros().min(u32::MAX as u128) as u32) };
             let looped = if on_probe.is_some() { "probe" } else { "host" };
+            let on_probe_ran = on_probe.is_some();
             let p = match on_probe {
                 Some(r) => r?,
                 None => watch::fifo_profile(o, n, gap)?,
@@ -474,6 +493,9 @@ pub fn profile(ctx: &mut Ctx) -> Result<(), Fail> {
             let fresh = p.reads;
             ctx.say(format!("{} PC FIFO reads in {secs:.2} s, looped on the {looped}, the core never halted; {} the same as the read before", p.reads, p.unchanged));
             ctx.put("loop", looped);
+            if let Some(sp) = crate::engine::take_split().filter(|_| on_probe_ran) {
+                say_split(ctx, &sp);
+            }
             ctx.say("the latest branch target at each read (where the core last branched to, not the PC):");
             for (a, c) in p.newest.iter().take(20) {
                 ctx.say(format!("  {a:#010x} {c:>6}  {:5.1}%  {}", 100.0 * *c as f64 / fresh.max(1) as f64, region_by(id, *a)));

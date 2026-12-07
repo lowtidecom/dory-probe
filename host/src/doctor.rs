@@ -199,10 +199,15 @@ pub fn run_collect_timed(d: &mut dyn Link, script: &[u8]) -> Result<(Vec<Vec<u8>
         return Err(Error::Transport(format!("script refused: {f:02x?}")));
     }
     let mut out = vec![];
+    engine::set_split(None);
     loop {
-        match engine::decode(&d.recv(Duration::from_secs(30))?) {
+        let f = d.recv(Duration::from_secs(30))?;
+        match engine::decode(&f) {
             Some(Event::Record { data, .. }) => out.push(data),
-            Some(Event::Done { us, .. }) => return Ok((out, us)),
+            Some(Event::Done { us, .. }) => {
+                engine::set_split(engine::done_split(&f));
+                return Ok((out, us));
+            }
             None => {}
         }
     }

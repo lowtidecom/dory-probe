@@ -282,6 +282,39 @@ pub fn decode(frame: &[u8]) -> Option<Event> {
     }
 }
 
+/// Where a script's time went on the probe (G8472), from the tail firmware since 2026-12-07 adds to its DONE
+/// frame: microseconds inside DAP commands and in framing records for USB (which waits when USB is behind), and
+/// how many of each. Firmware before that sends a ten-byte DONE: None.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub struct Split {
+    pub us: u32,
+    pub dap_us: u32,
+    pub emit_us: u32,
+    pub daps: u32,
+    pub emits: u32,
+}
+
+pub fn done_split(frame: &[u8]) -> Option<Split> {
+    if frame.first() != Some(&0x11) || frame.len() < 26 {
+        return None;
+    }
+    let w = |at: usize| u32::from_le_bytes([frame[at], frame[at + 1], frame[at + 2], frame[at + 3]]);
+    Some(Split { us: w(6), dap_us: w(10), emit_us: w(14), daps: w(18), emits: w(22) })
+}
+
+thread_local! {
+    static LAST_SPLIT: std::cell::Cell<Option<Split>> = const { std::cell::Cell::new(None) };
+}
+
+/// The last script's [`Split`] that [`crate::doctor::run_collect_timed`] saw, taken (None after)
+pub fn take_split() -> Option<Split> {
+    LAST_SPLIT.with(|c| c.take())
+}
+
+pub(crate) fn set_split(s: Option<Split>) {
+    LAST_SPLIT.with(|c| c.set(s));
+}
+
 /// A TRIGWAIT record: the shot's state, how long the probe waited for it, and TRIGPIN --measure's count of
 /// clk_sys cycles from the arm to the watched edge (0 when nothing measured one)
 pub fn trig_record(d: &[u8]) -> Option<(u8, u32, u32)> {
@@ -440,5 +473,12 @@ mod tests {
         assert_eq!(decode(&f), Some(Event::Record { ts_us: 1, slot: 3, data: vec![0xAA, 0xBB] }));
         let d = [0x11, 1, 5, 0, 0, 0, 9, 0, 0, 0];
         assert_eq!(decode(&d), Some(Event::Done { reason: 1, iterations: 5, us: 9 }));
+        assert_eq!(done_split(&d), None, "a ten-byte DONE has no split");
+        let mut e = d.to_vec();
+        for v in [100u32, 40, 3, 2] {
+            e.extend(v.to_le_bytes());
+        }
+        assert_eq!(decode(&e), Some(Event::Done { reason: 1, iterations: 5, us: 9 }), "older hosts read the first ten bytes the same");
+        assert_eq!(done_split(&e), Some(Split { us: 9, dap_us: 100, emit_us: 40, daps: 3, emits: 2 }));
     }
 }
