@@ -27,8 +27,12 @@ On GitHub: lowtidecom/dory-probe (private; lowtidecom/dulse-dory until 2026-11-2
     last known on the d153-build image (4ec331b's firmware, from before the trigger ops moved; sha256 a73466a5...).
     NOT reflashed: it isn't on this PC and the uaEFI session has it. Needs 017b603's image before this `dory` talks
     to it.
-  - 1C3EB85637B5D9F5, MPC5777C-DEVB on bench-d9: 1851063 (sha256 b246023a...e3fa08, out/dory_on_pico2.n24-1851063.uf2),
-    flashed 2026-12-07 by session N for DONE's time split (G8472); op table 1, unchanged. Before that fcebc59 (sha256
+  - 1C3EB85637B5D9F5, MPC5777C-DEVB on bench-d9: 25c4318 (sha256 f864e3c8...8b94df69, out/dory_on_pico2.n25-25c4318.uf2),
+    flashed 2026-12-07 by session N: a DAP_JTAG_Sequence command as one PIO stream (G8478); op table 1, unchanged.
+    Wants host 1c5e97c or later for `run-ram`/`load` at 6000 kHz on a core just out of `reset --halt` (G8760).
+    On the way: 3e91490, 92bf3de, 6f33fcd (PL11a-c) and a diagnostic build (nexus-runs/diag25). Before that
+    1851063 (sha256 b246023a...e3fa08, out/dory_on_pico2.n24-1851063.uf2), flashed 2026-12-07 for DONE's time split
+    (G8472); op table 1, unchanged. Before that fcebc59 (sha256
     190a0b86...61219, out/dory_on_pico2.n21-fcebc59.uf2), flashed 2026-12-07 for PINDRIVE's mode-before byte (Q13). Before that 2b756e6 (sha256 9118abab...80ef3, out/dory_on_pico2.n7-2b756e6.uf2),
     flashed 2026-12-06 by session N (`dory bootsel`, then ~/rp2350/bin/picotool load -x --ser on bench-d9) for the
     G7399 PINDRIVE fix; op table 1, unchanged. Before that d1b633e, 2026-12-04.
@@ -929,38 +933,36 @@ gdbserver with watchpoints, `monitor` commands and Core1 as a read-only thread (
 along the way: G7376, G7398, G7399, G7412, G7413, G7900, G8061 (behaviour; the cause is item 6), G8064, G8066-G8068,
 G8360-G8371, G8375-G8377, Q12, Q13 (as proposed, owner to confirm), RA1, the poke fault.
 
-Open, most useful first:
+Open, most useful first (re-ranked 2026-12-07, twenty-fifth list):
 
-1. gdb: vCont and non-stop done (G8462, twenty-second list). Still: gdb's batch mode doesn't take a stop
-   notification unless a foreground command waits for one, so scripted checks of `interrupt` read the server log.
-   (VLE disassembly in gdb itself can't come from the server: G8378, `monitor dis` stays.)
-2. eTPU: data breakpoints done (G8460: `--data`, `--rw`, `--value`, `--mask`).
-3. C55 erased check: measured, left as it is (G8463). 256 KB took 2.17 s at 6000 kHz, 2.71 s at 3000 and 5.11 s
-   at 1500, three runs each, all identical bytes. 3000 to 1500 fits about 0.3 s fixed plus 7.2M TCK (about 220 a
-   64-bit access), but at 6000 kHz that would be 1.5 s, and it's 2.17: above ~3 MHz the clock stops being the
-   limit, and the probe moves about 3.9M TCK a second. Dropping the RWCS capture takes out roughly a third of
-   each access's bits, so ~1.5 s at best, about 0.7 s saved a block, for a read that can't tell a stale RWD
-   (an 'erased' doubleword that isn't) from a real one. Not worth it. The 3.9 MHz ceiling is item 9's question.
-4. G8082: with an MPU that gives the debugger nothing, `--khz auto`'s clock read fails every command. Written down,
-   not to be built yet (coordinator, 2026-12-06).
-5. An ECC error made some other way (the C55 refuses the double program), if one is wanted, before `flash verify`'s
-   error path is touched.
-6. G8061's cause: looked for, not readable (G8467). The PBRIDGEs have no error capture, and the XBIC (0xFFF0_C000;
-   PK5 read the XBAR at 0xFFF0_8000) gives only MCR, 0x0081_3200 on every boot, not the RM's 0xFFFF_0000; ESR and
-   EAR bus-error over Nexus and take an exception from the core. What it does stays settled (a step or go clears it).
-7. BSDL: mapped as far as SAMPLE goes (G8469). The 560 cells are 280 pairs of control and output-path data, with no
+1. The audit can't see most of a Dulse image (G8764). Dulse's `__reset` MPU table is also the debugger's (Nexus has
+   Core0's rights, G8082), so AU25 read 175 of 896 words under devb_blink and 68 under devb_crc, and SWT_A, which
+   every one of them writes, bus-errors in all five with a table. Either dulse grants a debug read over what an image
+   configures (a dulse question, C), or the audit runs from a `reset --halt` stop before `__reset`'s table (no image
+   state then). Nothing to build in Dory until that's decided.
+2. gdb: vCont and non-stop done (G8462). Still: gdb's batch mode doesn't take a stop notification unless a
+   foreground command waits for one, so scripted checks of `interrupt` read the server log. (VLE disassembly in gdb
+   itself can't come from the server: G8378, `monitor dis` stays.)
+3. The probe loop's pacing (G8470, G8472, G8478). A PC FIFO pass at 6 MHz is now 125 us in the DAP command + 50 us
+   for its record, from 191 + 50: the command is one PIO stream, packed as the FIFO drains (25c4318). What's left of
+   the command is ~73 us of TCK and ~50 us fixed (parse, PIO set-up, pins back to SIO, DAP.c); the record is flat.
+   Worth more only if a loop has to be faster than ~5700 passes a second.
+4. BSDL: mapped as far as SAMPLE goes (G8469). The 560 cells are 280 pairs of control and output-path data, with no
    pad capture, so a pin's level can't be read by boundary scan here; 190 pads mapped, written as a measured BSDL.
    EXTEST stays off on the DEVB (coordinator, 2026-12-07). ETPUA26, ETPUC5 and ETPUC6 are pull-only rows in
-   devb-pins.csv now, with their nets still unknown.
-8. Q11: the e200z759n3 core errata, which nxp.com won't give a script. The owner's to fetch.
-9. The probe loop's pacing: measured and split (G8470, G8472). A PC FIFO pass at 6 MHz is 191 us in the DAP command
-   and 50 us for its record (firmware 1851063 times both). The record is flat; the DAP command is ~106 us fixed plus
-   ~508 TCK at the asked clock (439 counted), so the fixed part is per sequence (~38 TMS runs, ~2.8 us each) in
-   DAP_JTAG_Sequence, not USB. Fewer, longer sequences would be where to look if the loops ever need to be faster.
-10. eTPU halt against Core0's debug freeze: settled (G8471, FZ11). CBI + DBE gates the debug request; on its own it
-    stops nothing. Closer timing than a JTAG look (ms) isn't measurable here.
-11. Not wired on the DEVB, so not doable: EVTO/EVTI, the Nexus message queue (MDO/MSEO). PMC watchpoints into WT
-    could be built but nobody has asked.
+   devb-pins.csv, nets still unknown; ETPUC8 is unwired (G8477).
+5. On hold (coordinator, 2026-12-06): G8082, an MPU that gives the debugger nothing. AU25 narrowed it: with a fixed
+   `--khz` there's no clock check, so devb_crc (W9341) cost only SIU and PLLDIG reads (G8762); `--khz auto` under it
+   is untested since the fallback (`TCK check failed ...; going on at ... unchecked`) went in.
+6. On hold: an ECC error made some other way (the C55 refuses the double program), if one is wanted, before
+   `flash verify`'s error path is touched.
+7. The owner's: Q11, the e200z759n3 core errata, which nxp.com won't give a script.
+8. Not wired on the DEVB, so not doable: EVTO/EVTI, the Nexus message queue (MDO/MSEO). PMC watchpoints into WT
+   could be built but nobody has asked.
+
+Settled and off the list: eTPU data breakpoints (G8460), the C55 erased check (G8463: 2.17 s a 256 KB block at
+6000 kHz, the probe tops out near 3.9M TCK a second, not worth the DV guard), G8061's cause (unreadable, G8467),
+eTPU halt against the debug freeze (G8471).
 
 Q13 summary: JCOMP (`--tap-enable GP8`) stays up after a command by default, which keeps the MPC5777C in its debug
 freeze, so SWT_A, PIT, STM and the other FRZ-1 timers stop for as long as it's up.
@@ -1696,3 +1698,19 @@ list's landing, with DEVB output; the check below found three of those examples 
 | G8473 | `e200 audit`: a running image's peripheral registers over Core0's Nexus (nothing halted or written), checked against dulse's MPC5777C field rules and errata (dev 9ff3bdbd, SVD at the hw/svd pin). Of 33834 rules, 2665 judge a snapshot (`never`, `only`, as-stored on the field's own register); the rest are store order, not-stored fields, hardware/keys or unreadable, and it says so. Halted blocks (SIU_HLT0-2) aren't read; bus errors are counted by block; findings at the SVD reset value are listed apart. AU1-AU3, pre-registered: the control (CRC.CFG1 POLYG 3, ERR007116) is flagged twice and goes when put back, on devb_dual. On stock the plant bus-errors, as the image halts the CRC (AU1's control failed for that reason; AU2 redid it). Hand reading found two kinds of misjudgement in AU1, both fixed: INTC_PSRn as-stored conditions on the source's enables (24 findings), and `never`/`only` at reset values. After that, stock, devb_dual and devb_blink show nothing wrong in their own configuration (see G8475, G8476). ~1.5 s for 885 words. Stock after | e200_audit.rs, au1.sh-au3.sh, nexus-runs/au1-n24..au3-n24, guide Audit |
 | G8475 | The SVD's reset values are wrong for FCCU NCF_TO and CFG_TO, which read 0xFFFF and 6 straight after reset (RM Table 62-1; SVD 0 for both), and for FEC MMFR (comes up 0xfb8c41e7, undefined; SVD 0). CSE CMD holds 13 (SECURE_BOOT) after `reset --halt` before any code, so the boot issued it; the `never` rule on 13 is about the application's stores. So the audit's FCCU, MMFR and CSE findings are reset or boot values, not the images'. For dulse: the SVD reset values, and whether CSE CMD is hardware-written | au3-n24/rd1.txt |
 | G8476 | Stock runs PLL1 locked (PLL1CR 0x300, PLL1SR LOCK) with PLL1DV MFD 10. dulse's rule allows 16-34 only, taking 0Ah-0Fh as reserved because the RM table has no row for them (the RM lists 00h-09h and 23h-7Fh as reserved). NXP's own image uses 10. A question for the model (does the table leave 0Ah-0Fh out by mistake?), not called an image fault | au3-n24/s2-pll1.txt |
+
+## N's twenty-fifth list (G8477-G8479, G8760-G8764, 2026-12-07)
+
+| What | Result | Where |
+|---|---|---|
+| G8477 | devb-pins.csv: ETPUC8 (pad 449) a plain unwired pad, the owner having confirmed the P5C C9-C15 jumper is off (dulse devb-wiring.toml G8544) | 97c4a63 |
+| G8478 | The per-sequence cost (G8472: ~38 TMS runs a pass, ~2.8 us each). A DAP_JTAG_Sequence command is now one PIO stream: TMS is an OUT pin with TDI (the OUT group TMS..TDI, W bits a TCK), one count for the whole command, TDO captured whole and laid out as JTAG_Sequence's response; host-tested against the one-sequence semantics (firmware/test/jtag_ms_test.c, six pin layouts). Older probes' path stays as the fallback (a batch, a too-long command, a pin map it can't do). PL11, 3 runs a clock on stock, DAP command per pass: 1851063 191/445 us (6000/1500 kHz); PL11a 3e91490 (bits packed as the FIFO drained) 193/363; PL11b 92bf3de (bytes, all packed first) 167/369; PL11c 6f33fcd (that, forced into RAM) 160/365; PL11d 25c4318 (bytes, packed as the FIFO drains) 125/323. The record stays ~50 us, the same hot PC (0x0081ab2e, ~99%) every run. Pre-registered for PL11a, 80-95/295-320: wrong, the CPU couldn't keep up a bit at a time. diag25 (a stamped build, never committed) split PL11b's ~100 us fixed: ~10 parse and load, ~46 packing, ~4 PIO set-up, ~17 in DAP.c, the stream itself at the TCK time at 1500. PL11c showed the packing wasn't slow for running from flash (7 us of it). Pre-registered for PL11d, 120-130/325-340: 125 held, 323 just under. So a pass is 175 us at 6 MHz, from 241 | 3e91490, 92bf3de, 6f33fcd, 25c4318; pl11.sh, nexus-runs/pl11-n25a..d, diag25 |
+| G8760 | Found by AU25 run 1: every `run-ram` at 6000 kHz after `reset --halt` failed, "write at 0x40000000: e_ori r30 didn't complete (OSR 0x201)", on 25c4318 and 6f33fcd alike, and worked at 1000 (rr25: both firmwares, both clocks). The batched OnCE writes check each instruction through the OSR the next GO's IR scan captures; with the old firmware's gaps between TMS runs that came some 10 us after Update-DR (an estimate from G8472's ~2.8 us a run), with the stream ~2 us, and a z7 just out of reset hasn't finished an e_ori by then. Now a busy OSR waits for debug mode and runs the chunk again with OSR-only scans after each instruction, doubling up to 16 (every store in a chunk is the same each pass); the fake z7 got `slow_tcks`, with a test and a control (pacing off fails as the bench did). After it, all eight loads of AU25 run 2 and rr25 at 6000: 4928 bytes in 0.71-0.81 s, against 1.24-1.42 s at 1000 | 1c5e97c; nexus-runs/au25-run1-void, au25-run2/rr25-*.txt |
+| G8479 | `e200 audit` on the six DEVB examples dulse dev has (374e914a: devb_blink, devb_dspi_loop, devb_lin_loop, devb_sent_rx, devb_dual, devb_crc), each built by dulsec from dev with the pinned SVD and run from SRAM, against dulse's own result for the same ELF (`dulsec check ELF --project examples/NAME --json`) and dev's model on the bench. AU25 run 2, pre-registered in au25.sh: (a) no violation in a block the walk lists as touched, bar reset values: held, all six: nothing failed outside the reset group in a touched block; dspi_loop's DSPI_A/C DSICR1.TSBCNT and sent_rx's unused SRX_1 channels' PRSC are at reset in blocks they touch, and the walk says nothing about them either. So no field where the live check and the static walk disagree, and no G row for M or C from (a). (b) bus errors in every block outside the build's MPU table and none inside: held (e.g. blink none in SIU, PLLDIG, STM; SWT_A, which every image writes but no table maps, bus-errors). devb_dual has no table and reads all 896 words: its findings are the boot's, as stock's (G8475). (c) devb_crc locks Dory out (W9341): wrong, see G8762. (d) stock before and after the same, with no PLL1DV finding (G8547): held. Run 1 is void (G8760) | au25.sh, nexus-runs/au25-run2, au25-static |
+| G8761 | For C: `dulsec check` on dulse's own SRAM ELFs disagrees with `dulsec build` on the same image. Build: 0 errors on all six. Check (`--project examples/NAME`): E9300 (no valid RCHW at the BAM's flash locations: but it's an SRAM image started by `run-ram`) and E9302 on 5-13 stack stores ("ECC random after power-on": run-ram puts the image in SRAM a boot already initialised), plus a note that the image has no `__SP_INIT` while the build says r1 0x4007ff98. The walk treats every VLE ELF as a flash boot | nexus-runs/au25-static/*.check.json |
+| G8762 | For C: W9341's text ("locks the debugger out of every command once the table is on, until `dory e200 reset --halt --khz 1000`") is stronger than the board. devb_crc (W9341: no SIU_SYSDIV, SIU_PCSIFR, PLLDIG in its table) ran under `--khz 6000`: status OSR 0x201 before and after, audit rc 0, 68 words read, bus errors in SIU (171) and PLLDIG (4). Dory's clock check runs only with `--khz auto`, and since it went in, a failed check goes on at the start clock with a warning. So the table costs the debugger those blocks, not every command; auto under it not tried here | au25-run2/devb_crc-* |
+| G8763 | Dory's audit, from AU25: SIU.GPDO440-491 (input-only pads: `never` on 0 and on 1) failed on every image whatever it read, as the rule is against any store; a field every value of which an unconditional `never` names is now a store rule (46 rules, judged 3487 to 3441 on dev's model). And the read line said "the core running" over a core `reset --halt` had left halted (run 1): it reads the OSR now | 56455be |
+| G8764 | The audit sees little of a Dulse image: AU25 read 175 (blink), 195 (dspi_loop), 176 (lin_loop), 189 (sent_rx), 68 (crc) of 896 words, as the image's MPU table is the debugger's too, and none of them maps SWT_A, which each writes. A question for C/M, open item 1 above | au25-run2 |
+
+Firmware 25c4318 is on the MPC Dory only (1C3EB85637B5D9F5); op table unchanged. Board left on stock, Core0
+running (OSR 0x201).
