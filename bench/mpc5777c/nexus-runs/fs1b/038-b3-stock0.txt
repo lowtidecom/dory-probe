@@ -1,0 +1,4 @@
+$ dory flash verify large-0x800000-0x823000.bin 0x00800000 --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+part mpc5777c (IDCODE 0x1837701d)
+143360 bytes at 0x00800000 are the file's (1.2 s, over Nexus)
+(rc 0)

@@ -1,0 +1,55 @@
+image 7728188857c88618 4928 bytes; stock e40797225a67dd84
+== b1
+b1-reset: reset, running (OSR 0x000 []) (rc 0) 
+b1-status0: IDCODE 0x1837701d  OSR 0x201 [MCLK] (rc 0) 
+b1-sram0: 0x40000000: 0x00811800 0x40000004: 0x00811800 0x40000008: 0x00811800 0x4000000c: 0x00811800 (the core running) (rc 0) 
+b1-stock0: part mpc5777c (IDCODE 0x1837701d) 143360 bytes at 0x00800000 are the file's (1.2 s, over Nexus) (rc 0) 
+b1-blank0: rc 0, bytes not 0xFF: 0
+b1-plan: part mpc5777c (IDCODE 0x1837701d) mpc5777c: 4928 bytes at 0x00840000   0x00840000  256 KB  program   Large 1 (616 doublewords to program) nothing written; to write it: dory flash devb_crc-c1.bin 0x00840000 (rc 0) 
+b1-flash: part mpc5777c (IDCODE 0x1837701d) core halted at reset, SWT off (SWT_CR 0xff00010a) mpc5777c: 4928 bytes at 0x00840000 in 0.2 s   0x00840000  256 KB  program   Large 1   read 0.05 s, erase 0.00 s, program 0.15 s (4928 bytes, 39 quad pages), read back 0.05 s (9856 bytes read in all)   verified (the i
+b1-verify: part mpc5777c (IDCODE 0x1837701d) 4928 bytes at 0x00840000 are the file's (0.0 s, over Nexus) (rc 0) 
+b1-readback: rc 0 SAME 7728188857c88618
+b1-after: 0x00841340: 0xffffffff 0x00841344: 0xffffffff 0x00841348: 0xffffffff 0x0084134c: 0xffffffff (the core running) (rc 0) 
+b1-status1: IDCODE 0x1837701d  OSR 0x201 [MCLK] (rc 0) 
+b1-sram1: 0x40000000: 0x00811800 0x40000004: 0x00811800 0x40000008: 0x00811800 0x4000000c: 0x00811800 (the core running) (rc 0) 
+b1-erase: part mpc5777c (IDCODE 0x1837701d) core halted at reset, SWT off (SWT_CR 0xff00010a) erased Large 1 0x00840000 in 3.10 s, reads blank (MCR 0x00000600) reset, running (OSR 0x000 []) (rc 0) 
+b1-blank1: rc 0, bytes not 0xFF: 0
+b1-stock1: part mpc5777c (IDCODE 0x1837701d) 143360 bytes at 0x00800000 are the file's (1.2 s, over Nexus) (rc 0) 
+b1-status2: IDCODE 0x1837701d  OSR 0x201 [MCLK] (rc 0) 
+b1-safety: lockstep: on (SIU_LOCKSTEP LSE 1) SIU_RSR 0x40008080: last reset ERS (external pin) FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535   NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)   NCF 43 ERROR_IN                         set; reaction: none (not enabled)   enabled: 6 STC
+== b2
+b2-reset: reset, running (OSR 0x000 []) (rc 0) 
+b2-status0: IDCODE 0x1837701d  OSR 0x201 [MCLK] (rc 0) 
+b2-sram0: 0x40000000: 0x00811800 0x40000004: 0x00811800 0x40000008: 0x00811800 0x4000000c: 0x00811800 (the core running) (rc 0) 
+b2-stock0: part mpc5777c (IDCODE 0x1837701d) 143360 bytes at 0x00800000 are the file's (1.2 s, over Nexus) (rc 0) 
+b2-blank0: rc 0, bytes not 0xFF: 0
+b2-plan: part mpc5777c (IDCODE 0x1837701d) mpc5777c: 4928 bytes at 0x00840000   0x00840000  256 KB  program   Large 1 (616 doublewords to program) nothing written; to write it: dory flash devb_crc-c1.bin 0x00840000 (rc 0) 
+b2-flash: part mpc5777c (IDCODE 0x1837701d) core halted at reset, SWT off (SWT_CR 0xff00010a) mpc5777c: 4928 bytes at 0x00840000 in 0.2 s   0x00840000  256 KB  program   Large 1   read 0.05 s, erase 0.00 s, program 0.15 s (4928 bytes, 39 quad pages), read back 0.05 s (9856 bytes read in all)   verified (the i
+b2-verify: part mpc5777c (IDCODE 0x1837701d) 4928 bytes at 0x00840000 are the file's (0.0 s, over Nexus) (rc 0) 
+b2-readback: rc 0 SAME 7728188857c88618
+b2-after: 0x00841340: 0xffffffff 0x00841344: 0xffffffff 0x00841348: 0xffffffff 0x0084134c: 0xffffffff (the core running) (rc 0) 
+b2-status1: IDCODE 0x1837701d  OSR 0x201 [MCLK] (rc 0) 
+b2-sram1: 0x40000000: 0x00811800 0x40000004: 0x00811800 0x40000008: 0x00811800 0x4000000c: 0x00811800 (the core running) (rc 0) 
+b2-erase: part mpc5777c (IDCODE 0x1837701d) core halted at reset, SWT off (SWT_CR 0xff00010a) erased Large 1 0x00840000 in 3.12 s, reads blank (MCR 0x00000600) reset, running (OSR 0x000 []) (rc 0) 
+b2-blank1: rc 0, bytes not 0xFF: 0
+b2-stock1: part mpc5777c (IDCODE 0x1837701d) 143360 bytes at 0x00800000 are the file's (1.2 s, over Nexus) (rc 0) 
+b2-status2: IDCODE 0x1837701d  OSR 0x201 [MCLK] (rc 0) 
+b2-safety: lockstep: on (SIU_LOCKSTEP LSE 1) SIU_RSR 0x40008080: last reset ERS (external pin) FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535   NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)   NCF 43 ERROR_IN                         set; reaction: none (not enabled)   enabled: 6 STC
+== b3
+b3-reset: reset, running (OSR 0x000 []) (rc 0) 
+b3-status0: IDCODE 0x1837701d  OSR 0x201 [MCLK] (rc 0) 
+b3-sram0: 0x40000000: 0x00811800 0x40000004: 0x00811800 0x40000008: 0x00811800 0x4000000c: 0x00811800 (the core running) (rc 0) 
+b3-stock0: part mpc5777c (IDCODE 0x1837701d) 143360 bytes at 0x00800000 are the file's (1.2 s, over Nexus) (rc 0) 
+b3-blank0: rc 0, bytes not 0xFF: 0
+b3-plan: part mpc5777c (IDCODE 0x1837701d) mpc5777c: 4928 bytes at 0x00840000   0x00840000  256 KB  program   Large 1 (616 doublewords to program) nothing written; to write it: dory flash devb_crc-c1.bin 0x00840000 (rc 0) 
+b3-flash: part mpc5777c (IDCODE 0x1837701d) core halted at reset, SWT off (SWT_CR 0xff00010a) mpc5777c: 4928 bytes at 0x00840000 in 0.2 s   0x00840000  256 KB  program   Large 1   read 0.05 s, erase 0.00 s, program 0.15 s (4928 bytes, 39 quad pages), read back 0.05 s (9856 bytes read in all)   verified (the i
+b3-verify: part mpc5777c (IDCODE 0x1837701d) 4928 bytes at 0x00840000 are the file's (0.0 s, over Nexus) (rc 0) 
+b3-readback: rc 0 SAME 7728188857c88618
+b3-after: 0x00841340: 0xffffffff 0x00841344: 0xffffffff 0x00841348: 0xffffffff 0x0084134c: 0xffffffff (the core running) (rc 0) 
+b3-status1: IDCODE 0x1837701d  OSR 0x201 [MCLK] (rc 0) 
+b3-sram1: 0x40000000: 0x00811800 0x40000004: 0x00811800 0x40000008: 0x00811800 0x4000000c: 0x00811800 (the core running) (rc 0) 
+b3-erase: part mpc5777c (IDCODE 0x1837701d) core halted at reset, SWT off (SWT_CR 0xff00010a) erased Large 1 0x00840000 in 3.06 s, reads blank (MCR 0x00000600) reset, running (OSR 0x000 []) (rc 0) 
+b3-blank1: rc 0, bytes not 0xFF: 0
+b3-stock1: part mpc5777c (IDCODE 0x1837701d) 143360 bytes at 0x00800000 are the file's (1.2 s, over Nexus) (rc 0) 
+b3-status2: IDCODE 0x1837701d  OSR 0x201 [MCLK] (rc 0) 
+b3-safety: lockstep: on (SIU_LOCKSTEP LSE 1) SIU_RSR 0x40008080: last reset ERS (external pin) FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535   NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)   NCF 43 ERROR_IN                         set; reaction: none (not enabled)   enabled: 6 STC

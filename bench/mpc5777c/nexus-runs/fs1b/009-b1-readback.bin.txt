@@ -1,0 +1,2 @@
+4928 bytes from 0x00840000 to nexus-runs/fs1b/009-b1-readback.bin in 0.05 s (109440 B/s)
+(the core running: read over Nexus)

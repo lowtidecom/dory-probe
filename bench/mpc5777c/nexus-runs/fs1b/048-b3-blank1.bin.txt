@@ -1,0 +1,2 @@
+262144 bytes from 0x00840000 to nexus-runs/fs1b/048-b3-blank1.bin in 2.17 s (120971 B/s)
+(the core running: read over Nexus)

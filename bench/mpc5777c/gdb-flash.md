@@ -168,3 +168,11 @@ fs1.sh since, not re-run). So that check is missing.
 
 `fs1.sh` as fixed (the address in hex), same image, same block, 3 rounds. Predictions as FS1, and the check FS1
 missed: the 16 bytes after the image (0x0084_1340) read 0xFF in every round, so the program wrote only the image.
+
+### Run FS1b results (2026-12-07, `nexus-runs/fs1b`, dory ea9ef3f in ~/dory-n45)
+
+As predicted, 3 rounds of 3, every command rc 0. The check FS1 missed: the 16 bytes at 0x0084_1340, just after the
+image, read 0xFFFF_FFFF x4 in every round, so the program wrote the image's 4928 bytes and nothing past them. The
+rest as FS1: plan program-only, read back identical (sha256 77281888...), erase 3.06-3.12 s, Large 1 blank after,
+the stock image verified the same and running (OSR 0x201, its data in SRAM) before and after every round, FCCU
+NORMAL. Nine erase cycles on Large 1 from FS1 and FS1b together.

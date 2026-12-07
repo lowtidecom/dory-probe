@@ -1,0 +1,7 @@
+$ dory e200 nexus read 0x00841340 16 --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+0x00841340: 0xffffffff
+0x00841344: 0xffffffff
+0x00841348: 0xffffffff
+0x0084134c: 0xffffffff
+(the core running)
+(rc 0)
