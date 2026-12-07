@@ -3145,6 +3145,24 @@ pub fn etpu_regs(ctx: &mut Ctx) -> Result<(), Fail> {
         };
         let slot0 = sdm + cpba * 8 + aid * 4;
         let words = o.read_words(slot0, n as usize + 1)?;
+        if words[n as usize] & 0xFF_FFFF != nonce {
+            // the slots aren't the ones the forced stores wrote (a --cpba that isn't the thread's frame), so they
+            // hold somebody's parameters, not the registers: no table. As when no frame has the nonce, P keeps it and
+            // only DC goes back (the engine stays halted)
+            let _ = etpu_on(o, e, |o| Ok(et::write(&mut o.j, et::reg::DC, dc0)?));
+            ctx.put("cpba", format!("{cpba:#x}"));
+            ctx.put("nonce", format!("{nonce:#08x}"));
+            ctx.put("words", words.iter().map(|w| hex(*w)).collect::<Vec<_>>());
+            ctx.put("cncr", cncr.iter().map(|w| hex(*w)).collect::<Vec<_>>());
+            return Err(Fail::new(
+                "target_fault",
+                format!(
+                    "the nonce slot at CPBA {cpba:#x} reads {:#010x}, not {nonce:#08x}: that isn't the halted thread's frame (or the stores didn't land), so its words aren't the registers; P holds the nonce now",
+                    words[n as usize]
+                ),
+            )
+            .hint(if given.is_some() { "leave --cpba out: the frame is found by the nonce" } else { "a second try, with the engine still halted" }));
+        }
         let p0 = words[0] & 0xFF_FFFF;
         let after = etpu_on(o, e, |o| {
             et::hold(&mut o.j)?;
@@ -3160,10 +3178,6 @@ pub fn etpu_regs(ctx: &mut Ctx) -> Result<(), Fail> {
             if given.is_some() { " as given" } else { ", found by the nonce" },
             if chan_cpba == cpba { "" } else { ": NOT the frame used" }
         ));
-        let nonce_ok = words[n as usize] & 0xFF_FFFF == nonce;
-        if !nonce_ok {
-            ctx.note(format!("the nonce slot reads {:#010x}, not {nonce:#08x}: the frame is wrong, or the stores didn't land", words[n as usize]));
-        }
         let mut m = serde_json::Map::new();
         for ((name, _), w) in et::DUMP.iter().zip(&words) {
             ctx.say(format!("{name:12} {:#08x}{}", w & 0xFF_FFFF, if w >> 24 != 0 { format!("   (word {w:#010x})") } else { String::new() }));
@@ -3177,7 +3191,7 @@ pub fn etpu_regs(ctx: &mut Ctx) -> Result<(), Fail> {
         ctx.put("chan_cncr_cpba", format!("{chan_cpba:#x}"));
         ctx.put("cncr", cncr.iter().map(|w| hex(*w)).collect::<Vec<_>>());
         ctx.put("nonce", format!("{nonce:#08x}"));
-        ctx.put("nonce_ok", nonce_ok);
+        ctx.put("nonce_ok", true);
         ctx.put("words", words.iter().map(|w| hex(*w)).collect::<Vec<_>>());
         ctx.put("slot0", hex(slot0));
         ctx.put("tb_before", tb_before.iter().map(|w| hex(*w)).collect::<Vec<_>>());
