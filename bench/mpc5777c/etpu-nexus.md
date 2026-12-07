@@ -379,3 +379,22 @@ P191, one boot: one `--no-burst` run, three burst runs, one `--engine c` run, 20
 | answers | the same as EP1: ETPU_C ch0 CRANK 1-2% busy, A and B idle, in every run |
 | `--engine c` | one burst a sample, so faster again, about 2-3 s |
 | after | Core0 OSR 0x201 throughout; reset to stock |
+
+### EP2 results (2026-12-07, `nexus-runs/ep2`, dory f8c1a11 in ~/dory-n46)
+
+Everything held except the speed, which missed.
+
+| Run | Time for 2000 samples | eTPU_C busy (all ch0 CRANK) | A, B |
+|---|---|---|---|
+| `--no-burst` | 12.05 s | 24 (1.2%) | 0, 0 |
+| burst 1 | 9.05 s | 26 | 0, 0 |
+| burst 2 | 9.14 s | 33 | 0, 0 |
+| burst 3 | 9.10 s | 29 | 0, 0 |
+| `--engine c` | 4.39 s | 27 (1.4%) | (not read) |
+
+- The burst crossed the reserved words with no error; `burst` true in all three JSONs.
+- Speed: 1.3x, not the 2.5x I predicted. The per-read cost is about 1.0 ms (12,000 single reads in 12 s) and a
+  6-word burst about 2.25 ms (4,000 in 9.1 s), so most of a read is a USB round trip a word, not the address set-up a
+  burst saves. `--engine c` gets one burst a sample, 2.2 ms, about 450 samples a second. To go much faster the
+  sampling loop would have to run in the probe's engine (a few USB round trips a batch, not a few a sample).
+- Core0 OSR 0x201 throughout; reset to stock after, FCCU NORMAL.
