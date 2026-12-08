@@ -133,6 +133,7 @@
 
 #include "probe_config.h"
 #include "dory_engine.h"
+#include "dory_txstage.h"
 #include "dory_lock.h"
 #include "dory_la.h"
 #include "cdc_uart.h"
@@ -192,16 +193,12 @@ static void __not_in_flash_func(tx_all)(const uint8_t *buf, uint32_t n)
     }
 }
 
-/* A frame goes into TinyUSB's FIFO in one write. Replies are flushed at once; a script's RECORDs aren't: TinyUSB
- * sends a packet whenever the FIFO passes 64 bytes, and the job flushes the rest at DONE, before a wait, or once
- * it's 1 ms old (tx_flush_if). Flushing every record cost ~50 us each (G8472, DORY-NEXT pacing). The host reads a
- * byte stream, so the wire format doesn't change. */
+/* A frame goes into TinyUSB's FIFO in one write and is flushed at once. A script's RECORDs don't come through here:
+ * the job gathers them in jstage and hands them over a millisecond's worth at a time (dory_txstage.h, G9404).
+ * Flushing every record cost ~50 us each (G8472), the lock and FIFO write per record ~18 us (G8861). */
 static uint8_t txb[2 + 16 + RBUF];
-static bool tx_pending;
-static uint32_t tx_since;
 
-static void __not_in_flash_func(send_frame_x)(const uint8_t *hdr, uint32_t hn, const uint8_t *body, uint32_t bn,
-                                             bool flush)
+static void __not_in_flash_func(send_frame)(const uint8_t *hdr, uint32_t hn, const uint8_t *body, uint32_t bn)
 {
     xSemaphoreTake(tx_lock, portMAX_DELAY);
     if (2 + hn + bn <= sizeof txb) {
@@ -216,29 +213,7 @@ static void __not_in_flash_func(send_frame_x)(const uint8_t *hdr, uint32_t hn, c
         tx_all(hdr, hn);
         if (bn) tx_all(body, bn);
     }
-    if (flush) {
-        tud_vendor_write_flush();
-        tx_pending = false;
-    } else if (!tx_pending) {
-        tx_pending = true;
-        tx_since = time_us_32();
-    }
-    xSemaphoreGive(tx_lock);
-}
-
-static void __not_in_flash_func(send_frame)(const uint8_t *hdr, uint32_t hn, const uint8_t *body, uint32_t bn)
-{
-    send_frame_x(hdr, hn, body, bn, true);
-}
-
-/* flush unsent RECORDs: now, or only once the oldest is 1 ms old */
-static void __not_in_flash_func(tx_flush_if)(bool now)
-{
-    if (!tx_pending) return;
-    if (!now && time_us_32() - tx_since < 1000) return;
-    xSemaphoreTake(tx_lock, portMAX_DELAY);
-    if (tx_pending && tud_vendor_mounted()) tud_vendor_write_flush();
-    tx_pending = false;
+    tud_vendor_write_flush();
     xSemaphoreGive(tx_lock);
 }
 
@@ -314,15 +289,39 @@ static void tap_task(void *arg)
 /* the running script's time split (G8472), reset at its start and sent in DONE */
 static uint32_t st_dap_us, st_emit_us, st_daps, st_emits;
 
+/* the job's RECORDs, waiting to go to TinyUSB; only the job task touches it */
+static struct txstage jstage;
+_Static_assert(2 + 8 + RBUF <= TXSTAGE_SIZE, "a RECORD of RBUF bytes must fit the stage");
+
+/* hand the stage to TinyUSB in one write and flush; its time counts as the records' (DONE's split) */
+static void __not_in_flash_func(stage_push)(void)
+{
+    if (!jstage.n) return;
+    uint32_t t = time_us_32();
+    xSemaphoreTake(tx_lock, portMAX_DELAY);
+    tx_all(jstage.b, jstage.n);
+    if (tud_vendor_mounted()) tud_vendor_write_flush();
+    xSemaphoreGive(tx_lock);
+    jstage.n = 0;
+    st_emit_us += time_us_32() - t;
+}
+
+/* hand over staged RECORDs: now, or only once the oldest is 1 ms old */
+static void __not_in_flash_func(tx_flush_if)(bool now)
+{
+    if (txstage_due(&jstage, time_us_32(), now)) stage_push();
+}
+
 static void __not_in_flash_func(emit)(uint8_t slot, const uint8_t *data, uint16_t n)
 {
     uint32_t t = time_us_32();
     uint8_t h[8];
     h[0] = 0x10;
-    wr32(h + 1, time_us_32());
+    wr32(h + 1, t);
     h[5] = slot;
     wr16(h + 6, n);
-    send_frame_x(h, 8, data, n, false);
+    if (!txstage_fits(&jstage, 8, n)) stage_push();
+    txstage_put(&jstage, t, h, 8, data, n);
     st_emit_us += time_us_32() - t;
     st_emits++;
 }
@@ -682,6 +681,7 @@ static void __not_in_flash_func(job)(void *arg)
             pc = next;
         }
         dory_trig_disarm(); /* a script that stopped between the arm and the wait leaves no machine running */
+        stage_push();       /* every RECORD before DONE, and its time in DONE's split */
         uint8_t d[26];
         d[0] = 0x11;
         d[1] = reason;
