@@ -1,0 +1,8 @@
+$ dory e200 safety --timeline --until-ncf 42 --seconds 2 --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+(NCF 42 is set already: --until-ncf waits for it to be cleared and set again)
+timeline: STM_CNT, NCF_S0/1, EINOUT, IRQ_STAT a sample, over Core0's Nexus, nothing halted; for 2 s
+STM_CR 0x00000000 (TEN 0: the STM isn't counting, so the counts below don't move)
+stm 0..0 start: NCF_S 0x00000000 0x00000c00, EINOUT 0x0, IRQ_STAT 0x0
+NCF 42 didn't latch
+443 samples in 2002.6 ms (4521 us apart), 0 with a change; median STM counts: 0 within a sample, 0 between sample starts
+(rc 0)

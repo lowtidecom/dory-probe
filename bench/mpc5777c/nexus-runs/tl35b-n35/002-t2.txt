@@ -1,0 +1,6 @@
+$ dory e200 safety --timeline --count 2000 --cmu --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+timeline: STM_CNT, NCF_S0/1, EINOUT, IRQ_STAT, CMU ISRs a sample, over Core0's Nexus, nothing halted; 2000 samples
+STM_CR 0x00000000 (TEN 0: the STM isn't counting, so the counts below don't move)
+stm 0..0 start: NCF_S 0x00000000 0x00000c00, EINOUT 0x0, IRQ_STAT 0x0, CMU ISR 0x0 0x0 0x0 0x0 0x0 0x0 0x0 0x0 0x0
+2000 samples in 13524.2 ms (6762 us apart), 0 with a change; median STM counts: 0 within a sample, 0 between sample starts
+(rc 0)

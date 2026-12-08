@@ -7,6 +7,10 @@
 #   T3 --count 500 --ops: STAT NORMAL, XTMR read, no change lines
 #   T4 --until-ncf 42 --seconds 2: "set already", didn't latch
 #   NCF_S and RSR the same at the start and the end. Usage: tl35.sh DORY OUTDIR
+# Run 1 (nexus-runs/tl35-n35, word by word): T1 4373 us apart, so the first prediction failed; STM_CR 0 on stock
+# (TEN 0, no counts); T3's 304 changes were STAT[5:4] (PhysicErrorPin) flipping 0x10/0x20 about every 25 ms.
+# Run 2 (tl35b-n35, after 83a92c9 put a sample's words in one batch of scans), predicted: T1 under 1 ms apart,
+# T2 under 2 ms, the rest as above (T3 with its PhysicErrorPin lines)
 D=$1
 O=$2
 P="--probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000"

@@ -175,6 +175,14 @@ impl<J: Jtag> Once<J> {
     /// written, then RWCS and RWD read back (G8873: `safety --timeline`, where one access a batch took three
     /// round trips, 4.4 ms for seven words on the DEVB). A word whose RWCS didn't have DV yet is read again alone
     pub fn nexus_read_each(&mut self, addrs: &[u32]) -> Result<Vec<u32>, Error> {
+        if addrs.iter().any(|a| a & 3 != 0) {
+            return Err(err("a word read that isn't word aligned"));
+        }
+        // on Dory's engine the whole batch is a command or two of DAP_JTAG_Sequence: scans() sent the same scans
+        // as many small packets, about 400 us a word on the DEVB (TL35b)
+        if self.j.bulk(&[]).is_some_and(|r| r.is_ok()) {
+            return read_each_bulk(self, addrs);
+        }
         let mut out = Vec::with_capacity(addrs.len());
         for chunk in addrs.chunks(PER) {
             let mut scans = vec![ocmd()];
@@ -731,6 +739,46 @@ fn read_access_stream(w: usize, k: usize) -> crate::e200_fast::Stream {
     st
 }
 
+/// [`Once::nexus_read_each`] on Dory's engine: the scans for every address as one stream, cut into as few
+/// commands as fit, sent once. A word whose RWCS hadn't DV is read again alone
+fn read_each_bulk<J: Jtag>(o: &mut Once<J>, addrs: &[u32]) -> Result<Vec<u32>, Error> {
+    use crate::e200::bits;
+    use crate::e200_fast::{cmd_bytes, commands, wanted};
+    let mut st = crate::e200_fast::Stream::default();
+    st.ir(rs::NEXUS3, false);
+    for &a in addrs {
+        st.dr(&bits(reg::RWA as u128 * 2 + 1, 8), 0);
+        st.dr(&bits(a as u128, 32), 0);
+        st.dr(&bits(reg::RWCS as u128 * 2 + 1, 8), 0);
+        st.dr(&bits((rwcs::AC | rwcs::SZ_WORD | 1 << rwcs::CNT_SHIFT) as u128, 32), 0);
+        st.dr(&bits(reg::RWCS as u128 * 2, 8), 0);
+        st.dr(&[false; 32], 32);
+        st.dr(&bits(reg::RWD as u128 * 2, 8), 0);
+        st.dr(&[false; 32], 32);
+    }
+    st.idle();
+    let parts = commands(&st.seqs());
+    let cmds: Vec<(Vec<u8>, u32)> = parts.iter().map(|p| (cmd_bytes(p), 1)).collect();
+    let resps = o.j.bulk(&cmds).ok_or_else(|| err("the probe lost its engine"))??;
+    let mut b = vec![];
+    for (p, r) in parts.iter().zip(&resps) {
+        b.extend(wanted(p, r)?);
+    }
+    if b.len() != 64 * addrs.len() {
+        return Err(err(format!("Nexus reads: the engine gave {} bits for {} words", b.len(), addrs.len())));
+    }
+    let mut out = Vec::with_capacity(addrs.len());
+    for (acc, &a) in b.chunks(64).zip(addrs) {
+        let word = |k: usize| acc[32 * k..32 * (k + 1)].iter().enumerate().fold(0u32, |v, (j, &x)| if x { v | 1 << j } else { v });
+        let s = word(0);
+        if s & rwcs::ERR != 0 {
+            return Err(Error::Fault(format!("Nexus read at {a:#010x}: bus error (RWCS {s:#010x})")));
+        }
+        out.push(if s & rwcs::DV == 0 { o.nexus_read_from_slow(a, vec![], 1, Size::Word)?[0] } else { word(1).swap_bytes() });
+    }
+    Ok(out)
+}
+
 /// [`Once::nexus_read_words`] with the scans packed into one engine command that the probe repeats (as
 /// e200_fast.rs does for injected loads): a block costs a few USB round trips. An access whose RWCS hadn't DV
 /// when captured, and the rest after it, go through the one-at-a-time path.
@@ -808,6 +856,19 @@ mod tests {
         let mut d = Dap::new(FakeE200::new_z7());
         d.connect(crate::dap::Port::Jtag).unwrap();
         Once::attach(d, true).unwrap()
+    }
+
+    /// G8873: words from scattered addresses, on the engine and word by word, agree with a block read
+    #[test]
+    fn read_each_agrees_with_a_block_read() {
+        let a = [0x4001_0000u32, 0x4001_0008, 0x4001_0004, 0x4001_0000];
+        let mut e = z7_engine();
+        e.nexus_write_words(0x4001_0000, &[0x1111_2222, 0x3333_4444, 0x5555_6666, 0x7777_8888], Size::Double).unwrap();
+        let want = vec![0x1111_2222, 0x5555_6666, 0x3333_4444, 0x1111_2222];
+        assert_eq!(e.nexus_read_each(&a).unwrap(), want);
+        let mut s = z7();
+        s.nexus_write_words(0x4001_0000, &[0x1111_2222, 0x3333_4444, 0x5555_6666, 0x7777_8888], Size::Double).unwrap();
+        assert_eq!(s.nexus_read_each(&a).unwrap(), want);
     }
 
     fn z7_engine() -> Once<EngineJtag<FakeE200, ModelRunner>> {

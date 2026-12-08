@@ -1,0 +1,3 @@
+$ dory e200 safety --timeline --count 200 --json --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+{"command":"e200 safety","elapsed_ms":851,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"changes":[],"first":{"cmu_isr":[],"einout":"0x00000000","irq_stat":"0x00000000","ncf_s":["0x00000000","0x00000c00"],"stat":null,"stm0":0,"stm1":0,"xtmr":null},"gap_median":0,"idcode":"0x1837701d","last":{"cmu_isr":[],"einout":"0x00000000","irq_stat":"0x00000000","ncf_s":["0x00000000","0x00000c00"],"stat":null,"stm0":0,"stm1":0,"xtmr":null},"ms":565.5,"sample_count":200,"span_median":0,"stm_cr":"0x00000000"},"tck_khz":6000,"warnings":[]}
+(rc 0)

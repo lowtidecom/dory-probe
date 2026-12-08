@@ -1,0 +1,7 @@
+t1 (rc 0) | STM_CR 0x00000000 (TEN 0: the STM isn't counting, so the counts below don't move) 2000 samples in 5510.7 ms (2755 us apart), 0 with a change; median STM counts: 0 within a sample, 0 between sample starts 
+t2 (rc 0) | STM_CR 0x00000000 (TEN 0: the STM isn't counting, so the counts below don't move) 2000 samples in 13524.2 ms (6762 us apart), 0 with a change; median STM counts: 0 within a sample, 0 between sample starts 
+t3 (rc 0) | STM_CR 0x00000000 (TEN 0: the STM isn't counting, so the counts below don't move) 500 samples in 4922.9 ms (9846 us apart), 405 with a change; median STM counts: 0 within a sample, 0 between sample starts 
+t4 (rc 0) | STM_CR 0x00000000 (TEN 0: the STM isn't counting, so the counts below don't move) NCF 42 didn't latch 658 samples in 2001.7 ms (3042 us apart), 0 with a change; median STM counts: 0 within a sample, 0 between sample starts 
+t1j (rc 0) | 
+[["0x00000000","0x00000c00"],null]
+[["0x00000000","0x00000c00"],null]
