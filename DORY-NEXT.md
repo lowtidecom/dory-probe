@@ -1775,3 +1775,17 @@ MPC Dory on 1926cf5. Board left on stock.
 Also: firmware/src/dory_engine.c has a bare 0xA7 byte in a comment (`docs/142 §142.`, near byte 9510, on master), the cp1252 hazard; a UTF-8 read of the file fails. Not fixed here.
 
 MPC Dory on 1926cf5. Board left on stock (running, not halted).
+
+## N's thirty-first list (G8862-G8863, 2026-12-07)
+
+| What | Result | Where |
+|---|---|---|
+| PW30 | The coordinator's job before list 31: where does the owner's wire from the EMIOS14 net (pad 193, JP6 pin 2 / LED1) go? bscan SAMPLE can't read pads here (G8469), so through the SIU with stock running: pad 193 driven (PCR 0x0300, GPDO 1,0 x4), IBE turned on for the other 243 listed pads that had it off (nothing else changed), every GPDI read at each level, all put back and checked. Only 193 followed itself; pad 192 (EMIOS13, the header's) and 198 read 1 (their pull-ups) at every level; PCSA4 (the PHY's RX clock) moved on its own. So the wire touched no digital pad. Not covered: analog-only pads, 440, 450. FCCU unchanged | 767baf5; pw30.py, nexus-runs/pw30-n30 |
+| G8862 | Item 2: PW30 as a command, `e200 pins follow PAD [--pads LIST] [--toggles N]`, in src/e200_follow.rs. One attach; refuses a pad the image uses (PA not 0, or OBE set); everything put back whatever happens in between, the driven pad's PCR first, then checked (`restored`, and the command fails if not). The fake z7 gained `siu_wires`; tests: a wired pair follows and the control without the wire doesn't, the PCRs come back, a peripheral pad is refused with nothing written. Guide: under `e200 pins` | 8922ee3 |
+| G8863 | Item 3: `e200 powercycle pre|post [--state FILE]`. Pre checks the firmware pairs with this dory and that Core0 isn't halted (refused if it is), reads RSR and the NCFs, then lets JCOMP go (the --tap-release path); the JTAG lines are inputs after every command anyway. Post: the pairing again, the same build as pre, JCOMP up, whether RSR shows a power-on (PORS or STCURS; this board's power-on reads STCURS), NCFs new and gone. Fake goldens for both; not run on the board (it would drop JCOMP outside a power cycle). Guide: Setup | cc2e3b4 |
+| fix | The `e200z7-count-dac` golden raced the clock (a 10 ms window, readings every 5 ms: a loaded run's first sleep overshot it, 1 of 4 ci-local runs). Now `--every 1`, so no readings ever | 4e27906 |
+
+Item 1 (rerun the wire check when the owner says the wire is redone) waits on the owner: it's `dory e200 pins follow 193` under the lock now.
+
+Item 4, the next open item: none of the MPC5777C open list can be started without someone else. 1 (pacing) was measured and left in list 30 (G8861); 2 (BSDL) needs SCH-29962.pdf back in the workspace; 3 and 4 are on hold; 5 is the owner's; 6 isn't wired. Asked the coordinator which to take.
+
