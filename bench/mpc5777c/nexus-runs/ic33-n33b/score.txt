@@ -1,0 +1,14 @@
+stock-pre ncf_s ["0x00000000","0x00000c00"] rsr 0x40008080 | IDCODE 0x1837701d  OSR 0x201 [MCLK]
+stock-a (rc 0)
+stock-b (rc 0)
+stock-nomodel (rc 0)
+stock-post ncf_s ["0x00000000","0x00000c00"] rsr 0x40008080 | IDCODE 0x1837701d  OSR 0x201 [MCLK]
+dual-rh (rc 0)
+dual-load (rc 0)
+dual-clear (rc 0)
+dual-pre ncf_s ["0x00000000","0x00000800"] rsr 0x40008080 | IDCODE 0x1837701d  OSR 0x201 [MCLK]
+dual-a (rc 0)
+dual-b (rc 0)
+dual-post ncf_s ["0x00000000","0x00000800"] rsr 0x40008080 | IDCODE 0x1837701d  OSR 0x201 [MCLK]
+end (rc 0)
+end ncf_s ["0x00000000","0x00000c00"] rsr 0x40008080 | IDCODE 0x1837701d  OSR 0x201 [MCLK]

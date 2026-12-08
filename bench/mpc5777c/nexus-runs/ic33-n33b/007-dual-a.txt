@@ -1,0 +1,12 @@
+$ dory e200 intc --model /home/bench/dulse-hw-n33b --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+INTC MCR 0x00000000: Core0 software vector mode (4-byte entries), Core1 software vector mode (4-byte entries); CPR Core0 15, Core1 15 (the core running)
+(IACKR and EOIR not read: an IACKR read acknowledges in software vector mode)
+0 sources with a priority: 0 Core0, 0 Core1, 0 both
+5 enabled at the source with PRI 0 (the INTC never takes these: polled, a DMA request, or no PSR write):
+  vec 153 FLEXCAN_A_ERR        PRI  0 Core0  enabled at the source, PRI 0: FLEXCAN_A.MECR.HANCEI_MSK, FLEXCAN_A.MECR.FANCEI_MSK
+  vec 174 FLEXCAN_C_ERR        PRI  0 Core0  enabled at the source, PRI 0: FLEXCAN_C.MECR.HANCEI_MSK, FLEXCAN_C.MECR.FANCEI_MSK
+  vec 281 FLEXCAN_B_ERR        PRI  0 Core0  enabled at the source, PRI 0: FLEXCAN_B.MECR.HANCEI_MSK, FLEXCAN_B.MECR.FANCEI_MSK
+  vec 309 FLEXCAN_D_ERR        PRI  0 Core0  enabled at the source, PRI 0: FLEXCAN_D.MECR.HANCEI_MSK, FLEXCAN_D.MECR.FANCEI_MSK
+  vec 504 CSE                  PRI  0 Core0  enabled at the source, PRI 0: CSE.CR.CIE
+enables: 313 words read; not read, a read has side effects: ESCI_A.CR2 ESCI_B.CR2 ESCI_C.CR2 ESCI_D.CR2 ESCI_E.CR2 ESCI_F.CR2
+(rc 0)

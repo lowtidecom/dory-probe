@@ -1,0 +1,4 @@
+$ dory e200 watchpoint 0x40010200 --write --value 0x002b80a0 --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+watchpoint 1 (DAC1) on Write accesses at 0x40010200, only a 4-byte value of 0x2b80a0 (DVC1 0x002b80a000000000, DBCR2 0x0004f000)
+(kept by every dory e200 command until dory e200 clear, or a --tlr)
+(rc 0)
