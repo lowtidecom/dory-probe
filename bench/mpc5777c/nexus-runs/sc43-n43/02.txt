@@ -1,0 +1,5 @@
+$ dory e200 stcu
+SIU_RSR 0x40008080: ERS (external pin)
+JCOMP: already up when this command started
+STCU2 not read: SIU_HLT2 0x8000e333 halts it (stock sets the bit) and a halted STCU2 bus-errors; --unhalt lifts it for the read
+(rc 0)

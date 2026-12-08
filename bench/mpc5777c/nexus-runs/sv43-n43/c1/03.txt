@@ -1,0 +1,33 @@
+$ dory e200 periph --survey --model /home/bench/dulse-hw-n33b --max-blocks 25
+PC check at the start: 50 reads, 1 targets (0x0081ab2e), OSR 0x201 [MCLK]
+AIPS_A        14 read,   3 at reset,  11 not: MPRA MPRB PACRA OPACRA OPACRB OPACRC +5
+C55FMC        27 read,  26 at reset,   1 not: MCRE
+CMU_0          6 read,   6 at reset,   0 not
+CMU_1          6 read,   6 at reset,   0 not
+CMU_2          6 read,   6 at reset,   0 not
+CMU_3          6 read,   6 at reset,   0 not
+CMU_4          6 read,   6 at reset,   0 not
+CMU_5          6 read,   6 at reset,   0 not
+CMU_6          6 read,   6 at reset,   0 not
+CMU_7          6 read,   6 at reset,   0 not
+PC check after 10 blocks, the last CMU_7: 20 reads, 1 targets (0x0081ab2e), OSR 0x201 [MCLK]
+CMU_8          6 read,   6 at reset,   0 not
+CRC          halted by SIU.HLT2.CRC (1): not read
+CSE            0 read,   0 at reset,   0 not; stopped at the first bus error, CSE.CR (Nexus read at 0xfff14000: bus error (RWCS 0x10000006)), 10 not read
+DECFILTER_A  halted by SIU.HLT1.DECFIL (1): not read
+DECFILTER_B  halted by SIU.HLT1.DECFIL (1): not read
+DECFILTER_C  halted by SIU.HLT1.DECFIL (1): not read
+DECFILTER_D  halted by SIU.HLT1.DECFIL (1): not read
+DECFILTER_E  halted by SIU.HLT1.DECFIL (1): not read
+DECFILTER_F  halted by SIU.HLT1.DECFIL (1): not read
+DECFILTER_G  halted by SIU.HLT1.DECFIL (1): not read
+PC check after 20 blocks, the last DECFILTER_G: 20 reads, 1 targets (0x0081ab2e), OSR 0x201 [MCLK]
+DECFILTER_H  halted by SIU.HLT1.DECFIL (1): not read
+DECFILTER_I  halted by SIU.HLT1.DECFIL (1): not read
+DECFILTER_J  halted by SIU.HLT1.DECFIL (1): not read
+DECFILTER_K  halted by SIU.HLT1.DECFIL (1): not read
+DECFILTER_L  halted by SIU.HLT1.DECFIL (1): not read
+PC check at the end, after DECFILTER_L: 20 reads, 1 targets (0x0081ab2e), OSR 0x201 [MCLK]
+25 blocks, 13 halted; 95 registers read, 12 not at reset, 1 blocks stopped at a bus error; over Core0's Nexus, the core left running
+next chunk: --from DSPI_A
+(rc 0)

@@ -1,0 +1,3 @@
+$ dory e200 stcu --json
+{"command":"e200 stcu","elapsed_ms":195,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"hlt2":"0x8000e333","idcode":"0x1837701d","jcomp":"already_up","read":false,"rsr":"0x40008080","rsr_sources":["ERS (external pin)"]},"tck_khz":6000,"warnings":[]}
+(rc 0)

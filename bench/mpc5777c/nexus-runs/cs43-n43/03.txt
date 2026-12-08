@@ -1,0 +1,7 @@
+$ dory e200 reset --catch --write 0xFFF38010=0xC520,0xFFF38010=0xD928,0xFFF38008=0x4000,0xFFF38000=0xFF000109 --seconds 10
+waiting up to 10.0 s for the part's own reset (nothing pulsed); SIU_RSR 0x40008080 (ERS (external pin))
+writing 0x0000c520 to 0xfff38010, 0x0000d928 to 0xfff38010, 0x00004000 to 0xfff38008, 0xff000109 to 0xfff38000 from the probe's script, then waiting
+caught a reset at the vector (nothing pulsed); SIU_RSR 0x00088080 (FCCURS (FCCU))
+pc 0xfffffffc  ir 0x4bfff054  msr 0x00000000  ctl 0x00000000  wbbr 0x00000000 0x00000000
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+(rc 0)

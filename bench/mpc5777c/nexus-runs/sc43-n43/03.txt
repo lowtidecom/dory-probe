@@ -1,0 +1,11 @@
+$ dory e200 stcu --unhalt
+SIU_RSR 0x40008080: ERS (external pin)
+JCOMP: already up when this command started
+SIU_HLT2 0x8000e333: the STCU bit lifted for the read (HLTACK2 cleared after 1 reads), then put back (acked after 1 reads, HLT2 0x8000e333)
+  RUN 0x00000000  RUNSW 0x00000000  CFG 0x00000000  WDG 0x0000ffff  INT_FLG 0x00000000  ERR_STAT 0x00000000
+  ERR_FM 0x00000000  LBS 0x00000000  LBE 0x00000000  LBSSW 0x00000000  LBESW 0x00000000  MBSL 0x00000000
+  MBSM 0x00000000  MBSH 0x00000000  MBEL 0x00000000  MBEM 0x00000000  MBEH 0x00000000  MBSLSW 0x00000000
+  MBSMSW 0x00000000  MBSHSW 0x00000000  MBELSW 0x00000000  MBEMSW 0x00000000  MBEHSW 0x00000000
+off-line self-test: nothing recorded
+on-line self-test: nothing recorded
+(rc 0)

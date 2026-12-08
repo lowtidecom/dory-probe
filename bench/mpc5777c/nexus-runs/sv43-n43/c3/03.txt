@@ -1,0 +1,33 @@
+$ dory e200 periph --survey --model /home/bench/dulse-hw-n33b --max-blocks 25 --from FLEXCAN_A
+PC check at the start: 50 reads, 2 targets (0x00811ad4 0x0081ab2e), OSR 0x201 [MCLK]
+FLEXCAN_A    halted by SIU.HLT1.FLEXCANA (1): not read
+FLEXCAN_B    halted by SIU.HLT1.FLEXCANB (1): not read
+FLEXCAN_C    halted by SIU.HLT1.FLEXCANC (1): not read
+FLEXCAN_D    halted by SIU.HLT1.FLEXCAND (1): not read
+IGF_0          0 read,   0 at reset,   0 not; stopped at the first bus error, IGF_0.MCR0 (Nexus read at 0xffe20000: bus error (RWCS 0x10000006)), 141 not read
+IGF_1          0 read,   0 at reset,   0 not; stopped at the first bus error, IGF_1.MCR0 (Nexus read at 0xc3e04000: bus error (RWCS 0x10000006)), 141 not read
+INTC         525 read, 418 at reset, 107 not: CPR_PRC0 PSR10 PSR11 PSR12 PSR13 PSR14 +101; 2 skipped (read side effect)
+JDC            3 read,   3 at reset,   0 not; 1 skipped (read side effect)
+LFAST        halted by SIU.HLT2.SIPI (1): not read
+MPU_0         87 read,  68 at reset,  19 not: CESR RGD0_WORD1 RGD0_WORD2 RGD1_WORD1 RGD2_WORD1 RGD3_WORD1 +13
+PC check after 10 blocks, the last MPU_0: 20 reads, 2 targets (0x00811ab0 0x0081ab2e), OSR 0x201 [MCLK]
+MPU_1         87 read,  68 at reset,  19 not: CESR RGD0_WORD1 RGD0_WORD2 RGD1_WORD1 RGD2_WORD1 RGD3_WORD1 +13
+M_CAN_0      halted by SIU.HLT2.MCANA (1): not read
+M_CAN_1      halted by SIU.HLT2.MCANB (1): not read
+PASS           3 read,   2 at reset,   1 not: LCSTAT; stopped at the first bus error, PASS.CIN0 (Nexus read at 0xffff4020: bus error (RWCS 0x10000006)), 24 not read
+PCM            3 read,   3 at reset,   0 not
+PCS            9 read,   9 at reset,   0 not
+PCU            7 read,   7 at reset,   0 not
+PFLASH         4 read,   4 at reset,   0 not
+PIT           23 read,  20 at reset,   3 not: LDVAL3 CVAL3 TCTRL3
+PLLDIG         8 read,   1 at reset,   7 not: PLL0CR PLL0SR PLL0DV PLL1CR PLL1SR PLL1DV +1
+PC check after 20 blocks, the last PLLDIG: 20 reads, 1 targets (0x0081ab2e), OSR 0x201 [MCLK]
+PMC           12 read,  11 at reset,   1 not: ADC_CS
+PRAMC_0        1 read,   1 at reset,   0 not
+PRAMC_1        1 read,   1 at reset,   0 not
+PSI5_0       halted by SIU.HLT2.PSI5A (1): not read
+PSI5_1       halted by SIU.HLT2.PSI5B (1): not read
+PC check at the end, after PSI5_1: 20 reads, 1 targets (0x0081ab2e), OSR 0x201 [MCLK]
+25 blocks, 9 halted; 773 registers read, 157 not at reset, 3 blocks stopped at a bus error; over Core0's Nexus, the core left running
+next chunk: --from REACM2
+(rc 0)

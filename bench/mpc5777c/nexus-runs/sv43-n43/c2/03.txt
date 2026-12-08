@@ -1,0 +1,33 @@
+$ dory e200 periph --survey --model /home/bench/dulse-hw-n33b --max-blocks 25 --from DSPI_A
+PC check at the start: 50 reads, 3 targets (0x00811ab0 0x0081a914 0x0081ab2e), OSR 0x201 [MCLK]
+DSPI_A       halted by SIU.HLT1.DSPIA (1): not read
+DSPI_B       halted by SIU.HLT1.DSPIB (1): not read
+DSPI_C       halted by SIU.HLT1.DSPIC (1): not read
+DSPI_D       halted by SIU.HLT1.DSPID (1): not read
+DSPI_E       halted by SIU.HLT1.DSPIE (1): not read
+DTS            4 read,   4 at reset,   0 not
+EBI            0 read,   0 at reset,   0 not; stopped at the first bus error, EBI.MCR (Nexus read at 0xc3f84000: bus error (RWCS 0x10000006)), 11 not read
+EDMA_A       1046 read, 954 at reset,  92 not: CR ERQL EEIL DCHPRI1 DCHPRI2 DCHPRI3 +86
+EDMA_B       1046 read, 983 at reset,  63 not: DCHPRI1 DCHPRI2 DCHPRI3 DCHPRI4 DCHPRI5 DCHPRI6 +57
+EIM           10 read,  10 at reset,   0 not; stopped at the first bus error, EIM.EICHD2_WORD2 (Nexus read at 0xfff64308: bus error (RWCS 0x10000006)), 10 not read
+PC check after 10 blocks, the last EIM: 20 reads, 1 targets (0x0081ab2e), OSR 0x201 [MCLK]
+EMIOS_0      halted by SIU.HLT1.EMIOS0 (1): not read
+EMIOS_1      halted by SIU.HLT1.EMIOS1 (1): not read
+EQADC_A        1 read,   1 at reset,   0 not; stopped at the first bus error, EQADC_A.TST (Nexus read at 0xfff80004: bus error (RWCS 0x10000006)), 79 not read, 6 skipped (read side effect)
+EQADC_B        1 read,   1 at reset,   0 not; stopped at the first bus error, EQADC_B.TST (Nexus read at 0xc3e54004: bus error (RWCS 0x10000006)), 79 not read, 6 skipped (read side effect)
+ERM           46 read,  46 at reset,   0 not
+ESCI_A        10 read,   7 at reset,   3 not: BRR CR1 IFSR1; 1 skipped (read side effect)
+ESCI_B        10 read,  10 at reset,   0 not; 1 skipped (read side effect)
+ESCI_C        10 read,  10 at reset,   0 not; 1 skipped (read side effect)
+ESCI_D        10 read,  10 at reset,   0 not; 1 skipped (read side effect)
+ESCI_E        10 read,  10 at reset,   0 not; 1 skipped (read side effect)
+PC check after 20 blocks, the last ESCI_E: 20 reads, 1 targets (0x0081ab2e), OSR 0x201 [MCLK]
+ESCI_F        10 read,  10 at reset,   0 not; 1 skipped (read side effect)
+ETPU_AB      halted by SIU.HLT1.ETPUA (1): not read
+ETPU_C       halted by SIU.HLT1.ETPUC (1): not read
+FCCU          36 read,  28 at reset,   8 not: NCF_CFG0 NCF_CFG1 NCFS_CFG0 NCF_S1 NCF_E0 NCF_TO +2
+FEC          halted by SIU.HLT2.FEC (1): not read
+PC check at the end, after FEC: 20 reads, 1 targets (0x0081ab2e), OSR 0x201 [MCLK]
+25 blocks, 10 halted; 2250 registers read, 166 not at reset, 4 blocks stopped at a bus error; over Core0's Nexus, the core left running
+next chunk: --from FLEXCAN_A
+(rc 0)

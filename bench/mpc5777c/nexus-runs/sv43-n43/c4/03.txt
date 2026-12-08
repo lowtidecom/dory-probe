@@ -1,0 +1,25 @@
+$ dory e200 periph --survey --model /home/bench/dulse-hw-n33b --max-blocks 25 --from REACM2
+PC check at the start: 50 reads, 2 targets (0x0081a914 0x0081ab2e), OSR 0x201 [MCLK]
+REACM2         0 read,   0 at reset,   0 not; stopped at the first bus error, REACM2.MCR (Nexus read at 0xffe04000: bus error (RWCS 0x10000006)), 114 not read
+SDADC_1        9 read,   9 at reset,   0 not; 1 skipped (read side effect)
+SDADC_2        9 read,   9 at reset,   0 not; 1 skipped (read side effect)
+SDADC_3        9 read,   9 at reset,   0 not; 1 skipped (read side effect)
+SDADC_4        9 read,   9 at reset,   0 not; 1 skipped (read side effect)
+SEMA4         22 read,  22 at reset,   0 not
+SIPI         halted by SIU.HLT2.SIPI (1): not read
+SIU          1585 read, 1294 at reset, 291 not: MIDR RSR PCR75 PCR76 PCR77 PCR78 +285
+SIU_B         12 read,   8 at reset,   4 not: PCR240M PCR241M PCR242M PCR243M
+SRX_0        halted by SIU.HLT2.SRX0 (1): not read
+PC check after 10 blocks, the last SRX_0: 20 reads, 1 targets (0x0081ab2e), OSR 0x201 [MCLK]
+SRX_1        halted by SIU.HLT2.SRX1 (1): not read
+SSCM           3 read,   1 at reset,   2 not: STATUS LCSTAT
+STCU2        halted by SIU.HLT2.STCU (1): not read
+STM           14 read,  14 at reset,   0 not
+SWT_A          7 read,   4 at reset,   3 not: CR TO CO
+SWT_B          7 read,   5 at reset,   2 not: CR TO
+TDM            9 read,   7 at reset,   2 not: TDRSR DBA
+XBAR          10 read,   0 at reset,  10 not: PRS0 CRS0 PRS1 CRS1 PRS2 CRS2 +4; stopped at the first bus error, XBAR.PRS5 (Nexus read at 0xfff04500: bus error (RWCS 0x10000006)), 6 not read
+XBIC           4 read,   4 at reset,   0 not
+PC check at the end, after XBIC: 20 reads, 1 targets (0x0081ab2e), OSR 0x201 [MCLK]
+19 blocks, 4 halted; 1709 registers read, 314 not at reset, 2 blocks stopped at a bus error; over Core0's Nexus, the core left running
+(rc 0)
