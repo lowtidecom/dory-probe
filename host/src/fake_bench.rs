@@ -25,6 +25,7 @@ pub const BENCHES: &[(&str, &str)] = &[
     ("e200z7-sick", "the e200z7 fake halted on a too-slow core clock (SIU_SYSDIV /16): stuffed instructions never complete until a pin reset"),
     ("e200z7-c1reset", "the e200z7 fake with Core1 held in reset, as the MPC5777C-DEVB's stock image leaves it (OSR 0x241)"),
     ("e200z7-ncf42", "the e200z7 fake with the FCCU's NCF 42 armed as session H's P46 leaves it (NCF_E1, NCF_TOE1, IRQ_ALARM_EN1 0x400): a Core1 halt is refused (G7398)"),
+    ("e200z7-intreset", "the e200z7 fake that resets itself (SIU_RSR SSRS, RESET_B never asserted) 40 OSR reads into a running wait: for `reset --catch`"),
     ("e200z7-vector", "the e200z7 fake with the reset into debug at the vector, as the DEVB's is (G7376), and an RCHW at 0x20000: for `reset --halt --entry`"),
     ("e200z7-mpu-all", "the e200z7 fake under an MPU table that gives the debugger no peripheral at all (G8082): the audit reads nothing"),
     ("e200z7-mpu", "the e200z7 fake running an image whose MPU table leaves out SIU and PLLDIG, as dulse's devb_crc does (W9341): the TCK check's clock reads bus-error"),
@@ -115,6 +116,16 @@ pub fn bench(name: &str) -> Option<Box<dyn Transport>> {
             f.max_request = 1040;
             f.run_limit = 10_000_000;
             f.reset_pc = 0xFFFF_FFFC;
+            Box::new(Named(f))
+        }
+        "e200z7-intreset" => {
+            // G9209: the part resets itself (an SSRS software system reset) 40 OSR captures into a running wait
+            let mut f = crate::fake_e200::FakeE200::new_z7();
+            f.jtag_id = Some(0x07C4_601D);
+            f.max_request = 1040;
+            f.run_limit = 10_000_000;
+            f.internal_reset_in = Some(40);
+            f.internal_reset_rsr = 0x0002_8080;
             Box::new(Named(f))
         }
         "e200z7-etpuoff" => {

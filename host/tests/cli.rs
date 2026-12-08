@@ -445,6 +445,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200-spr", &["e200", "spr", "mcsr", "--fake", "e200z7", "--khz", "1000"]),
     ("e200-pins", &["e200", "pins", "445,440,EMIOS14", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-audit", &["e200", "audit", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-periph", &["e200", "periph", "crc", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-audit-no-model", &["e200", "audit", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-intc", &["e200", "intc", "--model", "intc-hw", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-intc-no-model", &["e200", "intc", "--fake", "e200z7", "--khz", "1000"]),
@@ -1072,6 +1073,44 @@ fn e200_safety_watch_on_the_fake() {
 /// `etpu params --watch` and `--globals` (G8871): the watch reads TOOTH_COUNT's word once a sample (the fake counts a
 /// read of it), a line per change, the values in JSON; the global comes from SDM + offset; a name that isn't one is
 /// refused before anything is read
+#[test]
+fn e200_periph_on_the_fake() {
+    // G9210: a block by its SVD name, every register read and decoded; one register; a name that isn't there
+    let t = dory(&["e200", "periph", "crc", "--model", "audit-hw", "--all-fields", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.code == 0 && t.stdout.contains("CRC.CFG1                     0xc3f800b4  0x0000ffff (reset 0x00000000)"), "{}{}", t.stdout, t.stderr);
+    assert!(t.stdout.contains("CRC.ST                       0xc3f800ba  0x0006 (reset 0x0003)") && t.stdout.contains("POLYG                [3:2]    0x3") && t.stdout.contains("K                    [3:0]    0x6"), "{}", t.stdout);
+    assert!(t.stdout.find("CRC.CFG1").unwrap() < t.stdout.find("CRC.ST ").unwrap() && t.stdout.contains("the core running"), "{}", t.stdout);
+    let t = dory(&["e200", "periph", "CRC.ST", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.code == 0 && !t.stdout.contains("CRC.CFG1") && t.stdout.contains("    K "), "{}{}", t.stdout, t.stderr);
+    let bad = dory(&["e200", "periph", "nope", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(bad.code == 2 && bad.stderr.contains("no block or register nope"), "{}{}", bad.stdout, bad.stderr);
+}
+
+#[test]
+fn e200_safety_unhalt_stcu_on_the_fake() {
+    // G9211: the STCU2 lifted out of SIU_HLT2 for one read, ERR_STAT's flags named, HLT2 put back as found
+    let t = dory(&["e200", "safety", "--unhalt-stcu", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.code == 0 && t.stdout.contains("SIU_HLT2 0x8000e333: the STCU bit lifted for the read") && t.stdout.contains("HLT2 0x8000e333)"), "{}{}", t.stdout, t.stderr);
+    assert!(t.stdout.contains("ERR_STAT 0x00000108 (WDTO (off-line watchdog time-out: LBIST/MBIST not done in time), RFSF (a recoverable fault))"), "{}", t.stdout);
+    let t = dory(&["e200", "safety", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("STCU2    not read: SIU_HLT2 0x8000e333"), "{}", t.stdout);
+    let bad = dory(&["e200", "safety", "--unhalt-stcu", "--clear-ncf", "9", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(bad.code == 2 && bad.stderr.contains("one or the other"), "{}{}", bad.stdout, bad.stderr);
+}
+
+#[test]
+fn e200_reset_catch_on_the_fake() {
+    // reset --catch (G9209): the part's own reset (an SSRS) caught at the vector with nothing pulsed, SIU_RSR named
+    let t = dory(&["e200", "reset", "--catch", "--seconds", "5", "--fake", "e200z7-intreset", "--khz", "1000"]);
+    assert!(t.code == 0 && t.stdout.contains("caught a reset at the vector (nothing pulsed); SIU_RSR 0x00028080 (SSRS (software system))"), "{}{}", t.stdout, t.stderr);
+    let t = dory(&["e200", "reset", "--catch", "--seconds", "0.3", "--fake", "e200z7", "--khz", "1000", "--json"]);
+    assert!(t.code == 3 && t.stdout.contains("\"kind\":\"timeout\"") && t.stdout.contains("no reset seen within 300ms"), "{}{}", t.stdout, t.stderr);
+    let bad = dory(&["e200", "reset", "--catch", "--halt", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(bad.code == 2 && bad.stderr.contains("no --halt or --entry"), "{}{}", bad.stdout, bad.stderr);
+    let bad = dory(&["e200", "reset", "--seconds", "1", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(bad.code == 2 && bad.stderr.contains("--seconds goes with --catch"), "{}{}", bad.stdout, bad.stderr);
+}
+
 #[test]
 fn e200_etpu_params_watch_and_globals_on_the_fake() {
     let o = dory(&["e200", "etpu", "params", "1", "--names", "crank_auto.h", "--watch", "tooth_count,tooth_time", "--count", "4", "--every", "0", "--fake", "e200z7", "--khz", "1000", "--json"]);

@@ -461,6 +461,19 @@ pub(crate) fn rerequest_osr(r: &[u8]) -> Result<Osr, Error> {
     Ok(Osr(r[2] as u16 | (r[3] as u16 & 1) << 8 | (r[4] as u16 & 1) << 9))
 }
 
+/// [`Once::catch_reset`]'s first wait: as [`rerequest_cmd`] with nothing written, so a running core goes on running:
+/// the Pause-DR hand-back, the access-OnCE IR and an OCMD read whose IR capture is the OSR (the same response shape)
+pub(crate) fn osr_poll_cmd(aux_ir: u32) -> Vec<u8> {
+    let mut seqs = PAUSE_DR_SEQS.to_vec();
+    seqs.extend(scan_seqs_cap(&Scan::ir(aux_ir as u64, JTAGC_IR_LEN), false));
+    seqs.extend(scan_seqs_cap(&Scan::ir((OCMD_READ | rs::NONE) as u64, OCMD_LEN), true));
+    crate::dap::jtag_sequence_request(&seqs)
+}
+
+/// The engine's wait on an [`osr_poll_cmd`] response for the part's own reset: status OK, the fixed 0b01 and RESET
+const IN_RESET_MASK: u32 = 0xFF | ((osr::FIXED_MASK | osr::RESET) as u32) << 8;
+const IN_RESET_VAL: u32 = ((osr::FIXED | osr::RESET) as u32) << 8;
+
 /// The engine's wait on a [`rerequest_cmd`] response: the u32 from byte 1 is status | OSR bits 0-7 << 8, and the
 /// round is done when the status is OK and the OSR's low four bits are the fixed 0b001 with DEBUG
 const REREQUEST_MASK: u32 = 0xFF | ((osr::FIXED_MASK | osr::DEBUG) as u32) << 8;
@@ -936,6 +949,50 @@ impl<J: Jtag> Once<J> {
                 }
             }
         })
+    }
+
+    /// G9209: the part's next reset, whatever makes it (SWT, software, FCCU), caught at the reset vector with nRESET
+    /// never pulsed. On the probe's engine, one script: the OSR polled with nothing written until it shows RESET, then
+    /// [`rerequest_cmd`] again and again until DEBUG, as [`Once::reset_halt`] does after the pin. A host loop would
+    /// be a USB round trip a round, too slow for the window after the reset, so no engine is refused. `within`: how
+    /// long to wait for the reset. Err if no reset came, or one came and the halt didn't land
+    pub fn catch_reset(&mut self, within: Duration) -> Result<Cpuscr, Error> {
+        use crate::engine::Script;
+        if !self.has_edbsr() {
+            return Err(err("reset --catch: an e200z7 (MPC5777C) only"));
+        }
+        // the OCMD off Nexus first: a Nexus read just before (SIU_RSR) leaves NEXUS3 selected, and the script's Pause-DR
+        // hand-back is a DR pass, which would go to the Nexus block as half a register select (the fake showed it)
+        self.status()?;
+        let us = |d: Duration| d.as_micros().min(u32::MAX as u128) as u32;
+        let poll = osr_poll_cmd(self.aux_ir);
+        let cmd = rerequest_cmd(self.aux_ir);
+        let mut s = Script::new();
+        s.wait(&poll, 1, IN_RESET_MASK, IN_RESET_VAL, us(within));
+        s.wait(&cmd, 1, REREQUEST_MASK, REREQUEST_VAL, us(self.timeout));
+        s.dap(0, &cmd);
+        let recs = match self.j.script(&s.0) {
+            None => return Err(err("reset --catch: needs the probe's engine (a host loop is too slow for the window after a reset)")),
+            Some(Err(e)) => return Err(err(format!("reset --catch: no reset seen within {within:?}, or no debug mode within {:?} of one ({e})", self.timeout))),
+            Some(Ok(r)) => r,
+        };
+        match recs.last().map(|r| rerequest_osr(r)) {
+            // a wait that times out ends the script before its record
+            None => return Err(err(format!("reset --catch: no reset seen within {within:?}, or no debug mode within {:?} of one", self.timeout))),
+            Some(Err(e)) => return Err(e),
+            Some(Ok(o)) => {
+                self.last_osr = o;
+                if !o.debug() {
+                    return Err(err(format!("reset --catch: OSR {o} after the probe's wait")));
+                }
+            }
+        }
+        self.wait_debug("reset --catch")?;
+        let e = self.read_cpuscr()?;
+        self.entry = Some(e);
+        self.saved.clear();
+        self.enter_session()?;
+        Ok(e)
     }
 
     /// nRESET pulsed with no debug request: the part boots as it would

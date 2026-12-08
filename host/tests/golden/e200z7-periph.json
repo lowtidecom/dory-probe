@@ -1,0 +1,39 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 periph",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "halted_blocks": [],
+      "idcode": "0x1837701d",
+      "registers": [
+        {
+          "addr": "0xc3f800b4",
+          "fields": {
+            "INV": 1,
+            "POLYG": 3
+          },
+          "name": "CRC.CFG1",
+          "reset": "0x0",
+          "value": "0xffff"
+        },
+        {
+          "addr": "0xc3f800ba",
+          "fields": {
+            "K": 6
+          },
+          "name": "CRC.ST",
+          "reset": "0x3",
+          "value": "0x6"
+        }
+      ]
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

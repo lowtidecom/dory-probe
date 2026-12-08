@@ -1387,6 +1387,12 @@ pub fn reset(ctx: &mut Ctx) -> Result<(), Fail> {
         // a --sw-dacs run's DBERC0 (G8876, G9160): read on both sides of the pulse in this one attach, so no
         // Test-Logic-Reset comes between (the JTAGC resets only on power-on, JCOMP or TMS high, RM Rev. 8 §55.2.3.1)
         let before = if o.has_edbsr() { o.read32(e200::rs::DBERC0).ok().filter(|&v| v != 0) } else { None };
+        if ctx.flag("--catch") {
+            return catch_reset(ctx, o);
+        }
+        if ctx.get("--seconds").is_some() {
+            return Err(Fail::usage("--seconds goes with --catch"));
+        }
         if ctx.flag("--halt") {
             let e = o.reset_halt(Duration::from_millis(20))?;
             dberc0_across(ctx, o, before);
@@ -1434,6 +1440,60 @@ pub fn reset(ctx: &mut Ctx) -> Result<(), Fail> {
         }
         Ok(())
     })
+}
+
+/// `reset --catch` (G9209): nothing pulsed; wait for the part's own reset and halt at its vector. SIU_RSR before and
+/// after says which reset it was (it holds the last reset only, so one of the same kind as before reads the same)
+fn catch_reset<J: dory_probe::e200::Jtag>(ctx: &mut Ctx, o: &mut Once<J>) -> Result<(), Fail> {
+    if ctx.flag("--halt") || ctx.flag("--entry") {
+        return Err(Fail::usage("--catch halts at the vector itself: no --halt or --entry"));
+    }
+    if !o.has_edbsr() {
+        return Err(Fail::usage("--catch: an MPC5777C (e200z7); this core isn't one"));
+    }
+    let rsr_at = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.safety.as_ref().map(|s| s.siu_rsr)).ok_or_else(|| Fail::new("unsupported", "no [safety] siu_rsr in the mpc5777c part file"))?;
+    let rsr = |o: &mut Once<J>| o.nexus_read_words(rsr_at, 1, dory_probe::e200_nexus::Size::Word).ok().map(|w| w[0]);
+    let within = Duration::from_secs_f64(ctx.float_or("--seconds", 30.0));
+    let was = rsr(o);
+    ctx.say(format!("waiting up to {:.1} s for the part's own reset (nothing pulsed); SIU_RSR {}", within.as_secs_f64(), rsr_words(was)));
+    ctx.put("rsr_before", was.map(hex));
+    let r = o.catch_reset(within);
+    let now = rsr(o);
+    ctx.put("rsr_after", now.map(hex));
+    let e = match r {
+        Ok(e) => e,
+        Err(e) => {
+            let st = o.status().map(|s| s.to_string()).unwrap_or_else(|e| format!("not read ({e})"));
+            let what = match (was, now) {
+                (Some(a), Some(b)) if a != b => "SIU_RSR changed, so a reset came, but the halt didn't land",
+                (Some(_), Some(_)) => "SIU_RSR the same, so most likely no reset came (one of the same kind as the last would read the same)",
+                _ => "SIU_RSR not read on both sides, so whether a reset came isn't known",
+            };
+            ctx.say(format!("no halt: OSR {st}, SIU_RSR {}: {what}", rsr_words(now)));
+            return Err(Fail::new("timeout", e.to_string().trim_start_matches("transport: ").to_string()));
+        }
+    };
+    ctx.say(format!("caught a reset at the vector (nothing pulsed); SIU_RSR {}", rsr_words(now)));
+    print_cpuscr(ctx, &e);
+    ctx.put("cpuscr", cpuscr_json(&e));
+    ctx.put("caught", true);
+    if !ctx.flag("--keep-mmu") {
+        o.bam_mmu()?;
+        ctx.say("MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)");
+        ctx.put("bam_mmu", true);
+    }
+    Ok(())
+}
+
+/// SIU_RSR with its reset sources named
+fn rsr_words(v: Option<u32>) -> String {
+    match v {
+        None => "not read".to_string(),
+        Some(v) => {
+            let n = crate::e200_safety::rsr_sources(v);
+            format!("{v:#010x}{}", if n.is_empty() { String::new() } else { format!(" ({})", n.join(", ")) })
+        }
+    }
 }
 
 /// What a reset did to a DBERC0 that was set before it (G9160)
@@ -4940,6 +5000,102 @@ pub fn edma(ctx: &mut Ctx) -> Result<(), Fail> {
     Ok(())
 }
 
+/// `e200 periph` (G9210): registers by SVD name, read over Core0's Nexus with the core running, decoded by field.
+/// The audit's model: halted blocks (SIU_HLTn) and registers with a read side effect are named, not read
+pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_audit as au;
+    use dory_probe::e200_multi::on_core;
+    use std::collections::{BTreeMap, BTreeSet};
+    let hw = ctx.get("--model").map(std::path::PathBuf::from).or_else(|| std::env::var_os("DULSE_HW").map(std::path::PathBuf::from)).ok_or_else(|| Fail::usage("periph: --model DULSE/hw (or DULSE_HW): a dulse checkout's hw directory, for the SVD"))?;
+    let m = au::load(&hw, "mpc5777c").map_err(|e| Fail::new("unsupported", format!("periph: {e}")))?;
+    let names = ctx.get("NAMES").unwrap_or_default().to_string();
+    let mut regs: BTreeSet<String> = BTreeSet::new();
+    for n in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
+        let u = n.to_ascii_uppercase();
+        let hit: Vec<String> = m.regs.keys().filter(|k| k.to_ascii_uppercase() == u || au::block_of(k).to_ascii_uppercase() == u).cloned().collect();
+        if hit.is_empty() {
+            let blocks: BTreeSet<&str> = m.regs.keys().map(|k| au::block_of(k)).filter(|b| b.to_ascii_uppercase().contains(u.split('.').next().unwrap_or(""))).collect();
+            let near = blocks.iter().take(12).copied().collect::<Vec<_>>().join(", ");
+            return Err(Fail::usage(format!("periph: no block or register {n} in the SVD{}", if near.is_empty() { String::new() } else { format!(" (blocks with that in the name: {near})") })));
+        }
+        regs.extend(hit);
+    }
+    if regs.is_empty() {
+        return Err(Fail::usage("periph: NAMES, e.g. SIU.HLT2 or STM_A"));
+    }
+    let blocks: BTreeSet<String> = regs.iter().map(|q| au::block_of(q).to_string()).collect();
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("periph: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    let read = |j: J, ws: Vec<u32>| -> Result<(J, (BTreeMap<u32, u32>, Vec<(u32, String)>, bool)), Error> {
+        on_core(j, 0, |o| {
+            let (mut got, mut failed) = (BTreeMap::new(), vec![]);
+            for w in ws {
+                match o.nexus_read_words(w, 1, dory_probe::e200_nexus::Size::Word) {
+                    Ok(v) => {
+                        got.insert(w, v[0]);
+                    }
+                    Err(e) => failed.push((w, e.to_string().trim_start_matches("transport: ").to_string())),
+                }
+            }
+            Ok((got, failed, o.status()?.debug()))
+        })
+    };
+    // the halt gates first, as the audit does: a halted block's accesses aren't served
+    let gates: BTreeSet<String> = blocks.iter().filter_map(|b| m.gate_of(b)).map(|g| au::reg_of(&g)).collect();
+    let (gate_words, _) = m.words_for(&gates);
+    let (j2, (gw, _, _)) = read(j, gate_words.into_iter().collect())?;
+    j = j2;
+    let halted: BTreeMap<String, String> = blocks.iter().filter_map(|b| m.gate_of(b).filter(|g| m.field_value(g, &gw) == Some(1)).map(|g| (b.clone(), g))).collect();
+    let want: BTreeSet<String> = regs.iter().filter(|q| !halted.contains_key(au::block_of(q))).cloned().collect();
+    let (words, refused) = m.words_for(&want);
+    let (_j, (got, failed, core_halted)) = read(j, words.into_iter().collect())?;
+    let all = ctx.flag("--all-fields");
+    for (b, g) in &halted {
+        ctx.say(format!("{b}: not read, halted by {g} (1); a halted block's reads bus-error"));
+    }
+    let mut out = vec![];
+    let mut order: Vec<&String> = want.iter().collect();
+    order.sort_by_key(|q| (m.regs[*q].addr, (*q).clone()));
+    for q in order {
+        let r = &m.regs[q];
+        let digits = (r.size.div_ceil(4).max(1)) as usize;
+        if refused.contains(q) {
+            ctx.say(format!("{q:<28} {:#010x}  not read: a read has a side effect", r.addr));
+            out.push(json!({"name": q, "addr": hex(r.addr), "skipped": "read side effect"}));
+            continue;
+        }
+        let Some(v) = m.reg_value(q, &got) else {
+            let why = failed.iter().find(|(w, _)| *w == r.addr & !3).map(|(_, e)| e.clone()).unwrap_or_else(|| "not read".into());
+            ctx.say(format!("{q:<28} {:#010x}  {why}", r.addr));
+            out.push(json!({"name": q, "addr": hex(r.addr), "error": why}));
+            continue;
+        };
+        let reset = if v == r.reset as u64 { " (the reset value)".to_string() } else { format!(" (reset {:#0w$x})", r.reset, w = digits + 2) };
+        ctx.say(format!("{q:<28} {:#010x}  {:#0w$x}{reset}", r.addr, v, w = digits + 2));
+        let mut fields: Vec<(&String, &au::Field)> = r.fields.iter().collect();
+        fields.sort_by_key(|(_, f)| std::cmp::Reverse(f.lsb));
+        let mut fj = serde_json::Map::new();
+        for (n, f) in fields {
+            let mask = if f.width >= 64 { u64::MAX } else { (1u64 << f.width) - 1 };
+            let x = v >> f.lsb & mask;
+            fj.insert(n.clone(), json!(x));
+            if x != 0 || all {
+                let bits = if f.width == 1 { format!("[{}]", f.lsb) } else { format!("[{}:{}]", f.lsb + f.width - 1, f.lsb) };
+                ctx.say(format!("    {:<20} {:<8} {x:#x}", n, bits));
+            }
+        }
+        out.push(json!({"name": q, "addr": hex(r.addr), "value": format!("{v:#x}"), "reset": format!("{:#x}", r.reset), "fields": fj}));
+    }
+    ctx.say(format!("over Core0's Nexus, the core {}", if core_halted { "halted" } else { "running" }));
+    ctx.put("registers", out);
+    ctx.put("halted_blocks", halted.keys().cloned().collect::<Vec<_>>());
+    Ok(())
+}
+
 /// `e200 audit` (G8473): dulse's field rules against a running image's registers, read over Nexus
 pub fn audit(ctx: &mut Ctx) -> Result<(), Fail> {
     use dory_probe::e200_audit as au;
@@ -5582,7 +5738,38 @@ pub fn safety(ctx: &mut Ctx) -> Result<(), Fail> {
             .collect::<Result<_, _>>()?,
         None => vec![],
     };
-    let (_, r) = on_core(&mut j, 0, |o| dory_probe::e200_safety::read(o, &s))?;
+    let unhalt = ctx.flag("--unhalt-stcu");
+    if unhalt && (ctx.flag("--watch") || ctx.flag("--panel") || ctx.flag("--timeline")) {
+        return Err(Fail::usage("--unhalt-stcu is for one read: not with --watch, --panel or --timeline"));
+    }
+    if unhalt && !clear.is_empty() {
+        return Err(Fail::usage("--unhalt-stcu and --clear-ncf: one or the other (the read after the clear would find the STCU2 halted again)"));
+    }
+    let (_, r) = on_core(&mut j, 0, |o| {
+        if !unhalt {
+            return dory_probe::e200_safety::read(o, &s).map(|r| (r, None));
+        }
+        dory_probe::e200_safety::with_stcu_unhalted(o, &s, |o| dory_probe::e200_safety::read(o, &s)).map(|(r, u)| (r, Some(u)))
+    })?;
+    let (r, u) = r;
+    if let Some(u) = u {
+        let hx = |v: Option<u32>| v.map(|v| format!("{v:#010x}")).unwrap_or_else(|| "not read".into());
+        if u.lifted {
+            ctx.say(format!(
+                "SIU_HLT2 {}: the STCU bit lifted for the read (HLTACK2 cleared after {} reads), then put back (acked after {} reads, HLT2 {})",
+                hx(u.hlt),
+                u.acked_after.map(|n| n.to_string()).unwrap_or_else(|| "no".into()),
+                u.reacked_after.map(|n| n.to_string()).unwrap_or_else(|| "NO".into()),
+                hx(u.hlt_after)
+            ));
+            if u.reacked_after.is_none() || u.hlt_after != u.hlt {
+                ctx.warn(format!("SIU_HLT2 isn't back as found: {} then {}", hx(u.hlt), hx(u.hlt_after)));
+            }
+        } else {
+            ctx.say(format!("SIU_HLT2 {}: the STCU2 isn't halted, nothing lifted", hx(u.hlt)));
+        }
+        ctx.put("unhalt_stcu", serde_json::to_value(&u).unwrap_or_default());
+    }
     let r = if clear.is_empty() {
         r
     } else {

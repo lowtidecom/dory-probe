@@ -526,6 +526,19 @@ impl Model {
     }
 
     /// The 32-bit words to read for these registers, leaving out any word that holds a register with a read effect
+    /// A block's halt gate: the protocols' (`halt_gate`), else an SIU_HLT0-2 field named as the block, or as the block
+    /// without its trailing digits (STCU2 is HLT2's STCU, which the protocols don't give, G9210). For `e200 periph`
+    pub fn gate_of(&self, block: &str) -> Option<String> {
+        if let Some(g) = self.halt_gate.get(block) {
+            return Some(g.clone());
+        }
+        let bare = block.trim_end_matches(|c: char| c.is_ascii_digit());
+        ["HLT0", "HLT1", "HLT2"].iter().find_map(|h| {
+            let r = self.regs.get(&format!("SIU.{h}"))?;
+            [block, bare].iter().find(|n| r.fields.contains_key(**n)).map(|n| format!("SIU.{h}.{n}"))
+        })
+    }
+
     pub fn words_for(&self, regs: &BTreeSet<String>) -> (BTreeSet<u32>, BTreeSet<String>) {
         let effect_words: BTreeSet<u32> = self.read_effects.iter().filter_map(|r| self.regs.get(r)).flat_map(|r| {
             let a = r.addr & !3;

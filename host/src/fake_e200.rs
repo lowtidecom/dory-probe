@@ -109,6 +109,12 @@ pub struct FakeE200 {
     pub reset_pc: u32,
     pub in_reset: bool,
     pub reset_pulses: usize,
+    /// G9209: a reset the part makes itself (SWT, software, FCCU), with RESET_B never asserted: it comes after this many
+    /// OSR captures while the core runs, lasts [`INTERNAL_RESET_CAPTURES`] more, and leaves `internal_reset_rsr` in
+    /// SIU_RSR. None: no such reset
+    pub internal_reset_in: Option<u32>,
+    pub internal_reset_rsr: u32,
+    internal_reset_left: u32,
     /// SWT_CR (reset value read on the board after a reset into debug: WEN, SLK set) and the unlock key state
     pub swt_cr: u32,
     swt_keys: u8,
@@ -230,6 +236,11 @@ pub struct CoreRegs {
 /// The fake keeps the z7's performance monitor registers in `sprs` at this plus the PMR number
 pub const PMR_KEY: u32 = 0x1_0000;
 
+/// OSR captures a [`FakeE200::internal_reset_in`] reset lasts
+const INTERNAL_RESET_CAPTURES: u32 = 3;
+/// SIU_RSR (RM §8.2.2), where an internal reset leaves its flags
+const SIU_RSR: u32 = 0xC3F9_000C;
+
 /// Where the fake's Core1 spins (`e_b .`), out of reset
 pub const CORE1_PC: u32 = 0x4001_0800;
 
@@ -323,6 +334,9 @@ impl FakeE200 {
             reset_pc: 0x3000,
             in_reset: false,
             reset_pulses: 0,
+            internal_reset_in: None,
+            internal_reset_rsr: 0,
+            internal_reset_left: 0,
             swt_cr: 0x8000_011B,
             swt_keys: 0,
             flash: BTreeMap::new(),
@@ -588,6 +602,9 @@ impl FakeE200 {
                     None => false,
                 };
                 lvl as u8
+            } else if (0xC3F9_09C0..0xC3F9_09C4).contains(&x) {
+                // SIU_HLTACK2 acks SIU_HLT2 at once (G9211)
+                self.siu.get(&(x - 4)).copied().unwrap_or(0)
             } else {
                 self.siu.get(&x).copied().unwrap_or(0)
             };
@@ -807,6 +824,12 @@ impl FakeE200 {
             }
             if let Some(v) = self.siu_load(a, n) {
                 return Some(v);
+            }
+            // the STCU2 (0xC3FF_4000): a bus error while SIU_HLT2 halts it (bit 0x2000, stock), else ERR_STAT 0x108
+            // (RFSF + WDTO, as H's P251 read after a power-on) and 0 elsewhere (G9211)
+            if (0xC3FF_4000..0xC3FF_4100).contains(&a) {
+                let halted = self.siu.get(&0xC3F9_09BE).copied().unwrap_or(0) & 0x20 != 0;
+                return (!halted && n == 4 && a.is_multiple_of(4)).then_some(if a == 0xC3FF_4024 { 0x108 } else { 0 });
             }
             if (0xC3F8_0000..0xC3F8_0200).contains(&a) {
                 return (n == 4 && a.is_multiple_of(4)).then(|| self.fccu.get(&a).copied().unwrap_or(0));
@@ -1873,6 +1896,7 @@ impl FakeE200 {
                 } else if self.once_owns && self.once_mute {
                     vec![false; e200::OCMD_LEN]
                 } else if self.once_owns {
+                    self.internal_reset_tick();
                     bits(self.osr() as u128, e200::OCMD_LEN)
                 } else {
                     bits(self.jtagc_capture as u128, e200::JTAGC_IR_LEN)
@@ -1958,6 +1982,31 @@ impl FakeE200 {
         self.set_reset_core(asserted);
         if self.z7 && !asserted && !self.debug {
             self.once_mute = true;
+        }
+    }
+
+    /// One OSR capture's worth of [`FakeE200::internal_reset_in`]: count down while the core runs, then hold the part
+    /// in reset for a few captures (the OnCE's OSR says RESET, as it does under RESET_B) and let it go
+    fn internal_reset_tick(&mut self) {
+        if self.internal_reset_left > 0 {
+            self.internal_reset_left -= 1;
+            if self.internal_reset_left == 0 {
+                self.set_reset(false);
+            }
+            return;
+        }
+        match self.internal_reset_in {
+            Some(0) if !self.debug => {
+                self.internal_reset_in = None;
+                self.set_reset(true);
+                self.internal_reset_left = INTERNAL_RESET_CAPTURES;
+                let w = self.internal_reset_rsr;
+                for i in 0..4 {
+                    self.siu.insert(SIU_RSR + i, (w >> (24 - 8 * i)) as u8);
+                }
+            }
+            Some(n) if !self.debug => self.internal_reset_in = Some(n - 1),
+            _ => {}
         }
     }
 

@@ -159,6 +159,11 @@ pub fn fccu_state(stat: u32) -> &'static str {
 
 const RSR_BITS: &[(u32, &str)] = &[(31, "PORS (power-on)"), (30, "ERS (external pin)"), (22, "CPURS (software)"), (20, "FOSURS (FOSU)"), (19, "FCCURS (FCCU)"), (18, "STCURS (self-test)"), (17, "SSRS (software system)"), (16, "SERF (soft external)")];
 
+/// SIU_RSR's reset sources that are set, named
+pub fn rsr_sources(v: u32) -> Vec<&'static str> {
+    RSR_BITS.iter().filter(|(b, _)| v >> b & 1 != 0).map(|(_, n)| *n).collect()
+}
+
 /// One NCF as M's ledger has it (dulse hw/docs/mpc5777c/ledger/fccu_ncf.toml, G8009): what was seen on the
 /// board, with the run that saw it
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
@@ -391,6 +396,80 @@ fn gated<'a>(r: &Raw, s: &'a Safety, block: &str) -> Option<(&'a crate::parts::S
     })
 }
 
+/// STCU2_ERR_STAT's flags (RM §63.9.8, the pinned SVD): bit, name, meaning (G9211)
+const STCU_ERR_BITS: &[(u32, &str)] = &[
+    (0, "INVP (off-line invalid pointer)"),
+    (1, "ENGE (off-line engine error)"),
+    (3, "WDTO (off-line watchdog time-out: LBIST/MBIST not done in time)"),
+    (4, "LOCKE (off-line PLL unlock)"),
+    (8, "RFSF (a recoverable fault)"),
+    (9, "UFSF (an unrecoverable fault)"),
+    (16, "INVPSW (on-line invalid pointer)"),
+    (17, "ENGESW (on-line engine error)"),
+    (19, "WDTOSW (on-line watchdog time-out)"),
+    (20, "LOCKESW (on-line PLL unlock)"),
+];
+
+/// The names of a status word's set flags, where Dory knows them (STCU2 ERR_STAT so far)
+pub fn status_flags(block: &str, name: &str, v: u32) -> Vec<&'static str> {
+    match (block, name) {
+        ("STCU2", "ERR_STAT") => STCU_ERR_BITS.iter().filter(|(b, _)| v >> b & 1 != 0).map(|(_, n)| *n).collect(),
+        _ => vec![],
+    }
+}
+
+/// G9211: SIU_HLTACK2 is the word after SIU_HLT2 (RM §8.2.44-45, 0x9BC and 0x9C0)
+const HLTACK_AFTER_HLT: u32 = 4;
+/// HLTACK reads before giving up on a halt bit's ack
+const HLTACK_READS: usize = 50;
+
+/// What `safety --unhalt-stcu` did to SIU_HLT2's STCU bit
+#[derive(Debug, Clone, Default, serde::Serialize)]
+pub struct Unhalt {
+    /// SIU_HLT2 as found; None: not read
+    pub hlt: Option<u32>,
+    /// the bit was set, so it was lifted
+    pub lifted: bool,
+    /// HLTACK2 reads until the ack bit cleared, and until it came back after the bit was put back
+    pub acked_after: Option<usize>,
+    pub reacked_after: Option<usize>,
+    /// SIU_HLT2 read after it was put back
+    pub hlt_after: Option<u32>,
+}
+
+/// G9211: `f` with the STCU2 running: SIU_HLT2's STCU bit (the part file's STCU2 gate) cleared and HLTACK2 waited on,
+/// then the bit put back and the ack waited on again, whatever `f` returned. H's P251 sequence over Nexus. A bit
+/// already clear is left alone
+pub fn with_stcu_unhalted<J: Jtag, T>(o: &mut Once<J>, s: &Safety, f: impl FnOnce(&mut Once<J>) -> Result<T, Error>) -> Result<(T, Unhalt), Error> {
+    let g = s.status_gates.iter().find(|g| g.block == "STCU2" && g.name == "SIU_HLT2").ok_or_else(|| Error::Transport("no STCU2 SIU_HLT2 gate in the part file".into()))?;
+    let (hlt, ack, m) = (g.addr, g.addr + HLTACK_AFTER_HLT, g.mask);
+    let rd = |o: &mut Once<J>, a: u32| o.nexus_read_words(a, 1, Size::Word).map(|w| w[0]);
+    let wait_ack = |o: &mut Once<J>, set: bool| -> Result<Option<usize>, Error> {
+        for i in 1..=HLTACK_READS {
+            if (rd(o, ack)? & m != 0) == set {
+                return Ok(Some(i));
+            }
+        }
+        Ok(None)
+    };
+    let h = rd(o, hlt)?;
+    let mut u = Unhalt { hlt: Some(h), ..Default::default() };
+    if h & m == 0 {
+        return Ok((f(o)?, u));
+    }
+    u.lifted = true;
+    o.nexus_write_words(hlt, &[h & !m], Size::Word)?;
+    u.acked_after = wait_ack(o, false)?;
+    let t = if u.acked_after.is_some() { Some(f(o)) } else { None };
+    o.nexus_write_words(hlt, &[h], Size::Word)?;
+    u.reacked_after = wait_ack(o, true)?;
+    u.hlt_after = rd(o, hlt).ok();
+    match t {
+        None => Err(Error::Transport(format!("--unhalt-stcu: SIU_HLTACK2 still showed the STCU2 halted after {HLTACK_READS} reads; SIU_HLT2 put back to {h:#010x}"))),
+        Some(t) => Ok((t?, u)),
+    }
+}
+
 /// The [[safety.status]] words, a line a block in the part file's order: `STCU2    ERR_STAT 0x... LBS 0x...`.
 /// A gated block gets one line saying why it wasn't read
 pub fn status_lines(r: &Raw, s: &Safety) -> Vec<String> {
@@ -403,7 +482,8 @@ pub fn status_lines(r: &Raw, s: &Safety) -> Vec<String> {
             }
             continue;
         }
-        let x = format!("{} {}", w.name, v.map(|v| format!("{v:#010x}")).unwrap_or_else(|| "not read".into()));
+        let flags = v.map(|v| status_flags(&w.block, &w.name, v)).unwrap_or_default();
+        let x = format!("{} {}{}", w.name, v.map(|v| format!("{v:#010x}")).unwrap_or_else(|| "not read".into()), if flags.is_empty() { String::new() } else { format!(" ({})", flags.join(", ")) });
         match l.iter_mut().find(|(b, _)| *b == w.block) {
             Some((_, xs)) => xs.push(x),
             None => l.push((w.block.clone(), vec![x])),
@@ -631,6 +711,9 @@ const MESR_BITS: &[(u32, &str)] = &[
 /// What a change in one of the ECC report words means: the flags that came up, or where a FlexCAN error report points
 pub fn status_why(block: &str, name: &str, x: u32, y: u32) -> Vec<String> {
     let up = |bits: &[(u32, &str)]| bits.iter().filter(|(n, _)| (y & !x) >> n & 1 != 0).map(|(_, w)| format!("{w} set")).collect::<Vec<_>>();
+    if block == "STCU2" && name == "ERR_STAT" {
+        return up(STCU_ERR_BITS);
+    }
     match (block.starts_with("FLEXCAN_"), block.starts_with("ETPU_"), name) {
         (true, _, "ERRSR") => up(ERRSR_BITS),
         (true, _, "RERRAR") => vec![format!(
@@ -687,7 +770,9 @@ mod tests {
         assert_eq!(status_why("FLEXCAN_C", "RERRAR", 0, 0x0000_0080), vec!["a correctable error at RAM offset 0x0080, read by FlexCAN itself (SAID 0)"]);
         assert_eq!(status_why("ETPU_C", "MESR", 0, 0x8000_8000), vec!["DCERR (data, corrected) set", "DNCERR (data, non-correctable) set"]);
         assert!(status_why("FLEXCAN_A", "MECR", 0, 1).is_empty());
-        assert!(status_why("STCU2", "ERR_STAT", 0, 1).is_empty());
+        // STCU2 ERR_STAT's flags are named since G9211
+        assert_eq!(status_why("STCU2", "ERR_STAT", 0, 0x108), vec!["WDTO (off-line watchdog time-out: LBIST/MBIST not done in time) set", "RFSF (a recoverable fault) set"]);
+        assert!(status_why("STCU2", "LBS", 0, 1).is_empty());
     }
 
     /// The part file's new blocks: each word has a gate, and a set gate keeps its block unread (stock halts all six)

@@ -1892,3 +1892,15 @@ Board left on stock (DV35 and TL35 end with `e200 reset` or read only).
 | G9206 | `--global NAME@OFF[/BITS][,...]` on `etpu params`/`etpu set`: globals at SDM + offset without a header, sized by alignment among all the globals unless /BITS, offsets under 0x4000 | e200_etpu_params.rs `add_globals_inline` |
 | G9207 | `--param FN=N/LEN:...`: the frame's length (NUM_PARMS), and `etpu params` now prints every frame word no named parameter touches as a raw "(no name)" word, in offset order (JSON `unnamed`), for headers too: CRANK's golden shows its unnamed tail | e200_cli.rs `etpu_params` |
 | G9208 | ES41 on the board (m77-etpu's OK): 32-bit `etpu set` at SDM +0xf00 (0 --> 0xa5a5a5a5 --> 0) and 16-bit at +0xf02 (0 --> 0x1234, word 0x00001234, --> 0) with `--global` and `--restore`; neighbours and the INJ frame unchanged, board left on stock | bench/mpc5777c/es41-write.sh, nexus-runs/es41-n41 |
+
+## N's forty-second list (G9209-G9212, 2026-12-08)
+
+Off the eTPU (the set work is done at every size) onto reset, self-test and peripheral visibility, from H's notes:
+the errata README's "Dory can't halt at the reset vector after an internal reset" and h-pb2-fosu-design's JCOMP and
+STCU2 ask.
+
+| What | Result | Where |
+|---|---|---|
+| G9209 | `e200 reset --catch [--seconds S]`: halt at the vector after the part's own next reset (SWT, software, FCCU), nRESET never pulsed. One engine script: the OSR polled with nothing written until RESET, then the debug request again until DEBUG. SIU_RSR before and after, its sources named; none in S is `timeout`. The fake showed a hazard: a Nexus read just before leaves NEXUS3 in the OCMD and the script's Pause-DR hand-back then feeds the Nexus block half a select, so the OCMD is parked on NONE first. Fake bench `e200z7-intreset`. Board: waits on the coordinator's choice of reset | e200.rs `catch_reset`, e200_cli.rs `catch_reset` |
+| G9210 | `e200 periph NAMES --model DULSE/hw`: registers by SVD name, read over Nexus with the core running, fields decoded; halted blocks and read-side-effect registers named, not read. The halt gate falls back to the HLT0-2 field named as the block (STCU2 -> HLT2.STCU, which the protocols don't give; the audit still counts STCU2 as bus errors) | e200_cli.rs `periph`, e200_audit.rs `gate_of` |
+| G9211 | `e200 safety --unhalt-stcu`: SIU_HLT2's STCU bit lifted for the one read, HLTACK2 waited on, put back and waited on again (H's P251 sequence); STCU2 ERR_STAT's flags named in the line and in watch changes. The fake's STCU2 bus-errors while halted and reads ERR_STAT 0x108 otherwise. Board: a write to SIU_HLT2, waits on the coordinator's OK | e200_safety.rs `with_stcu_unhalted`, `status_flags` |
