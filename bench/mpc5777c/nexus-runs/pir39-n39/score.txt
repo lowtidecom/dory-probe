@@ -1,0 +1,12 @@
+e200 reset --halt | $ dory e200 reset --halt reset into debug mode (rc 0) 
+e200 spr 286 | 286 (SPR 286) 0x00000000 (rc 0) 
+e200 reset | $ dory e200 reset reset, running (OSR 0x000 []) (rc 0) 
+
+e200 reset --halt | $ dory e200 reset --halt reset into debug mode (rc 0) 
+e200 spr 286 | 286 (SPR 286) 0x00000000 (rc 0) 
+e200 reset | $ dory e200 reset reset, running (OSR 0x000 []) (rc 0) 
+
+e200 reset --halt | $ dory e200 reset --halt reset into debug mode (rc 0) 
+e200 spr 286 | 286 (SPR 286) 0x00000000 (rc 0) 
+e200 reset | $ dory e200 reset reset, running (OSR 0x000 []) (rc 0) 
+

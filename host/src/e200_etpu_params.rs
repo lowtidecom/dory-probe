@@ -157,6 +157,33 @@ pub struct SetAt {
 /// Where a `--set` of `p` goes (G9165, G9169): a 24-bit one through the PSE mirror, a 32-bit one as itself, 8- and
 /// 16-bit ones as sub-word Nexus writes, RWD as SW37 found it (a byte in bits 7:0, a halfword's bytes swapped as a
 /// word's are). Err for a value too wide or an offset its size can't have
+/// `--param FN=N:NAME@OFF[,NAME@OFF...]` (G9176) as the header defines `Funcs::add` reads, for a function with no
+/// `etpu_<fn>_auto.h` at hand: `CRANK=5:TOOTH_TIME@1,TEETH@4`. Sizes come from alignment as for a header, so
+/// a 4n offset is 8-bit only when 4n+1 is named too
+pub fn inline_header(spec: &str) -> Result<String, String> {
+    let bad = |m: &str| format!("--param {spec}: {m} (FN=N:NAME@OFF[,NAME@OFF...])");
+    let (head, list) = spec.split_once(':').ok_or_else(|| bad("no ':' before the parameters"))?;
+    let (f, n) = head.split_once('=').ok_or_else(|| bad("no '=' between the function and its number"))?;
+    let f = f.trim().to_ascii_uppercase();
+    let n = num(n.trim()).filter(|n| *n < 32).ok_or_else(|| bad("the function number is 0-31"))?;
+    if f.is_empty() || !f.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Err(bad("the function's name is letters, digits and _"));
+    }
+    let mut t = format!("#define FS_ETPU_{f}_FUNCTION_NUMBER {n}
+");
+    for p in list.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+        let (name, off) = p.split_once('@').ok_or_else(|| bad(&format!("{p}: no '@' before the offset")))?;
+        let name = name.trim().to_ascii_uppercase();
+        let off = num(off.trim()).filter(|o| *o < 0x400).ok_or_else(|| bad(&format!("{p}: the offset is a byte offset in the frame")))?;
+        if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+            return Err(bad(&format!("{p}: a name is letters, digits and _")));
+        }
+        t += &format!("#define FS_ETPU_{f}_{name}_OFFSET {off}
+");
+    }
+    Ok(t)
+}
+
 pub fn set_target(base: u32, p: &Param, v: u32) -> Result<SetAt, String> {
     if p.bits < 32 && v >> p.bits != 0 {
         return Err(format!("{}: {v:#x} doesn't fit in {} bits", p.name, p.bits));
@@ -179,6 +206,18 @@ pub fn bytes(words: &[u32]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn inline_param_reads_as_a_header() {
+        let mut f = super::Funcs::default();
+        f.add(&super::inline_header("crank=5:tooth_time@1,teeth@4,flag@0x8,b@9").unwrap());
+        assert_eq!(f.names.get(&5).map(String::as_str), Some("CRANK"));
+        let ps: Vec<(String, u32, u32)> = f.params["CRANK"].iter().map(|p| (p.name.clone(), p.offset, p.bits)).collect();
+        assert_eq!(ps, [("TOOTH_TIME".into(), 1, 24), ("TEETH".into(), 4, 32), ("FLAG".into(), 8, 8), ("B".into(), 9, 24)]);
+        for b in ["crank:x@1", "crank=40:x@1", "crank=5", "crank=5:x", "cr-ank=5:x@1", "crank=5:x@q"] {
+            assert!(super::inline_header(b).is_err(), "{b}");
+        }
+    }
+
     use super::*;
 
     const CRANK: &str = "#define FS_ETPU_CRANK_FUNCTION_NUMBER  1 \n#define FS_ETPU_CRANK_NUM_PARMS       0x0060 \n\

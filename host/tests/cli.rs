@@ -1095,6 +1095,16 @@ fn e200_etpu_params_watch_and_globals_on_the_fake() {
     assert!(t.stdout.contains("reset, running (OSR 0x000 [])"), "{}{}", t.stdout, t.stderr);
     let t = dory(&["e200", "status", "--fake", "e200z7", "--khz", "1000"]);
     assert!(t.code == 0 && !t.stdout.contains("OSR 0x000"), "{}{}", t.stdout, t.stderr);
+    // --param (G9176): the same names without the header file
+    let t = dory(&["e200", "etpu", "set", "1", "teeth=0x24", "--param", "crank=1:tooth_time@1,teeth@4", "--dry-run", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("TEETH") && t.code == 0, "{}{}", t.stdout, t.stderr);
+    let t = dory(&["e200", "etpu", "params", "1", "--param", "crank=1:tooth_time@1,teeth@4", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("CRANK") && t.stdout.contains("TOOTH_TIME"), "{}{}", t.stdout, t.stderr);
+    let t = dory(&["e200", "etpu", "set", "1", "teeth=1", "--param", "crank=1:teeth", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.code != 0 && t.stderr.contains("no '@'"), "{}{}", t.stdout, t.stderr);
+    // --restore (G9175): written, read back, the old value back, read again
+    let t = dory(&["e200", "etpu", "set", "1", "physical_crank_teeth=0x24,link_1=0xdeadbeef", "--names", "crank_auto.h", "--restore", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("0x3c --> 0x24, reads 0x24") && t.stdout.contains("restored 0x3c, reads 0x3c") && t.stdout.contains("restored 0x1020304, reads 0x1020304"), "{}{}", t.stdout, t.stderr);
     // --dry-run (G9170): the plan, nothing written (the frame reads as before)
     let t = dory(&["e200", "etpu", "set", "1", "tooth_time=0x123456,physical_crank_teeth=0x24", "--names", "crank_auto.h", "--dry-run", "--fake", "e200z7", "--khz", "1000"]);
     assert!(t.stdout.contains("through PSE") && t.stdout.contains("an 8-bit Nexus write at 0xc3fc8204, RWD 0x00000024, the word's bytes 0xff000000") && t.stdout.contains("nothing written") && !t.stdout.contains("reads"), "{}{}", t.stdout, t.stderr);

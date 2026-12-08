@@ -11563,6 +11563,12 @@
               "type": "file"
             },
             {
+              "help": "FN=N:NAME@OFF[,NAME@OFF...]: a function's number and parameter offsets without a header (CRANK=5:TOOTH_TIME@1,TEETH@4); sizes by alignment as for --names",
+              "how": "many",
+              "name": "--param",
+              "type": "text"
+            },
+            {
               "help": "reads of the frame (1): with more, the parameters that changed and how often",
               "how": "opt",
               "name": "--count",
@@ -11697,9 +11703,21 @@
               "type": "file"
             },
             {
+              "help": "FN=N:NAME@OFF[,NAME@OFF...]: a function's number and parameter offsets without a header (CRANK=5:TOOTH_TIME@1,TEETH@4); sizes by alignment as for --names",
+              "how": "many",
+              "name": "--param",
+              "type": "text"
+            },
+            {
               "help": "say what each write would be (address, RWD, the bytes it changes) and write nothing",
               "how": "flag",
               "name": "--dry-run",
+              "type": "text"
+            },
+            {
+              "help": "after each write and its read back, write the old value back the same way and read again (a test of someone's SDM in one command)",
+              "how": "flag",
+              "name": "--restore",
               "type": "text"
             },
             {
