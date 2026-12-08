@@ -1,0 +1,10 @@
+$ dory e200 etpu params 5 --engine c --names /home/bench/set2h/etpu_crank_auto.h --names /home/bench/set2h/etpu_cam_auto.h --names /home/bench/set2h/etpu_toothgen_auto.h --names /home/bench/set2h/etpu_fuel_auto.h --names /home/bench/set2h/etpu_spark_auto.h --names /home/bench/set2h/etpu_knock_window_auto.h --watch SPARK1_DWELL,SPARK2_DWELL,SPARK_MIN_DWELL,SPARK_MAX_DWELL --count 2000 --every 0 --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+eTPU_C ch5: CnCR 0x2104004c, CFS 4 SPARK, frame CPBA 0x4c at 0xffe08260 (40 bytes); over Core0's Nexus, nothing halted for it (Core0 halted already)
+  SPARK1_ANGLE                     +0x01 24  0x000258 (600)
+  SPARK1_DWELL                     +0x05 24  0x001000 (4096)
+  SPARK2_ANGLE                     +0x09 24  0x000708 (1800)
+  SPARK2_DWELL                     +0x0d 24  0x001000 (4096)
+  CYLINDER_OFFSET_ANGLE            +0x11 24  0x000000 (0)
+      4.579 ms  SPARK1_DWELL 0x1000  SPARK2_DWELL 0x1000  SPARK_MIN_DWELL 0x400  SPARK_MAX_DWELL 0x3000
+2000 samples in 6559.8 ms (3282 us apart), 0 with a change
+(rc 0)
