@@ -949,6 +949,13 @@ impl FakeE200 {
             if let Some(ok) = self.c55_store(a, n, v) {
                 return ok;
             }
+            // SIU_SRCR SSR (bit 31): a software system reset a couple of OSR reads later, SIU_RSR SSRS (G9209); the
+            // bit isn't kept
+            if a == 0xC3F9_0010 && n == 4 && v & 0x8000_0000 != 0 {
+                self.internal_reset_in = Some(2);
+                self.internal_reset_rsr = 0x0002_8080;
+                return true;
+            }
             if (0xC3F9_0000..0xC3F9_1000).contains(&a) {
                 for i in 0..n {
                     self.siu.insert(a + i, (v >> (8 * (n - 1 - i))) as u8);

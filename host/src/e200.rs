@@ -470,6 +470,27 @@ pub(crate) fn osr_poll_cmd(aux_ir: u32) -> Vec<u8> {
     crate::dap::jtag_sequence_request(&seqs)
 }
 
+/// One 32-bit Nexus write (RWA, RWCS, RWD, as `nexus_write_words` makes them) as one DAP command, nothing captured:
+/// for `reset --catch --write`, which has to write the reset's trigger from inside the probe's script (G9209). Its
+/// response says nothing of the bus; the reset that follows is the answer
+pub(crate) fn nexus_write_cmd(aux_ir: u32, addr: u32, v: u32) -> Vec<u8> {
+    use crate::e200_nexus::{reg, rwcs};
+    let nexus = |idx: u8, x: u32| {
+        let mut q = scan_seqs_cap(&Scan::ir(rs::NEXUS3 as u64, OCMD_LEN), false);
+        q.extend(scan_seqs_cap(&Scan::dr(((idx as u128) << 1) | 1, 8), false));
+        q.extend(scan_seqs_cap(&Scan::dr(x as u128, 32), false));
+        q
+    };
+    let mut seqs = PAUSE_DR_SEQS.to_vec();
+    seqs.extend(scan_seqs_cap(&Scan::ir(aux_ir as u64, JTAGC_IR_LEN), false));
+    seqs.extend(nexus(reg::RWA, addr));
+    seqs.extend(nexus(reg::RWCS, rwcs::AC | rwcs::RW | rwcs::SZ_WORD | 1 << rwcs::CNT_SHIFT));
+    seqs.extend(nexus(reg::RWD, v.swap_bytes()));
+    // the OCMD off Nexus again, so the next hand-back's DR pass doesn't reach the Nexus block
+    seqs.extend(scan_seqs_cap(&Scan::ir((OCMD_READ | rs::NONE) as u64, OCMD_LEN), false));
+    crate::dap::jtag_sequence_request(&seqs)
+}
+
 /// The engine's wait on an [`osr_poll_cmd`] response for the part's own reset: status OK, the fixed 0b01 and RESET
 const IN_RESET_MASK: u32 = 0xFF | ((osr::FIXED_MASK | osr::RESET) as u32) << 8;
 const IN_RESET_VAL: u32 = ((osr::FIXED | osr::RESET) as u32) << 8;
@@ -955,8 +976,10 @@ impl<J: Jtag> Once<J> {
     /// never pulsed. On the probe's engine, one script: the OSR polled with nothing written until it shows RESET, then
     /// [`rerequest_cmd`] again and again until DEBUG, as [`Once::reset_halt`] does after the pin. A host loop would
     /// be a USB round trip a round, too slow for the window after the reset, so no engine is refused. `within`: how
-    /// long to wait for the reset. Err if no reset came, or one came and the halt didn't land
-    pub fn catch_reset(&mut self, within: Duration) -> Result<Cpuscr, Error> {
+    /// long to wait for the reset. `write`: one Nexus word written at the script's start (the reset's trigger, e.g.
+    /// SIU_SRCR SSR), so no USB round trip comes between it and the wait. Err if no reset came, or one came and the
+    /// halt didn't land
+    pub fn catch_reset(&mut self, within: Duration, write: Option<(u32, u32)>) -> Result<Cpuscr, Error> {
         use crate::engine::Script;
         if !self.has_edbsr() {
             return Err(err("reset --catch: an e200z7 (MPC5777C) only"));
@@ -968,6 +991,9 @@ impl<J: Jtag> Once<J> {
         let poll = osr_poll_cmd(self.aux_ir);
         let cmd = rerequest_cmd(self.aux_ir);
         let mut s = Script::new();
+        if let Some((a, v)) = write {
+            s.dap(crate::engine::NO_EMIT, &nexus_write_cmd(self.aux_ir, a, v));
+        }
         s.wait(&poll, 1, IN_RESET_MASK, IN_RESET_VAL, us(within));
         s.wait(&cmd, 1, REREQUEST_MASK, REREQUEST_VAL, us(self.timeout));
         s.dap(0, &cmd);

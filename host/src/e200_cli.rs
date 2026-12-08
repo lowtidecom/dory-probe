@@ -1390,8 +1390,8 @@ pub fn reset(ctx: &mut Ctx) -> Result<(), Fail> {
         if ctx.flag("--catch") {
             return catch_reset(ctx, o);
         }
-        if ctx.get("--seconds").is_some() {
-            return Err(Fail::usage("--seconds goes with --catch"));
+        if ctx.get("--seconds").is_some() || ctx.get("--write").is_some() {
+            return Err(Fail::usage("--seconds and --write go with --catch"));
         }
         if ctx.flag("--halt") {
             let e = o.reset_halt(Duration::from_millis(20))?;
@@ -1454,10 +1454,25 @@ fn catch_reset<J: dory_probe::e200::Jtag>(ctx: &mut Ctx, o: &mut Once<J>) -> Res
     let rsr_at = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.safety.as_ref().map(|s| s.siu_rsr)).ok_or_else(|| Fail::new("unsupported", "no [safety] siu_rsr in the mpc5777c part file"))?;
     let rsr = |o: &mut Once<J>| o.nexus_read_words(rsr_at, 1, dory_probe::e200_nexus::Size::Word).ok().map(|w| w[0]);
     let within = Duration::from_secs_f64(ctx.float_or("--seconds", 30.0));
+    let write = match ctx.get("--write") {
+        None => None,
+        Some(t) => {
+            let (a, v) = t.split_once('=').ok_or_else(|| Fail::usage(format!("--write {t}: ADDR=VALUE")))?;
+            let (a, v) = (crate::cli::num(a.trim()).map_err(|e| Fail::usage(format!("--write {t}: {e}")))?, crate::cli::num(v.trim()).map_err(|e| Fail::usage(format!("--write {t}: {e}")))?);
+            if a % 4 != 0 {
+                return Err(Fail::usage(format!("--write {a:#x}: a word address")));
+            }
+            Some((a, v))
+        }
+    };
     let was = rsr(o);
     ctx.say(format!("waiting up to {:.1} s for the part's own reset (nothing pulsed); SIU_RSR {}", within.as_secs_f64(), rsr_words(was)));
     ctx.put("rsr_before", was.map(hex));
-    let r = o.catch_reset(within);
+    if let Some((a, v)) = write {
+        ctx.say(format!("writing {v:#010x} to {a:#010x} from the probe's script, then waiting"));
+        ctx.put("write", json!({"addr": hex(a), "value": hex(v)}));
+    }
+    let r = o.catch_reset(within, write);
     let now = rsr(o);
     ctx.put("rsr_after", now.map(hex));
     let e = match r {
@@ -5045,11 +5060,11 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
         })
     };
     // the halt gates first, as the audit does: a halted block's accesses aren't served
-    let gates: BTreeSet<String> = blocks.iter().filter_map(|b| m.gate_of(b)).map(|g| au::reg_of(&g)).collect();
+    let gates: BTreeSet<String> = blocks.iter().filter_map(|b| m.halt_gate.get(b)).map(|g| au::reg_of(g)).collect();
     let (gate_words, _) = m.words_for(&gates);
     let (j2, (gw, _, _)) = read(j, gate_words.into_iter().collect())?;
     j = j2;
-    let halted: BTreeMap<String, String> = blocks.iter().filter_map(|b| m.gate_of(b).filter(|g| m.field_value(g, &gw) == Some(1)).map(|g| (b.clone(), g))).collect();
+    let halted: BTreeMap<String, String> = blocks.iter().filter_map(|b| m.halt_gate.get(b).filter(|g| m.field_value(g, &gw) == Some(1)).map(|g| (b.clone(), g.clone()))).collect();
     let want: BTreeSet<String> = regs.iter().filter(|q| !halted.contains_key(au::block_of(q))).cloned().collect();
     let (words, refused) = m.words_for(&want);
     let (_j, (got, failed, core_halted)) = read(j, words.into_iter().collect())?;

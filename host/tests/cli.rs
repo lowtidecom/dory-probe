@@ -1105,10 +1105,13 @@ fn e200_reset_catch_on_the_fake() {
     assert!(t.code == 0 && t.stdout.contains("caught a reset at the vector (nothing pulsed); SIU_RSR 0x00028080 (SSRS (software system))"), "{}{}", t.stdout, t.stderr);
     let t = dory(&["e200", "reset", "--catch", "--seconds", "0.3", "--fake", "e200z7", "--khz", "1000", "--json"]);
     assert!(t.code == 3 && t.stdout.contains("\"kind\":\"timeout\"") && t.stdout.contains("no reset seen within 300ms"), "{}{}", t.stdout, t.stderr);
+    // --write: SIU_SRCR SSR from inside the probe's script, then the catch (the board run's form)
+    let t = dory(&["e200", "reset", "--catch", "--write", "0xC3F90010=0x80000000", "--seconds", "5", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.code == 0 && t.stdout.contains("writing 0x80000000 to 0xc3f90010") && t.stdout.contains("SIU_RSR 0x00028080 (SSRS (software system))"), "{}{}", t.stdout, t.stderr);
     let bad = dory(&["e200", "reset", "--catch", "--halt", "--fake", "e200z7", "--khz", "1000"]);
     assert!(bad.code == 2 && bad.stderr.contains("no --halt or --entry"), "{}{}", bad.stdout, bad.stderr);
     let bad = dory(&["e200", "reset", "--seconds", "1", "--fake", "e200z7", "--khz", "1000"]);
-    assert!(bad.code == 2 && bad.stderr.contains("--seconds goes with --catch"), "{}{}", bad.stdout, bad.stderr);
+    assert!(bad.code == 2 && bad.stderr.contains("--seconds and --write go with --catch"), "{}{}", bad.stdout, bad.stderr);
 }
 
 #[test]

@@ -7227,6 +7227,12 @@
               "type": "decimal"
             },
             {
+              "help": "with --catch: one Nexus word write from inside the probe's script just before the wait, the reset's trigger (SIU_SRCR 0xC3F90010=0x80000000, a software system reset)",
+              "how": "opt",
+              "name": "--write",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
