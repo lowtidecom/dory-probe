@@ -4094,7 +4094,7 @@ pub fn etpu_set(ctx: &mut Ctx) -> Result<(), Fail> {
         f.add(&t);
     }
     for q in ctx.all("--param").iter().map(|s| s.to_string()).collect::<Vec<_>>() {
-        f.add(&ep::inline_header(&q).map_err(Fail::usage)?);
+        f.add_inline(&q).map_err(Fail::usage)?;
     }
     if f.names.is_empty() && f.globals.is_empty() {
         return Err(Fail::usage("set: the parameters go by name: give the function's etpu_<fn>_auto.h with --names, or name them with --param"));
@@ -4161,28 +4161,37 @@ pub fn etpu_set(ctx: &mut Ctx) -> Result<(), Fail> {
                 }
                 let now = o.nexus_read_words(word, 1, Size::Word).map_err(|x| fail(word, x))?[0];
                 let sh = t.mask.trailing_zeros();
-                // --restore (G9175): the old value written back the same way, then read again
-                let back = if restore {
-                    let old = (was & t.mask) >> sh;
-                    let r = ep::set_target(base, &p, old).map_err(|m| Fail::usage(format!("set: {m}")))?;
+                done.push((p, v, (was & t.mask) >> sh, (now & t.mask) >> sh, was & !t.mask, now & !t.mask, t.addr, None, base, t.mask));
+            }
+            // --restore (G9175, G9204): every write in first, so several parameters are in place together, the words read
+            // with all of them in; then each old value written back the same way, last first, and read again
+            let mut all_in = vec![];
+            if restore {
+                let mut words: Vec<u32> = done.iter().map(|d| d.8 + d.0.offset / 4 * 4).collect();
+                words.sort_unstable();
+                words.dedup();
+                for w in words {
+                    all_in.push((w, o.nexus_read_words(w, 1, Size::Word).map_err(|x| fail(w, x))?[0]));
+                }
+                for d in done.iter_mut().rev() {
+                    let (p, base, mask) = (&d.0, d.8, d.9);
+                    let word = base + p.offset / 4 * 4;
+                    let r = ep::set_target(base, p, d.2).map_err(|m| Fail::usage(format!("set: {m}")))?;
                     if r.bytes == 4 {
                         o.nexus_write_words(r.addr, &[r.rwd], Size::Word).map_err(|x| fail(r.addr, x))?;
                     } else {
                         o.nexus_sub_raw(r.addr, r.bytes, Some(r.rwd)).map_err(|x| fail(r.addr, x))?;
                     }
                     let w2 = o.nexus_read_words(word, 1, Size::Word).map_err(|x| fail(word, x))?[0];
-                    Some(((w2 & t.mask) >> sh, w2 & !t.mask))
-                } else {
-                    None
-                };
-                done.push((p, v, (was & t.mask) >> sh, (now & t.mask) >> sh, was & !t.mask, now & !t.mask, t.addr, back));
+                    d.7 = Some(((w2 & mask) >> mask.trailing_zeros(), w2 & !mask));
+                }
             }
             let c1 = o.nexus_read_words(cncr_at, 1, Size::Word).map_err(|x| fail(cncr_at, x))?[0];
-            Ok((c0, c1, cfs, fname, at, done, planned))
+            Ok((c0, c1, cfs, fname, at, done, planned, all_in))
         })();
         Ok(r)
     })?;
-    let (c0, c1, cfs, fname, at, done, planned) = r?;
+    let (c0, c1, cfs, fname, at, done, planned, all_in) = r?;
     ctx.say(format!("{} ch{ch}: CnCR {c0:#010x}, CFS {cfs}{}, frame at {at:#010x}; over Core0's Nexus, nothing halted", e.1, fname.as_ref().map(|n| format!(" {n}")).unwrap_or_default()));
     if dry {
         let mut out = vec![];
@@ -4201,7 +4210,7 @@ pub fn etpu_set(ctx: &mut Ctx) -> Result<(), Fail> {
         return Ok(());
     }
     let mut out = vec![];
-    for (p, v, was, now, rest0, rest1, to, back) in &done {
+    for (p, v, was, now, rest0, rest1, to, back, _, _) in &done {
         let same = now == v;
         ctx.say(format!("  {:<32} +{:#04x} {:2}  {was:#x} --> {v:#x}, reads {now:#x}{}", p.name, p.offset, p.bits, if same { "" } else { " (not what was written: the eTPU may have written it since)" }));
         if rest0 != rest1 {
@@ -4223,6 +4232,12 @@ pub fn etpu_set(ctx: &mut Ctx) -> Result<(), Fail> {
             j["restored"] = json!(b);
         }
         out.push(j);
+    }
+    for (w, x) in &all_in {
+        ctx.say(format!("  with every write in, {w:#010x} read {x:#010x} (before the restores)"));
+    }
+    if !all_in.is_empty() {
+        ctx.put("all_in", all_in.iter().map(|(w, x)| json!({"at": hex(*w), "reads": hex(*x)})).collect::<Vec<_>>());
     }
     if c1 != c0 {
         ctx.say(format!("the CnCR changed during the writes ({c0:#010x} --> {c1:#010x})"));
@@ -4253,7 +4268,7 @@ pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
         }
     }
     for q in ctx.all("--param").iter().map(|s| s.to_string()).collect::<Vec<_>>() {
-        f.add(&ep::inline_header(&q).map_err(Fail::usage)?);
+        f.add_inline(&q).map_err(Fail::usage)?;
     }
     let count = ctx.num("--count").unwrap_or(1).clamp(1, 10_000);
     let every = std::time::Duration::from_millis(ctx.num("--every").unwrap_or(100) as u64);

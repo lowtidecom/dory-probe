@@ -11563,7 +11563,7 @@
               "type": "file"
             },
             {
-              "help": "FN=N:NAME@OFF[,NAME@OFF...]: a function's number and parameter offsets without a header (CRANK=5:TOOTH_TIME@1,TEETH@4); sizes by alignment as for --names",
+              "help": "FN=N:NAME@OFF[/BITS][,...]: a function's number and parameter offsets without a header (CRANK=5:TOOTH_TIME@1,TEETH@4); sizes by alignment as for --names unless /BITS (8, 16, 24, 32) says",
               "how": "many",
               "name": "--param",
               "type": "text"
@@ -11703,7 +11703,7 @@
               "type": "file"
             },
             {
-              "help": "FN=N:NAME@OFF[,NAME@OFF...]: a function's number and parameter offsets without a header (CRANK=5:TOOTH_TIME@1,TEETH@4); sizes by alignment as for --names",
+              "help": "FN=N:NAME@OFF[/BITS][,...]: a function's number and parameter offsets without a header (CRANK=5:TOOTH_TIME@1,TEETH@4); sizes by alignment as for --names unless /BITS (8, 16, 24, 32) says",
               "how": "many",
               "name": "--param",
               "type": "text"

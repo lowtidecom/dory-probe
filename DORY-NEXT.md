@@ -1873,3 +1873,12 @@ Board left on stock (DV35 and TL35 end with `e200 reset` or read only).
 | G9175 | `etpu set --restore`: after the write and its read back, the old value written back the same way (word, PSE or sub-word) and read again, so ES38's four steps are one command; a restored read that isn't the old value is a finding. Host and fake only | e200_cli.rs `etpu_set` |
 | G9176 | `--param FN=N:NAME@OFF[,NAME@OFF...]` on `etpu params` and `etpu set`: a function's number and offsets without a header file, read as header defines (`ep::inline_header`), sizes by alignment as for --names. Would have replaced ES38's hand-made header | e200_etpu_params.rs |
 | G9177 | Item 3, ES39 (m77-etpu's target and OK, dry run checked by them, pre-registered): P271's image, eTPU_C ch2 INJ P_INJECTION (24-bit, +0x05) 0x4d0 -> 0x0a55a5 -> 0x4d0 with `etpu set`, named with `--param` (G9176) on the board. The PSE write at 0xffe0c4a4, RWD 0x000a55a5; the word went 0x020004d0 -> 0x020a55a5 -> 0x020004d0 (INJECTION_COUNTER 0x02 kept), the frame's other three words unchanged, 9 commands rc 0; `e200 reset` after. So the PSE mirror leaves the top byte alone on the board too. No 32-bit write: m77-etpu has no field the stalled image is sure not to read | bench/mpc5777c/es39-*.sh, nexus-runs/es39-n39 |
+
+## N's fortieth list (G9200-G9204, 2026-12-08)
+
+| What | Result | Where |
+|---|---|---|
+| G9200 | `--param NAME@OFF/BITS`: an explicit size (8, 16, 24, 32) over the alignment's guess, refused where the eTPU can't put one (24 off 4n+1, 32 off 4n, 16 at an odd offset). A 16- or 8-bit field at 4n couldn't be named before unless 4n+1 was too. `Funcs::add_inline` | e200_etpu_params.rs |
+| G9201 | Fake: eTPU_C's SDM (0xFFE0_8000) and its PSE mirror (0xFFE0_C000) take writes, bytes and halfwords too, as SDM_AB did; eTPU_C ch2 has the board's INJ frame (CnCR 0x21040094, 0x020004c8 0x020004d0 0x010004e0 0). ES38's and ES39's writes are cli tests now. Before, an engine C write on the fake was refused | fake_e200.rs |
+| G9202 | `etpu set` on a global (SDM + offset, here ENG_POS_SYNC_STATUS_GLOBAL, 24-bit, PSE at 0xc3fcc004): dry run, write, restore tested on the fake. No test covered it | tests/cli.rs |
+| G9204 | `--restore` now puts every write in first, reads each word with all of them in ("with every write in, ADDR read X"), then restores last first. Before, each parameter was restored before the next was written, so two in one word were never in at once | e200_cli.rs `etpu_set` |

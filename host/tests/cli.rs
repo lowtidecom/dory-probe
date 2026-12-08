@@ -1095,6 +1095,21 @@ fn e200_etpu_params_watch_and_globals_on_the_fake() {
     assert!(t.stdout.contains("reset, running (OSR 0x000 [])"), "{}{}", t.stdout, t.stderr);
     let t = dory(&["e200", "status", "--fake", "e200z7", "--khz", "1000"]);
     assert!(t.code == 0 && !t.stdout.contains("OSR 0x000"), "{}{}", t.stdout, t.stderr);
+    // ES38 and ES39 on the fake's eTPU_C ch2 INJ frame (G9201): a byte, then a PSE write, each restored; and both in
+    // one command (G9203's shape)
+    let inj = "inj=4:injection_counter@4,p_injection@5";
+    let t = dory(&["e200", "etpu", "set", "2", "injection_counter=0x5a", "--engine", "c", "--param", inj, "--restore", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("0x2 --> 0x5a, reads 0x5a") && t.stdout.contains("restored 0x2, reads 0x2") && !t.stdout.contains("moved"), "{}{}", t.stdout, t.stderr);
+    let t = dory(&["e200", "etpu", "set", "2", "p_injection=0x0a55a5", "--engine", "c", "--param", inj, "--restore", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("0x4d0 --> 0xa55a5, reads 0xa55a5") && t.stdout.contains("restored 0x4d0, reads 0x4d0") && !t.stdout.contains("moved"), "{}{}", t.stdout, t.stderr);
+    let t = dory(&["e200", "etpu", "set", "2", "injection_counter=0x5a,p_injection=0x0a55a5", "--engine", "c", "--param", inj, "--restore", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("with every write in, 0xffe084a4 read 0x5a0a55a5") && t.stdout.contains("restored 0x4d0, reads 0x4d0") && t.stdout.contains("restored 0x2, reads 0x2"), "{}{}", t.stdout, t.stderr);
+    let t = dory(&["e200", "etpu", "set", "2", "flags@0/16=1", "--engine", "c", "--param", "inj=4:flags@0/16", "--dry-run", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.code != 0, "a name with @ in SETS: {}{}", t.stdout, t.stderr);
+    let t = dory(&["e200", "etpu", "set", "2", "hi=0x1234", "--engine", "c", "--param", "inj=4:hi@0/16", "--restore", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("HI                               +0x00 16  0x200 --> 0x1234, reads 0x1234") && t.stdout.contains("restored 0x200, reads 0x200"), "{}{}", t.stdout, t.stderr);
+    let t = dory(&["e200", "nexus", "read", "0xffe084a0", "16", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("0x020004c8") && t.stdout.contains("0x020004d0"), "{}{}", t.stdout, t.stderr);
     // --param (G9176): the same names without the header file
     let t = dory(&["e200", "etpu", "set", "1", "teeth=0x24", "--param", "crank=1:tooth_time@1,teeth@4", "--dry-run", "--fake", "e200z7", "--khz", "1000"]);
     assert!(t.stdout.contains("TEETH") && t.code == 0, "{}{}", t.stdout, t.stderr);
@@ -1116,6 +1131,11 @@ fn e200_etpu_params_watch_and_globals_on_the_fake() {
     let t = dory(&["e200", "etpu", "params", "1", "--names", "crank_auto.h", "--globals", "--fake", "e200z7", "--khz", "1000"]);
     assert!(t.stdout.contains("globals at 0xc3fc8000 + offset (8 bytes):"), "{}", t.stdout);
     assert!(t.stdout.contains("ENG_POS_SYNC_STATUS_GLOBAL               +0x05 24  0x000000 (0)"), "{}", t.stdout);
+    // a global (G9202): SDM + offset, not the frame; 24-bit so through PSE at 0xc3fcc004, and restored
+    let t = dory(&["e200", "etpu", "set", "1", "eng_pos_sync_status_global=0x123", "--names", "crank_auto.h", "--dry-run", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("ENG_POS_SYNC_STATUS_GLOBAL") && t.stdout.contains("through PSE (top byte not written) at 0xc3fcc004, RWD 0x00000123"), "{}{}", t.stdout, t.stderr);
+    let t = dory(&["e200", "etpu", "set", "1", "eng_pos_sync_status_global=0x123", "--names", "crank_auto.h", "--restore", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("0x0 --> 0x123, reads 0x123") && t.stdout.contains("restored 0x0, reads 0x0") && t.stdout.contains("0xc3fc8004 read 0x00000123"), "{}{}", t.stdout, t.stderr);
     let bad = dory(&["e200", "etpu", "params", "1", "--names", "crank_auto.h", "--watch", "nope", "--fake", "e200z7", "--khz", "1000"]);
     assert_eq!(bad.code, 2, "{}", bad.stdout);
     assert!(bad.stderr.contains("--watch NOPE: not one of CRANK's parameters or a global in --names"), "{}", bad.stderr);

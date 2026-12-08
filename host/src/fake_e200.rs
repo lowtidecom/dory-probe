@@ -482,6 +482,10 @@ impl FakeE200 {
                 }
                 0xC3FC_8204 => 0x3C00_0102,
                 0xC3FC_8234 => 0x0102_0304,
+                // eTPU_C ch2's INJ frame (CPBA 0x94) as P271's stalled image left it on the DEVB (ES38, ES39, G9201)
+                0xFFE0_84A0 => 0x0200_04C8,
+                0xFFE0_84A4 => 0x0200_04D0,
+                0xFFE0_84A8 => 0x0100_04E0,
                 _ => 0,
             }));
         }
@@ -502,6 +506,8 @@ impl FakeE200 {
             0x280 if ab => 4,
             0x410 if ab => 0x3001_0040,
             0x420 if ab => 0x3000_0050,
+            // eTPU_C ch2: INJ (CFS 4), CPBA 0x94, as on the DEVB with P271's image (G9201)
+            0x420 => 0x2104_0094,
             _ => 0,
         }))
     }
@@ -933,7 +939,10 @@ impl FakeE200 {
             }
             // SDM_AB and its PSE mirror (RM §37.15.2.3.4: the top byte isn't written there); bytes and halfwords into
             // their word (SDM is host-accessible by 8, 16 or 32 bits, RM §37.15.2.3.1)
-            if (0xC3FC_8000..0xC3FC_C000).contains(&a) && (n == 1 || n == 2) && a.is_multiple_of(n) && !self.etpu_off {
+            // eTPU_C's SDM the same way at 0xFFE0_8000, its PSE mirror at 0xFFE0_C000 (G9201)
+            let sdm = (0xC3FC_8000..0xC3FC_C000).contains(&a) || (0xFFE0_8000..0xFFE0_A000).contains(&a);
+            let pse = (0xC3FC_C000..0xC3FD_0000).contains(&a) || (0xFFE0_C000..0xFFE0_E000).contains(&a);
+            if sdm && (n == 1 || n == 2) && a.is_multiple_of(n) && !self.etpu_off {
                 let w = a & !3;
                 let old = self.etpu_bus_load(w, 4).flatten().unwrap_or(0);
                 let sh = 8 * (4 - n - (a & 3));
@@ -941,11 +950,11 @@ impl FakeE200 {
                 self.etpu_sdm.insert(w, old & !m | (v << sh) & m);
                 return true;
             }
-            if (0xC3FC_8000..0xC3FD_0000).contains(&a) {
+            if sdm || pse {
                 if self.etpu_off || n != 4 || !a.is_multiple_of(4) {
                     return false;
                 }
-                let (w, v) = if a >= 0xC3FC_C000 {
+                let (w, v) = if pse {
                     let w = a - 0x4000;
                     let old = self.etpu_bus_load(w, 4).flatten().unwrap_or(0);
                     (w, old & 0xFF00_0000 | v & 0x00FF_FFFF)
