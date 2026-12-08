@@ -8207,6 +8207,18 @@
               "type": "address"
             },
             {
+              "help": "with one event: latch the Nth one in DC1 through PMC0's watchpoint (#23, PMLCa0 PMP) and WT, polling it with the core running, and say when it came",
+              "how": "opt",
+              "name": "--latch",
+              "type": "number"
+            },
+            {
+              "help": "with --latch: between polls of DC1 (10)",
+              "how": "opt",
+              "name": "--every-ms",
+              "type": "number"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -8288,7 +8300,7 @@
           "command": "e200 pmc",
           "level": "inspect",
           "level_note": "",
-          "summary": "an e200z7's performance monitor: its registers, or with --events a count with the core running (halts only to set up and to read the end)"
+          "summary": "an e200z7's performance monitor: its registers, or with --events a count with the core running, or with --latch the time to the Nth event (halts only to set up and to read the end)"
         },
         {
           "args": [

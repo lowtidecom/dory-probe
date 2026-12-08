@@ -457,10 +457,12 @@ pub static TABLE: &[Cmd] = &[
             opt("--events", Text, "E,..", "up to four, PMC0 first: cycles, insns, branches, bl, cond, taken, taken-cond, loads, stores, load-uops, store-uops, int, or an event number (CRM Table 8-10)"),
             opt("--seconds", Float, "", "with --events: how long the core runs counting (1)"),
             opt("--word", Addr, "ADDR", "with --events: a word read halted before and after (the program's own count)"),
+            opt("--latch", Num, "N", "with one event: latch the Nth one in DC1 through PMC0's watchpoint (#23, PMLCa0 PMP) and WT, polling it with the core running, and say when it came"),
+            opt("--every-ms", Num, "MS", "with --latch: between polls of DC1 (10)"),
         ],
         JT,
         Inspect,
-        "an e200z7's performance monitor: its registers, or with --events a count with the core running (halts only to set up and to read the end)",
+        "an e200z7's performance monitor: its registers, or with --events a count with the core running, or with --latch the time to the Nth event (halts only to set up and to read the end)",
         e2::pmc,
     ),
     c(

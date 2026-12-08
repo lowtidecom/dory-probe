@@ -1,0 +1,20 @@
+{
+  "exit": 2,
+  "json": {
+    "command": "e200 pmc",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "usage",
+      "message": "--latch 0: 1 to 2^31 (2147483648)"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": null,
+    "result": {},
+    "tck_khz": null,
+    "warnings": []
+  }
+}

@@ -1477,8 +1477,18 @@ impl FakeE200 {
                 _ => false,
             };
             if hit {
-                let c = r(self, crate::e200_pmc::pmr::PMC0 + k).wrapping_add(1);
+                let was = r(self, crate::e200_pmc::pmr::PMC0 + k);
+                let c = was.wrapping_add(1);
                 self.sprs.insert(PMR_KEY + crate::e200_pmc::pmr::PMC0 + k, c);
+                // PMLCa[PMP]'s bit changing asserts watchpoint #23 + k (CRM Table 8-5, Table 12-28); with WT's data
+                // trace start at 0xF and that DTSTC bit, it sets DC1's data trace bit as #27 does
+                let pmp = lca >> 12 & 7;
+                let bit = crate::e200_pmc::PMP_BITS.iter().find(|x| x.0 == pmp).map(|x| x.1).unwrap_or(0);
+                let nr = |n: u8| self.nexus_regs.get(&n).copied().unwrap_or(0);
+                use crate::e200_watch::nx;
+                if (was ^ c) >> bit & 1 != 0 && nr(nx::WT) >> 20 & 0xF == 0xF && nr(nx::DTSTC) >> (23 + k) & 1 != 0 {
+                    *self.nexus_regs.entry(crate::e200_nexus::reg::DC1).or_insert(0) |= nx::DC1_TM_DATA;
+                }
             }
         }
     }

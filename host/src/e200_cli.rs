@@ -705,9 +705,53 @@ pub fn pmc(ctx: &mut Ctx) -> Result<(), Fail> {
     }
     let secs = ctx.float_or("--seconds", 1.0);
     let words: Vec<u32> = ctx.num("--word").into_iter().collect();
+    let latch = ctx.num("--latch");
+    if latch.is_some() && (events.len() != 1 || !words.is_empty()) {
+        return Err(Fail::usage("--latch counts one event on PMC0: give one in --events, and no --word"));
+    }
+    if latch.is_none() && ctx.has("--every-ms") {
+        return Err(Fail::usage("--every-ms goes with --latch"));
+    }
+    if let Some(n) = latch {
+        if n == 0 || n > 1 << 31 {
+            return Err(Fail::usage(format!("--latch {n}: 1 to 2^31 (2147483648)")));
+        }
+    }
+    let every = Duration::from_millis(ctx.num_or("--every-ms", 10) as u64);
     attached(ctx, |ctx, o, _| {
         if !o.has_edbsr() {
             return Err(Fail::new("target_fault", "the performance monitor is the e200z759n3's (MPC5777C): this core hasn't one"));
+        }
+        if let Some(n) = latch {
+            if o.halted() {
+                return Err(Fail::new("target_fault", "the core is halted: a latch needs it running (dory e200 go)"));
+            }
+            let l = pm::latch(o, events[0], n, secs, every)?;
+            let ev = pm::event_name(l.event);
+            match l.hit_s {
+                Some(s) => ctx.say(format!("{ev}: number {n} came within {:.1} ms of the start (DC1 polled every {} ms, {} polls)", s * 1000.0, every.as_millis(), l.polls)),
+                None => ctx.say(format!("{ev}: no latch in {:.3} s ({} polls)", l.seconds, l.polls)),
+            }
+            ctx.say(format!(
+                "{} counted from the resume to the halt at the end ({:.3} s); PMC0 started at {:#010x}, its watchpoint (#23) on counter bit {} (from the LSB); the core halted only to set up and to read the end, PMRs, WT, DTSTC and DC1 put back",
+                l.counted, l.seconds, l.start, l.bit
+            ));
+            if l.saw_halt {
+                ctx.say("something else halted the core during the polls (OSR)");
+            }
+            ctx.put("event", &ev);
+            ctx.put("n", n);
+            ctx.put("hit_ms", l.hit_s.map(|s| s * 1000.0));
+            ctx.put("polls", l.polls);
+            ctx.put("counted", l.counted);
+            ctx.put("seconds", l.seconds);
+            ctx.put("counter_bit", l.bit);
+            ctx.put("start", hex(l.start));
+            ctx.put("saw_halt", l.saw_halt);
+            if l.hit_s.is_none() {
+                return Err(Fail::new("timeout", format!("{ev} number {n} not latched in {:.3} s", l.seconds)));
+            }
+            return Ok(());
         }
         if events.is_empty() {
             let was = ensure_halted(o)?;

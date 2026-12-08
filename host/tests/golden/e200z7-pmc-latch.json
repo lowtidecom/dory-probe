@@ -1,0 +1,31 @@
+{
+  "exit": 3,
+  "json": {
+    "command": "e200 pmc",
+    "elapsed_ms": 0,
+    "error": {
+      "hint": null,
+      "kind": "timeout",
+      "message": "stores number 100 not latched in N s"
+    },
+    "findings": [],
+    "level": null,
+    "ok": false,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "counted": 0,
+      "counter_bit": 8,
+      "event": "stores",
+      "hit_ms": null,
+      "idcode": "0x1837701d",
+      "n": 100,
+      "polls": 0,
+      "saw_halt": false,
+      "seconds": 0,
+      "start": "0x0000009c"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

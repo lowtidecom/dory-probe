@@ -145,6 +145,113 @@ pub fn count<J: Jtag>(o: &mut Once<J>, events: &[u32], secs: f64, words: &[u32])
     r
 }
 
+/// PMLCa[PMP] (CRM Rev. 2 Table 8-5, bits 17:19, so bits 14:12 here): the counter bit, numbered from the LSB, whose
+/// every change asserts the counter's watchpoint (#23 + k, Table 12-28). PMP 0b111 (bit 0) isn't offered: the CRM's
+/// note 1 says it isn't guaranteed to assert for events that can count twice in a cycle.
+pub const PMP_BITS: [(u32, u32); 7] = [(0b110, 1), (0b101, 2), (0b100, 4), (0b011, 8), (0b010, 14), (0b001, 20), (0b000, 31)];
+
+/// The PMP and the preload that make counter bit b change on exactly the `n`th event after the start: the smallest
+/// period 2^b at least `n`, and a start of 2^b - n (bit b is 0 until the count reaches 2^b). None past 2^31.
+pub fn pmp_for(n: u32) -> Option<(u32, u32, u32)> {
+    if n == 0 {
+        return None;
+    }
+    PMP_BITS.iter().find(|(_, b)| (1u64 << b) >= n as u64).map(|&(pmp, b)| (pmp, b, ((1u64 << b) - n as u64) as u32))
+}
+
+/// A PMC watchpoint latch's result
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Latch {
+    pub event: u32,
+    pub n: u32,
+    /// The counter bit (from the LSB) the watchpoint was on, and the PMC0 start
+    pub bit: u32,
+    pub start: u32,
+    /// Seconds from the resume to the first poll that saw DC1's data trace bit set
+    pub hit_s: Option<f64>,
+    pub polls: usize,
+    /// Events counted from the resume to the halt at the end (PMC0 less the start)
+    pub counted: u32,
+    /// Host seconds from the resume to the halt
+    pub seconds: f64,
+    /// Something else halted the core at some poll (OSR)
+    pub saw_halt: bool,
+}
+
+/// `pmc --latch`: count `event` on PMC0 from a start that makes its watchpoint (#23, PMLCa0 PMP) assert on the
+/// `n`th event, the watchpoint setting DC1's data trace bit through WT and DTSTC as `nexus watch` does with #27;
+/// then poll DC1 with the core running, every `every`, up to `secs`. The core halts only to set up and to read
+/// the end (PMRs take writes halted only); every PMR, WT, DTSTC and DC1 go back as found.
+pub fn latch<J: Jtag>(o: &mut Once<J>, event: u32, n: u32, secs: f64, every: std::time::Duration) -> Result<Latch, Error> {
+    use crate::e200_nexus::reg as nreg;
+    use crate::e200_watch::nx;
+    if !o.has_edbsr() {
+        return Err(err("the performance monitor here is the e200z759n3's (MPC5777C); the z0h hasn't one"));
+    }
+    let (pmp, bit, start) = pmp_for(n).ok_or_else(|| err(format!("--latch {n}: 1 to 2^31")))?;
+    let dc1 = o.nexus_read(nreg::DC1)?;
+    if dc1 & 0x3F != 0 {
+        return Err(err(format!("DC1 {dc1:#010x}: some trace is on already (TM), so its data trace bit can't be a latch")));
+    }
+    let was_running = !o.halted();
+    o.halt()?;
+    let saved = read_all(o)?;
+    let wp = 1u32 << 23;
+    let clear = |o: &mut Once<J>| -> Result<(), Error> {
+        o.nexus_write(nx::WT, 0)?;
+        o.nexus_write(nx::DTSTC, 0)?;
+        o.nexus_write(nreg::DC1, dc1 & !0x3F)
+    };
+    let r = (|| {
+        let mut p = Pmrs { pmgc0: 0, ..Default::default() };
+        p.pmlca = [(event & 0xFF) << 16 | pmp << 12, FC, FC, FC];
+        p.pmc[0] = start;
+        write_all(o, &p)?;
+        let back = read_all(o)?;
+        if back.pmlca != p.pmlca || back.pmgc0 != 0 || back.pmc[0] != start {
+            return Err(err(format!("the PMRs didn't take the set-up: PMGC0 {:#010x}, PMLCa {:08x?}, PMC0 {:#010x}", back.pmgc0, back.pmlca, back.pmc[0])));
+        }
+        o.nexus_write(nx::DTSTC, wp)?;
+        o.nexus_write(nx::WT, nx::WT_DTS_EXT)?;
+        for (reg, v) in [(nx::DTSTC, wp), (nx::WT, nx::WT_DTS_EXT)] {
+            let b = o.nexus_read(reg)?;
+            if b != v {
+                return Err(err(format!("Nexus register {reg:#04x} reads back {b:#010x}, not {v:#010x}")));
+            }
+        }
+        o.resume()?;
+        let t = Instant::now();
+        let (mut polls, mut saw_halt, mut hit_s) = (0, false, None);
+        loop {
+            let d = o.nexus_read(nreg::DC1)?;
+            saw_halt |= o.last_osr.debug();
+            polls += 1;
+            if d & nx::DC1_TM_DATA != 0 {
+                hit_s = Some(t.elapsed().as_secs_f64());
+                break;
+            }
+            if t.elapsed().as_secs_f64() >= secs || crate::interrupt::hit() {
+                break;
+            }
+            crate::clock::sleep(every);
+        }
+        o.halt()?;
+        let seconds = t.elapsed().as_secs_f64();
+        o.write_pmr(pmr::PMGC0, FAC)?;
+        let counted = o.read_pmr(pmr::PMC0)?.wrapping_sub(start);
+        Ok(Latch { event, n, bit, start, hit_s, polls, counted, seconds, saw_halt })
+    })();
+    if !o.halted() {
+        o.halt()?;
+    }
+    clear(o)?;
+    write_all(o, &saved)?;
+    if was_running {
+        o.resume()?;
+    }
+    r
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -184,6 +291,59 @@ mod tests {
         assert!(!o.halted(), "left running as it was");
         o.halt().unwrap();
         assert_eq!(o.read_pmr(pmr::PMC0 + 3).unwrap(), 0x1234);
+    }
+
+    #[test]
+    fn pmp_for_takes_the_smallest_period_and_starts_short_of_it() {
+        assert_eq!(pmp_for(1), Some((0b110, 1, 1)), "not PMP 0b111 (note 1)");
+        assert_eq!(pmp_for(2), Some((0b110, 1, 0)));
+        assert_eq!(pmp_for(3), Some((0b101, 2, 1)));
+        assert_eq!(pmp_for(1000), Some((0b010, 14, 16384 - 1000)));
+        assert_eq!(pmp_for(1 << 31), Some((0b000, 31, 0)));
+        assert_eq!(pmp_for(0), None);
+        assert_eq!(pmp_for((1 << 31) + 1), None);
+        // the bit is 0 at the start and first changes on the nth event
+        for n in [1u32, 2, 3, 5, 16, 17, 1000, 70000] {
+            let (_, b, s) = pmp_for(n).unwrap();
+            assert_eq!(s >> b & 1, 0, "{n}");
+            assert!((0..n - 1).all(|i| (s + i) >> b & 1 == 0), "{n}");
+            assert_eq!((s + n) >> b & 1, 1, "{n}");
+        }
+    }
+
+    /// The latch on the fake's loop: one store a pass, so `--latch 100` on stores latches, and the count at the
+    /// end is past 100; a count the run can't reach doesn't latch; the registers and the Nexus ones go back
+    #[test]
+    fn a_latch_sets_dc1_on_the_nth_event_and_puts_everything_back() {
+        use crate::e200_nexus::reg as nreg;
+        use crate::e200_watch::nx;
+        let mut f = FakeE200::new_z7();
+        f.poke_be(0x4001_0000, include_bytes!("../../bench/mpc5777c/nexus-loop.bin"));
+        f.run_pc = 0x4001_0000;
+        f.run_limit = 6000;
+        let mut d = Dap::new(f);
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(d, true).unwrap();
+        o.halt().unwrap();
+        o.set_pc(0x4001_0000).unwrap();
+        o.write_pmr(pmr::PMC0 + 2, 0x55).unwrap();
+        o.resume().unwrap();
+        let l = latch(&mut o, 16, 100, 1.0, std::time::Duration::ZERO).unwrap();
+        assert!(l.hit_s.is_some(), "{l:?}");
+        assert!(l.counted >= 100, "{l:?}");
+        assert!(!o.halted());
+        assert_eq!(o.nexus_read(nx::WT).unwrap(), 0);
+        assert_eq!(o.nexus_read(nx::DTSTC).unwrap(), 0);
+        assert_eq!(o.nexus_read(nreg::DC1).unwrap() & 0x3F, 0);
+        o.halt().unwrap();
+        assert_eq!(o.read_pmr(pmr::PMC0 + 2).unwrap(), 0x55, "put back");
+        o.resume().unwrap();
+        // control: the fake's run limit is far short of 2^31 stores
+        let l = latch(&mut o, 16, 1 << 31, 0.05, std::time::Duration::ZERO).unwrap();
+        assert!(l.hit_s.is_none() && l.counted < 1 << 31, "{l:?}");
+        // control: a latch on an event the fake never counts (19, simple integer) doesn't fire
+        let l = latch(&mut o, 19, 1, 0.05, std::time::Duration::ZERO).unwrap();
+        assert!(l.hit_s.is_none() && l.counted == 0, "{l:?}");
     }
 
     #[test]
