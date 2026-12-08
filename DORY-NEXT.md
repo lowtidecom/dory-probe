@@ -1504,6 +1504,9 @@ Owner questions:
 - Q12 summary: `e200 step` still takes a pending interrupt (only the step off a breakpoint masks now). Proposed: mask
   EE/CE on every step by default, `--ints` to let them in, as Dory's ARM `step` already does. Decision: taken as
   proposed under G6 (owner to confirm), built 2b9c05f, ST1 3/3 (eleventh list).
+- Q13 summary: `safety` could read SSCM_LCSTAT (the life-cycle word, read-only) but it sits with the censorship words.
+  Proposed: read it in `safety` and name the life cycle. Decision: the coordinator's 2026-12-08: left unread, that
+  area is the owner's. Open.
 
 ## N's eleventh list: RA1, the poke fault, masked steps (2026-12-06)
 
@@ -1953,7 +1956,7 @@ The coordinator's list 46: the params-watch shift with m77-etpu, the eTPU's own 
 
 | What | Result | Where |
 |---|---|---|
-| G9406 | (with m77-etpu, after H's queue) | |
+| G9406 | WS46 pre-registered (dulse-bench 73cdac0f2, results/mpc5777c-etpu-2026-12/probe/ws46_host.py) on m77-etpu's P287 harness and AN4907 image (their yes): `in` arm, 4 boots x 3 arms interleaved (none, every10 = `--every 10 --count 3750`, every0 = P287's), pattern A (first fall after sync at 10260 us) or B (8580). Lines: none A every run; H every0 B at least once (P285+P287 3 of 6); H every10 B at most once; control none B. Judge checked on P280 + P287's files. Waits on H's P441/P442 | |
 | G9407 | `safety`'s lockstep line names the checker's mismatch NCFs (10 RCCU_0, 11 RCCU_1, RM §62.1.3; "say nothing" with LSE 0); SIU_RSR gives its configuration fields (XOSC, WKPCFG, XOSCHIGH, ABR, BOOTCFG) and RGF, and CPURS is "both cores at once" (it read "software"); the SSCM word names STATUS's flags. JSON `lockstep_checker`, `reset_config`. All from words already read: no new access. SSCM_LCSTAT left unread (next to the censorship words, G4) | e200_safety.rs `report_with`, `rsr_config`, `status_flags` |
 | G9408 | The eTPU's Nexus (G7597): there since 2026-12-06, IR 0b10010 ACCESS_AUX_eTPU, not the NXDM codes G7597 guessed ("eTPU Nexus: `e200 etpu`" above); GAPS' row was stale | |
 | G9409 | Core1 PC without a halt: done in G8361 (`profile --cpu 1`, `pcfifo --cpu 1`, `top`; NCF 42 clear 3/3) | |
