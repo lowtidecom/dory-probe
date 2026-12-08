@@ -1072,8 +1072,13 @@ fn e200_safety_watch_on_the_fake() {
     assert_eq!(r["failed_polls"], 0, "{r}");
     assert_eq!(r["changes"].as_array().unwrap().len(), 0, "{r}");
     assert!(r["last"]["fccu"]["state"].is_string(), "{r}");
+    // G9402: polls start every --interval-ms, and the end says what it got (a fake's read is quick, so ~100)
+    let every = r["poll_every_ms"].as_f64().unwrap();
+    assert!((90.0..400.0).contains(&every), "{r}");
+    assert!(r["read_ms"].as_f64().unwrap() < every, "{r}");
     let t = dory(&["e200", "safety", "--watch", "--seconds", "0.3", "--interval-ms", "100", "--fake", "e200z7", "--khz", "1000"]);
     assert!(t.stdout.contains("watching every 100 ms for 0.3 s; only changes from here"), "{}", t.stdout);
+    assert!(t.stdout.contains("ms (asked 100), a read "), "{}", t.stdout);
 }
 
 #[test]

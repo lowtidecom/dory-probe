@@ -3213,6 +3213,7 @@ fn safety_panel(ctx: &mut Ctx, mut j: J, s: &dory_probe::parts::Safety, first: d
     let mut r = Some(first);
     let mut last = vec![];
     let mut counted = [0usize; 2];
+    let mut next = t + gap; // polls start every --interval-ms, as `--watch` (G9402)
     loop {
         let el = t.elapsed().as_secs_f64();
         let got = match r.take() {
@@ -3256,7 +3257,9 @@ fn safety_panel(ctx: &mut Ctx, mut j: J, s: &dory_probe::parts::Safety, first: d
                 ctx.say(format!("{head}: {e}"));
             }
         }
-        crate::clock::sleep(gap);
+        crate::clock::sleep(next.saturating_duration_since(Instant::now()));
+        let now = Instant::now();
+        next = if next + gap > now { next + gap } else { now + gap };
         if dory_probe::interrupt::hit() || (secs > 0.0 && t.elapsed().as_secs_f64() >= secs) {
             break;
         }
@@ -3298,14 +3301,23 @@ fn safety_watch(ctx: &mut Ctx, mut j: J, s: &dory_probe::parts::Safety, first: d
     let mut good = first;
     let (mut polls, mut failed, mut failing) = (1usize, 0usize, None::<String>);
     let mut seen = vec![];
+    // polls start every --interval-ms from the watch's start, not --interval-ms after the last poll ended: a poll on
+    // the DEVB takes ~115 ms, so P286's 100 ms came out ~215 (m77-etpu, G9402). A poll longer than the interval
+    // starts the next at once, and the end says the interval it got
+    let mut next = t + gap;
+    let mut read_time = Duration::ZERO;
     loop {
-        crate::clock::sleep(gap);
+        crate::clock::sleep(next.saturating_duration_since(Instant::now()));
+        let now = Instant::now();
+        next = if next + gap > now { next + gap } else { now + gap };
         let el = t.elapsed().as_secs_f64();
         if dory_probe::interrupt::hit() || (secs > 0.0 && el >= secs) {
             break;
         }
         polls += 1;
+        let r0 = Instant::now();
         let r = on_core(&mut j, 0, |o| sf::read(o, s)).map(|(_, r)| r);
+        read_time += r0.elapsed();
         // a poll that read none of the words is a failed one (the part in reset, the probe gone), not a change
         let bad = match &r {
             Ok(r) if r.errors.is_empty() => None,
@@ -3349,10 +3361,19 @@ fn safety_watch(ctx: &mut Ctx, mut j: J, s: &dory_probe::parts::Safety, first: d
         }
     }
     let el = t.elapsed().as_secs_f64();
-    ctx.say(format!("{el:.1} s, {polls} polls ({failed} failed), {} change lines", seen.len()));
+    let every_ms = if polls > 1 { 1000.0 * el / (polls - 1) as f64 } else { 0.0 };
+    let read_ms = if polls > 1 { 1000.0 * read_time.as_secs_f64() / (polls - 1) as f64 } else { 0.0 };
+    ctx.say(format!(
+        "{el:.1} s, {polls} polls ({failed} failed), {} change lines; a poll every {every_ms:.0} ms (asked {}), a read {read_ms:.0} ms{}",
+        seen.len(),
+        gap.as_millis(),
+        if read_ms > gap.as_millis() as f64 { ": the reads are longer than --interval-ms, so the polls ran back to back" } else { "" }
+    ));
     ctx.put("seconds", (el * 10.0).round() / 10.0);
     ctx.put("polls", polls);
     ctx.put("failed_polls", failed);
+    ctx.put("poll_every_ms", (every_ms * 10.0).round() / 10.0);
+    ctx.put("read_ms", (read_ms * 10.0).round() / 10.0);
     ctx.put("changes", seen);
     if let serde_json::Value::Object(m) = sf::report(&good, s).1 {
         ctx.put("last", serde_json::Value::Object(m));

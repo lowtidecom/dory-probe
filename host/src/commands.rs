@@ -827,7 +827,7 @@ pub static TABLE: &[Cmd] = &[
             opt("--count", Num, "N", "reads of the frame (1): with more, the parameters that changed and how often"),
             opt("--every", Num, "MS", "between reads (100; 0 with --watch: as fast as the probe goes)"),
             flag("--globals", "the globals too, at SDM + offset (G8869), from --names"),
-            opt("--watch", Text, "NAME,..", "read only these parameters (the channel's or globals) --count times, a line each time one moves, with the time"),
+            opt("--watch", Text, "NAME,..", "read only these parameters (the channel's or globals) --count times, a line each time one moves, with the time. Not a passive read: host reads of the SDM share it with the eTPU and can move a timing-sensitive function (G9463: AN4907's post-sync edges changed under a ~6 ms watch)"),
         ],
         JT,
         Inspect,
