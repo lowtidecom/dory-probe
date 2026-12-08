@@ -73,6 +73,103 @@ fn write_fixtures() -> PathBuf {
     w("audit-hw/mpc5777c.protocols.toml", b"device = \"MPC5777C\"\nprotocols_files = [\"rules.toml\"]\n");
     w("audit-hw/rules.toml", b"[field_constraints]\n\"CRC.CFG1.POLYG\" = { never = true, when_value = 3, cite = \"ERR007116\" }\n\"CRC.ST.K\" = { only = [1, 2], fix = \"K 1 or 2\" }\n\"CRC.CFG1.INV\" = { requires = \"CFG1.POLYG==1\" }\n");
     w("audit-hw/svd/nxp/MPC5777C.svd", b"<peripheral>\n<name>CRC</name>\n<baseAddress>0xC3F800B4</baseAddress>\n<registers>\n<register>\n<name>CFG1</name>\n<addressOffset>0x0</addressOffset>\n<size>32</size>\n<resetValue>0x00000000</resetValue>\n<fields>\n<field>\n<name>POLYG</name>\n<bitOffset>2</bitOffset>\n<bitWidth>2</bitWidth>\n</field>\n<field>\n<name>INV</name>\n<bitOffset>5</bitOffset>\n<bitWidth>1</bitWidth>\n</field>\n</fields>\n</register>\n<register>\n<name>ST</name>\n<addressOffset>0x6</addressOffset>\n<size>16</size>\n<resetValue>0x0003</resetValue>\n<fields>\n<field>\n<name>K</name>\n<bitOffset>0</bitOffset>\n<bitWidth>4</bitWidth>\n</field>\n</fields>\n</register>\n</registers>\n</peripheral>\n");
+    // a dulse hw folder for `e200 intc` (G8865), its enables laid over words the fake has: A's reads 1 (live), B's 0 (a
+    // priority, not enabled), C's 1 with PRI 0, D's on a PCU gap (bus error: unread), E's on IACKR_PRC0, which must
+    // never be read (the fake bus-errors one, so a read would show as INTC in the bus errors)
+    std::fs::create_dir_all(d.join("intc-hw/svd/nxp")).unwrap();
+    w("intc-hw/mpc5777c.protocols.toml", b"device = \"MPC5777C\"
+protocols_files = [\"irq.toml\"]
+");
+    w("intc-hw/irq.toml", b"[interrupts]
+\"INTC_SW1\" = { value = 1 }
+\"A\" = { value = 8 }
+\"B\" = { value = 9 }
+\"C\" = { value = 10 }
+\"D\" = { value = 11 }
+\"E\" = { value = 300 }
+[interrupt_enables]
+\"A\" = { fields = [\"FCCU.NCF_S1.B10\"] }
+\"B\" = { fields = [\"FCCU.NCF_S1.B0\"] }
+\"C\" = { fields = [\"FCCU.CFG.B13\"] }
+\"D\" = { fields = [\"PCU.GAP.E\"] }
+\"E\" = { fields = [\"INTC.IACKR_PRC0.INTVEC\"] }
+");
+    w("intc-hw/svd/nxp/MPC5777C.svd", b"<peripheral>
+<name>FCCU</name>
+<baseAddress>0xC3F80000</baseAddress>
+<registers>
+<register>
+<name>NCF_S1</name>
+<addressOffset>0x84</addressOffset>
+<size>32</size>
+<resetValue>0x00000000</resetValue>
+<fields>
+<field>
+<name>B10</name>
+<bitOffset>10</bitOffset>
+<bitWidth>1</bitWidth>
+</field>
+<field>
+<name>B0</name>
+<bitOffset>0</bitOffset>
+<bitWidth>1</bitWidth>
+</field>
+</fields>
+</register>
+<register>
+<name>CFG</name>
+<addressOffset>0x4C</addressOffset>
+<size>32</size>
+<resetValue>0x00000000</resetValue>
+<fields>
+<field>
+<name>B13</name>
+<bitOffset>13</bitOffset>
+<bitWidth>1</bitWidth>
+</field>
+</fields>
+</register>
+</registers>
+</peripheral>
+<peripheral>
+<name>PCU</name>
+<baseAddress>0xFFF50000</baseAddress>
+<registers>
+<register>
+<name>GAP</name>
+<addressOffset>0x4</addressOffset>
+<size>32</size>
+<resetValue>0x00000000</resetValue>
+<fields>
+<field>
+<name>E</name>
+<bitOffset>0</bitOffset>
+<bitWidth>1</bitWidth>
+</field>
+</fields>
+</register>
+</registers>
+</peripheral>
+<peripheral>
+<name>INTC</name>
+<baseAddress>0xFFF48000</baseAddress>
+<registers>
+<register>
+<name>IACKR_PRC0</name>
+<addressOffset>0x10</addressOffset>
+<size>32</size>
+<resetValue>0x00000000</resetValue>
+<fields>
+<field>
+<name>INTVEC</name>
+<bitOffset>2</bitOffset>
+<bitWidth>9</bitWidth>
+</field>
+</fields>
+</register>
+</registers>
+</peripheral>
+");
     // a board file (docs/147 §147.7) for the f4 bench's part file
     w("board.csv", b"pin,test,net,expect,why\nPE9,yes,N1,,\nPE10,pull,N2,,a pull-up only\nPE11,skip,,,the debugger's\n");
     d
@@ -331,6 +428,8 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200-pins", &["e200", "pins", "445,440,EMIOS14", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-audit", &["e200", "audit", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-audit-no-model", &["e200", "audit", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-intc", &["e200", "intc", "--model", "intc-hw", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-intc-no-model", &["e200", "intc", "--fake", "e200z7", "--khz", "1000"]),
     ("e200-set-spr", &["e200", "set-spr", "sprg0", "0x1234", "--fake", "e200z7", "--khz", "1000"]),
     ("e200-reset", &["e200", "reset", "--fake", "e200", "--khz", "1000"]),
     ("e200-reset-halt", &["e200", "reset", "--halt", "--fake", "e200", "--khz", "1000"]),

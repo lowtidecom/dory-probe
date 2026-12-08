@@ -546,6 +546,14 @@ pub static TABLE: &[Cmd] = &[
         e2::audit,
     ),
     c(
+        &["e200", "intc"],
+        &[opt("--model", File, "DULSE/hw", "a dulse checkout's hw directory: names the vectors and reads their enables (else DULSE_HW; without, numbers only)")],
+        JT,
+        Inspect,
+        "an MPC5777C: the INTC as it stands (vector modes, each core's priority, every source with a priority and which core it goes to), read over Core0's Nexus with nothing halted or written, IACKR never read; with dulse's model, each source's enables too: a priority on a source not enabled, or a source enabled with priority 0",
+        e2::intc,
+    ),
+    c(
         &["e200", "edma"],
         &[
             opt("--instance", Text, "A|B", "one instance (both)"),

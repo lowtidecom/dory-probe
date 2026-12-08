@@ -4252,6 +4252,165 @@ pub fn audit(ctx: &mut Ctx) -> Result<(), Fail> {
     Ok(())
 }
 
+/// `e200 intc` (G8865): the INTC as it stands, read over Core0's Nexus with nothing halted or written. IACKR and EOIR
+/// are never read. With dulse's model (--model or DULSE_HW) the vectors are named and their enables read
+pub fn intc(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_audit as au;
+    use dory_probe::e200_intc as ic;
+    use dory_probe::e200_multi::on_core;
+    use std::collections::{BTreeMap, BTreeSet};
+    let hw = ctx.get("--model").map(std::path::PathBuf::from).or_else(|| std::env::var_os("DULSE_HW").map(std::path::PathBuf::from));
+    let model = match &hw {
+        Some(h) => {
+            let m = au::load(h, "mpc5777c").map_err(|e| Fail::new("unsupported", format!("intc: {e}")))?;
+            let v = ic::load_vectors(h, "mpc5777c").map_err(|e| Fail::new("unsupported", format!("intc: {e}")))?;
+            Some((m, v))
+        }
+        None => None,
+    };
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("intc: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    // the enables' registers, less halted blocks (their gates read first) and read effects
+    let (mut gate_words, mut want) = (BTreeSet::new(), BTreeSet::new());
+    if let Some((m, v)) = &model {
+        let regs: BTreeSet<String> = v.enables.values().flatten().map(|f| au::reg_of(f)).collect();
+        let blocks: BTreeSet<String> = regs.iter().map(|r| au::block_of(r).to_string()).collect();
+        let gates: BTreeSet<String> = blocks.iter().filter_map(|b| m.halt_gate.get(b)).map(|g| au::reg_of(g)).collect();
+        gate_words = m.words_for(&gates).0;
+        want = regs;
+    }
+    let read = |j: J, ws: Vec<u32>, runs: Vec<(u32, usize)>| -> Result<(J, (BTreeMap<u32, u32>, Vec<u32>, bool)), Error> {
+        on_core(j, 0, |o| {
+            let (mut got, mut failed) = (BTreeMap::new(), vec![]);
+            for (a, n) in runs {
+                match o.nexus_read_words(a, n, dory_probe::e200_nexus::Size::Word) {
+                    Ok(v) => got.extend(v.into_iter().enumerate().map(|(k, w)| (a + 4 * k as u32, w))),
+                    Err(_) => failed.push(a),
+                }
+            }
+            for w in ws {
+                if ic::NEVER.contains(&w) {
+                    continue;
+                }
+                match o.nexus_read_words(w, 1, dory_probe::e200_nexus::Size::Word) {
+                    Ok(v) => {
+                        got.insert(w, v[0]);
+                    }
+                    Err(_) => failed.push(w),
+                }
+            }
+            let halted = o.status()?.debug();
+            Ok((got, failed, halted))
+        })
+    };
+    let (j2, (gw, _, _)) = read(j, gate_words.into_iter().collect(), vec![])?;
+    j = j2;
+    let mut halted_blocks = BTreeSet::new();
+    let mut refused = BTreeSet::new();
+    let mut words = BTreeSet::new();
+    let mut never_read: BTreeSet<String> = BTreeSet::new();
+    if let Some((m, _)) = &model {
+        halted_blocks = want.iter().map(|r| au::block_of(r).to_string()).filter(|b| m.halt_gate.get(b).is_some_and(|g| m.field_value(g, &gw) == Some(1))).collect();
+        let regs: BTreeSet<String> = want.iter().filter(|r| !halted_blocks.contains(au::block_of(r))).cloned().collect();
+        let (w, r) = m.words_for(&regs);
+        // IACKR/EOIR are never read, whatever the model says (an IACKR read acknowledges)
+        never_read = regs.iter().filter(|q| m.regs.get(*q).is_some_and(|x| ic::NEVER.contains(&(x.addr & !3)))).cloned().collect();
+        words = w.into_iter().filter(|a| !ic::NEVER.contains(a)).collect();
+        refused = r;
+    }
+    let n_enable_words = words.len();
+    let (_j, (got, failed, core_halted)) = read(j, words.into_iter().collect(), ic::runs().to_vec())?;
+    let Some(i) = ic::Intc::decode(&got) else {
+        return Err(Fail::new("transport", format!("intc: the INTC's words didn't all read (bus errors at {}): an MPU table, or the INTC off", failed.iter().map(|a| format!("{a:#010x}")).collect::<Vec<_>>().join(" "))));
+    };
+    let mode = |c: u32| if i.hven(c) { "hardware vector mode".to_string() } else { format!("software vector mode ({}-byte entries)", if i.vtes(c) { 8 } else { 4 }) };
+    ctx.say(format!("INTC MCR {:#010x}: Core0 {}, Core1 {}; CPR Core0 {}, Core1 {} (the core {})", i.mcr, mode(0), mode(1), i.cpr[0] & 0xF, i.cpr[1] & 0xF, if core_halted { "halted" } else { "running" }));
+    ctx.say("(IACKR and EOIR not read: an IACKR read acknowledges in software vector mode)");
+    let empty = ic::Vectors::default();
+    let v = model.as_ref().map(|(_, v)| v).unwrap_or(&empty);
+    let en = |f: &str| model.as_ref().and_then(|(m, _)| m.field_value(f, &got));
+    let srcs = ic::sources(&i, v, &en);
+    let with_pri: Vec<&ic::Source> = srcs.iter().filter(|s| s.pri > 0).collect();
+    let count = |sel: u8| with_pri.iter().filter(|s| s.sel == sel).count();
+    ctx.say(format!("{} sources with a priority: {} Core0, {} Core1, {} both{}", with_pri.len(), count(0), count(1), count(3), if count(2) > 0 { format!(", {} PRC_SEL 2 (reserved)", count(2)) } else { String::new() }));
+    let line = |s: &ic::Source| {
+        // up to four fields by name, more by register (FCCU's alarm enables are 48)
+        let brief = |fs: Vec<&String>| -> String {
+            if fs.len() <= 4 {
+                return fs.iter().map(|f| f.as_str()).collect::<Vec<_>>().join(", ");
+            }
+            let mut by: BTreeMap<String, usize> = BTreeMap::new();
+            for f in fs {
+                *by.entry(au::reg_of(f)).or_insert(0) += 1;
+            }
+            by.iter().map(|(r, n)| format!("{r} ({n} fields)")).collect::<Vec<_>>().join(", ")
+        };
+        let on: Vec<&String> = s.enables.iter().filter(|(_, x)| x.is_some_and(|x| x != 0)).map(|(f, _)| f).collect();
+        let unread: Vec<&String> = s.enables.iter().filter(|(_, x)| x.is_none()).map(|(f, _)| f).collect();
+        let what = match s.verdict {
+            ic::Verdict::Live if s.enables.is_empty() => "no enable field in the model".to_string(),
+            ic::Verdict::Live => format!("enabled: {}", brief(on)),
+            ic::Verdict::NotEnabled => format!("not enabled at the source ({} enable{} read 0)", s.enables.len(), if s.enables.len() == 1 { "" } else { "s" }),
+            ic::Verdict::Unread => format!("enables not read: {}", brief(unread)),
+            ic::Verdict::EnabledPri0 => format!("enabled at the source, PRI 0: {}", brief(on)),
+        };
+        format!("  vec {:3} {:<20} PRI {:2} {:<6} {what}", s.vector, s.name.as_deref().unwrap_or("?"), s.pri, ic::sel_name(s.sel))
+    };
+    for s in &with_pri {
+        ctx.say(line(s));
+    }
+    let pri0: Vec<&ic::Source> = srcs.iter().filter(|s| s.verdict == ic::Verdict::EnabledPri0).collect();
+    if !pri0.is_empty() {
+        ctx.say(format!("{} enabled at the source with PRI 0 (the INTC never takes these: polled, a DMA request, or no PSR write):", pri0.len()));
+        for s in &pri0 {
+            ctx.say(line(s));
+        }
+    }
+    let sw: Vec<String> = (0..8).filter(|k| i.sscir[*k] & 1 != 0).map(|k| k.to_string()).collect();
+    if !sw.is_empty() {
+        ctx.say(format!("software interrupts pending (SSCIR CLR set): {}", sw.join(" ")));
+    }
+    if model.is_none() {
+        ctx.say("no model: vectors by number only (--model DULSE/hw or DULSE_HW names them and reads their enables)");
+    } else {
+        let mut fb: BTreeMap<String, usize> = BTreeMap::new();
+        if let Some((m, _)) = &model {
+            for w in failed.iter().filter(|a| !(ic::BASE..ic::BASE + 0x240).contains(*a)) {
+                for b in m.blocks_at(*w) {
+                    *fb.entry(b).or_insert(0) += 1;
+                }
+            }
+        }
+        let n_failed = failed.iter().filter(|a| !(ic::BASE..ic::BASE + 0x240).contains(*a)).count();
+        ctx.say(format!(
+            "enables: {} words read{}{}{}{}",
+            n_enable_words - n_failed,
+            if halted_blocks.is_empty() { String::new() } else { format!("; not read, halted by their SIU_HLTn bit: {}", halted_blocks.iter().cloned().collect::<Vec<_>>().join(" ")) },
+            if fb.is_empty() { String::new() } else { format!("; bus errors: {}", fb.iter().map(|(b, n)| format!("{b} {n}")).collect::<Vec<_>>().join(", ")) },
+            if refused.is_empty() { String::new() } else { format!("; not read, a read has side effects: {}", refused.iter().cloned().collect::<Vec<_>>().join(" ")) },
+            if never_read.is_empty() { String::new() } else { format!("; never read here (an IACKR read acknowledges): {}", never_read.iter().cloned().collect::<Vec<_>>().join(" ")) },
+        ));
+    }
+    for s in &srcs {
+        match s.verdict {
+            ic::Verdict::NotEnabled => ctx.findings.push(format!("vector {} {}: PRI {} but not enabled at the source", s.vector, s.name.as_deref().unwrap_or("?"), s.pri)),
+            ic::Verdict::EnabledPri0 => ctx.findings.push(format!("vector {} {}: enabled at the source with PRI 0", s.vector, s.name.as_deref().unwrap_or("?"))),
+            _ => {}
+        }
+        if s.sel == 2 && s.pri > 0 {
+            ctx.findings.push(format!("vector {}: PRC_SEL 2, reserved", s.vector));
+        }
+    }
+    ctx.put("intc", &i);
+    ctx.put("sources", &srcs);
+    ctx.put("core_halted", core_halted);
+    Ok(())
+}
+
 /// The SIU_IMUX registers the MPC5777C has (SVD: 0x1200 + 4n, no 6, 8, 9 or 11)
 const IMUX: [u32; 9] = [0, 1, 2, 3, 4, 5, 7, 10, 12];
 

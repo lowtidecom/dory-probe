@@ -24,6 +24,7 @@ pub mod gdb_rsp;
 pub mod e200_debug;
 pub mod e200_fast;
 pub mod e200_follow;
+pub mod e200_intc;
 pub mod e200_nexus;
 pub mod e200_trace;
 pub mod e200_multi;

@@ -76,6 +76,10 @@ pub struct FakeE200 {
     pub siu_held: BTreeMap<u32, bool>,
     /// Pads joined by a wire (e200 pins follow): each reads the other's GPDO while that one drives (OBE)
     pub siu_wires: Vec<(u32, u32)>,
+    /// The INTC's words (e200 intc): plain read/write. MCR HVEN_PRC0, a few PSRs and SSCIR1's flag set (see new_z7).
+    /// IACKR/EOIR reads are counted, as `intc` must never make one
+    pub intc: BTreeMap<u32, u32>,
+    pub intc_ack_reads: usize,
     /// The z7's STM: STM_CR as written, and the count as (the count at `stm_t0`, when it last started or was written)
     pub stm_cr: u32,
     /// TCKs an injected instruction takes, for a core slower than the scans (a z7 just out of a reset into debug,
@@ -337,6 +341,9 @@ impl FakeE200 {
             fccu: [(0xC3F8_0084, 0x0000_0C00), (0xC3F8_004C, 0x2200_2000), (0xC3F8_0094, 0x0000_5040), (0xC3F8_00B4, 0xFFFF), (0xC3F8_00B8, 6)].into_iter().collect(),
             siu_held: BTreeMap::new(),
             siu_wires: vec![],
+            // PSR8 PRI 3 Core0, PSR9 PRI 5 Core1, PSR11 PRI 2 Core0, PSR300 PRI 2 PRC_SEL 2; SSCIR1 CLR; CPR Core1 15
+            intc: [(0xFFF4_8000, 1), (0xFFF4_800C, 0xF), (0xFFF4_8020, 0x0001_0000), (0xFFF4_8048, 0x0345_0002), (0xFFF4_816C, 0x8200_0000)].into_iter().collect(),
+            intc_ack_reads: 0,
             stm_cr: 0,
             slow_tcks: 0,
             busy: 0,
@@ -761,6 +768,14 @@ impl FakeE200 {
             }
             if (0xC3FF_0000..0xC3FF_4000).contains(&a) {
                 return (n == 4 && Self::pit_reg(a)).then(|| self.pit.get(&a).copied().unwrap_or(0));
+            }
+            if (0xFFF4_8000..0xFFF4_8240).contains(&a) {
+                // an IACKR/EOIR read is counted and bus-errors here, so a test sees one
+                if (0xFFF4_8010..0xFFF4_8020).contains(&a) {
+                    self.intc_ack_reads += 1;
+                    return None;
+                }
+                return (n == 4 && a.is_multiple_of(4)).then(|| self.intc.get(&a).copied().unwrap_or(0));
             }
             // XBIC, PCU and SSCM as the DEVB read them on stock (SP30/SP30b 2026-12-07); the PCU's and SSCM's gaps bus-error
             if (0xFFF0_8000..0xFFF0_8010).contains(&a) {
