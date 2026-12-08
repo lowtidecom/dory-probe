@@ -1771,6 +1771,13 @@ impl FakeE200 {
         match idx {
             reg::DID => if c == IR_NDEDI { DID_NDEDI } else { DID_NSEDI },
             reg::CSC => src as u32,
+            // LS46: an engine stopped by SIU_HLT1 (ETPUA for NDEDI's, ETPUC for NSEDI's) shows DS STP, as on silicon
+            reg::DS => {
+                let hlt1 = self.load(0xC3F9_09A4, 4).unwrap_or(0);
+                let bit = if c == IR_NDEDI { 1 << 26 } else { 1 << 27 };
+                let stp = if hlt1 & bit != 0 { crate::e200_etpu::ds::STP } else { 0 };
+                self.etpu.get_mut(&(c, src)).map_or(0, |e| e.read(idx)) | stp
+            }
             _ => self.etpu.get_mut(&(c, src)).map_or(0, |e| e.read(idx)),
         }
     }

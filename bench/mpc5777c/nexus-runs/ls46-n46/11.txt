@@ -1,0 +1,7 @@
+$ dory e200 etpu status --engine a
+DID 0x4822401d
+eTPU_A (NDEDI ENGINE1): running
+DC 0x00000000 
+DS 0x00000010 STP
+(microPC and CFSR read 0 unless halted)
+(rc 0)

@@ -2254,7 +2254,7 @@ fn etpu_on<T>(o: &mut O, e: dory_probe::e200_etpu::Engine, f: impl FnOnce(&mut O
 fn etpu_lines(e: &dory_probe::e200_etpu::Engine, s: &dory_probe::e200_etpu::Status) -> Vec<String> {
     use dory_probe::e200_etpu as et;
     let mut v = vec![
-        format!("{}: {}", e.name, if s.halted { "halted" } else { "running" }),
+        format!("{}: {}", e.name, et::state_word(s)),
         format!("DC {:#010x} {}", s.dc, et::dc_names(s.dc).join(" ")),
         format!("DS {:#010x} {}", s.ds, et::ds_names(s.ds).join(" ")),
     ];

@@ -260,6 +260,18 @@ pub struct Status {
     pub cfsr: u32,
 }
 
+/// What `etpu status` calls the engine's state. LS46 (G9408): stock's SIU_HLT1 stops both engines (DS STP, RM §60.6.1:
+/// stop mode from the IPI line or ECR MDIS), and the line said "running"; running is neither debug-halted nor stopped
+pub fn state_word(s: &Status) -> &'static str {
+    if s.halted {
+        "halted"
+    } else if s.ds & ds::STP != 0 {
+        "stopped (DS STP: stop mode, from an SIU_HLT1 halt or ECR MDIS), not debug-halted"
+    } else {
+        "running"
+    }
+}
+
 pub fn status<J: Jtag>(j: &mut J) -> Result<Status, Error> {
     let dc = read(j, reg::DC)?;
     let ds = read(j, reg::DS)?;
@@ -489,5 +501,19 @@ mod tests {
         let f = cfsr_fields(0xF000_7001);
         assert_eq!(&f[..4], &[("V", 1), ("N", 1), ("C", 1), ("Z", 1)]);
         assert!(f.contains(&("HSR", 7)) && f.contains(&("OBE", 1)) && f.contains(&("MZ", 0)));
+    }
+}
+
+#[cfg(test)]
+mod state_tests {
+    use super::*;
+
+    /// LS46: stock's DS 0x10 (STP) is "stopped", DBS is "halted" whatever else is set, 0 is "running"
+    #[test]
+    fn stopped_is_not_running() {
+        let st = |ds: u32| Status { dc: 0, ds, halted: ds & ds::DBS != 0, mpc: 0, cfsr: 0 };
+        assert!(state_word(&st(0x10)).starts_with("stopped (DS STP"));
+        assert_eq!(state_word(&st(ds::DBS | ds::STP)), "halted");
+        assert_eq!(state_word(&st(0)), "running");
     }
 }
