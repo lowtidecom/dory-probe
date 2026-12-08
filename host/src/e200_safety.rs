@@ -509,6 +509,97 @@ pub fn ncf_rose(a: &Raw, b: &Raw, n: u32) -> bool {
     ncf_set(a, n) != Some(true) && ncf_set(b, n) == Some(true)
 }
 
+/// One `safety --timeline` sample (G8872): the FCCU's fault words between two reads of STM_CNT, so the sample sits
+/// in [stm0, stm1] on the same count a probe stamps its own records with. STAT and XTMR only with `ops` (OP3, OP17
+/// to FCCU_CTRL, which a probe driving the FCCU itself would collide with); NCF_S with OP10 first only then too
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Tick {
+    pub stm0: u32,
+    pub stm1: u32,
+    pub ncf_s: [u32; 2],
+    pub einout: u32,
+    pub irq_stat: u32,
+    pub stat: Option<u32>,
+    pub xtmr: Option<u32>,
+    /// CMU_n ISR, with `cmu`
+    pub cmu_isr: Vec<u32>,
+}
+
+impl Tick {
+    /// The words a change is judged on (not the STM counts, nor XTMR, which counts by itself in ALARM)
+    pub fn key(&self) -> (u32, u32, u32, u32, Option<u32>, &[u32]) {
+        (self.ncf_s[0], self.ncf_s[1], self.einout, self.irq_stat, self.stat.map(|v| v & 0x3F), &self.cmu_isr)
+    }
+}
+
+pub const EINOUT: u32 = 0xBC;
+pub const XTMR: u32 = 0xE8;
+
+/// Read one [`Tick`]; `stm_cnt` is STM_CNT's address
+pub fn tick<J: Jtag>(o: &mut Once<J>, s: &Safety, stm_cnt: u32, ops: bool, cmu: bool) -> Result<Tick, Error> {
+    let f = s.fccu;
+    let one = |o: &mut Once<J>, a: u32| o.nexus_read_words(a, 1, Size::Word).map(|w| w[0]);
+    let mut e = vec![];
+    let mut t = Tick { stm0: one(o, stm_cnt)?, ..Default::default() };
+    if ops {
+        fccu_op(o, f, 10, &mut e);
+    }
+    let n = o.nexus_read_words(f + fccu::NCF_S0, 2, Size::Word)?;
+    t.ncf_s = [n[0], n[1]];
+    if ops {
+        fccu_op(o, f, 3, &mut e);
+        t.stat = Some(one(o, f + fccu::STAT)?);
+        fccu_op(o, f, 17, &mut e);
+        t.xtmr = Some(one(o, f + XTMR)?);
+        if let Some(x) = e.first() {
+            return Err(Error::Fault(x.clone()));
+        }
+    }
+    t.einout = one(o, f + EINOUT)?;
+    t.irq_stat = one(o, f + fccu::IRQ_STAT)?;
+    if cmu {
+        for k in 0..s.cmus {
+            t.cmu_isr.push(one(o, s.cmu + k * s.cmu_step + 0x10)?);
+        }
+    }
+    t.stm1 = one(o, stm_cnt)?;
+    Ok(t)
+}
+
+/// What moved from `a` to `b`, for a timeline line: NCFs that rose or fell by name, then the other words as hex
+pub fn tick_changes(a: &Tick, b: &Tick, s: &Safety) -> Vec<String> {
+    let name = |n: u32| s.ncf.get(n as usize).cloned().unwrap_or_else(|| format!("NCF {n}"));
+    let mut l = vec![];
+    for k in 0..2 {
+        let (x, y) = (a.ncf_s[k], b.ncf_s[k]);
+        for bit in 0..32 {
+            let n = 32 * k as u32 + bit;
+            match (x >> bit & 1, y >> bit & 1) {
+                (0, 1) => l.push(format!("NCF {n} {} set", name(n))),
+                (1, 0) => l.push(format!("NCF {n} {} clear", name(n))),
+                _ => {}
+            }
+        }
+    }
+    if a.einout != b.einout {
+        l.push(format!("EINOUT {:#x} -> {:#x}", a.einout, b.einout));
+    }
+    if a.irq_stat != b.irq_stat {
+        l.push(format!("IRQ_STAT {:#x} -> {:#x}", a.irq_stat, b.irq_stat));
+    }
+    if let (Some(x), Some(y)) = (a.stat, b.stat) {
+        if x & 0x3F != y & 0x3F {
+            l.push(format!("STAT {} -> {} ({x:#x} -> {y:#x}), XTMR {}", fccu_state(x), fccu_state(y), b.xtmr.map(|v| v.to_string()).unwrap_or_default()));
+        }
+    }
+    for (k, (x, y)) in a.cmu_isr.iter().zip(&b.cmu_isr).enumerate() {
+        if x != y {
+            l.push(format!("CMU_{k} ISR {x:#x} -> {y:#x}"));
+        }
+    }
+    l
+}
+
 /// FlexCAN ERRSR and the eTPU's MESR: the flags (bit, name, meaning), from the pinned SVD (G8870)
 const ERRSR_BITS: &[(u32, &str)] = &[
     (19, "HANCEIF (host access, non-correctable)"),
@@ -549,6 +640,24 @@ pub fn status_why(block: &str, name: &str, x: u32, y: u32) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// G8872: a timeline line names the NCFs that rose and fell and the other words that moved; the STM counts and
+    /// XTMR alone don't make a change
+    #[test]
+    fn a_timeline_change_names_what_moved() {
+        let s = safety();
+        let a = Tick { stm0: 10, stm1: 20, ncf_s: [0, 0xC00], stat: Some(0), xtmr: Some(0), cmu_isr: vec![0, 0], ..Default::default() };
+        let b = Tick { stm0: 30, stm1: 40, xtmr: Some(7), ..a.clone() };
+        assert_eq!(a.key(), b.key());
+        assert!(tick_changes(&a, &b, &s).is_empty());
+        let c = Tick { ncf_s: [1 << 5, 0x800], einout: 2, stat: Some(2), cmu_isr: vec![0, 4], ..b.clone() };
+        let l = tick_changes(&b, &c, &s);
+        assert!(l[0].starts_with("NCF 5 ") && l[0].ends_with(" set"), "{l:?}");
+        assert!(l[1].starts_with("NCF 42 LOCKSTEP_MODE clear"), "{l:?}");
+        assert!(l.contains(&"EINOUT 0x0 -> 0x2".to_string()), "{l:?}");
+        assert!(l.iter().any(|x| x.starts_with("STAT NORMAL -> ALARM")), "{l:?}");
+        assert!(l.contains(&"CMU_1 ISR 0x0 -> 0x4".to_string()), "{l:?}");
+    }
 
     /// --until-ncf's edge: clear (or unread) to set, in either NCF_S word; set to set and set to clear don't count
     #[test]

@@ -1,0 +1,132 @@
+b1-rh (rc 0) | 
+b1-load (rc 0) | 
+b1-x0-plain (rc 0) | 
+b1-x0-plainwait (rc 0) | halted at 0x40010014: DAC1W (DBSR 0x00040010)
+b1-x0-plainclr (rc 0) | 
+b1-x0-plaingo (rc 0) | 
+b1 x0 rate 112025/s value 0x00081a3d
+b1-x0-value (rc 0) | 
+b1-x0-valuewait (rc 0) | halted at 0x40010018: DAC1W (DBSR 0x00040012)
+b1 x0 X at the halt 0x00081a3d (want 0x00081a3d)
+b1-x0-valueclr (rc 0) | 
+b1-x0-valuego (rc 0) | 
+b1-x1-plain (rc 0) | 
+b1-x1-plainwait (rc 0) | halted at 0x40010038: DAC1W (DBSR 0x00040010)
+b1-x1-plainclr (rc 0) | 
+b1-x1-plaingo (rc 0) | 
+b1 x1 rate 111641/s value 0x000f711c
+b1-x1-value (rc 0) | 
+b1-x1-valuewait (rc 0) | halted at 0x40010038: DAC1W (DBSR 0x00040010)
+b1 x1 X at the halt 0x000f711c (want 0x000f711c)
+b1-x1-valueclr (rc 0) | 
+b1-x1-valuego (rc 0) | 
+b1-x2-plain (rc 0) | 
+b1-x2-plainwait (rc 0) | halted at 0x4001005c: DAC1W (DBSR 0x00040010)
+b1-x2-plainclr (rc 0) | 
+b1-x2-plaingo (rc 0) | 
+b1 x2 rate 111492/s value 0x0016c5a1
+b1-x2-value (rc 0) | 
+b1-x2-valuewait (rc 0) | halted at 0x40010060: DAC1W (DBSR 0x00040012)
+b1 x2 X at the halt 0x0016c5a1 (want 0x0016c5a1)
+b1-x2-valueclr (rc 0) | 
+b1-x2-valuego (rc 0) | 
+b1-x3-plain (rc 0) | 
+b1-x3-plainwait (rc 0) | halted at 0x40010080: DAC1W (DBSR 0x00040010)
+b1-x3-plainclr (rc 0) | 
+b1-x3-plaingo (rc 0) | 
+b1 x3 rate 112171/s value 0x001e28bc
+b1-x3-value (rc 0) | 
+b1-x3-valuewait (rc 0) | halted at 0x40010080: DAC1W (DBSR 0x00040010)
+b1 x3 X at the halt 0x001e28bc (want 0x001e28bc)
+b1-x3-valueclr (rc 0) | 
+b1-x3-valuego (rc 0) | 
+b1-end (rc 0) | 
+
+b2-rh (rc 0) | 
+b2-load (rc 0) | 
+b2-x0-plain (rc 0) | 
+b2-x0-plainwait (rc 0) | halted at 0x40010014: DAC1W (DBSR 0x00040010)
+b2-x0-plainclr (rc 0) | 
+b2-x0-plaingo (rc 0) | 
+b2 x0 rate 111669/s value 0x0008144a
+b2-x0-value (rc 0) | 
+b2-x0-valuewait (rc 0) | halted at 0x40010018: DAC1W (DBSR 0x00040012)
+b2 x0 X at the halt 0x0008144a (want 0x0008144a)
+b2-x0-valueclr (rc 0) | 
+b2-x0-valuego (rc 0) | 
+b2-x1-plain (rc 0) | 
+b2-x1-plainwait (rc 0) | halted at 0x40010038: DAC1W (DBSR 0x00040010)
+b2-x1-plainclr (rc 0) | 
+b2-x1-plaingo (rc 0) | 
+b2 x1 rate 111073/s value 0x000f6837
+b2-x1-value (rc 0) | 
+b2-x1-valuewait (rc 0) | halted at 0x40010038: DAC1W (DBSR 0x00040010)
+b2 x1 X at the halt 0x000f6837 (want 0x000f6837)
+b2-x1-valueclr (rc 0) | 
+b2-x1-valuego (rc 0) | 
+b2-x2-plain (rc 0) | 
+b2-x2-plainwait (rc 0) | halted at 0x4001005c: DAC1W (DBSR 0x00040010)
+b2-x2-plainclr (rc 0) | 
+b2-x2-plaingo (rc 0) | 
+b2 x2 rate 112003/s value 0x0016c6ca
+b2-x2-value (rc 0) | 
+b2-x2-valuewait (rc 0) | halted at 0x40010060: DAC1W (DBSR 0x00040012)
+b2 x2 X at the halt 0x0016c6ca (want 0x0016c6ca)
+b2-x2-valueclr (rc 0) | 
+b2-x2-valuego (rc 0) | 
+b2-x3-plain (rc 0) | 
+b2-x3-plainwait (rc 0) | halted at 0x40010080: DAC1W (DBSR 0x00040010)
+b2-x3-plainclr (rc 0) | 
+b2-x3-plaingo (rc 0) | 
+b2 x3 rate 111587/s value 0x001e1c68
+b2-x3-value (rc 0) | 
+b2-x3-valuewait (rc 0) | halted at 0x40010080: DAC1W (DBSR 0x00040010)
+b2 x3 X at the halt 0x001e1c68 (want 0x001e1c68)
+b2-x3-valueclr (rc 0) | 
+b2-x3-valuego (rc 0) | 
+b2-end (rc 0) | 
+
+b3-rh (rc 0) | 
+b3-load (rc 0) | 
+b3-x0-plain (rc 0) | 
+b3-x0-plainwait (rc 0) | halted at 0x40010014: DAC1W (DBSR 0x00040010)
+b3-x0-plainclr (rc 0) | 
+b3-x0-plaingo (rc 0) | 
+b3 x0 rate 112352/s value 0x00081e97
+b3-x0-value (rc 0) | 
+b3-x0-valuewait (rc 0) | halted at 0x40010018: DAC1W (DBSR 0x00040012)
+b3 x0 X at the halt 0x00081e97 (want 0x00081e97)
+b3-x0-valueclr (rc 0) | 
+b3-x0-valuego (rc 0) | 
+b3-x1-plain (rc 0) | 
+b3-x1-plainwait (rc 0) | halted at 0x40010038: DAC1W (DBSR 0x00040010)
+b3-x1-plainclr (rc 0) | 
+b3-x1-plaingo (rc 0) | 
+b3 x1 rate 111966/s value 0x000f7d5e
+b3-x1-value (rc 0) | 
+b3-x1-valuewait (rc 0) | halted at 0x40010038: DAC1W (DBSR 0x00040010)
+b3 x1 X at the halt 0x000f7d5e (want 0x000f7d5e)
+b3-x1-valueclr (rc 0) | 
+b3-x1-valuego (rc 0) | 
+b3-x2-plain (rc 0) | 
+b3-x2-plainwait (rc 0) | halted at 0x4001005c: DAC1W (DBSR 0x00040010)
+b3-x2-plainclr (rc 0) | 
+b3-x2-plaingo (rc 0) | 
+b3 x2 rate 111525/s value 0x0016d52b
+b3-x2-value (rc 0) | 
+b3-x2-valuewait (rc 0) | halted at 0x40010060: DAC1W (DBSR 0x00040012)
+b3 x2 X at the halt 0x0016d52b (want 0x0016d52b)
+b3-x2-valueclr (rc 0) | 
+b3-x2-valuego (rc 0) | 
+b3-x3-plain (rc 0) | 
+b3-x3-plainwait (rc 0) | halted at 0x40010080: DAC1W (DBSR 0x00040010)
+b3-x3-plainclr (rc 0) | 
+b3-x3-plaingo (rc 0) | 
+b3 x3 rate 111619/s value 0x001e2b4a
+b3-x3-value (rc 0) | 
+b3-x3-valuewait (rc 0) | halted at 0x40010080: DAC1W (DBSR 0x00040010)
+b3 x3 X at the halt 0x001e2b4a (want 0x001e2b4a)
+b3-x3-valueclr (rc 0) | 
+b3-x3-valuego (rc 0) | 
+b3-end (rc 0) | 
+

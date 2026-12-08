@@ -8691,13 +8691,37 @@
               "type": "number"
             },
             {
-              "help": "--watch, --panel: how long (0: until Ctrl-C)",
+              "help": "--watch, --panel, --timeline: how long (0: until Ctrl-C)",
               "how": "opt",
               "name": "--seconds",
               "type": "decimal"
             },
             {
-              "help": "--watch: stop at the poll where NCF N goes from clear to set, and give its time",
+              "help": "read the FCCU's fault words (NCF_S0/1, EINOUT, IRQ_STAT) as fast as the probe goes, each sample between two STM_CNT reads, and print a line with the STM counts whenever one changes",
+              "how": "flag",
+              "name": "--timeline",
+              "type": "text"
+            },
+            {
+              "help": "--timeline: also STAT and the alarm timer XTMR, which takes OP10/OP3/OP17 writes to FCCU_CTRL (not while a probe drives the FCCU itself)",
+              "how": "flag",
+              "name": "--ops",
+              "type": "text"
+            },
+            {
+              "help": "--timeline: also every CMU's ISR",
+              "how": "flag",
+              "name": "--cmu",
+              "type": "text"
+            },
+            {
+              "help": "--timeline: stop after N samples",
+              "how": "opt",
+              "name": "--count",
+              "type": "number"
+            },
+            {
+              "help": "--watch, --timeline: stop when NCF N goes from clear to set, and give its time (--timeline: the STM counts it's between)",
               "how": "opt",
               "name": "--until-ncf",
               "type": "number"

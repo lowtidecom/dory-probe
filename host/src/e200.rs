@@ -160,6 +160,16 @@ pub mod dbsr {
     pub const DAC1W: u32 = 0x0004_0000;
     pub const DAC2R: u32 = 0x0002_0000;
     pub const DAC2W: u32 = 0x0001_0000;
+    /// The event came from VLE code (bit 59, 0x10): set on every DV35 hit, all of them in VLE
+    pub const VLES: u32 = 0x0000_0010;
+
+    /// DAC_OFST, bits 60-62 (0xE): how many instructions past the access the core ran before a DAC event halted
+    /// it. On the MPC5777C (DV35, G8872, 24 hits on four layouts) the halt pc was the access + 4 + 4 x this every
+    /// time: 0 for a plain DAC; 1 for a DVC (--value) hit with an e_addi or a store after it, 0 with a load or an
+    /// e_b after it. The e200z4-family layout; no z7 manual on disk to cite
+    pub fn dac_offset(v: u32) -> u32 {
+        v >> 1 & 7
+    }
 
     /// What stopped the core, from DBSR
     pub fn names(v: u32) -> Vec<&'static str> {
@@ -1651,6 +1661,15 @@ pub fn call_stub<J: Jtag>(o: &mut Once<J>, img: &crate::stub::Image, name: &str,
 
 #[cfg(test)]
 mod tests {
+    /// G8872, DV35/DV33 on the board: DAC_OFST is DBSR bits 60-62; VLES (0x10) beside it is not part of it
+    #[test]
+    fn dac_offset_reads_bits_60_to_62() {
+        assert_eq!(dbsr::dac_offset(0x0004_0012), 1);
+        assert_eq!(dbsr::dac_offset(0x0004_0010), 0);
+        assert_eq!(dbsr::dac_offset(0x0004_001E), 7);
+        assert_eq!(dbsr::dac_offset(dbsr::VLES | 1), 0);
+    }
+
     /// G8063: a core in `wait` reads OSR 0x205 (MCLK WAIT): a valid status, not a TAP that didn't answer
     #[test]
     fn a_waiting_core_has_a_valid_osr() {

@@ -1099,6 +1099,31 @@ fn e200_safety_until_ncf_on_the_fake() {
     assert_eq!(bad.code, 2, "{}", bad.stdout);
 }
 
+/// `safety --timeline` on the fake (G8872): a count of samples, STM counts beside each, the OPs only with --ops,
+/// and the options that only make sense with it refused without it
+#[test]
+fn e200_safety_timeline_on_the_fake() {
+    let o = dory(&["e200", "safety", "--timeline", "--count", "20", "--fake", "e200z7", "--khz", "1000", "--json"]);
+    assert_eq!(o.code, 0, "{}", o.stdout);
+    let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+    let r = &j["result"];
+    assert_eq!(r["sample_count"], 20, "{j}");
+    assert_eq!(r["first"]["ncf_s"][1], "0x00000c00", "{j}");
+    assert!(r["first"]["stat"].is_null(), "{j}");
+    let t = dory(&["e200", "safety", "--timeline", "--count", "5", "--ops", "--cmu", "--until-ncf", "42", "--fake", "e200z7", "--khz", "1000"]);
+    assert_eq!(t.code, 0, "{}", t.stdout);
+    assert!(t.stdout.contains("STAT and XTMR (OP10, OP3, OP17 to FCCU_CTRL)"), "{}", t.stdout);
+    assert!(t.stdout.contains("(NCF 42 is set already"), "{}", t.stdout);
+    assert!(t.stdout.contains("NCF 42 didn't latch"), "{}", t.stdout);
+    assert!(t.stdout.contains("5 samples in "), "{}", t.stdout);
+    for bad in [&["--ops"][..], &["--count", "3"], &["--timeline", "--watch"]] {
+        let mut a = vec!["e200", "safety"];
+        a.extend_from_slice(bad);
+        a.extend_from_slice(&["--fake", "e200z7", "--khz", "1000"]);
+        assert_eq!(dory(&a).code, 2, "{bad:?}");
+    }
+}
+
 /// `e200 gdbserver --cpu 1` with Core1 held in reset: it listens anyway, gdb's qSupported gets the reason as an error
 /// reply (gdb prints it) and '?' says nothing runs (gdb gives up), then it fails with the same reason (G8066)
 #[test]

@@ -447,6 +447,13 @@ pub fn wait(ctx: &mut Ctx) -> Result<(), Fail> {
     attached(ctx, |ctx, o, _| match dbg::wait(o, Duration::from_secs_f64(secs))? {
         Some(st) => {
             ctx.say(format!("halted at {:#010x}: {} (DBSR {:#010x})", st.pc, st.why.join(", "), st.dbsr));
+            // a DAC hit that ran on (G8872): where the access was, straight-line code assumed
+            let dac = e200::dbsr::DAC1R | e200::dbsr::DAC1W | e200::dbsr::DAC2R | e200::dbsr::DAC2W;
+            let k = e200::dbsr::dac_offset(st.dbsr);
+            if st.dbsr & dac != 0 && k > 0 {
+                ctx.say(format!("  DAC_OFST {k}: the core ran {k} instruction{} past the access before halting (at {:#010x} if the code between is straight 32-bit instructions)", if k == 1 { "" } else { "s" }, st.pc.wrapping_sub(4 * (k + 1))));
+                ctx.put("dac_offset", k);
+            }
             ctx.put("halted", &st);
             Ok(())
         }
@@ -3152,6 +3159,143 @@ fn safety_watch(ctx: &mut Ctx, mut j: J, s: &dory_probe::parts::Safety, first: d
     Ok(())
 }
 
+/// `safety --timeline` (G8872, H's list 35 ask): the FCCU's fault words as fast as the probe reads them, each sample
+/// between two reads of STM_CNT so a change lines up with a probe's own STM stamps. No FCCU operation unless --ops
+/// (a probe driving FCCU_CTRL itself would have its OP3/OP17 split by ours). A line only when a word changes
+fn safety_timeline(ctx: &mut Ctx, mut j: J, s: &dory_probe::parts::Safety, first_raw: &dory_probe::e200_safety::Raw) -> Result<(), Fail> {
+    use dory_probe::e200_multi::on_core;
+    use dory_probe::e200_safety as sf;
+    let stm = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.clocks.as_ref().map(|c| c.stm)).ok_or_else(|| Fail::new("unsupported", "no STM in the mpc5777c part file"))?;
+    let secs = ctx.float_or("--seconds", 0.0);
+    let count = ctx.num_or("--count", 0) as usize;
+    let (ops, cmu) = (ctx.flag("--ops"), ctx.flag("--cmu"));
+    let until = ctx.get("--until-ncf").map(|v| v.parse::<u32>().ok().filter(|n| *n < 64).ok_or_else(|| Fail::usage("--until-ncf: an NCF number, 0-63"))).transpose()?;
+    if let Some(n) = until {
+        if sf::ncf_set(first_raw, n) == Some(true) {
+            ctx.say(format!("(NCF {n} is set already: --until-ncf waits for it to be cleared and set again)"));
+        }
+    }
+    ctx.say(format!(
+        "timeline: STM_CNT, NCF_S0/1, EINOUT, IRQ_STAT{}{} a sample, over Core0's Nexus, nothing halted; {}",
+        if ops { ", STAT and XTMR (OP10, OP3, OP17 to FCCU_CTRL)" } else { "" },
+        if cmu { ", CMU ISRs" } else { "" },
+        match (count, secs > 0.0) {
+            (0, false) => "until Ctrl-C".to_string(),
+            (0, true) => format!("for {secs} s"),
+            (c, _) => format!("{c} samples"),
+        }
+    ));
+    let _ctrl_c = dory_probe::interrupt::arm();
+    struct Run {
+        cr: u32,
+        first: sf::Tick,
+        last: sf::Tick,
+        seen: Vec<(f64, sf::Tick, Vec<String>)>,
+        n: usize,
+        spans: Vec<u32>,
+        gaps: Vec<u32>,
+        ms: f64,
+        latched: Option<(u32, u32)>,
+        error: Option<String>,
+    }
+    let (_, run) = on_core(&mut j, 0, |o| {
+        let cr = o.nexus_read_words(stm, 1, dory_probe::e200_nexus::Size::Word)?[0];
+        let t = Instant::now();
+        let first = sf::tick(o, s, stm + 4, ops, cmu)?;
+        let mut r = Run { cr, first: first.clone(), last: first.clone(), seen: vec![], n: 1, spans: vec![first.stm1.wrapping_sub(first.stm0)], gaps: vec![], ms: 0.0, latched: None, error: None };
+        loop {
+            if dory_probe::interrupt::hit() || (secs > 0.0 && t.elapsed().as_secs_f64() >= secs) || (count > 0 && r.n >= count) {
+                break;
+            }
+            let x = match sf::tick(o, s, stm + 4, ops, cmu) {
+                Ok(x) => x,
+                Err(e) => {
+                    r.error = Some(e.to_string());
+                    break;
+                }
+            };
+            r.n += 1;
+            r.spans.push(x.stm1.wrapping_sub(x.stm0));
+            r.gaps.push(x.stm0.wrapping_sub(r.last.stm0));
+            if x.key() != r.last.key() {
+                r.seen.push((t.elapsed().as_secs_f64() * 1000.0, x.clone(), sf::tick_changes(&r.last, &x, s)));
+            }
+            let rose = until.is_some_and(|n| {
+                let (k, b) = ((n / 32) as usize, 1u32 << (n % 32));
+                r.last.ncf_s[k] & b == 0 && x.ncf_s[k] & b != 0
+            });
+            if rose {
+                // set somewhere after the clear sample's first STM read and before this one's last
+                r.latched = Some((r.last.stm0, x.stm1));
+            }
+            r.last = x;
+            if rose {
+                break;
+            }
+        }
+        r.ms = t.elapsed().as_secs_f64() * 1000.0;
+        Ok(r)
+    })?;
+    let words = |x: &sf::Tick| {
+        let mut l = format!("NCF_S {:#010x} {:#010x}, EINOUT {:#x}, IRQ_STAT {:#x}", x.ncf_s[0], x.ncf_s[1], x.einout, x.irq_stat);
+        if let (Some(st), Some(xt)) = (x.stat, x.xtmr) {
+            l += &format!(", STAT {st:#x} {}, XTMR {xt}", sf::fccu_state(st));
+        }
+        if !x.cmu_isr.is_empty() {
+            l += &format!(", CMU ISR {}", x.cmu_isr.iter().map(|v| format!("{v:#x}")).collect::<Vec<_>>().join(" "));
+        }
+        l
+    };
+    let js = |x: &sf::Tick| json!({"stm0": x.stm0, "stm1": x.stm1, "ncf_s": x.ncf_s.map(hex), "einout": hex(x.einout), "irq_stat": hex(x.irq_stat), "stat": x.stat.map(hex), "xtmr": x.xtmr, "cmu_isr": x.cmu_isr.iter().map(|v| hex(*v)).collect::<Vec<_>>()});
+    ctx.say(format!("STM_CR {:#010x}{}", run.cr, if run.cr & 1 == 0 { " (TEN 0: the STM isn't counting, so the counts below don't move)" } else { "" }));
+    ctx.say(format!("stm {}..{} start: {}", run.first.stm0, run.first.stm1, words(&run.first)));
+    let mut changes = vec![];
+    for (ms, x, l) in &run.seen {
+        ctx.say(format!("stm {}..{} +{ms:.1} ms: {}", x.stm0, x.stm1, l.join("; ")));
+        let mut v = js(x);
+        v["ms"] = json!((ms * 10.0).round() / 10.0);
+        v["lines"] = json!(l);
+        changes.push(v);
+    }
+    if let Some(e) = &run.error {
+        ctx.say(format!("stopped: a read failed ({e})"));
+    }
+    if let Some(n) = until {
+        match run.latched {
+            Some((a, b)) => ctx.say(format!("NCF {n} latched between stm {a} and {b} ({} counts): stopping (--until-ncf)", b.wrapping_sub(a))),
+            None => ctx.say(format!("NCF {n} didn't latch")),
+        }
+        ctx.put("ncf_latched", run.latched.map(|(a, b)| json!({"after_stm": a, "by_stm": b})));
+    }
+    let med = |v: &[u32]| {
+        let mut v = v.to_vec();
+        v.sort_unstable();
+        v.get(v.len() / 2).copied()
+    };
+    let (span, gap) = (med(&run.spans), med(&run.gaps));
+    ctx.say(format!(
+        "{} samples in {:.1} ms ({:.0} us apart), {} with a change; median STM counts: {} within a sample, {} between sample starts",
+        run.n,
+        run.ms,
+        run.ms * 1000.0 / run.n.max(1) as f64,
+        run.seen.len(),
+        span.map(|v| v.to_string()).unwrap_or("-".into()),
+        gap.map(|v| v.to_string()).unwrap_or("-".into())
+    ));
+    ctx.put("stm_cr", hex(run.cr));
+    ctx.put("sample_count", run.n);
+    ctx.put("ms", (run.ms * 10.0).round() / 10.0);
+    ctx.put("span_median", span);
+    ctx.put("gap_median", gap);
+    ctx.put("first", js(&run.first));
+    ctx.put("last", js(&run.last));
+    ctx.put("changes", changes);
+    if let Some(e) = run.error {
+        return Err(Fail::new("read", e));
+    }
+    Ok(())
+}
+
 /// `e200 gdbserver --cpu 1`: an MPC5777C's Core1 seen and never stopped. Memory over Core1's Nexus read access,
 /// the pc as the newest PC FIFO entry (the last branch target, so a little behind), every other register
 /// unavailable. Halts, steps, breakpoints and writes are refused, and the OnCE's halt gate is set as well, so nothing
@@ -5022,11 +5166,18 @@ pub fn safety(ctx: &mut Ctx) -> Result<(), Fail> {
         ctx.put("cleared", out);
         r2
     };
-    if ctx.get("--until-ncf").is_some() && !ctx.flag("--watch") {
-        return Err(Fail::usage("safety: --until-ncf goes with --watch"));
+    let tl = ctx.flag("--timeline");
+    if ctx.get("--until-ncf").is_some() && !ctx.flag("--watch") && !tl {
+        return Err(Fail::usage("safety: --until-ncf goes with --watch or --timeline"));
     }
-    if ctx.flag("--watch") && ctx.flag("--panel") {
-        return Err(Fail::usage("safety: --watch or --panel, not both"));
+    if [ctx.flag("--watch"), ctx.flag("--panel"), tl].iter().filter(|x| **x).count() > 1 {
+        return Err(Fail::usage("safety: one of --watch, --panel, --timeline"));
+    }
+    if !tl && (ctx.flag("--ops") || ctx.flag("--cmu") || ctx.get("--count").is_some()) {
+        return Err(Fail::usage("safety: --ops, --cmu and --count go with --timeline"));
+    }
+    if tl {
+        return safety_timeline(ctx, j, &s, &r);
     }
     if ctx.flag("--watch") {
         return safety_watch(ctx, j, &s, r);

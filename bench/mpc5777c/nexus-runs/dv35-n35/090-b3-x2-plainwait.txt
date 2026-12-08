@@ -1,0 +1,3 @@
+$ dory e200 wait --seconds 3 --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+halted at 0x4001005c: DAC1W (DBSR 0x00040010)
+(rc 0)
