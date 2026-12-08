@@ -967,6 +967,10 @@ pub mod inject {
         pub stat: Option<u32>,
         pub irq_stat: Option<u32>,
         pub ncf_s: Option<u32>,
+        /// The same NCF_S bank read with no OP10 before it: right after the fake, and right after the clear (G8875,
+        /// H's question whether the raw read lags)
+        pub ncf_s_raw: Option<u32>,
+        pub ncf_s_raw_cleared: Option<u32>,
         /// NCF_S bank and STAT after the clear, and how many STAT reads it took to be Normal (None: it wasn't)
         pub ncf_s_after: u32,
         pub stat_after: u32,
@@ -1147,10 +1151,12 @@ pub mod inject {
             Acc::W(f + fccu::CTRL, keep | 3),
             Acc::R(f + fccu::STAT),
             Acc::R(f + fccu::IRQ_STAT),
+            Acc::R(f + fccu::NCF_S0 + c.bank),
             Acc::W(f + fccu::CTRL, keep | 10),
             Acc::R(f + fccu::NCF_S0 + c.bank),
             Acc::W(f + NCFK, KEY_NCF),
             Acc::W(f + fccu::NCF_S0 + c.bank, c.bit),
+            Acc::R(f + fccu::NCF_S0 + c.bank),
             Acc::R(f + fccu::CTRL),
             Acc::R(f + N2AF),
             Acc::R(f + A2FF),
@@ -1172,12 +1178,14 @@ pub mod inject {
         rep.fake_us = t0.elapsed().as_micros() as u32;
         rep.stat = s[2];
         rep.irq_stat = s[3];
-        rep.ncf_s = s[5];
-        rep.fake_ctrl = s[8];
-        rep.n2af = s[9];
-        rep.a2ff = s[10];
-        rep.n2ff = s[11];
-        rep.xtmr = s[12];
+        rep.ncf_s_raw = s[4];
+        rep.ncf_s = s[6];
+        rep.ncf_s_raw_cleared = s[9];
+        rep.fake_ctrl = s[10];
+        rep.n2af = s[11];
+        rep.a2ff = s[12];
+        rep.n2ff = s[13];
+        rep.xtmr = s[14];
         for i in 0..2000 {
             let v = stat(o, f, keep)?;
             rep.stat_after = v;

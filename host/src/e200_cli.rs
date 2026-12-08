@@ -3843,6 +3843,106 @@ const ETPU_PROFILE: [(&str, &str, u32, u32, u32); 3] = [
 /// `e200 etpu params CH` (G8866): a running channel's parameter frame from SDM over Core0's Nexus, nothing halted. The
 /// CnCR first (CPBA, CFS), then the frame at SDM + CPBA * 8, then the CnCR again: a channel moved to another frame or
 /// function between them is said so
+/// `e200 results [PROBE]` (G8874, H's list 35 ask): a probe's results block at RES read over Core0's Nexus with
+/// nothing halted, each slot named from the probe's `#@ n | name |` lines; with --count, read again and a line for
+/// each slot that moves
+pub fn results(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_multi::on_core;
+    use dory_probe::e200_nexus::Size;
+    use dory_probe::e200_results as rr;
+    let slots = match ctx.get("PROBE").map(str::to_string) {
+        Some(p) => {
+            let s = rr::parse(&ctx.read_text(&p)?);
+            if s.count.is_none() {
+                return Err(Fail::usage(format!("results: {p} has no `#@ n | name |` or `#@slots` lines")));
+            }
+            s
+        }
+        None => rr::Slots::default(),
+    };
+    let at = ctx.num("--at").unwrap_or(rr::RES);
+    if at & 3 != 0 {
+        return Err(Fail::usage(format!("results: --at {at:#x} isn't word aligned")));
+    }
+    let n = ctx.num("--slots").or(slots.count).unwrap_or(rr::DEFAULT_SLOTS).clamp(1, 4096);
+    let count = ctx.num("--count").unwrap_or(1).clamp(1, 100_000);
+    let every = Duration::from_millis(ctx.num("--every").unwrap_or(100) as u64);
+    let all = ctx.flag("--all");
+    let mut j = engine(ctx)?;
+    let _ctrl_c = dory_probe::interrupt::arm();
+    let t0 = Instant::now();
+    let (_, (reads, halted)) = on_core(&mut j, 0, |o| {
+        let mut reads: Vec<(f64, Vec<u32>)> = vec![];
+        for i in 0..count {
+            if i > 0 {
+                if dory_probe::interrupt::hit() {
+                    break;
+                }
+                if !every.is_zero() {
+                    crate::clock::sleep(every);
+                }
+            }
+            let w = o.nexus_read_words(at, 4 + n as usize, Size::Word)?;
+            reads.push((t0.elapsed().as_secs_f64(), w));
+        }
+        let halted = o.status().map(|s| s.debug()).unwrap_or(false);
+        Ok((reads, halted))
+    })
+    .map_err(|e| Fail::new("target_fault", format!("results: {e} (an SRAM block not written since power-up reads as an ECC error: has the probe run?)")))?;
+    let (first, last) = (&reads[0].1, &reads[reads.len() - 1].1);
+    let (magic, id, status, spare) = rr::header(first);
+    ctx.say(format!("results at {at:#010x}, {n} slots, over Core0's Nexus, nothing halted for it (Core0 {})", if halted { "halted already" } else { "running" }));
+    ctx.say(format!(
+        "{}, probe {id:#x}, status {status}{}, spare {spare:#x}",
+        if magic { "magic 0x48373737".to_string() } else { format!("no magic ({:#010x}): not a probe's block, or not written yet", first[0]) },
+        if status == 1 { " (done)" } else { "" }
+    ));
+    let name = |i: u32| slots.name(i);
+    let mut hidden = 0;
+    for i in 0..n {
+        let v = first[4 + i as usize];
+        let nm = name(i);
+        if nm.is_none() && v == 0 && !all {
+            hidden += 1;
+            continue;
+        }
+        ctx.say(format!("  {i:>4}  {v:#010x} {v:>11}  {}", nm.unwrap_or_default()));
+    }
+    if hidden > 0 {
+        ctx.say(format!("({hidden} unnamed slots read 0, not shown: --all shows them)"));
+    }
+    let mut changes = vec![];
+    if reads.len() > 1 {
+        let label = |k: usize| match k {
+            0 => "magic".to_string(),
+            1 => "probe id".to_string(),
+            2 => "status".to_string(),
+            3 => "spare".to_string(),
+            _ => format!("slot {}{}", k - 4, name((k - 4) as u32).map(|x| format!(" {x}")).unwrap_or_default()),
+        };
+        for w in reads.windows(2) {
+            let (ms, a, b) = (w[1].0 * 1000.0, &w[0].1, &w[1].1);
+            for k in 0..a.len() {
+                if a[k] != b[k] {
+                    ctx.say(format!("  {ms:>9.3} ms  {} {:#x} -> {:#x}", label(k), a[k], b[k]));
+                    changes.push(json!({"ms": (ms * 1000.0).round() / 1000.0, "word": k, "what": label(k), "from": hex(a[k]), "to": hex(b[k])}));
+                }
+            }
+        }
+        let span = reads[reads.len() - 1].0 - reads[0].0;
+        ctx.say(format!("{} reads in {:.1} ms ({:.0} us apart), {} changes", reads.len(), span * 1000.0, span * 1e6 / (reads.len() - 1) as f64, changes.len()));
+    }
+    let (_, _, st_last, _) = rr::header(last);
+    ctx.put("at", hex(at));
+    ctx.put("magic", magic);
+    ctx.put("probe", hex(id));
+    ctx.put("status", st_last);
+    ctx.put("slots", (0..n).map(|i| json!({"slot": i, "name": name(i), "value": last[4 + i as usize]})).collect::<Vec<_>>());
+    ctx.put("reads", reads.len());
+    ctx.put("changes", changes);
+    Ok(())
+}
+
 pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
     use dory_probe::e200_etpu_params as ep;
     use dory_probe::e200_multi::on_core;
@@ -5070,6 +5170,11 @@ pub fn safety_inject(ctx: &mut Ctx) -> Result<(), Fail> {
             None => "not read",
         }
     ));
+    // the bank read with no OP10 first (G8875): whether `safety --timeline`'s raw NCF_S reads can be trusted
+    let bit = |v: Option<u32>| v.map_or("not read", |v| if v & b != 0 { "set" } else { "clear" });
+    ctx.say(format!("read raw (no OP10 first): {} after the fake, {} after the clear", bit(rep.ncf_s_raw), bit(rep.ncf_s_raw_cleared)));
+    ctx.put("ncf_s_raw", rep.ncf_s_raw.map(hex));
+    ctx.put("ncf_s_raw_cleared", rep.ncf_s_raw_cleared.map(hex));
     let o = |v: Option<u32>| v.map_or("-".to_string(), |v| format!("{v:#x}"));
     // on the DEVB these read 0 even after an Alarm-to-Fault move (2026-12-07, 9 of 9), so they're said only when set
     if [rep.n2af, rep.a2ff, rep.n2ff].iter().any(|v| v.is_some_and(|v| v != 0)) {

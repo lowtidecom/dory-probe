@@ -62,6 +62,8 @@
       "ncf": 17,
       "ncf_s": "0x00020000",
       "ncf_s_after": "0x00000000",
+      "ncf_s_raw": "0x00020000",
+      "ncf_s_raw_cleared": "0x00000000",
       "polls_to_normal": 1,
       "put_back": true,
       "reaction": "alarm",

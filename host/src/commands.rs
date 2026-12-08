@@ -776,6 +776,21 @@ pub static TABLE: &[Cmd] = &[
         e2::etpu_cbi,
     ),
     c(
+        &["e200", "results"],
+        &[
+            pos_opt("PROBE", File, "the probe's source: its `#@ n | name |` lines name the slots, `#@slots N` says how many"),
+            opt("--at", Addr, "ADDR", "the block (0x4007e800, session H's RES)"),
+            opt("--slots", Num, "N", "slots to read (the probe's count, else 200)"),
+            opt("--count", Num, "N", "reads of the block (1): with more, a line for each word that moves, with the time"),
+            opt("--every", Num, "MS", "between reads (100; 0: as fast as the probe goes)"),
+            flag("--all", "show unnamed slots that read 0 too"),
+        ],
+        JT,
+        Inspect,
+        "a probe's results block (magic, probe id, status, spare, then slots at +0x10 + 4n) read over Core0's Nexus with nothing halted, each slot named from the probe's source",
+        e2::results,
+    ),
+    c(
         &["e200", "etpu", "params"],
         &[
             pos("CH", Num, "the channel, 0-31"),

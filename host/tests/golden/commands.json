@@ -11423,6 +11423,128 @@
         {
           "args": [
             {
+              "help": "the probe's source: its `#@ n | name |` lines name the slots, `#@slots N` says how many",
+              "how": "posopt",
+              "name": "PROBE",
+              "type": "file"
+            },
+            {
+              "help": "the block (0x4007e800, session H's RES)",
+              "how": "opt",
+              "name": "--at",
+              "type": "address"
+            },
+            {
+              "help": "slots to read (the probe's count, else 200)",
+              "how": "opt",
+              "name": "--slots",
+              "type": "number"
+            },
+            {
+              "help": "reads of the block (1): with more, a line for each word that moves, with the time",
+              "how": "opt",
+              "name": "--count",
+              "type": "number"
+            },
+            {
+              "help": "between reads (100; 0: as fast as the probe goes)",
+              "how": "opt",
+              "name": "--every",
+              "type": "number"
+            },
+            {
+              "help": "show unnamed slots that read 0 too",
+              "how": "flag",
+              "name": "--all",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-etpuoff|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects, and left driven after (G7399)",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "with --tap-enable: let the pin go at the end, an input again so the board's pull decides (each rise of an MPC5777C's JCOMP sets NCF 9 about 1 time in 280)",
+              "how": "flag",
+              "name": "--tap-release",
+              "type": "text"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
+              "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
+              "how": "flag",
+              "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 results",
+          "level": "inspect",
+          "level_note": "",
+          "summary": "a probe's results block (magic, probe id, status, spare, then slots at +0x10 + 4n) read over Core0's Nexus with nothing halted, each slot named from the probe's source"
+        },
+        {
+          "args": [
+            {
               "help": "the channel, 0-31",
               "how": "pos",
               "name": "CH",

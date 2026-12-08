@@ -1,0 +1,54 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 results",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "at": "0x00800000",
+      "changes": [],
+      "magic": false,
+      "probe": "0xffffffff",
+      "reads": 1,
+      "slots": [
+        {
+          "name": "ran to the end",
+          "slot": 0,
+          "value": 4294967295
+        },
+        {
+          "name": null,
+          "slot": 1,
+          "value": 4294967295
+        },
+        {
+          "name": "the count / the control",
+          "slot": 2,
+          "value": 4294967295
+        },
+        {
+          "name": null,
+          "slot": 3,
+          "value": 4294967295
+        },
+        {
+          "name": null,
+          "slot": 4,
+          "value": 4294967295
+        },
+        {
+          "name": null,
+          "slot": 5,
+          "value": 4294967295
+        }
+      ],
+      "status": 4294967295
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

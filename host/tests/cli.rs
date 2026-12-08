@@ -181,6 +181,13 @@ protocols_files = [\"irq.toml\"]
 #define FS_ETPU_CRANK_LINK_1_OFFSET 0x0034
 #define FS_ETPU_ENG_POS_SYNC_STATUS_GLOBAL_OFFSET 0x0005
 ");
+    // a probe source's slot lines (session H's run.py format) for `e200 results` (G8874)
+    w("p999.s", b"#@slots 6
+#@ 0 | ran to the end | v == 0x999 |
+#@ 2 | the count | v > 0 |
+#@control 2 | the control | v == 0 |
+#@ * | all | True |
+");
     // a board file (docs/147 §147.7) for the f4 bench's part file
     w("board.csv", b"pin,test,net,expect,why\nPE9,yes,N1,,\nPE10,pull,N2,,a pull-up only\nPE11,skip,,,the debugger's\n");
     d
@@ -444,6 +451,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-etpu-params", &["e200", "etpu", "params", "1", "--names", "crank_auto.h", "--count", "3", "--every", "0", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-params-raw", &["e200", "etpu", "params", "2", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-params-off", &["e200", "etpu", "params", "1", "--fake", "e200z7-etpuoff", "--khz", "1000"]),
+    ("e200z7-results", &["e200", "results", "p999.s", "--at", "0x00800000", "--fake", "e200z7", "--khz", "1000"]),
     ("e200-set-spr", &["e200", "set-spr", "sprg0", "0x1234", "--fake", "e200z7", "--khz", "1000"]),
     ("e200-reset", &["e200", "reset", "--fake", "e200", "--khz", "1000"]),
     ("e200-reset-halt", &["e200", "reset", "--halt", "--fake", "e200", "--khz", "1000"]),
@@ -1122,6 +1130,40 @@ fn e200_safety_timeline_on_the_fake() {
         a.extend_from_slice(&["--fake", "e200z7", "--khz", "1000"]);
         assert_eq!(dory(&a).code, 2, "{bad:?}");
     }
+}
+
+/// `e200 results PROBE` on the fake (G8874): the slots named from the probe's lines, a block with no magic said so,
+/// unnamed zero slots counted rather than listed, and a source with no slot lines refused
+#[test]
+fn e200_results_on_the_fake() {
+    let d = std::env::temp_dir().join(format!("dory-results-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    let p = d.join("p999.s");
+    std::fs::write(&p, "#@slots 12
+#@ 0 | ran to the end | v == 0x999 |
+#@ 3 | the count | v > 0 |
+#@ * | all | True |
+").unwrap();
+    let ps = p.to_str().unwrap();
+    // the fake's SRAM reads ECC errors until written (as the part's), so its flash stands in for the block
+    let o = dory(&["e200", "results", ps, "--at", "0x00800000", "--count", "3", "--every", "0", "--fake", "e200z7", "--khz", "1000", "--json"]);
+    assert_eq!(o.code, 0, "{}", o.stdout);
+    let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+    let r = &j["result"];
+    assert_eq!(r["magic"], false, "{j}");
+    assert_eq!(r["slots"].as_array().unwrap().len(), 12, "{j}");
+    assert_eq!(r["slots"][3]["name"], "the count", "{j}");
+    assert_eq!(r["reads"], 3, "{j}");
+    let t = dory(&["e200", "results", ps, "--at", "0x00800000", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("no magic (0xffffffff)"), "{}", t.stdout);
+    assert!(t.stdout.contains("0xffffffff  4294967295  ran to the end"), "{}", t.stdout);
+    let e = dory(&["e200", "results", ps, "--fake", "e200z7", "--khz", "1000"]);
+    assert!(e.stderr.contains("not written since power-up"), "{}", e.stderr);
+    let q = d.join("plain.s");
+    std::fs::write(&q, "  e_li r3, 0
+").unwrap();
+    assert_eq!(dory(&["e200", "results", q.to_str().unwrap(), "--fake", "e200z7", "--khz", "1000"]).code, 2);
+    let _ = std::fs::remove_dir_all(&d);
 }
 
 /// `e200 gdbserver --cpu 1` with Core1 held in reset: it listens anyway, gdb's qSupported gets the reason as an error
