@@ -4096,6 +4096,9 @@ pub fn etpu_set(ctx: &mut Ctx) -> Result<(), Fail> {
     for q in ctx.all("--param").iter().map(|s| s.to_string()).collect::<Vec<_>>() {
         f.add_inline(&q).map_err(Fail::usage)?;
     }
+    for q in ctx.all("--global").iter().map(|s| s.to_string()).collect::<Vec<_>>() {
+        f.add_globals_inline(&q).map_err(Fail::usage)?;
+    }
     if f.names.is_empty() && f.globals.is_empty() {
         return Err(Fail::usage("set: the parameters go by name: give the function's etpu_<fn>_auto.h with --names, or name them with --param"));
     }
@@ -4270,6 +4273,9 @@ pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
     for q in ctx.all("--param").iter().map(|s| s.to_string()).collect::<Vec<_>>() {
         f.add_inline(&q).map_err(Fail::usage)?;
     }
+    for q in ctx.all("--global").iter().map(|s| s.to_string()).collect::<Vec<_>>() {
+        f.add_globals_inline(&q).map_err(Fail::usage)?;
+    }
     let count = ctx.num("--count").unwrap_or(1).clamp(1, 10_000);
     let every = std::time::Duration::from_millis(ctx.num("--every").unwrap_or(100) as u64);
     let cncr_at = e.4 + 0x10 * ch;
@@ -4372,11 +4378,31 @@ pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
             ctx.say(if f.names.is_empty() { "(raw words: --names with the function's etpu_<fn>_auto.h names them)".to_string() } else { format!("(raw words: no header in --names has function {cfs})") });
         }
     } else {
+        // with the frame's words no named parameter touches, raw, in offset order (G9207: a /LEN or NUM_PARMS
+        // past the last name)
+        let mut lines = vec![];
         for p in &ps {
             let v = ep::value(&frames[0], p);
             let vs = v.map(|v| format!("{v:#0w$x} ({v})", w = (p.bits / 4 + 2) as usize)).unwrap_or_else(|| "past the frame".into());
-            ctx.say(format!("  {:<32} +{:#04x} {:2}  {vs}", p.name, p.offset, p.bits));
+            lines.push((p.offset, format!("  {:<32} +{:#04x} {:2}  {vs}", p.name, p.offset, p.bits)));
             out.push(json!({"name": p.name, "offset": p.offset, "bits": p.bits, "value": v}));
+        }
+        let mut raw = vec![];
+        for (i, w) in frames[0].chunks(4).enumerate() {
+            let (lo, hi) = (4 * i as u32, 4 * i as u32 + 4);
+            if ps.iter().any(|p| p.offset < hi && p.offset + p.bits / 8 > lo) {
+                continue;
+            }
+            let v = u32::from_be_bytes([w[0], w[1], w[2], w[3]]);
+            lines.push((lo, format!("  {:<32} +{lo:#04x} 32  {v:#010x} (no name)", "")));
+            raw.push(json!({"offset": lo, "value": v}));
+        }
+        lines.sort_by_key(|l| l.0);
+        for (_, l) in lines {
+            ctx.say(l);
+        }
+        if !raw.is_empty() {
+            ctx.put("unnamed", raw);
         }
     }
     if !gl.is_empty() {

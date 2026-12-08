@@ -157,21 +157,29 @@ pub struct SetAt {
 /// Where a `--set` of `p` goes (G9165, G9169): a 24-bit one through the PSE mirror, a 32-bit one as itself, 8- and
 /// 16-bit ones as sub-word Nexus writes, RWD as SW37 found it (a byte in bits 7:0, a halfword's bytes swapped as a
 /// word's are). Err for a value too wide or an offset its size can't have
-/// `--param FN=N:NAME@OFF[/BITS][,...]` (G9176) as the header defines `Funcs::add` reads, for a function with no
+/// `--param FN=N[/LEN]:NAME@OFF[/BITS][,...]` (G9176) as the header defines `Funcs::add` reads, for a function with no
 /// `etpu_<fn>_auto.h` at hand: `CRANK=5:TOOTH_TIME@1,TEETH@4`. Sizes come from alignment as for a header, so
-/// a 4n offset is 8-bit only when 4n+1 is named too, unless /BITS says (G9200): `FLAGS@8/16`. Returns the defines
-/// and the names with a /BITS
+/// a 4n offset is 8-bit only when 4n+1 is named too, unless /BITS says (G9200): `FLAGS@8/16`. `/LEN` after
+/// the number is the frame's length in bytes, as NUM_PARMS (G9207). Returns the defines and the names with a /BITS
 pub fn inline_header(spec: &str) -> Result<(String, Vec<(String, String, u32)>), String> {
-    let bad = |m: &str| format!("--param {spec}: {m} (FN=N:NAME@OFF[/BITS][,NAME@OFF[/BITS]...])");
+    let bad = |m: &str| format!("--param {spec}: {m} (FN=N[/LEN]:NAME@OFF[/BITS][,NAME@OFF[/BITS]...])");
     let (head, list) = spec.split_once(':').ok_or_else(|| bad("no ':' before the parameters"))?;
     let (f, n) = head.split_once('=').ok_or_else(|| bad("no '=' between the function and its number"))?;
     let f = f.trim().to_ascii_uppercase();
+    let (n, len) = match n.split_once('/') {
+        Some((n, l)) => (n, Some(num(l.trim()).filter(|l| (1..0x400).contains(l)).ok_or_else(|| bad("/LEN is the frame's length in bytes"))?)),
+        None => (n, None),
+    };
     let n = num(n.trim()).filter(|n| *n < 32).ok_or_else(|| bad("the function number is 0-31"))?;
     if f.is_empty() || !f.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
         return Err(bad("the function's name is letters, digits and _"));
     }
     let mut t = format!("#define FS_ETPU_{f}_FUNCTION_NUMBER {n}
 ");
+    if let Some(l) = len {
+        t += &format!("#define FS_ETPU_{f}_NUM_PARMS {l}
+");
+    }
     let mut sized = vec![];
     for p in list.split(',').map(str::trim).filter(|p| !p.is_empty()) {
         let (name, off) = p.split_once('@').ok_or_else(|| bad(&format!("{p}: no '@' before the offset")))?;
@@ -186,7 +194,7 @@ pub fn inline_header(spec: &str) -> Result<(String, Vec<(String, String, u32)>),
         }
         if let Some(b) = bits {
             // the places set_target takes: 32 at 4n, 24 at 4n+1, 16 at 4n or 4n+2, 8 anywhere
-            if !matches!((b, off % 4), (32, 0) | (24, 1) | (16, 0 | 2) | (8, _)) {
+            if !fits(b, off) {
                 return Err(bad(&format!("{p}: {b} bits at offset {off:#x}: not a place the eTPU puts one")));
             }
             sized.push((f.clone(), name.clone(), b));
@@ -197,7 +205,45 @@ pub fn inline_header(spec: &str) -> Result<(String, Vec<(String, String, u32)>),
     Ok((t, sized))
 }
 
+/// Whether the eTPU puts a `bits`-bit value at byte offset `off`: 32 at 4n, 24 at 4n+1, 16 at 4n or 4n+2, 8 anywhere
+fn fits(bits: u32, off: u32) -> bool {
+    matches!((bits, off % 4), (32, 0) | (24, 1) | (16, 0 | 2) | (8, _))
+}
+
 impl Funcs {
+    /// `--global NAME@OFF[/BITS][,...]` (G9206): globals at SDM + offset without a header, sized by alignment among
+    /// every global's offset unless /BITS says
+    pub fn add_globals_inline(&mut self, spec: &str) -> Result<(), String> {
+        let bad = |m: &str| format!("--global {spec}: {m} (NAME@OFF[/BITS][,NAME@OFF[/BITS]...])");
+        let mut new = vec![];
+        for p in spec.split(',').map(str::trim).filter(|p| !p.is_empty()) {
+            let (name, off) = p.split_once('@').ok_or_else(|| bad(&format!("{p}: no '@' before the offset")))?;
+            let name = name.trim().to_ascii_uppercase();
+            if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+                return Err(bad(&format!("{p}: a name is letters, digits and _")));
+            }
+            let (off, bits) = match off.split_once('/') {
+                Some((o, b)) => (o, Some(num(b.trim()).filter(|b| [8, 16, 24, 32].contains(b)).ok_or_else(|| bad(&format!("{p}: /BITS is 8, 16, 24 or 32")))?)),
+                None => (off, None),
+            };
+            // SDM_AB is 16 KB (a global past it is a typo)
+            let off = num(off.trim()).filter(|o| *o < 0x4000).ok_or_else(|| bad(&format!("{p}: the offset is a byte offset in SDM")))?;
+            if let Some(b) = bits {
+                if !fits(b, off) {
+                    return Err(bad(&format!("{p}: {b} bits at offset {off:#x}: not a place the eTPU puts one")));
+                }
+            }
+            new.push((name, off, bits));
+        }
+        let all: Vec<u32> = self.globals.iter().map(|g| g.offset).chain(new.iter().map(|n| n.1)).collect();
+        for (name, off, bits) in new {
+            self.globals.retain(|g| g.name != name);
+            self.globals.push(Param { bits: bits.unwrap_or_else(|| bits_at(off, &all)), name, offset: off });
+        }
+        self.globals.sort_by_key(|p| (p.offset, p.name.clone()));
+        Ok(())
+    }
+
     /// One `--param` (G9176, G9200): its defines added, then any /BITS laid over the alignment's guess
     pub fn add_inline(&mut self, spec: &str) -> Result<(), String> {
         let (t, sized) = inline_header(spec)?;
@@ -244,6 +290,19 @@ mod tests {
         g.add_inline("crank=5:half@0/16,lo@2/16,byte@8/8,word@12").unwrap();
         let ps: Vec<(String, u32)> = g.params["CRANK"].iter().map(|p| (p.name.clone(), p.bits)).collect();
         assert_eq!(ps, [("HALF".into(), 16), ("LO".into(), 16), ("BYTE".into(), 8), ("WORD".into(), 32)]);
+        let mut h = super::Funcs::default();
+        h.add_inline("inj=4/16:c@4").unwrap();
+        assert_eq!(h.num_parms.get("INJ"), Some(&16));
+        assert_eq!(h.frame_len(Some("INJ")), 16);
+        h.add_globals_inline("sync@4,flags@8/16,tdc@0x11").unwrap();
+        let gs: Vec<(String, u32, u32)> = h.globals.iter().map(|p| (p.name.clone(), p.offset, p.bits)).collect();
+        assert_eq!(gs, [("SYNC".into(), 4, 32), ("FLAGS".into(), 8, 16), ("TDC".into(), 0x11, 24)]);
+        for b in ["x", "x@q", "x@1/32", "-@4", "x@0x4000"] {
+            assert!(h.add_globals_inline(b).is_err(), "{b}");
+        }
+        for b in ["inj=4/0:c@4", "inj=4/q:c@4"] {
+            assert!(super::inline_header(b).is_err(), "{b}");
+        }
         for b in ["crank:x@1", "crank=40:x@1", "crank=5", "crank=5:x", "cr-ank=5:x@1", "crank=5:x@q", "crank=5:x@1/16", "crank=5:x@2/32", "crank=5:x@0/12", "crank=5:x@3/24"] {
             assert!(super::inline_header(b).is_err(), "{b}");
         }

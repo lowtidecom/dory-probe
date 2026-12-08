@@ -49,6 +49,92 @@
           "offset": 52,
           "value": 16909060
         }
+      ],
+      "unnamed": [
+        {
+          "offset": 8,
+          "value": 0
+        },
+        {
+          "offset": 12,
+          "value": 0
+        },
+        {
+          "offset": 16,
+          "value": 0
+        },
+        {
+          "offset": 20,
+          "value": 0
+        },
+        {
+          "offset": 24,
+          "value": 0
+        },
+        {
+          "offset": 28,
+          "value": 0
+        },
+        {
+          "offset": 32,
+          "value": 0
+        },
+        {
+          "offset": 36,
+          "value": 0
+        },
+        {
+          "offset": 40,
+          "value": 0
+        },
+        {
+          "offset": 44,
+          "value": 0
+        },
+        {
+          "offset": 48,
+          "value": 0
+        },
+        {
+          "offset": 56,
+          "value": 0
+        },
+        {
+          "offset": 60,
+          "value": 0
+        },
+        {
+          "offset": 64,
+          "value": 0
+        },
+        {
+          "offset": 68,
+          "value": 0
+        },
+        {
+          "offset": 72,
+          "value": 0
+        },
+        {
+          "offset": 76,
+          "value": 0
+        },
+        {
+          "offset": 80,
+          "value": 0
+        },
+        {
+          "offset": 84,
+          "value": 0
+        },
+        {
+          "offset": 88,
+          "value": 0
+        },
+        {
+          "offset": 92,
+          "value": 0
+        }
       ]
     },
     "tck_khz": 1000,

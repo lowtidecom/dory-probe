@@ -11563,9 +11563,15 @@
               "type": "file"
             },
             {
-              "help": "FN=N:NAME@OFF[/BITS][,...]: a function's number and parameter offsets without a header (CRANK=5:TOOTH_TIME@1,TEETH@4); sizes by alignment as for --names unless /BITS (8, 16, 24, 32) says",
+              "help": "FN=N[/LEN]:NAME@OFF[/BITS][,...]: a function's number and parameter offsets without a header (CRANK=5:TOOTH_TIME@1,TEETH@4); sizes by alignment as for --names unless /BITS (8, 16, 24, 32) says; /LEN the frame's length in bytes",
               "how": "many",
               "name": "--param",
+              "type": "text"
+            },
+            {
+              "help": "NAME@OFF[/BITS][,...]: globals at SDM + offset without a header, sized as for --param",
+              "how": "many",
+              "name": "--global",
               "type": "text"
             },
             {
@@ -11703,9 +11709,15 @@
               "type": "file"
             },
             {
-              "help": "FN=N:NAME@OFF[/BITS][,...]: a function's number and parameter offsets without a header (CRANK=5:TOOTH_TIME@1,TEETH@4); sizes by alignment as for --names unless /BITS (8, 16, 24, 32) says",
+              "help": "FN=N[/LEN]:NAME@OFF[/BITS][,...]: a function's number and parameter offsets without a header (CRANK=5:TOOTH_TIME@1,TEETH@4); sizes by alignment as for --names unless /BITS (8, 16, 24, 32) says; /LEN the frame's length in bytes",
               "how": "many",
               "name": "--param",
+              "type": "text"
+            },
+            {
+              "help": "NAME@OFF[/BITS][,...]: globals at SDM + offset without a header, sized as for --param",
+              "how": "many",
+              "name": "--global",
               "type": "text"
             },
             {

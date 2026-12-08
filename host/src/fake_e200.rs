@@ -443,6 +443,8 @@ impl FakeE200 {
         let mut c1 = CoreRegs { ocmd: 0x202, dbsr: 0x1000_0000, run_pc: CORE1_PC, ..Default::default() };
         c1.sprs.insert(e200::spr::PVR, PVR);
         c1.sprs.insert(e200::spr::SVR, SVR);
+        // PIR: each core its own, Core0 0 (PIR39, G9174), Core1 1 (P42/P196); the z7's Core0 has 0 from new() (G9205)
+        c1.sprs.insert(e200::spr::PIR, 1);
         f.core1 = Some(Box::new(c1));
         // an RCHW at the BAM's second place (VLE, BOOTID 0x5A) and its image: `e_b .` at the start address
         f.poke_be(0x0002_0000, &[0x01, 0x5A, 0, 0, 0x00, 0x02, 0x00, 0x08, 0x78, 0, 0, 0]);

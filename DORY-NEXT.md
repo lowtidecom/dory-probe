@@ -1883,3 +1883,11 @@ Board left on stock (DV35 and TL35 end with `e200 reset` or read only).
 | G9202 | `etpu set` on a global (SDM + offset, here ENG_POS_SYNC_STATUS_GLOBAL, 24-bit, PSE at 0xc3fcc004): dry run, write, restore tested on the fake. No test covered it | tests/cli.rs |
 | G9203 | ES40 (m77-etpu's target and OK, dry run checked, pre-registered): P271's image, one `etpu set --restore` of eTPU_C ch2 INJ INJECTION_COUNTER = 0x5a (8-bit at 0xffe084a4) and P_INJECTION = 0x0a55a5 (PSE at 0xffe0c4a4). "With every write in, 0xffe084a4 read 0x5a0a55a5", the restores read 0x4d0 then 0x2, the frame 0x020004c8 0x020004d0 0x010004e0 0 before and after, params 0x02 / 0x0004d0, 7 commands rc 0; `e200 reset` after. So a byte write and a PSE write to one word in one command each keep the other's bytes | bench/mpc5777c/es40-*.sh, nexus-runs/es40-n40 |
 | G9204 | `--restore` now puts every write in first, reads each word with all of them in ("with every write in, ADDR read X"), then restores last first. Before, each parameter was restored before the next was written, so two in one word were never in at once | e200_cli.rs `etpu_set` |
+
+## N's forty-first list (G9205-G9208, 2026-12-08)
+
+| What | Result | Where |
+|---|---|---|
+| G9205 | Fake: each z7 core its own PIR, Core0 0 (PIR39), Core1 1 (P42/P196); Core1's read 0 before | fake_e200.rs |
+| G9206 | `--global NAME@OFF[/BITS][,...]` on `etpu params`/`etpu set`: globals at SDM + offset without a header, sized by alignment among all the globals unless /BITS, offsets under 0x4000 | e200_etpu_params.rs `add_globals_inline` |
+| G9207 | `--param FN=N/LEN:...`: the frame's length (NUM_PARMS), and `etpu params` now prints every frame word no named parameter touches as a raw "(no name)" word, in offset order (JSON `unnamed`), for headers too: CRANK's golden shows its unnamed tail | e200_cli.rs `etpu_params` |

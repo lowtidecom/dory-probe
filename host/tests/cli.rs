@@ -1131,6 +1131,20 @@ fn e200_etpu_params_watch_and_globals_on_the_fake() {
     let t = dory(&["e200", "etpu", "params", "1", "--names", "crank_auto.h", "--globals", "--fake", "e200z7", "--khz", "1000"]);
     assert!(t.stdout.contains("globals at 0xc3fc8000 + offset (8 bytes):"), "{}", t.stdout);
     assert!(t.stdout.contains("ENG_POS_SYNC_STATUS_GLOBAL               +0x05 24  0x000000 (0)"), "{}", t.stdout);
+    // --param /LEN (G9207): the frame past the last name as raw words, in offset order
+    let t = dory(&["e200", "etpu", "params", "2", "--engine", "c", "--param", "inj=4/16:injection_counter@4,p_injection@5", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("(16 bytes)") && t.stdout.contains("+0x00 32  0x020004c8 (no name)") && t.stdout.contains("+0x0c 32  0x00000000 (no name)"), "{}{}", t.stdout, t.stderr);
+    assert!(t.stdout.find("+0x00 32").unwrap() < t.stdout.find("INJECTION_COUNTER").unwrap(), "{}", t.stdout);
+    // --global (G9206): a 16-bit global named without a header, set and restored
+    let t = dory(&["e200", "etpu", "set", "2", "flags=0x1234", "--engine", "c", "--global", "flags@0x10/16", "--restore", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("FLAGS                            +0x10 16  0x0 --> 0x1234, reads 0x1234") && t.stdout.contains("0xffe08010 read 0x12340000"), "{}{}", t.stdout, t.stderr);
+    let bad = dory(&["e200", "etpu", "set", "2", "flags=1", "--engine", "c", "--global", "flags@0x11/32", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(bad.code == 2 && bad.stderr.contains("not a place the eTPU puts one"), "{}{}", bad.stdout, bad.stderr);
+    // PIR per core (G9205): Core0 0 as PIR39 read, Core1 1 as P42/P196 did
+    let t = dory(&["e200", "spr", "pir", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("pir (SPR 286) 0x00000000"), "{}{}", t.stdout, t.stderr);
+    let t = dory(&["e200", "spr", "pir", "--cpu", "1", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("pir (SPR 286) 0x00000001"), "{}{}", t.stdout, t.stderr);
     // a global (G9202): SDM + offset, not the frame; 24-bit so through PSE at 0xc3fcc004, and restored
     let t = dory(&["e200", "etpu", "set", "1", "eng_pos_sync_status_global=0x123", "--names", "crank_auto.h", "--dry-run", "--fake", "e200z7", "--khz", "1000"]);
     assert!(t.stdout.contains("ENG_POS_SYNC_STATUS_GLOBAL") && t.stdout.contains("through PSE (top byte not written) at 0xc3fcc004, RWD 0x00000123"), "{}{}", t.stdout, t.stderr);
