@@ -3,7 +3,8 @@
 //! CPBA and the function (CFS) from the channel's CnCR. The headers give each parameter's byte offset in the frame
 //! (`FS_ETPU_<FN>_<NAME>_OFFSET`), not its size, so the size comes from the eTPU's alignment: an offset at 4n+1 is a
 //! 24-bit value (the low three bytes of its word), 4n+2 16-bit, 4n+3 8-bit, and 4n 8-bit when 4n+1 is another
-//! parameter's offset, else 32-bit. `..._GLOBAL_OFFSET` names are globals, not the frame's, and are left out.
+//! parameter's offset, else 32-bit. `..._GLOBAL_OFFSET` names, and any define under a "Global Parameter"
+//! comment, are globals, not the frame's, and are left out.
 use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -46,17 +47,25 @@ pub fn bits_at(off: u32, all: &[u32]) -> u32 {
 impl Funcs {
     /// Adds one header's defines (several headers make one Funcs)
     pub fn add(&mut self, text: &str) {
-        let defs: Vec<(String, u32)> = text
+        // the headers put globals under a "Global Parameter Definitions" comment, and not every one of those has
+        // _GLOBAL in its name (Set 2's FUEL); "Channel Parameter Definitions" starts the frame's again
+        let mut global = false;
+        let defs: Vec<(String, u32, bool)> = text
             .lines()
             .filter_map(|l| {
+                if l.contains("Global Parameter") {
+                    global = true;
+                } else if l.contains("Channel Parameter") {
+                    global = false;
+                }
                 let w: Vec<&str> = l.split_whitespace().collect();
                 match w.as_slice() {
-                    ["#define", id, n, ..] => num(n).map(|n| (id.to_string(), n)),
+                    ["#define", id, n, ..] => num(n).map(|n| (id.to_string(), n, global)),
                     _ => None,
                 }
             })
             .collect();
-        for (id, n) in &defs {
+        for (id, n, _) in &defs {
             if let Some(f) = id.strip_suffix("_FUNCTION_NUMBER") {
                 let f = f.trim_start_matches("FS_ETPU_").trim_start_matches("FS_");
                 self.names.insert(*n, f.to_string());
@@ -66,14 +75,14 @@ impl Funcs {
         let mut fns: Vec<String> = self.names.values().cloned().collect();
         fns.sort_by_key(|f| std::cmp::Reverse(f.len()));
         let mut offs: BTreeMap<String, Vec<(String, u32)>> = BTreeMap::new();
-        for (id, n) in &defs {
+        for (id, n, global) in &defs {
             let Some(rest) = id.strip_prefix("FS_ETPU_") else { continue };
             if let Some(f) = fns.iter().find(|f| rest.strip_prefix(f.as_str()).is_some_and(|r| r.starts_with('_'))) {
                 let tail = &rest[f.len() + 1..];
                 if tail == "NUM_PARMS" {
                     self.num_parms.insert(f.clone(), *n);
                 } else if let Some(p) = tail.strip_suffix("_OFFSET") {
-                    if !p.ends_with("_GLOBAL") {
+                    if !p.ends_with("_GLOBAL") && !global {
                         offs.entry(f.clone()).or_default().push((p.to_string(), *n));
                     }
                 }
@@ -180,5 +189,25 @@ mod tests {
         assert_eq!(by("TOOTH_TIME"), Some((1, 24)));
         assert_eq!(by("STATE"), Some((0x1C, 8)));
         assert_eq!(f.frame_len(Some("CRANK")), 0x60);
+    }
+
+    /// EP33: FUEL's globals sit under a "Global Parameter Definitions" comment without _GLOBAL in their names, at the
+    /// same offsets as channel parameters (DROP_DEAD_ANGLE and INJECTION_TIME both 0x09); only the channel ones are
+    /// the frame's
+    #[test]
+    fn a_global_section_keeps_its_names_out_of_the_frame() {
+        let t = "#define FS_ETPU_FUEL_FUNCTION_NUMBER  2 
+#define FS_ETPU_FUEL_NUM_PARMS 0x0020 
+/* Global Parameter Definitions. */
+#define FS_ETPU_FUEL_DROP_DEAD_ANGLE_OFFSET 0x0009
+#define FS_ETPU_FUEL_RECALCULATION_OFFSET_ANGLE_OFFSET 0x0021
+/* Channel Parameter Definitions. */
+#define FS_ETPU_FUEL_CYLINDER_OFFSET_ANGLE_OFFSET 0x0001
+#define FS_ETPU_FUEL_INJECTION_TIME_OFFSET 0x0009
+";
+        let mut f = Funcs::default();
+        f.add(t);
+        let names: Vec<&str> = f.params["FUEL"].iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, vec!["CYLINDER_OFFSET_ANGLE", "INJECTION_TIME"]);
     }
 }

@@ -1,0 +1,9 @@
+$ dory e200 etpu params 6 --engine c --names /home/bench/set2h/etpu_crank_auto.h --names /home/bench/set2h/etpu_cam_auto.h --names /home/bench/set2h/etpu_toothgen_auto.h --names /home/bench/set2h/etpu_fuel_auto.h --names /home/bench/set2h/etpu_spark_auto.h --names /home/bench/set2h/etpu_knock_window_auto.h --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+eTPU_C ch6: CnCR 0x20030052, CFS 3 KNOCK_WINDOW, frame CPBA 0x52 at 0xffe08290 (24 bytes); over Core0's Nexus, the core halted, nothing halted
+  +0x00  0x02000221
+  +0x04  0x010002b0
+  +0x08  0x000005dc
+  +0x0c  0x000000c8
+  +0x10  0x00020d00
+  +0x14  0x000002c0
+(rc 0)

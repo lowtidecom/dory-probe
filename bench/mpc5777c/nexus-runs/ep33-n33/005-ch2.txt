@@ -1,0 +1,16 @@
+$ dory e200 etpu params 2 --engine c --names /home/bench/set2h/etpu_crank_auto.h --names /home/bench/set2h/etpu_cam_auto.h --names /home/bench/set2h/etpu_toothgen_auto.h --names /home/bench/set2h/etpu_fuel_auto.h --names /home/bench/set2h/etpu_spark_auto.h --names /home/bench/set2h/etpu_knock_window_auto.h --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+eTPU_C ch2: CnCR 0x21020048, CFS 2 FUEL, frame CPBA 0x48 at 0xffe08240 (36 bytes); over Core0's Nexus, the core halted, nothing halted
+  CYLINDER_OFFSET_ANGLE            +0x01 24  0x000000 (0)
+  INJECTION_START_ANGLE            +0x05 24  0x0003e8 (1000)
+  DROP_DEAD_ANGLE                  +0x09 24  0x002000 (8192)
+  INJECTION_TIME                   +0x09 24  0x002000 (8192)
+  INJECTION_NORMAL_END_ANGLE       +0x0d 24  0x000000 (0)
+  REAL_INJECTION_TIME              +0x0d 24  0x000000 (0)
+  COMPENSATION_TIME                +0x11 24  0x000221 (545)
+  TCR2_COUNTS_PER_ENGINE_CYCLE     +0x11 24  0x000221 (545)
+  CPU_REAL_INJECTION_TIME          +0x15 24  0x002000 (8192)
+  MINIMUM_INJECTION_TIME           +0x15 24  0x002000 (8192)
+  MINIMUM_OFF_TIME                 +0x19 24  0x32fa2f (3340847)
+  SUM_OF_INJECTION_TIME            +0x1d 24  0x013560 (79200)
+  RECALCULATION_OFFSET_ANGLE       +0x21 24  0x000258 (600)
+(rc 0)

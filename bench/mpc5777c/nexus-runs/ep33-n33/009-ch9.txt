@@ -1,0 +1,18 @@
+$ dory e200 etpu params 9 --engine c --names /home/bench/set2h/etpu_crank_auto.h --names /home/bench/set2h/etpu_cam_auto.h --names /home/bench/set2h/etpu_toothgen_auto.h --names /home/bench/set2h/etpu_fuel_auto.h --names /home/bench/set2h/etpu_spark_auto.h --names /home/bench/set2h/etpu_knock_window_auto.h --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+eTPU_C ch9: CnCR 0x20000040, CFS 0 CAM, frame CPBA 0x40 at 0xffe08200 (48 bytes); over Core0's Nexus, the core halted, nothing halted
+  STATE                            +0x00  8  0x01 (1)
+  EDGE_ANGLE                       +0x01 24  0x000577 (1399)
+  ERROR_STATUS                     +0x04  8  0x00 (0)
+  EDGE_TIME                        +0x05 24  0x61ba2b (6404651)
+  CRANK_CHANNEL                    +0x08  8  0x00 (0)
+  ANGLE_WINDOW_START_NEW           +0x09 24  0x000000 (0)
+  STATE_OLD                        +0x0c  8  0x01 (1)
+  ANGLE_WINDOW_START_HOST          +0x0d 24  0x000000 (0)
+  ANGLE_WINDOW_START               +0x11 24  0x000000 (0)
+  ANGLE_WINDOW_WIDTH_NEW           +0x15 24  0x00095f (2399)
+  ANGLE_WINDOW_WIDTH_HOST          +0x19 24  0x00095f (2399)
+  ANGLE_WINDOW_WIDTH               +0x1d 24  0x00095f (2399)
+  TCR2_COUNTS_PER_ENGINE_CYCLE     +0x21 24  0x000960 (2400)
+  ENGINE_CYCLE_0_COUNT             +0x25 24  0x025800 (153600)
+  ANGLE_START_COUNT                +0x29 24  0x000000 (0)
+(rc 0)

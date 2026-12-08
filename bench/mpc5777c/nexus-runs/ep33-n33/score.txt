@@ -1,0 +1,16 @@
+pre ncf_s ["0x00000000","0x00000c00"]
+rh (rc 0) | 
+load (rc 0) | ran from 0x4007e000, halted at the stop 
+st-a (rc 0) | eTPU_C (NSEDI ENGINE1): running (microPC and CFSR read 0 unless halted) 
+ch0 (rc 0) | eTPU_C ch0: CnCR 0x21010030, CFS 1 CRANK, frame CPBA 0x30 at 0xffe08180 (96 bytes); over Core0's Nexus, the core halted, nothing halted 
+ch2 (rc 0) | eTPU_C ch2: CnCR 0x21020048, CFS 2 FUEL, frame CPBA 0x48 at 0xffe08240 (36 bytes); over Core0's Nexus, the core halted, nothing halted 
+ch4 (rc 0) | eTPU_C ch4: CnCR 0x21050020, CFS 5 TOOTHGEN, frame CPBA 0x20 at 0xffe08100 (72 bytes); over Core0's Nexus, the core halted, nothing halted 
+ch5 (rc 0) | eTPU_C ch5: CnCR 0x2104004c, CFS 4 SPARK, frame CPBA 0x4c at 0xffe08260 (60 bytes); over Core0's Nexus, the core halted, nothing halted 
+ch6 (rc 0) | eTPU_C ch6: CnCR 0x20030052, CFS 3 KNOCK_WINDOW, frame CPBA 0x52 at 0xffe08290 (24 bytes); over Core0's Nexus, the core halted, nothing halted 
+ch9 (rc 0) | eTPU_C ch9: CnCR 0x20000040, CFS 0 CAM, frame CPBA 0x40 at 0xffe08200 (48 bytes); over Core0's Nexus, the core halted, nothing halted 
+crank5 (rc 0) | eTPU_C ch0: CnCR 0x21010030, CFS 1 CRANK, frame CPBA 0x30 at 0xffe08180 (96 bytes); over Core0's Nexus, the core halted, nothing halted 5 reads in 0.43 s: 3 changed 
+raw2 (rc 0) | eTPU_C ch2: CnCR 0x21020048, CFS 2, frame CPBA 0x48 at 0xffe08240 (64 bytes); over Core0's Nexus, the core halted, nothing halted 
+st-b (rc 0) | eTPU_C (NSEDI ENGINE1): running (microPC and CFSR read 0 unless halted) 
+loaded ncf_s ["0x00000000","0x00000c00"]
+end (rc 0) | reset, running (OSR 0x000 []) 
+end ncf_s ["0x00000000","0x00000c00"]
