@@ -18,12 +18,7 @@
         }
       },
       "idcode": "0x1837701d",
-      "readings": [
-        {
-          "count": 0,
-          "t_s": 0
-        }
-      ],
+      "readings": [],
       "reread": 0,
       "saturated": false,
       "seconds": 0,

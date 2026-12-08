@@ -434,7 +434,9 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-status-cpu1-ncf42", &["e200", "status", "--cpu", "1", "--fake", "e200z7-ncf42", "--khz", "1000"]),
     ("e200-halt-both-not-mpc5777c", &["e200", "halt", "--both", "--fake", "e200", "--khz", "1000"]),
     ("e200-pcfifo-not-z7", &["e200", "pcfifo", "--fake", "e200", "--khz", "1000"]),
-    ("e200z7-count-dac", &["e200", "count", "--dac", "0x40000100", "--write", "--seconds", "0.01", "--every", "0.005", "--word", "0x3000", "--fake", "e200z7", "--khz", "1000"]),
+    // --every past --seconds: no readings whatever the machine's load (at 0.005 a loaded run's first sleep overshot
+    // the 10 ms window now and then, and the golden's one reading came back as none)
+    ("e200z7-count-dac", &["e200", "count", "--dac", "0x40000100", "--write", "--seconds", "0.01", "--every", "1", "--word", "0x3000", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-count-insns", &["e200", "count", "--insns", "--seconds", "0.01", "--every", "1", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-count-two-kinds", &["e200", "count", "--insns", "--irqs", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-nexus-watch-no-hit", &["e200", "nexus", "watch", "0x40000100", "--write", "--seconds", "0.01", "--fake", "e200z7", "--khz", "1000"]),
