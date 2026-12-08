@@ -5136,7 +5136,10 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
         if let Some(b) = skip.iter().find(|b| !known.contains(*b)) {
             return Err(Fail::usage(format!("periph: --skip {b}: no such block in the SVD")));
         }
-        regs.extend(m.regs.keys().filter(|k| !skip.contains(&au::block_of(k).to_ascii_uppercase())).cloned());
+        regs.extend(m.regs.keys().filter(|k| !skip.contains(&au::block_of(k).to_ascii_uppercase()) && !SURVEY_LEFT_OUT.contains(&au::block_of(k))).cloned());
+        for b in SURVEY_LEFT_OUT.iter().filter(|b| m.regs.keys().any(|k| au::block_of(k) == **b)) {
+            ctx.say(format!("{b}: left out, the password block (SV43 read PASS_CIN0 and got a bus error); `periph {b}` reads it by name"));
+        }
     }
     for n in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
         let u = n.to_ascii_uppercase();
@@ -5157,6 +5160,9 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
     ctx.put("idcode", hex(id));
     if id & 0x0FFF_FFFF != 0x0837_701D {
         return Err(Fail::usage(format!("periph: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    if !survey && blocks.contains("PASS") {
+        ctx.say("PASS: the password and life-cycle block, next to the censorship words; read only, and Dory has no write path to it");
     }
     let read = |j: J, ws: Vec<u32>| -> Result<(J, (BTreeMap<u32, u32>, Vec<(u32, String)>, bool)), Error> {
         on_core(j, 0, |o| {
@@ -5182,11 +5188,12 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
         return periph_survey(ctx, &m, j, &blocks, &halted);
     }
     let want: BTreeSet<String> = regs.iter().filter(|q| !halted.contains_key(au::block_of(q))).cloned().collect();
-    let (words, refused) = m.words_for(&want);
+    let present: BTreeSet<String> = want.iter().filter(|q| !m.absent.contains(*q)).cloned().collect();
+    let (words, refused) = m.words_for(&present);
     let (_j, (got, failed, core_halted)) = read(j, words.into_iter().collect())?;
     let all = ctx.flag("--all-fields");
     for (b, g) in &halted {
-        ctx.say(format!("{b}: not read, halted by {g} (1); a halted block's reads bus-error"));
+        ctx.say(format!("{b}: not read, halted by {g} (1); a halted block's reads bus-error{}", if m.name_gates.contains(b) { " (the gate from the field's name; the model has none)" } else { "" }));
     }
     let mut out = vec![];
     let mut order: Vec<&String> = want.iter().collect();
@@ -5194,6 +5201,11 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
     for q in order {
         let r = &m.regs[q];
         let digits = (r.size.div_ceil(4).max(1)) as usize;
+        if m.absent.contains(q) {
+            ctx.say(format!("{q:<28} {:#010x}  not read: absent in the model (a read bus-errors)", r.addr));
+            out.push(json!({"name": q, "addr": hex(r.addr), "skipped": "absent"}));
+            continue;
+        }
         if refused.contains(q) {
             ctx.say(format!("{q:<28} {:#010x}  not read: a read has a side effect", r.addr));
             out.push(json!({"name": q, "addr": hex(r.addr), "skipped": "read side effect"}));
@@ -5226,6 +5238,9 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
     ctx.put("halted_blocks", halted.keys().cloned().collect::<Vec<_>>());
     Ok(())
 }
+
+/// Blocks --survey leaves out unless named: PASS is the password and life-cycle block (no passwords touched)
+const SURVEY_LEFT_OUT: &[&str] = &["PASS"];
 
 /// The OSR bits that say Core0 has stopped running the image (WAIT isn't one: an image can wait for an interrupt)
 const SURVEY_STOPPED: u16 = e200::osr::DEBUG | e200::osr::CHKSTOP | e200::osr::HALT | e200::osr::STOP | e200::osr::RESET;
@@ -5292,8 +5307,9 @@ fn periph_survey(ctx: &mut Ctx, m: &dory_probe::e200_audit::Model, mut j: J, blo
     for (k, b) in chunk.iter().enumerate() {
         let b = b.to_string();
         if let Some(g) = halted.get(&b) {
-            ctx.say(format!("{b:<12} halted by {g} (1): not read"));
-            out.push(json!({"block": b, "halted_by": g}));
+            let by_name = m.name_gates.contains(&b);
+            ctx.say(format!("{b:<12} halted by {g} (1): not read{}", if by_name { " (the gate from the field's name; the model has none)" } else { "" }));
+            out.push(json!({"block": b, "halted_by": g, "gate_from_name": by_name}));
         } else {
             let mut rs: Vec<&String> = m.regs.keys().filter(|q| au::block_of(q) == b.as_str()).collect();
             rs.sort_by_key(|q| (m.regs[*q].addr, (*q).clone()));
@@ -5304,7 +5320,9 @@ fn periph_survey(ctx: &mut Ctx, m: &dory_probe::e200_audit::Model, mut j: J, blo
                 rs.insert(0, m.regs.keys().find(|k| *k == q).unwrap());
             }
             let effects: BTreeSet<String> = rs.iter().filter(|q| m.read_effects.contains(**q)).map(|q| q.to_string()).collect();
-            let order: Vec<String> = rs.iter().filter(|q| !effects.contains(**q)).map(|q| q.to_string()).collect();
+            // registers the model says aren't there (EQADC_TST, XBAR PRS5, M's sweep R): a read would bus-error
+            let gone: BTreeSet<String> = rs.iter().filter(|q| m.absent.contains(**q)).map(|q| q.to_string()).collect();
+            let order: Vec<String> = rs.iter().filter(|q| !effects.contains(**q) && !gone.contains(**q)).map(|q| q.to_string()).collect();
             let words: Vec<(String, Vec<u32>)> = order.iter().map(|q| (q.clone(), m.words_for(&BTreeSet::from([q.clone()])).0.into_iter().collect())).collect();
             let mdis_name = mdis.clone();
             let (j2, (got, err, off)) = on_core(j, 0, |o| {
@@ -5353,9 +5371,12 @@ fn periph_survey(ctx: &mut Ctx, m: &dory_probe::e200_audit::Model, mut j: J, blo
                 if !effects.is_empty() {
                     extra.push(format!("{} skipped (read side effect)", effects.len()));
                 }
+                if !gone.is_empty() {
+                    extra.push(format!("{} absent in the model", gone.len()));
+                }
                 let extra = if extra.is_empty() { String::new() } else { format!("; {}", extra.join(", ")) };
                 ctx.say(format!("{b:<12} {read:>3} read, {at_reset:>3} at reset, {:>3} not{shown}{extra}", differ.len()));
-                out.push(json!({"block": b, "read": read, "at_reset": at_reset, "differ": differ, "bus_error": err.as_ref().map(|(q, e)| json!({"register": q, "error": e})), "not_read": left, "side_effect_skipped": effects.into_iter().collect::<Vec<_>>()}));
+                out.push(json!({"block": b, "read": read, "at_reset": at_reset, "differ": differ, "bus_error": err.as_ref().map(|(q, e)| json!({"register": q, "error": e})), "not_read": left, "side_effect_skipped": effects.into_iter().collect::<Vec<_>>(), "absent": gone.into_iter().collect::<Vec<_>>()}));
             }
         }
         done = k + 1;
@@ -5430,6 +5451,12 @@ pub fn audit(ctx: &mut Ctx) -> Result<(), Fail> {
     let (j2, (gw, _, _)) = read(j, gate_words.into_iter().collect())?;
     j = j2;
     let halted: BTreeSet<String> = blocks.iter().filter(|b| m.halt_gate.get(*b).is_some_and(|g| m.field_value(g, &gw) == Some(1))).cloned().collect();
+    // G9218: how often the field-name safety net decided a block, so it shows when M's gates make it unneeded
+    let by_name: Vec<String> = halted.iter().filter(|b| m.name_gates.contains(*b)).cloned().collect();
+    if !by_name.is_empty() {
+        ctx.say(format!("halted by a gate from the SIU field's name, not the model: {} ({})", by_name.len(), by_name.join(" ")));
+    }
+    ctx.put("name_gates_used", by_name);
     let regs: BTreeSet<String> = judged.iter().flat_map(|(_, need)| need.iter()).filter(|q| !halted.contains(au::block_of(q))).map(|q| au::reg_of(q)).collect();
     let (words, refused) = m.words_for(&regs);
     let n_words = words.len();

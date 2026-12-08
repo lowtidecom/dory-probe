@@ -69,6 +69,9 @@ pub struct Model {
     pub absent: BTreeSet<String>,
     /// PERIPH -> the SIU field whose 1 halts it (SIU.HLT1.X)
     pub halt_gate: BTreeMap<String, String>,
+    /// the blocks in `halt_gate` only because an SIU_HLTn field has the block's name, the model giving them no gate
+    /// (G9218: SV43 read CSE and EBI with SIU_HLT1's CSE and EBI set; H's P403 saw such a read machine-check, G8530)
+    pub name_gates: BTreeSet<String>,
 }
 
 fn tag<'a>(line: &'a str, t: &str) -> Option<&'a str> {
@@ -264,6 +267,29 @@ pub fn load(hw: &Path, part: &str) -> Result<Model, String> {
             if f.access == "write-only" || (f.access.is_empty() && r.access == "write-only") {
                 m.not_stored.insert(format!("{rn}.{fname}"));
             }
+        }
+    }
+    // the model's other form of a gate: a `requires = "SIU.HLTn.X==0"` on the block's fields (M: CSE, EBI)
+    for r in &m.rules {
+        if let Some(g) = r.requires.as_deref().and_then(|q| q.strip_suffix("==0")).filter(|g| g.starts_with("SIU.HLT1.") || g.starts_with("SIU.HLT2.")) {
+            let b = block_of(&r.key).to_string();
+            if b != "SIU" && !m.halt_gate.contains_key(&b) && m.regs.contains_key(&reg_of(g)) {
+                m.halt_gate.insert(b, g.to_string());
+            }
+        }
+    }
+    // a safety net, not the model: an SIU_HLTn field named as a block is, where the model has no gate for it at all,
+    // taken as the gate and labelled so (G9218, the coordinator: a missed halt can machine-check the core, G8530)
+    let fields: Vec<String> = ["SIU.HLT1", "SIU.HLT2"].iter().filter_map(|r| m.regs.get(*r).map(|x| x.fields.keys().map(|f| format!("{r}.{f}")).collect::<Vec<_>>())).flatten().collect();
+    let blocks: BTreeSet<String> = m.regs.keys().map(|k| block_of(k).to_string()).collect();
+    for b in blocks {
+        if m.halt_gate.contains_key(&b) {
+            continue;
+        }
+        if let Some(f) = fields.iter().find(|f| f.rsplit('.').next().is_some_and(|n| n.eq_ignore_ascii_case(&b))) {
+            // (counted where it decides a read: `name_gates` is what the audit and the survey report)
+            m.halt_gate.insert(b.clone(), f.clone());
+            m.name_gates.insert(b);
         }
     }
     Ok(m)
