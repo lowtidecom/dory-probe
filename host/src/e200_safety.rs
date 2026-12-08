@@ -595,8 +595,8 @@ pub fn tick_changes(a: &Tick, b: &Tick, s: &Safety) -> Vec<String> {
     }
     if let (Some(x), Some(y)) = (a.stat, b.stat) {
         if x & 0x3F != y & 0x3F {
-            // STAT[5:4] is PhysicErrorPin (the EOUT pins as read): on the DEVB's stock image it flips 0x10/0x20 about
-            // every 25 ms in NORMAL (TL35), so a STAT line isn't always a state change
+            // STAT[5:4] is PhysicErrorPin (the EOUT pins as read): on the DEVB's stock image it flipped between 1 and 2
+            // at 454 of 500 samples in NORMAL (TL35), so a STAT line isn't always a state change
             l.push(format!("STAT {} -> {} ({x:#x} -> {y:#x}, PhysicErrorPin {} -> {}), XTMR {}", fccu_state(x), fccu_state(y), x >> 4 & 3, y >> 4 & 3, b.xtmr.map(|v| v.to_string()).unwrap_or_default()));
         }
     }
