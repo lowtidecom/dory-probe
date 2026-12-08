@@ -8697,6 +8697,12 @@
               "type": "decimal"
             },
             {
+              "help": "--watch: stop at the poll where NCF N goes from clear to set, and give its time",
+              "how": "opt",
+              "name": "--until-ncf",
+              "type": "number"
+            },
+            {
               "help": "clear these NCF status bits first (NCFK key, then 1 to each), and say which stayed clear",
               "how": "opt",
               "name": "--clear-ncf",

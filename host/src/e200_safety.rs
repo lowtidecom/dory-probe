@@ -492,15 +492,105 @@ pub fn changes(a: &Raw, b: &Raw, s: &Safety) -> Vec<String> {
     for (i, w) in s.status.iter().enumerate() {
         let (x, y) = (a.status.get(i).copied().flatten(), b.status.get(i).copied().flatten());
         if x != y {
-            out.push(format!("{}_{} {} --> {}", w.block, w.name, h(x), h(y)));
+            let why = y.map(|y| status_why(&w.block, &w.name, x.unwrap_or(0), y)).unwrap_or_default();
+            out.push(format!("{}_{} {} --> {}{}", w.block, w.name, h(x), h(y), if why.is_empty() { String::new() } else { format!(": {}", why.join(", ")) }));
         }
     }
     out
 }
 
+/// NCF `n` in a poll's NCF_S words: None when that word wasn't read
+pub fn ncf_set(r: &Raw, n: u32) -> Option<bool> {
+    r.ncf_s.get((n / 32) as usize).copied().flatten().map(|v| v >> (n % 32) & 1 != 0)
+}
+
+/// `--until-ncf` (G8870): NCF `n` set in `b` and not in `a` (clear, or not read there)
+pub fn ncf_rose(a: &Raw, b: &Raw, n: u32) -> bool {
+    ncf_set(a, n) != Some(true) && ncf_set(b, n) == Some(true)
+}
+
+/// FlexCAN ERRSR and the eTPU's MESR: the flags (bit, name, meaning), from the pinned SVD (G8870)
+const ERRSR_BITS: &[(u32, &str)] = &[
+    (19, "HANCEIF (host access, non-correctable)"),
+    (18, "FANCEIF (FlexCAN access, non-correctable)"),
+    (16, "CEIF (correctable)"),
+    (3, "HANCEIOF (overrun)"),
+    (2, "FANCEIOF (overrun)"),
+    (0, "CEIOF (overrun)"),
+];
+const MESR_BITS: &[(u32, &str)] = &[
+    (31, "DCERR (data, corrected)"),
+    (24, "DCOVR (data corrected, overrun)"),
+    (23, "CCERR (code, corrected)"),
+    (16, "CCOVR (code corrected, overrun)"),
+    (15, "DNCERR (data, non-correctable)"),
+    (8, "DNCOVR (data non-correctable, overrun)"),
+    (7, "CNCERR (code, non-correctable)"),
+    (0, "CNCOVR (code non-correctable, overrun)"),
+];
+
+/// What a change in one of the ECC report words means: the flags that came up, or where a FlexCAN error report points
+pub fn status_why(block: &str, name: &str, x: u32, y: u32) -> Vec<String> {
+    let up = |bits: &[(u32, &str)]| bits.iter().filter(|(n, _)| (y & !x) >> n & 1 != 0).map(|(_, w)| format!("{w} set")).collect::<Vec<_>>();
+    match (block.starts_with("FLEXCAN_"), block.starts_with("ETPU_"), name) {
+        (true, _, "ERRSR") => up(ERRSR_BITS),
+        (true, _, "RERRAR") => vec![format!(
+            "a {} error at RAM offset {:#06x}, read by {}",
+            if y >> 24 & 1 != 0 { "non-correctable" } else { "correctable" },
+            y & 0x3FFF,
+            // SAID[2] (bit 18): 1 the host (CPU), 0 FlexCAN itself; the SVD's text for SAID[1:0] is cut short
+            format!("{} (SAID {})", if y >> 18 & 1 != 0 { "the host" } else { "FlexCAN itself" }, y >> 16 & 7)
+        )],
+        (_, true, "MESR") => up(MESR_BITS),
+        _ => vec![],
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// --until-ncf's edge: clear (or unread) to set, in either NCF_S word; set to set and set to clear don't count
+    #[test]
+    fn an_ncf_rises_only_from_clear() {
+        let r = |s0: Option<u32>, s1: Option<u32>| Raw { ncf_s: [s0, s1], ..stock() };
+        assert!(ncf_rose(&r(Some(0), Some(0)), &r(Some(1 << 5), Some(0)), 5));
+        assert!(ncf_rose(&r(Some(0), None), &r(Some(0), Some(0x400)), 42));
+        assert!(!ncf_rose(&r(Some(0), Some(0x400)), &r(Some(0), Some(0x400)), 42));
+        assert!(!ncf_rose(&r(Some(0), Some(0x400)), &r(Some(0), Some(0)), 42));
+        assert!(!ncf_rose(&r(Some(0), Some(0)), &r(Some(1 << 6), Some(0)), 5));
+    }
+
+    /// G8870: the ECC report words say what came up, and a FlexCAN report where it points and who read it
+    #[test]
+    fn ecc_report_changes_are_named() {
+        assert_eq!(status_why("FLEXCAN_A", "ERRSR", 0, 0x0001_0000), vec!["CEIF (correctable) set"]);
+        assert_eq!(status_why("FLEXCAN_B", "ERRSR", 0x0001_0000, 0x0009_0000), vec!["HANCEIF (host access, non-correctable) set"]);
+        assert_eq!(status_why("FLEXCAN_C", "RERRAR", 0, 0x0104_0123), vec!["a non-correctable error at RAM offset 0x0123, read by the host (SAID 4)"]);
+        assert_eq!(status_why("FLEXCAN_C", "RERRAR", 0, 0x0000_0080), vec!["a correctable error at RAM offset 0x0080, read by FlexCAN itself (SAID 0)"]);
+        assert_eq!(status_why("ETPU_C", "MESR", 0, 0x8000_8000), vec!["DCERR (data, corrected) set", "DNCERR (data, non-correctable) set"]);
+        assert!(status_why("FLEXCAN_A", "MECR", 0, 1).is_empty());
+        assert!(status_why("STCU2", "ERR_STAT", 0, 1).is_empty());
+    }
+
+    /// The part file's new blocks: each word has a gate, and a set gate keeps its block unread (stock halts all six)
+    #[test]
+    fn the_ecc_blocks_are_gated() {
+        let s = &safety();
+        for b in ["FLEXCAN_A", "FLEXCAN_B", "FLEXCAN_C", "FLEXCAN_D", "ETPU_AB", "ETPU_C"] {
+            assert!(s.status_gates.iter().any(|g| g.block == b && g.name == "SIU_HLT1"), "{b}");
+            assert!(s.status.iter().any(|w| w.block == b), "{b}");
+        }
+        let r = Raw {
+            gates: s.status_gates.iter().map(|g| Some(if g.name == "SIU_HLT1" { 0x0C00_F000 } else { 0 })).collect(),
+            status: vec![Some(0); s.status.len()],
+            ..stock()
+        };
+        let t = status_lines(&r, s).join("
+");
+        assert!(t.contains("FLEXCAN_A not read: SIU_HLT1 0x0c00f000"), "{t}");
+        assert!(t.contains("ETPU_C   not read: SIU_HLT1 0x0c00f000"), "{t}");
+    }
 
     /// `inject` on the fake z7: the alarm run writes only what the owner's lift allows (TRANS_LOCK 0xBC alone, never
     /// PERMNT_LOCK, NMI_EN or EOUT_SIG_EN), never a reset reaction, and leaves the configuration as found

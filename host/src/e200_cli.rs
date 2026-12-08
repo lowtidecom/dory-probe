@@ -3069,9 +3069,17 @@ fn safety_watch(ctx: &mut Ctx, mut j: J, s: &dory_probe::parts::Safety, first: d
     let secs = ctx.float_or("--seconds", 0.0);
     let gap = Duration::from_millis(ctx.num_or("--interval-ms", 1000).max(10) as u64);
     let _ctrl_c = dory_probe::interrupt::arm();
+    // --until-ncf N (G8870): stop at the poll where NCF N goes from clear to set
+    let until = ctx.get("--until-ncf").map(|v| v.parse::<u32>().ok().filter(|n| *n < 64).ok_or_else(|| Fail::usage("--until-ncf: an NCF number, 0-63"))).transpose()?;
     for l in sf::report(&first, s).0 {
         ctx.say(l);
     }
+    if let Some(n) = until {
+        if sf::ncf_set(&first, n) == Some(true) {
+            ctx.say(format!("(NCF {n} is set already: --until-ncf waits for it to be cleared and set again)"));
+        }
+    }
+    let mut latched = None::<f64>;
     ctx.say(format!("watching every {} ms{}; only changes from here", gap.as_millis(), if secs > 0.0 { format!(" for {secs} s") } else { " until Ctrl-C".into() }));
     let t = Instant::now();
     let stamp = |el: f64| {
@@ -3118,7 +3126,19 @@ fn safety_watch(ctx: &mut Ctx, mut j: J, s: &dory_probe::parts::Safety, first: d
             ctx.say(&l);
             seen.push(json!({"seconds": (el * 10.0).round() / 10.0, "line": l}));
         }
+        let rose = until.is_some_and(|n| sf::ncf_rose(&good, &r, n));
         good = r;
+        if rose {
+            ctx.say(format!("{} NCF {} latched: stopping (--until-ncf)", stamp(el), until.unwrap_or(0)));
+            latched = Some(el);
+            break;
+        }
+    }
+    if until.is_some() {
+        ctx.put("ncf_latched_s", latched.map(|el| (el * 1000.0).round() / 1000.0));
+        if latched.is_none() {
+            ctx.say(format!("NCF {} didn't latch", until.unwrap_or(0)));
+        }
     }
     let el = t.elapsed().as_secs_f64();
     ctx.say(format!("{el:.1} s, {polls} polls ({failed} failed), {} change lines", seen.len()));
@@ -4926,6 +4946,9 @@ pub fn safety(ctx: &mut Ctx) -> Result<(), Fail> {
         ctx.put("cleared", out);
         r2
     };
+    if ctx.get("--until-ncf").is_some() && !ctx.flag("--watch") {
+        return Err(Fail::usage("safety: --until-ncf goes with --watch"));
+    }
     if ctx.flag("--watch") && ctx.flag("--panel") {
         return Err(Fail::usage("safety: --watch or --panel, not both"));
     }

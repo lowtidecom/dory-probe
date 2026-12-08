@@ -513,6 +513,7 @@ pub static TABLE: &[Cmd] = &[
             flag("--panel", "keep polling and redraw a few lines each time: FCCU state and EOUT pins, NCF_S, ERM, SWT_A/SWT_B with their counters, lockstep, RSR"),
             opt("--interval-ms", Num, "MS", "--watch, --panel: time between polls (1000)"),
             opt("--seconds", Float, "", "--watch, --panel: how long (0: until Ctrl-C)"),
+            opt("--until-ncf", Num, "N", "--watch: stop at the poll where NCF N goes from clear to set, and give its time"),
             opt("--clear-ncf", Text, "N,..", "clear these NCF status bits first (NCFK key, then 1 to each), and say which stayed clear"),
             opt("--ncf-table", File, "", "M's per-NCF ledger (dulse hw/docs/mpc5777c/ledger/fccu_ncf.toml; else DORY_NCF_TABLE): each set NCF's observed behaviour under its line"),
         ],

@@ -206,6 +206,142 @@ addr = 0xC3FBC0B4
 block = "PMC"
 name = "LVD_HVD_IE"
 addr = 0xC3FBC0BC
+# ECC reports of the RAMs with their own error logic (G8870, for H's injections into FlexCAN and eTPU RAM): FlexCAN's
+#   MECR and its report words (the pinned SVD's offsets 0xAE0-0xAFC; ERRSR's flags are w1c, only read here) and the
+#   eTPU's MECR and MESR (+0x100, +0x120). Each block is behind its SIU_HLT1 bit, which stock sets for all six (IC33:
+#   a halted block bus-errors).
+[[safety.status_gates]]
+block = "FLEXCAN_A"
+name = "SIU_HLT1"
+addr = 0xC3F909A4
+mask = 0x00001000
+why = "FLEXCAN_A is halted (SIU_HLT1.FLEXCANA) and a halted FlexCAN bus-errors"
+[[safety.status]]
+block = "FLEXCAN_A"
+name = "MECR"
+addr = 0xFFFC0AE0
+[[safety.status]]
+block = "FLEXCAN_A"
+name = "ERRSR"
+addr = 0xFFFC0AFC
+[[safety.status]]
+block = "FLEXCAN_A"
+name = "RERRAR"
+addr = 0xFFFC0AF0
+[[safety.status]]
+block = "FLEXCAN_A"
+name = "RERRDR"
+addr = 0xFFFC0AF4
+[[safety.status]]
+block = "FLEXCAN_A"
+name = "RERRSYNR"
+addr = 0xFFFC0AF8
+[[safety.status_gates]]
+block = "FLEXCAN_B"
+name = "SIU_HLT1"
+addr = 0xC3F909A4
+mask = 0x00002000
+why = "FLEXCAN_B is halted (SIU_HLT1.FLEXCANB) and a halted FlexCAN bus-errors"
+[[safety.status]]
+block = "FLEXCAN_B"
+name = "MECR"
+addr = 0xFFFC4AE0
+[[safety.status]]
+block = "FLEXCAN_B"
+name = "ERRSR"
+addr = 0xFFFC4AFC
+[[safety.status]]
+block = "FLEXCAN_B"
+name = "RERRAR"
+addr = 0xFFFC4AF0
+[[safety.status]]
+block = "FLEXCAN_B"
+name = "RERRDR"
+addr = 0xFFFC4AF4
+[[safety.status]]
+block = "FLEXCAN_B"
+name = "RERRSYNR"
+addr = 0xFFFC4AF8
+[[safety.status_gates]]
+block = "FLEXCAN_C"
+name = "SIU_HLT1"
+addr = 0xC3F909A4
+mask = 0x00004000
+why = "FLEXCAN_C is halted (SIU_HLT1.FLEXCANC) and a halted FlexCAN bus-errors"
+[[safety.status]]
+block = "FLEXCAN_C"
+name = "MECR"
+addr = 0xC3E60AE0
+[[safety.status]]
+block = "FLEXCAN_C"
+name = "ERRSR"
+addr = 0xC3E60AFC
+[[safety.status]]
+block = "FLEXCAN_C"
+name = "RERRAR"
+addr = 0xC3E60AF0
+[[safety.status]]
+block = "FLEXCAN_C"
+name = "RERRDR"
+addr = 0xC3E60AF4
+[[safety.status]]
+block = "FLEXCAN_C"
+name = "RERRSYNR"
+addr = 0xC3E60AF8
+[[safety.status_gates]]
+block = "FLEXCAN_D"
+name = "SIU_HLT1"
+addr = 0xC3F909A4
+mask = 0x00008000
+why = "FLEXCAN_D is halted (SIU_HLT1.FLEXCAND) and a halted FlexCAN bus-errors"
+[[safety.status]]
+block = "FLEXCAN_D"
+name = "MECR"
+addr = 0xC3E64AE0
+[[safety.status]]
+block = "FLEXCAN_D"
+name = "ERRSR"
+addr = 0xC3E64AFC
+[[safety.status]]
+block = "FLEXCAN_D"
+name = "RERRAR"
+addr = 0xC3E64AF0
+[[safety.status]]
+block = "FLEXCAN_D"
+name = "RERRDR"
+addr = 0xC3E64AF4
+[[safety.status]]
+block = "FLEXCAN_D"
+name = "RERRSYNR"
+addr = 0xC3E64AF8
+[[safety.status_gates]]
+block = "ETPU_AB"
+name = "SIU_HLT1"
+addr = 0xC3F909A4
+mask = 0x04000000
+why = "ETPU_AB is halted (SIU_HLT1.ETPUA) and a halted eTPU bus-errors"
+[[safety.status]]
+block = "ETPU_AB"
+name = "MECR"
+addr = 0xC3FC0100
+[[safety.status]]
+block = "ETPU_AB"
+name = "MESR"
+addr = 0xC3FC0120
+[[safety.status_gates]]
+block = "ETPU_C"
+name = "SIU_HLT1"
+addr = 0xC3F909A4
+mask = 0x08000000
+why = "ETPU_C is halted (SIU_HLT1.ETPUC) and a halted eTPU bus-errors"
+[[safety.status]]
+block = "ETPU_C"
+name = "MECR"
+addr = 0xFFE00100
+[[safety.status]]
+block = "ETPU_C"
+name = "MESR"
+addr = 0xFFE00120
 
 [edma]
 instances = [["eDMA_A", 0xFFF44000], ["eDMA_B", 0xFFF54000]]

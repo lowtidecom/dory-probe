@@ -1057,6 +1057,25 @@ fn e200_safety_watch_on_the_fake() {
     assert!(t.stdout.contains("watching every 100 ms for 0.3 s; only changes from here"), "{}", t.stdout);
 }
 
+/// `safety --watch --until-ncf N` (G8870): an NCF that never latches runs the watch out and says so, JSON null; one set
+/// from the start is noted (it waits for a clear and a set); without --watch it's refused. The ECC words are in the report
+#[test]
+fn e200_safety_until_ncf_on_the_fake() {
+    let o = dory(&["e200", "safety", "--watch", "--seconds", "0.3", "--interval-ms", "100", "--until-ncf", "5", "--fake", "e200z7", "--khz", "1000", "--json"]);
+    assert_eq!(o.code, 0, "{}", o.stdout);
+    let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+    assert!(j["result"]["ncf_latched_s"].is_null(), "{j}");
+    let t = dory(&["e200", "safety", "--watch", "--seconds", "0.3", "--interval-ms", "100", "--until-ncf", "42", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("(NCF 42 is set already: --until-ncf waits for it to be cleared and set again)"), "{}", t.stdout);
+    assert!(t.stdout.contains("NCF 42 didn't latch"), "{}", t.stdout);
+    assert!(t.stdout.contains("FLEXCAN_A MECR 0x800c0080  ERRSR 0x00000000"), "{}", t.stdout);
+    assert!(t.stdout.contains("ETPU_C   MECR 0x00000000  MESR 0x00000000"), "{}", t.stdout);
+    let bad = dory(&["e200", "safety", "--until-ncf", "5", "--fake", "e200z7", "--khz", "1000"]);
+    assert_eq!(bad.code, 2, "{}", bad.stdout);
+    let bad = dory(&["e200", "safety", "--watch", "--until-ncf", "64", "--fake", "e200z7", "--khz", "1000"]);
+    assert_eq!(bad.code, 2, "{}", bad.stdout);
+}
+
 /// `e200 gdbserver --cpu 1` with Core1 held in reset: it listens anyway, gdb's qSupported gets the reason as an error
 /// reply (gdb prints it) and '?' says nothing runs (gdb gives up), then it fails with the same reason (G8066)
 #[test]

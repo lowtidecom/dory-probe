@@ -805,6 +805,11 @@ impl FakeE200 {
                 }
                 return (n == 4 && a.is_multiple_of(4)).then(|| self.intc.get(&a).copied().unwrap_or(0));
             }
+            // FlexCAN A-D's memory error words (safety's ECC report, G8870) at their reset values: MECR 0x800C_0080, the
+            // reports 0; the rest of FlexCAN isn't in the fake
+            if [0xFFFC_0000u32, 0xFFFC_4000, 0xC3E6_0000, 0xC3E6_4000].iter().any(|b| (b + 0xAE0..b + 0xB00).contains(&a)) {
+                return (n == 4 && a.is_multiple_of(4)).then_some(if a & 0xFFF == 0xAE0 { 0x800C_0080 } else { 0 });
+            }
             // XBIC, PCU and SSCM as the DEVB read them on stock (SP30/SP30b 2026-12-07); the PCU's and SSCM's gaps bus-error
             if (0xFFF0_8000..0xFFF0_8010).contains(&a) {
                 return (n == 4 && a.is_multiple_of(4)).then_some(if a == 0xFFF0_8000 { 0xFFFF_0000 } else { 0 });
