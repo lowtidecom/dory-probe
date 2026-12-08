@@ -1,0 +1,3 @@
+$ dory e200 run-ram etpu-probe/p271_an4907-cut.bin --at 0x40074000 --entry 0x4007e000 --swt-off --json
+{"command":"e200 run-ram","elapsed_ms":6806,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"at":"0x40074000","bam_mmu":true,"bytes":42880,"entry":"0x4007e000","idcode":"0x1837701d","redone_slowly":4,"running":true},"tck_khz":6000,"warnings":[]}
+(rc 0)

@@ -1,0 +1,6 @@
+$ dory e200 nexus read 0xFFE08EFC 12
+0xffe08efc: 0x00000000
+0xffe08f00: 0x00000000
+0xffe08f04: 0x00000000
+(the core running)
+(rc 0)

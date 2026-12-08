@@ -1,0 +1,6 @@
+$ dory e200 etpu set 2 scratch=0xa5a5a5a5 --engine c --global scratch@0xf00 --restore
+eTPU_C ch2: CnCR 0x21040094, CFS 4, frame at 0xffe084a0; over Core0's Nexus, nothing halted
+  SCRATCH                          +0xf00 32  0x0 --> 0xa5a5a5a5, reads 0xa5a5a5a5
+    restored 0x0, reads 0x0
+  with every write in, 0xffe08f00 read 0xa5a5a5a5 (before the restores)
+(rc 0)

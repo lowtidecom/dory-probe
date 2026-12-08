@@ -1,0 +1,5 @@
+$ dory e200 etpu set 2 scratch=0xa5a5a5a5 --engine c --global scratch@0xf00 --dry-run
+eTPU_C ch2: CnCR 0x21040094, CFS 4, frame at 0xffe084a0; over Core0's Nexus, nothing halted
+  SCRATCH                          +0xf00 32  0x0 --> 0xa5a5a5a5: a 32-bit write at 0xffe08f00, RWD 0xa5a5a5a5, the word's bytes 0xffffffff
+(--dry-run: nothing written)
+(rc 0)
