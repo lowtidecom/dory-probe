@@ -3197,12 +3197,15 @@ fn safety_timeline(ctx: &mut Ctx, mut j: J, s: &dory_probe::parts::Safety, first
         ms: f64,
         latched: Option<(u32, u32)>,
         error: Option<String>,
+        redone: u32,
+        dwell: usize,
     }
     let (_, run) = on_core(&mut j, 0, |o| {
         let cr = o.nexus_read_words(stm, 1, dory_probe::e200_nexus::Size::Word)?[0];
         let t = Instant::now();
         let first = sf::tick(o, s, stm + 4, ops, cmu)?;
-        let mut r = Run { cr, first: first.clone(), last: first.clone(), seen: vec![], n: 1, spans: vec![first.stm1.wrapping_sub(first.stm0)], gaps: vec![], ms: 0.0, latched: None, error: None };
+        let redone0 = o.redone;
+        let mut r = Run { cr, first: first.clone(), last: first.clone(), seen: vec![], n: 1, spans: vec![first.stm1.wrapping_sub(first.stm0)], gaps: vec![], ms: 0.0, latched: None, error: None, redone: 0, dwell: 0 };
         loop {
             if dory_probe::interrupt::hit() || (secs > 0.0 && t.elapsed().as_secs_f64() >= secs) || (count > 0 && r.n >= count) {
                 break;
@@ -3234,6 +3237,7 @@ fn safety_timeline(ctx: &mut Ctx, mut j: J, s: &dory_probe::parts::Safety, first
             }
         }
         r.ms = t.elapsed().as_secs_f64() * 1000.0;
+        (r.redone, r.dwell) = (o.redone - redone0, o.each_dwell);
         Ok(r)
     })?;
     let words = |x: &sf::Tick| {
@@ -3282,6 +3286,11 @@ fn safety_timeline(ctx: &mut Ctx, mut j: J, s: &dory_probe::parts::Safety, first
         span.map(|v| v.to_string()).unwrap_or("-".into()),
         gap.map(|v| v.to_string()).unwrap_or("-".into())
     ));
+    if run.redone > 0 {
+        ctx.say(format!("{} words read again alone (RWCS without DV when read back); the wait before reading it back ended at {} TCKs", run.redone, run.dwell));
+    }
+    ctx.put("words_redone", run.redone);
+    ctx.put("each_dwell_tcks", run.dwell);
     ctx.put("stm_cr", hex(run.cr));
     ctx.put("sample_count", run.n);
     ctx.put("ms", (run.ms * 10.0).round() / 10.0);

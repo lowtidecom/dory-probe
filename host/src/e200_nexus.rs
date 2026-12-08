@@ -751,6 +751,9 @@ fn read_each_bulk<J: Jtag>(o: &mut Once<J>, addrs: &[u32]) -> Result<Vec<u32>, E
         st.dr(&bits(a as u128, 32), 0);
         st.dr(&bits(reg::RWCS as u128 * 2 + 1, 8), 0);
         st.dr(&bits((rwcs::AC | rwcs::SZ_WORD | 1 << rwcs::CNT_SHIFT) as u128, 32), 0);
+        if o.each_dwell > 0 {
+            st.dwell(o.each_dwell);
+        }
         st.dr(&bits(reg::RWCS as u128 * 2, 8), 0);
         st.dr(&[false; 32], 32);
         st.dr(&bits(reg::RWD as u128 * 2, 8), 0);
@@ -768,13 +771,22 @@ fn read_each_bulk<J: Jtag>(o: &mut Once<J>, addrs: &[u32]) -> Result<Vec<u32>, E
         return Err(err(format!("Nexus reads: the engine gave {} bits for {} words", b.len(), addrs.len())));
     }
     let mut out = Vec::with_capacity(addrs.len());
+    let mut late = false;
     for (acc, &a) in b.chunks(64).zip(addrs) {
         let word = |k: usize| acc[32 * k..32 * (k + 1)].iter().enumerate().fold(0u32, |v, (j, &x)| if x { v | 1 << j } else { v });
         let s = word(0);
         if s & rwcs::ERR != 0 {
             return Err(Error::Fault(format!("Nexus read at {a:#010x}: bus error (RWCS {s:#010x})")));
         }
-        out.push(if s & rwcs::DV == 0 { o.nexus_read_from_slow(a, vec![], 1, Size::Word)?[0] } else { word(1).swap_bytes() });
+        if s & rwcs::DV == 0 {
+            late = true;
+            out.push(o.nexus_read_from_slow(a, vec![], 1, Size::Word)?[0]);
+        } else {
+            out.push(word(1).swap_bytes());
+        }
+    }
+    if late {
+        o.each_dwell = (2 * o.each_dwell).clamp(8, 512);
     }
     Ok(out)
 }

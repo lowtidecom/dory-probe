@@ -607,6 +607,9 @@ pub struct Once<J: Jtag> {
     pub busy_pad: usize,
     /// The most `busy_pad` goes to: 16 (0 turns the pacing off)
     pub busy_pad_max: usize,
+    /// Idle TCKs `nexus_read_each` puts between starting an access and reading RWCS back on the engine: doubled
+    /// (8 to 512) after a batch in which a word didn't have DV yet (G8873)
+    pub each_dwell: usize,
 }
 
 impl<J: Jtag> Once<J> {
@@ -638,7 +641,7 @@ impl<J: Jtag> Once<J> {
             }
             return Err(err(format!("the JTAGC's IR captured {cap:#07b}, not 0bxxx01: not a JTAGC, or no target")));
         }
-        let mut o = Once { j, sw_debug, entry: None, saved: vec![], safe_pc: 0, exec_pc: None, timeout: Duration::from_millis(500), last_osr: Osr(0), redone: 0, once_id: 0, aux_ir, halt_gate: None, halts: 0, zero_padded: vec![], busy_pad: 0, busy_pad_max: 16 };
+        let mut o = Once { j, sw_debug, entry: None, saved: vec![], safe_pc: 0, exec_pc: None, timeout: Duration::from_millis(500), last_osr: Osr(0), redone: 0, once_id: 0, aux_ir, halt_gate: None, halts: 0, zero_padded: vec![], busy_pad: 0, busy_pad_max: 16, each_dwell: 0 };
         let s = o.status()?;
         if !s.valid() {
             return Err(err(format!("OnCE status {s} hasn't its fixed 0b001: the OnCE TAP didn't answer")));
