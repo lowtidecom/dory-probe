@@ -524,6 +524,7 @@ pub static TABLE: &[Cmd] = &[
             opt("--skip", Text, "BLOCK,..", "--survey: leave these blocks out"),
             opt("--from", Text, "BLOCK", "--survey: start at this block (the blocks go in name order; the last line says where the next chunk starts)"),
             opt("--max-blocks", Num, "N", "--survey: at most N blocks this run"),
+            opt("--hold", Text, "SIU.HLTn.X", "set this one SIU_HLT1/HLT2 field for the read and wait on SIU_HLTACKn, then clear it and wait again, HLT and HLTACK read back (G9401); a write, never a core's bit or the NPC's, never with REACM2; no ack in 50 reads clears the request and stops"),
         ],
         JT,
         Inspect,

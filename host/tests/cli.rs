@@ -1098,6 +1098,17 @@ fn e200_periph_on_the_fake() {
     assert!(t.stdout.contains("MODY         halted by SIU.HLT1.MODY (1): not read (the gate from the field's name; the model has none)"), "{}", t.stdout);
     let t = dory(&["e200", "periph", "mody", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]);
     assert!(t.code == 0 && t.stdout.contains("MODY: not read, halted by SIU.HLT1.MODY (1)") && !t.stdout.contains("MODY.CR "), "{}{}", t.stdout, t.stderr);
+    // --hold (G9401): one SIU_HLTn field set for the read; MODU completes MODV's two-field gate, so MODV is halted while
+    // it's held and the block isn't read; then the field is cleared and HLT read back as found
+    let t = dory(&["e200", "periph", "modv,modx", "--hold", "SIU.HLT1.MODU", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.code == 0 && t.stdout.contains("SIU.HLT1.MODU set (0x8000e333 -> 0x8000e337), acked after 1 reads") && t.stdout.contains("MODV: not read, halted by SIU.HLT1.MODY && SIU.HLT1.MODU (each 1)"), "{}{}", t.stdout, t.stderr);
+    assert!(t.stdout.contains("SIU.HLT1.MODU cleared: ack gone after 1 reads, HLT 0x8000e333 and HLTACK 0x8000e333 after (as found)") && t.stdout.contains("MODX.MCR "), "{}", t.stdout);
+    let t = dory(&["e200", "periph", "modv", "--hold", "SIU.HLT1.MODY", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.code == 0 && t.stdout.contains("SIU.HLT1.MODY was already 1 (0x8000e333): nothing written"), "{}{}", t.stdout, t.stderr);
+    for (h, why) in [("SIU.HLT1.CORE1", "never a core's bit"), ("SIU.HLT1.NOPE", "no one-bit field NOPE"), ("SIU.MIDR.X", "one field of SIU.HLT1 or SIU.HLT2")] {
+        let bad = dory(&["e200", "periph", "modv", "--hold", h, "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]);
+        assert!(bad.code == 2 && bad.stderr.contains(why), "{h}: {}{}", bad.stdout, bad.stderr);
+    }
     // and the audit counts the safety net's uses (the coordinator: visible when M's gates make it unneeded)
     let t = dory(&["e200", "audit", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000", "--json"]);
     let j: Value = serde_json::from_str(t.stdout.trim()).unwrap();

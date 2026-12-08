@@ -602,8 +602,8 @@ impl FakeE200 {
                     None => false,
                 };
                 lvl as u8
-            } else if (0xC3F9_09C0..0xC3F9_09C4).contains(&x) {
-                // SIU_HLTACK2 acks SIU_HLT2 at once (G9211)
+            } else if (0xC3F9_09C0..0xC3F9_09C4).contains(&x) || (0xC3F9_09A8..0xC3F9_09AC).contains(&x) {
+                // SIU_HLTACK2 acks SIU_HLT2 at once (G9211), SIU_HLTACK1 SIU_HLT1 (G9401)
                 self.siu.get(&(x - 4)).copied().unwrap_or(0)
             } else {
                 self.siu.get(&x).copied().unwrap_or(0)

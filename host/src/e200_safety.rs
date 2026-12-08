@@ -470,9 +470,9 @@ pub fn stcu_base(s: &Safety) -> Option<u32> {
 }
 
 /// G9211: SIU_HLTACK2 is the word after SIU_HLT2 (RM §8.2.44-45, 0x9BC and 0x9C0)
-const HLTACK_AFTER_HLT: u32 = 4;
+pub const HLTACK_AFTER_HLT: u32 = 4;
 /// HLTACK reads before giving up on a halt bit's ack
-const HLTACK_READS: usize = 50;
+pub const HLTACK_READS: usize = 50;
 
 /// What `safety --unhalt-stcu` did to SIU_HLT2's STCU bit
 #[derive(Debug, Clone, Default, serde::Serialize)]
@@ -519,6 +519,58 @@ pub fn with_stcu_unhalted<J: Jtag, T>(o: &mut Once<J>, s: &Safety, f: impl FnOnc
         None => Err(Error::Transport(format!("--unhalt-stcu: SIU_HLTACK2 still showed the STCU2 halted after {HLTACK_READS} reads; SIU_HLT2 put back to {h:#010x}"))),
         Some(t) => Ok((t?, u)),
     }
+}
+
+/// `periph --hold` (G9401): one SIU_HLTn field set for the length of a read, as found before and after
+#[derive(Debug, Clone, Default, serde::Serialize)]
+pub struct Held {
+    /// SIU_HLTn as found
+    pub hlt: u32,
+    /// the field was already 1, so nothing was written
+    pub already: bool,
+    /// HLTACKn reads until its bit showed the halt, and until it cleared again after the release
+    pub acked_after: Option<usize>,
+    pub released_after: Option<usize>,
+    /// SIU_HLTn and SIU_HLTACKn read after the release
+    pub hlt_after: Option<u32>,
+    pub ack_after: Option<u32>,
+}
+
+/// Set one SIU_HLTn field (`mask`) at `hlt` and wait on SIU_HLTACKn (the word after) for it, at most
+/// [`HLTACK_READS`] reads. Nothing is written when it's already set
+pub fn halt_set<J: Jtag>(o: &mut Once<J>, hlt: u32, mask: u32) -> Result<Held, Error> {
+    let rd = |o: &mut Once<J>, a: u32| o.nexus_read_words(a, 1, Size::Word).map(|w| w[0]);
+    let h = rd(o, hlt)?;
+    let mut x = Held { hlt: h, already: h & mask != 0, ..Default::default() };
+    if x.already {
+        return Ok(x);
+    }
+    o.nexus_write_words(hlt, &[h | mask], Size::Word)?;
+    for i in 1..=HLTACK_READS {
+        if rd(o, hlt + HLTACK_AFTER_HLT)? & mask != 0 {
+            x.acked_after = Some(i);
+            break;
+        }
+    }
+    Ok(x)
+}
+
+/// Undo [`halt_set`]: SIU_HLTn back to the value found, wait on the ack to clear, read both back
+pub fn halt_release<J: Jtag>(o: &mut Once<J>, hlt: u32, mask: u32, x: &mut Held) -> Result<(), Error> {
+    let rd = |o: &mut Once<J>, a: u32| o.nexus_read_words(a, 1, Size::Word).map(|w| w[0]);
+    if x.already {
+        return Ok(());
+    }
+    o.nexus_write_words(hlt, &[x.hlt], Size::Word)?;
+    for i in 1..=HLTACK_READS {
+        if rd(o, hlt + HLTACK_AFTER_HLT)? & mask == 0 {
+            x.released_after = Some(i);
+            break;
+        }
+    }
+    x.hlt_after = rd(o, hlt).ok();
+    x.ack_after = rd(o, hlt + HLTACK_AFTER_HLT).ok();
+    Ok(())
 }
 
 /// The [[safety.status]] words, a line a block in the part file's order: `STCU2    ERR_STAT 0x... LBS 0x...`.

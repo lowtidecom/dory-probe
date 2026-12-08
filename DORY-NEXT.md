@@ -1928,3 +1928,16 @@ The coordinator's follow-up to SV43: do the RM and the model explain the ten bus
 | G9218 | Gates from both forms in the model (Halted transitions and `requires SIU.HLTn.X==0`), `absent` registers skipped (`periph`, `--survey`, `audit`). Kept at the coordinator's word: a labelled safety net, an SIU_HLTn field named as a block is its gate when the model has none, counted by `audit` (`name_gates_used`); decides nothing with dulse's model today. `--survey` leaves PASS out; `periph PASS` says it's read only, no write path. Fake: a fixture SIU.HLT1.MODY over the fake's HLT2 word | e200_audit.rs `load` (`name_gates`), e200_cli.rs `periph`, `periph_survey`, `audit` |
 | G9219 | SV44 on stock, read-only, one lock: SV43's chunks 1 and 2 again on fbcbe0a. CSE and EBI named halted by SIU.HLT1.CSE/EBI from the model (no field-name label), EQADC_A/B skip TST and read their other 79 registers without an error, EIM still stops at EICHD2_WORD2 (the bench model hasn't M's absent yet): 5 bus-error stops down to 1. Core running, safety unchanged, all rc 0 | bench/mpc5777c/sv44.sh, nexus-runs/sv44-n44 |
 | G9400 | M's IGF_0/1 gates are two fields in one store (`write SIU.HLT1.ETPUC=1 && SIU.HLT1.EMIOS0=1`, ETPUA with EMIOS1 for IGF_1; built on SV43's bus errors). Dory read the whole string as one field, which never reads 1, so it would never have counted them halted. Now a gate is one or more fields, halted when each is 1, said as "(each 1)". Fake: MODZ (both bits 1, halted) and MODV (one bit 0, read) | e200_audit.rs `load`, `gate_regs`, `gate_closed` |
+
+## N's forty-fifth list (G9401-G9404, 2026-12-08)
+
+The coordinator's list 45: the IGF one-bit comparison M asked for (approved as G6-reversible), the SDM ECC watch with
+eTPU, SV44's chunk 2 again once M lands, then the oldest open MPC5777C item here that runs within G4 (probe pacing,
+G8470).
+
+| What | Result | Where |
+|---|---|---|
+| G9401 | `periph NAMES --hold SIU.HLTn.X`: one block bit held while it reads (set, wait for HLTACK, read, write HLT back as found, wait for the ack to go). Refuses core bits, NPC, REACM2, more than one field and `--survey`; an already-set bit writes nothing; no ack means clear and fail. IG45 pre-registered with M's prediction: from `reset --halt`, ETPUC alone, IGF_0.MCR0 still reads (its gate needs EMIOS0 too) and IGF_1 reads; HLT1/HLTACK1 back as found; 3 boots. Fake: HLTACK1 mirrors HLT1 | e200_cli.rs `periph`, e200_safety.rs `halt_set`, `halt_release`; bench/mpc5777c/ig45.sh |
+| G9402 | (waits on eTPU's SDM ECC injection) | |
+| G9403 | (waits on M landing EIM absent and the EBI/CSE transitions) | |
+| G9404 | (probe pacing, G8470) | |

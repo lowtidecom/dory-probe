@@ -5117,6 +5117,7 @@ pub fn stcu(ctx: &mut Ctx) -> Result<(), Fail> {
 /// --survey (G9214): every block, one line each
 pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
     use dory_probe::e200_audit as au;
+    use dory_probe::e200_safety as sf;
     use dory_probe::e200_multi::on_core;
     use std::collections::{BTreeMap, BTreeSet};
     let hw = ctx.get("--model").map(std::path::PathBuf::from).or_else(|| std::env::var_os("DULSE_HW").map(std::path::PathBuf::from)).ok_or_else(|| Fail::usage("periph: --model DULSE/hw (or DULSE_HW): a dulse checkout's hw directory, for the SVD"))?;
@@ -5155,6 +5156,27 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
         return Err(Fail::usage("periph: NAMES, e.g. SIU.HLT2 or STM_A, or --survey"));
     }
     let blocks: BTreeSet<String> = regs.iter().map(|q| au::block_of(q).to_string()).collect();
+    // --hold SIU.HLTn.X (G9401, the coordinator's G6 terms): one block field, never a core's or the NPC's, never with
+    // REACM2 (it machine-checks under the eTPU's halt, G7605/G7606), not with --survey
+    let hold: Option<(String, u32, u32)> = match ctx.get("--hold") {
+        None => None,
+        Some(h) => {
+            let h = h.trim().to_ascii_uppercase();
+            let (reg, field) = h.rsplit_once('.').ok_or_else(|| Fail::usage("periph: --hold SIU.HLT1.X or SIU.HLT2.X"))?;
+            if survey || h.contains(',') || !(reg == "SIU.HLT1" || reg == "SIU.HLT2") {
+                return Err(Fail::usage("periph: --hold takes one field of SIU.HLT1 or SIU.HLT2, and not with --survey"));
+            }
+            if ["CORE0", "CORE1", "NPC", "HLT1", "HLT2"].contains(&field) {
+                return Err(Fail::usage(format!("periph: --hold {h}: never a core's bit or the NPC's")));
+            }
+            if blocks.iter().any(|b| b == "REACM2") {
+                return Err(Fail::usage("periph: --hold isn't for REACM2, which machine-checks under the eTPU's halt (G7605/G7606)"));
+            }
+            let r = m.regs.get(reg).ok_or_else(|| Fail::usage(format!("periph: no {reg} in the SVD")))?;
+            let f = r.fields.get(field).filter(|f| f.width == 1).ok_or_else(|| Fail::usage(format!("periph: {reg} has no one-bit field {field}")))?;
+            Some((h.clone(), r.addr, 1u32 << f.lsb))
+        }
+    };
     let mut j = engine(ctx)?;
     let id = e200::idcode(&mut j)?;
     ctx.put("idcode", hex(id));
@@ -5178,6 +5200,20 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
             Ok((got, failed, o.status()?.debug()))
         })
     };
+    let mut held = None;
+    if let Some((h, a, mask)) = &hold {
+        let (j2, mut x) = on_core(j, 0, |o| sf::halt_set(o, *a, *mask))?;
+        j = j2;
+        if x.already {
+            ctx.say(format!("{h} was already 1 ({:#010x}): nothing written", x.hlt));
+        } else if x.acked_after.is_none() {
+            let (_j, ()) = on_core(j, 0, |o| sf::halt_release(o, *a, *mask, &mut x))?;
+            return Err(Fail::new("timeout", format!("periph: --hold {h}: the ack never came in {} reads; the request cleared, {} now {}", sf::HLTACK_READS, h.rsplit_once('.').map_or(h.as_str(), |x| x.0), x.hlt_after.map(hex).unwrap_or_else(|| "not read".into()))));
+        } else {
+            ctx.say(format!("{h} set ({:#010x} -> {:#010x}), acked after {} reads", x.hlt, x.hlt | mask, x.acked_after.unwrap_or(0)));
+        }
+        held = Some(x);
+    }
     // the halt gates first, as the audit does: a halted block's accesses aren't served
     let gates: BTreeSet<String> = blocks.iter().filter_map(|b| m.halt_gate.get(b)).flat_map(|g| m.gate_regs(g)).collect();
     let (gate_words, _) = m.words_for(&gates);
@@ -5190,7 +5226,24 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
     let want: BTreeSet<String> = regs.iter().filter(|q| !halted.contains_key(au::block_of(q))).cloned().collect();
     let present: BTreeSet<String> = want.iter().filter(|q| !m.absent.contains(*q)).cloned().collect();
     let (words, refused) = m.words_for(&present);
-    let (_j, (got, failed, core_halted)) = read(j, words.into_iter().collect())?;
+    let (j, (got, failed, core_halted)) = read(j, words.into_iter().collect())?;
+    if let (Some((h, a, mask)), Some(mut x)) = (&hold, held) {
+        let (_j, ()) = on_core(j, 0, |o| sf::halt_release(o, *a, *mask, &mut x))?;
+        if !x.already {
+            let back = x.hlt_after == Some(x.hlt) && x.released_after.is_some();
+            ctx.say(format!(
+                "{h} cleared: ack gone after {}, HLT {} and HLTACK {} after{}",
+                x.released_after.map(|n| format!("{n} reads")).unwrap_or_else(|| format!("never ({} reads)", sf::HLTACK_READS)),
+                x.hlt_after.map(hex).unwrap_or_else(|| "not read".into()),
+                x.ack_after.map(hex).unwrap_or_else(|| "not read".into()),
+                if back { " (as found)" } else { ": NOT as found" }
+            ));
+            if !back {
+                ctx.warn(format!("{h}: SIU_HLTn not back as found ({:#010x})", x.hlt));
+            }
+        }
+        ctx.put("held", serde_json::to_value(&x).unwrap_or_default());
+    }
     let all = ctx.flag("--all-fields");
     for (b, g) in &halted {
         ctx.say(format!("{b}: not read, halted by {g} ({}); a halted block's reads bus-error{}", if g.contains("&&") { "each 1" } else { "1" }, if m.name_gates.contains(b) { " (the gate from the field's name; the model has none)" } else { "" }));
