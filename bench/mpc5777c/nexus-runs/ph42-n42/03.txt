@@ -1,0 +1,4 @@
+$ dory e200 periph stcu2 --model /home/bench/dulse-hw-n33b
+STCU2: not read, halted by SIU.HLT2.STCU (1); a halted block's reads bus-error
+over Core0's Nexus, the core running
+(rc 0)

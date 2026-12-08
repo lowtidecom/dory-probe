@@ -1,0 +1,17 @@
+$ dory e200 periph STM --model /home/bench/dulse-hw-n33b
+STM.CR                       0xfff3c000  0x00000000 (the reset value)
+STM.CNT                      0xfff3c004  0x00000000 (the reset value)
+STM.CCR0                     0xfff3c010  0x00000000 (the reset value)
+STM.CIR0                     0xfff3c014  0x00000000 (the reset value)
+STM.CMP0                     0xfff3c018  0x00000000 (the reset value)
+STM.CCR1                     0xfff3c020  0x00000000 (the reset value)
+STM.CIR1                     0xfff3c024  0x00000000 (the reset value)
+STM.CMP1                     0xfff3c028  0x00000000 (the reset value)
+STM.CCR2                     0xfff3c030  0x00000000 (the reset value)
+STM.CIR2                     0xfff3c034  0x00000000 (the reset value)
+STM.CMP2                     0xfff3c038  0x00000000 (the reset value)
+STM.CCR3                     0xfff3c040  0x00000000 (the reset value)
+STM.CIR3                     0xfff3c044  0x00000000 (the reset value)
+STM.CMP3                     0xfff3c048  0x00000000 (the reset value)
+over Core0's Nexus, the core running
+(rc 0)

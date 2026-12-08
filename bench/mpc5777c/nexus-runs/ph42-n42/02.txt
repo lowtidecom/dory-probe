@@ -1,0 +1,18 @@
+$ dory e200 periph SIU.HLT2,SIU.RSR --model /home/bench/dulse-hw-n33b
+SIU.RSR                      0xc3f9000c  0x40008080 (reset 0x00000000)
+    ERS                  [30]     0x1
+    WKPCFG               [15]     0x1
+    XOSC                 [7]      0x1
+SIU.HLT2                     0xc3f909bc  0x8000e333 (reset 0x00000000)
+    FEC                  [31]     0x1
+    SIPI                 [15]     0x1
+    CRC                  [14]     0x1
+    STCU                 [13]     0x1
+    SRX1                 [9]      0x1
+    SRX0                 [8]      0x1
+    PSI5B                [5]      0x1
+    PSI5A                [4]      0x1
+    MCANB                [1]      0x1
+    MCANA                [0]      0x1
+over Core0's Nexus, the core running
+(rc 0)

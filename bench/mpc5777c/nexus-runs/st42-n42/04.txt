@@ -1,0 +1,24 @@
+$ dory e200 safety --unhalt-stcu
+SIU_HLT2 0x8000e333: the STCU bit lifted for the read (HLTACK2 cleared after 1 reads), then put back (acked after 1 reads, HLT2 0x8000e333)
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+         Dory sets this: a debug halt of Core1 in lockstep (G7398); on stock it's also set after every reset while Core1 is held in reset, so it says nothing there
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+STCU2    RUN 0x00000000  RUNSW 0x00000000  INT_FLG 0x00000000  ERR_STAT 0x00000000  ERR_FM 0x00000000  LBS 0x00000000  LBE 0x00000000  LBSSW 0x00000000  LBESW 0x00000000
+XBIC     MCR 0xffff0000  ESR 0x00000000  EAR 0x00000000
+PCU      CESR 0x03000000  +10 0x00000000  +14 0x00000000  +20 0x00000000  +24 0x00000000  +30 0x00000000  +34 0x00000000
+SSCM     STATUS:MEMCONFIG 0x0e700020  +04 0x00000000
+PMC      REE 0x000000ff  REE_TD 0x0000003f  RES_TD 0x00000000  FIR 0x00000000  SELF_TEST 0x00030000  LVD_HVD_IE 0x00000000
+FLEXCAN_A not read: SIU_HLT1 0x5f38ff80, FLEXCAN_A is halted (SIU_HLT1.FLEXCANA) and a halted FlexCAN bus-errors
+FLEXCAN_B not read: SIU_HLT1 0x5f38ff80, FLEXCAN_B is halted (SIU_HLT1.FLEXCANB) and a halted FlexCAN bus-errors
+FLEXCAN_C not read: SIU_HLT1 0x5f38ff80, FLEXCAN_C is halted (SIU_HLT1.FLEXCANC) and a halted FlexCAN bus-errors
+FLEXCAN_D not read: SIU_HLT1 0x5f38ff80, FLEXCAN_D is halted (SIU_HLT1.FLEXCAND) and a halted FlexCAN bus-errors
+ETPU_AB  not read: SIU_HLT1 0x5f38ff80, ETPU_AB is halted (SIU_HLT1.ETPUA) and a halted eTPU bus-errors
+ETPU_C   not read: SIU_HLT1 0x5f38ff80, ETPU_C is halted (SIU_HLT1.ETPUC) and a halted eTPU bus-errors
+(rc 0)
