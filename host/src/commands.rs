@@ -414,7 +414,7 @@ pub static TABLE: &[Cmd] = &[
     c(&["e200", "spr"], &[pos("NAME", Text, "an SPR by name (mcsr, srr0, esr, ...) or decimal number")], JT, Inspect, "read one SPR of the halted core (a stuffed mfspr)", e2::spr),
     c(&["e200", "set-spr"], &[pos("NAME", Text, "an SPR by name or decimal number"), pos("VALUE", Num, "the value (MCSR, ESR and DBSR clear the bits written)")], JT, Debug, "write one SPR of the halted core (a stuffed mtspr), read back", e2::set_spr),
     c(&["e200", "set-pc"], &[pos("ADDR", Addr, "the new pc")], JT, Debug, "set the pc of the halted core", e2::set_pc),
-    c(&["e200", "reset"], &[flag("--halt", "into debug mode, at the reset vector"), flag("--entry", "an MPC5777C with --halt: on, through the BAM, to a stop on the first instruction at the RCHW's start address"), flag("--keep-mmu", "an e200z7 with --halt or --catch: leave the MMU as the reset left it (by default the BAM's map is written, RM Table 51-2)"), flag("--catch", "an MPC5777C: no pulse; wait for the part's own next reset (SWT, software, FCCU) and halt at the reset vector, on the probe's engine (G9209)"), opt("--seconds", Float, "S", "with --catch: how long to wait for the reset (30)"), opt("--write", Text, "ADDR=VALUE", "with --catch: one Nexus word write from inside the probe's script just before the wait, the reset's trigger (SIU_SRCR 0xC3F90010=0x80000000, a software system reset)")], JT, Inspect, "reset the part", e2::reset),
+    c(&["e200", "reset"], &[flag("--halt", "into debug mode, at the reset vector"), flag("--entry", "an MPC5777C with --halt: on, through the BAM, to a stop on the first instruction at the RCHW's start address"), flag("--keep-mmu", "an e200z7 with --halt or --catch: leave the MMU as the reset left it (by default the BAM's map is written, RM Table 51-2)"), flag("--catch", "an MPC5777C: no pulse; wait for the part's own next reset (SWT, software, FCCU) and halt at the reset vector, on the probe's engine (G9209)"), opt("--seconds", Float, "S", "with --catch: how long to wait for the reset (30)"), opt("--write", Text, "ADDR=VALUE,..", "with --catch: Nexus word writes, in order, from inside the probe's script just before the wait: the reset's trigger (SIU_SRCR 0xC3F90010=0x80000000, a software system reset; or SWT_A's unlock, TO and CR, G9213)")], JT, Inspect, "reset the part", e2::reset),
     c(&["e200", "break"], &[pos("ADDR", Addr, "the instruction")], JT, Inspect, "an IAC breakpoint (kept until clear; a --tlr keeps it too, TL37)", e2::set_break),
     c(
         &["e200", "watchpoint"],
@@ -507,11 +507,21 @@ pub static TABLE: &[Cmd] = &[
         e2::pins_follow,
     ),
     c(
+        &["e200", "stcu"],
+        &[flag("--unhalt", "lift SIU_HLT2's STCU bit for the read, wait on SIU_HLTACK2, then put it back and wait again (H's P251 sequence); a write to SIU_HLT2, nothing written to the STCU2")],
+        JT,
+        Debug,
+        "an MPC5777C: what the self-test unit recorded (G9215): SIU_RSR's sources, whether JCOMP was already up, every STCU2 status word with ERR_STAT named, and per side (off-line, on-line) nothing recorded or what is set; over Core0's Nexus, nothing halted",
+        e2::stcu,
+    ),
+    c(
         &["e200", "periph"],
         &[
-            pos("NAMES", Text, "BLOCK or BLOCK.REG, comma separated (the SVD's names, case ignored), e.g. SIU.HLT2,STM_A"),
+            pos_opt("NAMES", Text, "BLOCK or BLOCK.REG, comma separated (the SVD's names, case ignored), e.g. SIU.HLT2,STM_A; none with --survey"),
             opt("--model", File, "DULSE/hw", "a dulse checkout's hw directory: the SVD and the protocols files (else DULSE_HW)"),
             flag("--all-fields", "every field, not only those that aren't 0"),
+            flag("--survey", "every block in the SVD instead of NAMES, a line each: registers read, how many still at reset, the ones that aren't, bus errors, and the blocks SIU_HLTn halts (G9214)"),
+            opt("--skip", Text, "BLOCK,..", "--survey: leave these blocks out"),
         ],
         JT,
         Inspect,

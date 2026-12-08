@@ -418,6 +418,57 @@ pub fn status_flags(block: &str, name: &str, v: u32) -> Vec<&'static str> {
     }
 }
 
+/// G9215: the STCU2 words `e200 stcu` reads, by offset from its base (RM §63.9, the pinned SVD): run state,
+/// configuration, flags, then the off-line and on-line (SW) LBIST and MBIST status and end words
+pub const STCU_WORDS: &[(&str, u32)] = &[
+    ("RUN", 0x00),
+    ("RUNSW", 0x04),
+    ("CFG", 0x0C),
+    ("WDG", 0x14),
+    ("INT_FLG", 0x18),
+    ("ERR_STAT", 0x24),
+    ("ERR_FM", 0x28),
+    ("LBS", 0x2C),
+    ("LBE", 0x30),
+    ("LBSSW", 0x34),
+    ("LBESW", 0x38),
+    ("MBSL", 0x44),
+    ("MBSM", 0x48),
+    ("MBSH", 0x4C),
+    ("MBEL", 0x50),
+    ("MBEM", 0x54),
+    ("MBEH", 0x58),
+    ("MBSLSW", 0x5C),
+    ("MBSMSW", 0x60),
+    ("MBSHSW", 0x64),
+    ("MBELSW", 0x68),
+    ("MBEMSW", 0x6C),
+    ("MBEHSW", 0x70),
+];
+
+/// What the STCU2's words say ran since its last reset (G9215): (off-line, on-line), each "nothing recorded" or the
+/// words that aren't 0 and ERR_STAT's flags for that side. ERR_STAT's low half is the off-line test's, its high half
+/// (the *SW flags) the on-line's (RM §63.9.8)
+pub fn stcu_verdict(w: &[(&str, u32)]) -> (String, String) {
+    let get = |n: &str| w.iter().find(|(k, _)| *k == n).map(|(_, v)| *v).unwrap_or(0);
+    let side = |names: &[&str], err: u32| {
+        let set: Vec<String> = names.iter().filter(|n| get(n) != 0).map(|n| format!("{n} {:#010x}", get(n))).collect();
+        let flags: Vec<&str> = STCU_ERR_BITS.iter().filter(|(b, _)| err >> b & 1 != 0).map(|(_, n)| *n).collect();
+        if set.is_empty() && flags.is_empty() {
+            "nothing recorded".to_string()
+        } else {
+            [set.join(", "), flags.join(", ")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join("; ")
+        }
+    };
+    let e = get("ERR_STAT");
+    (side(&["LBS", "LBE", "MBSL", "MBSM", "MBSH", "MBEL", "MBEM", "MBEH"], e & 0xFFFF), side(&["RUNSW", "LBSSW", "LBESW", "MBSLSW", "MBSMSW", "MBSHSW", "MBELSW", "MBEMSW", "MBEHSW"], e & 0xFFFF_0000))
+}
+
+/// The STCU2's base: the part file's STCU2 status words start at its RUN (offset 0)
+pub fn stcu_base(s: &Safety) -> Option<u32> {
+    s.status.iter().find(|w| w.block == "STCU2" && w.name == "RUN").map(|w| w.addr)
+}
+
 /// G9211: SIU_HLTACK2 is the word after SIU_HLT2 (RM §8.2.44-45, 0x9BC and 0x9C0)
 const HLTACK_AFTER_HLT: u32 = 4;
 /// HLTACK reads before giving up on a halt bit's ack

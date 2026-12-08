@@ -1454,25 +1454,23 @@ fn catch_reset<J: dory_probe::e200::Jtag>(ctx: &mut Ctx, o: &mut Once<J>) -> Res
     let rsr_at = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.safety.as_ref().map(|s| s.siu_rsr)).ok_or_else(|| Fail::new("unsupported", "no [safety] siu_rsr in the mpc5777c part file"))?;
     let rsr = |o: &mut Once<J>| o.nexus_read_words(rsr_at, 1, dory_probe::e200_nexus::Size::Word).ok().map(|w| w[0]);
     let within = Duration::from_secs_f64(ctx.float_or("--seconds", 30.0));
-    let write = match ctx.get("--write") {
-        None => None,
-        Some(t) => {
-            let (a, v) = t.split_once('=').ok_or_else(|| Fail::usage(format!("--write {t}: ADDR=VALUE")))?;
-            let (a, v) = (crate::cli::num(a.trim()).map_err(|e| Fail::usage(format!("--write {t}: {e}")))?, crate::cli::num(v.trim()).map_err(|e| Fail::usage(format!("--write {t}: {e}")))?);
-            if a % 4 != 0 {
-                return Err(Fail::usage(format!("--write {a:#x}: a word address")));
-            }
-            Some((a, v))
+    let mut writes = vec![];
+    for t in ctx.get("--write").unwrap_or_default().split(',').map(str::trim).filter(|t| !t.is_empty()) {
+        let (a, v) = t.split_once('=').ok_or_else(|| Fail::usage(format!("--write {t}: ADDR=VALUE[,ADDR=VALUE..]")))?;
+        let (a, v) = (crate::cli::num(a.trim()).map_err(|e| Fail::usage(format!("--write {t}: {e}")))?, crate::cli::num(v.trim()).map_err(|e| Fail::usage(format!("--write {t}: {e}")))?);
+        if a % 4 != 0 {
+            return Err(Fail::usage(format!("--write {a:#x}: a word address")));
         }
-    };
+        writes.push((a, v));
+    }
     let was = rsr(o);
     ctx.say(format!("waiting up to {:.1} s for the part's own reset (nothing pulsed); SIU_RSR {}", within.as_secs_f64(), rsr_words(was)));
     ctx.put("rsr_before", was.map(hex));
-    if let Some((a, v)) = write {
-        ctx.say(format!("writing {v:#010x} to {a:#010x} from the probe's script, then waiting"));
-        ctx.put("write", json!({"addr": hex(a), "value": hex(v)}));
+    if !writes.is_empty() {
+        ctx.say(format!("writing {} from the probe's script, then waiting", writes.iter().map(|(a, v)| format!("{v:#010x} to {a:#010x}")).collect::<Vec<_>>().join(", ")));
+        ctx.put("writes", writes.iter().map(|(a, v)| json!({"addr": hex(*a), "value": hex(*v)})).collect::<Vec<_>>());
     }
-    let r = o.catch_reset(within, write);
+    let r = o.catch_reset(within, &writes);
     let now = rsr(o);
     ctx.put("rsr_after", now.map(hex));
     let e = match r {
@@ -5015,8 +5013,108 @@ pub fn edma(ctx: &mut Ctx) -> Result<(), Fail> {
     Ok(())
 }
 
+/// `e200 stcu` (G9215): what the STCU2 recorded, for H's PB2 design: SIU_RSR's sources, whether this command found
+/// JCOMP already up, every STCU2 status word and a verdict per side (off-line, on-line). Stock halts the STCU2
+/// (SIU_HLT2), so without `--unhalt` it says so and reads none of it
+pub fn stcu(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_multi::on_core;
+    use dory_probe::e200_nexus::Size;
+    use dory_probe::e200_safety as sf;
+    let s = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.safety.clone()).ok_or_else(|| Fail::new("unsupported", "no [safety] in the mpc5777c part file"))?;
+    let base = sf::stcu_base(&s).ok_or_else(|| Fail::new("unsupported", "no STCU2 RUN word in the part file's [[safety.status]]"))?;
+    let gate = s.status_gates.iter().find(|g| g.block == "STCU2").cloned().ok_or_else(|| Fail::new("unsupported", "no STCU2 gate in the part file"))?;
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("stcu: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    let unhalt = ctx.flag("--unhalt");
+    let read_all = |o: &mut Once<_>| -> Result<Vec<(&'static str, Option<u32>)>, Error> { Ok(sf::STCU_WORDS.iter().map(|(n, off)| (*n, o.nexus_read_words(base + off, 1, Size::Word).ok().map(|w| w[0]))).collect()) };
+    let (_, (rsr, hlt, words, u)) = on_core(&mut j, 0, |o| {
+        let rsr = o.nexus_read_words(s.siu_rsr, 1, Size::Word).ok().map(|w| w[0]);
+        let hlt = o.nexus_read_words(gate.addr, 1, Size::Word).ok().map(|w| w[0]);
+        if unhalt {
+            let (w, u) = sf::with_stcu_unhalted(o, &s, read_all)?;
+            Ok((rsr, hlt, Some(w), Some(u)))
+        } else if hlt.is_some_and(|h| h & gate.mask == 0) {
+            Ok((rsr, hlt, Some(read_all(o)?), None))
+        } else {
+            Ok((rsr, hlt, None, None))
+        }
+    })?;
+    // `engine` gave the freeze notice (and took tap_rose) if this command raised the pin
+    let rose = ctx.result.get("freeze_started").is_some_and(|v| v == &json!(true));
+    let jcomp = match ctx.bench.tap_enable {
+        None => "no --tap-enable: whether JCOMP is up isn't Dory's to say",
+        Some(_) if rose => "raised by this command (it wasn't up before)",
+        Some(_) => "already up when this command started",
+    };
+    let hx = |v: Option<u32>| v.map(|v| format!("{v:#010x}")).unwrap_or_else(|| "not read".into());
+    let srcs = rsr.map(sf::rsr_sources).unwrap_or_default();
+    ctx.say(format!("SIU_RSR {}{}", hx(rsr), if srcs.is_empty() { String::new() } else { format!(": {}", srcs.join(", ")) }));
+    ctx.say(format!("JCOMP: {jcomp}"));
+    ctx.put("rsr", rsr.map(hex));
+    ctx.put("rsr_sources", srcs);
+    ctx.put("jcomp", if ctx.bench.tap_enable.is_none() { "unknown" } else if rose { "raised" } else { "already_up" });
+    ctx.put("hlt2", hlt.map(hex));
+    if let Some(u) = &u {
+        ctx.say(format!(
+            "SIU_HLT2 {}: {}",
+            hx(u.hlt),
+            if u.lifted {
+                format!(
+                    "the STCU bit lifted for the read (HLTACK2 cleared after {} reads), then put back (acked after {} reads, HLT2 {})",
+                    u.acked_after.map(|n| n.to_string()).unwrap_or_else(|| "no".into()),
+                    u.reacked_after.map(|n| n.to_string()).unwrap_or_else(|| "NO".into()),
+                    hx(u.hlt_after)
+                )
+            } else {
+                "the STCU2 isn't halted, nothing lifted".to_string()
+            }
+        ));
+        if u.lifted && (u.reacked_after.is_none() || u.hlt_after != u.hlt) {
+            ctx.warn(format!("SIU_HLT2 isn't back as found: {} then {}", hx(u.hlt), hx(u.hlt_after)));
+        }
+        ctx.put("unhalt", serde_json::to_value(u).unwrap_or_default());
+    }
+    let Some(words) = words else {
+        ctx.say(format!("STCU2 not read: SIU_HLT2 {} halts it (stock sets the bit) and a halted STCU2 bus-errors; --unhalt lifts it for the read", hx(hlt)));
+        ctx.put("read", false);
+        return Ok(());
+    };
+    ctx.put("read", true);
+    let mut line = vec![];
+    let mut wj = serde_json::Map::new();
+    for (n, v) in &words {
+        let flags = v.map(|v| sf::status_flags("STCU2", n, v)).unwrap_or_default();
+        line.push(format!("{n} {}{}", hx(*v), if flags.is_empty() { String::new() } else { format!(" ({})", flags.join(", ")) }));
+        wj.insert(n.to_string(), json!(v.map(hex)));
+    }
+    for c in line.chunks(6) {
+        ctx.say(format!("  {}", c.join("  ")));
+    }
+    let failed: Vec<&str> = words.iter().filter(|(_, v)| v.is_none()).map(|(n, _)| *n).collect();
+    let got: Vec<(&str, u32)> = words.iter().filter_map(|(n, v)| v.map(|v| (*n, v))).collect();
+    let (off, on) = sf::stcu_verdict(&got);
+    ctx.say(format!("off-line self-test: {off}"));
+    ctx.say(format!("on-line self-test: {on}"));
+    if !failed.is_empty() {
+        ctx.warn(format!("not read (bus error): {}", failed.join(" ")));
+    }
+    ctx.put("words", serde_json::Value::Object(wj));
+    ctx.put("offline", off.clone());
+    ctx.put("online", on.clone());
+    ctx.put("offline_nothing", off == "nothing recorded" && failed.is_empty());
+    ctx.put("online_nothing", on == "nothing recorded" && failed.is_empty());
+    let e = got.iter().find(|(n, _)| *n == "ERR_STAT").map(|(_, v)| *v);
+    ctx.put("err_stat_flags", e.map(|e| sf::status_flags("STCU2", "ERR_STAT", e)).unwrap_or_default());
+    Ok(())
+}
+
 /// `e200 periph` (G9210): registers by SVD name, read over Core0's Nexus with the core running, decoded by field.
-/// The audit's model: halted blocks (SIU_HLTn) and registers with a read side effect are named, not read
+/// The audit's model: halted blocks (SIU_HLTn) and registers with a read side effect are named, not read.
+/// --survey (G9214): every block, one line each
 pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
     use dory_probe::e200_audit as au;
     use dory_probe::e200_multi::on_core;
@@ -5024,7 +5122,22 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
     let hw = ctx.get("--model").map(std::path::PathBuf::from).or_else(|| std::env::var_os("DULSE_HW").map(std::path::PathBuf::from)).ok_or_else(|| Fail::usage("periph: --model DULSE/hw (or DULSE_HW): a dulse checkout's hw directory, for the SVD"))?;
     let m = au::load(&hw, "mpc5777c").map_err(|e| Fail::new("unsupported", format!("periph: {e}")))?;
     let names = ctx.get("NAMES").unwrap_or_default().to_string();
+    let survey = ctx.flag("--survey");
+    let skip: BTreeSet<String> = ctx.get("--skip").unwrap_or_default().split(',').map(|x| x.trim().to_ascii_uppercase()).filter(|x| !x.is_empty()).collect();
+    if survey && !names.trim().is_empty() {
+        return Err(Fail::usage("periph: --survey reads every block, so no NAMES (--skip leaves blocks out)"));
+    }
+    if !skip.is_empty() && !survey {
+        return Err(Fail::usage("periph: --skip goes with --survey"));
+    }
     let mut regs: BTreeSet<String> = BTreeSet::new();
+    if survey {
+        let known: BTreeSet<String> = m.regs.keys().map(|k| au::block_of(k).to_ascii_uppercase()).collect();
+        if let Some(b) = skip.iter().find(|b| !known.contains(*b)) {
+            return Err(Fail::usage(format!("periph: --skip {b}: no such block in the SVD")));
+        }
+        regs.extend(m.regs.keys().filter(|k| !skip.contains(&au::block_of(k).to_ascii_uppercase())).cloned());
+    }
     for n in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
         let u = n.to_ascii_uppercase();
         let hit: Vec<String> = m.regs.keys().filter(|k| k.to_ascii_uppercase() == u || au::block_of(k).to_ascii_uppercase() == u).cloned().collect();
@@ -5035,8 +5148,8 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
         }
         regs.extend(hit);
     }
-    if regs.is_empty() {
-        return Err(Fail::usage("periph: NAMES, e.g. SIU.HLT2 or STM_A"));
+    if regs.is_empty() && !survey {
+        return Err(Fail::usage("periph: NAMES, e.g. SIU.HLT2 or STM_A, or --survey"));
     }
     let blocks: BTreeSet<String> = regs.iter().map(|q| au::block_of(q).to_string()).collect();
     let mut j = engine(ctx)?;
@@ -5068,6 +5181,55 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
     let want: BTreeSet<String> = regs.iter().filter(|q| !halted.contains_key(au::block_of(q))).cloned().collect();
     let (words, refused) = m.words_for(&want);
     let (_j, (got, failed, core_halted)) = read(j, words.into_iter().collect())?;
+    if survey {
+        // one line a block: what was read, how much of it is still at reset, what bus-errored (G9214)
+        let mut out = vec![];
+        let (mut n_read, mut n_diff, mut n_err) = (0usize, 0usize, 0usize);
+        for b in &blocks {
+            if let Some(g) = halted.get(b) {
+                ctx.say(format!("{b:<12} halted by {g} (1): not read"));
+                out.push(json!({"block": b, "halted_by": g}));
+                continue;
+            }
+            let mut rs: Vec<&String> = want.iter().filter(|q| au::block_of(q) == b.as_str()).collect();
+            rs.sort_by_key(|q| (m.regs[*q].addr, (*q).clone()));
+            let (mut at_reset, mut differ, mut errs, mut side) = (0usize, vec![], vec![], 0usize);
+            for q in &rs {
+                if refused.contains(*q) {
+                    side += 1;
+                    continue;
+                }
+                match m.reg_value(q, &got) {
+                    Some(v) if v == m.regs[*q].reset as u64 => at_reset += 1,
+                    Some(v) => differ.push(json!({"name": q, "value": format!("{v:#x}"), "reset": format!("{:#x}", m.regs[*q].reset)})),
+                    None => errs.push(q.to_string()),
+                }
+            }
+            let read = at_reset + differ.len();
+            (n_read, n_diff, n_err) = (n_read + read, n_diff + differ.len(), n_err + errs.len());
+            let names: Vec<&str> = differ.iter().filter_map(|d| d["name"].as_str()).map(|n| n.split_once('.').map_or(n, |x| x.1)).collect();
+            let shown = if names.is_empty() { String::new() } else { format!(": {}{}", names.iter().take(6).copied().collect::<Vec<_>>().join(" "), if names.len() > 6 { format!(" +{}", names.len() - 6) } else { String::new() }) };
+            let mut extra = vec![];
+            if !errs.is_empty() {
+                extra.push(format!("{} bus error{}", errs.len(), if errs.len() == 1 { "" } else { "s" }));
+            }
+            if side > 0 {
+                extra.push(format!("{side} skipped (read side effect)"));
+            }
+            let extra = if extra.is_empty() { String::new() } else { format!("; {}", extra.join(", ")) };
+            ctx.say(format!("{b:<12} {read:>3} read, {at_reset:>3} at reset, {:>3} not{shown}{extra}", differ.len()));
+            out.push(json!({"block": b, "read": read, "at_reset": at_reset, "differ": differ, "bus_errors": errs, "side_effect_skipped": side}));
+        }
+        ctx.say(format!(
+            "{} blocks, {} halted; {n_read} registers read, {n_diff} not at reset, {n_err} bus errors; over Core0's Nexus, the core {}",
+            blocks.len(),
+            halted.len(),
+            if core_halted { "halted" } else { "running" }
+        ));
+        ctx.put("blocks", out);
+        ctx.put("halted_blocks", halted.keys().cloned().collect::<Vec<_>>());
+        return Ok(());
+    }
     let all = ctx.flag("--all-fields");
     for (b, g) in &halted {
         ctx.say(format!("{b}: not read, halted by {g} (1); a halted block's reads bus-error"));

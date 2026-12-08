@@ -976,10 +976,10 @@ impl<J: Jtag> Once<J> {
     /// never pulsed. On the probe's engine, one script: the OSR polled with nothing written until it shows RESET, then
     /// [`rerequest_cmd`] again and again until DEBUG, as [`Once::reset_halt`] does after the pin. A host loop would
     /// be a USB round trip a round, too slow for the window after the reset, so no engine is refused. `within`: how
-    /// long to wait for the reset. `write`: one Nexus word written at the script's start (the reset's trigger, e.g.
-    /// SIU_SRCR SSR), so no USB round trip comes between it and the wait. Err if no reset came, or one came and the
+    /// long to wait for the reset. `writes`: Nexus words written in order at the script's start (the reset's trigger,
+    /// e.g. SIU_SRCR SSR, or SWT_A's unlock, TO and CR), so no USB round trip comes between them and the wait. Err if no reset came, or one came and the
     /// halt didn't land
-    pub fn catch_reset(&mut self, within: Duration, write: Option<(u32, u32)>) -> Result<Cpuscr, Error> {
+    pub fn catch_reset(&mut self, within: Duration, writes: &[(u32, u32)]) -> Result<Cpuscr, Error> {
         use crate::engine::Script;
         if !self.has_edbsr() {
             return Err(err("reset --catch: an e200z7 (MPC5777C) only"));
@@ -991,7 +991,7 @@ impl<J: Jtag> Once<J> {
         let poll = osr_poll_cmd(self.aux_ir);
         let cmd = rerequest_cmd(self.aux_ir);
         let mut s = Script::new();
-        if let Some((a, v)) = write {
+        for &(a, v) in writes {
             s.dap(crate::engine::NO_EMIT, &nexus_write_cmd(self.aux_ir, a, v));
         }
         s.wait(&poll, 1, IN_RESET_MASK, IN_RESET_VAL, us(within));

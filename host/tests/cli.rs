@@ -446,6 +446,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200-pins", &["e200", "pins", "445,440,EMIOS14", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-audit", &["e200", "audit", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-periph", &["e200", "periph", "crc", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-stcu", &["e200", "stcu", "--unhalt", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-audit-no-model", &["e200", "audit", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-intc", &["e200", "intc", "--model", "intc-hw", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-intc-no-model", &["e200", "intc", "--fake", "e200z7", "--khz", "1000"]),
@@ -1070,9 +1071,6 @@ fn e200_safety_watch_on_the_fake() {
     assert!(t.stdout.contains("watching every 100 ms for 0.3 s; only changes from here"), "{}", t.stdout);
 }
 
-/// `etpu params --watch` and `--globals` (G8871): the watch reads TOOTH_COUNT's word once a sample (the fake counts a
-/// read of it), a line per change, the values in JSON; the global comes from SDM + offset; a name that isn't one is
-/// refused before anything is read
 #[test]
 fn e200_periph_on_the_fake() {
     // G9210: a block by its SVD name, every register read and decoded; one register; a name that isn't there
@@ -1084,6 +1082,17 @@ fn e200_periph_on_the_fake() {
     assert!(t.code == 0 && !t.stdout.contains("CRC.CFG1") && t.stdout.contains("    K "), "{}{}", t.stdout, t.stderr);
     let bad = dory(&["e200", "periph", "nope", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]);
     assert!(bad.code == 2 && bad.stderr.contains("no block or register nope"), "{}{}", bad.stdout, bad.stderr);
+    // --survey (G9214): every block a line, the ones not at reset named; NAMES and --skip are its usage checks
+    let t = dory(&["e200", "periph", "--survey", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.code == 0 && t.stdout.contains("CRC            2 read,   0 at reset,   2 not: CFG1 ST") && t.stdout.contains("1 blocks, 0 halted; 2 registers read, 2 not at reset, 0 bus errors"), "{}{}", t.stdout, t.stderr);
+    let t = dory(&["e200", "periph", "--survey", "--skip", "crc", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.code == 0 && t.stdout.contains("0 blocks, 0 halted; 0 registers read"), "{}{}", t.stdout, t.stderr);
+    let bad = dory(&["e200", "periph", "crc", "--survey", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(bad.code == 2 && bad.stderr.contains("--survey reads every block, so no NAMES"), "{}{}", bad.stdout, bad.stderr);
+    let bad = dory(&["e200", "periph", "--survey", "--skip", "nope", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(bad.code == 2 && bad.stderr.contains("--skip NOPE: no such block"), "{}{}", bad.stdout, bad.stderr);
+    let bad = dory(&["e200", "periph", "crc", "--skip", "crc", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(bad.code == 2 && bad.stderr.contains("--skip goes with --survey"), "{}{}", bad.stdout, bad.stderr);
 }
 
 #[test]
@@ -1099,6 +1108,17 @@ fn e200_safety_unhalt_stcu_on_the_fake() {
 }
 
 #[test]
+fn e200_stcu_on_the_fake() {
+    // G9215: STCU2's words with SIU_HLT2's bit lifted for the read and put back; without --unhalt nothing is read
+    let t = dory(&["e200", "stcu", "--unhalt", "--fake", "e200z7", "--khz", "1000", "--tap-enable", "GP8"]);
+    assert!(t.code == 0 && t.stdout.contains("JCOMP: raised by this command") && t.stdout.contains("then put back (acked after 1 reads, HLT2 0x8000e333)"), "{}{}", t.stdout, t.stderr);
+    assert!(t.stdout.contains("off-line self-test: WDTO (off-line watchdog time-out") && t.stdout.contains("on-line self-test: nothing recorded"), "{}", t.stdout);
+    let t = dory(&["e200", "stcu", "--fake", "e200z7", "--khz", "1000", "--json"]);
+    let j: Value = serde_json::from_str(t.stdout.trim()).unwrap();
+    assert!(j["result"]["read"] == false && j["result"]["hlt2"] == "0x8000e333" && j["result"]["jcomp"] == "unknown", "{j}");
+}
+
+#[test]
 fn e200_reset_catch_on_the_fake() {
     // reset --catch (G9209): the part's own reset (an SSRS) caught at the vector with nothing pulsed, SIU_RSR named
     let t = dory(&["e200", "reset", "--catch", "--seconds", "5", "--fake", "e200z7-intreset", "--khz", "1000"]);
@@ -1108,12 +1128,20 @@ fn e200_reset_catch_on_the_fake() {
     // --write: SIU_SRCR SSR from inside the probe's script, then the catch (the board run's form)
     let t = dory(&["e200", "reset", "--catch", "--write", "0xC3F90010=0x80000000", "--seconds", "5", "--fake", "e200z7", "--khz", "1000"]);
     assert!(t.code == 0 && t.stdout.contains("writing 0x80000000 to 0xc3f90010") && t.stdout.contains("SIU_RSR 0x00028080 (SSRS (software system))"), "{}{}", t.stdout, t.stderr);
+    // a list (G9213): SWT_A's unlock, TO and CR with FRZ clear, P260's sequence; the time-out is an FCCU reset
+    let t = dory(&["e200", "reset", "--catch", "--write", "0xFFF38010=0xC520,0xFFF38010=0xD928,0xFFF38008=0x4000,0xFFF38000=0xFF000109", "--seconds", "5", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.code == 0 && t.stdout.contains("0xff000109 to 0xfff38000 from the probe's script") && t.stdout.contains("SIU_RSR 0x00088080 (FCCURS (FCCU))"), "{}{}", t.stdout, t.stderr);
+    let bad = dory(&["e200", "reset", "--catch", "--write", "0xFFF38010", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(bad.code == 2 && bad.stderr.contains("ADDR=VALUE[,ADDR=VALUE..]"), "{}{}", bad.stdout, bad.stderr);
     let bad = dory(&["e200", "reset", "--catch", "--halt", "--fake", "e200z7", "--khz", "1000"]);
     assert!(bad.code == 2 && bad.stderr.contains("no --halt or --entry"), "{}{}", bad.stdout, bad.stderr);
     let bad = dory(&["e200", "reset", "--seconds", "1", "--fake", "e200z7", "--khz", "1000"]);
     assert!(bad.code == 2 && bad.stderr.contains("--seconds and --write go with --catch"), "{}{}", bad.stdout, bad.stderr);
 }
 
+/// `etpu params --watch` and `--globals` (G8871): the watch reads TOOTH_COUNT's word once a sample (the fake counts a
+/// read of it), a line per change, the values in JSON; the global comes from SDM + offset; a name that isn't one is
+/// refused before anything is read
 #[test]
 fn e200_etpu_params_watch_and_globals_on_the_fake() {
     let o = dory(&["e200", "etpu", "params", "1", "--names", "crank_auto.h", "--watch", "tooth_count,tooth_time", "--count", "4", "--every", "0", "--fake", "e200z7", "--khz", "1000", "--json"]);

@@ -110,7 +110,7 @@ pub struct FakeE200 {
     pub in_reset: bool,
     pub reset_pulses: usize,
     /// G9209: a reset the part makes itself (SWT, software, FCCU), with RESET_B never asserted: it comes after this many
-    /// OSR captures while the core runs, lasts [`INTERNAL_RESET_CAPTURES`] more, and leaves `internal_reset_rsr` in
+    /// OSR captures, running or halted, lasts [`INTERNAL_RESET_CAPTURES`] more, and leaves `internal_reset_rsr` in
     /// SIU_RSR. None: no such reset
     pub internal_reset_in: Option<u32>,
     pub internal_reset_rsr: u32,
@@ -1039,6 +1039,12 @@ impl FakeE200 {
             // soft locked until the two keys (a write while locked is ignored, as the RM's SLK)
             if self.swt_cr & e200::SWT_CR_SLK == 0 || self.swt_keys == 2 {
                 self.swt_cr = v;
+                // enabled with FRZ clear, it counts through the debug freeze and runs out unserviced: with ITR 0 a
+                // reset through FCCU NCF 14 at its reset reaction, SIU_RSR FCCURS, as P260 (G9213)
+                if self.z7 && v & e200::SWT_CR_WEN != 0 && v & 0x2 == 0 {
+                    self.internal_reset_in = Some(2);
+                    self.internal_reset_rsr = 0x0008_8080;
+                }
             }
             return true;
         }
@@ -1992,7 +1998,7 @@ impl FakeE200 {
         }
     }
 
-    /// One OSR capture's worth of [`FakeE200::internal_reset_in`]: count down while the core runs, then hold the part
+    /// One OSR capture's worth of [`FakeE200::internal_reset_in`]: count down, then hold the part
     /// in reset for a few captures (the OnCE's OSR says RESET, as it does under RESET_B) and let it go
     fn internal_reset_tick(&mut self) {
         if self.internal_reset_left > 0 {
@@ -2003,7 +2009,7 @@ impl FakeE200 {
             return;
         }
         match self.internal_reset_in {
-            Some(0) if !self.debug => {
+            Some(0) => {
                 self.internal_reset_in = None;
                 self.set_reset(true);
                 self.internal_reset_left = INTERNAL_RESET_CAPTURES;
@@ -2012,7 +2018,7 @@ impl FakeE200 {
                     self.siu.insert(SIU_RSR + i, (w >> (24 - 8 * i)) as u8);
                 }
             }
-            Some(n) if !self.debug => self.internal_reset_in = Some(n - 1),
+            Some(n) => self.internal_reset_in = Some(n - 1),
             _ => {}
         }
     }

@@ -1,0 +1,62 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 stcu",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "err_stat_flags": [
+        "WDTO (off-line watchdog time-out: LBIST/MBIST not done in time)",
+        "RFSF (a recoverable fault)"
+      ],
+      "hlt2": "0x8000e333",
+      "idcode": "0x1837701d",
+      "jcomp": "unknown",
+      "offline": "WDTO (off-line watchdog time-out: LBIST/MBIST not done in time), RFSF (a recoverable fault)",
+      "offline_nothing": false,
+      "online": "nothing recorded",
+      "online_nothing": true,
+      "read": true,
+      "rsr": "0x00000000",
+      "rsr_sources": [],
+      "unhalt": {
+        "acked_after": 1,
+        "hlt": 2147541811,
+        "hlt_after": 2147541811,
+        "lifted": true,
+        "reacked_after": 1
+      },
+      "words": {
+        "CFG": "0x00000000",
+        "ERR_FM": "0x00000000",
+        "ERR_STAT": "0x00000108",
+        "INT_FLG": "0x00000000",
+        "LBE": "0x00000000",
+        "LBESW": "0x00000000",
+        "LBS": "0x00000000",
+        "LBSSW": "0x00000000",
+        "MBEH": "0x00000000",
+        "MBEHSW": "0x00000000",
+        "MBEL": "0x00000000",
+        "MBELSW": "0x00000000",
+        "MBEM": "0x00000000",
+        "MBEMSW": "0x00000000",
+        "MBSH": "0x00000000",
+        "MBSHSW": "0x00000000",
+        "MBSL": "0x00000000",
+        "MBSLSW": "0x00000000",
+        "MBSM": "0x00000000",
+        "MBSMSW": "0x00000000",
+        "RUN": "0x00000000",
+        "RUNSW": "0x00000000",
+        "WDG": "0x00000000"
+      }
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}
