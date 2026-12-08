@@ -74,6 +74,8 @@ pub struct FakeE200 {
     /// The FCCU's words (0xC3F8_0000..0xC3F8_0200), plain read/write: no CONFIG state or keys. All 0, as reset
     pub fccu: BTreeMap<u32, u32>,
     pub siu_held: BTreeMap<u32, bool>,
+    /// Pads joined by a wire (e200 pins follow): each reads the other's GPDO while that one drives (OBE)
+    pub siu_wires: Vec<(u32, u32)>,
     /// The z7's STM: STM_CR as written, and the count as (the count at `stm_t0`, when it last started or was written)
     pub stm_cr: u32,
     /// TCKs an injected instruction takes, for a core slower than the scans (a z7 just out of a reset into debug,
@@ -334,6 +336,7 @@ impl FakeE200 {
             // configuration at its reset values (RM Table 62-1)
             fccu: [(0xC3F8_0084, 0x0000_0C00), (0xC3F8_004C, 0x2200_2000), (0xC3F8_0094, 0x0000_5040), (0xC3F8_00B4, 0xFFFF), (0xC3F8_00B8, 6)].into_iter().collect(),
             siu_held: BTreeMap::new(),
+            siu_wires: vec![],
             stm_cr: 0,
             slow_tcks: 0,
             busy: 0,
@@ -520,8 +523,11 @@ impl FakeE200 {
             let b = if (0xC3F9_0E00..0xC3F9_1000).contains(&x) {
                 let pad = x - 0xC3F9_0E00;
                 let pcr = (self.siu.get(&(0xC3F9_0040 + 2 * pad)).copied().unwrap_or(0) as u16) << 8 | self.siu.get(&(0xC3F9_0041 + 2 * pad)).copied().unwrap_or(0) as u16;
+                let pcr_of = |p: u32| (self.siu.get(&(0xC3F9_0040 + 2 * p)).copied().unwrap_or(0) as u16) << 8 | self.siu.get(&(0xC3F9_0041 + 2 * p)).copied().unwrap_or(0) as u16;
+                let wired = self.siu_wires.iter().filter_map(|&(a, b)| if a == pad { Some(b) } else if b == pad { Some(a) } else { None }).find(|&q| pcr_of(q) & 0x200 != 0);
                 let lvl = match self.siu_held.get(&pad) {
                     Some(&h) => h,
+                    None if wired.is_some() => self.siu.get(&(0xC3F9_0600 + wired.unwrap())).copied().unwrap_or(0) & 1 != 0,
                     None if pcr & 0x200 != 0 => self.siu.get(&(0xC3F9_0600 + pad)).copied().unwrap_or(0) & 1 != 0,
                     None if pcr & 0x2 != 0 => pcr & 0x1 != 0,
                     None => false,

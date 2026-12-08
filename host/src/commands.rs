@@ -471,6 +471,18 @@ pub static TABLE: &[Cmd] = &[
         e2::pins,
     ),
     c(
+        &["e200", "pins", "follow"],
+        &[
+            pos("PAD", Text, "the pad to drive: a number or a pin name from the part file (193, EMIOS14)"),
+            opt("--pads", Text, "LIST", "the pads to read (numbers or names, comma separated); the part file's whole list if left out"),
+            opt("--toggles", Num, "N", "how many times the pad goes high then low (4)"),
+        ],
+        JT,
+        Debug,
+        "an MPC5777C: which pads follow one pad, to find where a wire goes. Drives only PAD (GPIO, PCR 0x0300), turns on the input buffer of the pads read, toggles PAD and reads every GPDI each time, then puts every PCR and GPDO back as found; the core running, over Nexus. Refuses a pad the image uses (a peripheral function, or OBE already set)",
+        e2::pins_follow,
+    ),
+    c(
         &["e200", "safety"],
         &[
             flag("--watch", "keep polling and print only what changes, each with the time"),

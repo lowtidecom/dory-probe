@@ -4317,6 +4317,66 @@ pub fn pins(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
+/// The part file's pads: every pin whose GPDI byte the list gives
+fn part_pads() -> Vec<(u32, String)> {
+    let p = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.pins.clone());
+    p.map(|p| p.pin.iter().filter(|d| (0xC3F9_0E00..0xC3F9_1000).contains(&d.read)).map(|d| (d.read - 0xC3F9_0E00 + 3 - d.bit as u32 / 8, d.name.clone())).collect()).unwrap_or_default()
+}
+
+/// `e200 pins follow PAD` (src/e200_follow.rs): drive one pad, say which follow
+pub fn pins_follow(ctx: &mut Ctx) -> Result<(), Fail> {
+    let pad = pad_of(ctx.get("PAD").unwrap_or_default())?;
+    let named = part_pads();
+    let pads: Vec<u32> = match ctx.get("--pads") {
+        Some(t) => t.split(',').map(|x| x.trim()).filter(|x| !x.is_empty()).map(pad_of).collect::<Result<_, _>>()?,
+        None => named.iter().map(|p| p.0).collect(),
+    };
+    if pads.is_empty() {
+        return Err(Fail::usage("follow: no pads to read (the part file has no [pins] list; give --pads)"));
+    }
+    let n = ctx.num("--toggles").unwrap_or(4).clamp(1, 100);
+    let levels: Vec<u8> = (0..2 * n).map(|i| if i % 2 == 0 { 1 } else { 0 }).collect();
+    let name = |p: u32| named.iter().find(|q| q.0 == p).map(|q| q.1.clone()).unwrap_or_else(|| "-".into());
+    let r = attached(ctx, |_, o, id| {
+        if id & 0x0FFF_FFFF != 0x0837_701D {
+            return Err(Fail::usage(format!("pins follow: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+        }
+        Ok(dory_probe::e200_follow::follow(o, pad, &pads, &levels)?)
+    })?;
+    let r = r.map_err(|why| Fail::new("refused_by_policy", why))?;
+    let others: Vec<u32> = r.follow.iter().copied().filter(|&p| p != pad).collect();
+    ctx.say(format!("drove pad {pad} ({}) {} times high and low; read {} pads", name(pad), n, pads.len()));
+    if !r.follow.contains(&pad) {
+        ctx.say(format!("pad {pad} didn't read its own drive back: something holds it (a short to a supply, or a stronger driver)"));
+    }
+    if others.is_empty() {
+        ctx.say("no other pad follows it");
+    }
+    for p in &others {
+        ctx.say(format!("follows: pad {p} ({})", name(*p)));
+    }
+    for p in &r.inverse {
+        ctx.say(format!("reads the opposite: pad {p} ({})", name(*p)));
+    }
+    for (p, col) in &r.moved {
+        ctx.say(format!("moved, but not with it: pad {p} ({}) read {}", name(*p), col.iter().map(|c| c.to_string()).collect::<String>()));
+    }
+    ctx.say(if r.restored { "every PCR and GPDO word put back as found" } else { "NOT put back: a PCR or GPDO word reads other than as found" });
+    let js = |v: &[u32]| v.iter().map(|&p| json!({"pad": p, "name": name(p)})).collect::<Vec<_>>();
+    ctx.put("pad", json!({"pad": pad, "name": name(pad)}));
+    ctx.put("levels", &r.levels);
+    ctx.put("pads_read", pads.len());
+    ctx.put("follow", js(&others));
+    ctx.put("self_follows", r.follow.contains(&pad));
+    ctx.put("inverse", js(&r.inverse));
+    ctx.put("moved", r.moved.iter().map(|(p, c)| json!({"pad": p, "name": name(*p), "read": c})).collect::<Vec<_>>());
+    ctx.put("restored", r.restored);
+    if !r.restored {
+        return Err(Fail::new("not_restored", "a PCR or GPDO word reads other than as found; check `e200 pins` on the pads"));
+    }
+    Ok(())
+}
+
 /// `e200 safety inject NCF [--reaction alarm|none]` (src/e200_safety.rs `inject`)
 pub fn safety_inject(ctx: &mut Ctx) -> Result<(), Fail> {
     use dory_probe::e200_multi::on_core;

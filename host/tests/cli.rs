@@ -437,6 +437,7 @@ const CASES: &[(&str, &[&str])] = &[
     // --every past --seconds: no readings whatever the machine's load (at 0.005 a loaded run's first sleep overshot
     // the 10 ms window now and then, and the golden's one reading came back as none)
     ("e200z7-count-dac", &["e200", "count", "--dac", "0x40000100", "--write", "--seconds", "0.01", "--every", "1", "--word", "0x3000", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-pins-follow", &["e200", "pins", "follow", "193", "--pads", "192,194,EMIOS19", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-count-insns", &["e200", "count", "--insns", "--seconds", "0.01", "--every", "1", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-count-two-kinds", &["e200", "count", "--insns", "--irqs", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-nexus-watch-no-hit", &["e200", "nexus", "watch", "0x40000100", "--write", "--seconds", "0.01", "--fake", "e200z7", "--khz", "1000"]),

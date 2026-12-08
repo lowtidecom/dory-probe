@@ -1,0 +1,37 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 pins follow",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "follow": [],
+      "idcode": "0x1837701d",
+      "inverse": [],
+      "levels": [
+        1,
+        0,
+        1,
+        0,
+        1,
+        0,
+        1,
+        0
+      ],
+      "moved": [],
+      "pad": {
+        "name": "EMIOS14",
+        "pad": 193
+      },
+      "pads_read": 3,
+      "restored": true,
+      "self_follows": true
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}
