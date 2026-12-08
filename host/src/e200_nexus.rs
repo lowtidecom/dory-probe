@@ -55,6 +55,17 @@ fn ocmd() -> Scan {
     Scan::ir(rs::NEXUS3 as u64, OCMD_LEN)
 }
 
+/// RWD for an 8- or 16-bit access of `v`, as SW37 found it on the MPC5777C (G9167): a byte in bits 7:0, a halfword
+/// in 15:0 with its bytes swapped as a word's are. [`sub_value`] undoes it
+pub fn sub_rwd(v: u32, bytes: u32) -> u32 {
+    if bytes == 2 { (v as u16).swap_bytes() as u32 } else { v & 0xFF }
+}
+
+/// The value an 8- or 16-bit read's RWD holds (SW37's layout)
+pub fn sub_value(rwd: u32, bytes: u32) -> u32 {
+    sub_rwd(rwd, bytes)
+}
+
 /// Bytes or words a 64-bit access moves: the size asked for
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Size {

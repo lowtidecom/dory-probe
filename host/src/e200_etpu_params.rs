@@ -166,7 +166,7 @@ pub fn set_target(base: u32, p: &Param, v: u32) -> Result<SetAt, String> {
     match (p.bits, lane) {
         (32, 0) => Ok(SetAt { addr: word, rwd: v, mask: 0xFFFF_FFFF, bytes: 4 }),
         (24, 1) => Ok(SetAt { addr: word + PSE, rwd: v, mask: 0x00FF_FFFF, bytes: 4 }),
-        (16, 0 | 2) => Ok(SetAt { addr: base + p.offset, rwd: (v as u16).swap_bytes() as u32, mask: 0xFFFF << (8 * (2 - lane)), bytes: 2 }),
+        (16, 0 | 2) => Ok(SetAt { addr: base + p.offset, rwd: crate::e200_nexus::sub_rwd(v, 2), mask: 0xFFFF << (8 * (2 - lane)), bytes: 2 }),
         (8, _) => Ok(SetAt { addr: base + p.offset, rwd: v, mask: 0xFF << (8 * (3 - lane)), bytes: 1 }),
         _ => Err(format!("{}: {} bits at offset {:#x}: not a place the eTPU puts one", p.name, p.bits, p.offset)),
     }

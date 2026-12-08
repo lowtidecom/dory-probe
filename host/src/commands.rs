@@ -813,6 +813,7 @@ pub static TABLE: &[Cmd] = &[
             pos("SETS", Text, "NAME=VALUE[,NAME=VALUE...]: the channel's parameters (or globals) by their names in --names"),
             opt("--engine", Text, "a|b|c", "which engine (a)"),
             many("--names", File, "", "NXP's etpu_<fn>_auto.h headers, as for params"),
+            flag("--dry-run", "say what each write would be (address, RWD, the bytes it changes) and write nothing"),
         ],
         JT,
         Debug,
@@ -861,7 +862,7 @@ pub static TABLE: &[Cmd] = &[
     ),
     c(
         &["e200", "nexus", "sub"],
-        &[pos("ADDR", Addr, "the byte or halfword"), opt("--size", Choice(&["8", "16"]), "", "bits (8)"), opt("--write", Num, "V", "write V to RWD as it is, then read the access back")],
+        &[pos("ADDR", Addr, "the byte or halfword"), opt("--size", Choice(&["8", "16"]), "", "bits (8)"), opt("--write", Num, "V", "write V to RWD as it is, then read the access back"), opt("--value", Num, "V", "write the value V, laid out in RWD as SW37 found (a byte in 7:0, a halfword's bytes swapped)")],
         JT,
         Debug,
         "one 8- or 16-bit Nexus access, RWD shown raw with the word around it (where the Nexus puts a byte or halfword in RWD, G9167)",

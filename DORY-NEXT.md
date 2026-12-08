@@ -1855,3 +1855,12 @@ Board left on stock (DV35 and TL35 end with `e200 reset` or read only).
 | G9167 | Item 2: `e200 nexus sub ADDR [--size 8|16] [--write V]`, one sub-word Nexus access, RWD raw, the word around it before and after. SW37 (pre-registered, 3 rounds on SRAM 0x40010800): a byte in RWD 7:0, a halfword in 15:0 with its bytes swapped as a word's are, as predicted 3/3; writes land in their lane, the rest of the doubleword kept, no ERR | e200_nexus.rs `nexus_sub_raw`, bench/mpc5777c/sw37.sh |
 | G9168 | Item 3: `--tlr` keeps IAC breakpoints, TL37 3/3 as predicted (IAC2 at 0x40010084 through `breaks --tlr`, gone after `clear`). The help ("forgets the OnCE's breakpoints"), `break`'s help, its "or a --tlr" line and e200_debug.rs's note were wrong; fixed |
 | G9169 | `etpu set` takes 8- and 16-bit parameters as sub-word Nexus writes with SW37's RWD layout; fake-tested (the fake's SDM takes bytes and halfwords). SDM itself not yet written on the board (m77-etpu's runs only) | bench/mpc5777c/tl37.sh |
+
+## N's thirty-eighth list (G9170-G9179, 2026-12-08)
+
+| What | Result | Where |
+|---|---|---|
+| G9170 | `etpu set --dry-run`: the CnCR and frame read, each write printed (address, RWD, size, the word's bytes it changes), nothing written; for m77-etpu to check a write before it goes to their SDM | e200_cli.rs `etpu_set` |
+| G9171 | Fake: a plain RESET_B leaves the z7's OnCE silent (OSR 0, DR all ones) until the JTAGC selects it again, as DB36 D2 saw 3/3; `e200 reset` on the fake now prints OSR 0x000 like the board | fake_e200.rs `once_mute` |
+| G9172 | `nexus sub` prints the value next to the raw RWD, and `--value V` writes V laid out as SW37 found (`--write` stays raw); `e200_nexus::sub_rwd`/`sub_value` shared with `etpu set` and the fake | e200_nexus.rs |
+| item 1 | `etpu set` 8/16-bit on SDM: asked m77-etpu (2026-12-08) for a channel, parameter and run; nothing written until they say | - |

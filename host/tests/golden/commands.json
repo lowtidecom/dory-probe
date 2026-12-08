@@ -11697,6 +11697,12 @@
               "type": "file"
             },
             {
+              "help": "say what each write would be (address, RWD, the bytes it changes) and write nothing",
+              "how": "flag",
+              "name": "--dry-run",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -12164,6 +12170,12 @@
               "help": "write V to RWD as it is, then read the access back",
               "how": "opt",
               "name": "--write",
+              "type": "number"
+            },
+            {
+              "help": "write the value V, laid out in RWD as SW37 found (a byte in 7:0, a halfword's bytes swapped)",
+              "how": "opt",
+              "name": "--value",
               "type": "number"
             },
             {

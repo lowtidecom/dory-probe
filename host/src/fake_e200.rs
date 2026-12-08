@@ -98,6 +98,8 @@ pub struct FakeE200 {
     etpu_cssr_reads: usize,
     /// reads of eTPU_A ch1's first frame word (the fake's tooth count)
     etpu_sdm_reads: usize,
+    /// A z7 after a plain RESET_B: its OnCE doesn't answer (OSR 0) until the JTAGC selects it again (DB36 D2, G9171)
+    pub once_mute: bool,
     /// SDM words written (etpu set), over the fixed ones
     etpu_sdm: BTreeMap<u32, u32>,
     pub msr: u32,
@@ -367,6 +369,7 @@ impl FakeE200 {
             stm_cnt: (0, crate::clock::Instant::now()),
             etpu_cssr_reads: 0,
             etpu_sdm_reads: 0,
+            once_mute: false,
             etpu_sdm: BTreeMap::new(),
             c55: C55::default(),
             pcfifo: [0; 8],
@@ -1507,12 +1510,6 @@ impl FakeE200 {
         }
     }
 
-    /// A sub-word RWD as SW37 found it on the DEVB (G9167): the value right-justified, a halfword's bytes little end
-    /// first as a word's are
-    fn sub_rwd(v: u32, n: u32) -> u32 {
-        if n == 2 { (v as u16).swap_bytes() as u32 } else { v & 0xFF }
-    }
-
     fn rw_words(&self) -> usize {
         if self.rw_ctl >> 27 & 7 == 3 {
             2
@@ -1542,7 +1539,7 @@ impl FakeE200 {
             match self.load(self.rw_addr, b) {
                 Some(v) => {
                     // RWD shows words swapped back, so store the guess pre-swapped
-                    self.rw_out = vec![Self::sub_rwd(v, b).swap_bytes()];
+                    self.rw_out = vec![crate::e200_nexus::sub_rwd(v, b).swap_bytes()];
                     self.rw_dv = true;
                 }
                 None => {
@@ -1595,7 +1592,7 @@ impl FakeE200 {
             reg::RWD if self.rw_ctl & rwcs::AC != 0 && self.rw_ctl & rwcs::RW != 0 && self.rw_sub().is_some() => {
                 let b = self.rw_sub().unwrap();
                 self.nexus_accesses += 1;
-                let x = Self::sub_rwd(v, b);
+                let x = crate::e200_nexus::sub_rwd(v, b);
                 if self.store(self.rw_addr, b, x) {
                     let n = self.rw_cnt().saturating_sub(1);
                     self.rw_addr = self.rw_addr.wrapping_add(b);
@@ -1671,6 +1668,10 @@ impl FakeE200 {
                 (true, Some((_, true))) => vec![false; 32],
                 (true, None) => vec![false; 8],
             };
+            return;
+        }
+        if self.once_owns && self.once_mute {
+            self.shift = vec![true; 64];
             return;
         }
         self.shift = if !self.once_owns {
@@ -1858,6 +1859,8 @@ impl FakeE200 {
             CaptureIr => {
                 self.shift = if self.client.is_some() {
                     bits(0b0001, crate::e200_client::CLIENT_IR_LEN)
+                } else if self.once_owns && self.once_mute {
+                    vec![false; e200::OCMD_LEN]
                 } else if self.once_owns {
                     bits(self.osr() as u128, e200::OCMD_LEN)
                 } else {
@@ -1902,6 +1905,7 @@ impl FakeE200 {
                 } else {
                     self.jtagc_ir = v & 0x1F;
                     self.jtagc_loads.push(self.jtagc_ir);
+                    self.once_mute = false;
                     let two = self.z7 && self.core1.is_some();
                     match self.jtagc_ir {
                         e200::IR_ACCESS_AUX_TAP_ONCE => {
@@ -1941,6 +1945,9 @@ impl FakeE200 {
             self.swap_core();
         }
         self.set_reset_core(asserted);
+        if self.z7 && !asserted && !self.debug {
+            self.once_mute = true;
+        }
     }
 
     fn set_reset_core(&mut self, asserted: bool) {

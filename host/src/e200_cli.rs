@@ -1198,7 +1198,17 @@ pub fn nexus_sub(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let bits: u32 = ctx.get("--size").unwrap_or("8").parse().unwrap_or(8);
     let n = bits / 8;
-    let write = ctx.num("--write");
+    let raw_w = ctx.num("--write");
+    let val = ctx.num("--value");
+    if raw_w.is_some() && val.is_some() {
+        return Err(Fail::usage("--write (RWD as given) or --value (laid out as SW37 found), not both"));
+    }
+    if let Some(v) = val {
+        if v >> bits != 0 {
+            return Err(Fail::usage(format!("--value {v:#x}: more than {bits} bits")));
+        }
+    }
+    let write = raw_w.or(val.map(|v| dory_probe::e200_nexus::sub_rwd(v, n)));
     attached(ctx, |ctx, o, _| {
         let w = a & !3;
         let before = o.nexus_read_words(w, 1, Size::Word)?[0];
@@ -1208,14 +1218,16 @@ pub fn nexus_sub(ctx: &mut Ctx) -> Result<(), Fail> {
         let raw = o.nexus_sub_raw(a, n, None)?;
         let after = o.nexus_read_words(w, 1, Size::Word)?[0];
         let lane = (after >> (8 * (4 - n - (a & 3)))) & if n == 1 { 0xFF } else { 0xFFFF };
+        let value = dory_probe::e200_nexus::sub_value(raw, n);
         ctx.say(format!(
-            "{a:#010x} {bits}-bit: {}RWD read {raw:#010x}; the word at {w:#010x} {before:#010x}{}, so the {bits} bits there are {lane:#x}",
+            "{a:#010x} {bits}-bit: {}RWD read {raw:#010x} (value {value:#x}); the word at {w:#010x} {before:#010x}{}, so the {bits} bits there are {lane:#x}",
             write.map(|v| format!("RWD written {v:#010x}, ")).unwrap_or_default(),
             if after != before { format!(" --> {after:#010x}") } else { " (unchanged)".into() }
         ));
         ctx.put("addr", hex(a));
         ctx.put("bits", bits);
         ctx.put("rwd_read", hex(raw));
+        ctx.put("value", hex(value));
         if let Some(v) = write {
             ctx.put("rwd_written", hex(v));
         }
@@ -4094,6 +4106,7 @@ pub fn etpu_set(ctx: &mut Ctx) -> Result<(), Fail> {
         return Err(Fail::usage("set: NAME=VALUE[,NAME=VALUE...]"));
     }
     let cncr_at = e.4 + 0x10 * ch;
+    let dry = ctx.flag("--dry-run");
     let mut j = engine(ctx)?;
     let id = e200::idcode(&mut j)?;
     if id & 0x0FFF_FFFF != 0x0837_701D {
@@ -4122,9 +4135,15 @@ pub fn etpu_set(ctx: &mut Ctx) -> Result<(), Fail> {
                 plan.push((p, base, *v, t));
             }
             let mut done = vec![];
+            let mut planned = vec![];
             for (p, base, v, t) in plan {
                 let word = base + p.offset / 4 * 4;
                 let was = o.nexus_read_words(word, 1, Size::Word).map_err(|x| fail(word, x))?[0];
+                if dry {
+                    // --dry-run (G9170): what would go where, from the frame as it reads now; nothing written
+                    planned.push((p, v, (was & t.mask) >> t.mask.trailing_zeros(), t));
+                    continue;
+                }
                 if t.bytes == 4 {
                     o.nexus_write_words(t.addr, &[t.rwd], Size::Word).map_err(|x| fail(t.addr, x))?;
                 } else {
@@ -4135,12 +4154,28 @@ pub fn etpu_set(ctx: &mut Ctx) -> Result<(), Fail> {
                 done.push((p, v, (was & t.mask) >> sh, (now & t.mask) >> sh, was & !t.mask, now & !t.mask, t.addr));
             }
             let c1 = o.nexus_read_words(cncr_at, 1, Size::Word).map_err(|x| fail(cncr_at, x))?[0];
-            Ok((c0, c1, cfs, fname, at, done))
+            Ok((c0, c1, cfs, fname, at, done, planned))
         })();
         Ok(r)
     })?;
-    let (c0, c1, cfs, fname, at, done) = r?;
+    let (c0, c1, cfs, fname, at, done, planned) = r?;
     ctx.say(format!("{} ch{ch}: CnCR {c0:#010x}, CFS {cfs}{}, frame at {at:#010x}; over Core0's Nexus, nothing halted", e.1, fname.as_ref().map(|n| format!(" {n}")).unwrap_or_default()));
+    if dry {
+        let mut out = vec![];
+        for (p, v, was, t) in &planned {
+            let how = match t.bytes {
+                4 if t.mask == 0x00FF_FFFF => "a 32-bit write through PSE (top byte not written)",
+                4 => "a 32-bit write",
+                2 => "a 16-bit Nexus write",
+                _ => "an 8-bit Nexus write",
+            };
+            ctx.say(format!("  {:<32} +{:#04x} {:2}  {was:#x} --> {v:#x}: {how} at {:#010x}, RWD {:#010x}, the word's bytes {:#010x}", p.name, p.offset, p.bits, t.addr, t.rwd, t.mask));
+            out.push(json!({"name": p.name, "offset": p.offset, "bits": p.bits, "now": was, "value": v, "at": hex(t.addr), "rwd": hex(t.rwd), "bytes": t.bytes, "mask": hex(t.mask)}));
+        }
+        ctx.say("(--dry-run: nothing written)");
+        ctx.put("dry_run", out);
+        return Ok(());
+    }
     let mut out = vec![];
     for (p, v, was, now, rest0, rest1, to) in &done {
         let same = now == v;

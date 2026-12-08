@@ -14,6 +14,7 @@
       "idcode": "0x1837701d",
       "lane_value": "0x0000ffff",
       "rwd_read": "0x0000ffff",
+      "value": "0x0000ffff",
       "word_after": "0xffffffff",
       "word_before": "0xffffffff"
     },

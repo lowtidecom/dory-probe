@@ -1090,6 +1090,14 @@ fn e200_etpu_params_watch_and_globals_on_the_fake() {
     // etpu set (G9165): 24 bits through PSE, 32 as a word, read back; bytes and unknown names refused before any write
     let t = dory(&["e200", "etpu", "set", "1", "tooth_time=0x123456,link_1=0xdeadbeef", "--names", "crank_auto.h", "--fake", "e200z7", "--khz", "1000"]);
     assert!(t.stdout.contains("--> 0x123456, reads 0x123456") && t.stdout.contains("--> 0xdeadbeef, reads 0xdeadbeef"), "{}", t.stdout);
+    // a plain reset leaves the z7's OnCE silent in the same attach (DB36 D2, G9171); --halt selects it again
+    let t = dory(&["e200", "reset", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("reset, running (OSR 0x000 [])"), "{}{}", t.stdout, t.stderr);
+    let t = dory(&["e200", "status", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.code == 0 && !t.stdout.contains("OSR 0x000"), "{}{}", t.stdout, t.stderr);
+    // --dry-run (G9170): the plan, nothing written (the frame reads as before)
+    let t = dory(&["e200", "etpu", "set", "1", "tooth_time=0x123456,physical_crank_teeth=0x24", "--names", "crank_auto.h", "--dry-run", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("through PSE") && t.stdout.contains("an 8-bit Nexus write at 0xc3fc8204, RWD 0x00000024, the word's bytes 0xff000000") && t.stdout.contains("nothing written") && !t.stdout.contains("reads"), "{}{}", t.stdout, t.stderr);
     // a byte as a sub-word write (G9169), the 24-bit word around it untouched
     let t = dory(&["e200", "etpu", "set", "1", "physical_crank_teeth=0x24", "--names", "crank_auto.h", "--fake", "e200z7", "--khz", "1000"]);
     assert!(t.stdout.contains("0x3c --> 0x24, reads 0x24") && !t.stdout.contains("rest of the word moved"), "{}{}", t.stdout, t.stderr);
