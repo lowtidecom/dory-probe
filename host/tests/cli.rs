@@ -1099,7 +1099,7 @@ fn e200_safety_until_ncf_on_the_fake() {
     assert_eq!(bad.code, 2, "{}", bad.stdout);
 }
 
-/// `safety --timeline` on the fake (G8872): a count of samples, STM counts beside each, the OPs only with --ops,
+/// `safety --timeline` on the fake (G8873): a count of samples, STM counts beside each, the OPs only with --ops,
 /// and the options that only make sense with it refused without it
 #[test]
 fn e200_safety_timeline_on_the_fake() {

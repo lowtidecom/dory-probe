@@ -171,6 +171,44 @@ impl<J: Jtag> Once<J> {
         Ok(out)
     }
 
+    /// One word from each of `addrs`, in address order as given, in one batch of scans: for each, RWA and RWCS
+    /// written, then RWCS and RWD read back (G8873: `safety --timeline`, where one access a batch took three
+    /// round trips, 4.4 ms for seven words on the DEVB). A word whose RWCS didn't have DV yet is read again alone
+    pub fn nexus_read_each(&mut self, addrs: &[u32]) -> Result<Vec<u32>, Error> {
+        let mut out = Vec::with_capacity(addrs.len());
+        for chunk in addrs.chunks(PER) {
+            let mut scans = vec![ocmd()];
+            for &a in chunk {
+                if a & 3 != 0 {
+                    return Err(err(format!("{a:#010x} isn't word aligned")));
+                }
+                scans.push(select(reg::RWA, true));
+                scans.push(Scan::dr(a as u128, 32));
+                scans.push(select(reg::RWCS, true));
+                scans.push(Scan::dr((rwcs::AC | rwcs::SZ_WORD | 1 << rwcs::CNT_SHIFT) as u128, 32));
+                scans.push(select(reg::RWCS, false));
+                scans.push(Scan::dr(0, 32));
+                scans.push(select(reg::RWD, false));
+                scans.push(Scan::dr(0, 32));
+            }
+            let r = self.j.scans(&scans)?;
+            self.last_osr = Osr(value(&r[0]) as u16);
+            for (i, &a) in chunk.iter().enumerate() {
+                let at = 1 + 8 * i;
+                let s = value(&r[at + 5]) as u32;
+                if s & rwcs::ERR != 0 {
+                    return Err(Error::Fault(format!("Nexus read at {a:#010x}: bus error (RWCS {s:#010x})")));
+                }
+                if s & rwcs::DV == 0 {
+                    out.push(self.nexus_read_from_slow(a, vec![], 1, Size::Word)?[0]);
+                } else {
+                    out.push((value(&r[at + 7]) as u32).swap_bytes());
+                }
+            }
+        }
+        Ok(out)
+    }
+
     /// The rest of a read from `out.len()` words on, one access at a time, waiting for DV before each RWD read
     fn nexus_read_from_slow(&mut self, addr: u32, mut out: Vec<u32>, n: usize, size: Size) -> Result<Vec<u32>, Error> {
         self.redone += 1;

@@ -3159,7 +3159,7 @@ fn safety_watch(ctx: &mut Ctx, mut j: J, s: &dory_probe::parts::Safety, first: d
     Ok(())
 }
 
-/// `safety --timeline` (G8872, H's list 35 ask): the FCCU's fault words as fast as the probe reads them, each sample
+/// `safety --timeline` (G8873, H's list 35 ask): the FCCU's fault words as fast as the probe reads them, each sample
 /// between two reads of STM_CNT so a change lines up with a probe's own STM stamps. No FCCU operation unless --ops
 /// (a probe driving FCCU_CTRL itself would have its OP3/OP17 split by ours). A line only when a word changes
 fn safety_timeline(ctx: &mut Ctx, mut j: J, s: &dory_probe::parts::Safety, first_raw: &dory_probe::e200_safety::Raw) -> Result<(), Fail> {

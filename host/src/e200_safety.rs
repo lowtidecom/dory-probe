@@ -509,7 +509,7 @@ pub fn ncf_rose(a: &Raw, b: &Raw, n: u32) -> bool {
     ncf_set(a, n) != Some(true) && ncf_set(b, n) == Some(true)
 }
 
-/// One `safety --timeline` sample (G8872): the FCCU's fault words between two reads of STM_CNT, so the sample sits
+/// One `safety --timeline` sample (G8873): the FCCU's fault words between two reads of STM_CNT, so the sample sits
 /// in [stm0, stm1] on the same count a probe stamps its own records with. STAT and XTMR only with `ops` (OP3, OP17
 /// to FCCU_CTRL, which a probe driving the FCCU itself would collide with); NCF_S with OP10 first only then too
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -535,34 +535,40 @@ impl Tick {
 pub const EINOUT: u32 = 0xBC;
 pub const XTMR: u32 = 0xE8;
 
-/// Read one [`Tick`]; `stm_cnt` is STM_CNT's address
+/// Read one [`Tick`]; `stm_cnt` is STM_CNT's address. Without `ops` every word is one batch of scans (one round
+/// trip); with them the OPs go between, each waited for
 pub fn tick<J: Jtag>(o: &mut Once<J>, s: &Safety, stm_cnt: u32, ops: bool, cmu: bool) -> Result<Tick, Error> {
     let f = s.fccu;
-    let one = |o: &mut Once<J>, a: u32| o.nexus_read_words(a, 1, Size::Word).map(|w| w[0]);
+    let cmus: Vec<u32> = if cmu { (0..s.cmus).map(|k| s.cmu + k * s.cmu_step + 0x10).collect() } else { vec![] };
+    let mut t = Tick::default();
+    if !ops {
+        let mut a = vec![stm_cnt, f + fccu::NCF_S0, f + fccu::NCF_S0 + 4, f + EINOUT, f + fccu::IRQ_STAT];
+        a.extend(&cmus);
+        a.push(stm_cnt);
+        let w = o.nexus_read_each(&a)?;
+        let n = w.len();
+        (t.stm0, t.ncf_s, t.einout, t.irq_stat, t.stm1) = (w[0], [w[1], w[2]], w[3], w[4], w[n - 1]);
+        t.cmu_isr = w[5..n - 1].to_vec();
+        return Ok(t);
+    }
     let mut e = vec![];
-    let mut t = Tick { stm0: one(o, stm_cnt)?, ..Default::default() };
-    if ops {
-        fccu_op(o, f, 10, &mut e);
+    t.stm0 = o.nexus_read_each(&[stm_cnt])?[0];
+    fccu_op(o, f, 10, &mut e);
+    let w = o.nexus_read_each(&[f + fccu::NCF_S0, f + fccu::NCF_S0 + 4])?;
+    t.ncf_s = [w[0], w[1]];
+    fccu_op(o, f, 3, &mut e);
+    t.stat = Some(o.nexus_read_each(&[f + fccu::STAT])?[0]);
+    fccu_op(o, f, 17, &mut e);
+    let mut a = vec![f + XTMR, f + EINOUT, f + fccu::IRQ_STAT];
+    a.extend(&cmus);
+    a.push(stm_cnt);
+    let w = o.nexus_read_each(&a)?;
+    if let Some(x) = e.first() {
+        return Err(Error::Fault(x.clone()));
     }
-    let n = o.nexus_read_words(f + fccu::NCF_S0, 2, Size::Word)?;
-    t.ncf_s = [n[0], n[1]];
-    if ops {
-        fccu_op(o, f, 3, &mut e);
-        t.stat = Some(one(o, f + fccu::STAT)?);
-        fccu_op(o, f, 17, &mut e);
-        t.xtmr = Some(one(o, f + XTMR)?);
-        if let Some(x) = e.first() {
-            return Err(Error::Fault(x.clone()));
-        }
-    }
-    t.einout = one(o, f + EINOUT)?;
-    t.irq_stat = one(o, f + fccu::IRQ_STAT)?;
-    if cmu {
-        for k in 0..s.cmus {
-            t.cmu_isr.push(one(o, s.cmu + k * s.cmu_step + 0x10)?);
-        }
-    }
-    t.stm1 = one(o, stm_cnt)?;
+    let n = w.len();
+    (t.xtmr, t.einout, t.irq_stat, t.stm1) = (Some(w[0]), w[1], w[2], w[n - 1]);
+    t.cmu_isr = w[3..n - 1].to_vec();
     Ok(t)
 }
 
@@ -589,7 +595,9 @@ pub fn tick_changes(a: &Tick, b: &Tick, s: &Safety) -> Vec<String> {
     }
     if let (Some(x), Some(y)) = (a.stat, b.stat) {
         if x & 0x3F != y & 0x3F {
-            l.push(format!("STAT {} -> {} ({x:#x} -> {y:#x}), XTMR {}", fccu_state(x), fccu_state(y), b.xtmr.map(|v| v.to_string()).unwrap_or_default()));
+            // STAT[5:4] is PhysicErrorPin (the EOUT pins as read): on the DEVB's stock image it flips 0x10/0x20 about
+            // every 25 ms in NORMAL (TL35), so a STAT line isn't always a state change
+            l.push(format!("STAT {} -> {} ({x:#x} -> {y:#x}, PhysicErrorPin {} -> {}), XTMR {}", fccu_state(x), fccu_state(y), x >> 4 & 3, y >> 4 & 3, b.xtmr.map(|v| v.to_string()).unwrap_or_default()));
         }
     }
     for (k, (x, y)) in a.cmu_isr.iter().zip(&b.cmu_isr).enumerate() {
@@ -641,7 +649,7 @@ pub fn status_why(block: &str, name: &str, x: u32, y: u32) -> Vec<String> {
 mod tests {
     use super::*;
 
-    /// G8872: a timeline line names the NCFs that rose and fell and the other words that moved; the STM counts and
+    /// G8873: a timeline line names the NCFs that rose and fell and the other words that moved; the STM counts and
     /// XTMR alone don't make a change
     #[test]
     fn a_timeline_change_names_what_moved() {
