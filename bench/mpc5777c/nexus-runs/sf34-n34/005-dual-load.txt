@@ -1,0 +1,6 @@
+$ dory e200 run-ram ./devb_dual_long.bin --at 0x40000000 --swt-off --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+SWT off (SWT_CR 0xff00010a)
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+4864 bytes at 0x40000000, read back (0.74 s)
+running from 0x40000000
+(rc 0)

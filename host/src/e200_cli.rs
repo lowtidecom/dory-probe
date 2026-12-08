@@ -3713,6 +3713,12 @@ pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
     let count = ctx.num("--count").unwrap_or(1).clamp(1, 10_000);
     let every = std::time::Duration::from_millis(ctx.num("--every").unwrap_or(100) as u64);
     let cncr_at = e.4 + 0x10 * ch;
+    let want_globals = ctx.flag("--globals");
+    let watch: Vec<String> = ctx.get("--watch").map(|w| w.split(',').map(|n| n.trim().to_ascii_uppercase()).filter(|n| !n.is_empty()).collect()).unwrap_or_default();
+    if (want_globals || !watch.is_empty()) && f.names.is_empty() && f.globals.is_empty() {
+        return Err(Fail::usage("params: --globals and --watch name parameters: give the headers with --names"));
+    }
+    let glen = f.globals.iter().map(|p| p.offset - p.offset % 4 + 4).max().unwrap_or(0);
     let mut j = engine(ctx)?;
     let id = e200::idcode(&mut j)?;
     if id & 0x0FFF_FFFF != 0x0837_701D {
@@ -3729,19 +3735,61 @@ pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
             let len = f.frame_len(fname.as_deref());
             let at = sdm + cpba * 8;
             let mut frames = vec![];
-            for i in 0..count {
-                if i > 0 {
-                    crate::clock::sleep(every);
+            let mut samples = vec![];
+            if watch.is_empty() {
+                for i in 0..count {
+                    if i > 0 {
+                        crate::clock::sleep(every);
+                    }
+                    frames.push(ep::bytes(&word(o, at, (len / 4) as usize)?));
+                }
+            } else {
+                // --watch: only the words holding the named parameters (the channel's, else a global's), each
+                // sample stamped from the first
+                let ps = fname.as_ref().and_then(|n| f.params.get(n)).cloned().unwrap_or_default();
+                let mut picks = vec![];
+                for n in &watch {
+                    if let Some(p) = ps.iter().find(|p| p.name == *n) {
+                        picks.push((p.clone(), at));
+                    } else if let Some(p) = f.globals.iter().find(|p| p.name == *n) {
+                        picks.push((p.clone(), sdm));
+                    } else {
+                        return Err(Fail::usage(format!("--watch {n}: not one of {}'s parameters or a global in --names", fname.as_deref().unwrap_or("this channel"))));
+                    }
                 }
                 frames.push(ep::bytes(&word(o, at, (len / 4) as usize)?));
+                let t = Instant::now();
+                for i in 0..count {
+                    if i > 0 && !every.is_zero() {
+                        crate::clock::sleep(every);
+                    }
+                    // each word once a sample, however many of the parameters share it
+                    let mut got: std::collections::BTreeMap<u32, u32> = std::collections::BTreeMap::new();
+                    let mut vs = vec![];
+                    for (p, base) in &picks {
+                        let a = base + p.offset / 4 * 4;
+                        let w = match got.get(&a) {
+                            Some(w) => *w,
+                            None => {
+                                let w = word(o, a, 1)?[0];
+                                got.insert(a, w);
+                                w
+                            }
+                        };
+                        let q = ep::Param { offset: p.offset % 4, ..p.clone() };
+                        vs.push(ep::value(&w.to_be_bytes(), &q).unwrap_or(0));
+                    }
+                    samples.push((t.elapsed().as_secs_f64(), vs));
+                }
             }
+            let gl = if want_globals && glen > 0 { ep::bytes(&word(o, sdm, (glen / 4) as usize)?) } else { vec![] };
             let c1 = word(o, cncr_at, 1)?[0];
             let halted = o.status().map(|s| s.debug()).unwrap_or(false);
-            Ok((c0, c1, cpba, cfs, fname, at, frames, halted))
+            Ok((c0, c1, cpba, cfs, fname, at, frames, halted, gl, samples))
         })();
         Ok(r)
     })?;
-    let (c0, c1, cpba, cfs, fname, at, frames, halted) = r?;
+    let (c0, c1, cpba, cfs, fname, at, frames, halted, gl, samples) = r?;
     let secs = t0.elapsed().as_secs_f64();
     ctx.say(format!(
         "{} ch{ch}: CnCR {c0:#010x}, CFS {cfs}{}, frame CPBA {cpba:#x} at {at:#010x} ({} bytes); over Core0's Nexus, nothing halted for it (Core0 {})",
@@ -3771,7 +3819,35 @@ pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
             out.push(json!({"name": p.name, "offset": p.offset, "bits": p.bits, "value": v}));
         }
     }
-    if count > 1 {
+    if !gl.is_empty() {
+        ctx.say(format!("globals at {sdm:#010x} + offset ({} bytes):", gl.len()));
+        let mut gs = vec![];
+        for p in &f.globals {
+            let v = ep::value(&gl, p);
+            ctx.say(format!("  {:<40} +{:#04x} {:2}  {}", p.name, p.offset, p.bits, v.map(|v| format!("{v:#0w$x} ({v})", w = (p.bits / 4 + 2) as usize)).unwrap_or_default()));
+            gs.push(json!({"name": p.name, "offset": p.offset, "bits": p.bits, "value": v}));
+        }
+        ctx.put("globals", gs);
+    }
+    if !samples.is_empty() {
+        // a line for the first sample and each one after where a value moved
+        let mut lines = vec![];
+        let mut last: Option<&Vec<u32>> = None;
+        for (t, vs) in &samples {
+            if last != Some(vs) {
+                let l = format!("  {:>9.3} ms  {}", t * 1000.0, watch.iter().zip(vs).map(|(n, v)| format!("{n} {v:#x}")).collect::<Vec<_>>().join("  "));
+                ctx.say(&l);
+                lines.push(json!({"ms": (t * 1e6).round() / 1000.0, "values": vs}));
+            }
+            last = Some(vs);
+        }
+        let span = samples.last().map(|s| s.0).unwrap_or(0.0);
+        ctx.say(format!("{} samples in {:.1} ms ({:.0} us apart), {} with a change", samples.len(), span * 1000.0, if samples.len() > 1 { span * 1e6 / (samples.len() - 1) as f64 } else { 0.0 }, lines.len().saturating_sub(1)));
+        ctx.put("watch", &watch);
+        ctx.put("samples", lines);
+        ctx.put("sample_count", samples.len());
+    }
+    if count > 1 && samples.is_empty() {
         let changed: Vec<String> = if ps.is_empty() {
             (0..frames[0].len() / 4)
                 .filter_map(|i| {

@@ -1057,6 +1057,29 @@ fn e200_safety_watch_on_the_fake() {
     assert!(t.stdout.contains("watching every 100 ms for 0.3 s; only changes from here"), "{}", t.stdout);
 }
 
+/// `etpu params --watch` and `--globals` (G8871): the watch reads TOOTH_COUNT's word once a sample (the fake counts a
+/// read of it), a line per change, the values in JSON; the global comes from SDM + offset; a name that isn't one is
+/// refused before anything is read
+#[test]
+fn e200_etpu_params_watch_and_globals_on_the_fake() {
+    let o = dory(&["e200", "etpu", "params", "1", "--names", "crank_auto.h", "--watch", "tooth_count,tooth_time", "--count", "4", "--every", "0", "--fake", "e200z7", "--khz", "1000", "--json"]);
+    assert_eq!(o.code, 0, "{}", o.stdout);
+    let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+    let r = &j["result"];
+    assert_eq!(r["sample_count"], 4, "{r}");
+    let v: Vec<Value> = r["samples"].as_array().unwrap().iter().map(|s| s["values"].clone()).collect();
+    // the table's read is 1, then each sample's one read of the word: 2, 3, 4, 5
+    assert_eq!(v, vec![serde_json::json!([2, 0xABCDEF]), serde_json::json!([3, 0xABCDEF]), serde_json::json!([4, 0xABCDEF]), serde_json::json!([5, 0xABCDEF])], "{r}");
+    let t = dory(&["e200", "etpu", "params", "1", "--names", "crank_auto.h", "--globals", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("globals at 0xc3fc8000 + offset (8 bytes):"), "{}", t.stdout);
+    assert!(t.stdout.contains("ENG_POS_SYNC_STATUS_GLOBAL               +0x05 24  0x000000 (0)"), "{}", t.stdout);
+    let bad = dory(&["e200", "etpu", "params", "1", "--names", "crank_auto.h", "--watch", "nope", "--fake", "e200z7", "--khz", "1000"]);
+    assert_eq!(bad.code, 2, "{}", bad.stdout);
+    assert!(bad.stderr.contains("--watch NOPE: not one of CRANK's parameters or a global in --names"), "{}", bad.stderr);
+    let bad = dory(&["e200", "etpu", "params", "1", "--watch", "tooth_count", "--fake", "e200z7", "--khz", "1000"]);
+    assert_eq!(bad.code, 2, "{}", bad.stdout);
+}
+
 /// `safety --watch --until-ncf N` (G8870): an NCF that never latches runs the watch out and says so, JSON null; one set
 /// from the start is noted (it waits for a clear and a set); without --watch it's refused. The ECC words are in the report
 #[test]

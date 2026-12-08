@@ -1,0 +1,72 @@
+stock-a (rc 0)
+    lockstep: on (SIU_LOCKSTEP LSE 1)
+    FLEXCAN_A not read: SIU_HLT1 0x5f38ff80, FLEXCAN_A is halted (SIU_HLT1.FLEXCANA) and a halted FlexCAN bus-errors
+    FLEXCAN_B not read: SIU_HLT1 0x5f38ff80, FLEXCAN_B is halted (SIU_HLT1.FLEXCANB) and a halted FlexCAN bus-errors
+    FLEXCAN_C not read: SIU_HLT1 0x5f38ff80, FLEXCAN_C is halted (SIU_HLT1.FLEXCANC) and a halted FlexCAN bus-errors
+    FLEXCAN_D not read: SIU_HLT1 0x5f38ff80, FLEXCAN_D is halted (SIU_HLT1.FLEXCAND) and a halted FlexCAN bus-errors
+    ETPU_AB  not read: SIU_HLT1 0x5f38ff80, ETPU_AB is halted (SIU_HLT1.ETPUA) and a halted eTPU bus-errors
+    ETPU_C   not read: SIU_HLT1 0x5f38ff80, ETPU_C is halted (SIU_HLT1.ETPUC) and a halted eTPU bus-errors
+stock-b (rc 0)
+    lockstep: on (SIU_LOCKSTEP LSE 1)
+    FLEXCAN_A not read: SIU_HLT1 0x5f38ff80, FLEXCAN_A is halted (SIU_HLT1.FLEXCANA) and a halted FlexCAN bus-errors
+    FLEXCAN_B not read: SIU_HLT1 0x5f38ff80, FLEXCAN_B is halted (SIU_HLT1.FLEXCANB) and a halted FlexCAN bus-errors
+    FLEXCAN_C not read: SIU_HLT1 0x5f38ff80, FLEXCAN_C is halted (SIU_HLT1.FLEXCANC) and a halted FlexCAN bus-errors
+    FLEXCAN_D not read: SIU_HLT1 0x5f38ff80, FLEXCAN_D is halted (SIU_HLT1.FLEXCAND) and a halted FlexCAN bus-errors
+    ETPU_AB  not read: SIU_HLT1 0x5f38ff80, ETPU_AB is halted (SIU_HLT1.ETPUA) and a halted eTPU bus-errors
+    ETPU_C   not read: SIU_HLT1 0x5f38ff80, ETPU_C is halted (SIU_HLT1.ETPUC) and a halted eTPU bus-errors
+stock-w42 (rc 0)
+    lockstep: on (SIU_LOCKSTEP LSE 1)
+    FLEXCAN_A not read: SIU_HLT1 0x5f38ff80, FLEXCAN_A is halted (SIU_HLT1.FLEXCANA) and a halted FlexCAN bus-errors
+    FLEXCAN_B not read: SIU_HLT1 0x5f38ff80, FLEXCAN_B is halted (SIU_HLT1.FLEXCANB) and a halted FlexCAN bus-errors
+    FLEXCAN_C not read: SIU_HLT1 0x5f38ff80, FLEXCAN_C is halted (SIU_HLT1.FLEXCANC) and a halted FlexCAN bus-errors
+    FLEXCAN_D not read: SIU_HLT1 0x5f38ff80, FLEXCAN_D is halted (SIU_HLT1.FLEXCAND) and a halted FlexCAN bus-errors
+    ETPU_AB  not read: SIU_HLT1 0x5f38ff80, ETPU_AB is halted (SIU_HLT1.ETPUA) and a halted eTPU bus-errors
+    ETPU_C   not read: SIU_HLT1 0x5f38ff80, ETPU_C is halted (SIU_HLT1.ETPUC) and a halted eTPU bus-errors
+    (NCF 42 is set already: --until-ncf waits for it to be cleared and set again)
+    NCF 42 didn't latch
+    3.2 s, 3 polls (0 failed), 0 change lines
+dual-rh (rc 0)
+dual-load (rc 0)
+dual-clear (rc 0)
+    lockstep: on (SIU_LOCKSTEP LSE 1)
+    FLEXCAN_A MECR 0x800c0080  ERRSR 0x00000000  RERRAR 0x00000000  RERRDR 0x00000000  RERRSYNR 0x00000000
+    FLEXCAN_B MECR 0x800c0080  ERRSR 0x00000000  RERRAR 0x00000000  RERRDR 0x00000000  RERRSYNR 0x00000000
+    FLEXCAN_C MECR 0x800c0080  ERRSR 0x00000000  RERRAR 0x00000000  RERRDR 0x00000000  RERRSYNR 0x00000000
+    FLEXCAN_D MECR 0x800c0080  ERRSR 0x00000000  RERRAR 0x00000000  RERRDR 0x00000000  RERRSYNR 0x00000000
+    ETPU_AB  MECR 0x00000000  MESR 0x00000000
+    ETPU_C   MECR 0x00000000  MESR 0x00000000
+dual-a (rc 0)
+    lockstep: on (SIU_LOCKSTEP LSE 1)
+    FLEXCAN_A MECR 0x800c0080  ERRSR 0x00000000  RERRAR 0x00000000  RERRDR 0x00000000  RERRSYNR 0x00000000
+    FLEXCAN_B MECR 0x800c0080  ERRSR 0x00000000  RERRAR 0x00000000  RERRDR 0x00000000  RERRSYNR 0x00000000
+    FLEXCAN_C MECR 0x800c0080  ERRSR 0x00000000  RERRAR 0x00000000  RERRDR 0x00000000  RERRSYNR 0x00000000
+    FLEXCAN_D MECR 0x800c0080  ERRSR 0x00000000  RERRAR 0x00000000  RERRDR 0x00000000  RERRSYNR 0x00000000
+    ETPU_AB  MECR 0x00000000  MESR 0x00000000
+    ETPU_C   MECR 0x00000000  MESR 0x00000000
+dual-b (rc 0)
+    lockstep: on (SIU_LOCKSTEP LSE 1)
+    FLEXCAN_A MECR 0x800c0080  ERRSR 0x00000000  RERRAR 0x00000000  RERRDR 0x00000000  RERRSYNR 0x00000000
+    FLEXCAN_B MECR 0x800c0080  ERRSR 0x00000000  RERRAR 0x00000000  RERRDR 0x00000000  RERRSYNR 0x00000000
+    FLEXCAN_C MECR 0x800c0080  ERRSR 0x00000000  RERRAR 0x00000000  RERRDR 0x00000000  RERRSYNR 0x00000000
+    FLEXCAN_D MECR 0x800c0080  ERRSR 0x00000000  RERRAR 0x00000000  RERRDR 0x00000000  RERRSYNR 0x00000000
+    ETPU_AB  MECR 0x00000000  MESR 0x00000000
+    ETPU_C   MECR 0x00000000  MESR 0x00000000
+dual-w5 (rc 0)
+    lockstep: on (SIU_LOCKSTEP LSE 1)
+    FLEXCAN_A MECR 0x800c0080  ERRSR 0x00000000  RERRAR 0x00000000  RERRDR 0x00000000  RERRSYNR 0x00000000
+    FLEXCAN_B MECR 0x800c0080  ERRSR 0x00000000  RERRAR 0x00000000  RERRDR 0x00000000  RERRSYNR 0x00000000
+    FLEXCAN_C MECR 0x800c0080  ERRSR 0x00000000  RERRAR 0x00000000  RERRDR 0x00000000  RERRSYNR 0x00000000
+    FLEXCAN_D MECR 0x800c0080  ERRSR 0x00000000  RERRAR 0x00000000  RERRDR 0x00000000  RERRSYNR 0x00000000
+    ETPU_AB  MECR 0x00000000  MESR 0x00000000
+    ETPU_C   MECR 0x00000000  MESR 0x00000000
+    NCF 5 didn't latch
+    3.3 s, 3 polls (0 failed), 0 change lines
+end (rc 0)
+end-safety (rc 0)
+    lockstep: on (SIU_LOCKSTEP LSE 1)
+    FLEXCAN_A not read: SIU_HLT1 0x5f38ff80, FLEXCAN_A is halted (SIU_HLT1.FLEXCANA) and a halted FlexCAN bus-errors
+    FLEXCAN_B not read: SIU_HLT1 0x5f38ff80, FLEXCAN_B is halted (SIU_HLT1.FLEXCANB) and a halted FlexCAN bus-errors
+    FLEXCAN_C not read: SIU_HLT1 0x5f38ff80, FLEXCAN_C is halted (SIU_HLT1.FLEXCANC) and a halted FlexCAN bus-errors
+    FLEXCAN_D not read: SIU_HLT1 0x5f38ff80, FLEXCAN_D is halted (SIU_HLT1.FLEXCAND) and a halted FlexCAN bus-errors
+    ETPU_AB  not read: SIU_HLT1 0x5f38ff80, ETPU_AB is halted (SIU_HLT1.ETPUA) and a halted eTPU bus-errors
+    ETPU_C   not read: SIU_HLT1 0x5f38ff80, ETPU_C is halted (SIU_HLT1.ETPUC) and a halted eTPU bus-errors

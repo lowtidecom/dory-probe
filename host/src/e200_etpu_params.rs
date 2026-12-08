@@ -22,6 +22,10 @@ pub struct Funcs {
     pub params: BTreeMap<String, Vec<Param>>,
     /// name -> FS_ETPU_<FN>_NUM_PARMS (the frame's size in bytes)
     pub num_parms: BTreeMap<String, u32>,
+    /// The globals, at SDM + offset (G8869): `..._GLOBAL_OFFSET` defines and those under a "Global Parameter" comment,
+    /// named by the define less FS_ETPU_ and _OFFSET (FUEL_DROP_DEAD_ANGLE, ENG_POS_SYNC_STATUS_GLOBAL), sized by
+    /// alignment among all of them
+    pub globals: Vec<Param>,
 }
 
 fn num(t: &str) -> Option<u32> {
@@ -88,6 +92,18 @@ impl Funcs {
                 }
             }
         }
+        for (id, n, global) in &defs {
+            let Some(p) = id.strip_prefix("FS_ETPU_").and_then(|r| r.strip_suffix("_OFFSET")) else { continue };
+            if *global || p.ends_with("_GLOBAL") {
+                self.globals.push(Param { name: p.to_string(), offset: *n, bits: 0 });
+            }
+        }
+        let all: Vec<u32> = self.globals.iter().map(|p| p.offset).collect();
+        for g in &mut self.globals {
+            g.bits = bits_at(g.offset, &all);
+        }
+        self.globals.sort_by_key(|p| (p.offset, p.name.clone()));
+        self.globals.dedup();
         for (f, ps) in offs {
             let all: Vec<u32> = ps.iter().map(|p| p.1).collect();
             let mut v: Vec<Param> = ps.iter().map(|(name, o)| Param { name: name.clone(), offset: *o, bits: bits_at(*o, &all) }).collect();
@@ -209,5 +225,7 @@ mod tests {
         f.add(t);
         let names: Vec<&str> = f.params["FUEL"].iter().map(|p| p.name.as_str()).collect();
         assert_eq!(names, vec!["CYLINDER_OFFSET_ANGLE", "INJECTION_TIME"]);
+        let g: Vec<(&str, u32, u32)> = f.globals.iter().map(|p| (p.name.as_str(), p.offset, p.bits)).collect();
+        assert_eq!(g, vec![("FUEL_DROP_DEAD_ANGLE", 9, 24), ("FUEL_RECALCULATION_OFFSET_ANGLE", 0x21, 24)]);
     }
 }
