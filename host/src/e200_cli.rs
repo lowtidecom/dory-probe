@@ -5179,11 +5179,11 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
         })
     };
     // the halt gates first, as the audit does: a halted block's accesses aren't served
-    let gates: BTreeSet<String> = blocks.iter().filter_map(|b| m.halt_gate.get(b)).map(|g| au::reg_of(g)).collect();
+    let gates: BTreeSet<String> = blocks.iter().filter_map(|b| m.halt_gate.get(b)).flat_map(|g| m.gate_regs(g)).collect();
     let (gate_words, _) = m.words_for(&gates);
     let (j2, (gw, _, _)) = read(j, gate_words.into_iter().collect())?;
     j = j2;
-    let halted: BTreeMap<String, String> = blocks.iter().filter_map(|b| m.halt_gate.get(b).filter(|g| m.field_value(g, &gw) == Some(1)).map(|g| (b.clone(), g.clone()))).collect();
+    let halted: BTreeMap<String, String> = blocks.iter().filter_map(|b| m.halt_gate.get(b).filter(|g| m.gate_closed(g, &gw)).map(|g| (b.clone(), g.clone()))).collect();
     if survey {
         return periph_survey(ctx, &m, j, &blocks, &halted);
     }
@@ -5193,7 +5193,7 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
     let (_j, (got, failed, core_halted)) = read(j, words.into_iter().collect())?;
     let all = ctx.flag("--all-fields");
     for (b, g) in &halted {
-        ctx.say(format!("{b}: not read, halted by {g} (1); a halted block's reads bus-error{}", if m.name_gates.contains(b) { " (the gate from the field's name; the model has none)" } else { "" }));
+        ctx.say(format!("{b}: not read, halted by {g} ({}); a halted block's reads bus-error{}", if g.contains("&&") { "each 1" } else { "1" }, if m.name_gates.contains(b) { " (the gate from the field's name; the model has none)" } else { "" }));
     }
     let mut out = vec![];
     let mut order: Vec<&String> = want.iter().collect();
@@ -5308,7 +5308,7 @@ fn periph_survey(ctx: &mut Ctx, m: &dory_probe::e200_audit::Model, mut j: J, blo
         let b = b.to_string();
         if let Some(g) = halted.get(&b) {
             let by_name = m.name_gates.contains(&b);
-            ctx.say(format!("{b:<12} halted by {g} (1): not read{}", if by_name { " (the gate from the field's name; the model has none)" } else { "" }));
+            ctx.say(format!("{b:<12} halted by {g} ({}): not read{}", if g.contains("&&") { "each 1" } else { "1" }, if by_name { " (the gate from the field's name; the model has none)" } else { "" }));
             out.push(json!({"block": b, "halted_by": g, "gate_from_name": by_name}));
         } else {
             let mut rs: Vec<&String> = m.regs.keys().filter(|q| au::block_of(q) == b.as_str()).collect();
@@ -5429,7 +5429,7 @@ pub fn audit(ctx: &mut Ctx) -> Result<(), Fail> {
     }
     let blocks: BTreeSet<String> = judged.iter().flat_map(|(_, need)| need.iter().map(|q| au::block_of(q).to_string())).collect();
     // the halt gates first: a halted block's accesses aren't served, so it isn't read
-    let gates: BTreeSet<String> = blocks.iter().filter_map(|b| m.halt_gate.get(b)).map(|g| au::reg_of(g)).collect();
+    let gates: BTreeSet<String> = blocks.iter().filter_map(|b| m.halt_gate.get(b)).flat_map(|g| m.gate_regs(g)).collect();
     let (gate_words, _) = m.words_for(&gates);
     // the words, and whether Core0 was halted after them (AU25 run 1 audited a core `reset --halt` left halted, and
     // the line said "running")
@@ -5450,7 +5450,7 @@ pub fn audit(ctx: &mut Ctx) -> Result<(), Fail> {
     };
     let (j2, (gw, _, _)) = read(j, gate_words.into_iter().collect())?;
     j = j2;
-    let halted: BTreeSet<String> = blocks.iter().filter(|b| m.halt_gate.get(*b).is_some_and(|g| m.field_value(g, &gw) == Some(1))).cloned().collect();
+    let halted: BTreeSet<String> = blocks.iter().filter(|b| m.halt_gate.get(*b).is_some_and(|g| m.gate_closed(g, &gw))).cloned().collect();
     // G9218: how often the field-name safety net decided a block, so it shows when M's gates make it unneeded
     let by_name: Vec<String> = halted.iter().filter(|b| m.name_gates.contains(*b)).cloned().collect();
     if !by_name.is_empty() {
@@ -5568,7 +5568,7 @@ pub fn intc(ctx: &mut Ctx) -> Result<(), Fail> {
     if let Some((m, v)) = &model {
         let regs: BTreeSet<String> = v.enables.values().flatten().map(|f| au::reg_of(f)).collect();
         let blocks: BTreeSet<String> = regs.iter().map(|r| au::block_of(r).to_string()).collect();
-        let gates: BTreeSet<String> = blocks.iter().filter_map(|b| m.halt_gate.get(b)).map(|g| au::reg_of(g)).collect();
+        let gates: BTreeSet<String> = blocks.iter().filter_map(|b| m.halt_gate.get(b)).flat_map(|g| m.gate_regs(g)).collect();
         gate_words = m.words_for(&gates).0;
         want = regs;
     }
@@ -5603,7 +5603,7 @@ pub fn intc(ctx: &mut Ctx) -> Result<(), Fail> {
     let mut words = BTreeSet::new();
     let mut never_read: BTreeSet<String> = BTreeSet::new();
     if let Some((m, _)) = &model {
-        halted_blocks = want.iter().map(|r| au::block_of(r).to_string()).filter(|b| m.halt_gate.get(b).is_some_and(|g| m.field_value(g, &gw) == Some(1))).collect();
+        halted_blocks = want.iter().map(|r| au::block_of(r).to_string()).filter(|b| m.halt_gate.get(b).is_some_and(|g| m.gate_closed(g, &gw))).collect();
         let regs: BTreeSet<String> = want.iter().filter(|r| !halted_blocks.contains(au::block_of(r))).cloned().collect();
         let (w, r) = m.words_for(&regs);
         // IACKR/EOIR are never read, whatever the model says (an IACKR read acknowledges)

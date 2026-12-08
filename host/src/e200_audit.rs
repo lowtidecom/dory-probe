@@ -250,10 +250,14 @@ pub fn load(hw: &Path, part: &str) -> Result<Model, String> {
                     let on = t.get("on").map(s).unwrap_or_default();
                     // STCU2's are LockedHalted, Key1Halted and OpenHalted, so its SKC key state lasts through the halt
                     // (M, G9142); a plain "Halted" everywhere else
+                    // one field (`write SIU.HLT1.X=1`) or, since M's IGF gates, all of several in one store
+                    // (`write SIU.HLT1.ETPUC=1 && SIU.HLT1.EMIOS0=1`, §39.1.4): kept as "A && B", halted when each is 1
                     if to.ends_with("Halted") {
-                        if let Some(g) = on.strip_prefix("write ").and_then(|w| w.strip_suffix("=1")) {
-                            if g.starts_with("SIU.") {
-                                m.halt_gate.insert(p.clone(), g.to_string());
+                        if let Some(w) = on.strip_prefix("write ") {
+                            let fs: Vec<&str> = w.split("&&").map(str::trim).collect();
+                            let gs: Option<Vec<&str>> = fs.iter().map(|f| f.strip_suffix("=1").filter(|g| g.starts_with("SIU."))).collect();
+                            if let Some(gs) = gs.filter(|g| !g.is_empty()) {
+                                m.halt_gate.insert(p.clone(), gs.join(" && "));
                             }
                         }
                     }
@@ -571,6 +575,16 @@ impl Model {
             }
         }
         (words, refused)
+    }
+
+    /// The registers a halt gate needs read (one, or one per field of an `A && B` gate)
+    pub fn gate_regs(&self, gate: &str) -> Vec<String> {
+        gate.split("&&").map(|f| reg_of(f.trim())).collect()
+    }
+
+    /// Whether a halt gate is closed (the block halted): every field of it reads 1
+    pub fn gate_closed(&self, gate: &str, words: &BTreeMap<u32, u32>) -> bool {
+        gate.split("&&").all(|f| self.field_value(f.trim(), words) == Some(1))
     }
 
     /// A register's value from big-endian words (the e200's): an 8- or 16-bit register is its bytes of the word
