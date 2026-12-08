@@ -1,5 +1,8 @@
 # Wiring a Dory to a target
 
+*🤖WARNING🤖: This file LLM generated and may read oddly. Will eventually be human-edited
+for that real-life touch and typos.*
+
 The same pins on the Pico and the Pico 2 (`firmware/include/board_pico_config.h`). Physical pin
 numbers are the Pico / Pico 2 header (pin 1 is GP0, top left with the USB connector up).
 

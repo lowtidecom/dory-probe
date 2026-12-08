@@ -1,5 +1,8 @@
 # Dory
 
+*🤖WARNING🤖: This file LLM generated and may read oddly. Will eventually be human-edited
+for that real-life touch and typos.*
+
 Dory is the Dulse bring-up probe: one Raspberry Pi Pico or Pico 2 that does the debug port and
 the serial ports, so a new board needs one tool. The design is dulse-design docs/141.
 
@@ -355,7 +358,7 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 
 ### More about the commands
 
-What the table's one line leaves out: how each works, and what it measured on the bench.
+The table only gets one line per command, so here's how each one works and what it measured on the bench.
 
 | Command | More about it |
 |---|---|
