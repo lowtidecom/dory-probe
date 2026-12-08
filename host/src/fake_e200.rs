@@ -98,6 +98,8 @@ pub struct FakeE200 {
     etpu_cssr_reads: usize,
     /// reads of eTPU_A ch1's first frame word (the fake's tooth count)
     etpu_sdm_reads: usize,
+    /// SDM words written (etpu set), over the fixed ones
+    etpu_sdm: BTreeMap<u32, u32>,
     pub msr: u32,
     pub cr: u32,
     /// Where a running core is (it only ever spins)
@@ -365,6 +367,7 @@ impl FakeE200 {
             stm_cnt: (0, crate::clock::Instant::now()),
             etpu_cssr_reads: 0,
             etpu_sdm_reads: 0,
+            etpu_sdm: BTreeMap::new(),
             c55: C55::default(),
             pcfifo: [0; 8],
             pcfifo_ptr: 0,
@@ -465,6 +468,9 @@ impl FakeE200 {
         if (0xC3FC_8000..0xC3FC_C000).contains(&a) || (0xFFE0_8000..0xFFE0_A000).contains(&a) {
             if self.etpu_off || n != 4 || !a.is_multiple_of(4) {
                 return Some(None);
+            }
+            if let Some(&w) = self.etpu_sdm.get(&a) {
+                return Some(Some(w));
             }
             return Some(Some(match a {
                 0xC3FC_8200 => {
@@ -920,6 +926,21 @@ impl FakeE200 {
                     return false;
                 }
                 self.fccu_store(a, v);
+                return true;
+            }
+            // SDM_AB and its PSE mirror (RM §37.15.2.3.4: the top byte isn't written there), words only
+            if (0xC3FC_8000..0xC3FD_0000).contains(&a) {
+                if self.etpu_off || n != 4 || !a.is_multiple_of(4) {
+                    return false;
+                }
+                let (w, v) = if a >= 0xC3FC_C000 {
+                    let w = a - 0x4000;
+                    let old = self.etpu_bus_load(w, 4).flatten().unwrap_or(0);
+                    (w, old & 0xFF00_0000 | v & 0x00FF_FFFF)
+                } else {
+                    (a, v)
+                };
+                self.etpu_sdm.insert(w, v);
                 return true;
             }
             if (0xC3FF_0000..0xC3FF_4000).contains(&a) {

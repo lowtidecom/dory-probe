@@ -449,6 +449,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-intc", &["e200", "intc", "--model", "intc-hw", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-intc-no-model", &["e200", "intc", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-params", &["e200", "etpu", "params", "1", "--names", "crank_auto.h", "--count", "3", "--every", "0", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-etpu-set", &["e200", "etpu", "set", "1", "tooth_time=0x123456,link_1=0xdeadbeef", "--names", "crank_auto.h", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-params-raw", &["e200", "etpu", "params", "2", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-params-off", &["e200", "etpu", "params", "1", "--fake", "e200z7-etpuoff", "--khz", "1000"]),
     ("e200z7-results", &["e200", "results", "p999.s", "--at", "0x00800000", "--fake", "e200z7", "--khz", "1000"]),
@@ -1080,6 +1081,11 @@ fn e200_etpu_params_watch_and_globals_on_the_fake() {
     let v: Vec<Value> = r["samples"].as_array().unwrap().iter().map(|s| s["values"].clone()).collect();
     // the table's read is 1, then each sample's one read of the word: 2, 3, 4, 5
     assert_eq!(v, vec![serde_json::json!([2, 0xABCDEF]), serde_json::json!([3, 0xABCDEF]), serde_json::json!([4, 0xABCDEF]), serde_json::json!([5, 0xABCDEF])], "{r}");
+    // etpu set (G9165): 24 bits through PSE, 32 as a word, read back; bytes and unknown names refused before any write
+    let t = dory(&["e200", "etpu", "set", "1", "tooth_time=0x123456,link_1=0xdeadbeef", "--names", "crank_auto.h", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("--> 0x123456, reads 0x123456") && t.stdout.contains("--> 0xdeadbeef, reads 0xdeadbeef"), "{}", t.stdout);
+    let bad = dory(&["e200", "etpu", "set", "1", "tooth_time=1,tooth_count=3", "--names", "crank_auto.h", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(bad.stderr.contains("only 24- and 32-bit") && !bad.stdout.contains("reads"), "{}{}", bad.stdout, bad.stderr);
     let t = dory(&["e200", "etpu", "params", "1", "--names", "crank_auto.h", "--globals", "--fake", "e200z7", "--khz", "1000"]);
     assert!(t.stdout.contains("globals at 0xc3fc8000 + offset (8 bytes):"), "{}", t.stdout);
     assert!(t.stdout.contains("ENG_POS_SYNC_STATUS_GLOBAL               +0x05 24  0x000000 (0)"), "{}", t.stdout);

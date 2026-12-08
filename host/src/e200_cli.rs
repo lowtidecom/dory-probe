@@ -4028,6 +4028,99 @@ pub fn results(ctx: &mut Ctx) -> Result<(), Fail> {
     Ok(())
 }
 
+/// `e200 etpu set` (G9165): named parameters of a running channel written over Core0's Nexus, read back. For m77-etpu's
+/// registered runs; nothing halted
+pub fn etpu_set(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_etpu_params as ep;
+    use dory_probe::e200_multi::on_core;
+    use dory_probe::e200_nexus::Size;
+    let ch = ctx.num("CH").ok_or_else(|| Fail::usage("set: CH, a channel 0-31"))?;
+    if ch > 31 {
+        return Err(Fail::usage(format!("set: channel {ch}: 0-31")));
+    }
+    let k = ctx.get("--engine").unwrap_or("a").to_string();
+    let e = ETPU_PROFILE.iter().find(|e| e.0 == k).ok_or_else(|| Fail::usage(format!("--engine {k}: a, b or c")))?;
+    let sdm = if k == "c" { dory_probe::e200_etpu::SDM_C } else { dory_probe::e200_etpu::SDM_AB };
+    let mut f = ep::Funcs::default();
+    for p in ctx.all("--names").iter().map(|s| s.to_string()).collect::<Vec<_>>() {
+        let t = ctx.read_text(&p)?;
+        f.add(&t);
+    }
+    if f.names.is_empty() && f.globals.is_empty() {
+        return Err(Fail::usage("set: the parameters go by name: give the function's etpu_<fn>_auto.h with --names"));
+    }
+    let mut sets = vec![];
+    for s in ctx.req("SETS").split(',').map(str::trim).filter(|s| !s.is_empty()) {
+        let (n, v) = s.split_once('=').ok_or_else(|| Fail::usage(format!("set: {s}: NAME=VALUE")))?;
+        let v = crate::cli::num(v.trim()).map_err(|m| Fail::usage(format!("set: {s}: {m}")))?;
+        sets.push((n.trim().to_ascii_uppercase(), v));
+    }
+    if sets.is_empty() {
+        return Err(Fail::usage("set: NAME=VALUE[,NAME=VALUE...]"));
+    }
+    let cncr_at = e.4 + 0x10 * ch;
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("set: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    let (_, r) = on_core(&mut j, 0, |o| {
+        let r = (|| -> Result<_, Fail> {
+            let fail = |a: u32, err: dory_probe::dap::Error| Fail::new("target_fault", format!("set: an access at {a:#010x} failed ({err}): the eTPU off, or an MPU table"));
+            let c0 = o.nexus_read_words(cncr_at, 1, Size::Word).map_err(|x| fail(cncr_at, x))?[0];
+            let cpba = c0 & 0x7FF;
+            let cfs = c0 >> 16 & 0x1F;
+            let fname = f.names.get(&cfs).cloned();
+            let ps = fname.as_ref().and_then(|n| f.params.get(n)).cloned().unwrap_or_default();
+            let at = sdm + cpba * 8;
+            // every name checked before anything is written
+            let mut plan = vec![];
+            for (n, v) in &sets {
+                let (p, base) = if let Some(p) = ps.iter().find(|p| p.name == *n) {
+                    (p.clone(), at)
+                } else if let Some(p) = f.globals.iter().find(|p| p.name == *n) {
+                    (p.clone(), sdm)
+                } else {
+                    return Err(Fail::usage(format!("set: {n}: not one of {}'s parameters or a global in --names", fname.as_deref().unwrap_or("this channel (CFS not in --names)"))));
+                };
+                let (to, w, mask) = ep::set_target(base, &p, *v).map_err(|m| Fail::usage(format!("set: {m}")))?;
+                plan.push((p, base, *v, to, w, mask));
+            }
+            let mut done = vec![];
+            for (p, base, v, to, w, mask) in plan {
+                let word = base + p.offset / 4 * 4;
+                let was = o.nexus_read_words(word, 1, Size::Word).map_err(|x| fail(word, x))?[0];
+                o.nexus_write_words(to, &[w], Size::Word).map_err(|x| fail(to, x))?;
+                let now = o.nexus_read_words(word, 1, Size::Word).map_err(|x| fail(word, x))?[0];
+                done.push((p, v, was & mask, now & mask, was & !mask, now & !mask, to));
+            }
+            let c1 = o.nexus_read_words(cncr_at, 1, Size::Word).map_err(|x| fail(cncr_at, x))?[0];
+            Ok((c0, c1, cfs, fname, at, done))
+        })();
+        Ok(r)
+    })?;
+    let (c0, c1, cfs, fname, at, done) = r?;
+    ctx.say(format!("{} ch{ch}: CnCR {c0:#010x}, CFS {cfs}{}, frame at {at:#010x}; over Core0's Nexus, nothing halted", e.1, fname.as_ref().map(|n| format!(" {n}")).unwrap_or_default()));
+    let mut out = vec![];
+    for (p, v, was, now, rest0, rest1, to) in &done {
+        let same = now == v;
+        ctx.say(format!("  {:<32} +{:#04x} {:2}  {was:#x} --> {v:#x}, reads {now:#x}{}", p.name, p.offset, p.bits, if same { "" } else { " (not what was written: the eTPU may have written it since)" }));
+        if rest0 != rest1 {
+            ctx.say(format!("    the rest of the word moved too ({rest0:#010x} --> {rest1:#010x}): another parameter the eTPU updates"));
+        }
+        if !same {
+            ctx.findings.push(format!("{} read back {now:#x} after writing {v:#x}", p.name));
+        }
+        out.push(json!({"name": p.name, "offset": p.offset, "bits": p.bits, "was": was, "written": v, "reads": now, "at": hex(*to)}));
+    }
+    if c1 != c0 {
+        ctx.say(format!("the CnCR changed during the writes ({c0:#010x} --> {c1:#010x})"));
+        ctx.findings.push(format!("ch{ch} CnCR changed during the writes"));
+    }
+    ctx.put("set", out);
+    Ok(())
+}
+
 pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
     use dory_probe::e200_etpu_params as ep;
     use dory_probe::e200_multi::on_core;

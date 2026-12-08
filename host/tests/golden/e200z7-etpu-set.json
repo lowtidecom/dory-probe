@@ -1,0 +1,36 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 etpu set",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "set": [
+        {
+          "at": "0xc3fcc200",
+          "bits": 24,
+          "name": "TOOTH_TIME",
+          "offset": 1,
+          "reads": 1193046,
+          "was": 11259375,
+          "written": 1193046
+        },
+        {
+          "at": "0xc3fc8234",
+          "bits": 32,
+          "name": "LINK_1",
+          "offset": 52,
+          "reads": 3735928559,
+          "was": 16909060,
+          "written": 3735928559
+        }
+      ]
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

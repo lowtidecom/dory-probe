@@ -807,6 +807,19 @@ pub static TABLE: &[Cmd] = &[
         e2::etpu_params,
     ),
     c(
+        &["e200", "etpu", "set"],
+        &[
+            pos("CH", Num, "the channel, 0-31"),
+            pos("SETS", Text, "NAME=VALUE[,NAME=VALUE...]: the channel's parameters (or globals) by their names in --names"),
+            opt("--engine", Text, "a|b|c", "which engine (a)"),
+            many("--names", File, "", "NXP's etpu_<fn>_auto.h headers, as for params"),
+        ],
+        JT,
+        Debug,
+        "write named parameters of a running MPC5777C eTPU channel's frame over Core0's Nexus, then read them back: 24-bit ones through the PSE mirror so the word's top byte is never written, 32-bit ones as words; 8- and 16-bit ones are refused",
+        e2::etpu_set,
+    ),
+    c(
         &["e200", "etpu", "profile"],
         &[
             opt("--engine", Text, "a,b,c", "which engines (all three)"),

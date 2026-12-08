@@ -140,6 +140,25 @@ pub fn value(frame: &[u8], p: &Param) -> Option<u32> {
     Some(b.iter().fold(0u32, |a, x| a << 8 | *x as u32))
 }
 
+/// The PSE mirror's distance from SDM (RM Rev. 8 §37.15.2.3.4, CnCR's CPBA: eTPU_Base + 0xC000 against + 0x8000):
+/// a host write there leaves the parameter's most significant byte alone
+pub const PSE: u32 = 0x4000;
+
+/// Where a `--set` of `p` goes, the word written there and the mask of the bytes it changes (G9165): a 24-bit one
+/// through the PSE mirror, a 32-bit one as itself. Err for 8- and 16-bit ones (sub-word Nexus writes untested) and for
+/// a value too wide
+pub fn set_target(base: u32, p: &Param, v: u32) -> Result<(u32, u32, u32), String> {
+    if p.bits < 32 && v >> p.bits != 0 {
+        return Err(format!("{}: {v:#x} doesn't fit in {} bits", p.name, p.bits));
+    }
+    let word = base + p.offset / 4 * 4;
+    match (p.bits, p.offset % 4) {
+        (32, 0) => Ok((word, v, 0xFFFF_FFFF)),
+        (24, 1) => Ok((word + PSE, v, 0x00FF_FFFF)),
+        _ => Err(format!("{}: {} bits; only 24- and 32-bit parameters can be set (a sub-word Nexus write isn't tested)", p.name, p.bits)),
+    }
+}
+
 /// Words (big-endian, as read over the bus) to bytes
 pub fn bytes(words: &[u32]) -> Vec<u8> {
     words.iter().flat_map(|w| w.to_be_bytes()).collect()
@@ -189,6 +208,15 @@ mod tests {
         assert_eq!(value(&fr, &p(8, 32)), Some(0xDEAD_BEEF));
         assert_eq!(value(&fr, &p(10, 16)), Some(0xBEEF));
         assert_eq!(value(&fr, &p(12, 8)), None);
+    }
+
+    #[test]
+    fn a_set_goes_through_pse_for_24_bits_and_refuses_bytes() {
+        let p = |o, b| Param { name: "P".into(), offset: o, bits: b };
+        assert_eq!(set_target(0xC3FC_8200, &p(1, 24), 0x12_3456), Ok((0xC3FC_C200, 0x12_3456, 0x00FF_FFFF)));
+        assert_eq!(set_target(0xC3FC_8200, &p(0x34, 32), 0xDEAD_BEEF), Ok((0xC3FC_8234, 0xDEAD_BEEF, 0xFFFF_FFFF)));
+        assert!(set_target(0xC3FC_8200, &p(1, 24), 0x100_0000).unwrap_err().contains("doesn't fit"));
+        assert!(set_target(0xC3FC_8200, &p(0, 8), 1).unwrap_err().contains("only 24- and 32-bit"));
     }
 
     /// ETPU_SET2=.../ref_docs/nxp/etpu/AN3768SW/etpu_set2_AN3768SW/etpu_set2/cpu cargo test --lib e200_etpu_params -- --ignored
