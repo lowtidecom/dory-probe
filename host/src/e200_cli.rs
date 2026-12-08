@@ -4382,11 +4382,12 @@ pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
         return Err(Fail::usage("params: --globals and --watch name parameters: give the headers with --names"));
     }
     let glen = f.globals.iter().map(|p| p.offset - p.offset % 4 + 4).max().unwrap_or(0);
-    if !watch.is_empty() && every < std::time::Duration::from_millis(10) {
+    if !watch.is_empty() {
         // G9463 (m77-etpu, P285 against P280): reads of the SDM share it with the eTPU, and a watch ~6 ms apart moved
-        // AN4907's post-sync edges. Said once, here where it applies
+        // AN4907's post-sync edges. WS46 (G9406): at 10 ms apart as often as unpaced (2 of 4 boots each, none
+        // with no watch), so the pacing doesn't help and every watch says it. Said once, here where it applies
         ctx.warn(format!(
-            "--every {} ms: reads this close share the SDM with the eTPU and can move a timing-sensitive function's edges, G9463; P280 with no watch kept them fixed",
+            "--watch: reads share the SDM with the eTPU and can move a timing-sensitive function's edges at any --every (G9463; WS46, G9406: AN4907 moved in 2 of 4 boots at both 10 ms and 0, in none with no watch); this run --every {} ms",
             every.as_millis()
         ));
     }

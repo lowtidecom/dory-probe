@@ -1193,11 +1193,15 @@ fn e200_etpu_params_watch_and_globals_on_the_fake() {
     let v: Vec<Value> = r["samples"].as_array().unwrap().iter().map(|s| s["values"].clone()).collect();
     // the table's read is 1, then each sample's one read of the word: 2, 3, 4, 5
     assert_eq!(v, vec![serde_json::json!([2, 0xABCDEF]), serde_json::json!([3, 0xABCDEF]), serde_json::json!([4, 0xABCDEF]), serde_json::json!([5, 0xABCDEF])], "{r}");
-    // G9463: a watch faster than 10 ms says it can move the eTPU's timing; at 10 ms or slower it doesn't
-    assert!(j["warnings"].as_array().unwrap().iter().any(|w| w.as_str().unwrap_or("").contains("G9463")), "{j}");
-    let slow = dory(&["e200", "etpu", "params", "1", "--names", "crank_auto.h", "--watch", "tooth_count", "--count", "2", "--every", "10", "--fake", "e200z7", "--khz", "1000", "--json"]);
+    // G9463 + WS46 (G9406): every watch says it can move the eTPU's timing, paced or not (10 ms moved it as often as 0)
+    assert!(j["warnings"].as_array().unwrap().iter().any(|w| w.as_str().unwrap_or("").contains("G9406")), "{j}");
+    let slow = dory(&["e200", "etpu", "params", "1", "--names", "crank_auto.h", "--watch", "tooth_count", "--count", "2", "--every", "100", "--fake", "e200z7", "--khz", "1000", "--json"]);
     let js: Value = serde_json::from_str(slow.stdout.trim()).unwrap();
-    assert!(!js["warnings"].to_string().contains("G9463"), "{js}");
+    assert!(js["warnings"].to_string().contains("G9406"), "{js}");
+    // no watch, no warning
+    let none = dory(&["e200", "etpu", "params", "1", "--names", "crank_auto.h", "--fake", "e200z7", "--khz", "1000", "--json"]);
+    let jn: Value = serde_json::from_str(none.stdout.trim()).unwrap();
+    assert!(!jn["warnings"].to_string().contains("G9406"), "{jn}");
     // nexus sub (G9167): a byte written raw lands in its lane on the fake's guess, and the word around it says so
     let t = dory(&["e200", "nexus", "sub", "0xC3F909D9", "--write", "0x5A", "--fake", "e200z7", "--khz", "1000"]);
     assert!(t.stdout.contains("0x00000000 --> 0x005a0000") && t.stdout.contains("are 0x5a"), "{}{}", t.stdout, t.stderr);
