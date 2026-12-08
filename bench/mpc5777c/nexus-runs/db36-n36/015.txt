@@ -1,0 +1,4 @@
+$ dory e200 clear
+DBERC0 was 0x400a0000 (a --sw-dacs run): given back to the debugger
+0 cleared
+(rc 0)

@@ -1,0 +1,4 @@
+$ dory e200 reset
+reset, running (OSR 0x000 [])
+DBERC0 0x400a0000 before the reset, 0xffffffff after it (one attach: the TAP didn't pass Test-Logic-Reset)
+(rc 0)

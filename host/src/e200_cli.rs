@@ -44,7 +44,7 @@ fn connect_with(ctx: &mut Ctx, check: bool) -> Result<(O, u32), Fail> {
     let mut o = Once::attach_core(j, false, aux)?;
     if o.attach_tlr {
         // the fallback (no --tlr asked): say so, it forgets what the OnCE held (G9160)
-        ctx.say("(the JTAGC's IR capture was wrong, so the attach went through Test-Logic-Reset: the OnCE's breakpoints and DBERC0 are gone)");
+        ctx.say("(the JTAGC's IR capture was wrong, so the attach went through Test-Logic-Reset first)");
         ctx.put("attach_tlr", true);
     }
     if aux == e200::IR_ACCESS_AUX_ONCE_1 && !o.halted() {
@@ -1392,7 +1392,12 @@ pub fn reset(ctx: &mut Ctx) -> Result<(), Fail> {
 /// What a reset did to a DBERC0 that was set before it (G9160)
 fn dberc0_across<J: dory_probe::e200::Jtag>(ctx: &mut Ctx, o: &mut Once<J>, before: Option<u32>) {
     let Some(b) = before else { return };
-    let after = o.read32(e200::rs::DBERC0);
+    // after a plain pulse the OnCE doesn't answer in the same attach (OSR 0, DB36): a read there means nothing
+    let after = match o.status() {
+        Ok(st) if st.valid() => o.read32(e200::rs::DBERC0),
+        Ok(st) => Err(Error::Fault(format!("the OnCE stopped answering with the reset, OSR {st}"))),
+        Err(e) => Err(e),
+    };
     let a = match &after {
         Ok(v) => format!("{v:#010x}"),
         Err(e) => format!("no read ({e})"),

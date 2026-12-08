@@ -1,0 +1,10 @@
+$ dory e200 run-ram bench/mpc5777c/dv35.bin --at 0x40010000 --swt-off --sw-dacs --stop 0x40010084
+SWT off (SWT_CR 0xff00010a)
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+560 bytes at 0x40010000, read back (0.14 s)
+DBERC0 0x400a0000: DAC1, DAC2 and IDM are the software's for this run (EDM stays set, so --stop still halts; their hits are the software's Debug interrupt, in DBSR)
+(`e200 clear` or the next run-ram without --sw-dacs gives DAC1/DAC2 back; `e200 reset` did too on the DEVB, SD35)
+ran from 0x40010000, halted at the stop
+pc 0x40010084  ir 0x1a948001  msr 0x00000000  ctl 0x00000082  wbbr 0x40000dfa 0x00000000
+(7 words went the slow way: the fast path saw a late or failed instruction)
+(rc 0)

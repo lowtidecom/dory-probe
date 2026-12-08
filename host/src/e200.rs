@@ -626,7 +626,8 @@ pub struct Once<J: Jtag> {
     /// (8 to 512) after a batch in which a word didn't have DV yet (G8873)
     pub each_dwell: usize,
     /// The attach went through Test-Logic-Reset (asked for, or the fallback when the JTAGC's IR capture was
-    /// wrong): the OnCE's OCR, DBCR0 enables and DBERC0 are gone (CRM Rev. 2 §12.3.4)
+    /// wrong). It doesn't clear DBERC0 on the MPC5777C (DB36, G9162): the OnCE isn't selected while the JTAGC passes
+    /// through Test-Logic-Reset
     pub attach_tlr: bool,
 }
 

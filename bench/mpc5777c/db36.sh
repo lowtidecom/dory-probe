@@ -13,6 +13,16 @@
 #   D3 `e200 reset --halt`: the same as D2
 #   D4 control, `breaks --tlr` after run-ram --sw-dacs: no DBERC0 line (the CRM's TLR clear)
 # Three rounds. Usage: db36.sh DORY OUTDIR
+# Run 2026-12-08 (nexus-runs/db36-n36, dory c70d3aa), every command rc 0, the same in all 3 rounds:
+#   D1 as predicted 3/3 (0x400a0000 on both breaks)
+#   D2 failed in part 3/3: the OnCE didn't answer after the pulse in the same attach (OSR 0x000, the DBERC0 read gave
+#      0xffffffff, which means nothing), so this one can't tell. The next breaks: no DBERC0 line, no Test-Logic-Reset
+#      line (cleared, as SD35). `e200 reset` now says the OnCE stopped answering instead of printing that read
+#   D3 as predicted 3/3: 0x400a0000 before, 0x00000000 after, in one attach with the OnCE answering (reset --halt
+#      re-selects it with a Pause-DR pass, no TLR). So RESET_B clears DBERC0 here (G9161)
+#   D4 the control FAILED 3/3: `breaks --tlr` still showed 0x400a0000, and so did the breaks after it; only `clear`
+#      gave it back. Dory's --tlr is the JTAGC's Test-Logic-Reset, with the OnCE not selected, so the OnCE controller
+#      never sees it (G9162). The CRM's TLR clear is still unchecked
 D=$1
 O=$2
 P="--probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000"

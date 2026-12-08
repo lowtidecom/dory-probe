@@ -1,0 +1,4 @@
+$ dory e200 breaks --tlr
+none
+DBERC0 0x400a0000: IDM, DAC1, DAC2 the software's (a --sw-dacs run; e200 clear gives them back)
+(rc 0)
