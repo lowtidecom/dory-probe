@@ -1,0 +1,23 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 etpu params",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "cfs": 0,
+      "cncr": "0x30000050",
+      "core_halted": false,
+      "cpba": "0x50",
+      "frame_addr": "0xc3fc8280",
+      "function": null,
+      "params": []
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

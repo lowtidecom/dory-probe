@@ -170,6 +170,17 @@ protocols_files = [\"irq.toml\"]
 </registers>
 </peripheral>
 ");
+    // an etpu_crank_auto.h cut down (Set 2's names and offsets) for `e200 etpu params` (G8866), with a global the frame
+    // mustn't show
+    w("crank_auto.h", b"#define FS_ETPU_CRANK_FUNCTION_NUMBER  1
+#define FS_ETPU_CRANK_NUM_PARMS 0x0060
+#define FS_ETPU_CRANK_TOOTH_COUNT_OFFSET 0x0000
+#define FS_ETPU_CRANK_TOOTH_TIME_OFFSET 0x0001
+#define FS_ETPU_CRANK_PHYSICAL_CRANK_TEETH_OFFSET 0x0004
+#define FS_ETPU_CRANK_TICKS_PER_TOOTH_OFFSET 0x0005
+#define FS_ETPU_CRANK_LINK_1_OFFSET 0x0034
+#define FS_ETPU_ENG_POS_SYNC_STATUS_GLOBAL_OFFSET 0x0005
+");
     // a board file (docs/147 §147.7) for the f4 bench's part file
     w("board.csv", b"pin,test,net,expect,why\nPE9,yes,N1,,\nPE10,pull,N2,,a pull-up only\nPE11,skip,,,the debugger's\n");
     d
@@ -430,6 +441,9 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-audit-no-model", &["e200", "audit", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-intc", &["e200", "intc", "--model", "intc-hw", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-intc-no-model", &["e200", "intc", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-etpu-params", &["e200", "etpu", "params", "1", "--names", "crank_auto.h", "--count", "3", "--every", "0", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-etpu-params-raw", &["e200", "etpu", "params", "2", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-etpu-params-off", &["e200", "etpu", "params", "1", "--fake", "e200z7-etpuoff", "--khz", "1000"]),
     ("e200-set-spr", &["e200", "set-spr", "sprg0", "0x1234", "--fake", "e200z7", "--khz", "1000"]),
     ("e200-reset", &["e200", "reset", "--fake", "e200", "--khz", "1000"]),
     ("e200-reset-halt", &["e200", "reset", "--halt", "--fake", "e200", "--khz", "1000"]),
@@ -503,6 +517,10 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-regs", &["e200", "regs", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-set-pc", &["e200", "set-pc", "0x40000000", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-watchpoint", &["e200", "watchpoint", "0x40000000", "--write", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-watchpoint-value", &["e200", "watchpoint", "0x40000000", "--write", "--value", "0x2a", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-watchpoint-value-half", &["e200", "watchpoint", "0x40000002", "--write", "--value", "0x1234", "--size", "2", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-watchpoint-size-alone", &["e200", "watchpoint", "0x40000000", "--size", "2", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200-watchpoint-value-z3", &["e200", "watchpoint", "0x40000000", "--write", "--value", "1", "--fake", "e200", "--khz", "1000"]),
     ("e200z7-breaks", &["e200", "breaks", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-wait-timeout", &["e200", "wait", "--seconds", "0.05", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-faults", &["e200", "faults", "--fake", "e200z7", "--khz", "1000"]),

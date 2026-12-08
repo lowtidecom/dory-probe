@@ -59,8 +59,10 @@ pub struct FakeE200 {
     pub dbsr: u32,
     pub iac: [u32; 4],
     pub dac: [u32; 2],
-    /// DBCR2: only DAC12M (range mode) means anything here
+    /// DBCR2: DAC12M (range mode) and the DVC fields (DVCnM, DVCnBE) mean something here
     pub dbcr2: u32,
+    /// DVC1-2, 64 bits (B0 the most significant byte, the doubleword's byte 0)
+    pub dvc: [u64; 2],
     pub debug: bool,
     pub err: bool,
     pub cpuscr: Cpuscr,
@@ -92,6 +94,8 @@ pub struct FakeE200 {
     pub stm_cnt: (u32, crate::clock::Instant),
     /// eTPU_A's CSSR reads so far (the fake's eTPU_A goes round with each one)
     etpu_cssr_reads: usize,
+    /// reads of eTPU_A ch1's first frame word (the fake's tooth count)
+    etpu_sdm_reads: usize,
     pub msr: u32,
     pub cr: u32,
     /// Where a running core is (it only ever spins)
@@ -113,6 +117,8 @@ pub struct FakeE200 {
     pub dflash: C90,
     /// The last load or store a running program made: (address, store)
     last_ea: Option<(u32, bool)>,
+    /// and its value and size in bytes, where the fake knows them (D-form and D8 loads and stores)
+    last_val: Option<(u32, u32)>,
     /// Instructions run by Go+Exit before the fake gives up (a long flash routine needs more)
     pub run_limit: usize,
     /// Every value an Update-IR loaded into the JTAGC
@@ -182,8 +188,10 @@ pub struct CoreRegs {
     pub dbsr: u32,
     pub iac: [u32; 4],
     pub dac: [u32; 2],
-    /// DBCR2: only DAC12M (range mode) means anything here
+    /// DBCR2: DAC12M (range mode) and the DVC fields (DVCnM, DVCnBE) mean something here
     pub dbcr2: u32,
+    /// DVC1-2, 64 bits (B0 the most significant byte, the doubleword's byte 0)
+    pub dvc: [u64; 2],
     pub debug: bool,
     pub err: bool,
     pub cpuscr: Cpuscr,
@@ -210,6 +218,7 @@ pub struct CoreRegs {
     pub rw_err: bool,
     pub nexus_regs: BTreeMap<u8, u32>,
     pub last_ea: Option<(u32, bool)>,
+    pub last_val: Option<(u32, u32)>,
 }
 
 /// The fake keeps the z7's performance monitor registers in `sprs` at this plus the PMR number
@@ -295,6 +304,7 @@ impl FakeE200 {
             iac: [0; 4],
             dac: [0; 2],
             dbcr2: 0,
+            dvc: [0; 2],
             debug: false,
             err: false,
             cpuscr: Cpuscr::default(),
@@ -317,6 +327,7 @@ impl FakeE200 {
             cflash: C90::cflash(),
             dflash: C90::dflash(),
             last_ea: None,
+            last_val: None,
             run_limit: 100_000,
             jtagc_loads: vec![],
             z7: false,
@@ -350,6 +361,7 @@ impl FakeE200 {
             pit: BTreeMap::new(),
             stm_cnt: (0, crate::clock::Instant::now()),
             etpu_cssr_reads: 0,
+            etpu_sdm_reads: 0,
             c55: C55::default(),
             pcfifo: [0; 8],
             pcfifo_ptr: 0,
@@ -379,7 +391,7 @@ impl FakeE200 {
     fn swap_core(&mut self) {
         let Some(mut o) = self.core1.take() else { return };
         macro_rules! sw { ($($f:ident),*) => { $(std::mem::swap(&mut self.$f, &mut o.$f);)* } }
-        sw!(ocmd, ocr, dbcr0, dbsr, iac, dac, dbcr2, debug, err, cpuscr, gpr, sprs, msr, cr, run_pc, edbcr0, edbsr0, halts, pcfifo, pcfifo_ptr, pcfifo_tmp, dbcr3, dbcnt, tlb1, nexus_sel, rw_ctl, rw_addr, rw_out, rw_in, rw_dv, rw_err, nexus_regs, last_ea);
+        sw!(ocmd, ocr, dbcr0, dbsr, iac, dac, dbcr2, dvc, debug, err, cpuscr, gpr, sprs, msr, cr, run_pc, edbcr0, edbsr0, halts, pcfifo, pcfifo_ptr, pcfifo_tmp, dbcr3, dbcnt, tlb1, nexus_sel, rw_ctl, rw_addr, rw_out, rw_in, rw_dv, rw_err, nexus_regs, last_ea, last_val);
         self.core1 = Some(o);
         self.active ^= 1;
     }
@@ -445,6 +457,22 @@ impl FakeE200 {
     /// ch2, idle with each read (ch1 runs function 1, ch2 function 0, in CnCR CFS), ch2 waiting (CPSSR) on every read;
     /// eTPU_B and eTPU_C idle. Words only; None: not theirs
     fn etpu_bus_load(&mut self, a: u32, n: u32) -> Option<Option<u32>> {
+        // SDM_AB (etpu params): ch1's frame (CPBA 0x40) at 0xC3FC_8200, its first byte going up with each read of it
+        // (a tooth count), the next words fixed; the rest of SDM 0
+        if (0xC3FC_8000..0xC3FC_C000).contains(&a) || (0xFFE0_8000..0xFFE0_A000).contains(&a) {
+            if self.etpu_off || n != 4 || !a.is_multiple_of(4) {
+                return Some(None);
+            }
+            return Some(Some(match a {
+                0xC3FC_8200 => {
+                    self.etpu_sdm_reads += 1;
+                    (self.etpu_sdm_reads as u32 & 0xFF) << 24 | 0x00AB_CDEF
+                }
+                0xC3FC_8204 => 0x3C00_0102,
+                0xC3FC_8234 => 0x0102_0304,
+                _ => 0,
+            }));
+        }
         let base = match a {
             0xC3FC_0000..=0xC3FC_0FFF => 0xC3FC_0000,
             0xFFE0_0000..=0xFFE0_0FFF => 0xFFE0_0000,
@@ -1004,6 +1032,7 @@ impl FakeE200 {
                     0x02 => {
                         let v = self.load(ea, 4)?;
                         self.last_ea = Some((ea, false));
+                        self.last_val = Some((v, 4));
                         self.gpr[rd] = v;
                         self.gpr[ra] = ea;
                         Some((pc + 4, v, false))
@@ -1014,6 +1043,7 @@ impl FakeE200 {
                             return None;
                         }
                         self.last_ea = Some((ea, true));
+                        self.last_val = Some((v, 4));
                         self.gpr[ra] = ea;
                         Some((pc + 4, v, false))
                     }
@@ -1136,10 +1166,12 @@ impl FakeE200 {
                     let v = self.gpr[rd];
                     let r = self.store(ea, n, v).then_some((pc + 4, v, false));
                     self.last_ea = r.map(|_| (ea, true));
+                    self.last_val = r.map(|_| (v & if n == 4 { u32::MAX } else { (1 << (8 * n)) - 1 }, n));
                     r
                 } else {
                     let v = self.load(ea, n)?;
                     self.last_ea = Some((ea, false));
+                    self.last_val = Some((v, n));
                     self.gpr[rd] = v;
                     Some((pc + 4, v, false))
                 }
@@ -1262,6 +1294,7 @@ impl FakeE200 {
                 return self.enter_debug(pc);
             }
             self.last_ea = None;
+            self.last_val = None;
             match self.execute(pc, insn, 0, false) {
                 Some((_, _, true)) | None => break,
                 Some((n, _, false)) => {
@@ -1284,7 +1317,7 @@ impl FakeE200 {
                             break;
                         }
                         let (r, w) = (dbcr0::DAC1R >> (2 * k), dbcr0::DAC1W >> (2 * k));
-                        let hit = self.dac[k] & !3 == ea & !3 && self.dbcr0 & if store { w } else { r } != 0;
+                        let hit = self.dac[k] & !3 == ea & !3 && self.dbcr0 & if store { w } else { r } != 0 && self.dvc_ok(k, ea);
                         if hit {
                             self.event(if store { w } else { r });
                             return self.enter_debug(pc);
@@ -1362,10 +1395,32 @@ impl FakeE200 {
         }
     }
 
+    /// DAC k's data value compare (Book E DBCR2: DVC1M bits 19:18, DVC2M 17:16, DVC1BE 15:8, DVC2BE 7:0): 00 off,
+    /// 01 every enabled byte lane the access drives must match DVCk, 10 any of them; an access whose value the
+    /// fake doesn't know never matches
+    fn dvc_ok(&self, k: usize, ea: u32) -> bool {
+        let m = self.dbcr2 >> (18 - 2 * k) & 3;
+        if m == 0 {
+            return true;
+        }
+        let be = (self.dbcr2 >> (8 - 8 * k) & 0xFF) as u8;
+        let Some((v, n)) = self.last_val else { return false };
+        let o = ea & 7;
+        let lanes: Vec<bool> = (0..8u32)
+            .filter(|i| be >> (7 - i) & 1 != 0 && (o..o + n).contains(i))
+            .map(|i| (v >> (8 * (o + n - 1 - i))) as u8 == (self.dvc[k] >> (8 * (7 - i))) as u8)
+            .collect();
+        if lanes.is_empty() {
+            return false;
+        }
+        if m == 2 { lanes.iter().any(|x| *x) } else { lanes.iter().all(|x| *x) }
+    }
+
     fn reg_len(rs: u16) -> usize {
         match rs {
             rs::CPUSCR => 192,
             rs::JTAG_ID | rs::OCR | rs::DBSR | rs::DBCR0 | rs::DBCR1 | rs::DBCR2 | rs::IAC1..=rs::DAC2 | rs::EDBCR0 | rs::EDBSR0 | rs::DBCR3 | rs::DBCNT | rs::PCFIFO => 32,
+            rs::DVC1 | rs::DVC2 => 64,
             _ => 1,
         }
     }
@@ -1382,6 +1437,7 @@ impl FakeE200 {
             rs::IAC1..=rs::IAC4 => self.iac[(rs - rs::IAC1) as usize] as u128,
             rs::DAC1 | rs::DAC2 => self.dac[(rs - rs::DAC1) as usize] as u128,
             rs::DBCR2 => self.dbcr2 as u128,
+            rs::DVC1 | rs::DVC2 if self.z7 => self.dvc[(rs - rs::DVC1) as usize] as u128,
             rs::DBCR3 if self.z7 => self.dbcr3 as u128,
             rs::DBCNT if self.z7 => self.dbcnt as u128,
             rs::PCFIFO if self.z7 => self.pcfifo[self.pcfifo_tmp] as u128,
@@ -1674,6 +1730,8 @@ impl FakeE200 {
                     rs::IAC1..=rs::IAC4 => self.iac[(rs - rs::IAC1) as usize] = v,
                     rs::DAC1 | rs::DAC2 => self.dac[(rs - rs::DAC1) as usize] = v,
                     rs::DBCR2 => self.dbcr2 = v,
+                    // DVC1-2 only halted, as the DACs
+                    rs::DVC1 | rs::DVC2 if self.z7 && self.debug => self.dvc[(rs - rs::DVC1) as usize] = value(&self.shift) as u64,
                     _ => {}
                 }
             }

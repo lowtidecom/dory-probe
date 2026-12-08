@@ -1,0 +1,184 @@
+//! `e200 etpu params` (G8866): a running eTPU channel's parameter frame, read from SDM over Core0's Nexus with nothing
+//! halted (the engine nor the core), named from NXP's `etpu_<fn>_auto.h` headers. The frame is at SDM + CPBA * 8, the
+//! CPBA and the function (CFS) from the channel's CnCR. The headers give each parameter's byte offset in the frame
+//! (`FS_ETPU_<FN>_<NAME>_OFFSET`), not its size, so the size comes from the eTPU's alignment: an offset at 4n+1 is a
+//! 24-bit value (the low three bytes of its word), 4n+2 16-bit, 4n+3 8-bit, and 4n 8-bit when 4n+1 is another
+//! parameter's offset, else 32-bit. `..._GLOBAL_OFFSET` names are globals, not the frame's, and are left out.
+use std::collections::BTreeMap;
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Param {
+    pub name: String,
+    pub offset: u32,
+    pub bits: u32,
+}
+
+#[derive(Debug, Default, Clone)]
+pub struct Funcs {
+    /// function number (CFS) -> name (CRANK)
+    pub names: BTreeMap<u32, String>,
+    /// name -> its parameters, by offset
+    pub params: BTreeMap<String, Vec<Param>>,
+    /// name -> FS_ETPU_<FN>_NUM_PARMS (the frame's size in bytes)
+    pub num_parms: BTreeMap<String, u32>,
+}
+
+fn num(t: &str) -> Option<u32> {
+    let t = t.trim_end_matches(['u', 'U']);
+    if let Some(h) = t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
+        u32::from_str_radix(h, 16).ok()
+    } else {
+        t.parse().ok()
+    }
+}
+
+/// The size of the parameter at `off`, given every offset of its function
+pub fn bits_at(off: u32, all: &[u32]) -> u32 {
+    match off % 4 {
+        1 => 24,
+        2 => 16,
+        3 => 8,
+        _ if all.contains(&(off + 1)) => 8,
+        _ => 32,
+    }
+}
+
+impl Funcs {
+    /// Adds one header's defines (several headers make one Funcs)
+    pub fn add(&mut self, text: &str) {
+        let defs: Vec<(String, u32)> = text
+            .lines()
+            .filter_map(|l| {
+                let w: Vec<&str> = l.split_whitespace().collect();
+                match w.as_slice() {
+                    ["#define", id, n, ..] => num(n).map(|n| (id.to_string(), n)),
+                    _ => None,
+                }
+            })
+            .collect();
+        for (id, n) in &defs {
+            if let Some(f) = id.strip_suffix("_FUNCTION_NUMBER") {
+                let f = f.trim_start_matches("FS_ETPU_").trim_start_matches("FS_");
+                self.names.insert(*n, f.to_string());
+            }
+        }
+        // a parameter belongs to the function whose `FS_ETPU_<FN>_` is its longest prefix
+        let mut fns: Vec<String> = self.names.values().cloned().collect();
+        fns.sort_by_key(|f| std::cmp::Reverse(f.len()));
+        let mut offs: BTreeMap<String, Vec<(String, u32)>> = BTreeMap::new();
+        for (id, n) in &defs {
+            let Some(rest) = id.strip_prefix("FS_ETPU_") else { continue };
+            if let Some(f) = fns.iter().find(|f| rest.strip_prefix(f.as_str()).is_some_and(|r| r.starts_with('_'))) {
+                let tail = &rest[f.len() + 1..];
+                if tail == "NUM_PARMS" {
+                    self.num_parms.insert(f.clone(), *n);
+                } else if let Some(p) = tail.strip_suffix("_OFFSET") {
+                    if !p.ends_with("_GLOBAL") {
+                        offs.entry(f.clone()).or_default().push((p.to_string(), *n));
+                    }
+                }
+            }
+        }
+        for (f, ps) in offs {
+            let all: Vec<u32> = ps.iter().map(|p| p.1).collect();
+            let mut v: Vec<Param> = ps.iter().map(|(name, o)| Param { name: name.clone(), offset: *o, bits: bits_at(*o, &all) }).collect();
+            v.sort_by_key(|p| (p.offset, p.name.clone()));
+            v.dedup();
+            self.params.insert(f, v);
+        }
+    }
+
+    /// The frame's length to read for `f`: NUM_PARMS, else past the last parameter, rounded up to words; 64 bytes
+    /// for a function the headers don't give
+    pub fn frame_len(&self, f: Option<&str>) -> u32 {
+        let end = f.and_then(|f| {
+            let last = self.params.get(f).and_then(|ps| ps.iter().map(|p| p.offset - p.offset % 4 + 4).max());
+            match (self.num_parms.get(f), last) {
+                (Some(&n), Some(l)) => Some(n.max(l)),
+                (Some(&n), None) => Some(n),
+                (None, l) => l,
+            }
+        });
+        end.unwrap_or(64).div_ceil(4) * 4
+    }
+}
+
+/// A parameter's value from the frame's bytes (big-endian); None past the end
+pub fn value(frame: &[u8], p: &Param) -> Option<u32> {
+    let (start, len) = match p.bits {
+        24 => (p.offset as usize, 3),
+        16 => (p.offset as usize, 2),
+        8 => (p.offset as usize, 1),
+        _ => (p.offset as usize, 4),
+    };
+    let b = frame.get(start..start + len)?;
+    Some(b.iter().fold(0u32, |a, x| a << 8 | *x as u32))
+}
+
+/// Words (big-endian, as read over the bus) to bytes
+pub fn bytes(words: &[u32]) -> Vec<u8> {
+    words.iter().flat_map(|w| w.to_be_bytes()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CRANK: &str = "#define FS_ETPU_CRANK_FUNCTION_NUMBER  1 \n#define FS_ETPU_CRANK_NUM_PARMS       0x0060 \n\
+#define FS_ETPU_CRANK_TICKS_PER_TOOTH_OFFSET                0x0005\n#define FS_ETPU_CRANK_TOOTH_COUNT_OFFSET                    0x0000\n\
+#define FS_ETPU_CRANK_TOOTH_TIME_OFFSET                     0x0001\n#define FS_ETPU_CRANK_PHYSICAL_CRANK_TEETH_OFFSET           0x0004\n\
+#define FS_ETPU_CRANK_LINK_1_OFFSET                         0x0034\n#define FS_ETPU_CRANK_TOOTH_ANGLE_TARGET_OFFSET   0x0049\n\
+#define FS_ETPU_CRANK_INIT        7 \n#define FS_ETPU_ENG_POS_SYNC_STATUS_GLOBAL_OFFSET             0x0005\n";
+    // a function whose name is another's prefix: CAM's parameters mustn't go to a CA, nor CAM_X's to CAM
+    const CAM: &str = "#define FS_ETPU_CAM_FUNCTION_NUMBER 3\n#define FS_ETPU_CAM_X_FUNCTION_NUMBER 4\n#define FS_ETPU_CAM_EDGE_TIME_OFFSET 0x0001\n#define FS_ETPU_CAM_X_EDGE_TIME_OFFSET 0x0009\n";
+
+    #[test]
+    fn offsets_get_their_function_and_size_and_globals_are_left_out() {
+        let mut f = Funcs::default();
+        f.add(CRANK);
+        f.add(CAM);
+        assert_eq!(f.names.get(&1).map(String::as_str), Some("CRANK"));
+        let ps = &f.params["CRANK"];
+        let got: Vec<(&str, u32, u32)> = ps.iter().map(|p| (p.name.as_str(), p.offset, p.bits)).collect();
+        assert_eq!(
+            got,
+            vec![("TOOTH_COUNT", 0, 8), ("TOOTH_TIME", 1, 24), ("PHYSICAL_CRANK_TEETH", 4, 8), ("TICKS_PER_TOOTH", 5, 24), ("LINK_1", 0x34, 32), ("TOOTH_ANGLE_TARGET", 0x49, 24)]
+        );
+        // the global and a non-offset define (INIT 7) aren't parameters
+        assert!(!ps.iter().any(|p| p.name.contains("SYNC") || p.name == "INIT"));
+        assert_eq!(f.params["CAM"], vec![Param { name: "EDGE_TIME".into(), offset: 1, bits: 24 }]);
+        assert_eq!(f.params["CAM_X"], vec![Param { name: "EDGE_TIME".into(), offset: 9, bits: 24 }]);
+        assert_eq!(f.frame_len(Some("CRANK")), 0x60);
+        assert_eq!(f.frame_len(Some("CAM_X")), 12);
+        assert_eq!(f.frame_len(None), 64);
+    }
+
+    #[test]
+    fn values_come_out_of_the_big_endian_frame() {
+        let fr = bytes(&[0x12AB_CDEF, 0x3C00_0102, 0xDEAD_BEEF]);
+        let p = |o, b| Param { name: String::new(), offset: o, bits: b };
+        assert_eq!(value(&fr, &p(0, 8)), Some(0x12));
+        assert_eq!(value(&fr, &p(1, 24)), Some(0xAB_CDEF));
+        assert_eq!(value(&fr, &p(4, 8)), Some(0x3C));
+        assert_eq!(value(&fr, &p(5, 24)), Some(0x00_0102));
+        assert_eq!(value(&fr, &p(8, 32)), Some(0xDEAD_BEEF));
+        assert_eq!(value(&fr, &p(10, 16)), Some(0xBEEF));
+        assert_eq!(value(&fr, &p(12, 8)), None);
+    }
+
+    /// ETPU_SET2=.../ref_docs/nxp/etpu/AN3768SW/etpu_set2_AN3768SW/etpu_set2/cpu cargo test --lib e200_etpu_params -- --ignored
+    #[test]
+    #[ignore]
+    fn the_real_set2_crank_header() {
+        let d = std::env::var("ETPU_SET2").expect("ETPU_SET2: Set 2's cpu folder");
+        let t = std::fs::read_to_string(format!("{d}/etpu_crank_auto.h")).unwrap();
+        let mut f = Funcs::default();
+        f.add(&t);
+        let ps = &f.params["CRANK"];
+        let by = |n: &str| ps.iter().find(|p| p.name == n).map(|p| (p.offset, p.bits));
+        assert_eq!(by("TOOTH_COUNT"), Some((0, 8)));
+        assert_eq!(by("TOOTH_TIME"), Some((1, 24)));
+        assert_eq!(by("STATE"), Some((0x1C, 8)));
+        assert_eq!(f.frame_len(Some("CRANK")), 0x60);
+    }
+}

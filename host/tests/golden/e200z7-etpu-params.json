@@ -1,0 +1,57 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 etpu params",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "cfs": 1,
+      "changed": [
+        "TOOTH_COUNT 0x1 --> 0x3 (2 changes)"
+      ],
+      "cncr": "0x30010040",
+      "core_halted": false,
+      "cpba": "0x40",
+      "frame_addr": "0xc3fc8200",
+      "function": "CRANK",
+      "params": [
+        {
+          "bits": 8,
+          "name": "TOOTH_COUNT",
+          "offset": 0,
+          "value": 1
+        },
+        {
+          "bits": 24,
+          "name": "TOOTH_TIME",
+          "offset": 1,
+          "value": 11259375
+        },
+        {
+          "bits": 8,
+          "name": "PHYSICAL_CRANK_TEETH",
+          "offset": 4,
+          "value": 60
+        },
+        {
+          "bits": 24,
+          "name": "TICKS_PER_TOOTH",
+          "offset": 5,
+          "value": 258
+        },
+        {
+          "bits": 32,
+          "name": "LINK_1",
+          "offset": 52,
+          "value": 16909060
+        }
+      ]
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

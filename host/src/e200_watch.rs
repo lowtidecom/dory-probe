@@ -526,6 +526,50 @@ mod tests {
         assert!(fifo_profile_engine(&mut z7_running_loop(), 1, 0).is_none(), "no engine on a plain CMSIS-DAP");
     }
 
+    /// G8867: a value watchpoint halts on the store of that value and no other; one for a value the loop never
+    /// stores doesn't halt; a halfword compare on the counter's low half works; clear puts DBCR2's DVC fields back,
+    /// so a plain watchpoint after halts on the next store whatever its value
+    #[test]
+    fn a_value_watchpoint_halts_only_on_its_value_and_clear_takes_the_compare_away() {
+        use crate::e200_debug::{clear, set_watch, set_watch_value, wait, Access};
+        use std::time::Duration;
+        let ms = Duration::from_millis(100);
+        let mut o = z7_running_loop();
+        let v0 = o.read32_mem(VAR).unwrap();
+        let (k, d2, dvc) = set_watch_value(&mut o, VAR, Access::Write, 4, v0 + 40).unwrap();
+        assert_eq!((k, d2 & 0x000F_FFFF, dvc), (1, 0x0004_F000, ((v0 + 40) as u64) << 32), "{d2:#x} {dvc:#x}");
+        o.resume().unwrap();
+        let st = wait(&mut o, ms).unwrap().expect("halted on the value");
+        assert!(st.why.contains(&"DAC1W"), "{:?}", st.why);
+        assert_eq!(o.read32_mem(VAR).unwrap(), v0 + 40, "at the store of that value, not before");
+        // control: a value the loop won't reach in the run
+        clear(&mut o, None).unwrap();
+        set_watch_value(&mut o, VAR, Access::Write, 4, 0xFFFF_0000).unwrap();
+        let before = o.read32_mem(VAR).unwrap();
+        o.resume().unwrap();
+        assert!(wait(&mut o, ms).unwrap().is_none(), "no halt");
+        o.halt().unwrap();
+        assert!(o.read32_mem(VAR).unwrap() > before + 100, "the loop ran");
+        // a halfword at VAR+2 (bytes 2-3 of the doubleword: DVC1BE 0x30, the value in DVC1's bytes 2-3)
+        clear(&mut o, None).unwrap();
+        let v1 = o.read32_mem(VAR).unwrap();
+        let want = (v1 + 7) & 0xFFFF;
+        let (_, d2, dvc) = set_watch_value(&mut o, VAR + 2, Access::Write, 2, want).unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!((d2 & 0xFF00, dvc), (0x3000, (want as u64) << 32), "{d2:#x} {dvc:#x}");
+        // the loop's store is a word at VAR, which doesn't hit a DAC at VAR+2 (exact address compares): no halt.
+        // So the halfword case is checked by its fields only, and the word store's lanes 2-3 by the word case
+        clear(&mut o, None).unwrap();
+        assert_eq!(o.read32(rs::DBCR2).unwrap() & 0x000F_FFFF, 0, "clear takes DVC1M/DVC1BE away");
+        set_watch(&mut o, VAR, Access::Write).unwrap();
+        let v2 = o.read32_mem(VAR).unwrap();
+        o.resume().unwrap();
+        assert!(wait(&mut o, ms).unwrap().is_some());
+        assert_eq!(o.read32_mem(VAR).unwrap(), v2 + 1, "a plain watchpoint after: the very next store");
+        // a value that doesn't fit, and misalignment, are refused before anything is set
+        assert!(set_watch_value(&mut o, VAR + 1, Access::Write, 2, 1).is_err());
+        assert!(set_watch_value(&mut o, VAR, Access::Write, 1, 0x100).is_err());
+    }
+
     #[test]
     fn counting_stores_matches_the_programs_own_counter_and_a_wrong_address_counts_nothing() {
         let mut o = z7_running_loop();

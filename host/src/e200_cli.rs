@@ -390,6 +390,19 @@ pub fn watchpoint(ctx: &mut Ctx) -> Result<(), Fail> {
     } else {
         dbg::Access::Any
     };
+    if let Some(v) = ctx.num("--value") {
+        let size = ctx.num("--size").unwrap_or(4);
+        return attached(ctx, |ctx, o, _| {
+            let (k, d2, dvc) = dbg::set_watch_value(o, a, acc, size, v)?;
+            ctx.say(format!("watchpoint {k} (DAC{k}) on {acc:?} accesses at {a:#010x}, only a {size}-byte value of {v:#x} (DVC{k} {dvc:#018x}, DBCR2 {d2:#010x})"));
+            ctx.say("(kept by every dory e200 command until dory e200 clear, or a --tlr)");
+            ctx.put("watchpoint", json!({"n": k, "addr": hex(a), "access": format!("{acc:?}"), "value": hex(v), "size": size, "dbcr2": hex(d2), "dvc": format!("{dvc:#018x}")}));
+            Ok(())
+        });
+    }
+    if ctx.get("--size").is_some() {
+        return Err(Fail::usage("--size goes with --value"));
+    }
     attached(ctx, |ctx, o, _| {
         let k = dbg::set_watch(o, a, acc)?;
         ctx.say(format!("watchpoint {k} (DAC{k}) on {acc:?} accesses at {a:#010x}"));
@@ -3653,6 +3666,123 @@ const ETPU_PROFILE: [(&str, &str, u32, u32, u32); 3] = [
     ("b", "eTPU_B", 0xC3FC_0294, 0xC3FC_0284, 0xC3FC_0800),
     ("c", "eTPU_C", 0xFFE0_0290, 0xFFE0_0280, 0xFFE0_0400),
 ];
+
+/// `e200 etpu params CH` (G8866): a running channel's parameter frame from SDM over Core0's Nexus, nothing halted. The
+/// CnCR first (CPBA, CFS), then the frame at SDM + CPBA * 8, then the CnCR again: a channel moved to another frame or
+/// function between them is said so
+pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_etpu_params as ep;
+    use dory_probe::e200_multi::on_core;
+    use dory_probe::e200_nexus::Size;
+    let ch = ctx.num("CH").ok_or_else(|| Fail::usage("params: CH, a channel 0-31"))?;
+    if ch > 31 {
+        return Err(Fail::usage(format!("params: channel {ch}: 0-31")));
+    }
+    let k = ctx.get("--engine").unwrap_or("a").to_string();
+    let e = ETPU_PROFILE.iter().find(|e| e.0 == k).ok_or_else(|| Fail::usage(format!("--engine {k}: a, b or c")))?;
+    let sdm = if k == "c" { dory_probe::e200_etpu::SDM_C } else { dory_probe::e200_etpu::SDM_AB };
+    let mut f = ep::Funcs::default();
+    for p in ctx.all("--names").iter().map(|s| s.to_string()).collect::<Vec<_>>() {
+        let t = ctx.read_text(&p)?;
+        let before = f.params.len() + f.names.len();
+        f.add(&t);
+        if f.params.len() + f.names.len() == before {
+            return Err(Fail::usage(format!("--names {p}: no FS_ETPU_<FN>_FUNCTION_NUMBER or parameter offsets in it")));
+        }
+    }
+    let count = ctx.num("--count").unwrap_or(1).clamp(1, 10_000);
+    let every = std::time::Duration::from_millis(ctx.num("--every").unwrap_or(100) as u64);
+    let cncr_at = e.4 + 0x10 * ch;
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("params: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    let word = |o: &mut Once<&mut J>, a: u32, n: usize| o.nexus_read_words(a, n, Size::Word).map_err(|err| Fail::new("target_fault", format!("params: a read at {a:#010x} failed ({err}): the eTPU off (its stock state), or an MPU table")));
+    let t0 = Instant::now();
+    let (_, r) = on_core(&mut j, 0, |o| {
+        let r = (|| -> Result<_, Fail> {
+            let c0 = word(o, cncr_at, 1)?[0];
+            let cpba = c0 & 0x7FF;
+            let cfs = c0 >> 16 & 0x1F;
+            let fname = f.names.get(&cfs).cloned();
+            let len = f.frame_len(fname.as_deref());
+            let at = sdm + cpba * 8;
+            let mut frames = vec![];
+            for i in 0..count {
+                if i > 0 {
+                    std::thread::sleep(every);
+                }
+                frames.push(ep::bytes(&word(o, at, (len / 4) as usize)?));
+            }
+            let c1 = word(o, cncr_at, 1)?[0];
+            let halted = o.status().map(|s| s.debug()).unwrap_or(false);
+            Ok((c0, c1, cpba, cfs, fname, at, frames, halted))
+        })();
+        Ok(r)
+    })?;
+    let (c0, c1, cpba, cfs, fname, at, frames, halted) = r?;
+    let secs = t0.elapsed().as_secs_f64();
+    ctx.say(format!(
+        "{} ch{ch}: CnCR {c0:#010x}, CFS {cfs}{}, frame CPBA {cpba:#x} at {at:#010x} ({} bytes); over Core0's Nexus, the core {}, nothing halted",
+        e.1,
+        fname.as_ref().map(|n| format!(" {n}")).unwrap_or_else(|| if f.names.is_empty() { String::new() } else { " (not in --names)".into() }),
+        frames[0].len(),
+        if halted { "halted" } else { "running" }
+    ));
+    if c1 != c0 {
+        ctx.say(format!("the CnCR changed during the reads ({c0:#010x} --> {c1:#010x}): the frame may not be this channel's any more"));
+        ctx.findings.push(format!("ch{ch} CnCR changed during the reads"));
+    }
+    let ps: Vec<ep::Param> = fname.as_ref().and_then(|n| f.params.get(n)).cloned().unwrap_or_default();
+    let mut out = vec![];
+    if ps.is_empty() {
+        for (i, w) in frames[0].chunks(4).enumerate() {
+            ctx.say(format!("  +{:#04x}  {:#010x}", 4 * i, u32::from_be_bytes([w[0], w[1], w[2], w[3]])));
+        }
+        if fname.is_none() {
+            ctx.say(if f.names.is_empty() { "(raw words: --names with the function's etpu_<fn>_auto.h names them)".to_string() } else { format!("(raw words: no header in --names has function {cfs})") });
+        }
+    } else {
+        for p in &ps {
+            let v = ep::value(&frames[0], p);
+            let vs = v.map(|v| format!("{v:#0w$x} ({v})", w = (p.bits / 4 + 2) as usize)).unwrap_or_else(|| "past the frame".into());
+            ctx.say(format!("  {:<32} +{:#04x} {:2}  {vs}", p.name, p.offset, p.bits));
+            out.push(json!({"name": p.name, "offset": p.offset, "bits": p.bits, "value": v}));
+        }
+    }
+    if count > 1 {
+        let changed: Vec<String> = if ps.is_empty() {
+            (0..frames[0].len() / 4)
+                .filter_map(|i| {
+                    let w = |fr: &Vec<u8>| u32::from_be_bytes(fr[4 * i..4 * i + 4].try_into().unwrap());
+                    let n = frames.windows(2).filter(|x| w(&x[0]) != w(&x[1])).count();
+                    (n > 0).then(|| format!("+{:#04x} {:#x} --> {:#x} ({n} changes)", 4 * i, w(&frames[0]), w(frames.last().unwrap())))
+                })
+                .collect()
+        } else {
+            ps.iter()
+                .filter_map(|p| {
+                    let n = frames.windows(2).filter(|x| ep::value(&x[0], p) != ep::value(&x[1], p)).count();
+                    (n > 0).then(|| format!("{} {:#x} --> {:#x} ({n} changes)", p.name, ep::value(&frames[0], p).unwrap_or(0), ep::value(frames.last().unwrap(), p).unwrap_or(0)))
+                })
+                .collect()
+        };
+        ctx.say(format!("{count} reads in {secs:.2} s: {}", if changed.is_empty() { "nothing changed".to_string() } else { format!("{} changed", changed.len()) }));
+        for c in &changed {
+            ctx.say(format!("  {c}"));
+        }
+        ctx.put("changed", &changed);
+    }
+    ctx.put("cncr", hex(c0));
+    ctx.put("cfs", cfs);
+    ctx.put("function", fname);
+    ctx.put("cpba", format!("{cpba:#x}"));
+    ctx.put("frame_addr", hex(at));
+    ctx.put("params", out);
+    ctx.put("core_halted", halted);
+    Ok(())
+}
 
 /// Function numbers to names: NXP's `*_auto.h` lines (`#define FS_ETPU_CRANK_FUNCTION_NUMBER  1`) or plain `1 CRANK`
 /// lines; anything else is skipped

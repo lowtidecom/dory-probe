@@ -1,0 +1,26 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 watchpoint",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "idcode": "0x1837701d",
+      "watchpoint": {
+        "access": "Write",
+        "addr": "0x40000002",
+        "dbcr2": "0x00043000",
+        "dvc": "0x0000123400000000",
+        "n": 1,
+        "size": 2,
+        "value": "0x00001234"
+      }
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

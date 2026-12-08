@@ -121,6 +121,7 @@ fn set_watch_halted<J: Jtag>(o: &mut Once<J>, addr: u32, a: Access) -> Result<us
                 Access::Write => *wr,
                 Access::Any => rd | wr,
             };
+            dvc_off(o, k)?;
             o.write32(*r, addr)?;
             o.set_dbcr0(en | bits)?;
             if o.read32(*r)? != addr {
@@ -146,10 +147,11 @@ fn clear_halted<J: Jtag>(o: &mut Once<J>, addr: Option<u32>) -> Result<usize, Er
             n += 1;
         }
     }
-    for (r, rd, wr) in DAC {
-        if en & (rd | wr) != 0 && addr.is_none_or(|a| o.read32(r).ok() == Some(a)) {
+    for (k, (r, rd, wr)) in DAC.iter().enumerate() {
+        if en & (rd | wr) != 0 && addr.is_none_or(|a| o.read32(*r).ok() == Some(a)) {
             en &= !(rd | wr);
             n += 1;
+            dvc_off(o, k)?;
         }
     }
     o.set_dbcr0(en)?;
@@ -453,6 +455,68 @@ pub struct Hit {
 
 /// DBCR2[DAC12M] (bits 8-9): 0b10 is DAC1 <= EA < DAC2, the two DACs as one range
 const DBCR2_DAC12M: u32 = 0x00C0_0000;
+
+/// DBCR2's data value compare fields, the Book E layout (the e200z3 RM Rev. 2 Table 2-19 reserves DBCR2 44-63 for
+/// them): DVC1M 44-45 and DVC2M 46-47 (00 off, 01 every enabled byte, 10 any), DVC1BE 48-55 and DVC2BE 56-63, a
+/// bit a byte lane of the doubleword, B0 (byte 0) the most significant. The e200z759n3 has DVC1-2 (OnCE 0x26/0x27,
+/// CRM Rev. 2 Table 12-24); its DBCR2 layout is taken to be this one and is checked by reading it back
+fn dvc_mask(k: usize) -> u32 {
+    (3 << (18 - 2 * k)) | (0xFF << (8 - 8 * k))
+}
+
+/// DBCR2 and DVCk for a `size`-byte access at `addr` holding `value`: (DBCR2's DVCkM|DVCkBE bits, DVCk)
+pub fn dvc_fields(k: usize, addr: u32, size: u32, value: u32) -> (u32, u64) {
+    let o = addr & 7;
+    let be: u32 = (o..o + size).map(|i| 1u32 << (7 - i)).sum();
+    let v = if size == 4 { value as u64 } else { value as u64 & ((1u64 << (8 * size)) - 1) };
+    ((1 << (18 - 2 * k)) | (be << (8 - 8 * k)), v << (8 * (8 - o - size)))
+}
+
+/// DAC k's value compare off (z7 only: the z0h's DBCR2 has no such fields)
+fn dvc_off<J: Jtag>(o: &mut Once<J>, k: usize) -> Result<(), Error> {
+    if !o.has_edbsr() {
+        return Ok(());
+    }
+    let d2 = o.read32(rs::DBCR2)?;
+    if d2 & dvc_mask(k) != 0 {
+        o.write32(rs::DBCR2, d2 & !dvc_mask(k))?;
+    }
+    Ok(())
+}
+
+/// A data watchpoint that halts only when the access's value is `value` (DAC plus DVC): a `size`-byte access
+/// (1, 2 or 4) at `addr`, which must be aligned to it. Returns (slot, DBCR2, DVCk) as read back; refused, with the
+/// watchpoint cleared, if DBCR2 or DVCk doesn't read back as written (a core without the compare)
+pub fn set_watch_value<J: Jtag>(o: &mut Once<J>, addr: u32, a: Access, size: u32, value: u32) -> Result<(usize, u32, u64), Error> {
+    if !o.has_edbsr() {
+        return Err(err("a value compare is the e200z759n3's (MPC5777C) DVC1-2"));
+    }
+    if !matches!(size, 1 | 2 | 4) || !addr.is_multiple_of(size) {
+        return Err(err(format!("{addr:#010x}: a {size}-byte access must be aligned to {size} (sizes 1, 2 or 4)")));
+    }
+    if size < 4 && value >> (8 * size) != 0 {
+        return Err(err(format!("{value:#x} doesn't fit in {size} byte{}", if size == 1 { "" } else { "s" })));
+    }
+    o.while_halted(|o| {
+        let k = set_watch_halted(o, addr, a)? - 1;
+        let (bits, dvc) = dvc_fields(k, addr, size, value);
+        let dvc_rs = if k == 0 { rs::DVC1 } else { rs::DVC2 };
+        o.write_reg(dvc_rs, e200::bits(dvc as u128, 64))?;
+        let d2 = o.read32(rs::DBCR2)?;
+        o.write32(rs::DBCR2, d2 & !dvc_mask(k) | bits)?;
+        let back2 = o.read32(rs::DBCR2)?;
+        let backv = e200::value(&o.read_reg(dvc_rs, 64)?) as u64;
+        if back2 & dvc_mask(k) != bits || backv != dvc {
+            clear_halted(o, Some(addr))?;
+            return Err(err(format!(
+                "the value compare didn't stick: DBCR2 reads {back2:#010x} (wrote {:#010x}), DVC{} {backv:#018x} (wrote {dvc:#018x}); watchpoint cleared",
+                d2 & !dvc_mask(k) | bits,
+                k + 1
+            )));
+        }
+        Ok((k + 1, back2, backv))
+    })
+}
 const DBCR2_DAC_RANGE: u32 = 0x0080_0000;
 const DAC_ALL: u32 = dbcr0::DAC1R | dbcr0::DAC1W | dbcr0::DAC2R | dbcr0::DAC2W;
 
