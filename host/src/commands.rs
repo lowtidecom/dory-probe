@@ -471,6 +471,17 @@ pub static TABLE: &[Cmd] = &[
         e2::pins,
     ),
     c(
+        &["e200", "powercycle"],
+        &[
+            pos("STEP", Text, "pre (before the board goes off) or post (after it's back)"),
+            opt("--state", File, "", "pre writes what it found here; post reads it and says what changed"),
+        ],
+        JT,
+        Inspect,
+        "an MPC5777C, around a power cycle with Dory left plugged in. pre: checks the firmware pairs with this dory, both nothing halted on Core0 and the safety state, then lets JCOMP (--tap-enable) go, so with the JTAG pins (inputs after every command) nothing of Dory's drives the header. post: the firmware and pairing again, JCOMP up, the part running, SIU_RSR for a power-on, and the NCFs against pre's",
+        e2::powercycle,
+    ),
+    c(
         &["e200", "pins", "follow"],
         &[
             pos("PAD", Text, "the pad to drive: a number or a pin name from the part file (193, EMIOS14)"),

@@ -4317,6 +4317,88 @@ pub fn pins(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
+/// `e200 powercycle pre|post`: the steps around an owner's power cycle with Dory left on the header (G8863)
+pub fn powercycle(ctx: &mut Ctx) -> Result<(), Fail> {
+    let step = ctx.get("STEP").unwrap_or_default().to_string();
+    if step != "pre" && step != "post" {
+        return Err(Fail::usage(format!("powercycle {step}: pre or post")));
+    }
+    let Some((pin, _)) = ctx.bench.tap_enable else {
+        return Err(Fail::usage("powercycle: needs --tap-enable (the Dory pin on JCOMP), so pre can let it go and post raise it"));
+    };
+    let s = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.safety.clone()).ok_or_else(|| Fail::new("unsupported", "no [safety] in the mpc5777c part file"))?;
+    // the firmware and this dory: the pairing `info` checks
+    let i = dory_probe::link::Info::read(&mut *ctx.bench.link_unchecked()?)?;
+    let (lo, hi) = (dory_probe::link::OPS_MIN, dory_probe::link::OPS);
+    let paired = (lo..=hi).contains(&i.ops);
+    let build = i.build_name();
+    ctx.say(format!("firmware {build}, op table {}: {}", i.ops, if paired { "this dory drives it" } else { "this dory doesn't drive it (dory info)" }));
+    ctx.put("firmware", json!({"build": build, "ops": i.ops, "paired": paired}));
+    if !paired {
+        return Err(Fail::new("firmware_mismatch", format!("op table {} outside this dory's {lo}..{hi}: `dory info` says what to do", i.ops)));
+    }
+    let pre: Option<serde_json::Value> = match (step.as_str(), ctx.get("--state").map(str::to_string)) {
+        ("post", Some(f)) => Some(serde_json::from_str(&ctx.read_text(&f)?).map_err(|e| Fail::usage(format!("--state {f}: {e}")))?),
+        _ => None,
+    };
+    // pre lets JCOMP go at the end (cli.rs Bench's drop; not while Core0 is halted, finish() keeps it then), so no
+    // freeze notice either
+    ctx.bench.tap_release |= step == "pre";
+    let (halted, r) = attached_with(ctx, false, |_, o, id| {
+        if id & 0x0FFF_FFFF != 0x0837_701D {
+            return Err(Fail::usage(format!("powercycle: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+        }
+        Ok((o.halted(), dory_probe::e200_safety::read(o, &s)?))
+    })?;
+    let (lines, v) = dory_probe::e200_safety::report(&r, &s);
+    let rsr = lines.iter().find(|l| l.starts_with("SIU_RSR")).cloned().unwrap_or_default();
+    let set: Vec<u32> = (0..64).filter(|n| r.ncf_s[(n / 32) as usize].is_some_and(|w| w >> (n % 32) & 1 != 0)).collect();
+    ctx.say(format!("Core0 {}; {rsr}; NCFs set: {}", if halted { "halted" } else { "running" }, if set.is_empty() { "none".into() } else { set.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ") }));
+    ctx.put("halted", halted);
+    ctx.put("siu_rsr", v["siu_rsr"].clone());
+    ctx.put("ncf_set", &set);
+    if step == "pre" {
+        if halted {
+            return Err(Fail::new("refused_by_policy", "Core0 is halted: JCOMP stays up while a core is halted (go first, or power-cycle with it up)"));
+        }
+        if let Some(f) = ctx.get("--state").map(str::to_string) {
+            let st = json!({"firmware": build, "ops": i.ops, "siu_rsr": v["siu_rsr"], "ncf_set": set});
+            ctx.write_file(&f, serde_json::to_string_pretty(&st).unwrap_or_default())?;
+            ctx.put("state", f);
+        }
+        // the JTAG pins are inputs after every command already (DAP_Disconnect)
+        ctx.say(format!("JCOMP (GP{pin}) let go: an input now, and TCK, TMS, TDI, TDO and RESET_B are inputs too. Power the board off and on, then `dory e200 powercycle post`"));
+        ctx.put("released", true);
+        return Ok(());
+    }
+    // post
+    let rsr_v = r.rsr.unwrap_or(0);
+    let power_on = rsr_v & (1 << 31 | 1 << 18) != 0;
+    ctx.say(if power_on {
+        "a power-on: SIU_RSR has PORS or STCURS (on this board a power-on shows as STCURS: the off-line self-test's watchdog reset follows it)".to_string()
+    } else {
+        "no power-on in SIU_RSR (neither PORS nor STCURS): the part may not have lost power".to_string()
+    });
+    ctx.put("power_on", power_on);
+    if halted {
+        ctx.say("Core0 is halted (expected running after a power cycle)");
+    }
+    if let Some(p) = pre {
+        let fw = p["firmware"].as_str().unwrap_or("");
+        let same = fw == build;
+        ctx.say(if same { format!("firmware as before ({fw})") } else { format!("firmware changed: {fw} before, {build} now") });
+        ctx.put("firmware_same", same);
+        let before: Vec<u32> = p["ncf_set"].as_array().into_iter().flatten().filter_map(|x| x.as_u64().map(|x| x as u32)).collect();
+        let new: Vec<u32> = set.iter().copied().filter(|n| !before.contains(n)).collect();
+        let gone: Vec<u32> = before.iter().copied().filter(|n| !set.contains(n)).collect();
+        let l = |v: &[u32]| if v.is_empty() { "none".to_string() } else { v.iter().map(|n| n.to_string()).collect::<Vec<_>>().join(", ") };
+        ctx.say(format!("NCFs new since pre: {}; gone: {}", l(&new), l(&gone)));
+        ctx.put("ncf_new", &new);
+        ctx.put("ncf_gone", &gone);
+    }
+    Ok(())
+}
+
 /// The part file's pads: every pin whose GPDI byte the list gives
 fn part_pads() -> Vec<(u32, String)> {
     let p = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.pins.clone());

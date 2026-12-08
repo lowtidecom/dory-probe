@@ -1,0 +1,29 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 powercycle",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "firmware": {
+        "build": "fake",
+        "ops": 2,
+        "paired": true
+      },
+      "halted": false,
+      "idcode": "0x1837701d",
+      "ncf_set": [
+        42,
+        43
+      ],
+      "released": true,
+      "siu_rsr": "0x00000000"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}
