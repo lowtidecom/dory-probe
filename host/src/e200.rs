@@ -632,8 +632,8 @@ pub struct Once<J: Jtag> {
 }
 
 impl<J: Jtag> Once<J> {
-    /// Hand the TAP to the JTAGC (a Pause-DR pass), or with `tlr` reset the TAP first (which also resets
-    /// OCR and DBCR0[EDM]), then load ACCESS_AUX_TAP_ONCE. The OSR the first OCMD scan captures must have
+    /// Hand the TAP to the JTAGC (a Pause-DR pass), or with `tlr` reset the JTAGC's TAP first (the OnCE, not
+    /// selected then, keeps its IAC enables and DBERC0 on the MPC5777C: TL37, DB36), then load ACCESS_AUX_TAP_ONCE. The OSR the first OCMD scan captures must have
     /// its fixed bits, or nothing answers.
     /// Without `tlr`, a TAP left in a state the Pause-DR pass can't recover is reset and tried again.
     pub fn attach(j: J, tlr: bool) -> Result<Once<J>, Error> {

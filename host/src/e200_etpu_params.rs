@@ -144,18 +144,31 @@ pub fn value(frame: &[u8], p: &Param) -> Option<u32> {
 /// a host write there leaves the parameter's most significant byte alone
 pub const PSE: u32 = 0x4000;
 
-/// Where a `--set` of `p` goes, the word written there and the mask of the bytes it changes (G9165): a 24-bit one
-/// through the PSE mirror, a 32-bit one as itself. Err for 8- and 16-bit ones (sub-word Nexus writes untested) and for
-/// a value too wide
-pub fn set_target(base: u32, p: &Param, v: u32) -> Result<(u32, u32, u32), String> {
+/// A set's access: where, RWD's value as sent, the bytes it changes in the word (as the word reads), and the size in
+/// bytes (4 a word access, 1 or 2 a sub-word one)
+#[derive(Debug, PartialEq, Eq)]
+pub struct SetAt {
+    pub addr: u32,
+    pub rwd: u32,
+    pub mask: u32,
+    pub bytes: u32,
+}
+
+/// Where a `--set` of `p` goes (G9165, G9169): a 24-bit one through the PSE mirror, a 32-bit one as itself, 8- and
+/// 16-bit ones as sub-word Nexus writes, RWD as SW37 found it (a byte in bits 7:0, a halfword's bytes swapped as a
+/// word's are). Err for a value too wide or an offset its size can't have
+pub fn set_target(base: u32, p: &Param, v: u32) -> Result<SetAt, String> {
     if p.bits < 32 && v >> p.bits != 0 {
         return Err(format!("{}: {v:#x} doesn't fit in {} bits", p.name, p.bits));
     }
     let word = base + p.offset / 4 * 4;
-    match (p.bits, p.offset % 4) {
-        (32, 0) => Ok((word, v, 0xFFFF_FFFF)),
-        (24, 1) => Ok((word + PSE, v, 0x00FF_FFFF)),
-        _ => Err(format!("{}: {} bits; only 24- and 32-bit parameters can be set (a sub-word Nexus write isn't tested)", p.name, p.bits)),
+    let lane = p.offset % 4;
+    match (p.bits, lane) {
+        (32, 0) => Ok(SetAt { addr: word, rwd: v, mask: 0xFFFF_FFFF, bytes: 4 }),
+        (24, 1) => Ok(SetAt { addr: word + PSE, rwd: v, mask: 0x00FF_FFFF, bytes: 4 }),
+        (16, 0 | 2) => Ok(SetAt { addr: base + p.offset, rwd: (v as u16).swap_bytes() as u32, mask: 0xFFFF << (8 * (2 - lane)), bytes: 2 }),
+        (8, _) => Ok(SetAt { addr: base + p.offset, rwd: v, mask: 0xFF << (8 * (3 - lane)), bytes: 1 }),
+        _ => Err(format!("{}: {} bits at offset {:#x}: not a place the eTPU puts one", p.name, p.bits, p.offset)),
     }
 }
 
@@ -211,12 +224,16 @@ mod tests {
     }
 
     #[test]
-    fn a_set_goes_through_pse_for_24_bits_and_refuses_bytes() {
+    fn a_set_goes_through_pse_for_24_bits_and_sub_word_for_bytes() {
         let p = |o, b| Param { name: "P".into(), offset: o, bits: b };
-        assert_eq!(set_target(0xC3FC_8200, &p(1, 24), 0x12_3456), Ok((0xC3FC_C200, 0x12_3456, 0x00FF_FFFF)));
-        assert_eq!(set_target(0xC3FC_8200, &p(0x34, 32), 0xDEAD_BEEF), Ok((0xC3FC_8234, 0xDEAD_BEEF, 0xFFFF_FFFF)));
+        let at = |addr, rwd, mask, bytes| Ok(SetAt { addr, rwd, mask, bytes });
+        assert_eq!(set_target(0xC3FC_8200, &p(1, 24), 0x12_3456), at(0xC3FC_C200, 0x12_3456, 0x00FF_FFFF, 4));
+        assert_eq!(set_target(0xC3FC_8200, &p(0x34, 32), 0xDEAD_BEEF), at(0xC3FC_8234, 0xDEAD_BEEF, 0xFFFF_FFFF, 4));
+        // SW37: a byte in RWD 7:0, a halfword's bytes swapped
+        assert_eq!(set_target(0xC3FC_8200, &p(4, 8), 0x3C), at(0xC3FC_8204, 0x3C, 0xFF00_0000, 1));
+        assert_eq!(set_target(0xC3FC_8200, &p(0xA, 16), 0xBBCC), at(0xC3FC_820A, 0xCCBB, 0x0000_FFFF, 2));
         assert!(set_target(0xC3FC_8200, &p(1, 24), 0x100_0000).unwrap_err().contains("doesn't fit"));
-        assert!(set_target(0xC3FC_8200, &p(0, 8), 1).unwrap_err().contains("only 24- and 32-bit"));
+        assert!(set_target(0xC3FC_8200, &p(1, 16), 1).unwrap_err().contains("not a place"));
     }
 
     /// ETPU_SET2=.../ref_docs/nxp/etpu/AN3768SW/etpu_set2_AN3768SW/etpu_set2/cpu cargo test --lib e200_etpu_params -- --ignored

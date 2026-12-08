@@ -8,6 +8,8 @@
 #   T3 `clear` then `breaks`: none
 # If T2 shows none, --tlr does reach DBCR0 and the help stands; DBERC0 and DBCR0 then reset differently.
 # Three rounds. Usage: tl37.sh DORY OUTDIR
+# Run 2026-12-08 (nexus-runs/tl37-n37, dory 4d4c157): T1-T3 as predicted 3 of 3. --tlr keeps IAC2 (and, DB36, DBERC0),
+# so the help's "forgets the OnCE's breakpoints" was wrong; fixed.
 D=$1
 O=$2
 P="--probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000"

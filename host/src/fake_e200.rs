@@ -928,7 +928,16 @@ impl FakeE200 {
                 self.fccu_store(a, v);
                 return true;
             }
-            // SDM_AB and its PSE mirror (RM §37.15.2.3.4: the top byte isn't written there), words only
+            // SDM_AB and its PSE mirror (RM §37.15.2.3.4: the top byte isn't written there); bytes and halfwords into
+            // their word (SDM is host-accessible by 8, 16 or 32 bits, RM §37.15.2.3.1)
+            if (0xC3FC_8000..0xC3FC_C000).contains(&a) && (n == 1 || n == 2) && a.is_multiple_of(n) && !self.etpu_off {
+                let w = a & !3;
+                let old = self.etpu_bus_load(w, 4).flatten().unwrap_or(0);
+                let sh = 8 * (4 - n - (a & 3));
+                let m = if n == 1 { 0xFFu32 } else { 0xFFFF } << sh;
+                self.etpu_sdm.insert(w, old & !m | (v << sh) & m);
+                return true;
+            }
             if (0xC3FC_8000..0xC3FD_0000).contains(&a) {
                 if self.etpu_off || n != 4 || !a.is_multiple_of(4) {
                     return false;
@@ -1498,8 +1507,8 @@ impl FakeE200 {
         }
     }
 
-    /// The fake's guess at a sub-word RWD (G9167, until SW37 says): the value right-justified, its bytes little
-    /// end first as a word's are
+    /// A sub-word RWD as SW37 found it on the DEVB (G9167): the value right-justified, a halfword's bytes little end
+    /// first as a word's are
     fn sub_rwd(v: u32, n: u32) -> u32 {
         if n == 2 { (v as u16).swap_bytes() as u32 } else { v & 0xFF }
     }

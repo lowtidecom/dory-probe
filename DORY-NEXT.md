@@ -1852,5 +1852,6 @@ Board left on stock (DV35 and TL35 end with `e200 reset` or read only).
 | What | Result | Where |
 |---|---|---|
 | G9166 | Item 1: the fake clears DBERC0 on RESET_B, as the DEVB does (G9161), unit-tested | fake_e200.rs |
-| G9167 | Item 2: `e200 nexus sub ADDR [--size 8|16] [--write V]`, one sub-word Nexus access, RWD raw, the word around it before and after. The fake guesses right-justified (halfword bytes swapped like a word's). SW37 pre-registered, waiting for the board | e200_nexus.rs `nexus_sub_raw`, bench/mpc5777c/sw37.sh |
-| G9168 | Item 3: does `--tlr` forget IAC breakpoints (its help says so)? TL37 pre-registered (predicts kept, after G9162), waiting for the board. No code needed: `breaks` already reads DBCR0's enables | bench/mpc5777c/tl37.sh |
+| G9167 | Item 2: `e200 nexus sub ADDR [--size 8|16] [--write V]`, one sub-word Nexus access, RWD raw, the word around it before and after. SW37 (pre-registered, 3 rounds on SRAM 0x40010800): a byte in RWD 7:0, a halfword in 15:0 with its bytes swapped as a word's are, as predicted 3/3; writes land in their lane, the rest of the doubleword kept, no ERR | e200_nexus.rs `nexus_sub_raw`, bench/mpc5777c/sw37.sh |
+| G9168 | Item 3: `--tlr` keeps IAC breakpoints, TL37 3/3 as predicted (IAC2 at 0x40010084 through `breaks --tlr`, gone after `clear`). The help ("forgets the OnCE's breakpoints"), `break`'s help, its "or a --tlr" line and e200_debug.rs's note were wrong; fixed |
+| G9169 | `etpu set` takes 8- and 16-bit parameters as sub-word Nexus writes with SW37's RWD layout; fake-tested (the fake's SDM takes bytes and halfwords). SDM itself not yet written on the board (m77-etpu's runs only) | bench/mpc5777c/tl37.sh |

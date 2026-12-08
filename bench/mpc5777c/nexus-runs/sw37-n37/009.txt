@@ -1,0 +1,3 @@
+$ dory e200 nexus sub 0x40010801 --write 0xAA
+0x40010801 8-bit: RWD written 0x000000aa, RWD read 0x000000aa; the word at 0x40010800 0x11223344 --> 0x11aa3344, so the 8 bits there are 0xaa
+(rc 0)

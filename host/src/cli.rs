@@ -229,7 +229,7 @@ pub mod groups {
     pub const E200: &[Arg] = &[
         opt("--khz", Ty::Khz, "", "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)"),
         flag("--rescan", "with auto: search again"),
-        flag("--tlr", "a Test-Logic-Reset first (forgets the OnCE's breakpoints)"),
+        flag("--tlr", "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)"),
         flag("--slow", "no engine: every word by plain CMSIS-DAP, for timing the two"),
         opt("--cpu", Ty::Num, "N", "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)"),
         flag("--force", "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)"),

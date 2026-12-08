@@ -60,7 +60,7 @@ const FLASH_E200: [Arg; 3] = [
 ];
 /// The flash commands: SWD's clock, and an e200's JTAG flags
 const FL: &[&[Arg]] = &[PROBE, CLOCK, E200_WIRE];
-const E200_WIRE: &[Arg] = &[flag("--tlr", "e200: a Test-Logic-Reset first (forgets the OnCE's breakpoints)"), flag("--slow", "e200: no engine, every word by plain CMSIS-DAP")];
+const E200_WIRE: &[Arg] = &[flag("--tlr", "e200: a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)"), flag("--slow", "e200: no engine, every word by plain CMSIS-DAP")];
 const FLASH_ALLOW: [Arg; 4] = [
     flag("--shadow", "e200: the shadow sector's user area (0x200000-0x203DCF)"),
     flag("--i-understand-censorship", "with --shadow: its NVPWD/NVSCC/NVPFAPR/NVUSRO words, or a shadow erase while they hold a value"),
@@ -415,7 +415,7 @@ pub static TABLE: &[Cmd] = &[
     c(&["e200", "set-spr"], &[pos("NAME", Text, "an SPR by name or decimal number"), pos("VALUE", Num, "the value (MCSR, ESR and DBSR clear the bits written)")], JT, Debug, "write one SPR of the halted core (a stuffed mtspr), read back", e2::set_spr),
     c(&["e200", "set-pc"], &[pos("ADDR", Addr, "the new pc")], JT, Debug, "set the pc of the halted core", e2::set_pc),
     c(&["e200", "reset"], &[flag("--halt", "into debug mode, at the reset vector"), flag("--entry", "an MPC5777C with --halt: on, through the BAM, to a stop on the first instruction at the RCHW's start address"), flag("--keep-mmu", "an e200z7 with --halt: leave the MMU as the reset left it (by default the BAM's map is written, RM Table 51-2)")], JT, Inspect, "reset the part", e2::reset),
-    c(&["e200", "break"], &[pos("ADDR", Addr, "the instruction")], JT, Inspect, "an IAC breakpoint (kept until clear, or a --tlr)", e2::set_break),
+    c(&["e200", "break"], &[pos("ADDR", Addr, "the instruction")], JT, Inspect, "an IAC breakpoint (kept until clear; a --tlr keeps it too, TL37)", e2::set_break),
     c(
         &["e200", "watchpoint"],
         &[
@@ -816,7 +816,7 @@ pub static TABLE: &[Cmd] = &[
         ],
         JT,
         Debug,
-        "write named parameters of a running MPC5777C eTPU channel's frame over Core0's Nexus, then read them back: 24-bit ones through the PSE mirror so the word's top byte is never written, 32-bit ones as words; 8- and 16-bit ones are refused",
+        "write named parameters of a running MPC5777C eTPU channel's frame over Core0's Nexus, then read them back: 24-bit ones through the PSE mirror so the word's top byte is never written, 32-bit ones as words, 8- and 16-bit ones as sub-word Nexus writes",
         e2::etpu_set,
     ),
     c(

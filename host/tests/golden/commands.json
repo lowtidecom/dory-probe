@@ -3513,7 +3513,7 @@
               "type": "text"
             },
             {
-              "help": "e200: a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "e200: a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -3611,7 +3611,7 @@
               "type": "text"
             },
             {
-              "help": "e200: a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "e200: a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -3709,7 +3709,7 @@
               "type": "text"
             },
             {
-              "help": "e200: a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "e200: a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -3837,7 +3837,7 @@
               "type": "text"
             },
             {
-              "help": "e200: a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "e200: a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -3941,7 +3941,7 @@
               "type": "text"
             },
             {
-              "help": "e200: a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "e200: a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -6393,7 +6393,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -6491,7 +6491,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -6589,7 +6589,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -6681,7 +6681,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -6791,7 +6791,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -6877,7 +6877,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -6969,7 +6969,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -7067,7 +7067,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -7159,7 +7159,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -7263,7 +7263,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -7355,7 +7355,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -7388,7 +7388,7 @@
           "command": "e200 break",
           "level": "inspect",
           "level_note": "",
-          "summary": "an IAC breakpoint (kept until clear, or a --tlr)"
+          "summary": "an IAC breakpoint (kept until clear; a --tlr keeps it too, TL37)"
         },
         {
           "args": [
@@ -7471,7 +7471,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -7563,7 +7563,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -7649,7 +7649,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -7741,7 +7741,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -7833,7 +7833,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -7919,7 +7919,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -8029,7 +8029,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -8133,7 +8133,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -8237,7 +8237,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -8341,7 +8341,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -8433,7 +8433,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -8531,7 +8531,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -8635,7 +8635,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -8787,7 +8787,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -8885,7 +8885,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -9001,7 +9001,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -9105,7 +9105,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -9197,7 +9197,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -9301,7 +9301,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -9417,7 +9417,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -9503,7 +9503,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -9649,7 +9649,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -9753,7 +9753,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -9875,7 +9875,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -9985,7 +9985,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -10095,7 +10095,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -10193,7 +10193,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -10315,7 +10315,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -10437,7 +10437,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -10553,7 +10553,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -10639,7 +10639,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -10731,7 +10731,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -10829,7 +10829,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -10939,7 +10939,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -11037,7 +11037,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -11177,7 +11177,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -11281,7 +11281,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -11385,7 +11385,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -11507,7 +11507,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -11635,7 +11635,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -11745,7 +11745,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -11778,7 +11778,7 @@
           "command": "e200 etpu set",
           "level": "debug",
           "level_note": "",
-          "summary": "write named parameters of a running MPC5777C eTPU channel's frame over Core0's Nexus, then read them back: 24-bit ones through the PSE mirror so the word's top byte is never written, 32-bit ones as words; 8- and 16-bit ones are refused"
+          "summary": "write named parameters of a running MPC5777C eTPU channel's frame over Core0's Nexus, then read them back: 24-bit ones through the PSE mirror so the word's top byte is never written, 32-bit ones as words, 8- and 16-bit ones as sub-word Nexus writes"
         },
         {
           "args": [
@@ -11867,7 +11867,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -12001,7 +12001,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -12111,7 +12111,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -12215,7 +12215,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -12325,7 +12325,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -12429,7 +12429,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -12527,7 +12527,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -12631,7 +12631,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -12729,7 +12729,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -12863,7 +12863,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -12973,7 +12973,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"
@@ -13113,7 +13113,7 @@
               "type": "text"
             },
             {
-              "help": "a Test-Logic-Reset first (forgets the OnCE's breakpoints)",
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
               "how": "flag",
               "name": "--tlr",
               "type": "text"

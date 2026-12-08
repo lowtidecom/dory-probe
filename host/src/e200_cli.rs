@@ -43,7 +43,7 @@ fn connect_with(ctx: &mut Ctx, check: bool) -> Result<(O, u32), Fail> {
     };
     let mut o = Once::attach_core(j, false, aux)?;
     if o.attach_tlr {
-        // the fallback (no --tlr asked): say so, it forgets what the OnCE held (G9160)
+        // the fallback (no --tlr asked): say so (G9160)
         ctx.say("(the JTAGC's IR capture was wrong, so the attach went through Test-Logic-Reset first)");
         ctx.put("attach_tlr", true);
     }
@@ -377,7 +377,7 @@ pub fn set_break(ctx: &mut Ctx) -> Result<(), Fail> {
     attached(ctx, |ctx, o, _| {
         let k = dbg::set_break(o, a)?;
         ctx.say(format!("breakpoint {k} (IAC{k}) at {a:#010x}"));
-        ctx.say("(kept by every dory e200 command until dory e200 clear, or a --tlr)");
+        ctx.say("(kept by every dory e200 command until dory e200 clear)");
         ctx.put("breakpoint", json!({"n": k, "addr": hex(a)}));
         Ok(())
     })
@@ -400,7 +400,7 @@ pub fn watchpoint(ctx: &mut Ctx) -> Result<(), Fail> {
         return attached(ctx, |ctx, o, _| {
             let (k, d2, dvc) = dbg::set_watch_value(o, a, acc, size, v)?;
             ctx.say(format!("watchpoint {k} (DAC{k}) on {acc:?} accesses at {a:#010x}, only a {size}-byte value of {v:#x} (DVC{k} {dvc:#018x}, DBCR2 {d2:#010x})"));
-            ctx.say("(kept by every dory e200 command until dory e200 clear, or a --tlr)");
+            ctx.say("(kept by every dory e200 command until dory e200 clear)");
             ctx.put("watchpoint", json!({"n": k, "addr": hex(a), "access": format!("{acc:?}"), "value": hex(v), "size": size, "dbcr2": hex(d2), "dvc": format!("{dvc:#018x}")}));
             Ok(())
         });
@@ -411,7 +411,7 @@ pub fn watchpoint(ctx: &mut Ctx) -> Result<(), Fail> {
     attached(ctx, |ctx, o, _| {
         let k = dbg::set_watch(o, a, acc)?;
         ctx.say(format!("watchpoint {k} (DAC{k}) on {acc:?} accesses at {a:#010x}"));
-        ctx.say("(kept by every dory e200 command until dory e200 clear, or a --tlr)");
+        ctx.say("(kept by every dory e200 command until dory e200 clear)");
         ctx.put("watchpoint", json!({"n": k, "addr": hex(a), "access": format!("{acc:?}")}));
         Ok(())
     })
@@ -4118,16 +4118,21 @@ pub fn etpu_set(ctx: &mut Ctx) -> Result<(), Fail> {
                 } else {
                     return Err(Fail::usage(format!("set: {n}: not one of {}'s parameters or a global in --names", fname.as_deref().unwrap_or("this channel (CFS not in --names)"))));
                 };
-                let (to, w, mask) = ep::set_target(base, &p, *v).map_err(|m| Fail::usage(format!("set: {m}")))?;
-                plan.push((p, base, *v, to, w, mask));
+                let t = ep::set_target(base, &p, *v).map_err(|m| Fail::usage(format!("set: {m}")))?;
+                plan.push((p, base, *v, t));
             }
             let mut done = vec![];
-            for (p, base, v, to, w, mask) in plan {
+            for (p, base, v, t) in plan {
                 let word = base + p.offset / 4 * 4;
                 let was = o.nexus_read_words(word, 1, Size::Word).map_err(|x| fail(word, x))?[0];
-                o.nexus_write_words(to, &[w], Size::Word).map_err(|x| fail(to, x))?;
+                if t.bytes == 4 {
+                    o.nexus_write_words(t.addr, &[t.rwd], Size::Word).map_err(|x| fail(t.addr, x))?;
+                } else {
+                    o.nexus_sub_raw(t.addr, t.bytes, Some(t.rwd)).map_err(|x| fail(t.addr, x))?;
+                }
                 let now = o.nexus_read_words(word, 1, Size::Word).map_err(|x| fail(word, x))?[0];
-                done.push((p, v, was & mask, now & mask, was & !mask, now & !mask, to));
+                let sh = t.mask.trailing_zeros();
+                done.push((p, v, (was & t.mask) >> sh, (now & t.mask) >> sh, was & !t.mask, now & !t.mask, t.addr));
             }
             let c1 = o.nexus_read_words(cncr_at, 1, Size::Word).map_err(|x| fail(cncr_at, x))?[0];
             Ok((c0, c1, cfs, fname, at, done))

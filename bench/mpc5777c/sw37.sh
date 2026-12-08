@@ -14,6 +14,7 @@
 #   B5 every command rc 0, no RWCS ERR (the SRAM's ECC read-modify-write on a sub-word write is fine once the
 #      doubleword was written)
 # If H2 shows instead, the fake and `etpu set`'s 8/16-bit path follow the board. Three rounds. Usage: sw37.sh DORY OUTDIR
+# Run 2026-12-08 (nexus-runs/sw37-n37, dory 4d4c157): H1, B1-B5 all as predicted 3 of 3, every command rc 0, no ERR.
 D=$1
 O=$2
 P="--probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000"

@@ -1090,8 +1090,11 @@ fn e200_etpu_params_watch_and_globals_on_the_fake() {
     // etpu set (G9165): 24 bits through PSE, 32 as a word, read back; bytes and unknown names refused before any write
     let t = dory(&["e200", "etpu", "set", "1", "tooth_time=0x123456,link_1=0xdeadbeef", "--names", "crank_auto.h", "--fake", "e200z7", "--khz", "1000"]);
     assert!(t.stdout.contains("--> 0x123456, reads 0x123456") && t.stdout.contains("--> 0xdeadbeef, reads 0xdeadbeef"), "{}", t.stdout);
-    let bad = dory(&["e200", "etpu", "set", "1", "tooth_time=1,tooth_count=3", "--names", "crank_auto.h", "--fake", "e200z7", "--khz", "1000"]);
-    assert!(bad.stderr.contains("only 24- and 32-bit") && !bad.stdout.contains("reads"), "{}{}", bad.stdout, bad.stderr);
+    // a byte as a sub-word write (G9169), the 24-bit word around it untouched
+    let t = dory(&["e200", "etpu", "set", "1", "physical_crank_teeth=0x24", "--names", "crank_auto.h", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("0x3c --> 0x24, reads 0x24") && !t.stdout.contains("rest of the word moved"), "{}{}", t.stdout, t.stderr);
+    let bad = dory(&["e200", "etpu", "set", "1", "tooth_time=1,nope=3", "--names", "crank_auto.h", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(bad.stderr.contains("NOPE") && !bad.stdout.contains("reads"), "{}{}", bad.stdout, bad.stderr);
     let t = dory(&["e200", "etpu", "params", "1", "--names", "crank_auto.h", "--globals", "--fake", "e200z7", "--khz", "1000"]);
     assert!(t.stdout.contains("globals at 0xc3fc8000 + offset (8 bytes):"), "{}", t.stdout);
     assert!(t.stdout.contains("ENG_POS_SYNC_STATUS_GLOBAL               +0x05 24  0x000000 (0)"), "{}", t.stdout);

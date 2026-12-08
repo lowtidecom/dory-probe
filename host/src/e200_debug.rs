@@ -5,7 +5,7 @@
 //!
 //! Breakpoints and watchpoints live in the OnCE (DBCR0 with EDM): every `dory e200` command keeps them
 //! (e200.rs `enter_session`), run_until borrows IAC1 for a stub's stop and puts it back, and a Test-Logic-
-//! Reset (`--tlr`) clears DBCR0[EDM] and with it every enable. The DAC compare is the exact effective address
+//! A reset clears DBCR0[EDM] and with it every enable; a `--tlr` doesn't, on the MPC5777C (TL37). The DAC compare is the exact effective address
 //! of the access (DBCR2 at its reset value: no masks), so a byte load inside a watched word doesn't hit unless it
 //! is at the word's address. A range (DBCR2 DAC12M 0b10) takes both DACs: DAC1 <= EA < DAC2.
 

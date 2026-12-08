@@ -1,0 +1,5 @@
+$ dory e200 nexus read 0x40010800 8 --double
+0x40010800: 0x11aa3344
+0x40010804: 0x5566bbcc
+(the core halted)
+(rc 0)
