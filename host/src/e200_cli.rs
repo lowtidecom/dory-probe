@@ -3306,6 +3306,7 @@ fn safety_watch(ctx: &mut Ctx, mut j: J, s: &dory_probe::parts::Safety, first: d
     // starts the next at once, and the end says the interval it got
     let mut next = t + gap;
     let mut read_time = Duration::ZERO;
+    let mut last_poll = 0.0f64; // when the last poll started: the interval is over polls, not the run's tail
     loop {
         crate::clock::sleep(next.saturating_duration_since(Instant::now()));
         let now = Instant::now();
@@ -3315,6 +3316,7 @@ fn safety_watch(ctx: &mut Ctx, mut j: J, s: &dory_probe::parts::Safety, first: d
             break;
         }
         polls += 1;
+        last_poll = el;
         let r0 = Instant::now();
         let r = on_core(&mut j, 0, |o| sf::read(o, s)).map(|(_, r)| r);
         read_time += r0.elapsed();
@@ -3361,7 +3363,8 @@ fn safety_watch(ctx: &mut Ctx, mut j: J, s: &dory_probe::parts::Safety, first: d
         }
     }
     let el = t.elapsed().as_secs_f64();
-    let every_ms = if polls > 1 { 1000.0 * el / (polls - 1) as f64 } else { 0.0 };
+    // WP48: el / (polls - 1) counted the last sleep, which ends the run without a poll (316 ms at 300)
+    let every_ms = if polls > 1 { 1000.0 * last_poll / (polls - 1) as f64 } else { 0.0 };
     let read_ms = if polls > 1 { 1000.0 * read_time.as_secs_f64() / (polls - 1) as f64 } else { 0.0 };
     ctx.say(format!(
         "{el:.1} s, {polls} polls ({failed} failed), {} change lines; a poll every {every_ms:.0} ms (asked {}), a read {read_ms:.0} ms{}",

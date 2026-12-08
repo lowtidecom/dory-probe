@@ -1,0 +1,6 @@
+$ dory e200 safety --watch --interval-ms 100 --seconds 6
+ETPU_AB  not read: SIU_HLT1 0x5f38ff80, ETPU_AB is halted (SIU_HLT1.ETPUA) and a halted eTPU bus-errors
+ETPU_C   not read: SIU_HLT1 0x5f38ff80, ETPU_C is halted (SIU_HLT1.ETPUC) and a halted eTPU bus-errors
+watching every 100 ms for 6 s; only changes from here
+6.0 s, 60 polls (0 failed), 0 change lines; a poll every 102 ms (asked 100), a read 77 ms
+(rc 0)
