@@ -1,0 +1,6 @@
+$ dory e200 periph SIU.HLT1,SIU.HLTACK1 --model /home/bench/dulse-hw-n33b
+SIU.HLT1                     0xc3f909a4  0x40000000 (the reset value)
+    CORE1                [30]     0x1
+SIU.HLTACK1                  0xc3f909a8  0x00000000 (the reset value)
+over Core0's Nexus, the core halted
+(rc 0)

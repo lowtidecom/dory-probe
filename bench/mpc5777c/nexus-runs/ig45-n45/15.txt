@@ -1,0 +1,7 @@
+$ dory e200 periph IGF_0.MCR0,IGF_1.MCR0 --hold SIU.HLT1.ETPUC --model /home/bench/dulse-hw-n33b
+SIU.HLT1.ETPUC set (0x40000000 -> 0x48000000), acked after 1 reads
+SIU.HLT1.ETPUC cleared: ack gone after 1 reads, HLT 0x40000000 and HLTACK 0x00000000 after (as found)
+IGF_1.MCR0                   0xc3e04000  0x00000000 (the reset value)
+IGF_0.MCR0                   0xffe20000  0x00000000 (the reset value)
+over Core0's Nexus, the core halted
+(rc 0)
