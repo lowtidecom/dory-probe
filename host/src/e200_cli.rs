@@ -3711,7 +3711,7 @@ pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
             let mut frames = vec![];
             for i in 0..count {
                 if i > 0 {
-                    std::thread::sleep(every);
+                    crate::clock::sleep(every);
                 }
                 frames.push(ep::bytes(&word(o, at, (len / 4) as usize)?));
             }
