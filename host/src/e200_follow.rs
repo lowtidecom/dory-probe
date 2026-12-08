@@ -73,8 +73,8 @@ pub fn follow<J: Jtag>(o: &mut Once<J>, pad: u32, pads: &[u32], levels: &[u8]) -
     let mut words: std::collections::BTreeMap<u32, u32> = Default::default();
     for &n in &all {
         let a = pcr_addr(n) & !3;
-        if !words.contains_key(&a) {
-            words.insert(a, rd(o, a)?);
+        if let std::collections::btree_map::Entry::Vacant(e) = words.entry(a) {
+            e.insert(rd(o, a)?);
         }
     }
     let pcr = |words: &std::collections::BTreeMap<u32, u32>, n: u32| half(pcr_addr(n), words[&(pcr_addr(n) & !3)]);
