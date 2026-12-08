@@ -42,6 +42,11 @@ fn connect_with(ctx: &mut Ctx, check: bool) -> Result<(O, u32), Fail> {
         n => return Err(Fail::usage(format!("--cpu {n}: 0 or 1"))),
     };
     let mut o = Once::attach_core(j, false, aux)?;
+    if o.attach_tlr {
+        // the fallback (no --tlr asked): say so, it forgets what the OnCE held (G9160)
+        ctx.say("(the JTAGC's IR capture was wrong, so the attach went through Test-Logic-Reset: the OnCE's breakpoints and DBERC0 are gone)");
+        ctx.put("attach_tlr", true);
+    }
     if aux == e200::IR_ACCESS_AUX_ONCE_1 && !o.halted() {
         ncf42_arm(ctx, &mut o)?;
     }
@@ -412,6 +417,17 @@ pub fn watchpoint(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
+/// DBERC0's set bits by name (CRM Rev. 2 Table 12-15), the ones Dory sets
+fn dberc0_names(v: u32) -> String {
+    use e200::dberc0 as d;
+    let mut n: Vec<String> = [(d::IDM, "IDM"), (d::DAC1, "DAC1"), (d::DAC2, "DAC2")].iter().filter(|(b, _)| v & b != 0).map(|(_, s)| s.to_string()).collect();
+    let rest = v & !(d::IDM | d::DAC1 | d::DAC2);
+    if rest != 0 {
+        n.push(format!("{rest:#010x}"));
+    }
+    n.join(", ")
+}
+
 /// DBERC0 for a run (G8876): `want` hands DAC1, DAC2 and IDM to software (H's PB31: a probe that owns a DAC as its
 /// stack limit while EDM stays set for --stop); otherwise anything a run left there goes back to the debugger. The
 /// CRM says only power-on or a TAP reset clears it, but on the DEVB it read 0 again after `e200 reset` (SD35, 3 of
@@ -472,6 +488,14 @@ pub fn breaks(ctx: &mut Ctx) -> Result<(), Fail> {
             ctx.say("none");
         }
         ctx.put("points", &p);
+        // the z7's DBERC0 (G8876): which debug events are the software's, read over the OnCE, running or not
+        if o.has_edbsr() {
+            let v = o.read32(e200::rs::DBERC0)?;
+            if v != 0 {
+                ctx.say(format!("DBERC0 {v:#010x}: {} the software's (a --sw-dacs run; e200 clear gives them back)", dberc0_names(v)));
+            }
+            ctx.put("dberc0", hex(v));
+        }
         Ok(())
     })
 }
@@ -1313,8 +1337,12 @@ pub fn reset(ctx: &mut Ctx) -> Result<(), Fail> {
         if ctx.flag("--entry") && !ctx.flag("--halt") {
             return Err(Fail::usage("--entry goes with --halt"));
         }
+        // a --sw-dacs run's DBERC0 (G8876, G9160): read on both sides of the pulse in this one attach, so no
+        // Test-Logic-Reset comes between (the JTAGC resets only on power-on, JCOMP or TMS high, RM Rev. 8 §55.2.3.1)
+        let before = if o.has_edbsr() { o.read32(e200::rs::DBERC0).ok().filter(|&v| v != 0) } else { None };
         if ctx.flag("--halt") {
             let e = o.reset_halt(Duration::from_millis(20))?;
+            dberc0_across(ctx, o, before);
             if ctx.flag("--entry") {
                 if !o.has_edbsr() {
                     return Err(Fail::usage("--entry: an MPC5777C (its BAM's RCHW search); this core isn't an e200z7"));
@@ -1355,9 +1383,22 @@ pub fn reset(ctx: &mut Ctx) -> Result<(), Fail> {
             let s = o.status()?;
             ctx.say(format!("reset, running (OSR {s})"));
             ctx.put("osr", format!("{:#05x}", s.0));
+            dberc0_across(ctx, o, before);
         }
         Ok(())
     })
+}
+
+/// What a reset did to a DBERC0 that was set before it (G9160)
+fn dberc0_across<J: dory_probe::e200::Jtag>(ctx: &mut Ctx, o: &mut Once<J>, before: Option<u32>) {
+    let Some(b) = before else { return };
+    let after = o.read32(e200::rs::DBERC0);
+    let a = match &after {
+        Ok(v) => format!("{v:#010x}"),
+        Err(e) => format!("no read ({e})"),
+    };
+    ctx.say(format!("DBERC0 {b:#010x} before the reset, {a} after it (one attach: the TAP didn't pass Test-Logic-Reset)"));
+    ctx.put("dberc0_across", json!({"before": hex(b), "after": after.ok().map(hex)}));
 }
 
 /// Say which words a z7 SRAM write filled with 0 to finish a doubleword (G8367), once
