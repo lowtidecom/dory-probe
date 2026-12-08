@@ -8801,7 +8801,7 @@
               "type": "text"
             },
             {
-              "help": "every block in the SVD instead of NAMES, a line each: registers read, how many still at reset, the ones that aren't, bus errors, and the blocks SIU_HLTn halts (G9214)",
+              "help": "every block in the SVD instead of NAMES, a line each: registers read, how many still at reset, the ones that aren't. Blocks SIU_HLTn halts or MDIS disables are skipped, a block stops at its first bus error, and Core0's PC FIFO is checked at the start, every 10 blocks and at the end; a stopped core ends it (G9214)",
               "how": "flag",
               "name": "--survey",
               "type": "text"
@@ -8811,6 +8811,18 @@
               "how": "opt",
               "name": "--skip",
               "type": "text"
+            },
+            {
+              "help": "--survey: start at this block (the blocks go in name order; the last line says where the next chunk starts)",
+              "how": "opt",
+              "name": "--from",
+              "type": "text"
+            },
+            {
+              "help": "--survey: at most N blocks this run",
+              "how": "opt",
+              "name": "--max-blocks",
+              "type": "number"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",

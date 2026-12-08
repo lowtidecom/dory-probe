@@ -68,11 +68,11 @@ fn write_fixtures() -> PathBuf {
     w("t8-pins.json", list.replace("PA9", "P0").replace("PA10", "P1").as_bytes());
     // a dulse hw folder for `e200 audit` (G8473): a CRC-like block laid over the FCCU words the fake has (it bus-errors
     // at the real CRC): CFG1 on NCF_TO 0xFFFF (POLYG 3, ERR007116's never), ST.K on CFG_TO 6 (not 1 or 2), and a
-    // store-order rule
+    // store-order rule; MODX on the same word is a module with MDIS 1, for `periph --survey` (G9214)
     std::fs::create_dir_all(d.join("audit-hw/svd/nxp")).unwrap();
     w("audit-hw/mpc5777c.protocols.toml", b"device = \"MPC5777C\"\nprotocols_files = [\"rules.toml\"]\n");
     w("audit-hw/rules.toml", b"[field_constraints]\n\"CRC.CFG1.POLYG\" = { never = true, when_value = 3, cite = \"ERR007116\" }\n\"CRC.ST.K\" = { only = [1, 2], fix = \"K 1 or 2\" }\n\"CRC.CFG1.INV\" = { requires = \"CFG1.POLYG==1\" }\n");
-    w("audit-hw/svd/nxp/MPC5777C.svd", b"<peripheral>\n<name>CRC</name>\n<baseAddress>0xC3F800B4</baseAddress>\n<registers>\n<register>\n<name>CFG1</name>\n<addressOffset>0x0</addressOffset>\n<size>32</size>\n<resetValue>0x00000000</resetValue>\n<fields>\n<field>\n<name>POLYG</name>\n<bitOffset>2</bitOffset>\n<bitWidth>2</bitWidth>\n</field>\n<field>\n<name>INV</name>\n<bitOffset>5</bitOffset>\n<bitWidth>1</bitWidth>\n</field>\n</fields>\n</register>\n<register>\n<name>ST</name>\n<addressOffset>0x6</addressOffset>\n<size>16</size>\n<resetValue>0x0003</resetValue>\n<fields>\n<field>\n<name>K</name>\n<bitOffset>0</bitOffset>\n<bitWidth>4</bitWidth>\n</field>\n</fields>\n</register>\n</registers>\n</peripheral>\n");
+    w("audit-hw/svd/nxp/MPC5777C.svd", b"<peripheral>\n<name>CRC</name>\n<baseAddress>0xC3F800B4</baseAddress>\n<registers>\n<register>\n<name>CFG1</name>\n<addressOffset>0x0</addressOffset>\n<size>32</size>\n<resetValue>0x00000000</resetValue>\n<fields>\n<field>\n<name>POLYG</name>\n<bitOffset>2</bitOffset>\n<bitWidth>2</bitWidth>\n</field>\n<field>\n<name>INV</name>\n<bitOffset>5</bitOffset>\n<bitWidth>1</bitWidth>\n</field>\n</fields>\n</register>\n<register>\n<name>ST</name>\n<addressOffset>0x6</addressOffset>\n<size>16</size>\n<resetValue>0x0003</resetValue>\n<fields>\n<field>\n<name>K</name>\n<bitOffset>0</bitOffset>\n<bitWidth>4</bitWidth>\n</field>\n</fields>\n</register>\n</registers>\n</peripheral>\n<peripheral>\n<name>MODX</name>\n<baseAddress>0xC3F800B4</baseAddress>\n<registers>\n<register>\n<name>MCR</name>\n<addressOffset>0x0</addressOffset>\n<size>32</size>\n<resetValue>0x00000000</resetValue>\n<fields>\n<field>\n<name>MDIS</name>\n<bitOffset>0</bitOffset>\n<bitWidth>1</bitWidth>\n</field>\n</fields>\n</register>\n<register>\n<name>DATA</name>\n<addressOffset>0x4</addressOffset>\n<size>32</size>\n<resetValue>0x00000000</resetValue>\n</register>\n</registers>\n</peripheral>\n");
     // a dulse hw folder for `e200 intc` (G8865), its enables laid over words the fake has: A's reads 1 (live), B's 0 (a
     // priority, not enabled), C's 1 with PRI 0, D's on a PCU gap (bus error: unread), E's on IACKR_PRC0, which must
     // never be read (the fake bus-errors one, so a read would show as INTC in the bus errors)
@@ -1007,8 +1007,12 @@ fn e200z7_clocks_on_the_fake() {
     let t = dory(&["e200", "clocks", "--seconds", "0.05", "--fake", "e200z7", "--khz", "1000"]);
     assert_eq!(t.code, 0, "{}{}", t.stdout, t.stderr);
     assert!(t.stdout.contains("the core runs on PLL0") && t.stdout.contains("from the registers, the crystal taken as 40.00 MHz: 50.00 MHz"), "{}", t.stdout);
-    // the span is the host's own, so a busy machine (the suite in parallel) stretches it: 0.05 s or a little over
-    assert!(t.stdout.contains("measured (STM over 0.0"), "{}", t.stdout);
+    // the span is the host's own, so a busy machine (the suite in parallel) stretches it (0.17 s in ci-local, G9216):
+    // the bound is relative, at least the 0.05 asked for, and what it measured agrees with the registers within 10%
+    let l = t.stdout.lines().find(|l| l.starts_with("measured (STM over ")).unwrap_or_else(|| panic!("{}", t.stdout));
+    let span: f64 = l["measured (STM over ".len()..].split(' ').next().unwrap().parse().unwrap();
+    let hz: f64 = l.rsplit(": ").next().unwrap().trim_end_matches(" MHz").parse().unwrap();
+    assert!((0.04..5.0).contains(&span) && (hz - 50.0).abs() < 5.0, "{l}");
 }
 
 /// `e200 safety --ncf-table` and `--clear-ncf` on the fake: NCF 42 and 43 set as after a DEVB reset; the ledger's
@@ -1084,8 +1088,14 @@ fn e200_periph_on_the_fake() {
     assert!(bad.code == 2 && bad.stderr.contains("no block or register nope"), "{}{}", bad.stdout, bad.stderr);
     // --survey (G9214): every block a line, the ones not at reset named; NAMES and --skip are its usage checks
     let t = dory(&["e200", "periph", "--survey", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]);
-    assert!(t.code == 0 && t.stdout.contains("CRC            2 read,   0 at reset,   2 not: CFG1 ST") && t.stdout.contains("1 blocks, 0 halted; 2 registers read, 2 not at reset, 0 bus errors"), "{}{}", t.stdout, t.stderr);
-    let t = dory(&["e200", "periph", "--survey", "--skip", "crc", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]);
+    // the coordinator's limits: MDIS 1 skips the block after its MCR, PC checks at the start and the end
+    assert!(t.code == 0 && t.stdout.contains("CRC            2 read,   0 at reset,   2 not: CFG1 ST") && t.stdout.contains("MODX         MODX.MCR MDIS 1: the module is disabled, the rest not read"), "{}{}", t.stdout, t.stderr);
+    assert!(t.stdout.starts_with("PC check at the start: 50 reads") && t.stdout.contains("PC check at the end, after MODX: 20 reads") && t.stdout.contains("2 blocks, 0 halted; 3 registers read, 3 not at reset, 0 blocks stopped at a bus error"), "{}", t.stdout);
+    let t = dory(&["e200", "periph", "--survey", "--max-blocks", "1", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.code == 0 && t.stdout.contains("1 blocks, 0 halted") && t.stdout.contains("next chunk: --from MODX") && !t.stdout.contains("MDIS"), "{}{}", t.stdout, t.stderr);
+    let t = dory(&["e200", "periph", "--survey", "--from", "modx", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.code == 0 && t.stdout.contains("MDIS 1") && !t.stdout.contains("CRC ") && !t.stdout.contains("next chunk"), "{}{}", t.stdout, t.stderr);
+    let t = dory(&["e200", "periph", "--survey", "--skip", "crc,modx", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]);
     assert!(t.code == 0 && t.stdout.contains("0 blocks, 0 halted; 0 registers read"), "{}{}", t.stdout, t.stderr);
     let bad = dory(&["e200", "periph", "crc", "--survey", "--model", "audit-hw", "--fake", "e200z7", "--khz", "1000"]);
     assert!(bad.code == 2 && bad.stderr.contains("--survey reads every block, so no NAMES"), "{}{}", bad.stdout, bad.stderr);

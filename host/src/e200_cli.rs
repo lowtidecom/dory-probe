@@ -5178,58 +5178,12 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
     let (j2, (gw, _, _)) = read(j, gate_words.into_iter().collect())?;
     j = j2;
     let halted: BTreeMap<String, String> = blocks.iter().filter_map(|b| m.halt_gate.get(b).filter(|g| m.field_value(g, &gw) == Some(1)).map(|g| (b.clone(), g.clone()))).collect();
+    if survey {
+        return periph_survey(ctx, &m, j, &blocks, &halted);
+    }
     let want: BTreeSet<String> = regs.iter().filter(|q| !halted.contains_key(au::block_of(q))).cloned().collect();
     let (words, refused) = m.words_for(&want);
     let (_j, (got, failed, core_halted)) = read(j, words.into_iter().collect())?;
-    if survey {
-        // one line a block: what was read, how much of it is still at reset, what bus-errored (G9214)
-        let mut out = vec![];
-        let (mut n_read, mut n_diff, mut n_err) = (0usize, 0usize, 0usize);
-        for b in &blocks {
-            if let Some(g) = halted.get(b) {
-                ctx.say(format!("{b:<12} halted by {g} (1): not read"));
-                out.push(json!({"block": b, "halted_by": g}));
-                continue;
-            }
-            let mut rs: Vec<&String> = want.iter().filter(|q| au::block_of(q) == b.as_str()).collect();
-            rs.sort_by_key(|q| (m.regs[*q].addr, (*q).clone()));
-            let (mut at_reset, mut differ, mut errs, mut side) = (0usize, vec![], vec![], 0usize);
-            for q in &rs {
-                if refused.contains(*q) {
-                    side += 1;
-                    continue;
-                }
-                match m.reg_value(q, &got) {
-                    Some(v) if v == m.regs[*q].reset as u64 => at_reset += 1,
-                    Some(v) => differ.push(json!({"name": q, "value": format!("{v:#x}"), "reset": format!("{:#x}", m.regs[*q].reset)})),
-                    None => errs.push(q.to_string()),
-                }
-            }
-            let read = at_reset + differ.len();
-            (n_read, n_diff, n_err) = (n_read + read, n_diff + differ.len(), n_err + errs.len());
-            let names: Vec<&str> = differ.iter().filter_map(|d| d["name"].as_str()).map(|n| n.split_once('.').map_or(n, |x| x.1)).collect();
-            let shown = if names.is_empty() { String::new() } else { format!(": {}{}", names.iter().take(6).copied().collect::<Vec<_>>().join(" "), if names.len() > 6 { format!(" +{}", names.len() - 6) } else { String::new() }) };
-            let mut extra = vec![];
-            if !errs.is_empty() {
-                extra.push(format!("{} bus error{}", errs.len(), if errs.len() == 1 { "" } else { "s" }));
-            }
-            if side > 0 {
-                extra.push(format!("{side} skipped (read side effect)"));
-            }
-            let extra = if extra.is_empty() { String::new() } else { format!("; {}", extra.join(", ")) };
-            ctx.say(format!("{b:<12} {read:>3} read, {at_reset:>3} at reset, {:>3} not{shown}{extra}", differ.len()));
-            out.push(json!({"block": b, "read": read, "at_reset": at_reset, "differ": differ, "bus_errors": errs, "side_effect_skipped": side}));
-        }
-        ctx.say(format!(
-            "{} blocks, {} halted; {n_read} registers read, {n_diff} not at reset, {n_err} bus errors; over Core0's Nexus, the core {}",
-            blocks.len(),
-            halted.len(),
-            if core_halted { "halted" } else { "running" }
-        ));
-        ctx.put("blocks", out);
-        ctx.put("halted_blocks", halted.keys().cloned().collect::<Vec<_>>());
-        return Ok(());
-    }
     let all = ctx.flag("--all-fields");
     for (b, g) in &halted {
         ctx.say(format!("{b}: not read, halted by {g} (1); a halted block's reads bus-error"));
@@ -5270,6 +5224,169 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
     ctx.say(format!("over Core0's Nexus, the core {}", if core_halted { "halted" } else { "running" }));
     ctx.put("registers", out);
     ctx.put("halted_blocks", halted.keys().cloned().collect::<Vec<_>>());
+    Ok(())
+}
+
+/// The OSR bits that say Core0 has stopped running the image (WAIT isn't one: an image can wait for an interrupt)
+const SURVEY_STOPPED: u16 = e200::osr::DEBUG | e200::osr::CHKSTOP | e200::osr::HALT | e200::osr::STOP | e200::osr::RESET;
+const SURVEY_PC_EVERY: usize = 10;
+
+/// `periph --survey` (G9214) with the coordinator's limits (H's P403 / G8530: a read of a halted module machine-checked
+/// the core): halted and MDIS=1 blocks skipped, a block's reads stop at its first bus error, and Core0's PC FIFO
+/// sampled at the start, every 10 blocks and at the end; a core that stops ends the survey
+fn periph_survey(ctx: &mut Ctx, m: &dory_probe::e200_audit::Model, mut j: J, blocks: &std::collections::BTreeSet<String>, halted: &std::collections::BTreeMap<String, String>) -> Result<(), Fail> {
+    use dory_probe::e200_audit as au;
+    use dory_probe::e200_multi::on_core;
+    use dory_probe::e200_watch as watch;
+    use std::collections::{BTreeMap, BTreeSet};
+    let from = ctx.get("--from").map(|x| x.trim().to_ascii_uppercase());
+    let max = ctx.get("--max-blocks").map(|x| x.parse::<usize>()).transpose().map_err(|_| Fail::usage("periph: --max-blocks N"))?.unwrap_or(usize::MAX);
+    if max == 0 {
+        return Err(Fail::usage("periph: --max-blocks is at least 1"));
+    }
+    let all: Vec<&String> = blocks.iter().collect();
+    let start = match &from {
+        Some(f) => all.iter().position(|b| b.to_ascii_uppercase() >= *f).ok_or_else(|| Fail::usage(format!("periph: --from {f}: no block at or after it")))?,
+        None => 0,
+    };
+    let chunk: Vec<&String> = all[start..].iter().take(max).copied().collect();
+    let next = all.get(start + chunk.len()).map(|b| b.to_string());
+    // a PC check: a few PC FIFO reads and the OSR; `base` is the start's set of newest targets
+    let check = |j: J, n: usize| -> Result<(J, (Vec<u32>, e200::Osr)), Error> {
+        on_core(j, 0, |o| {
+            let mut pcs = vec![];
+            for _ in 0..n {
+                pcs.push(watch::pcfifo(o)?[7]);
+            }
+            Ok((pcs, o.status()?))
+        })
+    };
+    let mut checks = vec![];
+    let (j2, (pcs, osr)) = check(j, 50)?;
+    j = j2;
+    let base: BTreeSet<u32> = pcs.iter().copied().collect();
+    let say_check = |ctx: &mut Ctx, at: &str, pcs: &[u32], osr: e200::Osr, base: &BTreeSet<u32>| -> bool {
+        let seen: BTreeSet<u32> = pcs.iter().copied().collect();
+        let new: Vec<String> = seen.difference(base).map(|p| hex(*p)).collect();
+        let stuck = seen.len() == 1 && !new.is_empty();
+        let stopped = osr.0 & SURVEY_STOPPED != 0 || stuck;
+        let list: Vec<String> = seen.iter().take(6).map(|p| hex(*p)).collect();
+        ctx.say(format!(
+            "PC check {at}: {} reads, {} targets ({}{}), OSR {osr}{}",
+            pcs.len(),
+            seen.len(),
+            list.join(" "),
+            if seen.len() > 6 { " .." } else { "" },
+            if stopped { if stuck { ": every read at one target not seen at the start, so the core looks stuck" } else { ": the core isn't running the image" } } else { "" }
+        ));
+        stopped
+    };
+    let stopped0 = say_check(ctx, "at the start", &pcs, osr, &base);
+    checks.push(json!({"at": "start", "pcs": pcs.iter().map(|p| hex(*p)).collect::<Vec<_>>(), "osr": format!("{:#05x}", osr.0), "stopped": stopped0}));
+    if stopped0 {
+        return Err(Fail::new("refused", "periph: --survey: Core0 isn't running the image at the start, so there's nothing to check the reads against"));
+    }
+    let mut out = vec![];
+    let (mut n_read, mut n_diff, mut n_err, mut done) = (0usize, 0usize, 0usize, 0usize);
+    let mut stopped_after: Option<String> = None;
+    for (k, b) in chunk.iter().enumerate() {
+        let b = b.to_string();
+        if let Some(g) = halted.get(&b) {
+            ctx.say(format!("{b:<12} halted by {g} (1): not read"));
+            out.push(json!({"block": b, "halted_by": g}));
+        } else {
+            let mut rs: Vec<&String> = m.regs.keys().filter(|q| au::block_of(q) == b.as_str()).collect();
+            rs.sort_by_key(|q| (m.regs[*q].addr, (*q).clone()));
+            // MDIS first, where the block has one: a disabled module's other registers aren't served
+            let mdis = rs.iter().find(|q| m.regs[**q].fields.contains_key("MDIS")).map(|q| q.to_string());
+            if let Some(q) = &mdis {
+                rs.retain(|r| *r != q);
+                rs.insert(0, m.regs.keys().find(|k| *k == q).unwrap());
+            }
+            let effects: BTreeSet<String> = rs.iter().filter(|q| m.read_effects.contains(**q)).map(|q| q.to_string()).collect();
+            let order: Vec<String> = rs.iter().filter(|q| !effects.contains(**q)).map(|q| q.to_string()).collect();
+            let words: Vec<(String, Vec<u32>)> = order.iter().map(|q| (q.clone(), m.words_for(&BTreeSet::from([q.clone()])).0.into_iter().collect())).collect();
+            let mdis_name = mdis.clone();
+            let (j2, (got, err, off)) = on_core(j, 0, |o| {
+                let mut got: BTreeMap<u32, u32> = BTreeMap::new();
+                for (q, ws) in &words {
+                    for w in ws {
+                        if got.contains_key(w) {
+                            continue;
+                        }
+                        match o.nexus_read_words(*w, 1, dory_probe::e200_nexus::Size::Word) {
+                            Ok(v) => {
+                                got.insert(*w, v[0]);
+                            }
+                            Err(e) => return Ok((got, Some((q.clone(), e.to_string().trim_start_matches("transport: ").to_string())), false)),
+                        }
+                    }
+                    if Some(q) == mdis_name.as_ref() && m.field_value(&format!("{q}.MDIS"), &got) == Some(1) {
+                        return Ok((got, None, true));
+                    }
+                }
+                Ok((got, None, false))
+            })?;
+            j = j2;
+            let (mut at_reset, mut differ) = (0usize, vec![]);
+            for q in &order {
+                match m.reg_value(q, &got) {
+                    Some(v) if v == m.regs[q].reset as u64 => at_reset += 1,
+                    Some(v) => differ.push(json!({"name": q, "value": format!("{v:#x}"), "reset": format!("{:#x}", m.regs[q].reset)})),
+                    None => {}
+                }
+            }
+            let read = at_reset + differ.len();
+            let left = order.len() - read;
+            (n_read, n_diff) = (n_read + read, n_diff + differ.len());
+            if off {
+                ctx.say(format!("{b:<12} {} MDIS 1: the module is disabled, the rest not read", mdis.as_deref().unwrap_or("")));
+                out.push(json!({"block": b, "mdis": mdis, "disabled": true, "read": read}));
+            } else {
+                let names: Vec<&str> = differ.iter().filter_map(|d| d["name"].as_str()).map(|n| n.split_once('.').map_or(n, |x| x.1)).collect();
+                let shown = if names.is_empty() { String::new() } else { format!(": {}{}", names.iter().take(6).copied().collect::<Vec<_>>().join(" "), if names.len() > 6 { format!(" +{}", names.len() - 6) } else { String::new() }) };
+                let mut extra = vec![];
+                if let Some((q, e)) = &err {
+                    n_err += 1;
+                    extra.push(format!("stopped at the first bus error, {q} ({e}), {left} not read"));
+                }
+                if !effects.is_empty() {
+                    extra.push(format!("{} skipped (read side effect)", effects.len()));
+                }
+                let extra = if extra.is_empty() { String::new() } else { format!("; {}", extra.join(", ")) };
+                ctx.say(format!("{b:<12} {read:>3} read, {at_reset:>3} at reset, {:>3} not{shown}{extra}", differ.len()));
+                out.push(json!({"block": b, "read": read, "at_reset": at_reset, "differ": differ, "bus_error": err.as_ref().map(|(q, e)| json!({"register": q, "error": e})), "not_read": left, "side_effect_skipped": effects.into_iter().collect::<Vec<_>>()}));
+            }
+        }
+        done = k + 1;
+        let last = done == chunk.len();
+        if done % SURVEY_PC_EVERY == 0 || last {
+            let (j2, (pcs, osr)) = check(j, 20)?;
+            j = j2;
+            let at = if last { format!("at the end, after {b}") } else { format!("after {done} blocks, the last {b}") };
+            let st = say_check(ctx, &at, &pcs, osr, &base);
+            checks.push(json!({"at": b, "blocks": done, "pcs": pcs.iter().map(|p| hex(*p)).collect::<Vec<_>>(), "osr": format!("{:#05x}", osr.0), "stopped": st}));
+            if st {
+                stopped_after = Some(b.clone());
+                break;
+            }
+        }
+    }
+    let halted_here = chunk.iter().take(done).filter(|b| halted.contains_key(b.as_str())).count();
+    ctx.say(format!("{done} blocks, {halted_here} halted; {n_read} registers read, {n_diff} not at reset, {n_err} blocks stopped at a bus error; over Core0's Nexus, the core left running"));
+    if let Some(n) = &next {
+        if stopped_after.is_none() {
+            ctx.say(format!("next chunk: --from {n}"));
+        }
+    }
+    ctx.put("blocks", out);
+    ctx.put("halted_blocks", chunk.iter().take(done).filter(|b| halted.contains_key(b.as_str())).map(|b| b.to_string()).collect::<Vec<_>>());
+    ctx.put("pc_checks", checks);
+    ctx.put("next", next.clone());
+    if let Some(b) = stopped_after {
+        ctx.put("stopped_after", b.clone());
+        return Err(Fail::new("stopped", format!("periph: --survey: Core0 stopped running the image; the survey ended, the last block read {b}")));
+    }
     Ok(())
 }
 
