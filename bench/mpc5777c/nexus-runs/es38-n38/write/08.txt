@@ -1,0 +1,5 @@
+$ dory e200 etpu params 2 --engine c --names /home/bench/es38/etpu_inj_min.h
+eTPU_C ch2: CnCR 0x21040094, CFS 4 INJ, frame CPBA 0x94 at 0xffe084a0 (8 bytes); over Core0's Nexus, nothing halted for it (Core0 running)
+  INJECTION_COUNTER                +0x04  8  0x02 (2)
+  P_INJECTION                      +0x05 24  0x0004d0 (1232)
+(rc 0)

@@ -1,0 +1,2 @@
+dory e200 etpu set: set: INJECTION_COUNTER: not one of this channel (CFS not in --names)'s parameters or a global in --names
+(rc 2)

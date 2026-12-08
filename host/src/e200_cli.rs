@@ -4129,7 +4129,10 @@ pub fn etpu_set(ctx: &mut Ctx) -> Result<(), Fail> {
                 } else if let Some(p) = f.globals.iter().find(|p| p.name == *n) {
                     (p.clone(), sdm)
                 } else {
-                    return Err(Fail::usage(format!("set: {n}: not one of {}'s parameters or a global in --names", fname.as_deref().unwrap_or("this channel (CFS not in --names)"))));
+                    return Err(Fail::usage(match fname.as_deref() {
+                        Some(f) => format!("set: {n}: not one of {f}'s parameters or a global in --names"),
+                        None => format!("set: {n}: ch{ch} runs function {cfs}, which no header in --names has (another engine?), and it isn't a global"),
+                    }));
                 };
                 let t = ep::set_target(base, &p, *v).map_err(|m| Fail::usage(format!("set: {m}")))?;
                 plan.push((p, base, *v, t));

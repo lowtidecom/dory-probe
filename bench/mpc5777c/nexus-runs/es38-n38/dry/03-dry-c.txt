@@ -1,0 +1,4 @@
+eTPU_C ch2: CnCR 0x21040094, CFS 4 INJ, frame at 0xffe084a0; over Core0's Nexus, nothing halted
+  INJECTION_COUNTER                +0x04  8  0x2 --> 0x5a: an 8-bit Nexus write at 0xffe084a4, RWD 0x0000005a, the word's bytes 0xff000000
+(--dry-run: nothing written)
+(rc 0)

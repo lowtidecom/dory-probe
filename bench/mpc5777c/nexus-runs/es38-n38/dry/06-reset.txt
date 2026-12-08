@@ -1,0 +1,2 @@
+reset, running (OSR 0x000 [])
+(rc 0)
