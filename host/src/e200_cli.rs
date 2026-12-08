@@ -413,8 +413,9 @@ pub fn watchpoint(ctx: &mut Ctx) -> Result<(), Fail> {
 }
 
 /// DBERC0 for a run (G8876): `want` hands DAC1, DAC2 and IDM to software (H's PB31: a probe that owns a DAC as its
-/// stack limit while EDM stays set for --stop); otherwise anything a run left there goes back to the debugger. It
-/// outlives `e200 reset` (cleared only by power-on or a TAP reset), hence the give-back
+/// stack limit while EDM stays set for --stop); otherwise anything a run left there goes back to the debugger. The
+/// CRM says only power-on or a TAP reset clears it, but on the DEVB it read 0 again after `e200 reset` (SD35, 3 of
+/// 3), so the give-back matters only between a run and the next reset
 fn dberc0(ctx: &mut Ctx, o: &mut Once<impl e200::Jtag>, want: bool) -> Result<(), Fail> {
     use e200::{dberc0 as d, rs};
     if !o.has_edbsr() {
@@ -436,7 +437,7 @@ fn dberc0(ctx: &mut Ctx, o: &mut Once<impl e200::Jtag>, want: bool) -> Result<()
     }
     if want {
         ctx.say(format!("DBERC0 {to:#010x}: DAC1, DAC2 and IDM are the software's for this run (EDM stays set, so --stop still halts; their hits are the software's Debug interrupt, in DBSR)"));
-        ctx.note("(DBERC0 outlives `e200 reset`: the next run-ram without --sw-dacs, or `e200 clear`, gives DAC1/DAC2 back)");
+        ctx.note("(`e200 clear` or the next run-ram without --sw-dacs gives DAC1/DAC2 back; `e200 reset` did too on the DEVB, SD35)");
     } else {
         ctx.say(format!("DBERC0 was {was:#010x} (a --sw-dacs run): given back to the debugger"));
     }
@@ -3208,6 +3209,10 @@ fn safety_timeline(ctx: &mut Ctx, mut j: J, s: &dory_probe::parts::Safety, first
         if sf::ncf_set(first_raw, n) == Some(true) {
             ctx.say(format!("(NCF {n} is set already: --until-ncf waits for it to be cleared and set again)"));
         }
+    }
+    if !ops {
+        // G8875 (RN35, 6 of 6): NCF_S read raw is the snapshot the last OP10 took, not the live status
+        ctx.note("(NCF_S without --ops is what the last OP10 left, a probe's or Dory's: it only moves when something sends OP10)");
     }
     ctx.say(format!(
         "timeline: STM_CNT, NCF_S0/1, EINOUT, IRQ_STAT{}{} a sample, over Core0's Nexus, nothing halted; {}",

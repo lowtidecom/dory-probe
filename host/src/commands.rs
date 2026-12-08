@@ -514,7 +514,7 @@ pub static TABLE: &[Cmd] = &[
             opt("--interval-ms", Num, "MS", "--watch, --panel: time between polls (1000)"),
             opt("--seconds", Float, "", "--watch, --panel, --timeline: how long (0: until Ctrl-C)"),
             flag("--timeline", "read the FCCU's fault words (NCF_S0/1, EINOUT, IRQ_STAT) as fast as the probe goes, each sample between two STM_CNT reads, and print a line with the STM counts whenever one changes"),
-            flag("--ops", "--timeline: also STAT and the alarm timer XTMR, which takes OP10/OP3/OP17 writes to FCCU_CTRL (not while a probe drives the FCCU itself)"),
+            flag("--ops", "--timeline: OP10 before NCF_S (without it NCF_S is the last OP10's snapshot), and STAT and the alarm timer XTMR (OP3, OP17); writes to FCCU_CTRL, so not while a probe drives the FCCU itself"),
             flag("--cmu", "--timeline: also every CMU's ISR"),
             opt("--count", Num, "N", "--timeline: stop after N samples"),
             opt("--until-ncf", Num, "N", "--watch, --timeline: stop when NCF N goes from clear to set, and give its time (--timeline: the STM counts it's between)"),

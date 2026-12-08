@@ -1,0 +1,7 @@
+$ dory e200 results bench/mpc5777c/p999.s
+results at 0x4007e800, 6 slots, over Core0's Nexus, nothing halted for it (Core0 halted already)
+magic 0x48373737, probe 0x999, status 1 (done), spare 0x0
+     0  0x00000999        2457  ran to the end
+     2  0x00000007           7  the count / the control
+(4 unnamed slots read 0, not shown: --all shows them)
+(rc 0)

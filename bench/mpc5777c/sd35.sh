@@ -8,6 +8,8 @@
 #      leaves it; only power-on or the OnCE TAP in Test-Logic-Reset clears it), so clear gives it back. If it reads 0,
 #      something in a reset or an attach passes Test-Logic-Reset, and the flag's notice is wrong
 # Three rounds, each ending with `e200 reset`. Usage: sd35.sh DORY OUTDIR
+# Run 2026-12-08 (nexus-runs/sd35-n35): S1 and S2 as predicted 3 of 3; S3 failed 3 of 3, DBERC0 read 0 after the
+# reset (`clear` said nothing of it), so `e200 reset` clears it here.
 D=$1
 O=$2
 P="--probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000"

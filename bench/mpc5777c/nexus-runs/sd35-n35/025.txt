@@ -1,0 +1,8 @@
+$ dory e200 run-ram bench/mpc5777c/dv35.bin --at 0x40010000 --swt-off --stop 0x40010084
+SWT off (SWT_CR 0xff00010a)
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+560 bytes at 0x40010000, read back (0.12 s)
+ran from 0x40010000, halted at the stop
+pc 0x40010084  ir 0x1a948001  msr 0x00000000  ctl 0x00000082  wbbr 0x40000dfa 0x00000000
+(7 words went the slow way: the fast path saw a late or failed instruction)
+(rc 0)

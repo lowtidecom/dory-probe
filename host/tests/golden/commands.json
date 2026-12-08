@@ -8703,7 +8703,7 @@
               "type": "text"
             },
             {
-              "help": "--timeline: also STAT and the alarm timer XTMR, which takes OP10/OP3/OP17 writes to FCCU_CTRL (not while a probe drives the FCCU itself)",
+              "help": "--timeline: OP10 before NCF_S (without it NCF_S is the last OP10's snapshot), and STAT and the alarm timer XTMR (OP3, OP17); writes to FCCU_CTRL, so not while a probe drives the FCCU itself",
               "how": "flag",
               "name": "--ops",
               "type": "text"

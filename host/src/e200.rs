@@ -152,8 +152,9 @@ pub mod dbcr0 {
 }
 
 /// DBERC0, the resources a hardware debugger (EDM 1) hands back to software (e200z759n3 CRM Rev. 2 §12.3.4,
-/// Figure 12-12, Table 12-14, PDF p. 679-681; OnCE register 0x3F, only writable through the OnCE). Unaffected by
-/// p_reset_b: cleared by power-on or the OnCE TAP in Test-Logic-Reset, so a set value outlives `e200 reset`
+/// Figure 12-12, Table 12-14, PDF p. 679-681; OnCE register 0x3F, only writable through the OnCE). The CRM has it
+/// unaffected by p_reset_b, cleared by power-on or the OnCE TAP in Test-Logic-Reset; on the DEVB `e200 reset`
+/// cleared it (SD35, 3 of 3), so that reset goes through one of those
 pub mod dberc0 {
     pub const IDM: u32 = 0x4000_0000;
     pub const DAC1: u32 = 0x0008_0000;

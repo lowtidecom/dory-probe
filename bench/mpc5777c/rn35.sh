@@ -9,6 +9,8 @@
 #    p999.s. Predicted: magic read, probe 0x999, status 1 (done), slot 0 "ran to the end" 0x999, slot 2 "the count /
 #    the control" 7, three unnamed zero slots not listed; --count 3 --every 0: 0 changes.
 # Every round ends with `e200 reset` (stock back). Usage: rn35.sh DORY OUTDIR
+# Run 2026-12-08 (nexus-runs/rn35-n35): 1 failed 6 of 6, raw clear after the fake and set after the clear (the last
+# OP10's snapshot); 2 as predicted.
 D=$1
 O=$2
 P="--probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000"
