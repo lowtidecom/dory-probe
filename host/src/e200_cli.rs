@@ -3724,11 +3724,11 @@ pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
     let (c0, c1, cpba, cfs, fname, at, frames, halted) = r?;
     let secs = t0.elapsed().as_secs_f64();
     ctx.say(format!(
-        "{} ch{ch}: CnCR {c0:#010x}, CFS {cfs}{}, frame CPBA {cpba:#x} at {at:#010x} ({} bytes); over Core0's Nexus, the core {}, nothing halted",
+        "{} ch{ch}: CnCR {c0:#010x}, CFS {cfs}{}, frame CPBA {cpba:#x} at {at:#010x} ({} bytes); over Core0's Nexus, nothing halted for it (Core0 {})",
         e.1,
         fname.as_ref().map(|n| format!(" {n}")).unwrap_or_else(|| if f.names.is_empty() { String::new() } else { " (not in --names)".into() }),
         frames[0].len(),
-        if halted { "halted" } else { "running" }
+        if halted { "halted already" } else { "running" }
     ));
     if c1 != c0 {
         ctx.say(format!("the CnCR changed during the reads ({c0:#010x} --> {c1:#010x}): the frame may not be this channel's any more"));
