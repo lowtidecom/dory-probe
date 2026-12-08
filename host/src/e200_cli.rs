@@ -1191,6 +1191,41 @@ pub fn nexus_read(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
+/// `e200 nexus sub` (G9167): one 8/16-bit Nexus access, RWD raw, with the word around it read before and after as
+/// 32-bit accesses, so a run can see where the byte went
+pub fn nexus_sub(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_nexus::Size;
+    let a = ctx.num("ADDR").unwrap();
+    let bits: u32 = ctx.get("--size").unwrap_or("8").parse().unwrap_or(8);
+    let n = bits / 8;
+    let write = ctx.num("--write");
+    attached(ctx, |ctx, o, _| {
+        let w = a & !3;
+        let before = o.nexus_read_words(w, 1, Size::Word)?[0];
+        if let Some(v) = write {
+            o.nexus_sub_raw(a, n, Some(v))?;
+        }
+        let raw = o.nexus_sub_raw(a, n, None)?;
+        let after = o.nexus_read_words(w, 1, Size::Word)?[0];
+        let lane = (after >> (8 * (4 - n - (a & 3)))) & if n == 1 { 0xFF } else { 0xFFFF };
+        ctx.say(format!(
+            "{a:#010x} {bits}-bit: {}RWD read {raw:#010x}; the word at {w:#010x} {before:#010x}{}, so the {bits} bits there are {lane:#x}",
+            write.map(|v| format!("RWD written {v:#010x}, ")).unwrap_or_default(),
+            if after != before { format!(" --> {after:#010x}") } else { " (unchanged)".into() }
+        ));
+        ctx.put("addr", hex(a));
+        ctx.put("bits", bits);
+        ctx.put("rwd_read", hex(raw));
+        if let Some(v) = write {
+            ctx.put("rwd_written", hex(v));
+        }
+        ctx.put("word_before", hex(before));
+        ctx.put("word_after", hex(after));
+        ctx.put("lane_value", hex(lane));
+        Ok(())
+    })
+}
+
 pub fn nexus_write(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let vals = ctx.nums("VALUE");

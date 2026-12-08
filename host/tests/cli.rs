@@ -449,6 +449,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-intc", &["e200", "intc", "--model", "intc-hw", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-intc-no-model", &["e200", "intc", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-params", &["e200", "etpu", "params", "1", "--names", "crank_auto.h", "--count", "3", "--every", "0", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-nexus-sub", &["e200", "nexus", "sub", "0x00800002", "--size", "16", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-set", &["e200", "etpu", "set", "1", "tooth_time=0x123456,link_1=0xdeadbeef", "--names", "crank_auto.h", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-params-raw", &["e200", "etpu", "params", "2", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-etpu-params-off", &["e200", "etpu", "params", "1", "--fake", "e200z7-etpuoff", "--khz", "1000"]),
@@ -1081,6 +1082,11 @@ fn e200_etpu_params_watch_and_globals_on_the_fake() {
     let v: Vec<Value> = r["samples"].as_array().unwrap().iter().map(|s| s["values"].clone()).collect();
     // the table's read is 1, then each sample's one read of the word: 2, 3, 4, 5
     assert_eq!(v, vec![serde_json::json!([2, 0xABCDEF]), serde_json::json!([3, 0xABCDEF]), serde_json::json!([4, 0xABCDEF]), serde_json::json!([5, 0xABCDEF])], "{r}");
+    // nexus sub (G9167): a byte written raw lands in its lane on the fake's guess, and the word around it says so
+    let t = dory(&["e200", "nexus", "sub", "0xC3F909D9", "--write", "0x5A", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("0x00000000 --> 0x005a0000") && t.stdout.contains("are 0x5a"), "{}{}", t.stdout, t.stderr);
+    let bad = dory(&["e200", "nexus", "sub", "0x00800001", "--size", "16", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(bad.stderr.contains("not aligned"), "{}", bad.stderr);
     // etpu set (G9165): 24 bits through PSE, 32 as a word, read back; bytes and unknown names refused before any write
     let t = dory(&["e200", "etpu", "set", "1", "tooth_time=0x123456,link_1=0xdeadbeef", "--names", "crank_auto.h", "--fake", "e200z7", "--khz", "1000"]);
     assert!(t.stdout.contains("--> 0x123456, reads 0x123456") && t.stdout.contains("--> 0xdeadbeef, reads 0xdeadbeef"), "{}", t.stdout);

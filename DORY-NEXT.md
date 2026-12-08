@@ -1835,7 +1835,7 @@ Board left on stock (WD32 ends with `e200 reset`).
 
 Board left on stock (DV35 and TL35 end with `e200 reset` or read only).
 
-## N's thirty-sixth list (G9160-G9164, 2026-12-08)
+## N's thirty-sixth list (G9160-G9165, 2026-12-08)
 
 | What | Result | Where |
 |---|---|---|
@@ -1846,3 +1846,11 @@ Board left on stock (DV35 and TL35 end with `e200 reset` or read only).
 | G9164 | Item 3, a faster timeline: not built. The cost is per JTAG sequence on the probe (G8873); a 7-word sample is 56 scans, and the only big cut on the host is dropping the per-word RWCS (DV) read, which I won't trade for speed. Real speed needs the engine to send a scan in fewer sequences (firmware) | - |
 | G9165 | Item 4: `e200 etpu set CH NAME=V[,..] --names` (Debug level): named channel parameters or globals written over Core0's Nexus, read back. 24-bit ones through the PSE mirror (SDM + 0x4000, RM §37.15.2.3.4) so the top byte is never written, 32-bit as words; 8/16-bit refused (sub-word Nexus write untested); all names checked first. Fake only (the fake keeps PSE's top byte); for m77-etpu's registered runs, never on its own | e200_cli.rs `etpu_set`, e200_etpu_params.rs `set_target` |
 | G8875 | Checked against the RM: not a doc error. RM Rev. 8 §62 (p. 3123) gives the NCF_Sx read as OP10, wait for OPS, then read. A raw read being the last OP10's snapshot is what that implies | - |
+
+## N's thirty-seventh list (G9166-G9179, 2026-12-08)
+
+| What | Result | Where |
+|---|---|---|
+| G9166 | Item 1: the fake clears DBERC0 on RESET_B, as the DEVB does (G9161), unit-tested | fake_e200.rs |
+| G9167 | Item 2: `e200 nexus sub ADDR [--size 8|16] [--write V]`, one sub-word Nexus access, RWD raw, the word around it before and after. The fake guesses right-justified (halfword bytes swapped like a word's). SW37 pre-registered, waiting for the board | e200_nexus.rs `nexus_sub_raw`, bench/mpc5777c/sw37.sh |
+| G9168 | Item 3: does `--tlr` forget IAC breakpoints (its help says so)? TL37 pre-registered (predicts kept, after G9162), waiting for the board. No code needed: `breaks` already reads DBCR0's enables | bench/mpc5777c/tl37.sh |

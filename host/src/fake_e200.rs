@@ -1489,6 +1489,21 @@ impl FakeE200 {
         s
     }
 
+    /// An 8- or 16-bit access's size in bytes (RWCS SZ 0, 1); None for 32 and 64
+    fn rw_sub(&self) -> Option<u32> {
+        match self.rw_ctl >> 27 & 7 {
+            0 => Some(1),
+            1 => Some(2),
+            _ => None,
+        }
+    }
+
+    /// The fake's guess at a sub-word RWD (G9167, until SW37 says): the value right-justified, its bytes little
+    /// end first as a word's are
+    fn sub_rwd(v: u32, n: u32) -> u32 {
+        if n == 2 { (v as u16).swap_bytes() as u32 } else { v & 0xFF }
+    }
+
     fn rw_words(&self) -> usize {
         if self.rw_ctl >> 27 & 7 == 3 {
             2
@@ -1514,6 +1529,21 @@ impl FakeE200 {
     /// One access of the block RWCS started, at RWA: a read fills RWD
     fn nexus_read_access(&mut self) {
         self.nexus_accesses += 1;
+        if let Some(b) = self.rw_sub() {
+            match self.load(self.rw_addr, b) {
+                Some(v) => {
+                    // RWD shows words swapped back, so store the guess pre-swapped
+                    self.rw_out = vec![Self::sub_rwd(v, b).swap_bytes()];
+                    self.rw_dv = true;
+                }
+                None => {
+                    self.rw_err = true;
+                    self.rw_dv = false;
+                    self.rw_ctl &= !e200_nexus_ac();
+                }
+            }
+            return;
+        }
         let n = self.rw_words();
         let words: Option<Vec<u32>> = (0..n).map(|k| self.load(self.rw_addr + 4 * k as u32, 4)).collect();
         match words {
@@ -1551,6 +1581,22 @@ impl FakeE200 {
                 self.rw_in.clear();
                 if v & rwcs::AC != 0 && v & rwcs::RW == 0 && self.rw_cnt() > 0 {
                     self.nexus_read_access();
+                }
+            }
+            reg::RWD if self.rw_ctl & rwcs::AC != 0 && self.rw_ctl & rwcs::RW != 0 && self.rw_sub().is_some() => {
+                let b = self.rw_sub().unwrap();
+                self.nexus_accesses += 1;
+                let x = Self::sub_rwd(v, b);
+                if self.store(self.rw_addr, b, x) {
+                    let n = self.rw_cnt().saturating_sub(1);
+                    self.rw_addr = self.rw_addr.wrapping_add(b);
+                    self.rw_ctl = self.rw_ctl & !(0x3FFF << 2) | n << 2;
+                    if n == 0 {
+                        self.rw_ctl &= !rwcs::AC;
+                    }
+                } else {
+                    self.rw_err = true;
+                    self.rw_ctl &= !rwcs::AC;
                 }
             }
             reg::RWD if self.rw_ctl & rwcs::AC != 0 && self.rw_ctl & rwcs::RW != 0 => {
@@ -1894,6 +1940,10 @@ impl FakeE200 {
             self.debug = false;
             self.err = false;
             self.dbcr0 &= dbcr0::EDM;
+            // RESET_B clears DBERC0 on the DEVB, though the CRM says p_reset_b leaves it (DB36, G9161)
+            if self.z7 {
+                self.dberc0 = 0;
+            }
         } else if !asserted && self.in_reset {
             self.in_reset = false;
             self.sick = false;
@@ -2006,6 +2056,15 @@ mod tests {
         let r = d.scans(&[Scan::ir(0x01, 5), Scan::dr(0, 32)]).unwrap();
         assert_eq!(value(&r[0]) as u32, e200::JTAGC_IR_CAPTURE);
         assert_eq!(value(&r[1]) as u32, IDCODE);
+    }
+
+    #[test]
+    fn reset_b_clears_dberc0_on_a_z7() {
+        let mut f = FakeE200::new_z7();
+        f.dberc0 = 0x400A_0000;
+        f.set_reset(true);
+        f.set_reset(false);
+        assert_eq!(f.dberc0, 0, "G9161: the DEVB clears it");
     }
 
     #[test]

@@ -860,6 +860,14 @@ pub static TABLE: &[Cmd] = &[
         e2::nexus_read,
     ),
     c(
+        &["e200", "nexus", "sub"],
+        &[pos("ADDR", Addr, "the byte or halfword"), opt("--size", Choice(&["8", "16"]), "", "bits (8)"), opt("--write", Num, "V", "write V to RWD as it is, then read the access back")],
+        JT,
+        Debug,
+        "one 8- or 16-bit Nexus access, RWD shown raw with the word around it (where the Nexus puts a byte or halfword in RWD, G9167)",
+        e2::nexus_sub,
+    ),
+    c(
         &["e200", "nexus", "write"],
         &[pos("ADDR", Addr, "the first word"), pos_many("VALUE", Num, "words"), flag("--double", "64-bit accesses (an even count of words): for SRAM whose ECC is per doubleword"), flag("--no-readback", "write only: no read after (a flash interlock write, a register with side effects on read)")],
         JT,

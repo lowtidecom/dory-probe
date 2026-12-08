@@ -235,6 +235,33 @@ impl<J: Jtag> Once<J> {
         Ok(out)
     }
 
+    /// One 8- or 16-bit access (RWCS SZ 0 or 1) at `addr`, waited for, and RWD as the Nexus gives it, not
+    /// reinterpreted: where a byte or halfword sits in RWD is what SW37 measures (G9167). `write`: RWD's value, raw
+    pub fn nexus_sub_raw(&mut self, addr: u32, bytes: u32, write: Option<u32>) -> Result<u32, Error> {
+        let sz = match bytes {
+            1 => 0,
+            2 => 1 << 27,
+            _ => return Err(err(format!("a sub-word access is 1 or 2 bytes, not {bytes}"))),
+        };
+        if !addr.is_multiple_of(bytes) {
+            return Err(err(format!("{addr:#010x}: not aligned to {bytes} bytes")));
+        }
+        self.nexus_write(reg::RWA, addr)?;
+        match write {
+            Some(v) => {
+                self.nexus_write(reg::RWCS, rwcs::AC | rwcs::RW | sz | 1 << rwcs::CNT_SHIFT)?;
+                self.nexus_write(reg::RWD, v)?;
+                self.rwcs_wait("write", addr, |s| s & (rwcs::AC | rwcs::DV) == 0)?;
+                Ok(v)
+            }
+            None => {
+                self.nexus_write(reg::RWCS, rwcs::AC | sz | 1 << rwcs::CNT_SHIFT)?;
+                self.rwcs_wait("read", addr, |s| s & rwcs::DV != 0)?;
+                self.nexus_read(reg::RWD)
+            }
+        }
+    }
+
     /// `words` to `addr` over the Nexus read/write access; the core may be running. Each access's RWCS is read
     /// after its data: DV still set means the write hadn't finished, and the rest go one at a time.
     pub fn nexus_write_words(&mut self, addr: u32, words: &[u32], size: Size) -> Result<(), Error> {
