@@ -4379,6 +4379,14 @@ pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
         return Err(Fail::usage("params: --globals and --watch name parameters: give the headers with --names"));
     }
     let glen = f.globals.iter().map(|p| p.offset - p.offset % 4 + 4).max().unwrap_or(0);
+    if !watch.is_empty() && every < std::time::Duration::from_millis(10) {
+        // G9463 (m77-etpu, P285 against P280): reads of the SDM share it with the eTPU, and a watch ~6 ms apart moved
+        // AN4907's post-sync edges. Said once, here where it applies
+        ctx.warn(format!(
+            "--every {} ms: reads this close share the SDM with the eTPU and can move a timing-sensitive function's edges, G9463; P280 with no watch kept them fixed",
+            every.as_millis()
+        ));
+    }
     let mut j = engine(ctx)?;
     let id = e200::idcode(&mut j)?;
     if id & 0x0FFF_FFFF != 0x0837_701D {

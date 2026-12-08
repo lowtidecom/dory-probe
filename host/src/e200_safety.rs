@@ -811,9 +811,14 @@ const MESR_BITS: &[(u32, &str)] = &[
     (0, "CNCOVR (code non-correctable, overrun)"),
 ];
 
-/// What a change in one of the ECC report words means: the flags that came up, or where a FlexCAN error report points
+/// What a change in one of the ECC report words means: the flags that came up or went (named both ways, as NCF lines
+/// are: P286's w1c of MESR was bare hex, G9402), or where a FlexCAN error report points
 pub fn status_why(block: &str, name: &str, x: u32, y: u32) -> Vec<String> {
-    let up = |bits: &[(u32, &str)]| bits.iter().filter(|(n, _)| (y & !x) >> n & 1 != 0).map(|(_, w)| format!("{w} set")).collect::<Vec<_>>();
+    let up = |bits: &[(u32, &str)]| {
+        let set = bits.iter().filter(|(n, _)| (y & !x) >> n & 1 != 0).map(|(_, w)| format!("{w} set"));
+        let gone = bits.iter().filter(|(n, _)| (x & !y) >> n & 1 != 0).map(|(_, w)| format!("{} cleared", w.split(' ').next().unwrap_or(w)));
+        set.chain(gone).collect::<Vec<_>>()
+    };
     if block == "STCU2" && name == "ERR_STAT" {
         return up(STCU_ERR_BITS);
     }
@@ -872,6 +877,9 @@ mod tests {
         assert_eq!(status_why("FLEXCAN_C", "RERRAR", 0, 0x0104_0123), vec!["a non-correctable error at RAM offset 0x0123, read by the host (SAID 4)"]);
         assert_eq!(status_why("FLEXCAN_C", "RERRAR", 0, 0x0000_0080), vec!["a correctable error at RAM offset 0x0080, read by FlexCAN itself (SAID 0)"]);
         assert_eq!(status_why("ETPU_C", "MESR", 0, 0x8000_8000), vec!["DCERR (data, corrected) set", "DNCERR (data, non-correctable) set"]);
+        // P286's w1c lines: a flag going is named too, and one coming up as another goes says both
+        assert_eq!(status_why("ETPU_AB", "MESR", 0x8000_0000, 0), vec!["DCERR cleared"]);
+        assert_eq!(status_why("ETPU_AB", "MESR", 0x8000_0000, 0x0000_8000), vec!["DNCERR (data, non-correctable) set", "DCERR cleared"]);
         assert!(status_why("FLEXCAN_A", "MECR", 0, 1).is_empty());
         // STCU2 ERR_STAT's flags are named since G9211
         assert_eq!(status_why("STCU2", "ERR_STAT", 0, 0x108), vec!["WDTO (off-line watchdog time-out: LBIST/MBIST not done in time) set", "RFSF (a recoverable fault) set"]);
