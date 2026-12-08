@@ -29,8 +29,10 @@ On GitHub: lowtidecom/dory-probe (private; lowtidecom/dulse-dory until 2026-11-2
     last known on the d153-build image (4ec331b's firmware, from before the trigger ops moved; sha256 a73466a5...).
     NOT reflashed: it isn't on this PC and the uaEFI session has it. Needs 017b603's image before this `dory` talks
     to it.
-  - 1C3EB85637B5D9F5, MPC5777C-DEVB on bench-d9: 1926cf5 (sha256 1decfb84...9c971c68, out/dory_on_pico2.n28-1926cf5.uf2),
-    flashed 2026-12-07 ~21:45 by session N in PL12: RECORDs no longer flushed one by one (G8775), level 2 as before,
+  - 1C3EB85637B5D9F5, MPC5777C-DEVB on bench-d9: e30f994 (sha256 3025afad...98c06e5b, out/dory_on_pico2.n45-e30f994.uf2),
+    flashed 2026-12-08 by session N in PL45: a script's RECORDs gathered by the job and handed to TinyUSB a millisecond
+    at a time (G9404), level 2 as before, so any host from de25ab9 on drives it. Before that 1926cf5 (sha256
+    1decfb84...9c971c68, out/dory_on_pico2.n28-1926cf5.uf2), flashed 2026-12-07 ~21:45 by session N in PL12: RECORDs no longer flushed one by one (G8775), level 2 as before,
     so any host from de25ab9 on drives it. Before that de25ab9 (sha256 9a97a023...b701b1, out/dory_on_pico2.n26-de25ab9.uf2),
     flashed 2026-12-07 ~15:10 by session N: 25c4318's JTAG stream at op level 2, so a host before de25ab9 refuses
     it rather than failing on a write (G8766); H, M, eTPU and C told the minimum host first. Before that 25c4318
@@ -941,11 +943,11 @@ G8360-G8371, G8375-G8377, Q12, Q13 (as proposed, owner to confirm), RA1, the pok
 
 Open, most useful first (re-ranked 2026-12-07, twenty-seventh list: the old 1 and 2 closed, G8770, G8771):
 
-1. The probe loop's pacing (G8470, G8472, G8478, G8775, G8861). A PC FIFO pass at 6 MHz is now 125 us
-   in the DAP command + 21 us for its record + ~13 the rest (160 us, PL12), from 191 + 50. PL30 split the record:
-   TinyUSB's FIFO write ~13 us, the tx_lock take ~4.5, the copy ~1, ~4 the rest. A path without either mutex might
-   save ~15 us a pass. The command is ~73 us of TCK and ~50 us fixed. Worth more only if a loop has to be faster
-   than ~6200 passes a second.
+1. The probe loop's pacing (G8470, G8472, G8478, G8775, G8861, G9404). A PC FIFO pass at 6 MHz is now 128 us
+   in the DAP command + 5 us for its record + ~12 the rest (145 us, PL45), from 191 + 50. The record is a copy into
+   the job's own buffer, handed to TinyUSB a millisecond at a time (G9404); at 1500 kHz it's 11 us, as fewer records
+   share each hand-over. What's left is the command: ~73 us of TCK and ~50 us fixed per sequence run. Worth more only
+   if a loop has to be faster than ~6900 passes a second.
 2. BSDL: mapped as far as SAMPLE goes (G8469). The 560 cells are 280 pairs of control and output-path data, with no
    pad capture, so a pin's level can't be read by boundary scan here; 190 pads mapped, written as a measured BSDL.
    EXTEST stays off on the DEVB (coordinator, 2026-12-07). Without EXTEST a pad's level comes from GPDI under the
@@ -1940,4 +1942,4 @@ G8470).
 | G9401 | `periph NAMES --hold SIU.HLTn.X`: one block bit held while it reads (set, wait for HLTACK, read, write HLT back as found, wait for the ack to go). Refuses core bits, NPC, REACM2, more than one field and `--survey`; an already-set bit writes nothing; no ack means clear and fail. IG45 pre-registered with M's prediction: from `reset --halt`, ETPUC alone, IGF_0.MCR0 still reads (its gate needs EMIOS0 too) and IGF_1 reads; HLT1/HLTACK1 back as found; 3 boots. Fake: HLTACK1 mirrors HLT1. IG45 on 5b0e19d, one lock, 3 boots: as M predicted. Each boot HLT1 0x40000000 and HLTACK1 0 after `reset --halt`, both IGF MCR0 read 0 with nothing held; ETPUC set (0x40000000 -> 0x48000000) acked after 1 read, IGF_0.MCR0 and IGF_1.MCR0 both read 0 under it, cleared with the ack gone after 1 read and HLT1/HLTACK1 back as found, a fresh attach read them the same, the pin reset left stock running (OSR 0x201). 18 commands, all rc 0. So ETPUC alone doesn't stop IGF_0, which fits M's two-field gate (SV43's bus errors had stock's ETPUC and EMIOS0 both set) | e200_cli.rs `periph`, e200_safety.rs `halt_set`, `halt_release`; bench/mpc5777c/ig45.sh, nexus-runs/ig45-n45 |
 | G9402 | (waits on eTPU's SDM ECC injection) | |
 | G9403 | (waits on M landing EIM absent and the EBI/CSE transitions) | |
-| G9404 | (probe pacing, G8470) | |
+| G9404 | Open item 1, pacing (G8470): a RECORD cost ~21 us, ~18 of it the tx_lock take and TinyUSB's FIFO write (PL30). Now the job gathers a script's RECORDs in a 2 KB buffer only it touches (firmware/src/dory_txstage.h) and hands them to TinyUSB in one write under tx_lock when the next won't fit, at DONE, before a wait, or once the oldest is 1 ms old; the hand-over's time counts in DONE's record split. Same frames in the same order, no protocol change, level 2. Host test txstage_test.c (five mutants, each killed). PL45 on stock, one lock, 1926cf5 then e30f994, 3 runs a clock, pre-registered a record of 2-7 us, DAP unchanged, a pass 140-150 us at 6000 and 4000 samples in 0.56-0.60 s: at 6000 right (record 23 -> 5 us, DAP 127 -> 128, a pass ~160 -> 145 us on the probe, 4000 in 0.65 -> 0.60 s); at 1500 the record is 11 us (from 26), outside the range, as a pass there is ~350 us so only ~3 records share a hand-over. `top` 482 -> 463 us a pass, hot PC 0x0081ab2e the same, audit the same (1807/3), safety the same line for line, 24 commands rc 0. The MPC Dory stays on e30f994 | e30f994, firmware/src/dory_txstage.h, dory_engine.c `emit`, `stage_push`; bench/mpc5777c/pl45.sh, nexus-runs/pl45-n45, out/dory_on_pico2.n45-e30f994.uf2 |
