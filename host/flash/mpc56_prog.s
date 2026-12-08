@@ -1,5 +1,5 @@
 # MPC5606B C90LC flash routine, run from SRAM by host/src/flash_mpc56.rs: prog (the double-word program loop), sum,
-# crc, and init, erase and uninit (the unlock, a sector erase and the relock: docs/147 ง147.6's entry points).
+# crc, and init, erase and uninit (the unlock, a sector erase and the relock: docs/147 ยง147.6's entry points).
 # Assembled with CodeWarrior MCU 10.5 (Windows):
 #   mwasmeppc -proc zen -big -vle mpc56_prog.s -o mpc56_prog.o
 #   python mpc56_extract.py mpc56_prog.o ../../parts/flash/mpc56.json

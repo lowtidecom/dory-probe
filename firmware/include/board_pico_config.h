@@ -63,7 +63,7 @@ extern volatile uint8_t dory_pin_swclk, dory_pin_swdio, dory_pin_tdi, dory_pin_t
 #define PROBE_UART_INTERFACE uart1
 #define PROBE_UART_BAUDRATE 115200
 
-// Dory: the second target UART, CDC port 1 (dulse-design docs/141 ง141.3).
+// Dory: the second target UART, CDC port 1 (dulse-design docs/141 ยง141.3).
 // UART0 on GP12/GP13: GP0/GP1 are out, GP1 being the target reset.
 #define PROBE_UART1_TX 12
 #define PROBE_UART1_RX 13

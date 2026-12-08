@@ -103,7 +103,7 @@
  *
  * Every DAP command, here or from CMSIS-DAP on interface 0, runs under dap_wire (one at a time).
  *
- * RTT (docs/142 ง142.5, Q5): while a terminal holds the "Dory data" CDC port open (DTR), a task connects over
+ * RTT (docs/142 ยง142.5, Q5): while a terminal holds the "Dory data" CDC port open (DTR), a task connects over
  * SWD by itself if nothing has, finds SEGGER RTT's control block ("SEGGER RTT" in its first 16 bytes) in target
  * RAM, and copies up-buffer 0 to the port, polling every millisecond. Only the target-to-host direction so far.
  * Its MEM-AP accesses set SELECT and CSW each time, so another debugger on the CMSIS-DAP interface at the same
