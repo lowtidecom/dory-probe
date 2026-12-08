@@ -1,0 +1,127 @@
+The target is set to big endian.
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0x4001005c in ?? ()
+
+Thread 1 hit Hardware watchpoint 1: *(unsigned int *)0x40010200
+
+Old value = 5535006
+New value = 5535007
+0x40010064 in ?? ()
+
+Thread 1 hit Hardware watchpoint 1: *(unsigned int *)0x40010200
+
+Old value = 5535007
+New value = 5535008
+0x40010064 in ?? ()
+
+Thread 1 hit Hardware watchpoint 1: *(unsigned int *)0x40010200
+
+Old value = 5535008
+New value = 5535009
+0x40010064 in ?? ()
+
+Thread 1 hit Hardware watchpoint 1: *(unsigned int *)0x40010200
+
+Old value = 5535009
+New value = 5535010
+0x40010064 in ?? ()
+
+Thread 1 hit Hardware watchpoint 1: *(unsigned int *)0x40010200
+
+Old value = 5535010
+New value = 5535011
+0x40010064 in ?? ()
+
+Thread 1 hit Hardware watchpoint 1: *(unsigned int *)0x40010200
+
+Old value = 5535011
+New value = 5535012
+0x40010064 in ?? ()
+
+Thread 1 hit Hardware watchpoint 1: *(unsigned int *)0x40010200
+
+Old value = 5535012
+New value = 5535013
+0x40010064 in ?? ()
+
+Thread 1 hit Hardware watchpoint 1: *(unsigned int *)0x40010200
+
+Old value = 5535013
+New value = 5535014
+0x40010064 in ?? ()
+
+Thread 1 hit Hardware watchpoint 1: *(unsigned int *)0x40010200
+
+Old value = 5535014
+New value = 5535015
+0x40010064 in ?? ()
+
+Thread 1 hit Hardware watchpoint 1: *(unsigned int *)0x40010200
+
+Old value = 5535015
+New value = 5535016
+0x40010064 in ?? ()
+==G1 stops {'watch 1 *(unsigned int *)0x40010200,rwatch 2 *(unsigned int *)0x40010200 pc 0x40010064': 10}
+
+Thread 1 hit Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40010200
+
+Old value = 5535016
+New value = 5535017
+0x40010064 in ?? ()
+
+Thread 1 hit Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40010200
+
+Old value = 5535017
+New value = 5535018
+0x40010064 in ?? ()
+
+Thread 1 hit Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40010200
+
+Old value = 5535018
+New value = 5535019
+0x40010064 in ?? ()
+
+Thread 1 hit Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40010200
+
+Old value = 5535019
+New value = 5535020
+0x40010064 in ?? ()
+
+Thread 1 hit Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40010200
+
+Old value = 5535020
+New value = 5535021
+0x40010064 in ?? ()
+
+Thread 1 hit Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40010200
+
+Old value = 5535021
+New value = 5535022
+0x40010064 in ?? ()
+
+Thread 1 hit Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40010200
+
+Old value = 5535022
+New value = 5535023
+0x40010064 in ?? ()
+
+Thread 1 hit Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40010200
+
+Old value = 5535023
+New value = 5535024
+0x40010064 in ?? ()
+
+Thread 1 hit Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40010200
+
+Old value = 5535024
+New value = 5535025
+0x40010064 in ?? ()
+
+Thread 1 hit Hardware access (read/write) watchpoint 3: *(unsigned int *)0x40010200
+
+Old value = 5535025
+New value = 5535026
+0x40010064 in ?? ()
+==G2 stops {'awatch 3 *(unsigned int *)0x40010200 pc 0x40010064': 10}
+[Inferior 1 (Remote target) detached]

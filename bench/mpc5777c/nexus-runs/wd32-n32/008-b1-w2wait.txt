@@ -1,0 +1,4 @@
+$ dory e200 wait --seconds 2 --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+still running after 2 s
+dory e200 wait: still running after 2 s
+(rc 3)

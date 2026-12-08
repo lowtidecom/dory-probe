@@ -1,0 +1,75 @@
+b1-rh rc (rc 0) | 
+b1-load rc (rc 0) | 
+b1-start ncf42 0 | X0 - X1 -: 0x00072ce2 0x00000000 0x00072e89 0x00000000 --> 0x000a1fd8 0x00000000 0x000a2283 0x00000000
+b1-w1 rc (rc 0) | $ dory e200 watchpoint 0x40010200 --write --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000 watchpoint 1 (DAC1) on Write accesses at 0x40010200 
+b1-w1wait rc (rc 0) | halted at 0x40010064: DAC1W (DBSR 0x00040010) 
+b1-w1clr rc (rc 0) | 
+b1-w1go rc (rc 0) | 
+b1-w1 ncf42 0 | X0 - X1 -: 0x000ee8cc 0x00000000 0x001329cb 0x00000000 --> 0x0011cbbf 0x00000000 0x00160cff 0x00000000
+b1-w2 rc (rc 0) | $ dory e200 watchpoint 0x40010200 --read --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000 watchpoint 1 (DAC1) on Read accesses at 0x40010200 
+b1-w2wait rc (rc 3) | 
+b1-w2clr rc (rc 0) | 
+b1-w3 rc (rc 0) | $ dory e200 watchpoint 0x40010208 --write --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000 watchpoint 1 (DAC1) on Write accesses at 0x40010208 
+b1-w3wait rc (rc 3) | 
+b1-w3clr rc (rc 0) | 
+b1-w4 rc (rc 0) | $ dory e200 watchpoint 0x40010300 --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000 watchpoint 1 (DAC1) on Any accesses at 0x40010300 
+b1-w4wait rc (rc 3) | 
+b1-w4clr rc (rc 0) | 
+b1-cli ncf42 0 | X0 - X1 -: 0x004f3bf0 0x00000000 0x0053a940 0x00000000 --> 0x00522297 0x00000000 0x00568f98 0x00000000
+b1 gdb rc=0
+b1 server rc=0
+b1   ==G1 stops {'watch 1 *(unsigned int *)0x40010200,rwatch 2 *(unsigned int *)0x40010200 pc 0x40010064': 10}
+b1   ==G2 stops {'awatch 3 *(unsigned int *)0x40010200 pc 0x40010064': 10}
+b1-gdb ncf42 0 | X0 - X1 -: 0x0058068b 0x00000000 0x00760878 0x00000000 --> 0x005af15a 0x00000000 0x0078f499 0x00000000
+b1-end rc (rc 0) | 
+
+b2-rh rc (rc 0) | 
+b2-load rc (rc 0) | 
+b2-start ncf42 0 | X0 - X1 -: 0x0007377c 0x00000000 0x0007395d 0x00000000 --> 0x000a28e1 0x00000000 0x000a2b88 0x00000000
+b2-w1 rc (rc 0) | $ dory e200 watchpoint 0x40010200 --write --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000 watchpoint 1 (DAC1) on Write accesses at 0x40010200 
+b2-w1wait rc (rc 0) | halted at 0x40010064: DAC1W (DBSR 0x00040010) 
+b2-w1clr rc (rc 0) | 
+b2-w1go rc (rc 0) | 
+b2-w1 ncf42 0 | X0 - X1 -: 0x000f1087 0x00000000 0x00135173 0x00000000 --> 0x0011f3cf 0x00000000 0x0016343b 0x00000000
+b2-w2 rc (rc 0) | $ dory e200 watchpoint 0x40010200 --read --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000 watchpoint 1 (DAC1) on Read accesses at 0x40010200 
+b2-w2wait rc (rc 3) | 
+b2-w2clr rc (rc 0) | 
+b2-w3 rc (rc 0) | $ dory e200 watchpoint 0x40010208 --write --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000 watchpoint 1 (DAC1) on Write accesses at 0x40010208 
+b2-w3wait rc (rc 3) | 
+b2-w3clr rc (rc 0) | 
+b2-w4 rc (rc 0) | $ dory e200 watchpoint 0x40010300 --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000 watchpoint 1 (DAC1) on Any accesses at 0x40010300 
+b2-w4wait rc (rc 3) | 
+b2-w4clr rc (rc 0) | 
+b2-cli ncf42 0 | X0 - X1 -: 0x004f3493 0x00000000 0x0053a47d 0x00000000 --> 0x00522573 0x00000000 0x00569656 0x00000000
+b2 gdb rc=0
+b2 server rc=0
+b2   ==G1 stops {'watch 1 *(unsigned int *)0x40010200,rwatch 2 *(unsigned int *)0x40010200 pc 0x40010064': 10}
+b2   ==G2 stops {'awatch 3 *(unsigned int *)0x40010200 pc 0x40010064': 10}
+b2-gdb ncf42 0 | X0 - X1 -: 0x0057fe40 0x00000000 0x00766833 0x00000000 --> 0x005ae4c7 0x00000000 0x00794fd9 0x00000000
+b2-end rc (rc 0) | 
+
+b3-rh rc (rc 0) | 
+b3-load rc (rc 0) | 
+b3-start ncf42 0 | X0 - X1 -: 0x00072d83 0x00000000 0x00073011 0x00000000 --> 0x000a1fc7 0x00000000 0x000a228e 0x00000000
+b3-w1 rc (rc 0) | $ dory e200 watchpoint 0x40010200 --write --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000 watchpoint 1 (DAC1) on Write accesses at 0x40010200 
+b3-w1wait rc (rc 0) | halted at 0x40010064: DAC1W (DBSR 0x00040010) 
+b3-w1clr rc (rc 0) | 
+b3-w1go rc (rc 0) | 
+b3-w1 ncf42 0 | X0 - X1 -: 0x000efa85 0x00000000 0x00134647 0x00000000 --> 0x0011e11c 0x00000000 0x00162e68 0x00000000
+b3-w2 rc (rc 0) | $ dory e200 watchpoint 0x40010200 --read --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000 watchpoint 1 (DAC1) on Read accesses at 0x40010200 
+b3-w2wait rc (rc 3) | 
+b3-w2clr rc (rc 0) | 
+b3-w3 rc (rc 0) | $ dory e200 watchpoint 0x40010208 --write --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000 watchpoint 1 (DAC1) on Write accesses at 0x40010208 
+b3-w3wait rc (rc 3) | 
+b3-w3clr rc (rc 0) | 
+b3-w4 rc (rc 0) | $ dory e200 watchpoint 0x40010300 --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000 watchpoint 1 (DAC1) on Any accesses at 0x40010300 
+b3-w4wait rc (rc 3) | 
+b3-w4clr rc (rc 0) | 
+b3-cli ncf42 0 | X0 - X1 -: 0x004f2fc5 0x00000000 0x0053abbe 0x00000000 --> 0x005216a2 0x00000000 0x0056928a 0x00000000
+b3 gdb rc=0
+b3 server rc=0
+b3   ==G1 stops {'watch 1 *(unsigned int *)0x40010200,rwatch 2 *(unsigned int *)0x40010200 pc 0x40010064': 10}
+b3   ==G2 stops {'awatch 3 *(unsigned int *)0x40010200 pc 0x40010064': 10}
+b3-gdb ncf42 0 | X0 - X1 -: 0x0057c73b 0x00000000 0x0075b9d2 0x00000000 --> 0x005aaed5 0x00000000 0x0078a185 0x00000000
+b3-end rc (rc 0) | 
+

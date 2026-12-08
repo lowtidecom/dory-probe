@@ -1789,3 +1789,14 @@ Item 1 (rerun the wire check when the owner says the wire is redone) waits on th
 
 Item 4, the next open item: none of the MPC5777C open list can be started without someone else. 1 (pacing) was measured and left in list 30 (G8861); 2 (BSDL) needs SCH-29962.pdf back in the workspace; 3 and 4 are on hold; 5 is the owner's; 6 isn't wired. Asked the coordinator which to take.
 
+## N's thirty-second list (G8864, 2026-12-07)
+
+| What | Result | Where |
+|---|---|---|
+| WD32 | Item 1, Core0's DACs from `e200 watchpoint` and gdb, with controls, on dual-loop.bin (Core0 stores X0 0x4001_0200 each pass and never loads it in the loop; Core1 stores X1 0x4001_0208). Pre-registered, 3 boots: the X0 write halts in loop0; X0 `--read`, X1 `--write` (Core1's store) and any access to the untouched 0x4001_0300 don't halt in 2 s; in gdb `watch` X0 stops 10/10, `awatch` X0 next to `awatch` X1 stops 10/10 on X0 only; Core1 never halted. All as predicted: CLI halted at 0x4001_0064 DAC1W 3/3, the three controls exit 3 (9/9); gdb 60 of 60 stops at 0x4001_0064, the server sent `T05watch:40010200` (G1) and `T05awatch:40010200` (G2) every time, never X1; NCF 42 clear and X1 counting at every look. Run 1 lost W4 (I gave `--read --write`, which is refused; neither means any) and the gdb half (my parser read execute's string, which doesn't get the stop); run 2's first try had CRLF scripts and ran nothing (empty dir, no dory command) | wd32.sh, wd32.gdb, nexus-runs/wd32-n32 |
+| G8864 | WD32's G1 pair, `watch` and `rwatch` on the same word: gdb's stop event named both watchpoints at all 30 stops, though the server reported only `watch:` and Core0 never loads X0. gdb's own attribution, not the DACs or the server; a gotcha in the guide (gdbserver) | docs/mpc5777c.md |
+| item 2 | eTPU debug: already there. `etpu status` is read-only (DC/DS; the RM gives microPC and CFSR only in debug mode, so 0 while running), `etpu profile` gives each engine's channel in service and those waiting with nothing halted (G8068), halt/step/break/go/regs and data breakpoints (G8460). eTPU program trace needs MDO (RM §60.7.10), not wired. Nothing new; m77-etpu needs nothing | G8068, G8460 |
+| item 3 | Core1 as gdb thread 2, read-only over Nexus, never halted: already there (G8365, GC1 6/6, GC2 non-stop) | G8365 |
+
+Board left on stock (WD32 ends with `e200 reset`).
+
