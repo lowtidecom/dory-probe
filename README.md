@@ -346,7 +346,7 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory e200 poke` | `ADDR VALUE.. [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | write words, read back |
 | `dory e200 read` | `ADDR BYTES [--out FILE] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | inspect | read bytes: halting the core for it, except a running e200z7, read over Nexus (whole words) |
 | `dory e200 load` | `FILE --at ADDR [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | write a file into RAM and read it back |
-| `dory e200 run-ram` | `FILE --at ADDR [--entry ADDR] [--stop ADDR] [--seconds S] [--swt-off] [--keep-mmu] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | load code into RAM and run it |
+| `dory e200 run-ram` | `FILE --at ADDR [--entry ADDR] [--stop ADDR] [--seconds S] [--swt-off] [--keep-mmu] [--sw-dacs] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | load code into RAM and run it |
 | `dory e200 stub` | `--image FILE CALL.. [--swt-off] [--keep-mmu] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | load a stub and call its exports in order |
 | `dory e200 trace` | `FILE --at ADDR [--entry ADDR] --steps N [--fill ADDR:BYTES].. [--window ADDR:BYTES].. [--spr NAME,..] [--through-exceptions] --out FILE.json [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force]` | debug | reset into debug, load, and step one instruction at a time, recording the state after each |
 <!-- dory commands --markdown: end -->

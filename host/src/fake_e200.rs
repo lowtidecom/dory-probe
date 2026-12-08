@@ -56,6 +56,8 @@ pub struct FakeE200 {
     shift: Vec<bool>,
     pub ocr: u32,
     pub dbcr0: u32,
+    /// DBERC0 (z7): kept as written
+    pub dberc0: u32,
     pub dbsr: u32,
     pub iac: [u32; 4],
     pub dac: [u32; 2],
@@ -300,6 +302,7 @@ impl FakeE200 {
             shift: vec![],
             ocr: 0,
             dbcr0: 0,
+            dberc0: 0,
             dbsr: 0x1000_0000,
             iac: [0; 4],
             dac: [0; 2],
@@ -1424,7 +1427,7 @@ impl FakeE200 {
     fn reg_len(rs: u16) -> usize {
         match rs {
             rs::CPUSCR => 192,
-            rs::JTAG_ID | rs::OCR | rs::DBSR | rs::DBCR0 | rs::DBCR1 | rs::DBCR2 | rs::IAC1..=rs::DAC2 | rs::EDBCR0 | rs::EDBSR0 | rs::DBCR3 | rs::DBCNT | rs::PCFIFO => 32,
+            rs::JTAG_ID | rs::OCR | rs::DBSR | rs::DBCR0 | rs::DBCR1 | rs::DBCR2 | rs::IAC1..=rs::DAC2 | rs::EDBCR0 | rs::EDBSR0 | rs::DBCR3 | rs::DBCNT | rs::PCFIFO | rs::DBERC0 => 32,
             rs::DVC1 | rs::DVC2 => 64,
             _ => 1,
         }
@@ -1442,6 +1445,7 @@ impl FakeE200 {
             rs::IAC1..=rs::IAC4 => self.iac[(rs - rs::IAC1) as usize] as u128,
             rs::DAC1 | rs::DAC2 => self.dac[(rs - rs::DAC1) as usize] as u128,
             rs::DBCR2 => self.dbcr2 as u128,
+            rs::DBERC0 if self.z7 => self.dberc0 as u128,
             rs::DVC1 | rs::DVC2 if self.z7 => self.dvc[(rs - rs::DVC1) as usize] as u128,
             rs::DBCR3 if self.z7 => self.dbcr3 as u128,
             rs::DBCNT if self.z7 => self.dbcnt as u128,
@@ -1735,6 +1739,7 @@ impl FakeE200 {
                     rs::IAC1..=rs::IAC4 => self.iac[(rs - rs::IAC1) as usize] = v,
                     rs::DAC1 | rs::DAC2 => self.dac[(rs - rs::DAC1) as usize] = v,
                     rs::DBCR2 => self.dbcr2 = v,
+                    rs::DBERC0 if self.z7 => self.dberc0 = v,
                     // DVC1-2 only halted, as the DACs
                     rs::DVC1 | rs::DVC2 if self.z7 && self.debug => self.dvc[(rs - rs::DVC1) as usize] = value(&self.shift) as u64,
                     _ => {}

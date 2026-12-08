@@ -12595,6 +12595,12 @@
               "type": "text"
             },
             {
+              "help": "an e200z7: DBERC0 hands DAC1, DAC2 and IDM to the software for the run (EDM stays set, so --stop still halts); without it a DBERC0 left set is given back",
+              "how": "flag",
+              "name": "--sw-dacs",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",

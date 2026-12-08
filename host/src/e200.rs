@@ -151,6 +151,18 @@ pub mod dbcr0 {
     pub const USER: u32 = IAC1 | IAC2 | IAC3 | IAC4 | DAC1R | DAC1W | DAC2R | DAC2W;
 }
 
+/// DBERC0, the resources a hardware debugger (EDM 1) hands back to software (e200z759n3 CRM Rev. 2 §12.3.4,
+/// Figure 12-12, Table 12-14, PDF p. 679-681; OnCE register 0x3F, only writable through the OnCE). Unaffected by
+/// p_reset_b: cleared by power-on or the OnCE TAP in Test-Logic-Reset, so a set value outlives `e200 reset`
+pub mod dberc0 {
+    pub const IDM: u32 = 0x4000_0000;
+    pub const DAC1: u32 = 0x0008_0000;
+    pub const DAC2: u32 = 0x0002_0000;
+    /// `run-ram --sw-dacs` (G8876, H's PB31): DAC1, DAC2 and the Debug interrupt to software; never RST, IAC1
+    /// (run-ram's --stop) or BKPT
+    pub const SW_DACS: u32 = IDM | DAC1 | DAC2;
+}
+
 /// DBSR bits (same positions as DBCR0's enables for IAC and DAC)
 pub mod dbsr {
     pub const MRR: u32 = 0x3000_0000;
@@ -160,13 +172,15 @@ pub mod dbsr {
     pub const DAC1W: u32 = 0x0004_0000;
     pub const DAC2R: u32 = 0x0002_0000;
     pub const DAC2W: u32 = 0x0001_0000;
-    /// The event came from VLE code (bit 59, 0x10): set on every DV35 hit, all of them in VLE
+    /// VLES, DBSR bit 27 (0x10): the event came from a VLE instruction (e200z759n3 CRM Rev. 2 Table 12-13, PDF
+    /// p. 678); set on every DV35 hit, all of them in VLE
     pub const VLES: u32 = 0x0000_0010;
 
-    /// DAC_OFST, bits 60-62 (0xE): how many instructions past the access the core ran before a DAC event halted
-    /// it. On the MPC5777C (DV35, G8872, 24 hits on four layouts) the halt pc was the access + 4 + 4 x this every
-    /// time: 0 for a plain DAC; 1 for a DVC (--value) hit with an e_addi or a store after it, 0 with a load or an
-    /// e_b after it. The e200z4-family layout; no z7 manual on disk to cite
+    /// DAC_OFST, DBSR bits 28:30 (0xE): "offset-1 of saved DSRR0 value from the address of the load or store", 0
+    /// for a non-DVC DAC, any value for a DVC DAC (CRM Table 12-13; §12.2.2, PDF p. 643: 0 to 5 more instructions
+    /// complete, past that with dual issue). DV35 (G8872, 24 hits on four layouts) agrees: the halt pc was the
+    /// access + 4 + 4 x this every time; 0 for a plain DAC; 1 for a DVC (--value) hit with an e_addi or a store
+    /// after it, 0 with a load or an e_b after it
     pub fn dac_offset(v: u32) -> u32 {
         v >> 1 & 7
     }
@@ -1664,7 +1678,7 @@ pub fn call_stub<J: Jtag>(o: &mut Once<J>, img: &crate::stub::Image, name: &str,
 
 #[cfg(test)]
 mod tests {
-    /// G8872, DV35/DV33 on the board: DAC_OFST is DBSR bits 60-62; VLES (0x10) beside it is not part of it
+    /// G8872, DV35/DV33 on the board: DAC_OFST is DBSR bits 28:30 (CRM Table 12-13); VLES (bit 27, 0x10) beside it is not part of it
     #[test]
     fn dac_offset_reads_bits_60_to_62() {
         assert_eq!(dbsr::dac_offset(0x0004_0012), 1);

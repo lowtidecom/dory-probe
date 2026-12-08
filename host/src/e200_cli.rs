@@ -412,12 +412,45 @@ pub fn watchpoint(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
+/// DBERC0 for a run (G8876): `want` hands DAC1, DAC2 and IDM to software (H's PB31: a probe that owns a DAC as its
+/// stack limit while EDM stays set for --stop); otherwise anything a run left there goes back to the debugger. It
+/// outlives `e200 reset` (cleared only by power-on or a TAP reset), hence the give-back
+fn dberc0(ctx: &mut Ctx, o: &mut Once<impl e200::Jtag>, want: bool) -> Result<(), Fail> {
+    use e200::{dberc0 as d, rs};
+    if !o.has_edbsr() {
+        return if want { Err(Fail::usage("--sw-dacs: an e200z7 (DBERC0)")) } else { Ok(()) };
+    }
+    let was = o.read32(rs::DBERC0)?;
+    let to = if want { d::SW_DACS } else { 0 };
+    if was == to {
+        if want {
+            ctx.say(format!("DBERC0 {to:#010x} already: DAC1, DAC2 and IDM are the software's"));
+            ctx.put("dberc0", hex(to));
+        }
+        return Ok(());
+    }
+    o.write32(rs::DBERC0, to)?;
+    let now = o.read32(rs::DBERC0)?;
+    if now != to {
+        return Err(Fail::new("target_fault", format!("DBERC0 wrote {to:#010x}, read back {now:#010x}")));
+    }
+    if want {
+        ctx.say(format!("DBERC0 {to:#010x}: DAC1, DAC2 and IDM are the software's for this run (EDM stays set, so --stop still halts; their hits are the software's Debug interrupt, in DBSR)"));
+        ctx.note("(DBERC0 outlives `e200 reset`: the next run-ram without --sw-dacs, or `e200 clear`, gives DAC1/DAC2 back)");
+    } else {
+        ctx.say(format!("DBERC0 was {was:#010x} (a --sw-dacs run): given back to the debugger"));
+    }
+    ctx.put("dberc0", hex(to));
+    Ok(())
+}
+
 pub fn clear(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = match ctx.get("WHAT") {
         None | Some("all") => None,
         Some(x) => Some(crate::cli::num(x).map_err(|e| Fail::usage(format!("WHAT: {e}, or all")))?),
     };
     attached(ctx, |ctx, o, _| {
+        dberc0(ctx, o, false)?;
         let n = dbg::clear(o, a)?;
         ctx.say(format!("{n} cleared"));
         ctx.put("cleared", n);
@@ -1402,6 +1435,7 @@ pub fn run_ram(ctx: &mut Ctx) -> Result<(), Fail> {
         ctx.put("bytes", bytes.len());
         ctx.put("at", hex(at));
         ctx.put("entry", hex(entry));
+        dberc0(ctx, o, ctx.flag("--sw-dacs"))?;
         match ctx.num("--stop") {
             Some(stop) => {
                 let secs = ctx.float_or("--seconds", 2.0);

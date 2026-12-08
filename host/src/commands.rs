@@ -879,6 +879,7 @@ pub static TABLE: &[Cmd] = &[
             opt("--seconds", Float, "", "with --stop: how long to wait (2)"),
             flag("--swt-off", "the software watchdog off first"),
             flag("--keep-mmu", "an e200z7: leave the MMU as it is (by default the BAM's map is written first, RM Table 51-2)"),
+            flag("--sw-dacs", "an e200z7: DBERC0 hands DAC1, DAC2 and IDM to the software for the run (EDM stays set, so --stop still halts); without it a DBERC0 left set is given back"),
         ],
         JT,
         Debug,
