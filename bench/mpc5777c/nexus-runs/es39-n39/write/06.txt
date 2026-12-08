@@ -1,0 +1,4 @@
+$ dory e200 etpu set 2 p_injection=0x0004d0 --engine c --param inj=4:injection_counter@4,p_injection@5
+eTPU_C ch2: CnCR 0x21040094, CFS 4 INJ, frame at 0xffe084a0; over Core0's Nexus, nothing halted
+  P_INJECTION                      +0x05 24  0xa55a5 --> 0x4d0, reads 0x4d0
+(rc 0)

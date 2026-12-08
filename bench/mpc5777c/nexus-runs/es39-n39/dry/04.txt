@@ -1,0 +1,5 @@
+$ dory e200 etpu set 2 p_injection=0x0a55a5 --engine c --param inj=4:injection_counter@4,p_injection@5 --dry-run
+eTPU_C ch2: CnCR 0x21040094, CFS 4 INJ, frame at 0xffe084a0; over Core0's Nexus, nothing halted
+  P_INJECTION                      +0x05 24  0x4d0 --> 0xa55a5: a 32-bit write through PSE (top byte not written) at 0xffe0c4a4, RWD 0x000a55a5, the word's bytes 0x00ffffff
+(--dry-run: nothing written)
+(rc 0)
