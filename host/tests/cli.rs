@@ -1051,7 +1051,11 @@ run = \"P274\"
     assert!(t.stdout.contains("seen: set after every reset while Core1 is in reset; clears: unsafe (P41-P43)"), "{}", t.stdout);
     assert!(t.stdout.contains("the ledger calls it ERROR_IN_PIN"), "{}", t.stdout);
     assert!(t.stdout.contains("note: always set on this board"), "{}", t.stdout);
-    assert!(!t.stdout.contains("RCCU_0"), "{}", t.stdout);
+    // an NCF that isn't set gets no ledger lines (RCCU_0 itself is named on the lockstep line since G9407)
+    assert!(!t.stdout.contains("needs Core1 started"), "{}", t.stdout);
+    // G9407: the lockstep line names the checker's mismatch NCFs, and SIU_RSR its configuration fields
+    assert!(t.stdout.contains("checker mismatch NCF 10 RCCU_0 clear, 11 RCCU_1 clear"), "{}", t.stdout);
+    assert!(t.stdout.contains("; XOSC 0 WKPCFG 0 XOSCHIGH 0 ABR 0 BOOTCFG 0"), "{}", t.stdout);
     let c = dory(&["e200", "safety", "--clear-ncf", "42,43", "--fake", "e200z7", "--khz", "1000"]);
     assert!(c.stdout.contains("NCF 42: cleared") && c.stdout.contains("NCF 43: cleared"), "{}", c.stdout);
     assert!(c.stdout.contains("no NCF set"), "{}", c.stdout);

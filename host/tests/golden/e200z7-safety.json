@@ -156,9 +156,20 @@
       },
       "idcode": "0x1837701d",
       "lockstep": true,
+      "lockstep_checker": {
+        "RCCU_0": false,
+        "RCCU_1": false
+      },
       "pmc": {
         "esr_td": "0x00000000",
         "temp_events": []
+      },
+      "reset_config": {
+        "ABR": 0,
+        "BOOTCFG": 0,
+        "WKPCFG": 0,
+        "XOSC": 0,
+        "XOSCHIGH": 0
       },
       "reset_sources": [],
       "siu_rsr": "0x00000000",

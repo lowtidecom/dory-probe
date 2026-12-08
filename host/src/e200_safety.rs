@@ -157,7 +157,19 @@ pub fn fccu_state(stat: u32) -> &'static str {
     }
 }
 
-const RSR_BITS: &[(u32, &str)] = &[(31, "PORS (power-on)"), (30, "ERS (external pin)"), (22, "CPURS (software)"), (20, "FOSURS (FOSU)"), (19, "FCCURS (FCCU)"), (18, "STCURS (self-test)"), (17, "SSRS (software system)"), (16, "SERF (soft external)")];
+// SIU_RSR's status flags (the pinned SVD, RM §8.2.2). CPURS is both cores reset at once (it read "software" until
+// G9407); RGF, the reset glitch flag, sits with them as bit 0
+const RSR_BITS: &[(u32, &str)] = &[(31, "PORS (power-on)"), (30, "ERS (external pin)"), (22, "CPURS (both cores at once)"), (20, "FOSURS (FOSU)"), (19, "FCCURS (FCCU)"), (18, "STCURS (self-test)"), (17, "SSRS (software system)"), (16, "SERF (soft external)"), (0, "RGF (reset glitch)")];
+
+/// G9407: SIU_RSR's configuration fields, loaded from the Miscellaneous DCF record (or pins in legacy mode) at reset,
+/// and XOSC's set-once stable flag: (name, value) in the order the line gives them
+pub fn rsr_config(v: u32) -> Vec<(&'static str, u32)> {
+    vec![("XOSC", v >> 7 & 1), ("WKPCFG", v >> 15 & 1), ("XOSCHIGH", v >> 4 & 1), ("ABR", v >> 3 & 1), ("BOOTCFG", v >> 1 & 3)]
+}
+
+/// G9407: the checker core's mismatch faults, NCF 10 and 11 (RCCU_0/1, "Safety cores out of sync during lockstep",
+/// RM §62.1.3)
+pub const LOCKSTEP_NCFS: [u32; 2] = [10, 11];
 
 /// SIU_RSR's reset sources that are set, named
 pub fn rsr_sources(v: u32) -> Vec<&'static str> {
@@ -206,10 +218,23 @@ pub fn report_with(r: &Raw, s: &Safety, facts: Option<&std::collections::BTreeMa
     let name = |n: u32| s.ncf.get(n as usize).cloned().unwrap_or_else(|| format!("NCF {n}"));
     // lockstep
     let ls = r.lockstep.map(|v| v & 1 != 0);
-    l.push(format!("lockstep: {}", match ls { Some(true) => "on (SIU_LOCKSTEP LSE 1)", Some(false) => "off", None => "not read" }));
-    // SIU_RSR
+    // the checker's mismatch NCFs, named from the part's table; only meaningful with lockstep on
+    let checker: Vec<(u32, Option<bool>)> = LOCKSTEP_NCFS.iter().map(|n| (*n, ncf_set(r, *n))).collect();
+    let said = |(n, x): &(u32, Option<bool>)| format!("{n} {} {}", name(*n), match x { Some(true) => "SET", Some(false) => "clear", None => "not read" });
+    l.push(match ls {
+        Some(true) => format!("lockstep: on (SIU_LOCKSTEP LSE 1); checker mismatch NCF {}", checker.iter().map(said).collect::<Vec<_>>().join(", ")),
+        Some(false) => "lockstep: off (SIU_LOCKSTEP LSE 0): no checker core, so NCF 10/11 say nothing".to_string(),
+        None => "lockstep: not read".to_string(),
+    });
+    // SIU_RSR: the last reset's sources (the only record the chip keeps) and the configuration it came up with
     let rsr_why: Vec<&str> = r.rsr.map(|v| RSR_BITS.iter().filter(|(b, _)| v >> b & 1 != 0).map(|(_, n)| *n).collect()).unwrap_or_default();
-    l.push(format!("SIU_RSR {}: last reset {}", h(r.rsr), if rsr_why.is_empty() { "-".to_string() } else { rsr_why.join(", ") }));
+    let cfg = r.rsr.map(rsr_config).unwrap_or_default();
+    l.push(format!(
+        "SIU_RSR {}: last reset {}{}",
+        h(r.rsr),
+        if rsr_why.is_empty() { "-".to_string() } else { rsr_why.join(", ") },
+        if cfg.is_empty() { String::new() } else { format!("; {}", cfg.iter().map(|(n, v)| format!("{n} {v}")).collect::<Vec<_>>().join(" ")) }
+    ));
     // FCCU
     let st = r.stat.map(fccu_state);
     let ops_ok = |c: Option<u32>| c.is_some_and(|c| c >> 6 & 3 == 3);
@@ -313,7 +338,9 @@ pub fn report_with(r: &Raw, s: &Safety, facts: Option<&std::collections::BTreeMa
     let hx = |v: Option<u32>| v.map(|v| format!("{v:#010x}"));
     let v = json!({
         "lockstep": ls,
+        "lockstep_checker": checker.iter().map(|(n, x)| (name(*n), json!(x))).collect::<serde_json::Map<_, _>>(),
         "siu_rsr": hx(r.rsr), "reset_sources": rsr_why,
+        "reset_config": cfg.iter().map(|(n, v)| (n.to_string(), json!(v))).collect::<serde_json::Map<_, _>>(),
         "fccu": {"state": st, "stat": hx(r.stat), "irq_stat": hx(r.irq_stat), "n2af": hx(r.n2af), "ncf_s": r.ncf_s.map(hx), "ncf_e": r.ncf_e.map(hx),
                  "ncf_toe": r.ncf_toe.map(hx), "irq_alarm_en": r.irq_alarm_en.map(hx), "nmi_en": r.nmi_en.map(hx), "ncfs_cfg": r.ncfs_cfg.map(hx), "ncf_to": r.ncf_to,
                  "ctrl_op10": hx(r.ctrl_op10), "ctrl_op3": hx(r.ctrl_op3), "set": set, "enabled": enabled},
@@ -410,10 +437,14 @@ const STCU_ERR_BITS: &[(u32, &str)] = &[
     (20, "LOCKESW (on-line PLL unlock)"),
 ];
 
-/// The names of a status word's set flags, where Dory knows them (STCU2 ERR_STAT so far)
+const SSCM_STATUS_BITS: &[(u32, &str)] = &[(14, "CER (configuration error)"), (13, "MER (memory configuration error)"), (12, "NXEN1 (Core1 Nexus on)"), (11, "NXEN (Core0 Nexus on)")];
+
+/// The names of a status word's set flags, where Dory knows them (STCU2 ERR_STAT, SSCM STATUS)
 pub fn status_flags(block: &str, name: &str, v: u32) -> Vec<&'static str> {
     match (block, name) {
         ("STCU2", "ERR_STAT") => STCU_ERR_BITS.iter().filter(|(b, _)| v >> b & 1 != 0).map(|(_, n)| *n).collect(),
+        // G9407: SSCM_STATUS is the word's high half (RM §52.4.1, the SVD's bit offsets + 16); MEMCONFIG the low
+        ("SSCM", "STATUS:MEMCONFIG") => SSCM_STATUS_BITS.iter().filter(|(b, _)| v >> (16 + b) & 1 != 0).map(|(_, n)| *n).collect(),
         _ => vec![],
     }
 }
@@ -884,6 +915,17 @@ mod tests {
         // STCU2 ERR_STAT's flags are named since G9211
         assert_eq!(status_why("STCU2", "ERR_STAT", 0, 0x108), vec!["WDTO (off-line watchdog time-out: LBIST/MBIST not done in time) set", "RFSF (a recoverable fault) set"]);
         assert!(status_why("STCU2", "LBS", 0, 1).is_empty());
+    }
+
+    /// G9407: stock's SIU_RSR (0x40008080) and SSCM word (0x0E700020), as SC43/SV45 read them
+    #[test]
+    fn reset_config_and_sscm_status() {
+        assert_eq!(rsr_sources(0x4000_8080), vec!["ERS (external pin)"]);
+        assert_eq!(rsr_config(0x4000_8080), vec![("XOSC", 1), ("WKPCFG", 1), ("XOSCHIGH", 0), ("ABR", 0), ("BOOTCFG", 0)]);
+        assert_eq!(rsr_config(0x0000_001E), vec![("XOSC", 0), ("WKPCFG", 0), ("XOSCHIGH", 1), ("ABR", 1), ("BOOTCFG", 3)]);
+        assert_eq!(rsr_sources(0x0040_0001), vec!["CPURS (both cores at once)", "RGF (reset glitch)"]);
+        assert_eq!(status_flags("SSCM", "STATUS:MEMCONFIG", 0x0E70_0020), vec!["NXEN (Core0 Nexus on)"]);
+        assert_eq!(status_flags("SSCM", "STATUS:MEMCONFIG", 0x7800_0000), vec!["CER (configuration error)", "MER (memory configuration error)", "NXEN1 (Core1 Nexus on)", "NXEN (Core0 Nexus on)"]);
     }
 
     /// The part file's new blocks: each word has a gate, and a set gate keeps its block unread (stock halts all six)
