@@ -785,10 +785,13 @@ pub static TABLE: &[Cmd] = &[
     )),
     nb(c(
         &["e200", "etpu", "status"],
-        &[opt("--map", File, "FILE", "ETEC's .map for the image on the engine: microPCs named FUNCTION.THREAD+OFFSET, with the .lst's microinstruction text (G9662); check the map is the running image's"), opt("--lst", File, "DIR", "with --map: ETEC's lst folder (default: the map's own lst folder, if there is one)"), opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C")],
+        &[opt("--map", File, "FILE", "ETEC's .map for the image on the engine: microPCs named FUNCTION.THREAD+OFFSET, with the .lst's microinstruction text (G9662); check the map is the running image's"), opt("--lst", File, "DIR", "with --map: ETEC's lst folder (default: the map's own lst folder, if there is one)"), opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C"),
+            flag("--tcr", "also the engine's TCR1/TCR2 from TB1R/TB2R, a bus read over Core0's Nexus (not under --no-bus; refused when SIU_HLT1 halts the engine, as stock does) (G9669)"),
+            opt("--count", Num, "N", "with --tcr: reads of TB1R/TB2R (1), then how often each moved"),
+            opt("--every", Num, "MS", "with --tcr: between reads (100)")],
         JT,
         Inspect,
-        "an MPC5777C eTPU engine through its Nexus (NDEDI): running or halted, DC, DS, and when halted the microPC and CFSR (flags, channel)",
+        "an MPC5777C eTPU engine through its Nexus (NDEDI): running or halted, DC, DS, and when halted the microPC and CFSR (flags, channel); --tcr adds TCR1/TCR2",
         e2::etpu_status,
     )),
     c(

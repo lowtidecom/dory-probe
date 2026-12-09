@@ -1596,6 +1596,25 @@ fn boot_dis_without_an_objdump_says_how() {
     assert!(o.stdout.contains("dory e200 dis 0x00020008 --count 3 --objdump PATH, with this command's --probe, --tap-enable and --khz"), "{}", o.stdout);
 }
 
+/// G9669: `etpu status --tcr` reads TB1R/TB2R (the strict fake stops on a reserved word, so a run is a read of a
+/// declared one), counts moves over --count, and is refused under --no-bus and when SIU_HLT1 halts the engine
+#[test]
+fn etpu_status_reads_the_time_bases() {
+    for k in ["a", "b", "c"] {
+        let o = dory(&["e200", "etpu", "status", "--engine", k, "--tcr", "--count", "3", "--every", "0", "--fake", "e200z7", "--khz", "1000", "--json"]);
+        assert_eq!(o.code, 0, "{k}: {}{}", o.stdout, o.stderr);
+        let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+        assert_eq!(j["result"]["tcr"].as_array().unwrap().len(), 3, "{j}");
+        assert_eq!(j["result"]["tcr1_moved"], 0, "{j}");
+    }
+    let o = dory(&["e200", "etpu", "status", "--engine", "c", "--tcr", "--no-bus", "--fake", "e200z7", "--khz", "1000"]);
+    assert_ne!(o.code, 0);
+    assert!(o.stderr.contains("reads TB1R/TB2R over the bus: refused under --no-bus"), "{}", o.stderr);
+    let o = dory(&["e200", "etpu", "status", "--engine", "c", "--tcr", "--fake", "e200z7-etpuoff", "--khz", "1000"]);
+    assert_ne!(o.code, 0);
+    assert!(o.stderr.contains("eTPU_C halted by SIU_HLT1") && o.stderr.contains("ETPUC set"), "{}", o.stderr);
+}
+
 /// G9575: with DORY_RISE_LOG, each process that raises the pin from low appends one line, with NCF 9 as the
 /// command read it right after the rise (status's G9571 check or safety's own read, before any clear); none without
 #[test]

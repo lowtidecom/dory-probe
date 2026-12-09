@@ -11662,6 +11662,24 @@
               "type": "one of a|b|c"
             },
             {
+              "help": "also the engine's TCR1/TCR2 from TB1R/TB2R, a bus read over Core0's Nexus (not under --no-bus; refused when SIU_HLT1 halts the engine, as stock does) (G9669)",
+              "how": "flag",
+              "name": "--tcr",
+              "type": "text"
+            },
+            {
+              "help": "with --tcr: reads of TB1R/TB2R (1), then how often each moved",
+              "how": "opt",
+              "name": "--count",
+              "type": "number"
+            },
+            {
+              "help": "with --tcr: between reads (100)",
+              "how": "opt",
+              "name": "--every",
+              "type": "number"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -11750,7 +11768,7 @@
           "level": "inspect",
           "level_note": "",
           "no_bus": true,
-          "summary": "an MPC5777C eTPU engine through its Nexus (NDEDI): running or halted, DC, DS, and when halted the microPC and CFSR (flags, channel)"
+          "summary": "an MPC5777C eTPU engine through its Nexus (NDEDI): running or halted, DC, DS, and when halted the microPC and CFSR (flags, channel); --tcr adds TCR1/TCR2"
         },
         {
           "args": [

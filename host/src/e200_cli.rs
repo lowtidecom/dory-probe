@@ -2625,14 +2625,66 @@ pub fn etpu_id(ctx: &mut Ctx) -> Result<(), Fail> {
 
 pub fn etpu_status(ctx: &mut Ctx) -> Result<(), Fail> {
     let e = etpu_pick(ctx)?;
+    let tcr = ctx.flag("--tcr");
+    let k = ctx.get("--engine").unwrap_or("a").to_string();
+    if tcr {
+        if let Some(why) = e200::no_bus() {
+            return Err(Fail::new("refused_by_policy", format!("etpu status --tcr reads TB1R/TB2R over the bus: {why}")));
+        }
+    }
+    let count = ctx.num("--count").unwrap_or(1).clamp(1, 10_000) as usize;
+    let every = std::time::Duration::from_millis(ctx.num("--every").unwrap_or(100) as u64);
     attached(ctx, |ctx, o, id| {
         etpu_check(id)?;
         let (did, s) = etpu_on(o, e, |o| Ok((dory_probe::e200_etpu::read(&mut o.j, dory_probe::e200_etpu::reg::DID)?, dory_probe::e200_etpu::status(&mut o.j)?)))?;
         ctx.say(format!("DID {did:#010x}"));
         ctx.put("did", hex(did));
         etpu_say(ctx, &e, &s);
+        if tcr {
+            etpu_tcr(ctx, o, &k, count, every)?;
+        }
         Ok(())
     })
+}
+
+/// G9669: an engine's TCR1/TCR2 from the host-visible TB1R/TB2R, over Core0's Nexus, nothing halted. Offsets from the
+/// pinned SVD (hw/svd f374af8: ETPU_AB TB1R_ENG1 +0x24, TB2R_ENG1 +0x28, TB1R_ENG2 +0x44, TB2R_ENG2 +0x48; ETPU_C
+/// +0x24/+0x28). The RM Rev. 8 Table 37-5 text extract shows them a word later (+0x2C/+0x30): the table extraction
+/// slide, not the part. The time bases are 24 bits. SIU_HLT1 first: a halted eTPU block bus-errors a read
+fn etpu_tcr(ctx: &mut Ctx, o: &mut O, k: &str, count: usize, every: std::time::Duration) -> Result<(), Fail> {
+    use dory_probe::e200_nexus::Size;
+    let (tb1, name) = match k {
+        "a" => (0xC3FC_0024u32, "eTPU_A"),
+        "b" => (0xC3FC_0044, "eTPU_B"),
+        _ => (0xFFE0_0024, "eTPU_C"),
+    };
+    let (hbit, hname) = etpu_hlt_bit(k);
+    let h = o.nexus_read_words(SIU_HLT1, 1, Size::Word)?[0];
+    if h & hbit != 0 {
+        return Err(Fail::new("target_fault", format!("etpu status --tcr: {name} halted by SIU_HLT1 ({h:#010x}, {hname} set; stock sets it): TB1R/TB2R not read, as a read there bus-errors")));
+    }
+    let t0 = Instant::now();
+    let mut samples = vec![];
+    for i in 0..count {
+        if i > 0 && !every.is_zero() {
+            crate::clock::sleep(every);
+        }
+        let w = o.nexus_read_words(tb1, 2, Size::Word)?;
+        samples.push((t0.elapsed().as_secs_f64(), w[0] & 0xFF_FFFF, w[1] & 0xFF_FFFF));
+    }
+    for (t, a, b) in &samples {
+        ctx.say(format!("{:>9.3} ms  TCR1 {a:#08x}  TCR2 {b:#08x}", t * 1000.0));
+    }
+    if samples.len() > 1 {
+        let moved = |f: fn(&(f64, u32, u32)) -> u32| samples.windows(2).filter(|x| f(&x[0]) != f(&x[1])).count();
+        let (m1, m2) = (moved(|s| s.1), moved(|s| s.2));
+        let n = samples.len() - 1;
+        ctx.say(format!("TCR1 moved between {m1} of {n} pairs of reads, TCR2 between {m2} of {n}"));
+        ctx.put("tcr1_moved", m1);
+        ctx.put("tcr2_moved", m2);
+    }
+    ctx.put("tcr", samples.iter().map(|(t, a, b)| json!({"ms": (t * 1e6).round() / 1000.0, "tcr1": hex(*a), "tcr2": hex(*b)})).collect::<Vec<_>>());
+    Ok(())
 }
 
 pub fn etpu_halt(ctx: &mut Ctx) -> Result<(), Fail> {
