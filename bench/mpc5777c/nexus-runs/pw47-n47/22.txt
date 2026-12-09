@@ -1,0 +1,4 @@
+$ dory e200 pmc --events cycles --latch 50000000 --every-ms 10 --seconds 3
+cycles: number 50000000 came within 1001.8 ms of the start (DC1 polled every 10 ms, 93 polls)
+50105552 counted from the resume to the halt at the end (1.005 s); PMC0 started at 0x7d050f80, its watchpoint (#23) on counter bit 31 (from the LSB); the core halted only to set up and to read the end, PMRs, WT, DTSTC and DC1 put back
+(rc 0)

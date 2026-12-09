@@ -1,0 +1,4 @@
+$ dory e200 nexus read 0x4007e4dc 4
+0x4007e4dc: 0x04ace800
+(the core running)
+(rc 0)

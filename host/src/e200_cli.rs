@@ -4426,13 +4426,14 @@ pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
         return Err(Fail::usage("params: --globals and --watch name parameters: give the headers with --names"));
     }
     let glen = f.globals.iter().map(|p| p.offset - p.offset % 4 + 4).max().unwrap_or(0);
-    if !watch.is_empty() {
-        // G9463 (m77-etpu, P285 against P280): reads of the SDM share it with the eTPU, and a watch ~6 ms apart moved
-        // AN4907's post-sync edges. WS46 (G9406): at 10 ms apart as often as unpaced (2 of 4 boots each, none
-        // with no watch), so the pacing doesn't help and every watch says it. Said once, here where it applies
+    {
+        // G9463 (m77-etpu, P285 against P280): a watch ~6 ms apart moved AN4907's post-sync edges. WS46 (G9406): at
+        // 10 ms apart as often as unpaced. WS47 (G9410): one or two one-shot reads moved it in 3 of 4 boots, and a
+        // watch of six SIU words (no SDM) in 2 of 4, none with no Dory command at all: so it isn't the SDM reads,
+        // and no params read, one-shot or watched, is known to leave the eTPU's timing alone. Said once, here
         ctx.warn(format!(
-            "--watch: reads share the SDM with the eTPU and can move a timing-sensitive function's edges at any --every (G9463; WS46, G9406: AN4907 moved in 2 of 4 boots at both 10 ms and 0, in none with no watch); this run --every {} ms",
-            every.as_millis()
+            "an eTPU timing-sensitive function can move under this command, one-shot or --watch (G9463, G9406; WS47, G9410: AN4907 moved in 3 of 4 boots with one or two one-shot reads, 2 of 4 with SIU reads and no SDM at all, 0 of 4 with no Dory command){}",
+            if watch.is_empty() { String::new() } else { format!("; this run --every {} ms", every.as_millis()) }
         ));
     }
     let mut j = engine(ctx)?;

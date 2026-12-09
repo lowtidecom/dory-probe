@@ -1,0 +1,6 @@
+$ dory e200 profile --samples 300 --gap-ms 0
+300 PC FIFO reads in 0.05 s, looped on the probe, the core never halted; 299 the same as the read before
+on the probe: 0.04 s, 300 DAP commands 0.04 s (128 us each), 300 records 0.00 s (5 us each), the rest 0.00 s
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x4007e4de    300  100.0%  SRAM
+(rc 0)

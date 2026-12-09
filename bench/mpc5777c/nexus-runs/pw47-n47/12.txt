@@ -1,0 +1,5 @@
+$ dory e200 pmc --events cycles,stores --seconds 1
+    50034277  cycles (49845938 a second)
+        8368  stores (8337 a second)
+in 1.004 s, the core halted only to set up and to read the end; the registers put back
+(rc 0)

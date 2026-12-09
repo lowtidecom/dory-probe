@@ -1201,10 +1201,10 @@ fn e200_etpu_params_watch_and_globals_on_the_fake() {
     let slow = dory(&["e200", "etpu", "params", "1", "--names", "crank_auto.h", "--watch", "tooth_count", "--count", "2", "--every", "100", "--fake", "e200z7", "--khz", "1000", "--json"]);
     let js: Value = serde_json::from_str(slow.stdout.trim()).unwrap();
     assert!(js["warnings"].to_string().contains("G9406"), "{js}");
-    // no watch, no warning
+    // WS47 (G9410): a one-shot read moved it too, so it warns without --watch as well
     let none = dory(&["e200", "etpu", "params", "1", "--names", "crank_auto.h", "--fake", "e200z7", "--khz", "1000", "--json"]);
     let jn: Value = serde_json::from_str(none.stdout.trim()).unwrap();
-    assert!(!jn["warnings"].to_string().contains("G9406"), "{jn}");
+    assert!(jn["warnings"].to_string().contains("G9410"), "{jn}");
     // nexus sub (G9167): a byte written raw lands in its lane on the fake's guess, and the word around it says so
     let t = dory(&["e200", "nexus", "sub", "0xC3F909D9", "--write", "0x5A", "--fake", "e200z7", "--khz", "1000"]);
     assert!(t.stdout.contains("0x00000000 --> 0x005a0000") && t.stdout.contains("are 0x5a"), "{}{}", t.stdout, t.stderr);

@@ -1,0 +1,3 @@
+$ dory e200 periph SIU.SYSDIV
+dory e200 periph: periph: --model DULSE/hw (or DULSE_HW): a dulse checkout's hw directory, for the SVD
+(rc 2)

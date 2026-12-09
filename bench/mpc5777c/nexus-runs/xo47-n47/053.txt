@@ -1,0 +1,11 @@
+$ reset --halt && run-ram p446a
+reset into debug mode
+pc 0xfffffffc  ir 0x4bfff054  msr 0x00000000  ctl 0x00000000  wbbr 0x00000000 0x00000000
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+SWT off (SWT_CR 0xff00010a)
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+1376 bytes at 0x4007e000, read back (0.24 s)
+ran from 0x4007e000, halted at the stop
+pc 0x4007e4de  ir 0xe800f0ac  msr 0x00001000  ctl 0x00000082  wbbr 0x00000001 0x00000000
+(2 words went the slow way: the fast path saw a late or failed instruction)
+(rc 0)

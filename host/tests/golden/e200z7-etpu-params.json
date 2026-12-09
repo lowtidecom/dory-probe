@@ -138,6 +138,8 @@
       ]
     },
     "tck_khz": 1000,
-    "warnings": []
+    "warnings": [
+      "an eTPU timing-sensitive function can move under this command, one-shot or --watch (G9463, G9406; WS47, G9410: AN4907 moved in 3 of 4 boots with one or two one-shot reads, 2 of 4 with SIU reads and no SDM at all, 0 of 4 with no Dory command)"
+    ]
   }
 }

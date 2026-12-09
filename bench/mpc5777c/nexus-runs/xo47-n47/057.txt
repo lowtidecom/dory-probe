@@ -1,0 +1,7 @@
+$ dory e200 clocks
+SIU_SYSDIV 0x00001010, SIU_PCSIFR 0x00000003, PLL0CR 0x00000000, PLL0DV 0x20011008, PLL1CR 0x00000000, PLL1DV 0x00010010, PLL1FD 0x00000000: the core runs on the crystal (40 MHz taken)
+measured (STM over 1.00 s, 2 core clocks a count): 39.99 MHz
+from the registers, the crystal taken as 40.00 MHz: 40.00 MHz
+crystal: measured 39.99 MHz, agrees with the 40.00 MHz taken
+eTPU: not worked out (PERCLKSEL 0: only PERCLKSEL 1 has been measured)
+(rc 0)

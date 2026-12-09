@@ -1,0 +1,8 @@
+$ dory e200 pmc
+PMGC0 0x00000000
+PMC0          0  PMLCa0 0x00000000 (event 0)  PMLCb0 0x00000000
+PMC1          0  PMLCa1 0x00000000 (event 0)  PMLCb1 0x00000000
+PMC2          0  PMLCa2 0x00000000 (event 0)  PMLCb2 0x00000000
+PMC3          0  PMLCa3 0x00000000 (event 0)  PMLCb3 0x00000000
+(the core was running: halted for this and resumed)
+(rc 0)
