@@ -1440,10 +1440,16 @@ fn peek_view(ctx: &mut Ctx, a: u32, n: usize, view: &str) -> Result<(), Fail> {
     }
     // G9566: a stuffed load from a reserved word can machine-check the core; these views read one block, so refuse
     if !ctx.flag("--raw") {
-        let skipped: Vec<String> = holes_for(&o, a & !3, n, false).iter().enumerate().filter_map(|(i, h)| h.map(|b| format!("{:#010x} ({b})", (a & !3) + 4 * i as u32))).collect();
+        let holes = holes_for(&o, a & !3, n, false);
+        let skipped: Vec<String> = holes.iter().enumerate().filter_map(|(i, h)| h.map(|b| format!("{:#010x} ({b})", (a & !3) + 4 * i as u32))).collect();
         if !skipped.is_empty() {
             let _ = finish(ctx, o);
-            return Err(Fail::new("refused_by_policy", format!("peek --view {view}: the range holds reserved words (no register in the SVD; a halted core's load from one can machine-check it, P461, G9566): {}; read around them, or --raw", skipped.join(" "))));
+            let what = if holes.iter().flatten().all(|b| is_rxfir(b)) {
+                "FlexCAN RXFIR (a host read machine-checks while its ECC RAM word is unwritten since power-on, P514, G9831)"
+            } else {
+                "reserved words (no register in the SVD; a halted core's load from one can machine-check it, P461, G9566)"
+            };
+            return Err(Fail::new("refused_by_policy", format!("peek --view {view}: the range holds {what}: {}; read around them, or --raw", skipped.join(" "))));
         }
     }
     let was = ensure_halted(&mut o)?;
@@ -1468,13 +1474,30 @@ fn peek_view(ctx: &mut Ctx, a: u32, n: usize, view: &str) -> Result<(), Fail> {
     d
 }
 
-/// G9566: on the MPC5777C, which of `n` words from `a` are reserved offsets (no register in the SVD), unless `raw`
+/// G9566, G9831: on the MPC5777C, which of `n` words from `a` aren't read unless `raw`: the reserved offsets (no
+/// register in the SVD, FlexCAN's RXFIR RAM window among them, G9830), named by their block, and FlexCAN's RXFIR
+/// words, as "FLEXCAN_x RXFIR" ([`is_rxfir`])
 fn holes_for(o: &O, a: u32, n: usize, raw: bool) -> Vec<Option<&'static str>> {
     if raw || !o.has_edbsr() {
-        vec![None; n]
-    } else {
-        e200::reserved_words_5777c(a, n)
+        return vec![None; n];
     }
+    let mut h = e200::reserved_words_5777c(a, n);
+    for (k, x) in h.iter_mut().enumerate() {
+        if let Some((_, b, "RXFIR", _)) = e200::flexcan_no_read_5777c(a.wrapping_add(4 * k as u32), 4) {
+            *x = Some(match b {
+                "FLEXCAN_A" => "FLEXCAN_A RXFIR",
+                "FLEXCAN_B" => "FLEXCAN_B RXFIR",
+                "FLEXCAN_C" => "FLEXCAN_C RXFIR",
+                _ => "FLEXCAN_D RXFIR",
+            });
+        }
+    }
+    h
+}
+
+/// A [`holes_for`] word (its label, or a line naming it) that's FlexCAN RXFIR (G9831), not a reserved offset
+fn is_rxfir(label: &str) -> bool {
+    label.contains(" RXFIR")
 }
 
 /// G9566: `n` words from `a`, each run of documented words read as one block, the reserved ones left out (None),
@@ -1496,7 +1519,7 @@ fn words_around(ctx: &mut Ctx, o: &mut O, a: u32, n: usize, nexus: bool, raw: bo
         }
         k = e;
     }
-    let skipped: Vec<String> = holes.iter().enumerate().filter_map(|(i, h)| h.map(|b| format!("{:#010x} ({b})", a + 4 * i as u32))).collect();
+    let skipped: Vec<String> = holes.iter().enumerate().filter_map(|(i, h)| h.filter(|b| !is_rxfir(b)).map(|b| format!("{:#010x} ({b})", a + 4 * i as u32))).collect();
     if !skipped.is_empty() {
         ctx.note(format!(
             "read around {} reserved word{} (no register there in the SVD; a halted core's load from one can machine-check it, P461): {}; --raw reads them anyway",
@@ -1505,6 +1528,15 @@ fn words_around(ctx: &mut Ctx, o: &mut O, a: u32, n: usize, nexus: bool, raw: bo
             skipped.join(" ")
         ));
         ctx.put("reserved", skipped.iter().map(|s| s.split(' ').next().unwrap_or_default().to_string()).collect::<Vec<_>>());
+    }
+    // G9831
+    let rx: Vec<String> = holes.iter().enumerate().filter_map(|(i, h)| h.filter(|b| is_rxfir(b)).map(|b| format!("{:#010x} ({b})", a + 4 * i as u32))).collect();
+    if !rx.is_empty() {
+        ctx.note(format!(
+            "read around {}: FlexCAN RXFIR, whose host read machine-checks while its ECC RAM word is unwritten since power-on (P514, G9831); --raw reads it anyway",
+            rx.join(" ")
+        ));
+        ctx.put("rxfir", rx.iter().map(|s| s.split(' ').next().unwrap_or_default().to_string()).collect::<Vec<_>>());
     }
     Ok(out)
 }
@@ -1522,6 +1554,7 @@ pub fn peek(ctx: &mut Ctx) -> Result<(), Fail> {
         for (i, x) in w.iter().enumerate() {
             ctx.say(match x {
                 Some(x) => format!("{:#010x}: {x:#010x}", (a & !3) + 4 * i as u32),
+                None if e200::flexcan_no_read_5777c((a & !3) + 4 * i as u32, 4).is_some_and(|x| x.2 == "RXFIR") => format!("{:#010x}: (FlexCAN RXFIR, not read: G9831)", (a & !3) + 4 * i as u32),
                 None => format!("{:#010x}: (reserved, not read)", (a & !3) + 4 * i as u32),
             });
         }
@@ -1539,10 +1572,12 @@ fn refuse_holes(ctx: &Ctx, o: &O, what: &str, a: u32, n: usize) -> Result<(), Fa
         return Ok(());
     }
     let more = if skipped.len() > 4 { format!(" and {} more", skipped.len() - 4) } else { String::new() };
-    Err(Fail::new(
-        "refused_by_policy",
-        format!("{what}: {} is reserved (no register there in the SVD; a core access to one can machine-check it, P461, G9568){more}; --raw writes it anyway", skipped[..skipped.len().min(4)].join(" ")),
-    ))
+    let why = if skipped.iter().all(|s| is_rxfir(s)) {
+        "FlexCAN RXFIR, read-only, and the write's read-back would read it (a host read machine-checks while its ECC RAM word is unwritten, P514, G9831)"
+    } else {
+        "reserved (no register there in the SVD; a core access to one can machine-check it, P461, G9568)"
+    };
+    Err(Fail::new("refused_by_policy", format!("{what}: {} is {why}{more}; --raw writes it anyway", skipped[..skipped.len().min(4)].join(" "))))
 }
 
 pub fn poke(ctx: &mut Ctx) -> Result<(), Fail> {
@@ -5621,7 +5656,7 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
     use dory_probe::e200_multi::on_core;
     use std::collections::{BTreeMap, BTreeSet};
     let hw = ctx.get("--model").map(std::path::PathBuf::from).or_else(|| std::env::var_os("DULSE_HW").map(std::path::PathBuf::from)).ok_or_else(|| Fail::usage("periph: --model DULSE/hw (or DULSE_HW): a dulse checkout's hw directory, for the SVD"))?;
-    let m = au::load(&hw, "mpc5777c").map_err(|e| Fail::new("unsupported", format!("periph: {e}")))?;
+    let mut m = au::load(&hw, "mpc5777c").map_err(|e| Fail::new("unsupported", format!("periph: {e}")))?;
     let names = ctx.get("NAMES").unwrap_or_default().to_string();
     let survey = ctx.flag("--survey");
     let skip: BTreeSet<String> = ctx.get("--skip").unwrap_or_default().split(',').map(|x| x.trim().to_ascii_uppercase()).filter(|x| !x.is_empty()).collect();
@@ -5632,6 +5667,7 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
         return Err(Fail::usage("periph: --skip goes with --survey"));
     }
     let mut regs: BTreeSet<String> = BTreeSet::new();
+    let mut asked_rxfir: BTreeSet<String> = BTreeSet::new();
     if survey {
         let known: BTreeSet<String> = m.regs.keys().map(|k| au::block_of(k).to_ascii_uppercase()).collect();
         if let Some(b) = skip.iter().find(|b| !known.contains(*b)) {
@@ -5656,7 +5692,18 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
             let near = blocks.iter().take(12).copied().collect::<Vec<_>>().join(", ");
             return Err(Fail::usage(format!("periph: no block or register {n} in the SVD{}", if near.is_empty() { String::new() } else { format!(" (blocks with that in the name: {near})") })));
         }
+        // G9831: RXFIR asked for by its own name is read, with a warning; in a block or a survey it's left out
+        for q in hit.iter().filter(|q| q.eq_ignore_ascii_case(&u) && m.no_read.contains_key(*q)) {
+            ctx.warn(format!("{q} read because you named it: a host read of FlexCAN RXFIR machine-checks the part while its ECC RAM word is unwritten since power-on (P514, G9831)"));
+            asked_rxfir.insert(q.clone());
+        }
         regs.extend(hit);
+    }
+    if !asked_rxfir.is_empty() {
+        for q in &asked_rxfir {
+            m.no_read.remove(q);
+        }
+        e200::set_raw_reads(true);
     }
     if regs.is_empty() && !survey {
         return Err(Fail::usage("periph: NAMES, e.g. SIU.HLT2 or STM_A, or --survey"));
@@ -5763,6 +5810,11 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
         if m.absent.contains(q) {
             ctx.say(format!("{q:<28} {:#010x}  not read: absent in the model (a read bus-errors)", r.addr));
             out.push(json!({"name": q, "addr": hex(r.addr), "skipped": "absent"}));
+            continue;
+        }
+        if let Some(why) = m.no_read.get(q) {
+            ctx.say(format!("{q:<28} {:#010x}  not read: {why}; `periph {q}` reads it by name", r.addr));
+            out.push(json!({"name": q, "addr": hex(r.addr), "skipped": "not read on this part", "why": why}));
             continue;
         }
         if refused.contains(q) {
@@ -5881,7 +5933,9 @@ fn periph_survey(ctx: &mut Ctx, m: &dory_probe::e200_audit::Model, mut j: J, blo
             let effects: BTreeSet<String> = rs.iter().filter(|q| m.read_effects.contains(**q)).map(|q| q.to_string()).collect();
             // registers the model says aren't there (EQADC_TST, XBAR PRS5, M's sweep R): a read would bus-error
             let gone: BTreeSet<String> = rs.iter().filter(|q| m.absent.contains(**q)).map(|q| q.to_string()).collect();
-            let order: Vec<String> = rs.iter().filter(|q| !effects.contains(**q) && !gone.contains(**q)).map(|q| q.to_string()).collect();
+            // registers Dory doesn't read on this part (FlexCAN RXFIR, G9831)
+            let kept: BTreeSet<String> = rs.iter().filter(|q| m.no_read.contains_key(**q)).map(|q| q.to_string()).collect();
+            let order: Vec<String> = rs.iter().filter(|q| !effects.contains(**q) && !gone.contains(**q) && !kept.contains(**q)).map(|q| q.to_string()).collect();
             let words: Vec<(String, Vec<u32>)> = order.iter().map(|q| (q.clone(), m.words_for(&BTreeSet::from([q.clone()])).0.into_iter().collect())).collect();
             let mdis_name = mdis.clone();
             let (j2, (got, err, off)) = on_core(j, 0, |o| {
@@ -5933,9 +5987,12 @@ fn periph_survey(ctx: &mut Ctx, m: &dory_probe::e200_audit::Model, mut j: J, blo
                 if !gone.is_empty() {
                     extra.push(format!("{} absent in the model", gone.len()));
                 }
+                for q in &kept {
+                    extra.push(format!("{} not read (its host read can machine-check, G9831)", q.split_once('.').map_or(q.as_str(), |x| x.1)));
+                }
                 let extra = if extra.is_empty() { String::new() } else { format!("; {}", extra.join(", ")) };
                 ctx.say(format!("{b:<12} {read:>3} read, {at_reset:>3} at reset, {:>3} not{shown}{extra}", differ.len()));
-                out.push(json!({"block": b, "read": read, "at_reset": at_reset, "differ": differ, "bus_error": err.as_ref().map(|(q, e)| json!({"register": q, "error": e})), "not_read": left, "side_effect_skipped": effects.into_iter().collect::<Vec<_>>(), "absent": gone.into_iter().collect::<Vec<_>>()}));
+                out.push(json!({"block": b, "read": read, "at_reset": at_reset, "differ": differ, "bus_error": err.as_ref().map(|(q, e)| json!({"register": q, "error": e})), "not_read": left, "side_effect_skipped": effects.into_iter().collect::<Vec<_>>(), "absent": gone.into_iter().collect::<Vec<_>>(), "kept_out": kept.into_iter().collect::<Vec<_>>()}));
             }
         }
         done = k + 1;

@@ -1061,8 +1061,11 @@ pub fn run(table: &'static [Cmd], args: &[String]) -> i32 {
     }
     // G9532: --no-bus holds for this command only, in every Once it makes
     crate::e200::set_no_bus(ctx.flag("--no-bus").then(|| "refused under --no-bus (an eTPU timing window: no bus reads, halts or resets, G9521)".to_string()));
+    // G9830, G9831: an MPC5777C's FlexCAN RXFIR and its RAM window are read only on a command's --raw, this command only
+    crate::e200::set_raw_reads(ctx.flag("--raw"));
     let r = (cmd.run)(&mut ctx).map_err(|e| busy_hint(e, ctx.bench.serial()));
     crate::e200::set_no_bus(None);
+    crate::e200::set_raw_reads(false);
     let ms = t0.elapsed().as_millis() as u64;
     match r {
         Ok(()) => {

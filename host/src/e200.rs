@@ -679,6 +679,42 @@ pub fn reserved_words_5777c(addr: u32, n: usize) -> Vec<Option<&'static str>> {
         .collect()
 }
 
+/// FlexCAN A to D's bases on the MPC5777C
+pub const FLEXCAN_5777C: &[(u32, &str)] = &[(0xFFFC_0000, "FLEXCAN_A"), (0xFFFC_4000, "FLEXCAN_B"), (0xC3E6_0000, "FLEXCAN_C"), (0xC3E6_4000, "FLEXCAN_D")];
+
+/// G9830, G9831: the two parts of each FlexCAN a plain host read can machine-check, (offset, length, what, why):
+/// - RXFIR (+0x4C): read-only, kept in FlexCAN's ECC RAM, and while nothing has written its word since power-on a read
+///   fails ECC (H's P514, FlexCAN_B, 21 of 21; P510 on A). Software can't tell from outside whether it was written;
+/// - the RXFIR RAM window (+0xA80-0xADF), meant for CTRL2.WRMFRZ's Freeze-mode RAM access: a plain read of +0xA80 or
+///   +0xAA8 machine-checked with nothing set up, a write didn't (P512). It's in the SVD's hole, so `peek`, `read` and
+///   `periph` went around it already (G9566).
+///
+/// The Once layer refuses a read of either on every path unless the command's --raw ([`set_raw_reads`])
+pub const FLEXCAN_NO_READ: &[(u32, u32, &str, &str)] = &[
+    (0x4C, 4, "RXFIR", "a host read of it machine-checks while its ECC RAM word is unwritten since power-on (P514, G9831)"),
+    (0xA80, 0x60, "RXFIR RAM window (+0xA80-0xADF)", "a plain read there machine-checks (P512, G9830)"),
+];
+
+thread_local! {
+    static RAW_READS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// G9830, G9831: let this thread's reads reach FlexCAN RXFIR and its RAM window (a command's --raw, or `periph` asked
+/// for RXFIR by name; the CLI clears it after each command)
+pub fn set_raw_reads(on: bool) {
+    RAW_READS.with(|r| r.set(on));
+}
+
+pub fn raw_reads() -> bool {
+    RAW_READS.with(|r| r.get())
+}
+
+/// The first FlexCAN part ([`FLEXCAN_NO_READ`]) that `addr..addr + bytes` touches: its address, block, what and why
+pub fn flexcan_no_read_5777c(addr: u32, bytes: u64) -> Option<(u32, &'static str, &'static str, &'static str)> {
+    let (lo, hi) = (addr as u64, addr as u64 + bytes.max(1));
+    FLEXCAN_5777C.iter().flat_map(|(base, b)| FLEXCAN_NO_READ.iter().map(move |(o, n, w, y)| (base + o, *n, *b, *w, *y))).find(|(a, n, ..)| lo < *a as u64 + *n as u64 && hi > *a as u64).map(|(a, _, b, w, y)| (a, b, w, y))
+}
+
 pub fn no_bus() -> Option<String> {
     NO_BUS.with(|n| n.borrow().clone())
 }
@@ -951,6 +987,18 @@ impl<J: Jtag> Once<J> {
             return Err(Error::Refused(format!("{what} at {addr:#010x}: Dory never reads or writes the CSE ({lo:#010x}-{:#010x}) on an MPC5777C (G4, G9564)", hi - 1)));
         }
         Ok(())
+    }
+
+    /// G9830, G9831: Err (Refused) for a read that touches FlexCAN RXFIR or its RAM window ([`FLEXCAN_NO_READ`]) on a
+    /// core with EDBSR (the MPC5777C's), unless the command's --raw set [`set_raw_reads`]
+    pub fn window_ok(&self, addr: u32, bytes: u64, what: &str) -> Result<(), Error> {
+        if !self.has_edbsr() || raw_reads() {
+            return Ok(());
+        }
+        match flexcan_no_read_5777c(addr, bytes) {
+            Some((a, b, w, y)) => Err(Error::Refused(format!("{what} at {addr:#010x}: Dory doesn't read {b} {w} ({a:#010x}) on an MPC5777C: {y}; `e200 peek` and `e200 read` read it with --raw"))),
+            None => Ok(()),
+        }
     }
 
     /// Err (Refused) when [`NO_BUS`] is set: `what` is the access asked for. Under DORY_FAKE_STRICT (tests/cli.rs)
@@ -1270,6 +1318,7 @@ impl<J: Jtag> Once<J> {
     pub fn read_words(&mut self, addr: u32, n: usize) -> Result<Vec<u32>, Error> {
         self.bus_ok("read_words")?;
         self.g4_ok(addr, 4 * n as u64, "read_words")?;
+        self.window_ok(addr, 4 * n as u64, "read_words")?;
         if n >= crate::e200_fast::MIN_WORDS {
             if let Some(r) = crate::e200_fast::read_words(self, addr, n) {
                 return r;
@@ -1282,6 +1331,7 @@ impl<J: Jtag> Once<J> {
     pub fn read_words_slow(&mut self, addr: u32, n: usize) -> Result<Vec<u32>, Error> {
         self.bus_ok("read_words_slow")?;
         self.g4_ok(addr, 4 * n as u64, "read_words_slow")?;
+        self.window_ok(addr, 4 * n as u64, "read_words_slow")?;
         if addr & 3 != 0 {
             return Err(err(format!("{addr:#010x} isn't word aligned")));
         }
@@ -1479,6 +1529,7 @@ impl<J: Jtag> Once<J> {
     pub fn read_bytes(&mut self, addr: u32, len: usize) -> Result<Vec<u8>, Error> {
         self.bus_ok("read_bytes")?;
         self.g4_ok(addr, len as u64, "read_bytes")?;
+        self.window_ok(addr, len as u64, "read_bytes")?;
         let start = addr & !3;
         let end = (addr as u64 + len as u64 + 3) & !3;
         let n = ((end - start as u64) / 4) as usize;

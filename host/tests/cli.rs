@@ -115,6 +115,36 @@ e200 status
     w("audit-hw/mpc5777c.protocols.toml", b"device = \"MPC5777C\"\nprotocols_files = [\"rules.toml\"]\n");
     w("audit-hw/rules.toml", b"[field_constraints]\n\"MODY.CR.EN\" = { never = true, when_value = 1, cite = \"G9218 fixture\" }\n\"CRC.CFG1.POLYG\" = { never = true, when_value = 3, cite = \"ERR007116\" }\n\"CRC.ST.K\" = { only = [1, 2], fix = \"K 1 or 2\" }\n\"CRC.CFG1.INV\" = { requires = \"CFG1.POLYG==1\" }\n[peripherals.MODZ]\ntransitions = [{ from = \"Running\", to = \"Halted\", on = \"write SIU.HLT1.MODY=1 && SIU.HLT1.MODW=1\" }]\n[peripherals.MODV]\ntransitions = [{ from = \"Running\", to = \"Halted\", on = \"write SIU.HLT1.MODY=1 && SIU.HLT1.MODU=1\" }]\n");
     w("audit-hw/svd/nxp/MPC5777C.svd", b"<peripheral>\n<name>CRC</name>\n<baseAddress>0xC3F800B4</baseAddress>\n<registers>\n<register>\n<name>CFG1</name>\n<addressOffset>0x0</addressOffset>\n<size>32</size>\n<resetValue>0x00000000</resetValue>\n<fields>\n<field>\n<name>POLYG</name>\n<bitOffset>2</bitOffset>\n<bitWidth>2</bitWidth>\n</field>\n<field>\n<name>INV</name>\n<bitOffset>5</bitOffset>\n<bitWidth>1</bitWidth>\n</field>\n</fields>\n</register>\n<register>\n<name>ST</name>\n<addressOffset>0x6</addressOffset>\n<size>16</size>\n<resetValue>0x0003</resetValue>\n<fields>\n<field>\n<name>K</name>\n<bitOffset>0</bitOffset>\n<bitWidth>4</bitWidth>\n</field>\n</fields>\n</register>\n</registers>\n</peripheral>\n<peripheral>\n<name>MODX</name>\n<baseAddress>0xC3F800B4</baseAddress>\n<registers>\n<register>\n<name>MCR</name>\n<addressOffset>0x0</addressOffset>\n<size>32</size>\n<resetValue>0x00000000</resetValue>\n<fields>\n<field>\n<name>MDIS</name>\n<bitOffset>0</bitOffset>\n<bitWidth>1</bitWidth>\n</field>\n</fields>\n</register>\n<register>\n<name>DATA</name>\n<addressOffset>0x4</addressOffset>\n<size>32</size>\n<resetValue>0x00000000</resetValue>\n</register>\n</registers>\n</peripheral>\n<peripheral>\n<name>SIU</name>\n<baseAddress>0xC3F909BC</baseAddress>\n<registers>\n<register>\n<name>HLT1</name>\n<addressOffset>0x0</addressOffset>\n<size>32</size>\n<resetValue>0x00000000</resetValue>\n<fields>\n<field>\n<name>MODY</name>\n<bitOffset>0</bitOffset>\n<bitWidth>1</bitWidth>\n</field>\n<field>\n<name>MODW</name>\n<bitOffset>1</bitOffset>\n<bitWidth>1</bitWidth>\n</field>\n<field>\n<name>MODU</name>\n<bitOffset>2</bitOffset>\n<bitWidth>1</bitWidth>\n</field>\n</fields>\n</register>\n</registers>\n</peripheral>\n<peripheral>\n<name>MODY</name>\n<baseAddress>0xC3F800B4</baseAddress>\n<registers>\n<register>\n<name>CR</name>\n<addressOffset>0x0</addressOffset>\n<size>32</size>\n<resetValue>0x00000000</resetValue>\n<fields>\n<field>\n<name>EN</name>\n<bitOffset>0</bitOffset>\n<bitWidth>1</bitWidth>\n</field>\n</fields>\n</register>\n</registers>\n</peripheral>\n<peripheral>\n<name>MODZ</name>\n<baseAddress>0xC3F800B4</baseAddress>\n<registers>\n<register>\n<name>CR</name>\n<addressOffset>0x0</addressOffset>\n<size>32</size>\n<resetValue>0x00000000</resetValue>\n</register>\n</registers>\n</peripheral>\n<peripheral>\n<name>MODV</name>\n<baseAddress>0xC3F800B4</baseAddress>\n<registers>\n<register>\n<name>CR</name>\n<addressOffset>0x0</addressOffset>\n<size>32</size>\n<resetValue>0x00000000</resetValue>\n</register>\n</registers>\n</peripheral>\n");
+    // a dulse hw folder with FlexCAN_A's MCR, RXFGMASK and RXFIR, for `periph` leaving RXFIR unread (G9831)
+    std::fs::create_dir_all(d.join("can-hw/svd/nxp")).unwrap();
+    w("can-hw/mpc5777c.protocols.toml", b"device = \"MPC5777C\"
+protocols_files = []
+");
+    w("can-hw/svd/nxp/MPC5777C.svd", b"<peripheral>
+<name>FLEXCAN_A</name>
+<baseAddress>0xFFFC0000</baseAddress>
+<registers>
+<register>
+<name>MCR</name>
+<addressOffset>0x0</addressOffset>
+<size>32</size>
+<resetValue>0x5980000F</resetValue>
+</register>
+<register>
+<name>RXFGMASK</name>
+<addressOffset>0x48</addressOffset>
+<size>32</size>
+<resetValue>0x00000000</resetValue>
+</register>
+<register>
+<name>RXFIR</name>
+<addressOffset>0x4C</addressOffset>
+<size>32</size>
+<resetValue>0x00000000</resetValue>
+</register>
+</registers>
+</peripheral>
+");
     // a dulse hw folder for `e200 intc` (G8865), its enables laid over words the fake has: A's reads 1 (live), B's 0 (a
     // priority, not enabled), C's 1 with PRI 0, D's on DSPI_A.TCR, which the fake has no model of (bus error: unread), E's on IACKR_PRC0, which must
     // never be read (the fake bus-errors one, so a read would show as INTC in the bus errors)
@@ -1703,6 +1733,53 @@ fn e200z7_warns_when_ncf9_has_a_reaction() {
     assert!(!warned(&["e200", "status", "--no-bus", "--fake", "e200z7-ncf9", "--tap-enable", "GP8", "--khz", "1000"]), "--no-bus reads nothing");
     assert!(warned(&["e200", "safety", "--fake", "e200z7-ncf9", "--khz", "1000"]));
     assert!(warned(&["e200", "safety", "--armed", "--fake", "e200z7-ncf9", "--khz", "1000"]));
+}
+
+/// G9830, G9831: FlexCAN's RXFIR (+0x4C; a host read machine-checks while its RAM word is unwritten, P514) and its RAM
+/// window (+0xA80-0xADF; a plain read machine-checks, P512) aren't read on the MPC5777C: `peek` and `read` go around
+/// both (the window as reserved, it has no register in the SVD), the raw read paths are refused, `periph` leaves
+/// RXFIR out of a block and the survey but reads it, with a warning, when named, and --raw reads it (the fake's bus
+/// error). The strict fake stops on any other read of either, so no panic means none was made
+#[test]
+fn e200z7_flexcan_rxfir_and_its_window_are_not_read() {
+    let o = dory(&["e200", "peek", "0xfffc0a7c", "3", "--fake", "e200z7", "--khz", "1000", "--json"]);
+    assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+    let j: serde_json::Value = serde_json::from_str(&o.stdout).unwrap();
+    // the window sits in the SVD's hole after the RXIMRs (+0x980-0xADF), all of it gone around
+    assert_eq!(j["result"]["reserved"], serde_json::json!(["0xfffc0a7c", "0xfffc0a80", "0xfffc0a84"]), "{}", o.stdout);
+    let o = dory(&["e200", "read", "0xc3e64aa8", "8", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(o.code == 0 && format!("{}{}", o.stdout, o.stderr).contains("0xc3e64aa8 (FLEXCAN_D)"), "{}{}", o.stdout, o.stderr);
+    let o = dory(&["e200", "peek", "0xfffc0044", "3", "--fake", "e200z7", "--khz", "1000", "--json"]);
+    assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+    let j: serde_json::Value = serde_json::from_str(&o.stdout).unwrap();
+    assert_eq!(j["result"]["rxfir"], serde_json::json!(["0xfffc004c"]), "{}", o.stdout);
+    assert!(j["result"]["words"][2].is_null() && j["result"]["words"][1] == "0x00000000", "{}", o.stdout);
+    let o = dory(&["e200", "peek", "0xfffc0048", "2", "--fake", "e200z7", "--khz", "1000"]);
+    let all = format!("{}{}", o.stdout, o.stderr);
+    assert!(o.code == 0 && all.contains("0xfffc004c: (FlexCAN RXFIR, not read: G9831)") && all.contains("read around 0xfffc004c (FLEXCAN_A RXFIR)"), "{all}");
+    for (args, g) in [
+        (&["e200", "nexus", "read", "0xfffc0aa8", "4"][..], "G9830"),
+        (&["e200", "peek", "0xfffc4a80", "--view", "nexus"], "G9830"),
+        (&["e200", "sample", "0xfffc0a80", "--count", "1"], "G9830"),
+        (&["e200", "nexus", "read", "0xfffc4048", "8"], "G9831"),
+        (&["e200", "peek", "0xc3e6004c", "--view", "nexus"], "G9831"),
+        (&["e200", "peek", "0xfffc004c", "--view", "bypass"], "G9831"),
+        (&["e200", "poke", "0xfffc004c", "0"], "G9831"),
+    ] {
+        let o = dory(&[args, &["--fake", "e200z7", "--khz", "1000", "--json"]].concat());
+        assert!(o.code != 0 && o.stdout.contains(g) && !o.stderr.contains("panicked"), "{args:?}: {}{}", o.stdout, o.stderr);
+    }
+    // --raw reads RXFIR: the fake bus-errors it as the board does with the word unwritten, and doesn't stop
+    let o = dory(&["e200", "peek", "0xfffc404c", "--raw", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(o.code != 0 && !o.stderr.contains("panicked") && !o.stderr.contains("G9831"), "{}{}", o.stdout, o.stderr);
+    let t = dory(&["e200", "periph", "flexcan_a", "--model", "can-hw", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.code == 0 && t.stdout.contains("FLEXCAN_A.RXFIR              0xfffc004c  not read: FLEXCAN_A RXFIR: a host read") && t.stdout.contains("`periph FLEXCAN_A.RXFIR` reads it by name") && t.stdout.contains("FLEXCAN_A.RXFGMASK           0xfffc0048  0x00000000"), "{}{}", t.stdout, t.stderr);
+    let t = dory(&["e200", "periph", "--survey", "--model", "can-hw", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.code == 0 && t.stdout.contains("RXFIR not read (its host read can machine-check, G9831)") && !t.stderr.contains("panicked"), "{}{}", t.stdout, t.stderr);
+    // by name: read, with a warning (the fake's word is unwritten, so the read errors, and nothing stops)
+    let t = dory(&["e200", "periph", "flexcan_a.rxfir", "--model", "can-hw", "--fake", "e200z7", "--khz", "1000"]);
+    let all = format!("{}{}", t.stdout, t.stderr);
+    assert!(all.contains("FLEXCAN_A.RXFIR read because you named it") && !all.contains("panicked") && !t.stdout.contains("not read: FLEXCAN_A RXFIR"), "{all}");
 }
 
 /// G9568: `poke` and `load` refuse a range with a reserved word in it unless --raw (a core store there can machine-check

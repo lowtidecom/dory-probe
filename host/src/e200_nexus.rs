@@ -130,6 +130,7 @@ impl<J: Jtag> Once<J> {
     pub fn nexus_read_words(&mut self, addr: u32, n: usize, size: Size) -> Result<Vec<u32>, Error> {
         self.bus_ok("nexus_read_words")?;
         self.g4_ok(addr, 4 * n as u64, "nexus_read_words")?;
+        self.window_ok(addr, 4 * n as u64, "nexus_read_words")?;
         let w = size.words();
         if !addr.is_multiple_of(4 * w as u32) || !n.is_multiple_of(w) {
             return Err(err(format!("{addr:#010x}, {n} words: not aligned to the access size")));
@@ -195,6 +196,7 @@ impl<J: Jtag> Once<J> {
         self.bus_ok("nexus_read_each")?;
         for a in addrs {
             self.g4_ok(*a, 4, "nexus_read_each")?;
+            self.window_ok(*a, 4, "nexus_read_each")?;
         }
         if addrs.iter().any(|a| a & 3 != 0) {
             return Err(err("a word read that isn't word aligned"));
@@ -261,6 +263,9 @@ impl<J: Jtag> Once<J> {
     pub fn nexus_sub_raw(&mut self, addr: u32, bytes: u32, write: Option<u32>) -> Result<u32, Error> {
         self.bus_ok("nexus_sub_raw")?;
         self.g4_ok(addr, bytes as u64, "nexus_sub_raw")?;
+        if write.is_none() {
+            self.window_ok(addr, bytes as u64, "nexus_sub_raw")?;
+        }
         let sz = match bytes {
             1 => 0,
             2 => 1 << 27,
@@ -613,7 +618,7 @@ impl<J: Jtag> Once<J> {
             return Some(Err(e));
         }
         for (a, n) in blocks {
-            if let Err(e) = self.g4_ok(*a, 4 * *n as u64, "nexus_sample_engine") {
+            if let Err(e) = self.g4_ok(*a, 4 * *n as u64, "nexus_sample_engine").and_then(|()| self.window_ok(*a, 4 * *n as u64, "nexus_sample_engine")) {
                 return Some(Err(e));
             }
         }
@@ -1055,6 +1060,39 @@ mod tests {
     fn the_z7_fake_stops_on_a_560xb_address() {
         let mut o = z7();
         let _ = o.nexus_read_words(crate::e200_debug::RGM_FES, 1, Size::Word);
+    }
+
+    /// G9830, G9831: a read of FlexCAN RXFIR (+0x4C) or its RAM window (+0xA80-0xADF), A to D, is refused in the Once
+    /// layer at every read entry point; the documented words either side read; --raw lets a read through (the fake
+    /// bus-errors RXFIR as never written)
+    #[test]
+    fn flexcan_rxfir_and_its_window_are_refused_before_the_probe() {
+        let mut o = z7();
+        for r in [
+            o.nexus_read_words(0xFFFC_0A80, 1, Size::Word).map(|_| ()),
+            o.nexus_read_words(0xFFFC_0A70, 8, Size::Word).map(|_| ()),
+            o.nexus_read_words(0xFFFC_0AA8, 2, Size::Double).map(|_| ()),
+            o.nexus_read_words(0xFFFC_404C, 1, Size::Word).map(|_| ()),
+            o.nexus_read_words(0xFFFC_0048, 2, Size::Word).map(|_| ()),
+            o.nexus_read_each(&[0xFFFC_0000, 0xC3E6_4ADC]).map(|_| ()),
+            o.nexus_read_each(&[0xC3E6_004C]).map(|_| ()),
+            o.nexus_sub_raw(0xFFFC_4AA9, 1, None).map(|_| ()),
+            o.nexus_sub_raw(0xFFFC_004F, 1, None).map(|_| ()),
+        ] {
+            assert!(matches!(&r, Err(Error::Refused(m)) if m.contains("G9830") || m.contains("G9831")), "{r:?}");
+        }
+        assert_eq!(o.nexus_read_words(0xFFFC_0048, 1, Size::Word).unwrap(), vec![0], "control: RXFGMASK reads");
+        use crate::e200::flexcan_no_read_5777c as nr;
+        assert!(nr(0xFFFC_0A7C, 4).is_none() && nr(0xFFFC_0AE0, 4).is_none() && nr(0xFFFC_0050, 4).is_none());
+        assert_eq!(nr(0xFFFC_0ADC, 4).map(|x| x.1), Some("FLEXCAN_A"));
+        assert_eq!(nr(0xC3E6_404C, 4).map(|x| (x.0, x.2)), Some((0xC3E6_404C, "RXFIR")));
+        crate::e200::set_raw_reads(true);
+        let r = o.nexus_read_words(0xFFFC_404C, 1, Size::Word);
+        crate::e200::set_raw_reads(false);
+        assert!(r.is_err() && !matches!(r, Err(Error::Refused(_))), "{r:?}");
+        o.halt().unwrap();
+        assert!(matches!(o.read_words(0xC3E6_0A80, 1), Err(Error::Refused(m)) if m.contains("G9830")));
+        assert!(matches!(o.read_bytes(0xFFFC_004E, 1), Err(Error::Refused(m)) if m.contains("G9831")));
     }
 
     /// G9564: a CSE access is refused in the Once layer before any scan, every entry point; a raw RWA/RWCS access

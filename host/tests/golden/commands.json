@@ -13597,7 +13597,7 @@
               "type": "one of nexus|bypass|cached|mmu"
             },
             {
-              "help": "an MPC5777C: read reserved offsets too (no register there in the SVD; a halted core's load from one can machine-check it, P461)",
+              "help": "an MPC5777C: read reserved offsets too (no register there in the SVD; a halted core's load from one can machine-check it, P461), and FlexCAN RXFIR and its RAM window +0xA80-0xADF (a host read of either can machine-check, G9830, G9831)",
               "how": "flag",
               "name": "--raw",
               "type": "text"
@@ -13708,7 +13708,7 @@
               "type": "number"
             },
             {
-              "help": "an MPC5777C: write reserved offsets too (no register there in the SVD; a core access to one can machine-check it, P461)",
+              "help": "an MPC5777C: write reserved offsets too (no register there in the SVD; a core access to one can machine-check it, P461), and read them back, FlexCAN RXFIR and its RAM window included (G9830, G9831)",
               "how": "flag",
               "name": "--raw",
               "type": "text"
@@ -13825,7 +13825,7 @@
               "type": "file"
             },
             {
-              "help": "an MPC5777C: read reserved offsets too (no register there in the SVD; a halted core's load from one can machine-check it, P461)",
+              "help": "an MPC5777C: read reserved offsets too (no register there in the SVD; a halted core's load from one can machine-check it, P461), and FlexCAN RXFIR and its RAM window +0xA80-0xADF (a host read of either can machine-check, G9830, G9831)",
               "how": "flag",
               "name": "--raw",
               "type": "text"
@@ -13936,7 +13936,7 @@
               "type": "address"
             },
             {
-              "help": "an MPC5777C: write reserved offsets too (no register there in the SVD; a core access to one can machine-check it, P461)",
+              "help": "an MPC5777C: write reserved offsets too (no register there in the SVD; a core access to one can machine-check it, P461), and read them back, FlexCAN RXFIR and its RAM window included (G9830, G9831)",
               "how": "flag",
               "name": "--raw",
               "type": "text"

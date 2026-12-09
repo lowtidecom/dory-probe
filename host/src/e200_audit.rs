@@ -76,6 +76,9 @@ pub struct Model {
     pub rm_gates: BTreeSet<String>,
     /// blocks taken out of the model because Dory never touches them on this part ([`NEVER_5777C`]), with why
     pub never: BTreeMap<String, String>,
+    /// PERIPH.REG Dory doesn't read on this part, with why: FlexCAN RXFIR on the MPC5777C (G9831). [`Model::words_for`]
+    /// refuses them, as it does a register with a read effect
+    pub no_read: BTreeMap<String, String>,
 }
 
 /// Blocks Dory never reads or writes on the MPC5777C, whatever the model lists (G4): taken out of the model at load,
@@ -319,6 +322,12 @@ pub fn load(hw: &Path, part: &str) -> Result<Model, String> {
                 m.halt_gate.remove(*b);
                 m.name_gates.remove(*b);
                 m.never.insert(b.to_string(), why.to_string());
+            }
+        }
+        // G9830, G9831: FlexCAN RXFIR (and anything an SVD puts in its RAM window), by address
+        for (k, r) in &m.regs {
+            if let Some((_, b, w, y)) = crate::e200::flexcan_no_read_5777c(r.addr, r.size.div_ceil(8).max(1) as u64) {
+                m.no_read.insert(k.clone(), format!("{b} {w}: {y}"));
             }
         }
     }
@@ -601,7 +610,7 @@ impl Model {
         for name in regs {
             let Some(r) = self.regs.get(name) else { continue };
             let ws: Vec<u32> = ((r.addr & !3)..=((r.addr + r.size.div_ceil(8).max(1) - 1) & !3)).step_by(4).collect();
-            if ws.iter().any(|w| effect_words.contains(w)) {
+            if ws.iter().any(|w| effect_words.contains(w)) || self.no_read.contains_key(name) {
                 refused.insert(name.clone());
             } else {
                 words.extend(ws);
@@ -825,6 +834,16 @@ mod tests {
         assert_eq!(m.field_value("CRC.CFG1.POLYG", &w), Some(3));
         assert_eq!(m.field_value("CRC.CFG1.INV", &w), Some(1));
         assert_eq!(m.field_value("CRC.ST.K", &w), Some(5), "offset 6 is the word's low half");
+    }
+
+    /// G9831: a register in `no_read` is refused as one with a read effect is
+    #[test]
+    fn words_for_refuses_no_read() {
+        let mut m = model();
+        m.no_read.insert("CRC.ST".into(), "test".into());
+        let (words, refused) = m.words_for(&BTreeSet::from(["CRC.CFG1".to_string(), "CRC.ST".to_string()]));
+        assert_eq!(refused, BTreeSet::from(["CRC.ST".to_string()]));
+        assert_eq!(words, BTreeSet::from([0xFFF6_4000]));
     }
 
     #[test]
