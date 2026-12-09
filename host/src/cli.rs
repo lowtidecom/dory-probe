@@ -178,6 +178,18 @@ pub struct Cmd {
     pub flag_levels: &'static [(&'static str, Level)],
     pub summary: &'static str,
     pub run: Run,
+    /// Whether it runs under `--no-bus` (G9521, G9560)
+    pub no_bus: NoBus,
+}
+
+/// A command's class under `--no-bus` (an eTPU timing window: no bus reads, halts or resets)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoBus {
+    /// Refused before the probe opens: it reads the bus, halts or resets
+    Refused,
+    /// Runs: it uses the JTAGC and OnCE only, and any bus read it would make is left out under the gate (`cores`'s
+    /// INTC CPR). tests/cli.rs runs each of these with `--no-bus` on the fakes, where a gated access stops the test
+    Runs,
 }
 
 impl Cmd {
@@ -938,7 +950,10 @@ pub fn main(table: &'static [Cmd]) {
 
 /// One command line, its lines through [`emit`]; the exit code. What `dory` runs, and what the page runs.
 /// G9532: the commands `--no-bus` lets run, JTAG and OnCE only by G9521's map (no bus access, no core halt on a z7)
-pub const NO_BUS_OK: &[&str] = &["e200 status", "e200 cores", "e200 etpu status", "e200 etpu id", "e200 pcfifo", "e200 profile", "e200 breaks", "e200 nexus reg"];
+/// The commands that run under `--no-bus`, from the table (G9560)
+pub fn no_bus_ok(table: &'static [Cmd]) -> Vec<String> {
+    table.iter().filter(|c| c.no_bus == NoBus::Runs).map(|c| c.name()).collect()
+}
 
 pub fn run(table: &'static [Cmd], args: &[String]) -> i32 {
     let json = args.iter().any(|a| a == "--json");
@@ -977,8 +992,8 @@ pub fn run(table: &'static [Cmd], args: &[String]) -> i32 {
     let mut ctx = Ctx::new(cmd, json, vals, bench);
     // G9532: under --no-bus only the commands G9521 found JTAG/OnCE-only run; the rest are refused in one line before
     // the probe is opened (the gate in the OnCE below is the backstop, for a hidden access in an allowed one)
-    if ctx.flag("--no-bus") && !NO_BUS_OK.contains(&cmd.name().as_str()) {
-        let e = Fail::new("refused_by_policy", format!("refused under --no-bus: {} reads the bus or halts the core (G9521); these run: {}", cmd.name(), NO_BUS_OK.join(", ")));
+    if ctx.flag("--no-bus") && cmd.no_bus != NoBus::Runs {
+        let e = Fail::new("refused_by_policy", format!("refused under --no-bus: {} reads the bus or halts the core (G9521); these run: {}", cmd.name(), no_bus_ok(table).join(", ")));
         if json {
             emit(false, &envelope(&ctx, 0, Some(&e)).to_string());
         } else {
@@ -1036,6 +1051,7 @@ pub fn table_json(table: &'static [Cmd]) -> Value {
                     "summary": c.summary,
                     "level": c.level.name(),
                     "level_note": c.level_note,
+                    "no_bus": c.no_bus == NoBus::Runs,
                     "args": c.all_args().map(|a| json!({
                         "name": a.name,
                         "type": match a.ty { Ty::Num => "number".to_string(), Ty::Addr => "address".into(), Ty::Float => "decimal".into(), Ty::File => "file".into(), Ty::Text => "text".into(), Ty::Khz => "khz".into(), Ty::Choice(c) => format!("one of {}", c.join("|")) },

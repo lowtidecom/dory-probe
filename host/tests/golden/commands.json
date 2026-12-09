@@ -28,6 +28,7 @@
           "command": "commands",
           "level": "-",
           "level_note": "",
+          "no_bus": false,
           "summary": "every command: its arguments, level and summary"
         },
         {
@@ -102,6 +103,7 @@
           "command": "serve",
           "level": "-",
           "level_note": "",
+          "no_bus": false,
           "summary": "a session on JSON lines (stdin, stdout, or a WebSocket with --ws) that holds the probe open: one request a line, one answer a line"
         },
         {
@@ -164,6 +166,7 @@
           "command": "mcp",
           "level": "-",
           "level_note": "",
+          "no_bus": false,
           "summary": "an MCP server on stdio over the same session: about a dozen tools by intent, those the level allows"
         },
         {
@@ -214,6 +217,7 @@
           "command": "list",
           "level": "-",
           "level_note": "",
+          "no_bus": false,
           "summary": "the CMSIS-DAP probes attached, and any Pico in BOOTSEL"
         },
         {
@@ -282,6 +286,7 @@
           "command": "scan",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "the JTAG chain (IDCODEs, IR lengths) and the SWD DP and APs, with no model"
         },
         {
@@ -302,6 +307,7 @@
           "command": "parts list",
           "level": "-",
           "level_note": "",
+          "no_bus": false,
           "summary": "the part files this dory knows (built in, and --parts), and how far each section has been checked"
         },
         {
@@ -334,6 +340,7 @@
           "command": "parts show",
           "level": "-",
           "level_note": "",
+          "no_bus": false,
           "summary": "one part file as dory read it"
         },
         {
@@ -384,6 +391,7 @@
           "command": "info",
           "level": "-",
           "level_note": "",
+          "no_bus": false,
           "summary": "Dory's engine version, its limits, the firmware's commit and op table, the probe's chip"
         },
         {
@@ -434,6 +442,7 @@
           "command": "pads",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "each debug pin pulled up then down by Dory: held by the target, or floating"
         },
         {
@@ -508,6 +517,7 @@
           "command": "doctor",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "the wiring: pins, SWD and JTAG (swapped and moved wires found), the speed sweep, pads, sample point"
         },
         {
@@ -558,6 +568,7 @@
           "command": "bootsel",
           "level": "full",
           "level_note": "",
+          "no_bus": false,
           "summary": "restart the probe into its boot ROM (UF2 drive), to reflash it with no button"
         },
         {
@@ -608,6 +619,7 @@
           "command": "reboot",
           "level": "-",
           "level_note": "",
+          "no_bus": false,
           "summary": "the probe restarts its own firmware: a watchdog reboot, no reflash"
         },
         {
@@ -688,6 +700,7 @@
           "command": "tck-scan",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "find the highest clean debug clock and pick half of it (what --khz auto does)"
         },
         {
@@ -738,6 +751,7 @@
           "command": "tck-cache",
           "level": "-",
           "level_note": "",
+          "no_bus": false,
           "summary": "what --khz auto has kept for this probe (its RAM, or a host file with older firmware)"
         },
         {
@@ -788,6 +802,7 @@
           "command": "tck-cache clear",
           "level": "-",
           "level_note": "",
+          "no_bus": false,
           "summary": "forget it"
         },
         {
@@ -838,6 +853,7 @@
           "command": "lock status",
           "level": "-",
           "level_note": "",
+          "no_bus": false,
           "summary": "the probe's level, what it refuses, the last refusal"
         },
         {
@@ -888,6 +904,7 @@
           "command": "lock show",
           "level": "-",
           "level_note": "",
+          "no_bus": false,
           "summary": "the level and the dangerous list the probe keeps"
         },
         {
@@ -950,6 +967,7 @@
           "command": "lock set",
           "level": "-",
           "level_note": "",
+          "no_bus": false,
           "summary": "lower the probe's level (no button)"
         },
         {
@@ -1012,6 +1030,7 @@
           "command": "lock raise",
           "level": "full",
           "level_note": "",
+          "no_bus": false,
           "summary": "ask to raise it: somebody presses the probe's BOOTSEL button within N s"
         },
         {
@@ -1092,6 +1111,7 @@
           "command": "uart read",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "what the target sends on a UART, from the probe's tap, with the probe's microsecond times"
         },
         {
@@ -1202,6 +1222,7 @@
           "command": "la capture",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "a logic-analyser capture of the probe's own pins: armed, taken, brought back, decoded (docs/153; RP2350 only)"
         },
         {
@@ -1282,6 +1303,7 @@
           "command": "la arm",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "a capture armed, to read after a transaction (in a `dory serve` session)"
         },
         {
@@ -1368,6 +1390,7 @@
           "command": "la read",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "the capture `la arm` started, back from the probe"
         },
         {
@@ -1424,6 +1447,7 @@
           "command": "la decode",
           "level": "-",
           "level_note": "",
+          "no_bus": false,
           "summary": "a capture file decoded (or written as another format)"
         },
         {
@@ -1492,6 +1516,7 @@
           "command": "uart send",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "send bytes on a UART"
         },
         {
@@ -1572,6 +1597,7 @@
           "command": "uart reset-capture",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "the boot log: the tap armed on the probe, then nRESET pulsed by it, times from the release"
         },
         {
@@ -1730,6 +1756,7 @@
           "command": "trigger",
           "level": "inspect",
           "level_note": "with --poke: debug",
+          "no_bus": false,
           "summary": "a trigger for a glitcher on GP14: N probe clocks after nRESET's release, on a chosen bit of an SWD transaction, or after an edge the target raises on GP15, all counted in PIO"
         },
         {
@@ -1798,6 +1825,7 @@
           "command": "uart selftest",
           "level": "-",
           "level_note": "",
+          "no_bus": false,
           "summary": "the UART's own loopback inside the probe: every byte back in the tap?"
         },
         {
@@ -1872,6 +1900,7 @@
           "command": "read",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "a fast read through the engine (block reads, split at 1 KB)"
         },
         {
@@ -1940,6 +1969,7 @@
           "command": "peek",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "read a word"
         },
         {
@@ -2014,6 +2044,7 @@
           "command": "poke",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "write a word"
         },
         {
@@ -2076,6 +2107,7 @@
           "command": "halt",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "halt the core; its pc"
         },
         {
@@ -2138,6 +2170,7 @@
           "command": "go",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "resume the core"
         },
         {
@@ -2212,6 +2245,7 @@
           "command": "step",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "single-step, halting first"
         },
         {
@@ -2274,6 +2308,7 @@
           "command": "regs",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "the core registers (halted for the read and resumed, if it was running)"
         },
         {
@@ -2336,6 +2371,7 @@
           "command": "why",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "the core's state, DFSR, and the breakpoints and watchpoints set"
         },
         {
@@ -2404,6 +2440,7 @@
           "command": "cont",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "resume and wait for a halt (exit 3 if it is still running)"
         },
         {
@@ -2478,6 +2515,7 @@
           "command": "reset",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "reset the target"
         },
         {
@@ -2558,6 +2596,7 @@
           "command": "bp",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "FPB breakpoints"
         },
         {
@@ -2662,6 +2701,7 @@
           "command": "wp",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "DWT watchpoints"
         },
         {
@@ -2742,6 +2782,7 @@
           "command": "watch",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "words read on the probe while the core runs; only changes come back, timestamped"
         },
         {
@@ -2822,6 +2863,7 @@
           "command": "capture",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "a write watchpoint; at each hit the engine reads PC, LR, r0-r3 and the word and resumes"
         },
         {
@@ -2908,6 +2950,7 @@
           "command": "profile",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "DWT_PCSR sampled on the probe into a histogram"
         },
         {
@@ -2988,6 +3031,7 @@
           "command": "faults",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "a vector catch on HardFault: CFSR, HFSR, the fault addresses and the stacked frame"
         },
         {
@@ -3068,6 +3112,7 @@
           "command": "run-ram",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "load an image into RAM and run it from its vector table"
         },
         {
@@ -3148,6 +3193,7 @@
           "command": "stub",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "load a stub into RAM and call its exports in order; r0 of each"
         },
         {
@@ -3252,6 +3298,7 @@
           "command": "pins",
           "level": "pintest",
           "level_note": "",
+          "no_bus": false,
           "summary": "the pull pass and the walking test through the core (docs/144)"
         },
         {
@@ -3326,6 +3373,7 @@
           "command": "pins find",
           "level": "full",
           "level_note": "",
+          "no_bus": false,
           "summary": "which listed pins SWD (then JTAG) is on, JTAGulator style; drives every listed pin, so wire through ~100 R"
         },
         {
@@ -3388,6 +3436,7 @@
           "command": "rom",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "each MEM-AP's ROM table, walked"
         },
         {
@@ -3534,6 +3583,7 @@
           "command": "flash",
           "level": "debug",
           "level_note": "an e200's shadow sector and OTP: full",
+          "no_bus": false,
           "summary": "the flash, by the part file's sectors and routine: reads first, skips what is there, erases only what changes, verifies"
         },
         {
@@ -3632,6 +3682,7 @@
           "command": "flash plan",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "what `dory flash` would erase and program (a Cortex-M's with the plan's hash; a C55's read over Nexus); nothing written, the core left running"
         },
         {
@@ -3730,6 +3781,7 @@
           "command": "flash verify",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "the flash against a file"
         },
         {
@@ -3858,6 +3910,7 @@
           "command": "flash erase",
           "level": "debug",
           "level_note": "an e200's shadow sector: full",
+          "no_bus": false,
           "summary": "whole sectors, by the part file's routine"
         },
         {
@@ -3962,6 +4015,7 @@
           "command": "flash crc",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "the target's CRC-32 of a range, by the routine (an e200's), after a reset into debug"
         },
         {
@@ -4036,6 +4090,7 @@
           "command": "swo",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "SWO in UART mode, ITM port 0, to the Dory data port (the pin routed by the part file's [trace])"
         },
         {
@@ -4098,6 +4153,7 @@
           "command": "swo off",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "the Dory data port back to RTT"
         },
         {
@@ -4214,6 +4270,7 @@
           "command": "check",
           "level": "inspect",
           "level_note": "with the pin pass: pintest",
+          "no_bus": false,
           "summary": "a board's quick status with no test: the wire, the core, the pins, the boundary TAP"
         },
         {
@@ -4246,6 +4303,7 @@
           "command": "pkg show",
           "level": "-",
           "level_note": "",
+          "no_bus": false,
           "summary": "the part's package: each pad's number, name, kind and place (no probe)"
         },
         {
@@ -4356,6 +4414,7 @@
           "command": "pkg get",
           "level": "inspect",
           "level_note": "with --setup: pintest",
+          "no_bus": false,
           "summary": "each pad's level and mode, by the core's registers or by SAMPLE; nothing written (but --setup's clocks, put back)"
         },
         {
@@ -4430,6 +4489,7 @@
           "command": "pkg take",
           "level": "pintest",
           "level_note": "",
+          "no_bus": false,
           "summary": "a session's hold (the page's Take control): the core halted and the ports' clocks on until pkg release or the session ends"
         },
         {
@@ -4498,6 +4558,7 @@
           "command": "pkg release",
           "level": "pintest",
           "level_note": "",
+          "no_bus": false,
           "summary": "the session's hold put back (every register, the clocks, the core resumed if it ran); or one a dead process left"
         },
         {
@@ -4614,6 +4675,7 @@
           "command": "pkg set",
           "level": "pintest",
           "level_note": "",
+          "no_bus": false,
           "summary": "set pins (input with the pull up, down or off; output high or low), read back, then put everything back"
         },
         {
@@ -4718,6 +4780,7 @@
           "command": "pkg cross",
           "level": "pintest",
           "level_note": "",
+          "no_bus": false,
           "summary": "each pin set by the core and read by SAMPLE, then driven by EXTEST and read back: the two back ends against each other"
         },
         {
@@ -4900,6 +4963,7 @@
           "command": "bus i2c",
           "level": "pintest",
           "level_note": "",
+          "no_bus": false,
           "summary": "I2C master: write, then read after a repeated start (the target's own I2C, or bit-banged)"
         },
         {
@@ -5046,6 +5110,7 @@
           "command": "bus i2c-scan",
           "level": "pintest",
           "level_note": "",
+          "no_bus": false,
           "summary": "which I2C addresses 0x08-0x77 ACK"
         },
         {
@@ -5240,6 +5305,7 @@
           "command": "bus spi",
           "level": "pintest",
           "level_note": "",
+          "no_bus": false,
           "summary": "SPI master (mode 0) on four pins: the target's own SPI, or bit-banged"
         },
         {
@@ -5380,6 +5446,7 @@
           "command": "bus uart",
           "level": "pintest",
           "level_note": "",
+          "no_bus": false,
           "summary": "a UART transmitter (8N1) on one pin: the target's own USART, or bit-banged (not boundary scan)"
         },
         {
@@ -5454,6 +5521,7 @@
           "command": "bs length",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "the boundary register's length, by shifting"
         },
         {
@@ -5534,6 +5602,7 @@
           "command": "bs sample",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "SAMPLE: each pin's level"
         },
         {
@@ -5626,6 +5695,7 @@
           "command": "bs ir",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "every instruction's register length, on each TAP"
         },
         {
@@ -5718,6 +5788,7 @@
           "command": "bs survey",
           "level": "pintest",
           "level_note": "",
+          "no_bus": false,
           "summary": "the CPU's input register against SAMPLE, pulled up then down"
         },
         {
@@ -5810,6 +5881,7 @@
           "command": "bs pulls-off",
           "level": "pintest",
           "level_note": "",
+          "no_bus": false,
           "summary": "how long floating pins keep a level with SAMPLE loaded"
         },
         {
@@ -5920,6 +5992,7 @@
           "command": "bs pins",
           "level": "pintest",
           "level_note": "",
+          "no_bus": false,
           "summary": "the pull pass and walking test through the adapter"
         },
         {
@@ -6024,6 +6097,7 @@
           "command": "bs measure",
           "level": "pintest",
           "level_note": "",
+          "no_bus": false,
           "summary": "learn the cell map from the chain: each pin's input, output and control cells"
         },
         {
@@ -6116,6 +6190,7 @@
           "command": "bs drive",
           "level": "pintest",
           "level_note": "",
+          "no_bus": false,
           "summary": "EXTEST: drive pins and read them back"
         },
         {
@@ -6214,6 +6289,7 @@
           "command": "bs toggle",
           "level": "pintest",
           "level_note": "",
+          "no_bus": false,
           "summary": "EXTEST: toggle a pin, host-driven and on the probe, and compare"
         },
         {
@@ -6252,6 +6328,7 @@
           "command": "bs write-bsdl",
           "level": "-",
           "level_note": "",
+          "no_bus": false,
           "summary": "a BSDL from a measured map, with nothing in it that wasn't measured (no probe)"
         },
         {
@@ -6284,6 +6361,7 @@
           "command": "bs diff",
           "level": "-",
           "level_note": "",
+          "no_bus": false,
           "summary": "a measured BSDL against a reference, by cell and by port (no probe)"
         },
         {
@@ -6340,6 +6418,7 @@
           "command": "e200 doctor",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "the JTAGC, the OnCE hand-over, the core, SRAM, and the speed sweep"
         },
         {
@@ -6432,6 +6511,7 @@
           "command": "e200 id",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "the JTAGC IDCODE, OnCE JTAG ID, the MIDR and the flash configuration (SIUL MIDR1/2 and PFCR0; the MPC5777C's SIU_MIDR and PFCR1)"
         },
         {
@@ -6536,6 +6616,7 @@
           "command": "e200 status",
           "level": "inspect",
           "level_note": "",
+          "no_bus": true,
           "summary": "the OSR, and the CPUSCR if halted"
         },
         {
@@ -6640,6 +6721,7 @@
           "command": "e200 halt",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "halt the core"
         },
         {
@@ -6738,6 +6820,7 @@
           "command": "e200 go",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "resume the core"
         },
         {
@@ -6854,6 +6937,7 @@
           "command": "e200 step",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "single-step"
         },
         {
@@ -6946,6 +7030,7 @@
           "command": "e200 regs",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "the GPRs, CR, LR, CTR, XER and the exception SPRs"
         },
         {
@@ -7044,6 +7129,7 @@
           "command": "e200 spr",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "read one SPR of the halted core (a stuffed mfspr)"
         },
         {
@@ -7148,6 +7234,7 @@
           "command": "e200 set-spr",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "write one SPR of the halted core (a stuffed mtspr), read back"
         },
         {
@@ -7246,6 +7333,7 @@
           "command": "e200 set-pc",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "set the pc of the halted core"
         },
         {
@@ -7374,6 +7462,7 @@
           "command": "e200 reset",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "reset the part"
         },
         {
@@ -7472,6 +7561,7 @@
           "command": "e200 break",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "an IAC breakpoint (kept until clear; a --tlr keeps it too, TL37)"
         },
         {
@@ -7594,6 +7684,7 @@
           "command": "e200 watchpoint",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "a DAC watchpoint; with --value, an e200z7's data value compare as well (DVC1-2)"
         },
         {
@@ -7692,6 +7783,7 @@
           "command": "e200 clear",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "clear breakpoints and watchpoints"
         },
         {
@@ -7784,6 +7876,7 @@
           "command": "e200 breaks",
           "level": "inspect",
           "level_note": "",
+          "no_bus": true,
           "summary": "the breakpoints and watchpoints set"
         },
         {
@@ -7882,6 +7975,7 @@
           "command": "e200 wait",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "wait for a halt (exit 3 if still running)"
         },
         {
@@ -7980,6 +8074,7 @@
           "command": "e200 clocks",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "the core clock from the registers (MPC5606BK ME/CGM, MPC5777C SIU/PLLDIG), measured with the STM, and the crystal it implies"
         },
         {
@@ -8072,6 +8167,7 @@
           "command": "e200 faults",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "the exception registers and the reset flags"
         },
         {
@@ -8188,6 +8284,7 @@
           "command": "e200 profile",
           "level": "inspect",
           "level_note": "",
+          "no_bus": true,
           "summary": "where the core spends its time: on an e200z7 its latest branch targets from the PC FIFO, the core never stopped; otherwise PC samples, each by halting it"
         },
         {
@@ -8298,6 +8395,7 @@
           "command": "e200 top",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "an MPC5777C: both cores' latest branch targets (PC FIFO) and eTPU engine A's channel in service (CSSR), sampled together, nothing halted; the loop runs on the probe"
         },
         {
@@ -8420,6 +8518,7 @@
           "command": "e200 pmc",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "an e200z7's performance monitor: its registers, or with --events a count with the core running, or with --latch the time to the Nth event (halts only to set up and to read the end)"
         },
         {
@@ -8530,6 +8629,7 @@
           "command": "e200 ecc-inject",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "an MPC5777C: an ECC error in code flash on purpose, by programming a doubleword twice, then read over Nexus and from Core0 with the C55, ERM and FCCU read around each step; refused outside Large 1-31, on a block that isn't blank, or if an FCCU flash/ERM fault would reset the part"
         },
         {
@@ -8628,6 +8728,7 @@
           "command": "e200 pins",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "an MPC5777C: each pad's SIU PCR (function, buffers, pulls), GPDO and GPDI, and the SIU_IMUX registers; over Nexus, nothing halted, nothing written"
         },
         {
@@ -8732,6 +8833,7 @@
           "command": "e200 powercycle",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "an MPC5777C, around a power cycle with Dory left plugged in. pre: checks the firmware pairs with this dory, both nothing halted on Core0 and the safety state, then lets JCOMP (--tap-enable) go, so with the JTAG pins (inputs after every command) nothing of Dory's drives the header. post: the firmware and pairing again, JCOMP up, the part running, SIU_RSR for a power-on, and the NCFs against pre's"
         },
         {
@@ -8842,6 +8944,7 @@
           "command": "e200 pins follow",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "an MPC5777C: which pads follow one pad, to find where a wire goes. Drives only PAD (GPIO, PCR 0x0300), turns on the input buffer of the pads read, toggles PAD and reads every GPDI each time, then puts every PCR and GPDO back as found; the core running, over Nexus. Refuses a pad the image uses (a peripheral function, or OBE already set)"
         },
         {
@@ -8940,6 +9043,7 @@
           "command": "e200 stcu",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "an MPC5777C: what the self-test unit recorded (G9215): SIU_RSR's sources, whether JCOMP was already up, every STCU2 status word with ERR_STAT named, and per side (off-line, on-line) nothing recorded or what is set; over Core0's Nexus, nothing halted"
         },
         {
@@ -9080,6 +9184,7 @@
           "command": "e200 periph",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "an MPC5777C: a block's registers read over Core0's Nexus, the core running, each with its fields from the SVD (G9210). A block its SIU_HLTn bit halts isn't read, nor is a register whose read has a side effect"
         },
         {
@@ -9244,6 +9349,7 @@
           "command": "e200 safety",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "an MPC5777C: lockstep, the FCCU (state by OP3, NCF status by OP10, each set NCF named and its reaction), the ERM channels, PMC and CMU events, SIU_RSR; over Core0's Nexus, nothing halted"
         },
         {
@@ -9348,6 +9454,7 @@
           "command": "e200 safety inject",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "an MPC5777C: fake one NCF through FCCU_NCFF and clear it, its reaction for the run set in CONFIG and put back (never a lock, NMI, EOUT or reset reaction); STAT, IRQ_STAT and the NCF's status bit read in between, over Core0's Nexus"
         },
         {
@@ -9470,6 +9577,7 @@
           "command": "e200 coverage",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "an MPC5777C: which code runs, from both cores' PC FIFOs (all eight targets a read) sampled with nothing halted, by function, against dulse's walk of the image"
         },
         {
@@ -9580,6 +9688,7 @@
           "command": "e200 audit",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "an MPC5777C: the peripheral configuration of a running image, read over Core0's Nexus with nothing halted or written, judged against dulse's field rules (the ones a snapshot can judge: never, only, as_stored)"
         },
         {
@@ -9678,6 +9787,7 @@
           "command": "e200 intc",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "an MPC5777C: the INTC as it stands (vector modes, each core's priority, every source with a priority and which core it goes to), read over Core0's Nexus with nothing halted or written, IACKR never read; with dulse's model, each source's enables too: a priority on a source not enabled, or a source enabled with priority 0"
         },
         {
@@ -9788,6 +9898,7 @@
           "command": "e200 edma",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "an MPC5777C's eDMA: CR, ES with the error channel, the ERQ/INT/ERR/HRS sets and each channel's TCD decoded in the view its bits pick (NBYTES MLNO/MLOFFNO/MLOFFYES, CITER/BITER ELINKNO/YES); over Core0's Nexus, nothing halted"
         },
         {
@@ -9910,6 +10021,7 @@
           "command": "e200 dis",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "VLE disassembly around the pc, read over Nexus (the core keeps running), by binutils' objdump"
         },
         {
@@ -10002,6 +10114,7 @@
           "command": "e200 cores",
           "level": "inspect",
           "level_note": "",
+          "no_bus": true,
           "summary": "an MPC5777C: both cores' state and PC FIFOs (read twice, N ms apart) and INTC's CPR per core, nothing halted or written, so safe on a lockstep Core1 with NCF 42 armed"
         },
         {
@@ -10094,6 +10207,7 @@
           "command": "e200 pcfifo",
           "level": "inspect",
           "level_note": "",
+          "no_bus": true,
           "summary": "an e200z7: the last eight change-of-flow targets, oldest first, read without stopping the core"
         },
         {
@@ -10246,6 +10360,7 @@
           "command": "e200 count",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "an e200z7: count events with the debug counter (DBCR3/DBCNT) while the core runs; halts only to set up and to read the end"
         },
         {
@@ -10356,6 +10471,7 @@
           "command": "e200 sample",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "words read at intervals, halting the core for each"
         },
         {
@@ -10484,6 +10600,7 @@
           "command": "e200 capture",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "a data watchpoint, stores (or loads with --read): pc, lr and the word at each hit (with --end, every access in a range)"
         },
         {
@@ -10600,6 +10717,7 @@
           "command": "e200 once",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "one OnCE register by its select, raw: read, or write and read back"
         },
         {
@@ -10716,6 +10834,7 @@
           "command": "e200 exec",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "run one instruction word on the halted core, as the program (its registers are changed); WBBRlow and the OSR after"
         },
         {
@@ -10820,6 +10939,7 @@
           "command": "e200 nexus reg",
           "level": "debug",
           "level_note": "",
+          "no_bus": true,
           "summary": "one Nexus 3 register through the OnCE (NEXUS3-ACCESS), raw: read, or write and read back; the core isn't stopped"
         },
         {
@@ -10948,6 +11068,7 @@
           "command": "e200 nexus watch",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "an e200z7: Nexus data-trace range 1 as a watchpoint, latched in DC1 through WT/DTSTC; the core never stopped (exit 3 if no hit)"
         },
         {
@@ -11076,6 +11197,7 @@
           "command": "e200 nexus bus-watch",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "an MPC5777C: a bus Nexus client's watchpoint #1 starting data trace (WT), its registers polled for anything that moves (exit 3 if nothing)"
         },
         {
@@ -11198,6 +11320,7 @@
           "command": "e200 gdbserver",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "GDB's remote protocol for one connection: registers, memory, hardware breakpoints, watchpoints (Core0's two DACs), step; an MPC5777C's two cores as threads 1 and 2: Core0 halted and run as usual, Core1 read-only and never halted (--allow-ncf42: both halted and resumed together; --cpu 1: Core1 alone, read-only); `monitor` status, flash, reset [halt], dis, safety, edma [a|b], etpu status [a|b|c]"
         },
         {
@@ -11290,6 +11413,7 @@
           "command": "e200 etpu id",
           "level": "inspect",
           "level_note": "",
+          "no_bus": true,
           "summary": "an MPC5777C: which JTAGC instruction reaches the eTPU Nexus (NDEDI, NSEDI): each candidate client's DID"
         },
         {
@@ -11388,6 +11512,7 @@
           "command": "e200 etpu status",
           "level": "inspect",
           "level_note": "",
+          "no_bus": true,
           "summary": "an MPC5777C eTPU engine through its Nexus (NDEDI): running or halted, DC, DS, and when halted the microPC and CFSR (flags, channel)"
         },
         {
@@ -11492,6 +11617,7 @@
           "command": "e200 etpu halt",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "halt an MPC5777C eTPU engine (DC DBE + DBR) at the end of its microcycle; the halt lasts while the TAP enable does (a session)"
         },
         {
@@ -11608,6 +11734,7 @@
           "command": "e200 etpu step",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "single-step an MPC5777C eTPU engine (halted first if running): the microPC, DS and CFSR after each microcycle"
         },
         {
@@ -11712,6 +11839,7 @@
           "command": "e200 etpu force",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "force one microinstruction into a halted MPC5777C eTPU engine (NDEDI INST): a jump moves the microPC, others leave it; the engine stays halted"
         },
         {
@@ -11858,6 +11986,7 @@
           "command": "e200 etpu break",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "an MPC5777C eTPU instruction or data breakpoint (NDEDI BWC/BWA/BWD), DC DBE on so it halts; the engine halts before the word runs (or the SPRAM access happens). A data breakpoint needs --wait and is cleared at the end"
         },
         {
@@ -11968,6 +12097,7 @@
           "command": "e200 etpu regs",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "an MPC5777C eTPU engine's registers (P, A-D, SR, DIOB, TCR1/2, ERTA/B, TPR, TRR, RAR, MACH/L, CHAN, bases), halted inside a thread: forced into the serviced channel's frame (found by a nonce) and read from SDM, P put back"
         },
         {
@@ -12078,6 +12208,7 @@
           "command": "e200 etpu cbi",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "an MPC5777C eTPU engine's DC CBI: halt it on the device's debug request (off out of reset on the DEVB), DC read back; lasts while the TAP enable does"
         },
         {
@@ -12206,6 +12337,7 @@
           "command": "e200 results",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "a probe's results block (magic, probe id, status, spare, then slots at +0x10 + 4n) read over Core0's Nexus with nothing halted, each slot named from the probe's source"
         },
         {
@@ -12352,6 +12484,7 @@
           "command": "e200 etpu params",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "an MPC5777C eTPU channel's parameter frame, read from SDM over Core0's Nexus with nothing halted (not the engine, not the core): its CnCR's CPBA and function, then the frame, named from --names; raw words without"
         },
         {
@@ -12492,6 +12625,7 @@
           "command": "e200 etpu set",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "write named parameters of a running MPC5777C eTPU channel's frame over Core0's Nexus, then read them back: 24-bit ones through the PSE mirror so the word's top byte is never written, 32-bit ones as words, 8- and 16-bit ones as sub-word Nexus writes"
         },
         {
@@ -12620,6 +12754,7 @@
           "command": "e200 etpu profile",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "an MPC5777C's eTPU engines sampled over Core0's Nexus, nothing halted: the channel in service (CSSR) and its function (CnCR CFS), named from --names; the microPC can't be read while an engine runs"
         },
         {
@@ -12760,6 +12895,7 @@
           "command": "e200 etpu go",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "resume an MPC5777C eTPU engine (DBR, SS clear, CBR; DBE off unless --keep-debug), or run it to a microPC (--to) or an SPRAM access (--data)"
         },
         {
@@ -12876,6 +13012,7 @@
           "command": "e200 nexus read",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "read memory over the Nexus read/write access (RWA/RWCS/RWD), with the core running or halted as it is"
         },
         {
@@ -12992,6 +13129,7 @@
           "command": "e200 nexus sub",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "one 8- or 16-bit Nexus access, RWD shown raw with the word around it (where the Nexus puts a byte or halfword in RWD, G9167)"
         },
         {
@@ -13108,6 +13246,7 @@
           "command": "e200 nexus write",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "write words over the Nexus read/write access, with the core running or halted as it is; read back the same way"
         },
         {
@@ -13218,6 +13357,7 @@
           "command": "e200 peek",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "read words: halting the core for it, except a running e200z7, read over Nexus"
         },
         {
@@ -13322,6 +13462,7 @@
           "command": "e200 poke",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "write words, read back"
         },
         {
@@ -13432,6 +13573,7 @@
           "command": "e200 read",
           "level": "inspect",
           "level_note": "",
+          "no_bus": false,
           "summary": "read bytes: halting the core for it, except a running e200z7, read over Nexus (whole words)"
         },
         {
@@ -13536,6 +13678,7 @@
           "command": "e200 load",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "write a file into RAM and read it back"
         },
         {
@@ -13676,6 +13819,7 @@
           "command": "e200 run-ram",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "load code into RAM and run it"
         },
         {
@@ -13792,6 +13936,7 @@
           "command": "e200 stub",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "load a stub and call its exports in order"
         },
         {
@@ -13938,6 +14083,7 @@
           "command": "e200 trace",
           "level": "debug",
           "level_note": "",
+          "no_bus": false,
           "summary": "reset into debug, load, and step one instruction at a time, recording the state after each"
         }
       ]

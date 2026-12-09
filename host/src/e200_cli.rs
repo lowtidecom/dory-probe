@@ -654,6 +654,10 @@ pub fn profile(ctx: &mut Ctx) -> Result<(), Fail> {
             ctx.put("anywhere", p.anywhere.iter().take(64).map(|(a, c)| json!({"target": hex(*a), "reads": c})).collect::<Vec<_>>());
             return Ok(());
         }
+        // G9560: this way samples by halting the core, which --no-bus forbids: said here, before any halt
+        if let Some(why) = e200::no_bus() {
+            return Err(Fail::new("refused_by_policy", format!("profile: a halt for each sample ({}): refused under --no-bus: {why}", if o.has_edbsr() { "--halt" } else { "no PC FIFO on this core" })));
+        }
         let (h, total) = dbg::profile(o, n, Duration::from_millis(2))?;
         let secs = t.elapsed().as_secs_f64();
         ctx.say(format!("{total} PC samples in {secs:.2} s (each one halts the core for a few ms):"));

@@ -1439,7 +1439,33 @@ fn e200_no_bus_runs_once_commands_and_refuses_the_rest() {
     }
     let z0 = dory(&["e200", "profile", "--samples", "3", "--fake", "e200", "--khz", "1000", "--no-bus"]);
     assert_ne!(z0.code, 0);
-    assert!(z0.stderr.contains("a halt: refused under --no-bus"), "{}", z0.stderr);
+    assert!(z0.stderr.contains("a halt for each sample (no PC FIFO on this core): refused under --no-bus"), "{}", z0.stderr);
+}
+
+/// G9560: every command the table marks as running under `--no-bus` (`dory commands --json`'s no_bus) runs with it
+/// on the z7 fakes, and under DORY_FAKE_STRICT a bus access, halt or reset the gate stops panics: so none is reached.
+/// A new command marked so needs its arguments here
+#[test]
+fn every_no_bus_command_stays_off_the_bus() {
+    let args: &[(&str, &[&str])] = &[("e200 nexus reg", &["0"])];
+    let o = dory(&["commands", "--json"]);
+    let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+    let runs: Vec<String> = j["result"]["commands"].as_array().unwrap().iter().filter(|c| c["no_bus"] == true).map(|c| c["command"].as_str().unwrap().to_string()).collect();
+    assert!(runs.len() >= 8 && runs.contains(&"e200 cores".to_string()), "{runs:?}");
+    for c in &runs {
+        let mut a: Vec<&str> = c.split(' ').collect();
+        if let Some((_, x)) = args.iter().find(|(n, _)| n == c) {
+            a.extend_from_slice(x);
+        }
+        for fake in ["e200z7", "e200z7-etpuoff", "e200z7-ncf42"] {
+            let o = dory(&[&a[..], &["--fake", fake, "--khz", "1000", "--no-bus"]].concat());
+            assert!(!o.stderr.contains("panicked"), "{c} on {fake}: {}", o.stderr);
+            assert_eq!(o.code, 0, "{c} on {fake}: {}{}", o.stdout, o.stderr);
+        }
+    }
+    // control: a command marked so that halts would be caught; `profile --halt` on the z7 is refused up front instead
+    let h = dory(&["e200", "profile", "--halt", "--samples", "2", "--fake", "e200z7", "--khz", "1000", "--no-bus"]);
+    assert!(h.stderr.contains("refused under --no-bus") && !h.stderr.contains("panicked"), "{}", h.stderr);
 }
 
 /// G9535: `e200 cores` on a lockstep Core1 with NCF 42 armed: both cores read running, nothing halted; under

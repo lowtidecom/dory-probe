@@ -5,11 +5,16 @@
 use crate::cli::groups::{CLOCK, E200, PROBE};
 use crate::cli::Level::{self, *};
 use crate::cli::Ty::*;
-use crate::cli::{flag, many, need, opt, pos, pos_any, pos_many, pos_opt, Arg, Cmd, Run};
+use crate::cli::{flag, many, need, opt, pos, pos_any, pos_many, pos_opt, Arg, Cmd, NoBus, Run};
 use crate::{arm_cli as arm, bscan_cli as bs, check_cli, e200_cli as e2, flash_cli as fl, part_cli, tck_cli};
 
 const fn c(path: &'static [&'static str], args: &'static [Arg], groups: &'static [&'static [Arg]], level: Level, summary: &'static str, run: Run) -> Cmd {
-    Cmd { path, args, groups, level, level_note: "", flag_levels: &[], summary, run }
+    Cmd { path, args, groups, level, level_note: "", flag_levels: &[], summary, run, no_bus: NoBus::Refused }
+}
+
+/// A command that runs under `--no-bus`: JTAGC and OnCE only (G9560; tests/cli.rs holds it to that)
+const fn nb(c: Cmd) -> Cmd {
+    Cmd { no_bus: NoBus::Runs, ..c }
 }
 
 const SWD: &[&[Arg]] = &[PROBE, CLOCK];
@@ -153,6 +158,7 @@ pub static TABLE: &[Cmd] = &[
         crate::lock_cli::reset_capture,
     ),
     Cmd {
+        no_bus: NoBus::Refused,
         path: &["trigger"],
         args: &[
             opt("--after-reset", Float, "US", "the delay from nRESET's release, in microseconds (0: the next clock)"),
@@ -252,6 +258,7 @@ pub static TABLE: &[Cmd] = &[
     ),
     c(&["rom"], &[], SWD, Inspect, "each MEM-AP's ROM table, walked", arm::rom),
     Cmd {
+        no_bus: NoBus::Refused,
         path: &["flash"],
         args: &[
             pos("FILE", File, "a binary"),
@@ -277,6 +284,7 @@ pub static TABLE: &[Cmd] = &[
     c(&["flash", "plan"], &[pos("FILE", File, "a binary"), pos("ADDR", Addr, "where in flash"), ROUTINE, VDD], FL, Inspect, "what `dory flash` would erase and program (a Cortex-M's with the plan's hash; a C55's read over Nexus); nothing written, the core left running", fl::plan),
     c(&["flash", "verify"], &[pos("FILE", File, "a binary"), pos("ADDR", Addr, "where in flash"), ROUTINE, VDD], FL, Inspect, "the flash against a file", fl::verify),
     Cmd {
+        no_bus: NoBus::Refused,
         path: &["flash", "erase"],
         args: &[
             pos_many("ADDR", Addr, "a sector's first address (an e200's shadow sector: its base, alone)"),
@@ -307,6 +315,7 @@ pub static TABLE: &[Cmd] = &[
     c(&["swo"], &[opt("--baud", Num, "B", "(1000000)"), opt("--cpu-hz", Num, "H", "the core clock (16000000)")], SWD, Debug, "SWO in UART mode, ITM port 0, to the Dory data port (the pin routed by the part file's [trace])", arm::swo),
     c(&["swo", "off"], &[], SWD, Inspect, "the Dory data port back to RTT", arm::swo_off),
     Cmd {
+        no_bus: NoBus::Refused,
         path: &["check"],
         args: &[
             flag("--pins", "add the pin pull pass on the part file's pins"),
@@ -329,6 +338,7 @@ pub static TABLE: &[Cmd] = &[
     // ---- the package view (docs/152 W8)
     c(&["pkg", "show"], &[pos_opt("PART", Text, "the part (dory parts list); else the package file's"), PKG, opt("--bsdl", File, "", "check the pads against this BSDL's PIN_MAP")], NOPROBE, None, "the part's package: each pad's number, name, kind and place (no probe)", crate::pkg_cli::show),
     Cmd {
+        no_bus: NoBus::Refused,
         path: &["pkg", "get"],
         args: &[
             pos_any("PIN", Text, "pads by name or number (every io pad if none)"),
@@ -406,7 +416,7 @@ pub static TABLE: &[Cmd] = &[
     // ---- an e200 over JTAG and the OnCE
     c(&["e200", "doctor"], &[opt("--khz", Num, "N", "TCK for the checks (1000)")], &[PROBE], Inspect, "the JTAGC, the OnCE hand-over, the core, SRAM, and the speed sweep", e2::doctor),
     c(&["e200", "id"], &[], JT, Inspect, "the JTAGC IDCODE, OnCE JTAG ID, the MIDR and the flash configuration (SIUL MIDR1/2 and PFCR0; the MPC5777C's SIU_MIDR and PFCR1)", e2::id),
-    c(&["e200", "status"], &[BOTH, TB], JT, Inspect, "the OSR, and the CPUSCR if halted", e2::status),
+    nb(c(&["e200", "status"], &[BOTH, TB], JT, Inspect, "the OSR, and the CPUSCR if halted", e2::status)),
     c(&["e200", "halt"], &[BOTH, TB], JT, Inspect, "halt the core", e2::halt),
     c(&["e200", "go"], &[BOTH], JT, Inspect, "resume the core", e2::go),
     c(&["e200", "step"], &[pos_opt("N", Num, "instructions (1)"), flag("--ints", "let interrupts in while stepping (--both always does)"), BOTH, TB], JT, Inspect, "single-step", e2::step),
@@ -431,18 +441,18 @@ pub static TABLE: &[Cmd] = &[
         e2::watchpoint,
     ),
     c(&["e200", "clear"], &[pos_opt("WHAT", Text, "an address, or all (the default)")], JT, Inspect, "clear breakpoints and watchpoints", e2::clear),
-    c(&["e200", "breaks"], &[], JT, Inspect, "the breakpoints and watchpoints set", e2::breaks),
+    nb(c(&["e200", "breaks"], &[], JT, Inspect, "the breakpoints and watchpoints set", e2::breaks)),
     c(&["e200", "wait"], &[opt("--seconds", Float, "", "(10)")], JT, Inspect, "wait for a halt (exit 3 if still running)", e2::wait),
     c(&["e200", "clocks"], &[opt("--seconds", Float, "", "the STM measurement (1)")], JT, Inspect, "the core clock from the registers (MPC5606BK ME/CGM, MPC5777C SIU/PLLDIG), measured with the STM, and the crystal it implies", e2::clocks),
     c(&["e200", "faults"], &[], JT, Inspect, "the exception registers and the reset flags", e2::faults),
-    c(
+    nb(c(
         &["e200", "profile"],
         &[opt("--samples", Num, "N", "(200)"), opt("--gap-ms", Num, "MS", "between PC FIFO reads (2)"), flag("--halt", "an e200z7: halt for each sample, not the PC FIFO"), flag("--host-loop", "the PC FIFO reads looped on the host, not on the probe's engine (slower; for comparison)")],
         JT,
         Inspect,
         "where the core spends its time: on an e200z7 its latest branch targets from the PC FIFO, the core never stopped; otherwise PC samples, each by halting it",
         e2::profile,
-    ),
+    )),
     c(
         &["e200", "top"],
         &[opt("--samples", Num, "N", "(200)"), opt("--gap-ms", Num, "MS", "between samples (2)"), flag("--host-loop", "the sample loop on the host, not on the probe's engine (slower; for comparison)")],
@@ -625,8 +635,8 @@ pub static TABLE: &[Cmd] = &[
         "VLE disassembly around the pc, read over Nexus (the core keeps running), by binutils' objdump",
         e2::dis,
     ),
-    c(&["e200", "cores"], &[], JT, Inspect, "an MPC5777C: both cores' state and PC FIFOs (read twice, 10 ms apart) and INTC's CPR per core, nothing halted or written, so safe on a lockstep Core1 with NCF 42 armed", e2::cores),
-    c(&["e200", "pcfifo"], &[], JT, Inspect, "an e200z7: the last eight change-of-flow targets, oldest first, read without stopping the core", e2::pcfifo),
+    nb(c(&["e200", "cores"], &[], JT, Inspect, "an MPC5777C: both cores' state and PC FIFOs (read twice, 10 ms apart) and INTC's CPR per core, nothing halted or written, so safe on a lockstep Core1 with NCF 42 armed", e2::cores)),
+    nb(c(&["e200", "pcfifo"], &[], JT, Inspect, "an e200z7: the last eight change-of-flow targets, oldest first, read without stopping the core", e2::pcfifo)),
     c(
         &["e200", "count"],
         &[
@@ -678,14 +688,14 @@ pub static TABLE: &[Cmd] = &[
         "run one instruction word on the halted core, as the program (its registers are changed); WBBRlow and the OSR after",
         e2::exec,
     ),
-    c(
+    nb(c(
         &["e200", "nexus", "reg"],
         &[pos("INDEX", Num, "the Nexus register index (7 bits: RWCS 7, RWA 9, RWD 10)"), pos_opt("VALUE", Num, "write this first")],
         JT,
         Debug,
         "one Nexus 3 register through the OnCE (NEXUS3-ACCESS), raw: read, or write and read back; the core isn't stopped",
         e2::nexus_reg,
-    ),
+    )),
     c(
         &["e200", "nexus", "watch"],
         &[
@@ -730,22 +740,22 @@ pub static TABLE: &[Cmd] = &[
         "GDB's remote protocol for one connection: registers, memory, hardware breakpoints, watchpoints (Core0's two DACs), step; an MPC5777C's two cores as threads 1 and 2: Core0 halted and run as usual, Core1 read-only and never halted (--allow-ncf42: both halted and resumed together; --cpu 1: Core1 alone, read-only); `monitor` status, flash, reset [halt], dis, safety, edma [a|b], etpu status [a|b|c]",
         e2::gdbserver,
     ),
-    c(
+    nb(c(
         &["e200", "etpu", "id"],
         &[],
         JT,
         Inspect,
         "an MPC5777C: which JTAGC instruction reaches the eTPU Nexus (NDEDI, NSEDI): each candidate client's DID",
         e2::etpu_id,
-    ),
-    c(
+    )),
+    nb(c(
         &["e200", "etpu", "status"],
         &[opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C")],
         JT,
         Inspect,
         "an MPC5777C eTPU engine through its Nexus (NDEDI): running or halted, DC, DS, and when halted the microPC and CFSR (flags, channel)",
         e2::etpu_status,
-    ),
+    )),
     c(
         &["e200", "etpu", "halt"],
         &[opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C"), opt("--seconds", Float, "", "how long to wait for DS DBS (1)")],

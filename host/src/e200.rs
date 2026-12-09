@@ -892,15 +892,17 @@ impl<J: Jtag> Once<J> {
         r
     }
 
-    /// Halt (OCR[DR]) and save the scan register. A core already halted stays as it is.
-    /// Err (Refused) when [`NO_BUS`] is set: `what` is the access asked for
+    /// Err (Refused) when [`NO_BUS`] is set: `what` is the access asked for. Under DORY_FAKE_STRICT (tests/cli.rs)
+    /// it stops instead, so a command the table says runs under `--no-bus` can't reach one unseen (G9560)
     pub fn bus_ok(&self, what: &str) -> Result<(), Error> {
         match no_bus() {
+            Some(why) if std::env::var_os("DORY_FAKE_STRICT").is_some() => panic!("G9560: {what} under --no-bus ({why})"),
             Some(why) => Err(Error::Refused(format!("{what}: {why}"))),
             None => Ok(()),
         }
     }
 
+    /// Halt (OCR[DR]) and save the scan register. A core already halted stays as it is.
     pub fn halt(&mut self) -> Result<Cpuscr, Error> {
         if let Some(e) = self.entry {
             self.enter_session()?;
