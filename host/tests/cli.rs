@@ -120,6 +120,34 @@ e200 status
     let ex = |mcr: &str| format!(r#"{{"source":"tests/cli.rs","registers":{{"FLEXCAN_A.MCR":{{"value":"{mcr}","mask":"0xFFFFFFFF","from":"SVD"}},"FLEXCAN_A.RXFIR":{{"value":"0x0","mask":"0xFFFFFFFF","from":"SVD"}},"TDM.TDRSR":{{"value":"0x0","mask":"0x1","from":"SVD"}},"NOPE.X":{{"value":"0x0","mask":"0x1","from":"SVD"}}}}}}"#);
     w("expect-ok.json", ex("0x5980000F").as_bytes());
     w("expect-off.json", ex("0x5980000E").as_bytes());
+    // G9848: a 16-bit register sharing its word with a read-effect one (ESCI CR2 beside SDR), laid over FlexCAN_A's
+    // MCR (0x5980000F): HI reads 0x5980 and has the effect, LO is 0x000F and gets read alone
+    std::fs::create_dir_all(d.join("half-hw/svd/nxp")).unwrap();
+    w("half-hw/mpc5777c.protocols.toml", b"device = \"MPC5777C\"
+protocols_files = []
+[read_effects]
+\"HALF.HI\" = \"fixture: a read pops something\"
+");
+    w("half-hw/svd/nxp/MPC5777C.svd", b"<peripheral>
+<name>HALF</name>
+<baseAddress>0xFFFC0000</baseAddress>
+<registers>
+<register>
+<name>HI</name>
+<addressOffset>0x0</addressOffset>
+<size>16</size>
+<resetValue>0x0</resetValue>
+</register>
+<register>
+<name>LO</name>
+<addressOffset>0x2</addressOffset>
+<size>16</size>
+<resetValue>0x0</resetValue>
+</register>
+</registers>
+</peripheral>
+");
+    w("expect-half.json", br#"{"registers":{"HALF.LO":{"value":"0x000F","mask":"0xFFFF","from":"fixture"}}}"#);
     // a dulse hw folder with FlexCAN_A's MCR, RXFGMASK and RXFIR, for `periph` leaving RXFIR unread (G9831)
     std::fs::create_dir_all(d.join("can-hw/svd/nxp")).unwrap();
     w("can-hw/mpc5777c.protocols.toml", b"device = \"MPC5777C\"
@@ -1849,6 +1877,11 @@ fn e200z7_periph_at_reset_compares_after_a_reset_at_the_vector() {
     let j: serde_json::Value = serde_json::from_str(&o.stdout).unwrap_or_else(|e| panic!("{e}: {}{}", o.stdout, o.stderr));
     let b = &j["result"]["blocks"][0];
     assert!(o.code != 0 && b["refused"] == true && b.get("read").is_none() && b["missed_resets"].as_array().map(|v| v.len()) == Some(2) && o.stdout.contains("didn't stop at the vector") && !o.stderr.contains("panicked"), "{}{}", o.stdout, o.stderr);
+    // G9848: LO read on its own 16 bits, HI (the read effect) never
+    let o = dory(&["e200", "periph", "--survey", "--at-reset", "--expect", "expect-half.json", "--model", "half-hw", "--fake", "e200z7-vector", "--khz", "1000", "--json"]);
+    let j: serde_json::Value = serde_json::from_str(&o.stdout).unwrap_or_else(|e| panic!("{e}: {}{}", o.stdout, o.stderr));
+    let b = &j["result"]["blocks"][0];
+    assert!(o.code == 0 && b["block"] == "HALF" && b["read"] == 1 && b["as_expected"] == 1 && b["expected_not_read"] == 0, "{}{}", o.stdout, o.stderr);
     for args in [&["e200", "periph", "--survey", "--at-reset"][..], &["e200", "periph", "--survey", "--expect", "expect-ok.json"], &["e200", "periph", "flexcan_a", "--at-reset", "--expect", "expect-ok.json"]] {
         let o = dory(&[args, &["--model", "can-hw", "--fake", "e200z7-vector", "--khz", "1000"]].concat());
         assert!(o.code != 0 && format!("{}{}", o.stdout, o.stderr).contains("--at-reset and --expect FILE go together"), "{args:?}: {}{}", o.stdout, o.stderr);

@@ -5926,6 +5926,8 @@ struct AtReset {
     ncf0: [Option<u32>; 2],
     ncf1: [Option<u32>; 2],
     got: std::collections::BTreeMap<u32, u32>,
+    /// G9848: registers read on their own bytes, beside a read-effect register in the same word
+    subs: std::collections::BTreeMap<String, u64>,
     err: Option<(String, String)>,
     off: bool,
     refused: bool,
@@ -5995,6 +5997,7 @@ fn periph_survey_at_reset(ctx: &mut Ctx, m: &dory_probe::e200_audit::Model, mut 
         }
         let mdis = mdis.map(|_| rs[0].clone());
         let words: Vec<(String, Vec<u32>)> = rs.iter().map(|q| ((*q).clone(), m.words_for(&BTreeSet::from([(*q).clone()])).0.into_iter().collect())).collect();
+        let subs = m.sub_reads(&rs.iter().map(|q| (*q).clone()).collect());
         let (j2, r) = on_core(j, 0, |o| {
             let mut misses = vec![];
             let (e, raw0) = loop {
@@ -6005,12 +6008,23 @@ fn periph_survey_at_reset(ctx: &mut Ctx, m: &dory_probe::e200_audit::Model, mut 
                 }
                 misses.push((e.pc, raw0.rsr));
             };
-            let mut r = AtReset { pc: e.pc, rsr: raw0.rsr, ncf0: raw0.ncf_s, ncf1: [None, None], got: BTreeMap::new(), err: None, off: false, refused: false, misses };
+            let mut r = AtReset { pc: e.pc, rsr: raw0.rsr, ncf0: raw0.ncf_s, ncf1: [None, None], got: BTreeMap::new(), subs: BTreeMap::new(), err: None, off: false, refused: false, misses };
             if e.pc != 0xFFFF_FFFC || raw0.rsr.map(|v| v & RSR_SOURCES) != Some(RSR_PIN_ONLY) {
                 r.refused = true;
                 return Ok(r);
             }
             'regs: for (q, ws) in &words {
+                if let Some((a, n)) = subs.get(q) {
+                    match o.nexus_sub_raw(*a, *n, None) {
+                        Ok(v) => {
+                            r.subs.insert(q.clone(), dory_probe::e200_nexus::sub_value(v, *n) as u64);
+                        }
+                        Err(e) => {
+                            r.err = Some((q.clone(), e.to_string().trim_start_matches("transport: ").to_string()));
+                            break 'regs;
+                        }
+                    }
+                }
                 for w in ws {
                     if r.got.contains_key(w) {
                         continue;
@@ -6057,7 +6071,7 @@ fn periph_survey_at_reset(ctx: &mut Ctx, m: &dory_probe::e200_audit::Model, mut 
         let over_resets = rose(base, r.ncf0);
         let (mut matched, mut miss) = (0usize, vec![]);
         for q in &rs {
-            let Some(v) = m.reg_value(q, &r.got) else { continue };
+            let Some(v) = m.reg_value(q, &r.got).or_else(|| r.subs.get(*q).copied()) else { continue };
             let x = &want[*q];
             if v & x.mask == x.value & x.mask {
                 matched += 1;

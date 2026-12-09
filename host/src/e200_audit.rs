@@ -634,6 +634,24 @@ impl Model {
         (words, refused)
     }
 
+    /// G9848: registers [`Model::words_for`] refuses only for sharing a word with a read-effect register (ESCI_x.CR2
+    /// beside SDR), whose own bytes don't touch one: an 8- or 16-bit register, aligned, as (address, bytes), for a
+    /// Nexus access of just those bytes
+    pub fn sub_reads(&self, regs: &BTreeSet<String>) -> BTreeMap<String, (u32, u32)> {
+        let effect_bytes: Vec<(u32, u32)> = self.read_effects.iter().filter_map(|r| self.regs.get(r)).map(|r| (r.addr, r.addr + r.size.div_ceil(8).max(1))).collect();
+        let (_, refused) = self.words_for(regs);
+        refused
+            .into_iter()
+            .filter(|q| !self.read_effects.contains(q) && !self.no_read.contains_key(q))
+            .filter_map(|q| {
+                let r = self.regs.get(&q)?;
+                let n = r.size.div_ceil(8).max(1);
+                let clear = effect_bytes.iter().all(|(lo, hi)| r.addr + n <= *lo || r.addr >= *hi);
+                ((n == 1 || n == 2) && r.addr.is_multiple_of(n) && clear).then_some((q, (r.addr, n)))
+            })
+            .collect()
+    }
+
     /// The registers a halt gate needs read (one, or one per field of an `A && B` gate)
     pub fn gate_regs(&self, gate: &str) -> Vec<String> {
         gate.split("&&").map(|f| reg_of(f.trim())).collect()
@@ -1023,6 +1041,19 @@ mod real_model {
         ["IACK", "EOIR", "POPR", "RFPR", "SDR", "CDR", "RDR", "RXF", "TIMER"].iter().any(|k| n.starts_with(k))
     }
     /// DULSE_HW=.../dulse/hw cargo test --lib e200_audit::real_model -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn esci_cr2_is_read_alone_beside_sdr() {
+        let Some(hw) = std::env::var_os("DULSE_HW") else { return };
+        let m = super::load(std::path::Path::new(&hw), "mpc5777c").unwrap();
+        for e in ["ESCI_A", "ESCI_F"] {
+            let regs: std::collections::BTreeSet<String> = m.regs.keys().filter(|q| super::block_of(q) == e).cloned().collect();
+            let s = m.sub_reads(&regs);
+            assert_eq!(s.keys().cloned().collect::<Vec<_>>(), vec![format!("{e}.CR2")], "{e}");
+            assert_eq!(s[&format!("{e}.CR2")].1, 2);
+        }
+    }
+
     #[test]
     #[ignore]
     fn loads_dulses_mpc5777c_model() {
