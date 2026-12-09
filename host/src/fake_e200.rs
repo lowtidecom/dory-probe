@@ -828,6 +828,9 @@ impl FakeE200 {
 
     fn load(&mut self, a: u32, n: u32) -> Option<u32> {
         if self.z7 {
+            if !on_map_5777c(a, n, "read") {
+                return None;
+            }
             if self.mpu_refused.iter().any(|&(lo, hi)| (lo..hi).contains(&a)) {
                 return None;
             }
@@ -962,6 +965,9 @@ impl FakeE200 {
 
     fn store(&mut self, a: u32, n: u32, v: u32) -> bool {
         if self.z7 {
+            if !on_map_5777c(a, n, "write") {
+                return false;
+            }
             if let Some(ok) = self.c55_store(a, n, v) {
                 return ok;
             }
@@ -2297,3 +2303,29 @@ impl FakeEtpu {
         self.dc = v & !dc::CBR;
     }
 }
+
+/// G9534: whether an access is on the MPC5777C's map; off it, a bus error, as on the chip. In tests (and with
+/// DORY_FAKE_STRICT set, as tests/cli.rs does) the fake stops instead: Dory itself never goes off the map (an
+/// MPC560xB address on the z7 path, as G9531 found by hand), so every z7 test checks that
+fn on_map_5777c(a: u32, n: u32, what: &str) -> bool {
+    // an end of 0 is the top of the 4 GB space
+    let hit = |lo: u32, hi: u32| {
+        let hi = if hi == 0 { 1u64 << 32 } else { hi as u64 };
+        (lo as u64..hi).contains(&(a as u64)) && a as u64 + n as u64 <= hi
+    };
+    let on = crate::fake_map_5777c::SLOTS_5777C.iter().any(|&(lo, hi)| hit(lo, hi)) || MEMORY_5777C.iter().any(|&(lo, hi, _)| hit(lo, hi));
+    if !on && (cfg!(test) || std::env::var_os("DORY_FAKE_STRICT").is_some()) {
+        panic!("G9534: a {what} of {n} bytes at {a:#010x}, outside the MPC5777C's map (the SVD's slots and RM Table 4-1's memories): an MPC560xB address on the z7 path?");
+    }
+    on
+}
+
+/// The MPC5777C's memories, which the SVD has no address block for: (start, end, what)
+const MEMORY_5777C: &[(u32, u32, &str)] = &[
+    (0x0000_0000, 0x0100_0000, "flash, the part file's [memory]"),
+    (0x4000_0000, 0x4008_0000, "SRAM, the part file's [memory]"),
+    (0xFFFF_C000, 0x0000_0000, "BAM, the part file's [memory]"),
+    // MPC5777CRM Rev. 8 Table 4-1: each a 16 KB slot of its own, no SVD address block
+    (0xC3FC_8000, 0xC3FD_8000, "eTPU_A/B parameter RAM, its mirror and code RAM"),
+    (0xFFE0_8000, 0xFFE1_4000, "eTPU_C parameter RAM, its mirror and code RAM"),
+];

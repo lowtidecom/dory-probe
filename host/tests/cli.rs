@@ -204,7 +204,7 @@ struct Out {
 fn dory(args: &[&str]) -> Out {
     use std::io::Read;
     use std::process::Stdio;
-    let mut child = Command::new(DORY).args(args).env_remove("DULSE_HW").current_dir(fixtures()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    let mut child = Command::new(DORY).args(args).env_remove("DULSE_HW").env("DORY_FAKE_STRICT", "1").current_dir(fixtures()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
     let (mut so, mut se) = (child.stdout.take().unwrap(), child.stderr.take().unwrap());
     let t_out = std::thread::spawn(move || {
         let mut s = String::new();
@@ -1361,6 +1361,22 @@ fn e200_no_bus_runs_once_commands_and_refuses_the_rest() {
     let z0 = dory(&["e200", "profile", "--samples", "3", "--fake", "e200", "--khz", "1000", "--no-bus"]);
     assert_ne!(z0.code, 0);
     assert!(z0.stderr.contains("a halt: refused under --no-bus"), "{}", z0.stderr);
+}
+
+/// G9534: the commands with fixed addresses inside run on the strict z7 fake, which panics (exit 101) on an access
+/// outside the MPC5777C's map (the SVD's slots, RM Table 4-1's memories): no MPC560xB address on the z7 path
+#[test]
+fn e200z7_fixed_address_commands_stay_on_the_5777c_map() {
+    let cmds: &[&[&str]] = &[
+        &["e200", "doctor"], &["e200", "id"], &["e200", "faults"], &["e200", "safety"], &["e200", "stcu"], &["e200", "clocks"],
+        &["e200", "intc"], &["e200", "edma"], &["e200", "pmc"], &["e200", "pins", "100"], &["e200", "pins", "follow", "100", "--toggles", "2"],
+        &["e200", "safety", "inject", "20"], &["e200", "etpu", "params", "1"], &["e200", "etpu", "params", "1", "--engine", "c"],
+        &["e200", "etpu", "break", "0x80c"], &["e200", "count", "--insns"], &["e200", "reset"],
+    ];
+    for c in cmds {
+        let o = dory(&[c, &["--fake", "e200z7", "--khz", "1000"][..]].concat());
+        assert!(o.code != 101 && !o.stderr.contains("G9534"), "{c:?}: {}", o.stderr);
+    }
 }
 
 /// `safety --watch --until-ncf N` (G8870): an NCF that never latches runs the watch out and says so, JSON null; one set

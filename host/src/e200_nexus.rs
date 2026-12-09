@@ -1038,6 +1038,14 @@ mod tests {
         assert!(o.j.transport.nexus_accesses > before);
     }
 
+    /// G9534: the z7 fake stops on an address outside the MPC5777C's map, here the MPC560xB's RGM_FES (G9531's bug)
+    #[test]
+    #[should_panic(expected = "G9534")]
+    fn the_z7_fake_stops_on_a_560xb_address() {
+        let mut o = z7();
+        let _ = o.nexus_read_words(crate::e200_debug::RGM_FES, 1, Size::Word);
+    }
+
     #[test]
     fn nexus_reads_a_peripheral_byte_swapped_back() {
         let mut o = z7();
