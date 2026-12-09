@@ -220,10 +220,33 @@ fn engine(ctx: &mut Ctx) -> Result<J, Fail> {
     // a script left running by an earlier host would share the wire (as main.rs's connect)
     let mut iface = ctx.bench.link()?;
     crate::base_cli::settle(&mut ctx.bench, &mut *iface)?;
-    let mut dap: DapB = ctx.bench.dap()?;
-    freeze_notice(ctx);
+    // G9573, a bench knob for NB57 only (DORY_JCOMP_ORDER): when JCOMP rises against the JTAG pins. v0 (unset): the
+    // pin first, then the DAP disconnect (TCK/TMS/TDI high-Z) and connect (driven high); v1: the connect first, then
+    // the pin; v2: v1 and 2 ms before the first TCK; v3: v0 with 2 ms between the pin and the disconnect
+    let order = std::env::var("DORY_JCOMP_ORDER").ok();
+    let late = matches!(order.as_deref(), Some("v1" | "v2"));
+    ctx.bench.defer_tap = late;
+    let dap = ctx.bench.dap();
+    ctx.bench.defer_tap = false;
+    let mut dap: DapB = dap?;
+    if order.as_deref() == Some("v3") {
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    if !late {
+        freeze_notice(ctx);
+    }
     let _ = dap.disconnect();
     dap.connect(Port::Jtag)?;
+    if late {
+        ctx.bench.raise_tap_enable()?;
+        freeze_notice(ctx);
+        if order.as_deref() == Some("v2") {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+    if let Some(o) = &order {
+        ctx.put("jcomp_order", o.as_str());
+    }
     // auto: start at 1 MHz; connect() picks the clock once the OnCE is attached
     let khz: u32 = match ctx.khz(dory_probe::tck::JTAG_DEFAULT) {
         Khz::Fixed(k) => k,

@@ -369,6 +369,8 @@ pub struct Bench {
     pub tap_rose: bool,
     /// the same, kept for the NCF 9 check at the OnCE attach (G9571); `freeze_notice` takes `tap_rose`
     pub tap_rose_ncf9: bool,
+    /// G9573's bench knob: `open_dap` leaves the pin for `engine` to raise after the DAP connect
+    pub defer_tap: bool,
 }
 
 /// The tap a session keeps on: its ports and bauds, and the host buffer every TAP record lands in
@@ -418,7 +420,7 @@ impl Drop for Bench {
 impl Bench {
     pub fn new(serial: Option<&str>, fake: Option<&str>) -> Bench {
         let t = fake.and_then(dory_probe::fake_bench::bench).map(|t| dory_probe::fake_link::Shared(std::rc::Rc::new(std::cell::RefCell::new(t))));
-        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, flushes: 0, settled: false, tap: None, held: None, tap_enable: None, tap_enable_on: false, tap_release: false, tap_enable_keep: false, tap_enable_bad: None, ops_checked: false, ncf42_warned: false, tap_rose: false, tap_rose_ncf9: false }
+        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, flushes: 0, settled: false, tap: None, held: None, tap_enable: None, tap_enable_on: false, tap_release: false, tap_enable_keep: false, tap_enable_bad: None, ops_checked: false, ncf42_warned: false, tap_rose: false, tap_rose_ncf9: false, defer_tap: false }
     }
 
     /// A bench that keeps what it opens, for a session
@@ -458,7 +460,9 @@ impl Bench {
     }
 
     fn open_dap(&mut self) -> Result<(dory_probe::fake_link::Shared<Box<dyn Transport>>, Option<dory_probe::usb::Found>), Error> {
-        self.raise_tap_enable()?;
+        if !self.defer_tap {
+            self.raise_tap_enable()?;
+        }
         if let Some(k) = &self.dap_kept {
             return Ok(k.clone());
         }
@@ -483,7 +487,7 @@ impl Bench {
     /// Drive the TAP-enable pin before anything goes on the wire (PINDRIVE, op 0x05 on Dory's interface: it stays
     /// driven between requests until put back). The target's TAP is in reset until it is: an MPC5777C with JCOMP
     /// low answers nothing at all, TDO left high-Z.
-    fn raise_tap_enable(&mut self) -> Result<(), Error> {
+    pub fn raise_tap_enable(&mut self) -> Result<(), Error> {
         if let Some(e) = &self.tap_enable_bad {
             return Err(Error::Transport(e.clone()));
         }
