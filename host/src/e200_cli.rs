@@ -230,7 +230,7 @@ fn engine(ctx: &mut Ctx) -> Result<J, Fail> {
     ctx.bench.defer_tap = false;
     let mut dap: DapB = dap?;
     if order.as_deref() == Some("v3") {
-        std::thread::sleep(std::time::Duration::from_millis(2));
+        crate::clock::sleep(std::time::Duration::from_millis(2));
     }
     if !late {
         freeze_notice(ctx);
@@ -241,7 +241,7 @@ fn engine(ctx: &mut Ctx) -> Result<J, Fail> {
         ctx.bench.raise_tap_enable()?;
         freeze_notice(ctx);
         if order.as_deref() == Some("v2") {
-            std::thread::sleep(std::time::Duration::from_millis(2));
+            crate::clock::sleep(std::time::Duration::from_millis(2));
         }
     }
     if let Some(o) = &order {
