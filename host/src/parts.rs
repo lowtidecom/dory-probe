@@ -124,6 +124,12 @@ pub struct Safety {
     pub cmu: u32,
     pub cmu_step: u32,
     pub cmus: u32,
+    /// What each CMU monitors, by number (RM Table 19-6), for `safety --armed`
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cmu_names: Vec<String>,
+    /// SIU_ECCEIR, the ECC error injection word, read by `safety --armed` (G9563)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub siu_ecceir: Option<u32>,
     /// NCF names, by channel number
     pub ncf: Vec<String>,
     /// ERM channel names, by channel number

@@ -6330,6 +6330,19 @@ pub fn safety(ctx: &mut Ctx) -> Result<(), Fail> {
     if id & 0x0FFF_FFFF != 0x0837_701D {
         return Err(Fail::usage(format!("safety: an MPC5777C (IDCODE {id:#010x} isn't one)")));
     }
+    if ctx.flag("--armed") {
+        // G9563: plain reads only, so nothing that writes or polls goes with it
+        if let Some(f) = ["--watch", "--panel", "--timeline", "--ops", "--clear-ncf", "--unhalt-stcu", "--until-ncf"].iter().find(|f| ctx.flag(f) || ctx.get(f).is_some()) {
+            return Err(Fail::usage(format!("--armed is one read with no writes: not with {f}")));
+        }
+        let (_, a) = on_core(&mut j, 0, |o| dory_probe::e200_safety::read_armed(o, &s))?;
+        let (lines, v) = dory_probe::e200_safety::armed_report(&a, &s);
+        for x in lines {
+            ctx.say(x);
+        }
+        ctx.put("armed", v);
+        return Ok(());
+    }
     let clear: Vec<u32> = match ctx.get("--clear-ncf") {
         Some(t) => t
             .split(',')

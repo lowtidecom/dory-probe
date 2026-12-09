@@ -558,6 +558,7 @@ pub static TABLE: &[Cmd] = &[
             opt("--clear-ncf", Text, "N,..", "clear these NCF status bits first (NCFK key, then 1 to each), and say which stayed clear"),
             flag("--unhalt-stcu", "lift SIU_HLT2's STCU bit (stock halts the STCU2, and a halted STCU2 bus-errors) for the one read, wait on SIU_HLTACK2, then put it back and wait again (H's P251 sequence, G9211); a write, so not with --watch, --panel or --timeline"),
             opt("--ncf-table", File, "", "M's per-NCF ledger (dulse hw/docs/mpc5777c/ledger/fccu_ncf.toml; else DORY_NCF_TABLE): each set NCF's observed behaviour under its line"),
+            flag("--armed", "what's armed instead of what's set: FCCU_CFG (EOUT), the config locks, each enabled NCF's reaction and recovery, the CMU monitors and their windows, ERM CR, SIU_ECCEIR; plain reads only, no FCCU operation or other write (G9563)"),
         ],
         JT,
         Debug,

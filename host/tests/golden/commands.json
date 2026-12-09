@@ -9262,6 +9262,12 @@
               "type": "file"
             },
             {
+              "help": "what's armed instead of what's set: FCCU_CFG (EOUT), the config locks, each enabled NCF's reaction and recovery, the CMU monitors and their windows, ERM CR, SIU_ECCEIR; plain reads only, no FCCU operation or other write (G9563)",
+              "how": "flag",
+              "name": "--armed",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",

@@ -558,6 +558,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-profile-halt", &["e200", "profile", "--samples", "3", "--halt", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-pcfifo", &["e200", "pcfifo", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-cores", &["e200", "cores", "--fake", "e200z7-c1reset", "--khz", "1000"]),
+    ("e200z7-safety-armed", &["e200", "safety", "--armed", "--fake", "e200z7-ncf42", "--khz", "1000"]),
     ("e200z7-pmc-read", &["e200", "pmc", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-pmc-count", &["e200", "pmc", "--events", "insns,stores,taken,cycles", "--seconds", "0.01", "--word", "0x3000", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-pmc-five-events", &["e200", "pmc", "--events", "insns,stores,taken,cycles,loads", "--fake", "e200z7", "--khz", "1000"]),
@@ -1440,6 +1441,16 @@ fn e200_no_bus_runs_once_commands_and_refuses_the_rest() {
     let z0 = dory(&["e200", "profile", "--samples", "3", "--fake", "e200", "--khz", "1000", "--no-bus"]);
     assert_ne!(z0.code, 0);
     assert!(z0.stderr.contains("a halt for each sample (no PC FIFO on this core): refused under --no-bus"), "{}", z0.stderr);
+}
+
+/// G9563: `safety --armed` is one read with no writes, so the flags that write or poll are refused with it
+#[test]
+fn e200z7_safety_armed_takes_no_writing_flag() {
+    for f in [&["--clear-ncf", "42"][..], &["--unhalt-stcu"], &["--watch"]] {
+        let o = dory(&[&["e200", "safety", "--armed", "--fake", "e200z7-ncf42", "--khz", "1000"][..], f].concat());
+        assert_eq!(o.code, 2, "{f:?}: {}{}", o.stdout, o.stderr);
+        assert!(o.stderr.contains("--armed is one read with no writes"), "{}", o.stderr);
+    }
 }
 
 /// G9560: every command the table marks as running under `--no-bus` (`dory commands --json`'s no_bus) runs with it

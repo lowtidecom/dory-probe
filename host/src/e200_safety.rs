@@ -136,6 +136,185 @@ pub fn read<J: Jtag>(o: &mut Once<J>, s: &Safety) -> Result<Raw, Error> {
     Ok(r)
 }
 
+/// What an enabled NCF `n` does, from the enable words: the state it takes the FCCU to, and the interrupt, NMI and
+/// reset it raises there
+fn reactions(r: &Raw, n: u32) -> Vec<String> {
+    let mut re = vec![if bit(&r.ncf_toe, n) == Some(true) { "ALARM, then FAULT after NCF_TO" } else { "FAULT at once" }.to_string()];
+    if bit(&r.ncf_toe, n) == Some(true) && bit(&r.irq_alarm_en, n) == Some(true) {
+        re.push("the alarm interrupt".into());
+    }
+    if bit(&r.nmi_en, n) == Some(true) {
+        re.push("an NMI in FAULT".into());
+    }
+    if let Some(Some(c)) = r.ncfs_cfg.get((n / 16) as usize) {
+        let f = c >> (2 * (n % 16)) & 3;
+        if f != 0 {
+            re.push(format!("a reset in FAULT (NCFS_CFG{} field {f})", n / 16));
+        }
+    }
+    re
+}
+
+/// FCCU words only `safety --armed` reads (MPC5777CRM Rev. 8 §62.10, offsets from the pinned SVD)
+pub mod fccu_cfg {
+    pub const CFG: u32 = 0x08;
+    pub const NCF_CFG0: u32 = 0x1C;
+    pub const CFG_TO: u32 = 0xB8;
+    pub const IRQ_EN: u32 = 0xE4;
+    pub const TRANS_LOCK: u32 = 0xF0;
+    pub const PERMNT_LOCK: u32 = 0xF4;
+    pub const EOUT_SIG_EN0: u32 = 0x11C;
+}
+
+/// G9563: what's armed. `r` holds the enable words `read` takes too (no status: no OP10 or OP3 to get them)
+#[derive(Debug, Clone, Default)]
+pub struct Armed {
+    pub r: Raw,
+    pub cfg: Option<u32>,
+    pub ncf_cfg: [Option<u32>; 2],
+    pub cfg_to: Option<u32>,
+    pub irq_en: Option<u32>,
+    pub trans_lock: Option<u32>,
+    pub permnt_lock: Option<u32>,
+    pub eout_sig_en: [Option<u32>; 2],
+    /// each CMU's HFREFR and LFREFR, and CMU_0's MDR
+    pub cmu_hf: Vec<Option<u32>>,
+    pub cmu_lf: Vec<Option<u32>>,
+    pub cmu0_mdr: Option<u32>,
+    pub ecceir: Option<u32>,
+}
+
+/// G9563: the safety configuration as it stands, by plain reads over this core's Nexus. Nothing is written: no FCCU
+/// operation (CTRL untouched: none of these words needs one, RM §62.10.1's list), no key, no clear, and no SSCM word
+pub fn read_armed<J: Jtag>(o: &mut Once<J>, s: &Safety) -> Result<Armed, Error> {
+    let mut a = Armed::default();
+    let mut e = vec![];
+    let f = s.fccu;
+    a.r.lockstep = rd(o, s.siu_lockstep, &mut e);
+    a.r.rsr = rd(o, s.siu_rsr, &mut e);
+    a.cfg = rd(o, f + fccu_cfg::CFG, &mut e);
+    for i in 0..2 {
+        let k = 4 * i as u32;
+        a.ncf_cfg[i] = rd(o, f + fccu_cfg::NCF_CFG0 + k, &mut e);
+        a.r.ncf_e[i] = rd(o, f + fccu::NCF_E0 + k, &mut e);
+        a.r.ncf_toe[i] = rd(o, f + fccu::NCF_TOE0 + k, &mut e);
+        a.r.irq_alarm_en[i] = rd(o, f + fccu::IRQ_ALARM_EN0 + k, &mut e);
+        a.r.nmi_en[i] = rd(o, f + fccu::NMI_EN0 + k, &mut e);
+        a.eout_sig_en[i] = rd(o, f + fccu_cfg::EOUT_SIG_EN0 + k, &mut e);
+    }
+    for i in 0..3 {
+        a.r.ncfs_cfg[i] = rd(o, f + fccu::NCFS_CFG0 + 4 * i as u32, &mut e);
+    }
+    a.r.ncf_to = rd(o, f + fccu::NCF_TO, &mut e);
+    a.cfg_to = rd(o, f + fccu_cfg::CFG_TO, &mut e);
+    a.irq_en = rd(o, f + fccu_cfg::IRQ_EN, &mut e);
+    a.trans_lock = rd(o, f + fccu_cfg::TRANS_LOCK, &mut e);
+    a.permnt_lock = rd(o, f + fccu_cfg::PERMNT_LOCK, &mut e);
+    for i in 0..3 {
+        a.r.erm_cr[i] = rd(o, s.erm + 4 * i as u32, &mut e);
+    }
+    for n in 0..s.cmus {
+        let b = s.cmu + n * s.cmu_step;
+        a.r.cmu_csr.push(rd(o, b, &mut e));
+        a.cmu_hf.push(rd(o, b + 0x8, &mut e));
+        a.cmu_lf.push(rd(o, b + 0xC, &mut e));
+    }
+    a.cmu0_mdr = rd(o, s.cmu + 0x18, &mut e);
+    a.ecceir = s.siu_ecceir.and_then(|w| rd(o, w, &mut e));
+    a.r.errors = e;
+    Ok(a)
+}
+
+/// `safety --armed`'s lines and JSON
+pub fn armed_report(a: &Armed, s: &Safety) -> (Vec<String>, Value) {
+    let h = |v: Option<u32>| v.map(|v| format!("{v:#010x}")).unwrap_or_else(|| "not read".into());
+    let name = |n: u32| s.ncf.get(n as usize).cloned().unwrap_or_else(|| format!("NCF {n}"));
+    let mut l = vec![];
+    l.push(format!("lockstep: {}", match a.r.lockstep { Some(v) if v & 1 != 0 => "on (SIU_LOCKSTEP LSE 1)", Some(_) => "off (SIU_LOCKSTEP LSE 0)", None => "not read" }));
+    // FCCU_CFG (RM §62.10.3; SVD bit numbers from the LSB)
+    let fom = a.cfg.map(|c| c >> 6 & 7);
+    let cfg = a.cfg.map(|c| {
+        let mode = ["Dual-Rail", "Time-Switching", "Bistable", "reserved 3", "reserved 4", "Test 0", "Test 1", "Test 2"][(c >> 6 & 7) as usize];
+        let eout = if c >> 24 & 1 == 0 {
+            "EOUT inactive (high-Z)".to_string()
+        } else {
+            format!("EOUT active, {}", ["driven by the FSM", "always low", "driven by the FSM", "high until a fault, then the FSM"][(c >> 22 & 3) as usize])
+        };
+        format!("{eout}; mode {mode}, PS {}, SM {}, prescaler {}", c >> 9 & 1, if c >> 10 & 1 == 0 { "slow" } else { "fast" }, (c >> 15 & 1) << 6 | (c & 0x3F))
+    });
+    l.push(format!("FCCU_CFG {}: {}", h(a.cfg), cfg.clone().unwrap_or_default()));
+    l.push(format!(
+        "FCCU config lock: TRANS_LOCK {} PERMNT_LOCK {} (the RM gives only what writes do: BCh unlocks, FFh locks for good; shown as read)",
+        h(a.trans_lock),
+        h(a.permnt_lock)
+    ));
+    l.push(format!("FCCU: NCF_TO {}, CFG_TO {}, CFG_TO_IEN {}", a.r.ncf_to.map(|v| v.to_string()).unwrap_or("not read".into()), a.cfg_to.map(|v| (v & 7).to_string()).unwrap_or("not read".into()), a.irq_en.map(|v| (v & 1).to_string()).unwrap_or("not read".into())));
+    let mut armed = vec![];
+    let mut off = 0;
+    for n in 0..s.ncf.len() as u32 {
+        match bit(&a.r.ncf_e, n) {
+            Some(true) => {}
+            Some(false) => {
+                off += 1;
+                continue;
+            }
+            None => continue,
+        }
+        let rec = match bit(&a.ncf_cfg, n) {
+            Some(true) => "software-recovered",
+            Some(false) => "hardware-recovered",
+            None => "recovery not read",
+        };
+        let eout = match (fom, bit(&a.eout_sig_en, n)) {
+            (Some(2), Some(true)) => ", EOUT signalled",
+            (Some(2), Some(false)) => ", EOUT not signalled (Bistable, EOUT_SIG_EN 0)",
+            _ => "",
+        };
+        let re = reactions(&a.r, n);
+        l.push(format!("  NCF {n:>2} {:<32} {}; {rec}{eout}", name(n), re.join(", ")));
+        armed.push(json!({"ncf": n, "name": name(n), "reaction": re, "recovery": rec, "eout_sig_en": bit(&a.eout_sig_en, n)}));
+    }
+    l.insert(l.len() - armed.len(), format!("NCFs enabled: {} ({off} not)", armed.len()));
+    let irc = 16.0e6;
+    let mut cmus = vec![];
+    for n in 0..a.r.cmu_csr.len() {
+        let c = a.r.cmu_csr[n];
+        let on = c.map(|v| v & 1 != 0);
+        let what = s.cmu_names.get(n).map(|m| format!(" ({m})")).unwrap_or_default();
+        let hz = |v: Option<u32>| v.map(|v| (v & 0xFFF) as f64 / 16.0 * irc / 4.0 / 1e6);
+        let (hf, lf) = (hz(a.cmu_hf[n]), hz(a.cmu_lf[n]));
+        let mut x = format!("CMU_{n}{what}: CLKMN1 monitor {}", match on { Some(true) => "on", Some(false) => "off", None => "not read" });
+        if on == Some(true) {
+            if let (Some(hf), Some(lf)) = (hf, lf) {
+                x += &format!(", window {lf:.1}-{hf:.1} MHz (HFREF {:#x}, LFREF {:#x}; IRC 16 MHz)", a.cmu_hf[n].unwrap_or(0) & 0xFFF, a.cmu_lf[n].unwrap_or(0) & 0xFFF);
+            }
+        }
+        if n == 0 {
+            // RM §19.13.2.1: CMU_0 watches XOSC by itself once SIU_RSR[XOSC] says it's stable; not software's to set
+            x += &format!("; XOSC monitor {}", match a.r.rsr { Some(r) if r >> 7 & 1 != 0 => "on (SIU_RSR XOSC 1: automatic, RM §19.13.2.1)", Some(_) => "off (SIU_RSR XOSC 0)", None => "not known (SIU_RSR not read)" });
+        }
+        l.push(x);
+        cmus.push(json!({"cmu": n, "monitors": s.cmu_names.get(n), "csr": c.map(|v| format!("{v:#010x}")), "monitor_on": on, "high_mhz": hf, "low_mhz": lf}));
+    }
+    l.push(format!("ERM CR0-2: {} {} {}", h(a.r.erm_cr[0]), h(a.r.erm_cr[1]), h(a.r.erm_cr[2])));
+    if s.siu_ecceir.is_some() {
+        l.push(match a.ecceir {
+            Some(0) => "SIU_ECCEIR 0x00000000: no ECC error injection set up".into(),
+            Some(v) => format!("SIU_ECCEIR {v:#010x}: ECC error injection set up (CHKINVM {:#x}, INVC {})", v & 0x7F, v >> 7 & 1),
+            None => "SIU_ECCEIR not read".into(),
+        });
+    }
+    for e in &a.r.errors {
+        l.push(format!("not read: {e}"));
+    }
+    let v = json!({
+        "lockstep": a.r.lockstep.map(|v| v & 1 != 0), "fccu_cfg": h(a.cfg), "fccu_cfg_text": cfg, "trans_lock": h(a.trans_lock), "permnt_lock": h(a.permnt_lock),
+        "ncf_to": a.r.ncf_to, "cfg_to": a.cfg_to, "cfg_to_ien": a.irq_en.map(|v| v & 1), "ncfs_enabled": armed, "ncfs_not_enabled": off,
+        "cmu": cmus, "erm_cr": a.r.erm_cr.iter().map(|w| h(*w)).collect::<Vec<_>>(), "ecceir": a.ecceir.map(|v| format!("{v:#010x}")), "errors": a.r.errors,
+    });
+    (l, v)
+}
+
 fn bit(w: &[Option<u32>], n: u32) -> Option<bool> {
     w.get((n / 32) as usize).copied().flatten().map(|v| v >> (n % 32) & 1 != 0)
 }
@@ -251,23 +430,7 @@ pub fn report_with(r: &Raw, s: &Safety, facts: Option<&std::collections::BTreeMa
             continue;
         }
         let en = bit(&r.ncf_e, n) == Some(true);
-        let mut re = vec![];
-        if en {
-            re.push(if bit(&r.ncf_toe, n) == Some(true) { "ALARM, then FAULT after NCF_TO" } else { "FAULT at once" }.to_string());
-            if bit(&r.ncf_toe, n) == Some(true) && bit(&r.irq_alarm_en, n) == Some(true) {
-                re.push("the alarm interrupt".into());
-            }
-            if bit(&r.nmi_en, n) == Some(true) {
-                re.push("an NMI in FAULT".into());
-            }
-            if let Some(Some(c)) = r.ncfs_cfg.get((n / 16) as usize) {
-                let f = c >> (2 * (n % 16)) & 3;
-                if f != 0 {
-                    re.push(format!("a reset in FAULT (NCFS_CFG{} field {f})", n / 16));
-                }
-            }
-        }
-        let reaction = if en { re.join(", ") } else { "none (not enabled)".into() };
+        let reaction = if en { reactions(r, n).join(", ") } else { "none (not enabled)".into() };
         l.push(format!("  NCF {n:>2} {:<32} set; reaction: {reaction}", name(n)));
         let fact = facts.and_then(|f| f.get(&n));
         if let Some(f) = fact {
@@ -924,6 +1087,47 @@ mod tests {
         // with CMU_0_OSC (NCF 25) set the change stands as it is
         let d = Tick { ncf_s: [1 << 5 | 1 << 25, 0x800], cmu_isr: vec![0, 6], ..c.clone() };
         assert!(tick_changes(&c, &d, &s).contains(&"CMU_1 ISR 0x4 -> 0x6".to_string()));
+    }
+
+    /// G9563: `--armed` reads the FCCU without a single write (its words before and after the same, CTRL never
+    /// written), and finds the fake's armed NCFs
+    #[test]
+    fn armed_reads_write_nothing() {
+        use crate::dap::Dap;
+        use crate::fake_e200::FakeE200;
+        let mut f = FakeE200::new_z7();
+        f.fccu.insert(0xC3F8_0098, 0x400);
+        let mut d = Dap::new(f);
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(d, true).unwrap();
+        let before = o.j.transport.fccu.clone();
+        let a = read_armed(&mut o, &safety()).unwrap();
+        assert_eq!(o.j.transport.fccu, before, "no FCCU word written");
+        assert!(!o.j.transport.fccu.contains_key(&0xC3F8_0000), "CTRL never written");
+        assert!(a.r.errors.is_empty(), "{:?}", a.r.errors);
+        let (l, _) = armed_report(&a, &safety());
+        assert!(l.iter().any(|x| x.starts_with("  NCF 42 LOCKSTEP_MODE")), "{l:?}");
+    }
+
+    /// G9563: the decoded fields: Bistable with EOUT on and an NCF not signalled, software recovery from NCF_CFG,
+    /// CMU_0's window from HFREF/LFREF (IRC 16 MHz: (REF / 16) x 4 MHz) and the XOSC monitor from RSR, injection
+    #[test]
+    fn armed_report_decodes_the_config() {
+        let s = safety();
+        let n = s.cmus as usize;
+        let mut a = Armed { cfg: Some(1 << 24 | 2 << 6), ncf_cfg: [Some(1 << 6), Some(0)], eout_sig_en: [Some(1 << 12), Some(0)], cmu_hf: vec![Some(0xFFF); n], cmu_lf: vec![Some(0); n], ecceir: Some(0x81), ..Default::default() };
+        a.r = Raw { ncf_e: [Some(1 << 6 | 1 << 12), Some(0)], ncf_toe: [Some(0), Some(0)], rsr: Some(0x80), lockstep: Some(1), cmu_csr: vec![Some(0); n], ..Default::default() };
+        a.r.cmu_csr[0] = Some(1);
+        a.cmu_hf[0] = Some(0x500);
+        a.cmu_lf[0] = Some(0x100);
+        let (l, j) = armed_report(&a, &s);
+        assert!(l[1].contains("EOUT active, driven by the FSM; mode Bistable"), "{l:?}");
+        assert!(l.iter().any(|x| x.starts_with("  NCF  6 STCU_UF") && x.ends_with("software-recovered, EOUT not signalled (Bistable, EOUT_SIG_EN 0)")), "{l:?}");
+        assert!(l.iter().any(|x| x.starts_with("  NCF 12 WDRS_DBRC0") && x.ends_with("hardware-recovered, EOUT signalled")), "{l:?}");
+        assert!(l.iter().any(|x| x.starts_with("CMU_0 (PLL0, XOSC, IRC): CLKMN1 monitor on, window 64.0-320.0 MHz") && x.ends_with("XOSC monitor on (SIU_RSR XOSC 1: automatic, RM §19.13.2.1)")), "{l:?}");
+        assert!(l.iter().any(|x| x == "SIU_ECCEIR 0x00000081: ECC error injection set up (CHKINVM 0x1, INVC 1)"), "{l:?}");
+        assert_eq!(j["ncfs_enabled"].as_array().unwrap().len(), 2);
+        assert_eq!(j["cmu"][0]["high_mhz"], 320.0);
     }
 
     /// G9538: CMU_ISR flags with no CMU NCF set are shown with RM §22.5.5's caveat and not as events; with one set

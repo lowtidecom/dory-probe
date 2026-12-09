@@ -1,0 +1,151 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 safety",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "armed": {
+        "cfg_to": 6,
+        "cfg_to_ien": 0,
+        "cmu": [
+          {
+            "cmu": 0,
+            "csr": "0x00000000",
+            "high_mhz": 0.0,
+            "low_mhz": 0.0,
+            "monitor_on": false,
+            "monitors": "PLL0, XOSC, IRC"
+          },
+          {
+            "cmu": 1,
+            "csr": "0x00000000",
+            "high_mhz": 0.0,
+            "low_mhz": 0.0,
+            "monitor_on": false,
+            "monitors": "Core0, Core1, checker core, RCCU"
+          },
+          {
+            "cmu": 2,
+            "csr": "0x00000000",
+            "high_mhz": 0.0,
+            "low_mhz": 0.0,
+            "monitor_on": false,
+            "monitors": "platform: crossbar, bridges, memories, DMA, flash, debug"
+          },
+          {
+            "cmu": 3,
+            "csr": "0x00000000",
+            "high_mhz": 0.0,
+            "low_mhz": 0.0,
+            "monitor_on": false,
+            "monitors": "peripheral registers"
+          },
+          {
+            "cmu": 4,
+            "csr": "0x00000000",
+            "high_mhz": 0.0,
+            "low_mhz": 0.0,
+            "monitor_on": false,
+            "monitors": "eTPU A/B/C"
+          },
+          {
+            "cmu": 5,
+            "csr": "0x00000000",
+            "high_mhz": 0.0,
+            "low_mhz": 0.0,
+            "monitor_on": false,
+            "monitors": "peripheral protocol engines"
+          },
+          {
+            "cmu": 6,
+            "csr": "0x00000000",
+            "high_mhz": 0.0,
+            "low_mhz": 0.0,
+            "monitor_on": false,
+            "monitors": "SDADC"
+          },
+          {
+            "cmu": 7,
+            "csr": "0x00000000",
+            "high_mhz": 0.0,
+            "low_mhz": 0.0,
+            "monitor_on": false,
+            "monitors": "PSI5 Rx clock"
+          },
+          {
+            "cmu": 8,
+            "csr": "0x00000000",
+            "high_mhz": 0.0,
+            "low_mhz": 0.0,
+            "monitor_on": false,
+            "monitors": "PSI5 1 MHz clock"
+          }
+        ],
+        "ecceir": "0x00000000",
+        "erm_cr": [
+          "0x00000000",
+          "0x00000000",
+          "0x00000000"
+        ],
+        "errors": [],
+        "fccu_cfg": "0x00000000",
+        "fccu_cfg_text": "EOUT inactive (high-Z); mode Dual-Rail, PS 0, SM slow, prescaler 0",
+        "lockstep": true,
+        "ncf_to": 4000,
+        "ncfs_enabled": [
+          {
+            "eout_sig_en": false,
+            "name": "STCU_UF",
+            "ncf": 6,
+            "reaction": [
+              "FAULT at once",
+              "a reset in FAULT (NCFS_CFG0 field 2)"
+            ],
+            "recovery": "hardware-recovered"
+          },
+          {
+            "eout_sig_en": false,
+            "name": "WDRS_DBRC0",
+            "ncf": 12,
+            "reaction": [
+              "FAULT at once",
+              "a reset in FAULT (NCFS_CFG0 field 2)"
+            ],
+            "recovery": "hardware-recovered"
+          },
+          {
+            "eout_sig_en": false,
+            "name": "SWTRS0",
+            "ncf": 14,
+            "reaction": [
+              "FAULT at once",
+              "a reset in FAULT (NCFS_CFG0 field 2)"
+            ],
+            "recovery": "hardware-recovered"
+          },
+          {
+            "eout_sig_en": false,
+            "name": "LOCKSTEP_MODE",
+            "ncf": 42,
+            "reaction": [
+              "ALARM, then FAULT after NCF_TO",
+              "the alarm interrupt"
+            ],
+            "recovery": "hardware-recovered"
+          }
+        ],
+        "ncfs_not_enabled": 43,
+        "permnt_lock": "0x00000000",
+        "trans_lock": "0x00000000"
+      },
+      "idcode": "0x1837701d"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

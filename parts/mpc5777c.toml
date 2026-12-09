@@ -51,6 +51,12 @@ pmc = 0xC3FBC000
 cmu = 0xC3E6C200
 cmu_step = 0x40
 cmus = 9
+# RM Rev. 8 Table 19-6 (its columns slide a row in the text extract; in order CMU_0..8)
+cmu_names = [
+    "PLL0, XOSC, IRC", "Core0, Core1, checker core, RCCU", "platform: crossbar, bridges, memories, DMA, flash, debug",
+    "peripheral registers", "eTPU A/B/C", "peripheral protocol engines", "SDADC", "PSI5 Rx clock", "PSI5 1 MHz clock",
+]
+siu_ecceir = 0xC3F909E4
 ncf = [
     "TEMP_ERROR", "LVD_ERROR", "HVD_ERROR", "DPMC_SELF_TEST", "MEMORY_DCF_SAFETY_ERR", "SSCM_XFER_ERR", "STCU_UF", "STCU_RF",
     "STCU_LMBIST_USR_ERR", "SPURIOUS_DEBUG_SSCM_ACTIVATION", "RCCU_0", "RCCU_1", "WDRS_DBRC0", "WDRS_DBRC1", "SWTRS0", "SWTRS1",
