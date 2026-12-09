@@ -25,7 +25,8 @@ DORY_RISE_LOG=$W/rise.log $N batch "$D/smoke.txt" $P --each "$E" --echo --keep-g
 echo "\$ release" >> "$W/out.txt"
 $N e200 status --tap-release $P $E >> "$W/out.txt" 2>&1
 echo "\$ rises" >> "$W/out.txt"
-$N rises "$W/rise.log" >> "$W/out.txt" 2>&1
+# no log means no rise: the pin was already up from the job before (it keeps JCOMP up unless that let it go)
+if [ -f "$W/rise.log" ]; then $N rises "$W/rise.log" >> "$W/out.txt" 2>&1; else echo "none: JCOMP was already up when the batch started" >> "$W/out.txt"; fi
 cat "$W/out.txt"
 date -u +%FT%TZ
 python3 - "$W/out.txt" "$D/smoke.expect" <<'PY'
