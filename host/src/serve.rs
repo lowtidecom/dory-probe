@@ -554,7 +554,7 @@ pub fn cmd_serve(ctx: &mut Ctx) -> Result<(), Fail> {
 }
 
 /// `dory batch`: command lines run one after another in one session (G9572), so the probe is opened, the clock
-/// found and an MPC5777C's JCOMP raised once for all of them, not once a command (NCF 9, about 1 rise in 37, G9569)
+/// found and an MPC5777C's JCOMP raised once for all of them, not once a command (NCF 9, about 1 rise in 32, G9569)
 #[cfg(not(target_family = "wasm"))]
 pub fn cmd_batch(ctx: &mut Ctx) -> Result<(), Fail> {
     let (probe, fake, max, core) = session_args(ctx)?;

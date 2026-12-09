@@ -156,11 +156,11 @@ fn reactions(r: &Raw, n: u32) -> Vec<String> {
 }
 
 /// G9571: a warning when NCF 9 (SPURIOUS_DEBUG_SSCM_ACTIVATION) is enabled, naming what it would do. Dory's own
-/// JCOMP rises from low set it about 1 time in 37 (NB55, G9569), so on such a part a Dory command can trip it
+/// JCOMP rises from low set it about 1 time in 32 (NB55, G9569), so on such a part a Dory command can trip it
 pub fn ncf9_warning(r: &Raw) -> Option<String> {
     (bit(&r.ncf_e, 9) == Some(true)).then(|| {
         format!(
-            "NCF 9 (SPURIOUS_DEBUG_SSCM_ACTIVATION) is enabled ({}): each rise of JCOMP from low sets it about 1 time in 37 (G9569), so a Dory command can trip it; `dory batch` or `dory serve` raise the pin once for many commands",
+            "NCF 9 (SPURIOUS_DEBUG_SSCM_ACTIVATION) is enabled ({}): each rise of JCOMP from low sets it about 1 time in 32 (G9569), so a Dory command can trip it; `dory batch` or `dory serve` raise the pin once for many commands",
             reactions(r, 9).join(", ")
         )
     })

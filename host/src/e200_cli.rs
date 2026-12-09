@@ -191,7 +191,7 @@ pub fn cores(ctx: &mut Ctx) -> Result<(), Fail> {
     Ok(())
 }
 
-/// G9571: when this command raised JCOMP from low (so it may just have set NCF 9, about 1 rise in 37, G9569), read
+/// G9571: when this command raised JCOMP from low (so it may just have set NCF 9, about 1 rise in 32, G9569), read
 /// whether the part's FCCU reacts to NCF 9 and warn if it does: 1 Nexus read, 5 if enabled; not under --no-bus. The
 /// read can only come after the rise (nothing answers before JCOMP is up)
 fn ncf9_check(ctx: &mut Ctx, o: &mut O) {
@@ -211,7 +211,7 @@ fn freeze_notice(ctx: &mut Ctx) {
     if !std::mem::take(&mut ctx.bench.tap_rose) || ctx.bench.tap_release {
         return;
     }
-    ctx.note("(JCOMP is up from here on. On the MPC5777C, once a core has halted (reset --halt counts), that holds the debug freeze through any go: SWT_A, PIT, STM, eMIOS channels with FREN and the other FRZ peripherals stay stopped until it goes (TR1); --tap-release lets it go at the end, which sets NCF 9 about 1 rise in 37, G9569)");
+    ctx.note("(JCOMP is up from here on. On the MPC5777C, once a core has halted (reset --halt counts), that holds the debug freeze through any go: SWT_A, PIT, STM, eMIOS channels with FREN and the other FRZ peripherals stay stopped until it goes (TR1); --tap-release lets it go at the end, which sets NCF 9 about 1 rise in 32, G9569)");
     ctx.put("freeze_started", true);
 }
 
@@ -220,33 +220,10 @@ fn engine(ctx: &mut Ctx) -> Result<J, Fail> {
     // a script left running by an earlier host would share the wire (as main.rs's connect)
     let mut iface = ctx.bench.link()?;
     crate::base_cli::settle(&mut ctx.bench, &mut *iface)?;
-    // G9573, a bench knob for NB57 only (DORY_JCOMP_ORDER): when JCOMP rises against the JTAG pins. v0 (unset): the
-    // pin first, then the DAP disconnect (TCK/TMS/TDI high-Z) and connect (driven high); v1: the connect first, then
-    // the pin; v2: v1 and 2 ms before the first TCK; v3: v0 with 2 ms between the pin and the disconnect
-    let order = std::env::var("DORY_JCOMP_ORDER").ok();
-    let late = matches!(order.as_deref(), Some("v1" | "v2"));
-    ctx.bench.defer_tap = late;
-    let dap = ctx.bench.dap();
-    ctx.bench.defer_tap = false;
-    let mut dap: DapB = dap?;
-    if order.as_deref() == Some("v3") {
-        crate::clock::sleep(std::time::Duration::from_millis(2));
-    }
-    if !late {
-        freeze_notice(ctx);
-    }
+    let mut dap: DapB = ctx.bench.dap()?;
+    freeze_notice(ctx);
     let _ = dap.disconnect();
     dap.connect(Port::Jtag)?;
-    if late {
-        ctx.bench.raise_tap_enable()?;
-        freeze_notice(ctx);
-        if order.as_deref() == Some("v2") {
-            crate::clock::sleep(std::time::Duration::from_millis(2));
-        }
-    }
-    if let Some(o) = &order {
-        ctx.put("jcomp_order", o.as_str());
-    }
     // auto: start at 1 MHz; connect() picks the clock once the OnCE is attached
     let khz: u32 = match ctx.khz(dory_probe::tck::JTAG_DEFAULT) {
         Khz::Fixed(k) => k,

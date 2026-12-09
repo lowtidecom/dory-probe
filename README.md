@@ -71,7 +71,7 @@ level it needs (the lock of dulse-design docs/148, `dory lock status`) and the f
 - `--tap-enable GPn[=high|low]` names a free Dory pin wired to the target's TAP enable, such as an MPC5777C's JCOMP,
   which holds every TAP in reset while it is low. Dory drives it (high unless `=low`) before it connects and leaves
   it driven when the command or the `serve` session ends, since on the MPC5777C each rise of JCOMP sets FCCU NCF 9
-  about 1 time in 37 (G9569; G7399 had 1 in 280, bench/mpc5777c/ncf9.md). `--tap-release` lets it go at the end instead, as an input,
+  about 1 time in 32 (G9569; G7399 had 1 in 280, bench/mpc5777c/ncf9.md). `--tap-release` lets it go at the end instead, as an input,
   so the board's pull decides; never while a command leaves a core halted. `dory scan` names the parts that need
   one when nothing answers.
   **NOTE:** on the MPC5777C, JCOMP up also holds the chip's debug freeze, so every module with FRZ set (PIT,
@@ -155,7 +155,7 @@ sweeps and doctor's measuring steps turn this off: there the errors are the meas
 (`#` comments, `sleep SECONDS`), the usual text out, stopping at the first line that fails unless `--keep-going`.
 `--each "--tap-enable GP8 --khz 6000"` adds options to every line that doesn't give its own. On an MPC5777C that
 means JCOMP rises once for the whole file instead of once a command (G9572), which matters since each rise sets NCF 9
-about 1 time in 37 (G9569). The catch: after a halt, JCOMP up holds the debug freeze for the rest of the batch, so
+about 1 time in 32 (G9569). The catch: after a halt, JCOMP up holds the debug freeze for the rest of the batch, so
 FRZ timers stay stopped; `--tap-release` on any line lets the pin go when the batch ends.
 
 `dory serve` holds the probe open and takes one JSON request a line on stdin, one answer a line on stdout (the
@@ -220,7 +220,7 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 |---|---|---|---|
 | `dory commands` | `[--markdown]` | - | every command: its arguments, level and summary |
 | `dory serve` | `[--max-level LEVEL] [--core CORE] [--ws PORT] [--origin URL]..` | - | a session on JSON lines (stdin, stdout, or a WebSocket with --ws) that holds the probe open: one request a line, one answer a line |
-| `dory batch` | `FILE [--max-level LEVEL] [--core CORE] [--each WORDS] [--keep-going] [--echo]` | - | command lines run in one session, so the probe and an MPC5777C's JCOMP are raised once for all of them (NCF 9 about 1 rise in 37); after a halt JCOMP up holds the debug freeze for the rest of the batch, so put --tap-release on a line (the pin goes at the end) to let FRZ timers count again |
+| `dory batch` | `FILE [--max-level LEVEL] [--core CORE] [--each WORDS] [--keep-going] [--echo]` | - | command lines run in one session, so the probe and an MPC5777C's JCOMP are raised once for all of them (NCF 9 about 1 rise in 32); after a halt JCOMP up holds the debug freeze for the rest of the batch, so put --tap-release on a line (the pin goes at the end) to let FRZ timers count again |
 | `dory mcp` | `[--max-level LEVEL] [--core CORE]` | - | an MCP server on stdio over the same session: about a dozen tools by intent, those the level allows |
 | `dory list` |  | - | the CMSIS-DAP probes attached, and any Pico in BOOTSEL |
 | `dory scan` | `[--jtag-only] [--swd-only] [--khz N]` | inspect | the JTAG chain (IDCODEs, IR lengths) and the SWD DP and APs, with no model |

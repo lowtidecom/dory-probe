@@ -111,7 +111,7 @@ pub static TABLE: &[Cmd] = &[
         ],
         &[PROBE],
         None,
-        "command lines run in one session, so the probe and an MPC5777C's JCOMP are raised once for all of them (NCF 9 about 1 rise in 37); after a halt JCOMP up holds the debug freeze for the rest of the batch, so put --tap-release on a line (the pin goes at the end) to let FRZ timers count again",
+        "command lines run in one session, so the probe and an MPC5777C's JCOMP are raised once for all of them (NCF 9 about 1 rise in 32); after a halt JCOMP up holds the debug freeze for the rest of the batch, so put --tap-release on a line (the pin goes at the end) to let FRZ timers count again",
         crate::serve::cmd_batch,
     ),
     c(&["mcp"], &SESSION, &[PROBE], None, "an MCP server on stdio over the same session: about a dozen tools by intent, those the level allows", crate::mcp::cmd_mcp),

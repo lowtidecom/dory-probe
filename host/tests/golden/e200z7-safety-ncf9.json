@@ -161,7 +161,7 @@
         "RCCU_0": false,
         "RCCU_1": false
       },
-      "ncf9_warning": "NCF 9 (SPURIOUS_DEBUG_SSCM_ACTIVATION) is enabled (FAULT at once, a reset in FAULT (NCFS_CFG0 field 2)): each rise of JCOMP from low sets it about 1 time in 37 (G9569), so a Dory command can trip it; `dory batch` or `dory serve` raise the pin once for many commands",
+      "ncf9_warning": "NCF 9 (SPURIOUS_DEBUG_SSCM_ACTIVATION) is enabled (FAULT at once, a reset in FAULT (NCFS_CFG0 field 2)): each rise of JCOMP from low sets it about 1 time in 32 (G9569), so a Dory command can trip it; `dory batch` or `dory serve` raise the pin once for many commands",
       "pmc": {
         "esr_td": "0x00000000",
         "temp_events": []

@@ -230,7 +230,7 @@ pub mod groups {
         opt("--part", Ty::Text, "NAME", "the part file to use, when the target doesn't pick one (dory parts list)"),
         opt("--parts", Ty::File, "DIR", "part files that add to the built-in set or replace one of it"),
         opt("--tap-enable", Ty::Text, "GPn[=high|low]", "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects, and left driven after (G7399)"),
-        flag("--tap-release", "with --tap-enable: let the pin go at the end, an input again so the board's pull decides (each rise of an MPC5777C's JCOMP sets NCF 9 about 1 time in 37, G9569)"),
+        flag("--tap-release", "with --tap-enable: let the pin go at the end, an input again so the board's pull decides (each rise of an MPC5777C's JCOMP sets NCF 9 about 1 time in 32, G9569)"),
     ];
     /// The clock, found by `auto`
     pub const CLOCK: &[Arg] = &[
@@ -353,7 +353,7 @@ pub struct Bench {
     pub tap_enable_on: bool,
     /// `--tap-release`: let the pin go when the bench is dropped (the command's or the session's end). Without it the
     /// pin stays driven: on the MPC5777C each JCOMP rise sets NCF 9 (G7399, ncf9.md run 12: 0 in 1400 processes kept
-    /// against 5 in 1400 released; NB55, G9569: 24 in 900 rises from low, 0 in 150 rounds kept, so about 1 in 37)
+    /// against 5 in 1400 released; NB55, G9569: 24 in 900 rises from low, 0 in 150 rounds kept; NB57, G9573: 41 in 1200 whatever the order of the rise against TCK/TMS/TDI, so about 1 in 32 in all)
     pub tap_release: bool,
     /// the command leaves a core halted: the pin stays driven past the end, since letting a z7's JCOMP go frees the
     /// core (a reset-vector halt ran the stock image a second later, 3 of 3, session H 2026-12-05)
@@ -369,8 +369,6 @@ pub struct Bench {
     pub tap_rose: bool,
     /// the same, kept for the NCF 9 check at the OnCE attach (G9571); `freeze_notice` takes `tap_rose`
     pub tap_rose_ncf9: bool,
-    /// G9573's bench knob: `open_dap` leaves the pin for `engine` to raise after the DAP connect
-    pub defer_tap: bool,
 }
 
 /// The tap a session keeps on: its ports and bauds, and the host buffer every TAP record lands in
@@ -420,7 +418,7 @@ impl Drop for Bench {
 impl Bench {
     pub fn new(serial: Option<&str>, fake: Option<&str>) -> Bench {
         let t = fake.and_then(dory_probe::fake_bench::bench).map(|t| dory_probe::fake_link::Shared(std::rc::Rc::new(std::cell::RefCell::new(t))));
-        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, flushes: 0, settled: false, tap: None, held: None, tap_enable: None, tap_enable_on: false, tap_release: false, tap_enable_keep: false, tap_enable_bad: None, ops_checked: false, ncf42_warned: false, tap_rose: false, tap_rose_ncf9: false, defer_tap: false }
+        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, flushes: 0, settled: false, tap: None, held: None, tap_enable: None, tap_enable_on: false, tap_release: false, tap_enable_keep: false, tap_enable_bad: None, ops_checked: false, ncf42_warned: false, tap_rose: false, tap_rose_ncf9: false }
     }
 
     /// A bench that keeps what it opens, for a session
@@ -460,9 +458,7 @@ impl Bench {
     }
 
     fn open_dap(&mut self) -> Result<(dory_probe::fake_link::Shared<Box<dyn Transport>>, Option<dory_probe::usb::Found>), Error> {
-        if !self.defer_tap {
-            self.raise_tap_enable()?;
-        }
+        self.raise_tap_enable()?;
         if let Some(k) = &self.dap_kept {
             return Ok(k.clone());
         }
@@ -487,7 +483,7 @@ impl Bench {
     /// Drive the TAP-enable pin before anything goes on the wire (PINDRIVE, op 0x05 on Dory's interface: it stays
     /// driven between requests until put back). The target's TAP is in reset until it is: an MPC5777C with JCOMP
     /// low answers nothing at all, TDO left high-Z.
-    pub fn raise_tap_enable(&mut self) -> Result<(), Error> {
+    fn raise_tap_enable(&mut self) -> Result<(), Error> {
         if let Some(e) = &self.tap_enable_bad {
             return Err(Error::Transport(e.clone()));
         }
