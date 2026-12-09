@@ -8,6 +8,7 @@
 extern crate self as dory_probe;
 
 pub mod adi;
+pub mod etpu_map;
 pub mod bscan;
 pub mod bus;
 pub mod busrun;

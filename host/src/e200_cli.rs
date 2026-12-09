@@ -2500,10 +2500,65 @@ fn etpu_lines(e: &dory_probe::e200_etpu::Engine, s: &dory_probe::e200_etpu::Stat
     v
 }
 
+/// G9662: `--map FILE` (ETEC's .map) and its .lst files (`--lst DIR`, else the map's own lst folder): None without
+/// --map. Read once a process
+fn etpu_map(ctx: &Ctx) -> Result<Option<std::rc::Rc<dory_probe::etpu_map::Map>>, Fail> {
+    thread_local! {
+        static CACHE: std::cell::RefCell<Option<(String, std::rc::Rc<dory_probe::etpu_map::Map>)>> = const { std::cell::RefCell::new(None) };
+    }
+    let Some(path) = ctx.get("--map").map(str::to_string) else { return Ok(None) };
+    if let Some(m) = CACHE.with(|c| c.borrow().as_ref().filter(|(p, _)| *p == path).map(|(_, m)| m.clone())) {
+        return Ok(Some(m));
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| Fail::usage(format!("--map {path}: {e}")))?;
+    let mut m = dory_probe::etpu_map::Map::parse_map(&text);
+    if m.syms.is_empty() {
+        return Err(Fail::usage(format!("--map {path}: no etpu_thread, etpu_fragment or c_function lines (ETEC's .map?)")));
+    }
+    let dir = match ctx.get("--lst") {
+        Some(d) => Some(std::path::PathBuf::from(d)),
+        None => std::path::Path::new(&path).parent().map(|p| p.join("lst")).filter(|p| p.is_dir()),
+    };
+    if let Some(d) = dir {
+        let rd = std::fs::read_dir(&d).map_err(|e| Fail::usage(format!("--lst {}: {e}", d.display())))?;
+        for f in rd.flatten().filter(|f| f.path().extension().is_some_and(|x| x == "lst")) {
+            if let Ok(t) = std::fs::read_to_string(f.path()) {
+                m.add_lst(&t);
+            }
+        }
+    }
+    let m = std::rc::Rc::new(m);
+    CACHE.with(|c| *c.borrow_mut() = Some((path, m.clone())));
+    Ok(Some(m))
+}
+
+/// `  SPARK.INIT+0x8: alu p = p+0x8` after a microPC, with --map; "" without, or where the map has nothing
+fn mpc_name(ctx: &Ctx, mpc: u32) -> String {
+    match etpu_map(ctx) {
+        Ok(Some(m)) => m.describe(mpc).map(|d| format!("  {d}")).unwrap_or_default(),
+        _ => String::new(),
+    }
+}
+
+/// A microPC from MPC (or --to) or, with --map, --at SYM
+fn etpu_target(ctx: &Ctx, key: &str) -> Result<Option<u32>, Fail> {
+    let Some(sym) = ctx.get("--at") else { return Ok(ctx.num(key)) };
+    if ctx.num(key).is_some() {
+        return Err(Fail::usage(format!("--at {sym}: or {key}, not both")));
+    }
+    let m = etpu_map(ctx)?.ok_or_else(|| Fail::usage(format!("--at {sym}: needs --map FILE")))?;
+    m.resolve(sym).map(Some).ok_or_else(|| Fail::usage(format!("--at {sym}: not in the map (names as FUNCTION.THREAD, e.g. SPARK.INIT, +OFFSET allowed)")))
+}
+
 fn etpu_say(ctx: &mut Ctx, e: &dory_probe::e200_etpu::Engine, s: &dory_probe::e200_etpu::Status) {
     use dory_probe::e200_etpu as et;
+    let name = if s.halted { mpc_name(ctx, s.mpc) } else { String::new() };
     for l in etpu_lines(e, s) {
+        let l = if l.starts_with("microPC ") { format!("{l}{name}") } else { l };
         ctx.say(l);
+    }
+    if !name.is_empty() {
+        ctx.put("mpc_name", name.trim());
     }
     ctx.put("engine", e.name);
     ctx.put("halted", s.halted);
@@ -2599,9 +2654,9 @@ pub fn etpu_step(ctx: &mut Ctx) -> Result<(), Fail> {
             let after = if resume { Some(et::go(&mut o.j, false)?) } else { None };
             Ok((first, trail, s, after))
         })?;
-        ctx.say(format!("from microPC {first:#06x}"));
+        ctx.say(format!("from microPC {first:#06x}{}", mpc_name(ctx, first)));
         for (i, (m, d, c)) in trail.iter().enumerate() {
-            ctx.say(format!("step {:4}: microPC {m:#06x}  DS {d:#010x}  CFSR {c:#010x}", i + 1));
+            ctx.say(format!("step {:4}: microPC {m:#06x}  DS {d:#010x}  CFSR {c:#010x}{}", i + 1, mpc_name(ctx, *m)));
         }
         etpu_say(ctx, &e, &s);
         ctx.put("from_mpc", hex(first));
@@ -2618,7 +2673,7 @@ pub fn etpu_go(ctx: &mut Ctx) -> Result<(), Fail> {
     let e = etpu_pick(ctx)?;
     let keep = ctx.flag("--keep-debug");
     let data = etpu_data(ctx, &e)?;
-    let to = ctx.num("--to");
+    let to = etpu_target(ctx, "--to")?;
     if to.is_some() && data.is_some() {
         return Err(Fail::usage("go: --to MPC or --data ADDR, not both"));
     }
@@ -2708,7 +2763,7 @@ fn etpu_run_to(ctx: &mut Ctx, e: dory_probe::e200_etpu::Engine, stop: Stop, wait
             Stop::Data(_) => (format!(", before {what}"), format!("for {what}"), format!("for {what}")),
         };
         match hit {
-            Some(_) => ctx.say(format!("halted at microPC {:#06x}{at} (breakpoint {slot}, cleared)", s.mpc)),
+            Some(_) => ctx.say(format!("halted at microPC {:#06x}{at} (breakpoint {slot}, cleared){}", s.mpc, mpc_name(ctx, s.mpc))),
             None => ctx.say(format!("no halt {none} in {wait} s (breakpoint {slot} cleared, the engine left running)")),
         }
         etpu_say(ctx, &e, &s);
@@ -2761,7 +2816,7 @@ pub fn etpu_force(ctx: &mut Ctx) -> Result<(), Fail> {
             let before = et::read(&mut o.j, et::reg::MPC)?;
             Ok((before, et::force(&mut o.j, word)?))
         })?;
-        ctx.say(format!("forced {word:#010x}: microPC {before:#06x} --> {:#06x}", s.mpc));
+        ctx.say(format!("forced {word:#010x}: microPC {before:#06x} --> {:#06x}{}", s.mpc, mpc_name(ctx, s.mpc)));
         ctx.put("word", hex(word));
         ctx.put("from_mpc", hex(before));
         etpu_say(ctx, &e, &s);
@@ -2776,7 +2831,7 @@ pub fn etpu_break(ctx: &mut Ctx) -> Result<(), Fail> {
     let e = etpu_pick(ctx)?;
     let slot = ctx.num_or("--slot", 1) as u8;
     let clear = ctx.flag("--clear");
-    let mpc = ctx.num("MPC");
+    let mpc = etpu_target(ctx, "MPC")?;
     let data = etpu_data(ctx, &e)?;
     let wait = ctx.get("--wait").map(|v| v.parse::<f64>().expect("checked by the parser"));
     if [clear, mpc.is_some(), data.is_some()].iter().filter(|&&b| b).count() != 1 {

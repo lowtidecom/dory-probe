@@ -24,6 +24,13 @@ fn write_fixtures() -> PathBuf {
     std::fs::create_dir_all(&d).unwrap();
     let w = |n: &str, b: &[u8]| std::fs::write(d.join(n), b).unwrap();
     w("t8.bsd", include_bytes!("data/dory_t8.bsd"));
+    w("etpu.map", br"etpu_func_06        0x0180    0x0040,   64        SPARK (..\src\etpuc_spark.c)
+                    0x0010    0x0040,   16        obj\etpuc_spark.eao
+etpu_thread         0x0010    0x0040,   16            INIT
+");
+    std::fs::create_dir_all(d.join("lst")).unwrap();
+    w("lst/etpuc_spark.lst", b"0014: 0x00287419   alu    p = p+0x8;;
+");
     w("rises.log", b"2026-12-09T10:40:41Z rise cmd=e200_safety probe=P1 pin=GP8 ncf9=set released=yes
 2026-12-09T10:40:42Z rise cmd=e200_safety probe=P1 pin=GP8 ncf9=clear released=yes
 2026-12-10T09:00:00Z rise cmd=e200_status probe=P1 pin=GP8 ncf9=unread released=no
@@ -1505,6 +1512,21 @@ fn e200z7_reads_go_around_reserved_offsets() {
     assert!(o.stdout.contains("G9566") && !o.stderr.contains("panicked"), "{}{}", o.stdout, o.stderr);
     let o = dory(&["e200", "peek", "0xfffc0000", "3", "--view", "bypass", "--fake", "e200z7", "--khz", "1000"]);
     assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+}
+
+/// G9662: --map names the microPC (the fake's engine halts at 0x14) and its .lst line, from the map's lst folder;
+/// --at resolves a name for break
+#[test]
+fn etpu_map_names_the_micropc() {
+    let o = dory(&["e200", "etpu", "step", "1", "--engine", "c", "--map", "etpu.map", "--fake", "e200z7", "--khz", "1000"]);
+    assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+    assert!(o.stdout.contains("from microPC 0x0014  SPARK.INIT+0x4: alu p = p+0x8"), "{}", o.stdout);
+    let o = dory(&["e200", "etpu", "break", "--at", "SPARK.INIT+0x8", "--engine", "c", "--map", "etpu.map", "--fake", "e200z7", "--khz", "1000"]);
+    assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+    assert!(o.stdout.contains("BWA 0xfffc0018"), "{}", o.stdout);
+    let o = dory(&["e200", "etpu", "break", "--at", "SPARK.INIT", "--engine", "c", "--fake", "e200z7", "--khz", "1000"]);
+    assert_eq!(o.code, 2);
+    assert!(o.stderr.contains("needs --map FILE"), "{}", o.stderr);
 }
 
 /// G9575: with DORY_RISE_LOG, each process that raises the pin from low appends one line, with NCF 9 as the

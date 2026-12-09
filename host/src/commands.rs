@@ -782,7 +782,7 @@ pub static TABLE: &[Cmd] = &[
     )),
     nb(c(
         &["e200", "etpu", "status"],
-        &[opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C")],
+        &[opt("--map", File, "FILE", "ETEC's .map for the image on the engine: microPCs named FUNCTION.THREAD+OFFSET, with the .lst's microinstruction text (G9662); check the map is the running image's"), opt("--lst", File, "DIR", "with --map: ETEC's lst folder (default: the map's own lst folder, if there is one)"), opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C")],
         JT,
         Inspect,
         "an MPC5777C eTPU engine through its Nexus (NDEDI): running or halted, DC, DS, and when halted the microPC and CFSR (flags, channel)",
@@ -798,7 +798,7 @@ pub static TABLE: &[Cmd] = &[
     ),
     c(
         &["e200", "etpu", "step"],
-        &[pos_opt("N", Num, "microcycles (1)"), opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C"), opt("--seconds", Float, "", "how long to wait for each halt (1)"), flag("--go", "resume at the end (DBE off)")],
+        &[opt("--map", File, "FILE", "ETEC's .map for the image on the engine: microPCs named FUNCTION.THREAD+OFFSET, with the .lst's microinstruction text (G9662); check the map is the running image's"), opt("--lst", File, "DIR", "with --map: ETEC's lst folder (default: the map's own lst folder, if there is one)"), pos_opt("N", Num, "microcycles (1)"), opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C"), opt("--seconds", Float, "", "how long to wait for each halt (1)"), flag("--go", "resume at the end (DBE off)")],
         JT,
         Debug,
         "single-step an MPC5777C eTPU engine (halted first if running): the microPC, DS and CFSR after each microcycle",
@@ -806,7 +806,7 @@ pub static TABLE: &[Cmd] = &[
     ),
     c(
         &["e200", "etpu", "force"],
-        &[pos("WORD", Num, "the 32-bit microinstruction"), opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C")],
+        &[opt("--map", File, "FILE", "ETEC's .map for the image on the engine: microPCs named FUNCTION.THREAD+OFFSET, with the .lst's microinstruction text (G9662); check the map is the running image's"), opt("--lst", File, "DIR", "with --map: ETEC's lst folder (default: the map's own lst folder, if there is one)"), pos("WORD", Num, "the 32-bit microinstruction"), opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C")],
         JT,
         Debug,
         "force one microinstruction into a halted MPC5777C eTPU engine (NDEDI INST): a jump moves the microPC, others leave it; the engine stays halted",
@@ -814,7 +814,7 @@ pub static TABLE: &[Cmd] = &[
     ),
     c(
         &["e200", "etpu", "break"],
-        &[
+        &[opt("--map", File, "FILE", "ETEC's .map for the image on the engine: microPCs named FUNCTION.THREAD+OFFSET, with the .lst's microinstruction text (G9662); check the map is the running image's"), opt("--lst", File, "DIR", "with --map: ETEC's lst folder (default: the map's own lst folder, if there is one)"), opt("--at", Text, "SYM", "with --map: the microPC by name, e.g. SPARK.INIT or SPARK.INIT+0x8"), 
             pos_opt("MPC", Num, "the microinstruction's byte address (word x 4)"),
             opt("--slot", Num, "", "breakpoint 1 (the default) or 2"),
             flag("--clear", "turn the slot off"),
@@ -913,7 +913,7 @@ pub static TABLE: &[Cmd] = &[
     ),
     c(
         &["e200", "etpu", "go"],
-        &[
+        &[opt("--map", File, "FILE", "ETEC's .map for the image on the engine: microPCs named FUNCTION.THREAD+OFFSET, with the .lst's microinstruction text (G9662); check the map is the running image's"), opt("--lst", File, "DIR", "with --map: ETEC's lst folder (default: the map's own lst folder, if there is one)"), opt("--at", Text, "SYM", "with --map: the microPC by name, e.g. SPARK.INIT or SPARK.INIT+0x8"), 
             opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C"),
             flag("--keep-debug", "leave DC DBE set, so a breakpoint still halts"),
             opt("--to", Addr, "MPC", "run to this microPC (a byte address): a breakpoint in a free slot, resume, wait for the halt, the slot cleared"),

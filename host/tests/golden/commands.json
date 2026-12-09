@@ -11632,6 +11632,18 @@
         {
           "args": [
             {
+              "help": "ETEC's .map for the image on the engine: microPCs named FUNCTION.THREAD+OFFSET, with the .lst's microinstruction text (G9662); check the map is the running image's",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "with --map: ETEC's lst folder (default: the map's own lst folder, if there is one)",
+              "how": "opt",
+              "name": "--lst",
+              "type": "file"
+            },
+            {
               "help": "eTPU_A (a, the default), eTPU_B or eTPU_C",
               "how": "opt",
               "name": "--engine",
@@ -11836,6 +11848,18 @@
         {
           "args": [
             {
+              "help": "ETEC's .map for the image on the engine: microPCs named FUNCTION.THREAD+OFFSET, with the .lst's microinstruction text (G9662); check the map is the running image's",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "with --map: ETEC's lst folder (default: the map's own lst folder, if there is one)",
+              "how": "opt",
+              "name": "--lst",
+              "type": "file"
+            },
+            {
               "help": "microcycles (1)",
               "how": "posopt",
               "name": "N",
@@ -11953,6 +11977,18 @@
         {
           "args": [
             {
+              "help": "ETEC's .map for the image on the engine: microPCs named FUNCTION.THREAD+OFFSET, with the .lst's microinstruction text (G9662); check the map is the running image's",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "with --map: ETEC's lst folder (default: the map's own lst folder, if there is one)",
+              "how": "opt",
+              "name": "--lst",
+              "type": "file"
+            },
+            {
               "help": "the 32-bit microinstruction",
               "how": "pos",
               "name": "WORD",
@@ -12057,6 +12093,24 @@
         },
         {
           "args": [
+            {
+              "help": "ETEC's .map for the image on the engine: microPCs named FUNCTION.THREAD+OFFSET, with the .lst's microinstruction text (G9662); check the map is the running image's",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "with --map: ETEC's lst folder (default: the map's own lst folder, if there is one)",
+              "how": "opt",
+              "name": "--lst",
+              "type": "file"
+            },
+            {
+              "help": "with --map: the microPC by name, e.g. SPARK.INIT or SPARK.INIT+0x8",
+              "how": "opt",
+              "name": "--at",
+              "type": "text"
+            },
             {
               "help": "the microinstruction's byte address (word x 4)",
               "how": "posopt",
@@ -12972,6 +13026,24 @@
         },
         {
           "args": [
+            {
+              "help": "ETEC's .map for the image on the engine: microPCs named FUNCTION.THREAD+OFFSET, with the .lst's microinstruction text (G9662); check the map is the running image's",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
+              "help": "with --map: ETEC's lst folder (default: the map's own lst folder, if there is one)",
+              "how": "opt",
+              "name": "--lst",
+              "type": "file"
+            },
+            {
+              "help": "with --map: the microPC by name, e.g. SPARK.INIT or SPARK.INIT+0x8",
+              "how": "opt",
+              "name": "--at",
+              "type": "text"
+            },
             {
               "help": "eTPU_A (a, the default), eTPU_B or eTPU_C",
               "how": "opt",
