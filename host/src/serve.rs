@@ -648,6 +648,7 @@ pub fn cmd_batch(_ctx: &mut Ctx) -> Result<(), Fail> {
     Err(Fail::new("unsupported", "batch: a command line's, not the page's"))
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn write_line_text(l: &str) {
     let out = std::io::stdout();
     let mut out = out.lock();
