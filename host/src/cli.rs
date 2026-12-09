@@ -369,6 +369,11 @@ pub struct Bench {
     pub tap_rose: bool,
     /// the same, kept for the NCF 9 check at the OnCE attach (G9571); `freeze_notice` takes `tap_rose`
     pub tap_rose_ncf9: bool,
+    /// G9575: the command's name, for the rise log
+    pub cmd_name: String,
+    /// G9575: a rise from low this process, written to DORY_RISE_LOG when the bench goes: when, and NCF 9 just
+    /// after it if the command read it (None: not read)
+    pub rise: Option<(String, Option<bool>)>,
 }
 
 /// The tap a session keeps on: its ports and bauds, and the host buffer every TAP record lands in
@@ -398,10 +403,34 @@ pub fn parse_tap_enable(spec: &str) -> Result<(u8, bool), String> {
     Ok((p, high))
 }
 
+/// G9575: DORY_RISE_LOG, the file to append a line to for each rise of the TAP-enable pin from low (opt in)
+#[cfg(not(target_family = "wasm"))]
+fn rise_log() -> Option<String> {
+    std::env::var("DORY_RISE_LOG").ok().filter(|s| !s.is_empty())
+}
+#[cfg(target_family = "wasm")]
+fn rise_log() -> Option<String> {
+    None
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn append_line(path: &str, line: &str) {
+    use std::io::Write;
+    match std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        Ok(mut f) => {
+            let _ = f.write_all(line.as_bytes());
+        }
+        Err(e) => eprintln!("dory: DORY_RISE_LOG {path}: {e}"),
+    }
+}
+#[cfg(target_family = "wasm")]
+fn append_line(_: &str, _: &str) {}
+
 impl Drop for Bench {
     /// With --tap-release, the TAP-enable pin let go at the end: an input again, so the board's own pull (JCOMP's
     /// pull-down) decides. Never while a command leaves a core halted.
     fn drop(&mut self) {
+        self.write_rise();
         if !self.tap_enable_on || self.tap_enable_keep || !self.tap_release {
             return;
         }
@@ -418,7 +447,7 @@ impl Drop for Bench {
 impl Bench {
     pub fn new(serial: Option<&str>, fake: Option<&str>) -> Bench {
         let t = fake.and_then(dory_probe::fake_bench::bench).map(|t| dory_probe::fake_link::Shared(std::rc::Rc::new(std::cell::RefCell::new(t))));
-        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, flushes: 0, settled: false, tap: None, held: None, tap_enable: None, tap_enable_on: false, tap_release: false, tap_enable_keep: false, tap_enable_bad: None, ops_checked: false, ncf42_warned: false, tap_rose: false, tap_rose_ncf9: false }
+        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, flushes: 0, settled: false, tap: None, held: None, tap_enable: None, tap_enable_on: false, tap_release: false, tap_enable_keep: false, tap_enable_bad: None, ops_checked: false, ncf42_warned: false, tap_rose: false, tap_rose_ncf9: false, cmd_name: String::new(), rise: None }
     }
 
     /// A bench that keeps what it opens, for a session
@@ -502,6 +531,25 @@ impl Bench {
         self.tap_enable_on = true;
         self.tap_rose = before != Some(if high { 2 } else { 1 });
         self.tap_rose_ncf9 = self.tap_rose;
+        if self.tap_rose && rise_log().is_some() {
+            self.rise = Some((crate::e200_trace::now_iso(), None));
+        }
+    }
+
+    /// G9575: the rise's line, written once
+    fn write_rise(&mut self) {
+        let (Some((t, ncf9)), Some(path)) = (self.rise.take(), rise_log()) else { return };
+        let probe = self.opened.clone().or(self.serial.clone()).unwrap_or_else(|| "-".into());
+        let pin = self.tap_enable.map_or("-".into(), |(p, _)| format!("GP{p}"));
+        let ncf9 = match ncf9 {
+            Some(true) => "set",
+            Some(false) => "clear",
+            None => "unread",
+        };
+        let released = if self.tap_release && !self.tap_enable_keep { "yes" } else { "no" };
+        let line = format!("{t} rise cmd={} probe={probe} pin={pin} ncf9={ncf9} released={released}
+", self.cmd_name.replace(' ', "_"));
+        append_line(&path, &line);
     }
 
     /// A session's next request: whether the pin stays up at the end is that command's to say again (G9572)
@@ -703,6 +751,7 @@ impl Ctx {
             }
         }
         bench.tap_release |= vals.contains_key("--tap-release");
+        bench.cmd_name = cmd.path.join(" ");
         Ctx { cmd, json, vals, bench, result: Map::new(), core1_ncf42: None, findings: vec![], warnings: vec![], tck_khz: None, level: None, part: None, events: None }
     }
 

@@ -198,6 +198,13 @@ fn ncf9_check(ctx: &mut Ctx, o: &mut O) {
     if !std::mem::take(&mut ctx.bench.tap_rose_ncf9) || !o.has_edbsr() || e200::no_bus().is_some() {
         return;
     }
+    // G9575: with DORY_RISE_LOG, NCF 9 just after the rise (OP10, then NCF_S0: the read `safety` does)
+    if ctx.bench.rise.is_some() {
+        let s = dory_probe::e200_safety::read_ncf9_status(o, 0xC3F8_0000);
+        if let Some(r) = ctx.bench.rise.as_mut() {
+            r.1 = s;
+        }
+    }
     // the MPC5777C's FCCU (the only part with EDBSR, the z7)
     let r = dory_probe::e200_safety::read_ncf9(o, 0xC3F8_0000);
     if let Some(w) = dory_probe::e200_safety::ncf9_warning(&r) {
@@ -6490,6 +6497,10 @@ pub fn safety(ctx: &mut Ctx) -> Result<(), Fail> {
         dory_probe::e200_safety::with_stcu_unhalted(o, &s, |o| dory_probe::e200_safety::read(o, &s)).map(|(r, u)| (r, Some(u)))
     })?;
     let (r, u) = r;
+    // G9575: the rise log's NCF 9 is this first read's, before any --clear-ncf
+    if let Some(x) = ctx.bench.rise.as_mut() {
+        x.1 = r.ncf_s[0].map(|v| v & 1 << 9 != 0);
+    }
     if let Some(u) = u {
         let hx = |v: Option<u32>| v.map(|v| format!("{v:#010x}")).unwrap_or_else(|| "not read".into());
         if u.lifted {

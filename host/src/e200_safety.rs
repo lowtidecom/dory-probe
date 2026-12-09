@@ -181,6 +181,13 @@ pub fn read_ncf9<J: Jtag>(o: &mut Once<J>, f: u32) -> Raw {
     r
 }
 
+/// G9575: NCF 9's status now, for the rise log: OP10, then NCF_S0, as `read` does. None if either failed
+pub fn read_ncf9_status<J: Jtag>(o: &mut Once<J>, f: u32) -> Option<bool> {
+    let mut e = vec![];
+    fccu_op(o, f, 10, &mut e)?;
+    rd(o, f + fccu::NCF_S0, &mut e).map(|v| v & 1 << 9 != 0)
+}
+
 /// FCCU words only `safety --armed` reads (MPC5777CRM Rev. 8 §62.10, offsets from the pinned SVD)
 pub mod fccu_cfg {
     pub const CFG: u32 = 0x08;

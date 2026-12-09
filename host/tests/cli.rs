@@ -1500,6 +1500,33 @@ fn e200z7_reads_go_around_reserved_offsets() {
     assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
 }
 
+/// G9575: with DORY_RISE_LOG, each process that raises the pin from low appends one line, with NCF 9 as the
+/// command read it right after the rise (status's G9571 check or safety's own read, before any clear); none without
+#[test]
+fn the_rise_log_has_a_line_a_rise() {
+    let dir = std::env::temp_dir().join(format!("dory-rise-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let log = dir.join("rise.log");
+    let _ = std::fs::remove_file(&log);
+    let run = |a: &[&str], env: bool| {
+        let mut c = std::process::Command::new(env!("CARGO_BIN_EXE_dory"));
+        c.args(a);
+        if env {
+            c.env("DORY_RISE_LOG", &log);
+        }
+        assert!(c.output().unwrap().status.success(), "{a:?}");
+    };
+    run(&["e200", "safety", "--clear-ncf", "9", "--tap-release", "--fake", "e200z7-ncf9", "--tap-enable", "GP8", "--khz", "1000"], true);
+    run(&["e200", "status", "--fake", "e200z7", "--tap-enable", "GP8", "--khz", "1000"], true);
+    run(&["e200", "status", "--fake", "e200z7", "--tap-enable", "GP8", "--khz", "1000"], false);
+    let t = std::fs::read_to_string(&log).unwrap();
+    let l: Vec<&str> = t.lines().collect();
+    assert_eq!(l.len(), 2, "{t}");
+    assert!(l[0].ends_with(" rise cmd=e200_safety probe=FAKE0001 pin=GP8 ncf9=set released=yes"), "{t}");
+    assert!(l[1].ends_with(" rise cmd=e200_status probe=FAKE0001 pin=GP8 ncf9=clear released=no"), "{t}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// G9572: `dory batch` raises JCOMP once for every line (the freeze note once, the NCF 9 warning once), stops at the
 /// first failed line with its exit code unless --keep-going, and says which line
 #[test]

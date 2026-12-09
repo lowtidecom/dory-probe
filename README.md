@@ -158,6 +158,12 @@ means JCOMP rises once for the whole file instead of once a command (G9572), whi
 about 1 time in 32 (G9569). The catch: after a halt, JCOMP up holds the debug freeze for the rest of the batch, so
 FRZ timers stay stopped; `--tap-release` on any line lets the pin go when the batch ends.
 
+`DORY_RISE_LOG=FILE` (G9575, off unless set) appends one line to FILE for each process that raises the TAP-enable
+pin from low: the time, command, probe and pin, whether the pin was let go at the end, and on an MPC5777C NCF 9's
+status read right after the rise (`set`, `clear`, or `unread` when the command didn't read the FCCU). So a bench's
+ordinary use counts rises and NCF 9 sets too. Reading it costs an OP10 (a write to FCCU_CTRL that latches status,
+the same one `safety` does) in any command that raises the pin.
+
 `dory serve` holds the probe open and takes one JSON request a line on stdin, one answer a line on stdout (the
 same result shape, with the request's `id`). So the clock is found once and kept, a halt stays a halt between
 requests, and breakpoints stay set until cleared. Its first line, before any request, has the standing facts

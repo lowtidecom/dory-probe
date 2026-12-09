@@ -26,7 +26,7 @@ pub const BENCHES: &[(&str, &str)] = &[
     ("e200z7-sick", "the e200z7 fake halted on a too-slow core clock (SIU_SYSDIV /16): stuffed instructions never complete until a pin reset"),
     ("e200z7-c1reset", "the e200z7 fake with Core1 held in reset, as the MPC5777C-DEVB's stock image leaves it (OSR 0x241)"),
     ("e200z7-ncf42", "the e200z7 fake with the FCCU's NCF 42 armed as session H's P46 leaves it (NCF_E1, NCF_TOE1, IRQ_ALARM_EN1 0x400): a Core1 halt is refused (G7398)"),
-    ("e200z7-ncf9", "the e200z7 fake with the FCCU's NCF 9 (SPURIOUS_DEBUG) enabled and a reset in FAULT (NCFS_CFG0 field 2): Dory warns, since its JCOMP rises set NCF 9 (G9571)"),
+    ("e200z7-ncf9", "the e200z7 fake with the FCCU's NCF 9 (SPURIOUS_DEBUG) enabled and a reset in FAULT (NCFS_CFG0 field 2), NCF 9 latched in NCF_S0 as after a rise: Dory warns, since its JCOMP rises set NCF 9 (G9571)"),
     ("e200z7-intreset", "the e200z7 fake that resets itself (SIU_RSR SSRS, RESET_B never asserted) 40 OSR reads into a running wait: for `reset --catch`"),
     ("e200z7-vector", "the e200z7 fake with the reset into debug at the vector, as the DEVB's is (G7376), and an RCHW at 0x20000: for `reset --halt --entry`"),
     ("e200z7-mpu-all", "the e200z7 fake under an MPU table that gives the debugger no peripheral at all (G8082): the audit reads nothing"),
@@ -127,6 +127,7 @@ pub fn bench(name: &str) -> Option<Box<dyn Transport>> {
             f.run_limit = 10_000_000;
             f.fccu.insert(0xC3F8_0094, 1 << 9);
             f.fccu.insert(0xC3F8_004C, 2 << 18);
+            f.fccu.insert(0xC3F8_0080, 1 << 9);
             Box::new(Named(f))
         }
         "e200z7-vector" => {
