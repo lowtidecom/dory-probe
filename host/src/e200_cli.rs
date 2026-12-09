@@ -2636,12 +2636,15 @@ pub fn etpu_status(ctx: &mut Ctx) -> Result<(), Fail> {
     let every = std::time::Duration::from_millis(ctx.num("--every").unwrap_or(100) as u64);
     attached(ctx, |ctx, o, id| {
         etpu_check(id)?;
+        // the time bases first, over the OnCE's own Nexus, as `etpu regs` reads them: a bus read after the TAP has
+        // been on the eTPU's Nexus client and handed back didn't finish (the fake with --tap-enable)
+        let tb = if tcr { Some(etpu_tcr_read(o, &k, count, every)?) } else { None };
         let (did, s) = etpu_on(o, e, |o| Ok((dory_probe::e200_etpu::read(&mut o.j, dory_probe::e200_etpu::reg::DID)?, dory_probe::e200_etpu::status(&mut o.j)?)))?;
         ctx.say(format!("DID {did:#010x}"));
         ctx.put("did", hex(did));
         etpu_say(ctx, &e, &s);
-        if tcr {
-            etpu_tcr(ctx, o, &k, count, every)?;
+        if let Some(samples) = tb {
+            etpu_tcr_say(ctx, &samples);
         }
         Ok(())
     })
@@ -2650,8 +2653,9 @@ pub fn etpu_status(ctx: &mut Ctx) -> Result<(), Fail> {
 /// G9669: an engine's TCR1/TCR2 from the host-visible TB1R/TB2R, over Core0's Nexus, nothing halted. Offsets from the
 /// pinned SVD (hw/svd f374af8: ETPU_AB TB1R_ENG1 +0x24, TB2R_ENG1 +0x28, TB1R_ENG2 +0x44, TB2R_ENG2 +0x48; ETPU_C
 /// +0x24/+0x28). The RM Rev. 8 Table 37-5 text extract shows them a word later (+0x2C/+0x30): the table extraction
-/// slide, not the part. The time bases are 24 bits. SIU_HLT1 first: a halted eTPU block bus-errors a read
-fn etpu_tcr(ctx: &mut Ctx, o: &mut O, k: &str, count: usize, every: std::time::Duration) -> Result<(), Fail> {
+/// slide, not the part (and `etpu regs` reads them there too). The time bases are 24 bits. SIU_HLT1 first: a halted
+/// eTPU block bus-errors a read
+fn etpu_tcr_read(o: &mut O, k: &str, count: usize, every: std::time::Duration) -> Result<Vec<(f64, u32, u32)>, Fail> {
     use dory_probe::e200_nexus::Size;
     let (tb1, name) = match k {
         "a" => (0xC3FC_0024u32, "eTPU_A"),
@@ -2672,7 +2676,11 @@ fn etpu_tcr(ctx: &mut Ctx, o: &mut O, k: &str, count: usize, every: std::time::D
         let w = o.nexus_read_words(tb1, 2, Size::Word)?;
         samples.push((t0.elapsed().as_secs_f64(), w[0] & 0xFF_FFFF, w[1] & 0xFF_FFFF));
     }
-    for (t, a, b) in &samples {
+    Ok(samples)
+}
+
+fn etpu_tcr_say(ctx: &mut Ctx, samples: &[(f64, u32, u32)]) {
+    for (t, a, b) in samples {
         ctx.say(format!("{:>9.3} ms  TCR1 {a:#08x}  TCR2 {b:#08x}", t * 1000.0));
     }
     if samples.len() > 1 {
@@ -2684,7 +2692,6 @@ fn etpu_tcr(ctx: &mut Ctx, o: &mut O, k: &str, count: usize, every: std::time::D
         ctx.put("tcr2_moved", m2);
     }
     ctx.put("tcr", samples.iter().map(|(t, a, b)| json!({"ms": (t * 1e6).round() / 1000.0, "tcr1": hex(*a), "tcr2": hex(*b)})).collect::<Vec<_>>());
-    Ok(())
 }
 
 pub fn etpu_halt(ctx: &mut Ctx) -> Result<(), Fail> {
