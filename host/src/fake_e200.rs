@@ -2386,12 +2386,11 @@ fn reserved_access(a: u32, n: u32, what: &str) -> bool {
 /// G9564: the CSE slot is G4: Dory refuses it before the probe, so reaching the fake there means a path around
 /// the gate. In tests a stop; otherwise a bus error
 fn cse_5777c(a: u32, what: &str) -> bool {
-    let (lo, hi) = crate::e200::CSE_5777;
-    if !(lo..hi).contains(&a) {
+    let Some((_, _, name, g)) = crate::e200::g4_never_5777c(a, 1) else {
         return false;
-    }
+    };
     if strict_fake() {
-        panic!("G9564: a {what} at {a:#010x} in the CSE, which Dory never touches (G4)");
+        panic!("{g}: a {what} at {a:#010x} in {name}, which Dory never touches (G4)");
     }
     true
 }

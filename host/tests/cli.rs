@@ -144,6 +144,36 @@ protocols_files = []
 </register>
 </registers>
 </peripheral>
+<peripheral>
+<name>SSCM</name>
+<baseAddress>0xFFFF8000</baseAddress>
+<registers>
+<register>
+<name>STATUS</name>
+<addressOffset>0x0</addressOffset>
+<size>16</size>
+<resetValue>0x0</resetValue>
+</register>
+<register>
+<name>LCSTAT</name>
+<addressOffset>0x34</addressOffset>
+<size>32</size>
+<resetValue>0x0</resetValue>
+</register>
+</registers>
+</peripheral>
+<peripheral>
+<name>TDM</name>
+<baseAddress>0xFFF18000</baseAddress>
+<registers>
+<register>
+<name>TDRSR</name>
+<addressOffset>0x0</addressOffset>
+<size>32</size>
+<resetValue>0x0</resetValue>
+</register>
+</registers>
+</peripheral>
 ");
     // a dulse hw folder for `e200 intc` (G8865), its enables laid over words the fake has: A's reads 1 (live), B's 0 (a
     // priority, not enabled), C's 1 with PRI 0, D's on DSPI_A.TCR, which the fake has no model of (bus error: unread), E's on IACKR_PRC0, which must
@@ -1798,7 +1828,7 @@ fn e200z7_writes_refuse_reserved_offsets() {
 #[test]
 fn e200z7_cse_is_never_read() {
     for (args, want) in [
-        (&["e200", "intc", "--model", "halt-hw"][..], "left out, never read on this part (G4, G9564): CSE"),
+        (&["e200", "intc", "--model", "halt-hw"][..], "left out, never read on this part (G4, G9564, G9840): CSE"),
         (&["e200", "periph", "--survey", "--model", "halt-hw"], "CSE: left out, the crypto engine, G4"),
     ] {
         let o = dory(&[args, &["--fake", "e200z7", "--khz", "1000"]].concat());
@@ -1810,6 +1840,28 @@ fn e200z7_cse_is_never_read() {
         assert_ne!(o.code, 0, "{args:?}");
         assert!(!o.stderr.contains("panicked"), "{}", o.stderr);
         assert!(o.stdout.contains("G9564"), "{args:?}: {}", o.stdout);
+    }
+}
+
+/// G9840: the TDM (whole) and SSCM_LCSTAT are G4 never-reads: `periph --survey` and `periph SSCM` leave them out by
+/// name, `periph` naming either is refused, and a `peek`, `nexus read` or `poke` there is refused in the Once layer.
+/// The strict fake stops on any access to them, so no panic means none was made
+#[test]
+fn e200z7_tdm_and_sscm_lcstat_are_never_read() {
+    let o = dory(&["e200", "periph", "--survey", "--model", "can-hw", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(o.code == 0 && o.stdout.contains("TDM: left out, the tamper detection module, G4") && o.stdout.contains("SSCM.LCSTAT: left out, the life cycle, G4") && !o.stderr.contains("panicked"), "{}{}", o.stdout, o.stderr);
+    let o = dory(&["e200", "periph", "sscm", "--model", "can-hw", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(o.code == 0 && o.stdout.contains("SSCM.STATUS") && !o.stdout.contains("SSCM.LCSTAT") && !o.stderr.contains("panicked"), "{}{}", o.stdout, o.stderr);
+    for args in [
+        &["e200", "periph", "SSCM.LCSTAT", "--model", "can-hw"][..],
+        &["e200", "periph", "TDM", "--model", "can-hw"],
+        &["e200", "peek", "0xffff8030", "2"],
+        &["e200", "peek", "0xfff18004"],
+        &["e200", "nexus", "read", "0xfff1bffc", "8"],
+        &["e200", "poke", "0xfff18004", "0"],
+    ] {
+        let o = dory(&[args, &["--fake", "e200z7", "--khz", "1000", "--json"]].concat());
+        assert!(o.code != 0 && o.stdout.contains("G9840") && !o.stderr.contains("panicked"), "{args:?}: {}{}", o.stdout, o.stderr);
     }
 }
 

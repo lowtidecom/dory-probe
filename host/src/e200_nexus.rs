@@ -1099,6 +1099,17 @@ mod tests {
     /// around them reaches the fake, which stops (the backstop for paths that skip the entry points)
     #[test]
     fn the_cse_is_refused_before_the_probe() {
+        // G9840: the TDM's slot and SSCM_LCSTAT the same way
+        let mut o = z7();
+        for r in [
+            o.nexus_read_words(0xFFF1_8004, 1, Size::Word).map(|_| ()),
+            o.nexus_read_words(0xFFFF_8030, 2, Size::Word).map(|_| ()),
+            o.nexus_read_each(&[0xFFF1_BFFC]).map(|_| ()),
+            o.nexus_write_words(0xFFF1_8000, &[0], Size::Word),
+        ] {
+            assert!(matches!(&r, Err(Error::Refused(m)) if m.contains("G9840")), "{r:?}");
+        }
+        assert!(crate::e200::g4_never_5777c(0xFFFF_8030, 4).is_none() && crate::e200::g4_never_5777c(0xFFF1_C000, 4).is_none());
         let mut o = z7();
         for r in [
             o.nexus_read_words(0xFFF1_4004, 1, Size::Word).map(|_| ()),

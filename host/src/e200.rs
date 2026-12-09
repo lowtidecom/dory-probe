@@ -633,6 +633,21 @@ pub fn set_no_bus(why: Option<String>) {
 /// SVD's is the map). G4: never read or written (G9564)
 pub const CSE_5777: (u32, u32) = (0xFFF1_4000, 0xFFF1_8000);
 
+/// G4 on the MPC5777C: what Dory never reads or writes, whatever the command, (from, to, what, G): the CSE's slot; the
+/// TDM's (the tamper detection module, whose diary is G4, left out whole: the pinned SVD's TDM at 0xFFF1_8000, its
+/// slot up to PRAMC_0); and SSCM_LCSTAT, the life cycle word (G9840)
+pub const G4_NEVER_5777C: &[(u32, u32, &str, &str)] = &[
+    (CSE_5777.0, CSE_5777.1, "the CSE", "G9564"),
+    (0xFFF1_8000, 0xFFF1_C000, "the TDM", "G9840"),
+    (0xFFFF_8034, 0xFFFF_8038, "SSCM_LCSTAT", "G9840"),
+];
+
+/// The first [`G4_NEVER_5777C`] range that `addr..addr + bytes` touches
+pub fn g4_never_5777c(addr: u32, bytes: u64) -> Option<(u32, u32, &'static str, &'static str)> {
+    let (lo, hi) = (addr as u64, addr as u64 + bytes.max(1));
+    G4_NEVER_5777C.iter().copied().find(|(a, b, ..)| lo < *b as u64 && hi > *a as u64)
+}
+
 /// G9566: the reserved byte ranges in `addr..addr + len` on the MPC5777C: inside one of the SVD's peripheral address
 /// blocks with no documented register there (`regs_5777c.rs`). A halted core's load from one can machine-check it (H's
 /// P461: FlexCAN_A +0x0C on 3 of 3 boots), so the core-path reads go around them
@@ -979,12 +994,15 @@ impl<J: Jtag> Once<J> {
         r
     }
 
-    /// G9564: Err (Refused) for an access that touches the MPC5777C's CSE slot ([`CSE_5777`]), on a core with
-    /// EDBSR (the e200z759n3: the MPC5777C's). The CSE is G4, never read or written by Dory, whatever the command
+    /// G9564, G9840: Err (Refused) for an access that touches a [`G4_NEVER_5777C`] range (the CSE, the TDM,
+    /// SSCM_LCSTAT), on a core with EDBSR (the e200z759n3: the MPC5777C's). G4: never read or written by Dory,
+    /// whatever the command
     pub fn g4_ok(&self, addr: u32, bytes: u64, what: &str) -> Result<(), Error> {
-        let (lo, hi) = CSE_5777;
-        if self.has_edbsr() && (addr as u64) < hi as u64 && addr as u64 + bytes.max(1) > lo as u64 {
-            return Err(Error::Refused(format!("{what} at {addr:#010x}: Dory never reads or writes the CSE ({lo:#010x}-{:#010x}) on an MPC5777C (G4, G9564)", hi - 1)));
+        if !self.has_edbsr() {
+            return Ok(());
+        }
+        if let Some((lo, hi, name, g)) = g4_never_5777c(addr, bytes) {
+            return Err(Error::Refused(format!("{what} at {addr:#010x}: Dory never reads or writes {name} ({lo:#010x}-{:#010x}) on an MPC5777C (G4, {g})", hi - 1)));
         }
         Ok(())
     }

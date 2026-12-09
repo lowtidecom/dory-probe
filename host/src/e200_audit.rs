@@ -83,7 +83,15 @@ pub struct Model {
 
 /// Blocks Dory never reads or writes on the MPC5777C, whatever the model lists (G4): taken out of the model at load,
 /// so `intc`, `periph` and `audit` leave them out by name. The Once layer refuses the CSE slot too (G9564)
-pub const NEVER_5777C: &[(&str, &str)] = &[("CSE", "the crypto engine, G4: never read or written (G9564)")];
+pub const NEVER_5777C: &[(&str, &str)] = &[
+    ("CSE", "the crypto engine, G4: never read or written (G9564)"),
+    ("TDM", "the tamper detection module, G4: never read or written (G9840)"),
+];
+
+/// Single registers Dory never reads on the MPC5777C (G4), taken out of the model at load as [`NEVER_5777C`]'s blocks
+/// are, the rest of their block kept: `periph`, `audit` and the survey leave them out by name, and the Once layer
+/// refuses the address too (`e200::G4_NEVER_5777C`)
+pub const NEVER_REGS_5777C: &[(&str, &str)] = &[("SSCM.LCSTAT", "the life cycle, G4: never read (G9840)")];
 
 /// Blocks with no SIU_HLTn field of their own that run on another block's clock, so that block's bit halts them too:
 /// (block, gate, where the RM says so). Used only where the model gives the block no gate (G9537)
@@ -322,6 +330,13 @@ pub fn load(hw: &Path, part: &str) -> Result<Model, String> {
                 m.halt_gate.remove(*b);
                 m.name_gates.remove(*b);
                 m.never.insert(b.to_string(), why.to_string());
+            }
+        }
+        for (q, why) in NEVER_REGS_5777C {
+            if m.regs.remove(*q).is_some() {
+                // a rule on it goes; one whose condition names it can't be judged, so counts as unknown
+                m.rules.retain(|r| reg_of(&r.key) != *q);
+                m.never.insert(q.to_string(), why.to_string());
             }
         }
         // G9830, G9831: FlexCAN RXFIR (and anything an SVD puts in its RAM window), by address
@@ -948,6 +963,7 @@ mod halt_map_agrees {
 ");
         let mut blocks: Vec<(&str, u32)> = HALT_SOURCES_5777C.iter().map(|(b, _, _)| (*b, HALTS_5777C.iter().find(|h| h.3 == *b).unwrap().0)).collect();
         blocks.push(("CSE", crate::e200::CSE_5777.0));
+        blocks.push(("TDM", 0xFFF1_8000));
         for (b, base) in &blocks {
             svd += &format!("<peripheral>
 <name>{b}</name>

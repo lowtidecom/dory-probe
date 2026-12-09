@@ -4797,7 +4797,7 @@ fn left_out(m: &dory_probe::e200_audit::Model) -> String {
     if m.never.is_empty() {
         String::new()
     } else {
-        format!("; left out, never read on this part (G4, G9564): {}", m.never.keys().cloned().collect::<Vec<_>>().join(" "))
+        format!("; left out, never read on this part (G4, G9564, G9840): {}", m.never.keys().cloned().collect::<Vec<_>>().join(" "))
     }
 }
 
@@ -5683,8 +5683,8 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
     }
     for n in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
         let u = n.to_ascii_uppercase();
-        if let Some(why) = m.never.get(au::block_of(&u)) {
-            return Err(Fail::new("refused_by_policy", format!("periph: {n}: {} is left out on this part, {why}", au::block_of(&u))));
+        if let Some((k, why)) = m.never.get_key_value(au::block_of(&u)).or_else(|| m.never.get_key_value(&u)) {
+            return Err(Fail::new("refused_by_policy", format!("periph: {n}: {k} is left out on this part, {why}")));
         }
         let hit: Vec<String> = m.regs.keys().filter(|k| k.to_ascii_uppercase() == u || au::block_of(k).to_ascii_uppercase() == u).cloned().collect();
         if hit.is_empty() {
