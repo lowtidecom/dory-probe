@@ -264,49 +264,49 @@
         {
           "addr": "0xfff50010",
           "block": "PCU",
-          "name": "+10",
+          "name": "EAR0",
           "value": "0x00000000"
         },
         {
           "addr": "0xfff50014",
           "block": "PCU",
-          "name": "+14",
+          "name": "EDR0",
           "value": "0x00000000"
         },
         {
           "addr": "0xfff50020",
           "block": "PCU",
-          "name": "+20",
+          "name": "EAR1",
           "value": "0x00000000"
         },
         {
           "addr": "0xfff50024",
           "block": "PCU",
-          "name": "+24",
+          "name": "EDR1",
           "value": "0x00000000"
         },
         {
           "addr": "0xfff50030",
           "block": "PCU",
-          "name": "+30",
+          "name": "IR0",
           "value": "0x00000000"
         },
         {
           "addr": "0xfff50034",
           "block": "PCU",
-          "name": "+34",
+          "name": "IR1",
           "value": "0x00000000"
         },
         {
           "addr": "0xffff8000",
           "block": "SSCM",
-          "name": "STATUS:MEMCONFIG",
+          "name": "STATUS",
           "value": "0x0e700020"
         },
         {
           "addr": "0xffff8004",
           "block": "SSCM",
-          "name": "+04",
+          "name": "ERROR",
           "value": "0x00000000"
         },
         {

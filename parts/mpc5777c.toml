@@ -89,12 +89,13 @@ by = "a debug halt of Core1 in lockstep (G7398); on stock it's also set after ev
 #     bus-errors at every offset (SP30b; H's P251 unhalted it to read), so it's gated on HLT2 below. Its result reaches
 #     the panel anyway as FCCU NCF 6/7 (STCU_UF/RF) and SIU_RSR STCURS.
 #   XBIC 0xFFF08000 (RM §10.6). MCR reads its reset value 0xFFFF0000.
-#   PCU 0xFFF50000 (RM §7.2, Table 4-1; not in the SVD). Words 0x0, 0x10, 0x14, 0x20, 0x24, 0x30, 0x34 answer and the
-#     ones between bus-error; the extract gives no offsets past CESR, so they're named by offset (EARn/EDRn/IRn).
+#   PCU 0xFFF50000 (RM §7.2, Table 4-1; the SVD has it: CESR 0x0, EAR0/EDR0 0x10/0x14, EAR1/EDR1 0x20/0x24, IR0/IR1
+#     0x30/0x34, named from there, G9570). Those words answer and the ones between bus-error.
 #     CESR 0x03000000 = CP1IDLE + CP0IDLE, ENB 0: the PCU is off on stock.
-#   SSCM 0xFFFF8000 (RM ch. 52; not in the SVD). Word 0 is STATUS (high half) and MEMCONFIG (low half), 0x0E700020 on
-#     stock: NXEN 1, CER/MER 0. +4 holds SSCM_ERROR in its low half if the RM's 16-bit layout holds (offset not in the
-#     extract). 0xFFFFC000, which the extract calls SSCM, is the BAM ROM.
+#   SSCM 0xFFFF8000 (RM ch. 52 memory map and the SVD agree): STATUS, 16 bits at 0x0, and ERROR, 16 bits at 0x6; no
+#     MEMCONFIG on this part (an older parts' name, G9570). Dory reads words, so "STATUS" is the word at 0x0, STATUS in
+#     its high half and a reserved half below (0x0E700020 on stock: NXEN 1, CER/MER 0), and "ERROR" the word at 0x4,
+#     a reserved half then ERROR in its low half. 0xFFFFC000, which the extract calls SSCM, is the BAM ROM.
 #   PMC 0xC3FBC000, the SVD's offsets.
 # No MCM/ECSM on this part: the ECC reports are the ERM's (already in the panel), the bus ones XBIC's and PCU's.
 # SIU_RSR keeps the last reset only (no history register in RM §8.2); the panel decodes it already.
@@ -158,35 +159,35 @@ name = "CESR"
 addr = 0xFFF50000
 [[safety.status]]
 block = "PCU"
-name = "+10"
+name = "EAR0"
 addr = 0xFFF50010
 [[safety.status]]
 block = "PCU"
-name = "+14"
+name = "EDR0"
 addr = 0xFFF50014
 [[safety.status]]
 block = "PCU"
-name = "+20"
+name = "EAR1"
 addr = 0xFFF50020
 [[safety.status]]
 block = "PCU"
-name = "+24"
+name = "EDR1"
 addr = 0xFFF50024
 [[safety.status]]
 block = "PCU"
-name = "+30"
+name = "IR0"
 addr = 0xFFF50030
 [[safety.status]]
 block = "PCU"
-name = "+34"
+name = "IR1"
 addr = 0xFFF50034
 [[safety.status]]
 block = "SSCM"
-name = "STATUS:MEMCONFIG"
+name = "STATUS"
 addr = 0xFFFF8000
 [[safety.status]]
 block = "SSCM"
-name = "+04"
+name = "ERROR"
 addr = 0xFFFF8004
 [[safety.status]]
 block = "PMC"

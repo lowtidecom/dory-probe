@@ -622,8 +622,9 @@ const SSCM_STATUS_BITS: &[(u32, &str)] = &[(14, "CER (configuration error)"), (1
 pub fn status_flags(block: &str, name: &str, v: u32) -> Vec<&'static str> {
     match (block, name) {
         ("STCU2", "ERR_STAT") => STCU_ERR_BITS.iter().filter(|(b, _)| v >> b & 1 != 0).map(|(_, n)| *n).collect(),
-        // G9407: SSCM_STATUS is the word's high half (RM §52.4.1, the SVD's bit offsets + 16); MEMCONFIG the low
-        ("SSCM", "STATUS:MEMCONFIG") => SSCM_STATUS_BITS.iter().filter(|(b, _)| v >> (16 + b) & 1 != 0).map(|(_, n)| *n).collect(),
+        // G9407: SSCM_STATUS is the word's high half (RM §52.4.1, the SVD's bit offsets + 16); the low half is
+        // reserved (no MEMCONFIG on this part, G9570)
+        ("SSCM", "STATUS") => SSCM_STATUS_BITS.iter().filter(|(b, _)| v >> (16 + b) & 1 != 0).map(|(_, n)| *n).collect(),
         _ => vec![],
     }
 }
@@ -1188,8 +1189,8 @@ mod tests {
         assert_eq!(rsr_config(0x4000_8080), vec![("XOSC", 1), ("WKPCFG", 1), ("XOSCHIGH", 0), ("ABR", 0), ("BOOTCFG", 0)]);
         assert_eq!(rsr_config(0x0000_001E), vec![("XOSC", 0), ("WKPCFG", 0), ("XOSCHIGH", 1), ("ABR", 1), ("BOOTCFG", 3)]);
         assert_eq!(rsr_sources(0x0040_0001), vec!["CPURS (both cores at once)", "RGF (reset glitch)"]);
-        assert_eq!(status_flags("SSCM", "STATUS:MEMCONFIG", 0x0E70_0020), vec!["NXEN (Core0 Nexus on)"]);
-        assert_eq!(status_flags("SSCM", "STATUS:MEMCONFIG", 0x7800_0000), vec!["CER (configuration error)", "MER (memory configuration error)", "NXEN1 (Core1 Nexus on)", "NXEN (Core0 Nexus on)"]);
+        assert_eq!(status_flags("SSCM", "STATUS", 0x0E70_0020), vec!["NXEN (Core0 Nexus on)"]);
+        assert_eq!(status_flags("SSCM", "STATUS", 0x7800_0000), vec!["CER (configuration error)", "MER (memory configuration error)", "NXEN1 (Core1 Nexus on)", "NXEN (Core0 Nexus on)"]);
     }
 
     /// The part file's new blocks: each word has a gate, and a set gate keeps its block unread (stock halts all six)
