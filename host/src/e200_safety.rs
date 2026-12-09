@@ -320,13 +320,29 @@ pub fn report_with(r: &Raw, s: &Safety, facts: Option<&std::collections::BTreeMa
     let td: Vec<&str> = r.pmc_esr_td.map(|v| [(0, "TEMP0_0"), (1, "TEMP0_2"), (3, "TEMP1_0"), (4, "TEMP1_2")].iter().filter(|(b, _)| v >> b & 1 != 0).map(|(_, n)| *n).collect()).unwrap_or_default();
     l.push(format!("PMC ESR_TD {}: {}", h(r.pmc_esr_td), if td.is_empty() { "no temperature event".to_string() } else { td.join(", ") }));
     let mut cmus = vec![];
+    // G9538: RM §22.5.5 says a CMU_ISR read before a CMU event may fetch an incorrect value, so the flags count as
+    // events only once an event is known: a CMU NCF (CMU_0_OSC, CMU_0_PLL, CMU_COMP, CMU_OTHER) set in the FCCU
+    let known = cmu_event_known(r, s);
+    let mut caveat = false;
     for (n, (c, i)) in r.cmu_csr.iter().zip(&r.cmu_isr).enumerate() {
-        let ev: Vec<&str> = i.map(|v| [(0, "OLRI (osc lost)"), (1, "FLLI (below low)"), (2, "FHHI (above high)"), (3, "FLCI (below ref)")].iter().filter(|(b, _)| v >> b & 1 != 0).map(|(_, n)| *n).collect()).unwrap_or_default();
+        let flags: Vec<&str> = i.map(|v| CMU_ISR_BITS.iter().filter(|(b, _)| v >> b & 1 != 0).map(|(_, n)| *n).collect()).unwrap_or_default();
         let on = c.map(|v| v & 1 != 0);
-        if !ev.is_empty() || on == Some(true) {
-            l.push(format!("CMU_{n}: {}{}", if on == Some(true) { "monitoring" } else { "off" }, if ev.is_empty() { String::new() } else { format!(", {}", ev.join(", ")) }));
+        if !flags.is_empty() || on == Some(true) {
+            let f = match (flags.is_empty(), known) {
+                (true, _) => String::new(),
+                (false, Some(true)) => format!(", {}", flags.join(", ")),
+                (false, _) => {
+                    caveat = true;
+                    format!(", ISR flags {} (not counted as events: §22.5.5)", flags.join(", "))
+                }
+            };
+            l.push(format!("CMU_{n}: {}{f}", if on == Some(true) { "monitoring" } else { "off" }));
         }
-        cmus.push(json!({"cmu": n, "csr": c.map(|v| format!("{v:#010x}")), "isr": i.map(|v| format!("{v:#010x}")), "monitoring": on, "events": ev}));
+        let ev: Vec<&str> = if known == Some(true) { flags.clone() } else { vec![] };
+        cmus.push(json!({"cmu": n, "csr": c.map(|v| format!("{v:#010x}")), "isr": i.map(|v| format!("{v:#010x}")), "monitoring": on, "isr_flags": flags, "events": ev}));
+    }
+    if caveat {
+        l.push("  (RM §22.5.5: CMU_ISR read before a CMU event may fetch an incorrect value, and no CMU NCF is set, so these flags may not be real)".to_string());
     }
     if r.cmu_csr.iter().all(|c| c.is_some_and(|v| v & 1 == 0)) && r.cmu_isr.iter().all(|i| *i == Some(0)) {
         l.push(format!("CMU_0-{}: all off, no events", r.cmu_csr.len().saturating_sub(1)));
@@ -713,6 +729,22 @@ pub fn changes(a: &Raw, b: &Raw, s: &Safety) -> Vec<String> {
     out
 }
 
+/// CMU_ISR's flags (RM §22.5.5)
+const CMU_ISR_BITS: [(u32, &str); 4] = [(0, "OLRI (osc lost)"), (1, "FLLI (below low)"), (2, "FHHI (above high)"), (3, "FLCI (below ref)")];
+
+/// G9538: whether a CMU event is known to have happened, by the FCCU: Some(true) with any CMU NCF (by the part file's
+/// names) set, Some(false) with all read and clear, None when one wasn't read
+pub fn cmu_event_known(r: &Raw, s: &Safety) -> Option<bool> {
+    let ns: Vec<Option<bool>> = s.ncf.iter().enumerate().filter(|(_, n)| n.starts_with("CMU")).map(|(k, _)| ncf_set(r, k as u32)).collect();
+    if ns.contains(&Some(true)) {
+        Some(true)
+    } else if ns.iter().all(|x| *x == Some(false)) {
+        Some(false)
+    } else {
+        None
+    }
+}
+
 /// NCF `n` in a poll's NCF_S words: None when that word wasn't read
 pub fn ncf_set(r: &Raw, n: u32) -> Option<bool> {
     r.ncf_s.get((n / 32) as usize).copied().flatten().map(|v| v >> (n % 32) & 1 != 0)
@@ -814,9 +846,11 @@ pub fn tick_changes(a: &Tick, b: &Tick, s: &Safety) -> Vec<String> {
             l.push(format!("STAT {} -> {} ({x:#x} -> {y:#x}, PhysicErrorPin {} -> {}), XTMR {}", fccu_state(x), fccu_state(y), x >> 4 & 3, y >> 4 & 3, b.xtmr.map(|v| v.to_string()).unwrap_or_default()));
         }
     }
+    // with no CMU NCF set the ISR read may be wrong (RM §22.5.5, G9538): a change is shown, not taken as an event
+    let known = (0..s.ncf.len()).filter(|k| s.ncf[*k].starts_with("CMU")).any(|k| b.ncf_s.get(k / 32).is_some_and(|w| w >> (k % 32) & 1 != 0));
     for (k, (x, y)) in a.cmu_isr.iter().zip(&b.cmu_isr).enumerate() {
         if x != y {
-            l.push(format!("CMU_{k} ISR {x:#x} -> {y:#x}"));
+            l.push(format!("CMU_{k} ISR {x:#x} -> {y:#x}{}", if known { "" } else { " (no CMU NCF set: may not be real, RM §22.5.5)" }));
         }
     }
     l
@@ -886,7 +920,33 @@ mod tests {
         assert!(l[1].starts_with("NCF 42 LOCKSTEP_MODE clear"), "{l:?}");
         assert!(l.contains(&"EINOUT 0x0 -> 0x2".to_string()), "{l:?}");
         assert!(l.iter().any(|x| x.starts_with("STAT NORMAL -> ALARM")), "{l:?}");
-        assert!(l.contains(&"CMU_1 ISR 0x0 -> 0x4".to_string()), "{l:?}");
+        assert!(l.contains(&"CMU_1 ISR 0x0 -> 0x4 (no CMU NCF set: may not be real, RM §22.5.5)".to_string()), "{l:?}");
+        // with CMU_0_OSC (NCF 25) set the change stands as it is
+        let d = Tick { ncf_s: [1 << 5 | 1 << 25, 0x800], cmu_isr: vec![0, 6], ..c.clone() };
+        assert!(tick_changes(&c, &d, &s).contains(&"CMU_1 ISR 0x4 -> 0x6".to_string()));
+    }
+
+    /// G9538: CMU_ISR flags with no CMU NCF set are shown with RM §22.5.5's caveat and not as events; with one set
+    /// (NCF 25, CMU_0_OSC) they are events
+    #[test]
+    fn cmu_isr_flags_are_events_only_with_a_cmu_ncf() {
+        let s = safety();
+        let n = s.cmus as usize;
+        let mut isr = vec![Some(0); n];
+        isr[3] = Some(0x4);
+        let r = Raw { cmu_csr: vec![Some(0); n], cmu_isr: isr, ..stock() };
+        assert_eq!(cmu_event_known(&r, &s), Some(false));
+        let (l, j) = report_with(&r, &s, None);
+        assert!(l.iter().any(|x| x == "CMU_3: off, ISR flags FHHI (above high) (not counted as events: §22.5.5)"), "{l:?}");
+        assert!(l.iter().any(|x| x.contains("§22.5.5: CMU_ISR read before a CMU event")), "{l:?}");
+        let c3 = &j["cmu"][3];
+        assert_eq!(c3["isr_flags"][0], "FHHI (above high)");
+        assert!(c3["events"].as_array().unwrap().is_empty(), "{c3}");
+        let r = Raw { ncf_s: [Some(0x200 | 1 << 25), Some(0xC00)], ..r };
+        assert_eq!(cmu_event_known(&r, &s), Some(true));
+        let (l, j) = report_with(&r, &s, None);
+        assert!(l.iter().any(|x| x == "CMU_3: off, FHHI (above high)"), "{l:?}");
+        assert_eq!(j["cmu"][3]["events"][0], "FHHI (above high)");
     }
 
     /// --until-ncf's edge: clear (or unread) to set, in either NCF_S word; set to set and set to clear don't count

@@ -77,6 +77,84 @@ fn write_fixtures() -> PathBuf {
     // a dulse hw folder for `e200 intc` (G8865), its enables laid over words the fake has: A's reads 1 (live), B's 0 (a
     // priority, not enabled), C's 1 with PRI 0, D's on a PCU gap (bus error: unread), E's on IACKR_PRC0, which must
     // never be read (the fake bus-errors one, so a read would show as INTC in the bus errors)
+    // G9537: two sources whose blocks are halted on the etpuoff fake (SIU_HLT1 0x5f38ff80): DSPI_A by its own bit
+    // (DSPIA, the model's gate) and REACM2, which has no bit of its own and is halted with eTPU_C (RM §38.1)
+    std::fs::create_dir_all(d.join("halt-hw/svd/nxp")).unwrap();
+    w("halt-hw/mpc5777c.protocols.toml", b"device = \"MPC5777C\"
+protocols_files = [\"irq.toml\"]
+");
+    w("halt-hw/irq.toml", b"[interrupts]
+\"R\" = { value = 8 }
+\"S\" = { value = 9 }
+[interrupt_enables]
+\"R\" = { fields = [\"REACM2.MCR.GIEN\"] }
+\"S\" = { fields = [\"DSPI_A.RSER.TCF_RE\"] }
+[peripherals.DSPI_A]
+transitions = [{ to = \"Halted\", on = \"write SIU.HLT1.DSPIA=1\" }]
+");
+    w("halt-hw/svd/nxp/MPC5777C.svd", b"<peripheral>
+<name>SIU</name>
+<baseAddress>0xC3F90000</baseAddress>
+<registers>
+<register>
+<name>HLT1</name>
+<addressOffset>0x9A4</addressOffset>
+<size>32</size>
+<resetValue>0x00000000</resetValue>
+<fields>
+<field>
+<name>DSPIA</name>
+<bitOffset>8</bitOffset>
+<bitWidth>1</bitWidth>
+</field>
+<field>
+<name>ETPUC</name>
+<bitOffset>27</bitOffset>
+<bitWidth>1</bitWidth>
+</field>
+</fields>
+</register>
+</registers>
+</peripheral>
+<peripheral>
+<name>REACM2</name>
+<baseAddress>0xFFE04000</baseAddress>
+<registers>
+<register>
+<name>MCR</name>
+<addressOffset>0x0</addressOffset>
+<size>32</size>
+<resetValue>0x00000000</resetValue>
+<fields>
+<field>
+<name>GIEN</name>
+<bitOffset>24</bitOffset>
+<bitWidth>1</bitWidth>
+</field>
+</fields>
+</register>
+</registers>
+</peripheral>
+<peripheral>
+<name>DSPI_A</name>
+<baseAddress>0xFFF90000</baseAddress>
+<registers>
+<register>
+<name>RSER</name>
+<addressOffset>0x30</addressOffset>
+<size>32</size>
+<resetValue>0x00000000</resetValue>
+<fields>
+<field>
+<name>TCF_RE</name>
+<bitOffset>31</bitOffset>
+<bitWidth>1</bitWidth>
+</field>
+</fields>
+</register>
+</registers>
+</peripheral>
+");
     std::fs::create_dir_all(d.join("intc-hw/svd/nxp")).unwrap();
     w("intc-hw/mpc5777c.protocols.toml", b"device = \"MPC5777C\"
 protocols_files = [\"irq.toml\"]
@@ -1383,6 +1461,17 @@ fn e200z7_cores_reads_both_without_a_halt() {
     assert_eq!(nb.code, 0, "{}{}", nb.stdout, nb.stderr);
     assert!(nb.stdout.contains("INTC CPR not read"), "{}", nb.stdout);
     assert_eq!(dory(&["e200", "cores", "--cpu", "1", "--fake", "e200z7", "--khz", "1000"]).code, 2);
+}
+
+/// G9537: `intc` skips a block whose SIU_HLT1 bit is set, each by its own bit (DSPI_A by DSPIA) and REACM2, which has
+/// none, with eTPU_C's (RM §38.1); both in the one "halted" line, neither read (no bus errors)
+#[test]
+fn e200z7_intc_skips_blocks_halted_by_their_hlt1_bit() {
+    let o = dory(&["e200", "intc", "--model", "halt-hw", "--fake", "e200z7-etpuoff", "--khz", "1000"]);
+    assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+    let l = o.stdout.lines().find(|l| l.contains("halted by their SIU_HLTn bit")).unwrap_or_else(|| panic!("{}", o.stdout));
+    assert!(l.contains("REACM2") && l.contains("DSPI_A"), "{l}");
+    assert!(!l.contains("bus errors"), "{l}");
 }
 
 /// G9534: the commands with fixed addresses inside run on the strict z7 fake, which panics (exit 101) on an access

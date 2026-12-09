@@ -72,7 +72,16 @@ pub struct Model {
     /// the blocks in `halt_gate` only because an SIU_HLTn field has the block's name, the model giving them no gate
     /// (G9218: SV43 read CSE and EBI with SIU_HLT1's CSE and EBI set; H's P403 saw such a read machine-check, G8530)
     pub name_gates: BTreeSet<String>,
+    /// the blocks in `halt_gate` from [`RM_CLOCK_GATES`]: no SIU_HLTn field of their own, and no gate in the model
+    pub rm_gates: BTreeSet<String>,
 }
+
+/// Blocks with no SIU_HLTn field of their own that run on another block's clock, so that block's bit halts them too:
+/// (block, gate, where the RM says so). Used only where the model gives the block no gate (G9537)
+pub const RM_CLOCK_GATES: &[(&str, &str, &str)] = &[
+    // a core load from REACM2 under the eTPU_C halt machine-checks (G7605); over Nexus it bus-errors (NB52b)
+    ("REACM2", "SIU.HLT1.ETPUC", "MPC5777CRM Rev. 8 §38.1: REACM2 runs on the eTPU clock"),
+];
 
 fn tag<'a>(line: &'a str, t: &str) -> Option<&'a str> {
     let l = line.trim();
@@ -294,6 +303,13 @@ pub fn load(hw: &Path, part: &str) -> Result<Model, String> {
             // (counted where it decides a read: `name_gates` is what the audit and the survey report)
             m.halt_gate.insert(b.clone(), f.clone());
             m.name_gates.insert(b);
+        }
+    }
+    // a block with no SIU_HLTn field of its own is halted by the bit of the block whose clock it runs on (the RM's)
+    for (b, g, _) in RM_CLOCK_GATES {
+        if !m.halt_gate.contains_key(*b) && m.regs.contains_key(&reg_of(g)) && m.regs.keys().any(|k| block_of(k) == *b) {
+            m.halt_gate.insert(b.to_string(), g.to_string());
+            m.rm_gates.insert(b.to_string());
         }
     }
     Ok(m)

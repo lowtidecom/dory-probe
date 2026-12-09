@@ -105,6 +105,7 @@
             "csr": "0x00000000",
             "events": [],
             "isr": "0x00000000",
+            "isr_flags": [],
             "monitoring": false
           },
           {
@@ -112,6 +113,7 @@
             "csr": "0x00000000",
             "events": [],
             "isr": "0x00000000",
+            "isr_flags": [],
             "monitoring": false
           },
           {
@@ -119,6 +121,7 @@
             "csr": "0x00000000",
             "events": [],
             "isr": "0x00000000",
+            "isr_flags": [],
             "monitoring": false
           },
           {
@@ -126,6 +129,7 @@
             "csr": "0x00000000",
             "events": [],
             "isr": "0x00000000",
+            "isr_flags": [],
             "monitoring": false
           },
           {
@@ -133,6 +137,7 @@
             "csr": "0x00000000",
             "events": [],
             "isr": "0x00000000",
+            "isr_flags": [],
             "monitoring": false
           },
           {
@@ -140,6 +145,7 @@
             "csr": "0x00000000",
             "events": [],
             "isr": "0x00000000",
+            "isr_flags": [],
             "monitoring": false
           },
           {
@@ -147,6 +153,7 @@
             "csr": "0x00000000",
             "events": [],
             "isr": "0x00000000",
+            "isr_flags": [],
             "monitoring": false
           },
           {
@@ -154,6 +161,7 @@
             "csr": "0x00000000",
             "events": [],
             "isr": "0x00000000",
+            "isr_flags": [],
             "monitoring": false
           },
           {
@@ -161,6 +169,7 @@
             "csr": "0x00000000",
             "events": [],
             "isr": "0x00000000",
+            "isr_flags": [],
             "monitoring": false
           }
         ],

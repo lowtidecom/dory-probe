@@ -5421,7 +5421,7 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
     }
     let all = ctx.flag("--all-fields");
     for (b, g) in &halted {
-        ctx.say(format!("{b}: not read, halted by {g} ({}); a halted block's reads bus-error{}", if g.contains("&&") { "each 1" } else { "1" }, if m.name_gates.contains(b) { " (the gate from the field's name; the model has none)" } else { "" }));
+        ctx.say(format!("{b}: not read, halted by {g} ({}); a halted block's reads bus-error{}", if g.contains("&&") { "each 1" } else { "1" }, if m.name_gates.contains(b) { " (the gate from the field's name; the model has none)" } else if m.rm_gates.contains(b) { " (the RM's: no SIU_HLTn bit of its own, it runs on that block's clock)" } else { "" }));
     }
     let mut out = vec![];
     let mut order: Vec<&String> = want.iter().collect();
