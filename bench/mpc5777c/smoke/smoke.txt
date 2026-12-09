@@ -1,0 +1,13 @@
+# The MPC5777C board smoke check (smoke.sh runs it): read-only, nothing halted, one JCOMP rise for all of it.
+# Every line is a command smoke.expect has lines for; add one there when you add one here.
+e200 status
+e200 id
+e200 boot --dis 4
+e200 cores
+e200 safety --armed
+e200 clocks
+e200 intc
+e200 pins 440
+e200 etpu status --engine a
+e200 etpu status --engine c
+e200 etpu params 0 --engine c

@@ -1620,6 +1620,15 @@ fn the_rise_log_has_a_line_a_rise() {
     assert_eq!(l.len(), 2, "{t}");
     assert!(l[0].ends_with(" rise cmd=e200_safety probe=FAKE0001 pin=GP8 ncf9=set released=yes"), "{t}");
     assert!(l[1].ends_with(" rise cmd=e200_status probe=FAKE0001 pin=GP8 ncf9=clear released=no"), "{t}");
+    // a batch: one line, named for the command that raised the pin, not the batch's last
+    let _ = std::fs::remove_file(&log);
+    std::fs::write(dir.join("b.txt"), "e200 status
+e200 id
+").unwrap();
+    run(&["batch", dir.join("b.txt").to_str().unwrap(), "--fake", "e200z7", "--each", "--tap-enable GP8 --khz 1000"], true);
+    let t = std::fs::read_to_string(&log).unwrap();
+    assert_eq!(t.lines().count(), 1, "{t}");
+    assert!(t.contains(" rise cmd=e200_status "), "{t}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

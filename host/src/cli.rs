@@ -373,7 +373,7 @@ pub struct Bench {
     pub cmd_name: String,
     /// G9575: a rise from low this process, written to DORY_RISE_LOG when the bench goes: when, and NCF 9 just
     /// after it if the command read it (None: not read)
-    pub rise: Option<(String, Option<bool>)>,
+    pub rise: Option<(String, Option<bool>, String)>,
 }
 
 /// The tap a session keeps on: its ports and bauds, and the host buffer every TAP record lands in
@@ -532,13 +532,14 @@ impl Bench {
         self.tap_rose = before != Some(if high { 2 } else { 1 });
         self.tap_rose_ncf9 = self.tap_rose;
         if self.tap_rose && rise_log().is_some() {
-            self.rise = Some((crate::e200_trace::now_iso(), None));
+            // the command that raised it: in a batch the line is written at the end, after later commands
+            self.rise = Some((crate::e200_trace::now_iso(), None, self.cmd_name.clone()));
         }
     }
 
     /// G9575: the rise's line, written once
     fn write_rise(&mut self) {
-        let (Some((t, ncf9)), Some(path)) = (self.rise.take(), rise_log()) else { return };
+        let (Some((t, ncf9, cmd)), Some(path)) = (self.rise.take(), rise_log()) else { return };
         let probe = self.opened.clone().or(self.serial.clone()).unwrap_or_else(|| "-".into());
         let pin = self.tap_enable.map_or("-".into(), |(p, _)| format!("GP{p}"));
         let ncf9 = match ncf9 {
@@ -548,7 +549,7 @@ impl Bench {
         };
         let released = if self.tap_release && !self.tap_enable_keep { "yes" } else { "no" };
         let line = format!("{t} rise cmd={} probe={probe} pin={pin} ncf9={ncf9} released={released}
-", self.cmd_name.replace(' ', "_"));
+", cmd.replace(' ', "_"));
         append_line(&path, &line);
     }
 

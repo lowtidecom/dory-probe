@@ -1,0 +1,30 @@
+# smoke.expect: COMMAND<TAB>REGEX, a line the command's output (stdout and stderr) must have (Python re.search, per line).
+# COMMAND<TAB>!failed: the command is meant to fail (any other failure is a mismatch). "release" is the
+# `status --tap-release` after the batch, "rises" is `dory rises` on the batch's rise log.
+# Stock on the DEVB (1C3EB). Facts from earlier board runs where there are some; loose where none has been read.
+e200 status	^IDCODE 0x1837701d  OSR 0x[0-9a-f]+
+e200 id	^JTAGC IDCODE 0x1837701d .*MPC5777C \(2x e200z759n3\)
+e200 id	^SIU MIDR 0x[0-9a-f]{8}: MPC5777, 516-pin package, mask 3N45H
+e200 boot --dis 4	BOOTCFG 00, internal
+e200 boot --dis 4	^  0  0x00800000  RCHW 0x015a  valid, the one the BAM takes; VLE; start 0x00800400
+e200 boot --dis 4	^   0x00800400  7c 00 01 46  wrteei 0
+e200 boot --dis 4	^   0x00800404  70 60 00 00  e_li r3,0
+e200 cores	^core 0: OSR 0x[0-9a-f]+ .*running
+e200 cores	^core 1: .*reset
+e200 safety --armed	^FCCU_CFG 0x00000000: EOUT inactive
+e200 safety --armed	^  NCF +6 STCU_UF .*software-recovered
+e200 safety --armed	^  NCF +12 WDRS_DBRC0 .*software-recovered
+e200 safety --armed	^  NCF +14 SWTRS0 .*software-recovered
+e200 safety --armed	^CMU_0 .*CLKMN1 monitor off
+e200 clocks	^measured \(STM over [0-9.]+ s, .*\): [0-9.]+ MHz
+e200 clocks	^crystal: measured [0-9.]+ MHz
+e200 intc	^INTC MCR 0x[0-9a-f]{8}: 
+e200 intc	IACKR and EOIR not read
+e200 pins 440	^440 
+e200 pins 440	IMUX12 0x[0-9a-f]{8}
+e200 etpu status --engine a	^eTPU_A \(NDEDI ENGINE1\): stopped
+e200 etpu status --engine c	^eTPU_C \(NSEDI ENGINE1\): stopped
+e200 etpu params 0 --engine c	!failed
+e200 etpu params 0 --engine c	eTPU halted by SIU_HLT1 \(0x[0-9a-f]{8}, ETPUC set
+release	^IDCODE 0x1837701d
+rises	^all +1 rises, NCF 9 read after 1: 
