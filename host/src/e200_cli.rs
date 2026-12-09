@@ -1176,6 +1176,69 @@ pub fn set_spr(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
+/// The debug resource registers `e200 dreg` reads and writes, through the OnCE (e200z759n3 CRM Rev. 2 Table
+/// 12-24): IAC5-8 and DBCR1/4/5/6 have no other way in (`break` uses IAC1-4 exact, `watchpoint` DAC1-2 and DBCR2's
+/// DVC and range fields). DBCR0 keeps EDM whatever is written; DBERC0 and EDBCR0 are read-only here (what the
+/// debugger hands to software isn't this command's to change); a DBSR write clears the bits written
+const DREGS: [(&str, u16); 21] = {
+    use e200::rs::*;
+    [
+        ("iac1", IAC1),
+        ("iac2", IAC2),
+        ("iac3", IAC3),
+        ("iac4", IAC4),
+        ("iac5", IAC5),
+        ("iac6", IAC6),
+        ("iac7", IAC7),
+        ("iac8", IAC8),
+        ("dac1", DAC1),
+        ("dac2", DAC2),
+        ("dbcr0", DBCR0),
+        ("dbcr1", DBCR1),
+        ("dbcr2", DBCR2),
+        ("dbcr3", DBCR3),
+        ("dbcr4", DBCR4),
+        ("dbcr5", DBCR5),
+        ("dbcr6", DBCR6),
+        ("dbsr", DBSR),
+        ("dbcnt", DBCNT),
+        ("dberc0", DBERC0),
+        ("edbcr0", EDBCR0),
+    ]
+};
+
+pub fn dreg(ctx: &mut Ctx) -> Result<(), Fail> {
+    use e200::rs;
+    let name = ctx.get("NAME").unwrap_or_default().to_ascii_lowercase();
+    let Some(&(_, r)) = DREGS.iter().find(|(n, _)| *n == name) else {
+        let all: Vec<&str> = DREGS.iter().map(|(n, _)| *n).collect();
+        return Err(Fail::usage(format!("NAME {name}: not a debug register here ({})", all.join(", "))));
+    };
+    let v = ctx.num("VALUE");
+    if v.is_some() && (r == rs::DBERC0 || r == rs::EDBCR0) {
+        return Err(Fail::usage(format!("{name} is read-only here: it decides what the debugger keeps")));
+    }
+    halted(ctx, |ctx, o| {
+        if let Some(v) = v {
+            if r == rs::DBCR0 {
+                o.set_dbcr0(v & !e200::dbcr0::EDM)?;
+            } else {
+                o.write32(r, v)?;
+            }
+            let back = o.read32(r)?;
+            ctx.say(format!("{name} (OnCE {r:#04x}) written {v:#010x}, reads {back:#010x}"));
+            ctx.put("written", hex(v));
+            ctx.put("value", hex(back));
+        } else {
+            let back = o.read32(r)?;
+            ctx.say(format!("{name} (OnCE {r:#04x}) {back:#010x}"));
+            ctx.put("value", hex(back));
+        }
+        ctx.put("reg", name.as_str());
+        Ok(())
+    })
+}
+
 pub fn set_pc(ctx: &mut Ctx) -> Result<(), Fail> {
     let pc = ctx.num("ADDR").unwrap();
     attached(ctx, |ctx, o, _| {

@@ -170,6 +170,8 @@ pub struct FakeE200 {
     /// DBCR3 and DBCNT (z7, CONFIG mode only: one 32-bit counter on Counter 1's enables)
     pub dbcr3: u32,
     pub dbcnt: u32,
+    /// DBCR1, DBCR4-6 and IAC5-8 (z7), stored only: no IAC5-8 events or IAC/DAC compare modes from them here
+    pub dregs: BTreeMap<u16, u32>,
     /// The Nexus 3 registers past the read/write access ones (DC1, WT, DTC, DTSA1, DTEA1, DTSTC), by index
     pub nexus_regs: BTreeMap<u8, u32>,
     /// A test's stand-ins for the board's counter moving while the core runs: DBCNT down this much at each read,
@@ -401,6 +403,7 @@ impl FakeE200 {
             pcfifo_tmp: 0,
             dbcr3: 0,
             dbcnt: 0,
+            dregs: BTreeMap::new(),
             nexus_regs: BTreeMap::new(),
             dbcnt_tick_on_read: 0,
             dbcnt_up_on_read: false,
@@ -1570,7 +1573,7 @@ impl FakeE200 {
     fn reg_len(rs: u16) -> usize {
         match rs {
             rs::CPUSCR => 192,
-            rs::JTAG_ID | rs::OCR | rs::DBSR | rs::DBCR0 | rs::DBCR1 | rs::DBCR2 | rs::IAC1..=rs::DAC2 | rs::EDBCR0 | rs::EDBSR0 | rs::DBCR3 | rs::DBCNT | rs::PCFIFO | rs::DBERC0 => 32,
+            rs::JTAG_ID | rs::OCR | rs::DBSR | rs::DBCR0 | rs::DBCR1 | rs::DBCR2 | rs::IAC1..=rs::DAC2 | rs::IAC5..=rs::IAC8 | rs::DBCR4..=rs::DBCR6 | rs::EDBCR0 | rs::EDBSR0 | rs::DBCR3 | rs::DBCNT | rs::PCFIFO | rs::DBERC0 => 32,
             rs::DVC1 | rs::DVC2 => 64,
             _ => 1,
         }
@@ -1592,6 +1595,7 @@ impl FakeE200 {
             rs::DVC1 | rs::DVC2 if self.z7 => self.dvc[(rs - rs::DVC1) as usize] as u128,
             rs::DBCR3 if self.z7 => self.dbcr3 as u128,
             rs::DBCNT if self.z7 => self.dbcnt as u128,
+            rs::DBCR1 | rs::DBCR4..=rs::DBCR6 | rs::IAC5..=rs::IAC8 if self.z7 => self.dregs.get(&rs).copied().unwrap_or(0) as u128,
             rs::PCFIFO if self.z7 => self.pcfifo[self.pcfifo_tmp] as u128,
             _ => 0,
         }
@@ -1925,6 +1929,10 @@ impl FakeE200 {
                     // (and, on the board, while EDM is clear, as it is after a reset: IAC1 read back 0)
                     rs::IAC1..=rs::IAC4 if self.iac_refused || (self.z7 && self.edbcr0 & e200::edbcr0::EDM == 0) => {}
                     rs::DBCR0 | rs::IAC1..=rs::IAC4 | rs::DAC1 | rs::DAC2 | rs::DBCR3 | rs::DBCNT if self.z7 && !self.debug => {}
+                    rs::DBCR1 | rs::DBCR4..=rs::DBCR6 | rs::IAC5..=rs::IAC8 if self.z7 && !self.debug => {}
+                    rs::DBCR1 | rs::DBCR4..=rs::DBCR6 | rs::IAC5..=rs::IAC8 if self.z7 => {
+                        self.dregs.insert(rs, v);
+                    }
                     rs::DBCR3 if self.z7 => self.dbcr3 = v,
                     rs::DBCNT if self.z7 => self.dbcnt = v,
                     rs::DBCR0 if self.z7 => self.dbcr0 = v & !dbcr0::EDM,

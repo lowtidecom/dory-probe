@@ -314,6 +314,7 @@ what the command will need once the lock is in (docs/148 §148.4); `-` touches n
 | `dory e200 spr` | `NAME [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force] [--no-bus]` | inspect | read one SPR of the halted core (a stuffed mfspr) |
 | `dory e200 set-spr` | `NAME VALUE [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force] [--no-bus]` | debug | write one SPR of the halted core (a stuffed mtspr), read back |
 | `dory e200 set-pc` | `ADDR [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force] [--no-bus]` | debug | set the pc of the halted core |
+| `dory e200 dreg` | `NAME [VALUE] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force] [--no-bus]` | debug | read or write one debug register through the OnCE (IAC5-8, the IAC/DAC compare modes) |
 | `dory e200 reset` | `[--halt] [--entry] [--keep-mmu] [--catch] [--seconds S] [--write ADDR=VALUE,..] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force] [--no-bus]` | inspect | reset the part |
 | `dory e200 break` | `ADDR [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force] [--no-bus]` | inspect | an IAC breakpoint (kept until clear; a --tlr keeps it too, TL37) |
 | `dory e200 watchpoint` | `ADDR [--read] [--write] [--value V] [--size 1\|2\|4] [--khz N\|auto\|auto-thorough] [--rescan] [--tlr] [--slow] [--cpu N] [--force] [--no-bus]` | inspect | a DAC watchpoint; with --value, an e200z7's data value compare as well (DVC1-2) |

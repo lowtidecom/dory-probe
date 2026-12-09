@@ -147,8 +147,13 @@ pub mod dbcr0 {
     pub const DAC1W: u32 = 0x0004_0000;
     pub const DAC2R: u32 = 0x0002_0000;
     pub const DAC2W: u32 = 0x0001_0000;
-    /// The bits `dory e200 break`/`watch` own: kept by every session, cleared only by `--clear`
-    pub const USER: u32 = IAC1 | IAC2 | IAC3 | IAC4 | DAC1R | DAC1W | DAC2R | DAC2W;
+    /// IAC5-8's enables, e200z759n3 only (CRM Rev. 2 Table 12-6, bits 17-20); reserved, and read 0, elsewhere
+    pub const IAC5: u32 = 0x0000_4000;
+    pub const IAC6: u32 = 0x0000_2000;
+    pub const IAC7: u32 = 0x0000_1000;
+    pub const IAC8: u32 = 0x0000_0800;
+    /// The bits `dory e200 break`/`watch`/`dreg` own: kept by every session, cleared only by `--clear`
+    pub const USER: u32 = IAC1 | IAC2 | IAC3 | IAC4 | IAC5 | IAC6 | IAC7 | IAC8 | DAC1R | DAC1W | DAC2R | DAC2W;
 }
 
 /// DBERC0, the resources a hardware debugger (EDM 1) hands back to software (e200z759n3 CRM Rev. 2 §12.3.4,

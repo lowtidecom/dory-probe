@@ -7453,6 +7453,111 @@
         {
           "args": [
             {
+              "help": "iac1-8, dac1-2, dbcr0-6, dbsr, dbcnt, dberc0, edbcr0",
+              "how": "pos",
+              "name": "NAME",
+              "type": "text"
+            },
+            {
+              "help": "write it, then read back (dbcr0 keeps EDM; dbsr clears the bits written; dberc0 and edbcr0 read only)",
+              "how": "posopt",
+              "name": "VALUE",
+              "type": "number"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects, and left driven after (G7399)",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "with --tap-enable: let the pin go at the end, an input again so the board's pull decides (each rise of an MPC5777C's JCOMP sets NCF 9 about 1 time in 32, G9569)",
+              "how": "flag",
+              "name": "--tap-release",
+              "type": "text"
+            },
+            {
+              "help": "TCK; auto (the default) reuses or finds one (the check halts a running core for a moment)",
+              "how": "opt",
+              "name": "--khz",
+              "type": "khz"
+            },
+            {
+              "help": "with auto: search again",
+              "how": "flag",
+              "name": "--rescan",
+              "type": "text"
+            },
+            {
+              "help": "a Test-Logic-Reset of the JTAGC first (the OnCE keeps its breakpoints and DBERC0: TL37, DB36)",
+              "how": "flag",
+              "name": "--tlr",
+              "type": "text"
+            },
+            {
+              "help": "no engine: every word by plain CMSIS-DAP, for timing the two",
+              "how": "flag",
+              "name": "--slow",
+              "type": "text"
+            },
+            {
+              "help": "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)",
+              "how": "opt",
+              "name": "--cpu",
+              "type": "number"
+            },
+            {
+              "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
+              "how": "flag",
+              "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "e200 dreg",
+          "level": "debug",
+          "level_note": "",
+          "no_bus": false,
+          "summary": "read or write one debug register through the OnCE (IAC5-8, the IAC/DAC compare modes)"
+        },
+        {
+          "args": [
+            {
               "help": "into debug mode, at the reset vector",
               "how": "flag",
               "name": "--halt",

@@ -147,6 +147,13 @@ fn clear_halted<J: Jtag>(o: &mut Once<J>, addr: Option<u32>) -> Result<usize, Er
             n += 1;
         }
     }
+    // IAC5-8 (z7), set only through `dreg`: `break` keeps to IAC1-4, whose step-off `go` knows
+    for (r, bit) in [(rs::IAC5, dbcr0::IAC5), (rs::IAC6, dbcr0::IAC6), (rs::IAC7, dbcr0::IAC7), (rs::IAC8, dbcr0::IAC8)] {
+        if en & bit != 0 && addr.is_none_or(|a| o.read32(r).ok() == Some(a)) {
+            en &= !bit;
+            n += 1;
+        }
+    }
     for (k, (r, rd, wr)) in DAC.iter().enumerate() {
         if en & (rd | wr) != 0 && addr.is_none_or(|a| o.read32(*r).ok() == Some(a)) {
             en &= !(rd | wr);

@@ -61,6 +61,12 @@ e200 status
 dory e200 halt
 e200 go --tap-release
 ");
+    // N list 15: an IAC5 enable written by dreg outlives the next command's attach, and `clear` drops it
+    w("batch-dreg.txt", b"e200 dreg dbcr0 0x4000
+e200 dreg dbcr0
+e200 clear
+e200 dreg dbcr0
+");
     w("batch-fail.txt", b"e200 status
 e200 peek 0xfffc0000 8 --view bypass
 e200 status
@@ -689,6 +695,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-etpu-params-off", &["e200", "etpu", "params", "1", "--fake", "e200z7-etpuoff", "--khz", "1000"]),
     ("e200z7-results", &["e200", "results", "p999.s", "--at", "0x00800000", "--fake", "e200z7", "--khz", "1000"]),
     ("e200-set-spr", &["e200", "set-spr", "sprg0", "0x1234", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-dreg", &["e200", "dreg", "iac5", "0x40001000", "--fake", "e200z7", "--khz", "1000"]),
     ("e200-reset", &["e200", "reset", "--fake", "e200", "--khz", "1000"]),
     ("e200-reset-halt", &["e200", "reset", "--halt", "--fake", "e200", "--khz", "1000"]),
     ("e200-break", &["e200", "break", "0x00003000", "--fake", "e200", "--khz", "1000"]),
@@ -1894,6 +1901,31 @@ fn e200z7_periph_at_reset_compares_after_a_reset_at_the_vector() {
 fn e200z7_reset_halt_at_the_vector_sets_the_bam_map() {
     let o = dory(&["e200", "reset", "--halt", "--fake", "e200z7-vector", "--khz", "1000"]);
     assert!(o.code == 0 && o.stdout.contains("pc 0xfffffffc") && o.stdout.contains("MMU: the BAM's map") && !o.stderr.contains("panicked"), "{}{}", o.stdout, o.stderr);
+}
+
+/// N list 15: `e200 dreg` writes and reads back IAC5-8 and DBCR1/4/5/6 through the OnCE, keeps DBCR0's EDM, and refuses
+/// DBERC0 and EDBCR0 writes
+#[test]
+fn e200z7_dreg_reads_and_writes_the_debug_registers() {
+    for (name, v) in [("iac5", "0x40001000"), ("iac8", "0x40001ffe"), ("dbcr1", "0x00800000"), ("dbcr5", "0x12345678"), ("dbcr6", "0x80000000")] {
+        let o = dory(&["e200", "dreg", name, v, "--fake", "e200z7", "--khz", "1000", "--json"]);
+        let j: serde_json::Value = serde_json::from_str(&o.stdout).unwrap_or_else(|e| panic!("{e}: {}{}", o.stdout, o.stderr));
+        let want = format!("{:#010x}", u32::from_str_radix(&v[2..], 16).unwrap());
+        assert!(o.code == 0 && j["result"]["value"] == want.as_str(), "{name}: {}{}", o.stdout, o.stderr);
+    }
+    let o = dory(&["e200", "dreg", "dbcr0", "0x00800000", "--fake", "e200z7", "--khz", "1000", "--json"]);
+    let j: serde_json::Value = serde_json::from_str(&o.stdout).unwrap_or_else(|e| panic!("{e}: {}{}", o.stdout, o.stderr));
+    assert!(o.code == 0 && j["result"]["value"] == "0x80800000", "{}{}", o.stdout, o.stderr);
+    // an IAC5 enable outlives the next command's attach (dbcr0::USER keeps IAC5-8), and `clear` drops it
+    let o = dory(&["batch", "batch-dreg.txt", "--fake", "e200z7", "--each", "--khz 1000"]);
+    assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+    assert!(o.stdout.contains("written 0x00004000, reads 0x80004000") && o.stdout.contains("dbcr0 (OnCE 0x31) 0x80004000") && o.stdout.contains("dbcr0 (OnCE 0x31) 0x80000000"), "{}{}", o.stdout, o.stderr);
+    for name in ["dberc0", "edbcr0"] {
+        let o = dory(&["e200", "dreg", name, "0", "--fake", "e200z7", "--khz", "1000"]);
+        assert!(o.code != 0 && format!("{}{}", o.stdout, o.stderr).contains("read-only here"), "{name}: {}{}", o.stdout, o.stderr);
+    }
+    let o = dory(&["e200", "dreg", "dbcr9", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(o.code != 0 && format!("{}{}", o.stdout, o.stderr).contains("not a debug register here"), "{}{}", o.stdout, o.stderr);
 }
 
 /// G9837: a poke to FCCU NCFK or NCF_Sn gets a note pointing at `safety --clear-ncf`; another FCCU word doesn't
