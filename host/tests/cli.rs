@@ -1855,6 +1855,18 @@ fn e200z7_periph_at_reset_compares_after_a_reset_at_the_vector() {
     }
 }
 
+/// G9837: a poke to FCCU NCFK or NCF_Sn gets a note pointing at `safety --clear-ncf`; another FCCU word doesn't
+#[test]
+fn e200z7_poke_to_fccu_ncf_words_points_at_clear_ncf() {
+    for a in ["0xc3f80080", "0xc3f80090"] {
+        let o = dory(&["e200", "poke", a, "0", "--fake", "e200z7", "--khz", "1000"]);
+        let all = format!("{}{}", o.stdout, o.stderr);
+        assert!(all.contains("a poke doesn't clear an NCF") && all.contains("safety --clear-ncf") && !all.contains("panicked"), "{a}: {all}");
+    }
+    let o = dory(&["e200", "poke", "0xc3f800b4", "0xffff", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(!format!("{}{}", o.stdout, o.stderr).contains("clear-ncf"), "{}{}", o.stdout, o.stderr);
+}
+
 /// G9568: `poke` and `load` refuse a range with a reserved word in it unless --raw (a core store there can machine-check
 /// the part, P461); the strict fake panics on any whole-reserved-word access, so no panic means none was made
 #[test]

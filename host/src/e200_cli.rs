@@ -1586,11 +1586,26 @@ fn refuse_holes(ctx: &Ctx, o: &O, what: &str, a: u32, n: usize) -> Result<(), Fa
     Err(Fail::new("refused_by_policy", format!("{what}: {} is {why}{more}; --raw writes it anyway", skipped[..skipped.len().min(4)].join(" "))))
 }
 
+/// G9837 (H's P518): an NCF clears only when NCFK's key and the NCF_S write come back to back. Two pokes leave it set
+/// (NCF 14 stayed set with the FCCU in FAULT, 3 of 3; G8362 saw the same), so a poke there gets a note. None when the
+/// words written miss FCCU NCFK and NCF_S0/S1
+fn fccu_ncf_note(a: u32, words: usize) -> Option<String> {
+    let f = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.safety.as_ref().map(|s| s.fccu))?;
+    let hit = (0..words as u32).map(|i| (a & !3) + 4 * i).find(|w| *w == f + 0x80 || *w == f + 0x84 || *w == f + 0x90)?;
+    let what = if hit == f + 0x90 { "FCCU_NCFK" } else { "FCCU_NCF_S" };
+    Some(format!("{what} ({hit:#010x}): a poke doesn't clear an NCF. The key and the NCF_S write have to come back to back, and two pokes leave the NCF set (G9837, P518); `e200 safety --clear-ncf N` does it"))
+}
+
 pub fn poke(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let vals = ctx.nums("VALUE");
     halted(ctx, |ctx, o| {
         refuse_holes(ctx, o, "poke", a & !3, vals.len())?;
+        if o.has_edbsr() {
+            if let Some(n) = fccu_ncf_note(a, vals.len()) {
+                ctx.warn(n);
+            }
+        }
         o.write_words(a, &vals)?;
         zero_padded(ctx, o);
         let back = o.read_words(a, vals.len())?;
