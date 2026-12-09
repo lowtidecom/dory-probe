@@ -233,6 +233,7 @@ pub mod groups {
         flag("--slow", "no engine: every word by plain CMSIS-DAP, for timing the two"),
         opt("--cpu", Ty::Num, "N", "which core's OnCE: 0 (the default), or 1 for an MPC5777C's Core1 (ACCESS_AUX_ONCE_1)"),
         flag("--force", "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)"),
+        flag("--no-bus", "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)"),
     ];
 }
 
@@ -936,6 +937,9 @@ pub fn main(table: &'static [Cmd]) {
 }
 
 /// One command line, its lines through [`emit`]; the exit code. What `dory` runs, and what the page runs.
+/// G9532: the commands `--no-bus` lets run, JTAG and OnCE only by G9521's map (no bus access, no core halt on a z7)
+pub const NO_BUS_OK: &[&str] = &["e200 status", "e200 etpu status", "e200 etpu id", "e200 pcfifo", "e200 profile", "e200 breaks", "e200 nexus reg"];
+
 pub fn run(table: &'static [Cmd], args: &[String]) -> i32 {
     let json = args.iter().any(|a| a == "--json");
     let words: Vec<String> = args.iter().take_while(|a| !a.starts_with("--")).cloned().collect();
@@ -971,7 +975,21 @@ pub fn run(table: &'static [Cmd], args: &[String]) -> i32 {
     }
     let bench = Bench::new(vals.get("--probe").and_then(|v| v.first()).map(String::as_str), vals.get("--fake").and_then(|v| v.first()).map(String::as_str));
     let mut ctx = Ctx::new(cmd, json, vals, bench);
+    // G9532: under --no-bus only the commands G9521 found JTAG/OnCE-only run; the rest are refused in one line before
+    // the probe is opened (the gate in the OnCE below is the backstop, for a hidden access in an allowed one)
+    if ctx.flag("--no-bus") && !NO_BUS_OK.contains(&cmd.name().as_str()) {
+        let e = Fail::new("refused_by_policy", format!("refused under --no-bus: {} reads the bus or halts the core (G9521); these run: {}", cmd.name(), NO_BUS_OK.join(", ")));
+        if json {
+            emit(false, &envelope(&ctx, 0, Some(&e)).to_string());
+        } else {
+            emit(true, &format!("dory {}: {}", cmd.name(), e.message));
+        }
+        return e.exit_code();
+    }
+    // G9532: --no-bus holds for this command only, in every Once it makes
+    crate::e200::set_no_bus(ctx.flag("--no-bus").then(|| "refused under --no-bus (an eTPU timing window: no bus reads, halts or resets, G9521)".to_string()));
     let r = (cmd.run)(&mut ctx).map_err(|e| busy_hint(e, ctx.bench.serial()));
+    crate::e200::set_no_bus(None);
     let ms = t0.elapsed().as_millis() as u64;
     match r {
         Ok(()) => {

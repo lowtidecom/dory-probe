@@ -6417,6 +6417,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -6512,6 +6518,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -6613,6 +6625,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -6702,6 +6720,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -6815,6 +6839,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -6898,6 +6928,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -6990,6 +7026,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -7091,6 +7133,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -7180,6 +7228,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -7305,6 +7359,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -7394,6 +7454,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -7513,6 +7579,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -7605,6 +7677,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -7688,6 +7766,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -7783,6 +7867,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -7875,6 +7965,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -7958,6 +8054,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -8071,6 +8173,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -8172,6 +8280,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -8291,6 +8405,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -8395,6 +8515,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -8484,6 +8610,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -8582,6 +8714,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -8689,6 +8827,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -8778,6 +8922,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -8912,6 +9062,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -9073,6 +9229,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -9168,6 +9330,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -9287,6 +9455,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -9391,6 +9565,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -9480,6 +9660,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -9584,6 +9770,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -9703,6 +9895,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -9786,6 +9984,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -9935,6 +10139,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -10036,6 +10246,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -10161,6 +10377,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -10268,6 +10490,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -10381,6 +10609,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -10476,6 +10710,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -10601,6 +10841,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -10723,6 +10969,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -10839,6 +11091,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -10922,6 +11180,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -11014,6 +11278,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -11112,6 +11382,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -11225,6 +11501,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -11320,6 +11602,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -11463,6 +11751,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -11567,6 +11861,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -11668,6 +11968,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -11790,6 +12096,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -11933,6 +12245,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -12067,6 +12385,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -12186,6 +12510,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -12323,6 +12653,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -12430,6 +12766,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -12543,6 +12885,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -12653,6 +13001,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -12757,6 +13111,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -12852,6 +13212,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -12959,6 +13325,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -13054,6 +13426,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -13191,6 +13569,12 @@
               "type": "text"
             },
             {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
+              "type": "text"
+            },
+            {
               "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
               "how": "flag",
               "name": "--json",
@@ -13298,6 +13682,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {
@@ -13438,6 +13828,12 @@
               "help": "an MPC5777C: halt Core1 even with the FCCU's NCF 42 reaction armed (G7398: the halt sets NCF 42)",
               "how": "flag",
               "name": "--force",
+              "type": "text"
+            },
+            {
+              "help": "refuse every memory access (Nexus or a halted core), halt, step and reset before it reaches the part: only JTAG and OnCE (status, etpu status/id, pcfifo, profile, breaks, nexus reg) run, for an eTPU timing window (G9521, G9532)",
+              "how": "flag",
+              "name": "--no-bus",
               "type": "text"
             },
             {

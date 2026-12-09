@@ -616,6 +616,22 @@ fn err(s: impl Into<String>) -> Error {
     Error::Transport(s.into())
 }
 
+// `--no-bus` (G9532): while set, every e200 memory access (over Nexus or through a halted core), halt, step and
+// reset is refused before anything reaches the part, with this as the reason; JTAG and OnCE-only commands run on.
+// Per thread, so every Once a command makes (Core1's, `on_core`'s) is covered, and commands on other threads
+// (the page's server, parallel tests) aren't; the CLI sets it per command
+thread_local! {
+    static NO_BUS: std::cell::RefCell<Option<String>> = const { std::cell::RefCell::new(None) };
+}
+
+pub fn set_no_bus(why: Option<String>) {
+    NO_BUS.with(|n| *n.borrow_mut() = why);
+}
+
+pub fn no_bus() -> Option<String> {
+    NO_BUS.with(|n| n.borrow().clone())
+}
+
 /// A session with the OnCE TAP selected. While the core is halted, `entry` is the CPU scan register as it
 /// was at debug entry (what resuming puts back) and `saved` the GPRs this session's own instructions
 /// clobbered, put back before the core runs again.
@@ -877,6 +893,14 @@ impl<J: Jtag> Once<J> {
     }
 
     /// Halt (OCR[DR]) and save the scan register. A core already halted stays as it is.
+    /// Err (Refused) when [`NO_BUS`] is set: `what` is the access asked for
+    pub fn bus_ok(&self, what: &str) -> Result<(), Error> {
+        match no_bus() {
+            Some(why) => Err(Error::Refused(format!("{what}: {why}"))),
+            None => Ok(()),
+        }
+    }
+
     pub fn halt(&mut self) -> Result<Cpuscr, Error> {
         if let Some(e) = self.entry {
             self.enter_session()?;
@@ -884,6 +908,9 @@ impl<J: Jtag> Once<J> {
         }
         if let Some(why) = &self.halt_gate {
             return Err(Error::Refused(why.clone()));
+        }
+        if let Some(why) = no_bus() {
+            return Err(Error::Refused(format!("a halt: {why}")));
         }
         self.halts += 1;
         self.write32(rs::OCR, ocr::DR | ocr::WKUP)?;
@@ -897,6 +924,7 @@ impl<J: Jtag> Once<J> {
     /// Reset into debug mode (AN4365 §2.4): nRESET low, OCR[DR|WKUP], nRESET released, wait for DEBUG.
     /// The core stops before its first instruction, so PC and IR in the entry image may be invalid.
     pub fn reset_halt(&mut self, hold: Duration) -> Result<Cpuscr, Error> {
+        self.bus_ok("reset_halt")?;
         match if self.has_edbsr() { self.reset_halt_engine(hold) } else { None } {
             Some(r) => r?,
             None => {
@@ -980,6 +1008,7 @@ impl<J: Jtag> Once<J> {
     /// e.g. SIU_SRCR SSR, or SWT_A's unlock, TO and CR), so no USB round trip comes between them and the wait. Err if no reset came, or one came and the
     /// halt didn't land
     pub fn catch_reset(&mut self, within: Duration, writes: &[(u32, u32)]) -> Result<Cpuscr, Error> {
+        self.bus_ok("catch_reset")?;
         use crate::engine::Script;
         if !self.has_edbsr() {
             return Err(err("reset --catch: an e200z7 (MPC5777C) only"));
@@ -1023,6 +1052,7 @@ impl<J: Jtag> Once<J> {
 
     /// nRESET pulsed with no debug request: the part boots as it would
     pub fn reset_run(&mut self, hold: Duration) -> Result<(), Error> {
+        self.bus_ok("reset_run")?;
         self.write32(rs::OCR, 0)?;
         self.j.set_reset(true)?;
         crate::clock::sleep(hold);
@@ -1175,6 +1205,7 @@ impl<J: Jtag> Once<J> {
     /// Words read with e_lwz, `per` loads to a scan batch. `addr` 4-byte aligned. A load the bus refuses
     /// (unmapped, or SRAM whose ECC was never written) comes back as the exception error.
     pub fn read_words(&mut self, addr: u32, n: usize) -> Result<Vec<u32>, Error> {
+        self.bus_ok("read_words")?;
         if n >= crate::e200_fast::MIN_WORDS {
             if let Some(r) = crate::e200_fast::read_words(self, addr, n) {
                 return r;
@@ -1185,6 +1216,7 @@ impl<J: Jtag> Once<J> {
 
     /// [`Once::read_words`] one instruction at a time through CMSIS-DAP, whatever the probe
     pub fn read_words_slow(&mut self, addr: u32, n: usize) -> Result<Vec<u32>, Error> {
+        self.bus_ok("read_words_slow")?;
         if addr & 3 != 0 {
             return Err(err(format!("{addr:#010x} isn't word aligned")));
         }
@@ -1215,12 +1247,14 @@ impl<J: Jtag> Once<J> {
     }
 
     pub fn read32_mem(&mut self, addr: u32) -> Result<u32, Error> {
+        self.bus_ok("read32_mem")?;
         Ok(self.read_words(addr, 1)?[0])
     }
 
     /// Words written with e_stw (r31 the data, the address through FFRA), each one's two instructions
     /// checked through the OSR the next scan captures
     pub fn write_words(&mut self, addr: u32, words: &[u32]) -> Result<(), Error> {
+        self.bus_ok("write_words")?;
         if self.has_edbsr() {
             // peripherals one word at a time: padding to a doubleword reads and rewrites the word next door, which
             // on PIT_MCR is a hole that machine-checks (G8060)
@@ -1236,6 +1270,7 @@ impl<J: Jtag> Once<J> {
 
     /// [`Once::write_words`] one word at a time through CMSIS-DAP
     pub fn write_words_slow(&mut self, addr: u32, words: &[u32]) -> Result<(), Error> {
+        self.bus_ok("write_words_slow")?;
         if addr & 3 != 0 {
             return Err(err(format!("{addr:#010x} isn't word aligned")));
         }
@@ -1278,6 +1313,7 @@ impl<J: Jtag> Once<J> {
     }
 
     pub fn write_words_64(&mut self, addr: u32, words: &[u32]) -> Result<(), Error> {
+        self.bus_ok("write_words_64")?;
         if addr & 3 != 0 {
             return Err(err(format!("{addr:#010x} isn't word aligned")));
         }
@@ -1365,11 +1401,13 @@ impl<J: Jtag> Once<J> {
     }
 
     pub fn write32_mem(&mut self, addr: u32, v: u32) -> Result<(), Error> {
+        self.bus_ok("write32_mem")?;
         self.write_words(addr, &[v])
     }
 
     /// Bytes from any address: the aligned words around them, read with e_lwz (big-endian, the core's order)
     pub fn read_bytes(&mut self, addr: u32, len: usize) -> Result<Vec<u8>, Error> {
+        self.bus_ok("read_bytes")?;
         let start = addr & !3;
         let end = (addr as u64 + len as u64 + 3) & !3;
         let n = ((end - start as u64) / 4) as usize;
@@ -1450,6 +1488,7 @@ impl<J: Jtag> Once<J> {
 
     /// One instruction of the program (Go, no exit), then the new entry image
     pub fn step(&mut self) -> Result<Cpuscr, Error> {
+        self.bus_ok("step")?;
         let e = self.need_halt()?;
         let img = e.resume_image().map_err(err)?;
         self.restore()?;
@@ -1471,6 +1510,7 @@ impl<J: Jtag> Once<J> {
     /// itself (wrtee, wrteei, mtmsr, the rf*i family). If the step takes an exception anyway (a fault, sc), its
     /// SRR1/CSRR1 holds the masked MSR, so the bits are put back there instead.
     pub fn step_masked(&mut self) -> Result<Cpuscr, Error> {
+        self.bus_ok("step_masked")?;
         let e = self.need_halt()?;
         let img = e.resume_image().map_err(err)?;
         let keep = e.msr & (MSR_EE | MSR_CE);
@@ -1549,6 +1589,7 @@ impl<J: Jtag> Once<J> {
 
     /// Run from `pc` until the core halts at `stop` (IAC1 there), or `timeout`. Returns the entry image at the halt.
     pub fn run_until(&mut self, pc: u32, stop: u32, timeout: Duration) -> Result<Cpuscr, Error> {
+        self.bus_ok("run_until")?;
         let e = self.need_halt()?;
         self.restore()?;
         // the user's breakpoints are off for the run and put back after (IAC1 is borrowed for the stop)

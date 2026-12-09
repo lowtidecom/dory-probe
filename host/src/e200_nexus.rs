@@ -100,6 +100,10 @@ impl<J: Jtag> Once<J> {
     }
 
     pub fn nexus_write(&mut self, idx: u8, v: u32) -> Result<(), Error> {
+        // RWCS with AC starts a bus access: every Nexus read or write of memory comes through here or a gated stream
+        if idx == reg::RWCS && v & rwcs::AC != 0 {
+            self.bus_ok("a Nexus memory access")?;
+        }
         let r = self.j.scans(&[ocmd(), select(idx, true), Scan::dr(v as u128, 32)])?;
         self.last_osr = Osr(value(&r[0]) as u16);
         Ok(())
@@ -124,6 +128,7 @@ impl<J: Jtag> Once<J> {
     /// `n` words from `addr` (aligned to the size) over the Nexus read/write access; the core may be running.
     /// With [`Size::Double`] `n` is even, and words come in address order.
     pub fn nexus_read_words(&mut self, addr: u32, n: usize, size: Size) -> Result<Vec<u32>, Error> {
+        self.bus_ok("nexus_read_words")?;
         let w = size.words();
         if !addr.is_multiple_of(4 * w as u32) || !n.is_multiple_of(w) {
             return Err(err(format!("{addr:#010x}, {n} words: not aligned to the access size")));
@@ -186,6 +191,7 @@ impl<J: Jtag> Once<J> {
     /// written, then RWCS and RWD read back (G8873: `safety --timeline`, where one access a batch took three
     /// round trips, 4.4 ms for seven words on the DEVB). A word whose RWCS didn't have DV yet is read again alone
     pub fn nexus_read_each(&mut self, addrs: &[u32]) -> Result<Vec<u32>, Error> {
+        self.bus_ok("nexus_read_each")?;
         if addrs.iter().any(|a| a & 3 != 0) {
             return Err(err("a word read that isn't word aligned"));
         }
@@ -249,6 +255,7 @@ impl<J: Jtag> Once<J> {
     /// One 8- or 16-bit access (RWCS SZ 0 or 1) at `addr`, waited for, and RWD as the Nexus gives it, not
     /// reinterpreted: where a byte or halfword sits in RWD is what SW37 measures (G9167). `write`: RWD's value, raw
     pub fn nexus_sub_raw(&mut self, addr: u32, bytes: u32, write: Option<u32>) -> Result<u32, Error> {
+        self.bus_ok("nexus_sub_raw")?;
         let sz = match bytes {
             1 => 0,
             2 => 1 << 27,
@@ -276,6 +283,7 @@ impl<J: Jtag> Once<J> {
     /// `words` to `addr` over the Nexus read/write access; the core may be running. Each access's RWCS is read
     /// after its data: DV still set means the write hadn't finished, and the rest go one at a time.
     pub fn nexus_write_words(&mut self, addr: u32, words: &[u32], size: Size) -> Result<(), Error> {
+        self.bus_ok("nexus_write_words")?;
         let w = size.words();
         if !addr.is_multiple_of(4 * w as u32) || !words.len().is_multiple_of(w) {
             return Err(err(format!("{addr:#010x}, {} words: not aligned to the access size", words.len())));
@@ -332,6 +340,7 @@ impl<J: Jtag> Once<J> {
     /// running (DV) when the next began is an error. The read's word, if its RWCS shows the data valid in the same
     /// batch, else read again on its own.
     pub fn nexus_batch(&mut self, writes: &[(u32, Size, &[u32])], read: Option<u32>) -> Result<Option<u32>, Error> {
+        self.bus_ok("nexus_batch")?;
         let mut scans = vec![ocmd()];
         // the scan index of each access's RWCS capture, with its address
         let mut checks: Vec<(usize, u32)> = vec![];
@@ -394,6 +403,7 @@ impl<J: Jtag> Once<J> {
     /// after it; a write that bus-errored, or was still running when the next began, is an error. A read gives its
     /// word, or None if its data wasn't valid yet when RWD was captured (the caller reads it again if it matters).
     pub fn nexus_seq(&mut self, accs: &[Acc]) -> Result<Vec<Option<u32>>, Error> {
+        self.bus_ok("nexus_seq")?;
         let mut scans = vec![ocmd()];
         // per access: (index of the RWCS capture, index of the RWD capture for a read, address)
         let mut at: Vec<(usize, Option<usize>, u32)> = vec![];
@@ -447,6 +457,7 @@ impl<J: Jtag> Once<J> {
     /// (six scans a word), for a peripheral that times its steps (the FCCU's CONFIG window). Nothing is checked: the
     /// caller reads back what matters
     pub fn nexus_writes_unchecked(&mut self, w: &[(u32, u32)]) -> Result<(), Error> {
+        self.bus_ok("nexus_writes_unchecked")?;
         let mut scans = vec![ocmd()];
         for &(addr, v) in w {
             if !addr.is_multiple_of(4) {
@@ -567,6 +578,9 @@ impl<J: Jtag> Once<J> {
     /// probe has no engine. Each write's RWCS is checked as [`Once::nexus_batch`] checks it, each final read's DV;
     /// the steps after a failing one have run by then. A wait that times out ends the script: an error.
     pub fn nexus_steps(&mut self, steps: &[Step], timeout: std::time::Duration) -> Option<Result<Vec<u32>, Error>> {
+        if let Err(e) = self.bus_ok("nexus_steps") {
+            return Some(Err(e));
+        }
         // bulk(&[]) runs nothing: it only says whether there's an engine
         self.j.bulk(&[])?.ok()?;
         Some(steps_engine(self, steps, timeout))
@@ -589,6 +603,9 @@ impl<J: Jtag> Once<J> {
     /// halted, as with [`Once::nexus_read_words`]. A word with RWCS ERR is a bus error (Err); a word read before
     /// its data came (DV clear) drops that pass. None: the probe has no engine.
     pub fn nexus_sample_engine(&mut self, blocks: &[(u32, usize)], count: u32, gap_us: u32) -> Option<Result<Samples, Error>> {
+        if let Err(e) = self.bus_ok("nexus_sample_engine") {
+            return Some(Err(e));
+        }
         self.j.bulk(&[])?.ok()?;
         Some(sample_engine(self, blocks, count, gap_us))
     }
@@ -988,6 +1005,37 @@ mod tests {
         // the injected loads agree word for word (the doubleword's two RWD passes are the lower address first)
         o.halt().unwrap();
         assert_eq!(o.read_words(0x4000_0100, 4).unwrap(), [0x1111_1111, 0x2222_2222, 0x3333_3333, 0x5555_5555]);
+    }
+
+    /// G9532: under --no-bus every bus path and every halt, step and reset is refused before a scan reaches the
+    /// part (the fake's Nexus access count doesn't move, the core keeps running); OnCE and Nexus register reads run
+    #[test]
+    fn no_bus_refuses_every_bus_access_and_halt() {
+        let mut o = z7();
+        crate::e200::set_no_bus(Some("test".into()));
+        let before = o.j.transport.nexus_accesses;
+        let refused = |r: Result<(), Error>| matches!(r, Err(Error::Refused(_)));
+        assert!(refused(o.nexus_read_words(0x4000_0000, 1, Size::Word).map(|_| ())));
+        assert!(refused(o.nexus_read_each(&[0x4000_0000]).map(|_| ())));
+        assert!(refused(o.nexus_write_words(0x4000_0100, &[1, 2], Size::Double)));
+        assert!(refused(o.nexus_sub_raw(0x4000_0000, 1, None).map(|_| ())));
+        assert!(refused(o.nexus_writes_unchecked(&[(0x4000_0100, 1)])));
+        assert!(refused(o.nexus_write(reg::RWCS, rwcs::AC | rwcs::SZ_WORD | 1 << rwcs::CNT_SHIFT)));
+        assert!(refused(o.halt().map(|_| ())));
+        assert!(refused(o.read_words(0x4000_0000, 1).map(|_| ())));
+        assert!(refused(o.write32_mem(0x4000_0100, 1)));
+        assert!(refused(o.step().map(|_| ())));
+        assert!(refused(o.reset_halt(std::time::Duration::from_millis(10)).map(|_| ())));
+        assert!(refused(o.reset_run(std::time::Duration::from_millis(10))));
+        assert_eq!(o.j.transport.nexus_accesses, before, "no bus access reached the fake");
+        assert_eq!(o.halts, 0);
+        // OnCE and the Nexus registers still answer, and the core never stopped
+        assert!(!o.status().unwrap().debug());
+        o.nexus_read(reg::RWCS).unwrap();
+        crate::e200::set_no_bus(None);
+        // control: the same read goes through once the gate is gone
+        o.nexus_read_words(crate::e200::SIUL_MIDR1, 1, Size::Word).unwrap();
+        assert!(o.j.transport.nexus_accesses > before);
     }
 
     #[test]

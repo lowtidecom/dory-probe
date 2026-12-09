@@ -1343,6 +1343,26 @@ fn e200z7_faults_reads_siu_rsr_not_rgm() {
     assert!(t.stdout.contains("SIU_RSR 0x") && !t.stdout.contains("RGM_FES") && !t.stdout.contains("J17"), "{}", t.stdout);
 }
 
+/// G9532: `--no-bus` lets the JTAG/OnCE-only commands run and refuses the rest in one line (exit non-zero, before
+/// the probe opens); on the z0 `profile` halts to sample, so the OnCE gate refuses it there too
+#[test]
+fn e200_no_bus_runs_once_commands_and_refuses_the_rest() {
+    for c in [&["e200", "status"][..], &["e200", "pcfifo"], &["e200", "breaks"], &["e200", "nexus", "reg", "0"]] {
+        let o = dory(&[c, &["--fake", "e200z7", "--khz", "1000", "--no-bus"]].concat());
+        assert_eq!(o.code, 0, "{c:?}: {}{}", o.stdout, o.stderr);
+    }
+    for c in [&["e200", "id"][..], &["e200", "safety"], &["e200", "regs"], &["e200", "nexus", "read", "0x40000000", "4"], &["e200", "etpu", "params", "1"], &["e200", "reset"]] {
+        let o = dory(&[c, &["--fake", "e200z7", "--khz", "1000", "--no-bus", "--json"]].concat());
+        assert_ne!(o.code, 0, "{c:?}: {}", o.stdout);
+        let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+        assert_eq!(j["error"]["kind"], "refused_by_policy", "{c:?}: {j}");
+        assert!(j["error"]["message"].as_str().unwrap().contains("G9521"), "{j}");
+    }
+    let z0 = dory(&["e200", "profile", "--samples", "3", "--fake", "e200", "--khz", "1000", "--no-bus"]);
+    assert_ne!(z0.code, 0);
+    assert!(z0.stderr.contains("a halt: refused under --no-bus"), "{}", z0.stderr);
+}
+
 /// `safety --watch --until-ncf N` (G8870): an NCF that never latches runs the watch out and says so, JSON null; one set
 /// from the start is noted (it waits for a clear and a set); without --watch it's refused. The ECC words are in the report
 #[test]
