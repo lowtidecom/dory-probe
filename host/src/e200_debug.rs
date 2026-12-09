@@ -20,6 +20,8 @@ fn err(s: impl Into<String>) -> Error {
 }
 
 const IAC: [(u16, u32); 4] = [(rs::IAC1, dbcr0::IAC1), (rs::IAC2, dbcr0::IAC2), (rs::IAC3, dbcr0::IAC3), (rs::IAC4, dbcr0::IAC4)];
+/// IAC4-8, which share DBSR's IAC4 bit on the e200z759n3; IAC5-8 are set through `dreg`
+const IAC4_8: [(u16, u32); 5] = [(rs::IAC4, dbcr0::IAC4), (rs::IAC5, dbcr0::IAC5), (rs::IAC6, dbcr0::IAC6), (rs::IAC7, dbcr0::IAC7), (rs::IAC8, dbcr0::IAC8)];
 const IAC_AT: [&str; 4] = ["IAC1 (the pc is its address)", "IAC2 (the pc is its address)", "IAC3 (the pc is its address)", "IAC4 (the pc is its address)"];
 const DAC: [(u16, u32, u32); 2] = [(rs::DAC1, dbcr0::DAC1R, dbcr0::DAC1W), (rs::DAC2, dbcr0::DAC2R, dbcr0::DAC2W)];
 
@@ -263,6 +265,24 @@ pub fn wait<J: Jtag>(o: &mut Once<J>, timeout: Duration) -> Result<Option<Stop>,
             o.entry = Some(c);
             let d = o.events()?;
             let mut why = dbsr::names(d);
+            // DBSR's IAC4 bit is IAC4-8's (CRM Table 12-13, G9857): name the one whose address is the pc
+            if d & dbcr0::IAC4 != 0 {
+                let en = enables(o)?;
+                let mut at = vec![];
+                for (n, (r, bit)) in IAC4_8.iter().enumerate() {
+                    if en & bit != 0 && o.read32(*r)? & !1 == c.pc & !1 {
+                        at.push(n + 4);
+                    }
+                }
+                let name: &'static str = match at[..] {
+                    [4] => "IAC4",
+                    [k] => ["IAC5 (DBSR's IAC4-8 bit; IAC5 is at the pc)", "IAC6 (DBSR's IAC4-8 bit; IAC6 is at the pc)", "IAC7 (DBSR's IAC4-8 bit; IAC7 is at the pc)", "IAC8 (DBSR's IAC4-8 bit; IAC8 is at the pc)"][k - 5],
+                    _ => "IAC4-8 (DBSR has one bit for them; none, or more than one, is at the pc)",
+                };
+                for w in why.iter_mut().filter(|w| **w == "IAC4") {
+                    *w = name;
+                }
+            }
             if why.is_empty() && o.has_edbsr() {
                 // EDBSR0 is cleared with EDBCR0 whenever the JTAGC takes the TAP back, so a hit that happened
                 // under an earlier command has no status left: say which breakpoint is at the pc
@@ -270,6 +290,11 @@ pub fn wait<J: Jtag>(o: &mut Once<J>, timeout: Duration) -> Result<Option<Stop>,
                 for (k, (r, bit)) in IAC.iter().enumerate() {
                     if en & bit != 0 && o.read32(*r)? == c.pc {
                         why.push(IAC_AT[k]);
+                    }
+                }
+                for (k, (r, bit)) in IAC4_8[1..].iter().enumerate() {
+                    if en & bit != 0 && o.read32(*r)? & !1 == c.pc {
+                        why.push(["IAC5 (the pc is its address)", "IAC6 (the pc is its address)", "IAC7 (the pc is its address)", "IAC8 (the pc is its address)"][k]);
                     }
                 }
                 if why.is_empty() && en & (dbcr0::DAC1R | dbcr0::DAC1W | dbcr0::DAC2R | dbcr0::DAC2W) != 0 {
@@ -1563,6 +1588,51 @@ mod tests {
         set_watch(&mut o, 0x4001_0300, Access::Read).unwrap();
         assert!(set_watch(&mut o, 0x4001_0400, Access::Any).is_err());
         assert_eq!(clear(&mut o, None).unwrap(), 2);
+    }
+
+    /// G9858: the DAC compares the access's own address, as the part does: a DAC at X+1 doesn't see a word store at
+    /// X, one at X does
+    #[test]
+    fn a_watchpoint_inside_a_stored_word_misses() {
+        let mut f = FakeE200::new();
+        f.poke_be(0x4000_0000, &[0x70, 0x60, 0x00, 0x00, 0x18, 0x63, 0x80, 0x01, 0x54, 0x64, 0x02, 0x00, 0x79, 0xFF, 0xFF, 0xF8]);
+        f.poke_be(0x4001_0200, &[0, 0, 0, 0]);
+        let mut d = Dap::new(f);
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(d, true).unwrap();
+        o.halt().unwrap();
+        o.write_gpr(4, 0x4001_0000).unwrap();
+        set_watch(&mut o, 0x4001_0201, Access::Write).unwrap();
+        o.set_pc(0x4000_0000).unwrap();
+        o.resume().unwrap();
+        assert!(wait(&mut o, Duration::from_millis(50)).unwrap().is_none(), "a word store at X isn't a hit at X+1");
+        o.halt().unwrap();
+        clear(&mut o, None).unwrap();
+        set_watch(&mut o, 0x4001_0200, Access::Write).unwrap();
+        o.resume().unwrap();
+        let s = wait(&mut o, Duration::from_millis(100)).unwrap().unwrap();
+        assert!(s.why.contains(&"DAC1W"), "{:?}", s.why);
+    }
+
+    /// G9857: DBSR has one bit for IAC4-8, so `wait` names an IAC5-8 hit by the IAC at the pc
+    #[test]
+    fn wait_names_an_iac5_hit() {
+        let mut f = FakeE200::new_z7();
+        f.poke_be(0x4000_0000, &[0x18, 0x63, 0xD0, 0x00, 0x18, 0x63, 0xD0, 0x00, 0x18, 0x63, 0xD0, 0x00, 0x79, 0xFF, 0xFF, 0xF4]);
+        f.run_pc = 0x4000_0000;
+        f.run_limit = 40;
+        let mut d = Dap::new(f);
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(d, true).unwrap();
+        o.halt().unwrap();
+        o.write32(rs::IAC5, 0x4000_0008).unwrap();
+        let en = enables(&mut o).unwrap();
+        o.set_dbcr0(en | dbcr0::IAC5).unwrap();
+        o.set_pc(0x4000_0000).unwrap();
+        o.resume().unwrap();
+        let s = wait(&mut o, Duration::from_millis(100)).unwrap().expect("IAC5 stops it");
+        assert_eq!(s.pc, 0x4000_0008);
+        assert_eq!(s.why, vec!["IAC5 (DBSR's IAC4-8 bit; IAC5 is at the pc)"]);
     }
 
     #[test]

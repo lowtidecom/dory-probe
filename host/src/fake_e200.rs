@@ -1432,6 +1432,13 @@ impl FakeE200 {
                         return self.enter_debug(pc);
                     }
                 }
+                // IAC5-8 (z7, set through `dreg`): DBSR has one bit for IAC4-8 (CRM Table 12-13, G9857)
+                for (r, bit) in [(rs::IAC5, dbcr0::IAC5), (rs::IAC6, dbcr0::IAC6), (rs::IAC7, dbcr0::IAC7), (rs::IAC8, dbcr0::IAC8)] {
+                    if self.z7 && self.dbcr0 & bit != 0 && self.dregs.get(&r).is_some_and(|a| a & !1 == pc) {
+                        self.event(dbcr0::IAC4);
+                        return self.enter_debug(pc);
+                    }
+                }
             }
             let insn = self.fetch(pc);
             if insn == 0 && self.ocr & ocr::FDB != 0 {
@@ -1461,7 +1468,9 @@ impl FakeE200 {
                             break;
                         }
                         let (r, w) = (dbcr0::DAC1R >> (2 * k), dbcr0::DAC1W >> (2 * k));
-                        let hit = self.dac[k] & !3 == ea & !3 && self.dbcr0 & if store { w } else { r } != 0 && self.dvc_ok(k, ea);
+                        // exact compare is on the access's own address, as the part does (G9858): a byte at X+1
+                        // doesn't hit a DAC at X, and a word at X doesn't hit one at X+1
+                        let hit = self.dac[k] == ea && self.dbcr0 & if store { w } else { r } != 0 && self.dvc_ok(k, ea);
                         if hit {
                             self.event(if store { w } else { r });
                             return self.enter_debug(pc);
@@ -1492,7 +1501,7 @@ impl FakeE200 {
             if let Some((ea, store)) = self.last_ea {
                 let bit = if store { dbcr3::DAC1WC1 } else { dbcr3::DAC1RC1 };
                 // DBCR2 DAC12M 0b10: DAC1's event is DAC1 <= EA < DAC2
-                let inside = if self.dbcr2 & 0x00C0_0000 == 0x0080_0000 { (self.dac[0]..self.dac[1]).contains(&ea) } else { self.dac[0] & !3 == ea & !3 };
+                let inside = if self.dbcr2 & 0x00C0_0000 == 0x0080_0000 { (self.dac[0]..self.dac[1]).contains(&ea) } else { self.dac[0] == ea };
                 hit |= self.dbcr3 & bit != 0 && inside;
             }
             hit |= self.dbcr3 & dbcr3::IAC1C1 != 0 && self.iac[0] & !1 == pc;
