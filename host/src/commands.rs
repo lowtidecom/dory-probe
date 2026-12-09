@@ -85,6 +85,14 @@ const UART_BAUD: Arg = opt("--baud", Num, "B", "(115200)");
 
 pub static TABLE: &[Cmd] = &[
     c(&["commands"], &[flag("--markdown", "the README's table")], NOPROBE, None, "every command: its arguments, level and summary", crate::base_cli::cmd_commands),
+    c(
+        &["rises"],
+        &[pos_many("FILE", File, "DORY_RISE_LOG files, merged"), opt("--by", Text, "cmd|probe|day", "a line for each command, probe or UTC day as well as the total")],
+        NOPROBE,
+        None,
+        "what DORY_RISE_LOG files say: rises of the TAP-enable pin from low, NCF 9 set or clear just after, and the rate with a 95% interval (G9660)",
+        crate::base_cli::cmd_rises,
+    ),
     // ---- a session
     c(
         &["serve"],
@@ -557,6 +565,14 @@ pub static TABLE: &[Cmd] = &[
         Inspect,
         "an MPC5777C: a block's registers read over Core0's Nexus, the core running, each with its fields from the SVD (G9210). A block its SIU_HLTn bit halts isn't read, nor is a register whose read has a side effect",
         e2::periph,
+    ),
+    c(
+        &["e200", "boot"],
+        &[],
+        JT,
+        Inspect,
+        "an MPC5777C: how it booted, read over Core0's Nexus with the core running: SIU_RSR's reset sources and BOOTCFG, the five RCHW places in the BAM's search order (valid, flags, start address) and the words at the taken one's start (G9661). SSCM_LCSTAT is never read",
+        e2::boot,
     ),
     c(
         &["e200", "safety"],

@@ -1,0 +1,39 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "rises",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": null,
+    "result": {
+      "groups": [
+        {
+          "clear": 1,
+          "group": "all",
+          "rises": 3,
+          "set": 1,
+          "unread": 1
+        },
+        {
+          "clear": 1,
+          "group": "2026-12-09",
+          "rises": 2,
+          "set": 1,
+          "unread": 0
+        },
+        {
+          "clear": 0,
+          "group": "2026-12-10",
+          "rises": 1,
+          "set": 0,
+          "unread": 1
+        }
+      ]
+    },
+    "tck_khz": null,
+    "warnings": []
+  }
+}

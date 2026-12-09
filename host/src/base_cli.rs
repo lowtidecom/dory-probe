@@ -2,6 +2,8 @@
 //! helpers the other *_cli.rs files share: connecting over SWD with the clock `--khz auto` picks (or the one a
 //! session kept), the pin report, the scan's lines. Was main.rs's body; main.rs now only calls cli::main.
 
+use std::collections::BTreeMap;
+use serde_json::json;
 use crate::cli::{self, Ctx, Fail};
 use crate::{commands, tck_cli};
 use dory_probe::dap::{Dap, Error, Transport};
@@ -219,6 +221,102 @@ pub fn pins_against(ctx: &mut Ctx, g: &str, rep: &dory_probe::pins::Report) -> R
 }
 
 // ---- the commands that are about the probe ----------------------------------------------------------------
+
+/// One rise in a DORY_RISE_LOG line: `TIME rise cmd=C probe=P pin=GPn ncf9=set|clear|unread released=yes|no`
+#[derive(Debug, PartialEq)]
+pub struct Rise {
+    pub time: String,
+    pub fields: BTreeMap<String, String>,
+}
+
+pub fn parse_rise(l: &str) -> Option<Rise> {
+    let mut w = l.split_whitespace();
+    let time = w.next()?.to_string();
+    if w.next()? != "rise" {
+        return None;
+    }
+    let fields: BTreeMap<String, String> = w.filter_map(|x| x.split_once('=')).map(|(k, v)| (k.to_string(), v.to_string())).collect();
+    fields.contains_key("ncf9").then_some(Rise { time, fields })
+}
+
+/// Wilson's 95% interval for k in n
+pub fn wilson(k: usize, n: usize) -> (f64, f64) {
+    if n == 0 {
+        return (0.0, 1.0);
+    }
+    let (k, n, z) = (k as f64, n as f64, 1.96f64);
+    let p = k / n;
+    let d = 1.0 + z * z / n;
+    let c = (p + z * z / (2.0 * n)) / d;
+    let h = z * (p * (1.0 - p) / n + z * z / (4.0 * n * n)).sqrt() / d;
+    ((c - h).max(0.0), (c + h).min(1.0))
+}
+
+/// `1 in 33 (95%: 1 in 27-41)`, or `0 in 450 (95%: under 1 in 118)`
+pub fn rate_text(k: usize, n: usize) -> String {
+    let (lo, hi) = wilson(k, n);
+    let one = |p: f64| if p <= 0.0 { "never".to_string() } else { format!("{:.0}", 1.0 / p) };
+    if k == 0 {
+        return format!("0 in {n} (95%: under 1 in {})", one(hi));
+    }
+    format!("{k} in {n}, 1 in {:.0} (95%: 1 in {}-{})", n as f64 / k as f64, one(hi), one(lo))
+}
+
+pub fn cmd_rises(ctx: &mut Ctx) -> Result<(), Fail> {
+    let by = match ctx.get("--by") {
+        None => None,
+        Some(b @ ("cmd" | "probe" | "day")) => Some(b.to_string()),
+        Some(b) => return Err(Fail::usage(format!("--by {b}: cmd, probe or day"))),
+    };
+    let mut rises = vec![];
+    let mut skipped = 0;
+    for f in ctx.all("FILE").into_iter().map(str::to_string).collect::<Vec<_>>() {
+        let t = std::fs::read_to_string(&f).map_err(|e| Fail::usage(format!("{f}: {e}")))?;
+        for l in t.lines().filter(|l| !l.trim().is_empty()) {
+            match parse_rise(l) {
+                Some(r) => rises.push(r),
+                None => skipped += 1,
+            }
+        }
+    }
+    // (rises, set, clear) per group; the total under ""
+    let mut g: BTreeMap<String, [usize; 3]> = BTreeMap::new();
+    for r in &rises {
+        let key = match by.as_deref() {
+            Some("day") => r.time.get(..10).unwrap_or("?").to_string(),
+            Some(k) => r.fields.get(k).cloned().unwrap_or_else(|| "-".into()),
+            None => String::new(),
+        };
+        for k in [String::new(), key] {
+            let e = g.entry(k).or_default();
+            e[0] += 1;
+            match r.fields["ncf9"].as_str() {
+                "set" => e[1] += 1,
+                "clear" => e[2] += 1,
+                _ => {}
+            }
+            if by.is_none() {
+                break;
+            }
+        }
+    }
+    let mut out = vec![];
+    for (k, [n, set, clear]) in &g {
+        let read = set + clear;
+        let name = if k.is_empty() { "all".to_string() } else { k.clone() };
+        let rate = if read > 0 { rate_text(*set, read) } else { "NCF 9 never read".into() };
+        ctx.say(format!("{name:<24} {n:>6} rises, NCF 9 read after {read}: {rate}"));
+        out.push(json!({"group": name, "rises": n, "set": set, "clear": clear, "unread": n - read}));
+    }
+    if rises.is_empty() {
+        ctx.say("no rises in the files");
+    }
+    if skipped > 0 {
+        ctx.note(format!("({skipped} lines that aren't rises skipped)"));
+    }
+    ctx.put("groups", out);
+    Ok(())
+}
 
 pub fn cmd_commands(ctx: &mut Ctx) -> Result<(), Fail> {
     if ctx.flag("--markdown") {
@@ -709,4 +807,28 @@ fn read_run(ctx: &mut Ctx, addr: u32, bytes: u32) -> Result<(Vec<u8>, u32), Fail
         }
     }
     Ok((data, actual_hz))
+}
+
+#[cfg(test)]
+mod rises_tests {
+    use super::*;
+
+    /// G9660: the pooled NB55 + NB57 + NB58 figure, and a run with none
+    #[test]
+    fn rates_read_as_one_in_n_with_wilson_bounds() {
+        assert_eq!(rate_text(82, 2703), "82 in 2703, 1 in 33 (95%: 1 in 27-41)");
+        assert_eq!(rate_text(0, 450), "0 in 450 (95%: under 1 in 118)");
+        let (lo, hi) = wilson(0, 0);
+        assert_eq!((lo, hi), (0.0, 1.0));
+    }
+
+    #[test]
+    fn a_rise_line_parses_and_other_lines_dont() {
+        let r = parse_rise("2026-12-09T10:40:41Z rise cmd=e200_safety probe=FAKE0001 pin=GP8 ncf9=set released=yes").unwrap();
+        assert_eq!(r.time, "2026-12-09T10:40:41Z");
+        assert_eq!(r.fields["ncf9"], "set");
+        assert_eq!(r.fields["cmd"], "e200_safety");
+        assert!(parse_rise("2026-12-09T10:40:41Z fall cmd=x ncf9=set").is_none());
+        assert!(parse_rise("garbage").is_none());
+    }
 }

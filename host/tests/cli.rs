@@ -24,6 +24,11 @@ fn write_fixtures() -> PathBuf {
     std::fs::create_dir_all(&d).unwrap();
     let w = |n: &str, b: &[u8]| std::fs::write(d.join(n), b).unwrap();
     w("t8.bsd", include_bytes!("data/dory_t8.bsd"));
+    w("rises.log", b"2026-12-09T10:40:41Z rise cmd=e200_safety probe=P1 pin=GP8 ncf9=set released=yes
+2026-12-09T10:40:42Z rise cmd=e200_safety probe=P1 pin=GP8 ncf9=clear released=yes
+2026-12-10T09:00:00Z rise cmd=e200_status probe=P1 pin=GP8 ncf9=unread released=no
+not a rise
+");
     w("batch.txt", b"# G9572
 e200 status
 dory e200 halt
@@ -587,6 +592,8 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-pcfifo", &["e200", "pcfifo", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-cores", &["e200", "cores", "--fake", "e200z7-c1reset", "--khz", "1000"]),
     ("e200z7-safety-armed", &["e200", "safety", "--armed", "--fake", "e200z7-ncf42", "--khz", "1000"]),
+    ("e200z7-boot", &["e200", "boot", "--fake", "e200z7", "--khz", "1000"]),
+    ("rises-by-day", &["rises", "rises.log", "--by", "day"]),
     ("batch-e200z7", &["batch", "batch.txt", "--fake", "e200z7", "--each", "--khz 1000"]),
     ("e200z7-safety-ncf9", &["e200", "safety", "--fake", "e200z7-ncf9", "--khz", "1000"]),
     ("e200z7-peek-reserved", &["e200", "peek", "0xfffc0000", "8", "--fake", "e200z7", "--khz", "1000"]),

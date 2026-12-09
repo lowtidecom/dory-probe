@@ -6454,6 +6454,83 @@ pub fn safety_inject(ctx: &mut Ctx) -> Result<(), Fail> {
     Ok(())
 }
 
+/// G9661: the BAM's five RCHW places in its search order (MPC5777CRM Rev. 8 Table 51-6)
+pub const RCHW_PLACES: [u32; 5] = [0x0080_0000, 0x0002_0000, 0x0003_0000, 0x0000_0000, 0x0001_0000];
+
+/// G9661: an RCHW's fields (RM §51.5.3, bit 0 the MSB of the halfword): BOOTID 0x5A makes it valid
+pub fn rchw_fields(rchw: u32) -> Vec<(&'static str, u32)> {
+    vec![("SWT", rchw >> 11 & 1), ("WTE", rchw >> 10 & 1), ("PS0", rchw >> 9 & 1), ("VLE", rchw >> 8 & 1), ("BOOTID", rchw & 0xFF)]
+}
+
+/// `e200 boot` (G9661): how this MPC5777C booted, read only over Core0's Nexus with nothing halted: SIU_RSR's
+/// reset sources and BOOTCFG, the five RCHW places in the BAM's order, and the words at the start address of the
+/// first valid one. SSCM_LCSTAT stays unread, so with no valid RCHW the BAM's next move isn't said
+pub fn boot(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_multi::on_core;
+    use dory_probe::e200_nexus::Size;
+    let s = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.safety.clone()).ok_or_else(|| Fail::new("unsupported", "no [safety] in the mpc5777c part file"))?;
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("boot: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    let (_, (rsr, places, first)) = on_core(&mut j, 0, |o| {
+        let rsr = o.nexus_read_words(s.siu_rsr, 1, Size::Word)?[0];
+        let mut places = vec![];
+        let mut first = None;
+        for a in RCHW_PLACES {
+            let w = o.nexus_read_words(a, 2, Size::Word)?;
+            let rchw = w[0] >> 16;
+            if first.is_none() && rchw & 0xFF == 0x5A {
+                first = Some((a, rchw, w[1], o.nexus_read_words(w[1] & !3, 2, Size::Word)?));
+            }
+            places.push((a, rchw, w[1]));
+        }
+        Ok((rsr, places, first))
+    })?;
+    let cfg = dory_probe::e200_safety::rsr_config(rsr);
+    let bootcfg = cfg.iter().find(|(n, _)| *n == "BOOTCFG").map_or(0, |c| c.1);
+    let mode = ["internal (the BAM searches flash for an RCHW)", "serial (the BAM loads over CAN or SCI)", "non-muxed EBI", "muxed EBI"][bootcfg as usize];
+    let why = dory_probe::e200_safety::rsr_sources(rsr);
+    ctx.say(format!("SIU_RSR {rsr:#010x}: BOOTCFG {bootcfg:02b}, {mode}; reset by {}", if why.is_empty() { "nothing flagged".to_string() } else { why.join(", ") }));
+    let mut pj = vec![];
+    for (i, (a, rchw, start)) in places.iter().enumerate() {
+        let f = rchw_fields(*rchw);
+        let valid = rchw & 0xFF == 0x5A;
+        let taken = first.as_ref().is_some_and(|x| x.0 == *a);
+        let flags: Vec<String> = f[..4].iter().filter(|(_, v)| *v != 0).map(|(n, _)| n.to_string()).collect();
+        let what = if taken {
+            format!("valid, the one the BAM takes; {}; start {start:#010x}", if flags.is_empty() { "no flags".into() } else { flags.join(" ") })
+        } else if valid {
+            format!("valid but after the one taken; start {start:#010x}")
+        } else if *rchw == 0xFFFF {
+            "erased".into()
+        } else {
+            format!("no BOOTID ({:#04x})", rchw & 0xFF)
+        };
+        ctx.say(format!("  {i}  {a:#010x}  RCHW {rchw:#06x}  {what}"));
+        pj.push(json!({"priority": i, "at": hex(*a), "rchw": format!("{rchw:#06x}"), "valid": valid, "taken": taken, "start": hex(*start), "fields": f.iter().map(|(n, v)| (n.to_string(), json!(v))).collect::<serde_json::Map<_, _>>()}));
+    }
+    ctx.put("siu_rsr", hex(rsr));
+    ctx.put("bootcfg", bootcfg);
+    ctx.put("reset_sources", why);
+    ctx.put("rchw", pj);
+    match first {
+        Some((a, rchw, start, w)) => {
+            let vle = rchw >> 8 & 1 != 0;
+            ctx.say(format!("the image at {a:#010x} starts at {start:#010x} as {}: {:08x} {:08x} (raw; no disassembler here)", if vle { "VLE" } else { "Book E" }, w[0], w[1]));
+            ctx.put("start", json!({"at": hex(start), "vle": vle, "words": [hex(w[0]), hex(w[1])]}));
+        }
+        None => {
+            ctx.say("no valid RCHW at any of the five: the BAM's next move depends on the life cycle (SSCM_LCSTAT, which Dory doesn't read)");
+            ctx.put("start", serde_json::Value::Null);
+        }
+    }
+    drop(j);
+    Ok(())
+}
+
 pub fn safety(ctx: &mut Ctx) -> Result<(), Fail> {
     use dory_probe::e200_multi::on_core;
     let s = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.safety.clone()).ok_or_else(|| Fail::new("unsupported", "no [safety] in the mpc5777c part file"))?;
@@ -6588,4 +6665,16 @@ pub fn safety(ctx: &mut Ctx) -> Result<(), Fail> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod boot_tests {
+    /// G9661: the RCHW's bits as RM Table 51-5 numbers them (bit 0 the MSB): 0x015A is VLE with BOOTID 0x5A, as the
+    /// fake's; 0x0F5A has SWT, WTE, PS0 and VLE
+    #[test]
+    fn rchw_fields_by_the_rm() {
+        assert_eq!(super::rchw_fields(0x015A), vec![("SWT", 0), ("WTE", 0), ("PS0", 0), ("VLE", 1), ("BOOTID", 0x5A)]);
+        assert_eq!(super::rchw_fields(0x0F5A), vec![("SWT", 1), ("WTE", 1), ("PS0", 1), ("VLE", 1), ("BOOTID", 0x5A)]);
+        assert_eq!(super::RCHW_PLACES[0], 0x0080_0000, "priority 0 first");
+    }
 }

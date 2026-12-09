@@ -1,0 +1,105 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 boot",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "bootcfg": 0,
+      "idcode": "0x1837701d",
+      "rchw": [
+        {
+          "at": "0x00800000",
+          "fields": {
+            "BOOTID": 255,
+            "PS0": 1,
+            "SWT": 1,
+            "VLE": 1,
+            "WTE": 1
+          },
+          "priority": 0,
+          "rchw": "0xffff",
+          "start": "0xffffffff",
+          "taken": false,
+          "valid": false
+        },
+        {
+          "at": "0x00020000",
+          "fields": {
+            "BOOTID": 90,
+            "PS0": 0,
+            "SWT": 0,
+            "VLE": 1,
+            "WTE": 0
+          },
+          "priority": 1,
+          "rchw": "0x015a",
+          "start": "0x00020008",
+          "taken": true,
+          "valid": true
+        },
+        {
+          "at": "0x00030000",
+          "fields": {
+            "BOOTID": 255,
+            "PS0": 1,
+            "SWT": 1,
+            "VLE": 1,
+            "WTE": 1
+          },
+          "priority": 2,
+          "rchw": "0xffff",
+          "start": "0xffffffff",
+          "taken": false,
+          "valid": false
+        },
+        {
+          "at": "0x00000000",
+          "fields": {
+            "BOOTID": 255,
+            "PS0": 1,
+            "SWT": 1,
+            "VLE": 1,
+            "WTE": 1
+          },
+          "priority": 3,
+          "rchw": "0xffff",
+          "start": "0xffffffff",
+          "taken": false,
+          "valid": false
+        },
+        {
+          "at": "0x00010000",
+          "fields": {
+            "BOOTID": 255,
+            "PS0": 1,
+            "SWT": 1,
+            "VLE": 1,
+            "WTE": 1
+          },
+          "priority": 4,
+          "rchw": "0xffff",
+          "start": "0xffffffff",
+          "taken": false,
+          "valid": false
+        }
+      ],
+      "reset_sources": [],
+      "siu_rsr": "0x00000000",
+      "start": {
+        "at": "0x00020008",
+        "vle": true,
+        "words": [
+          "0x78000000",
+          "0xffffffff"
+        ]
+      }
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}
