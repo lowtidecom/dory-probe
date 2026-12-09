@@ -20,6 +20,69 @@ pub const IR_ACCESS_AUX_PAR: u32 = 0b11010;
 /// Each core's own OnCE select
 pub const CORES: [u32; 2] = [e200::IR_ACCESS_AUX_TAP_ONCE, e200::IR_ACCESS_AUX_ONCE_1];
 
+/// G9535 (`e200 cores`): one core as seen with nothing halted or written: its OSR, and its PC FIFO read twice `gap`
+/// apart. The FIFO read needs no halt and no EDM (e200z759n3 CRM Rev. 2 Table 12-26, p. 708); loading its OCMD only
+/// freezes the FIFO's updates "without placing the CPU into debug mode" until the next OCMD (§12.4.10.1, p. 718).
+/// The attach writes nothing (as sw_debug: no EDBCR0 EDM, which would let a stale breakpoint halt the core) and the
+/// OnCE's halt gate is set, so a lockstep Core1 with NCF 42 armed is left alone
+#[derive(Debug, Clone)]
+pub struct CoreView {
+    pub cpu: usize,
+    pub osr: Osr,
+    /// the OSR read again after the second FIFO read
+    pub osr_after: Osr,
+    /// the two FIFO reads, oldest first; None for a core in reset (left unread)
+    pub fifo: Option<([u32; 8], [u32; 8])>,
+    pub halts: u32,
+}
+
+impl CoreView {
+    /// The OSR in words: running unless a state bit says otherwise
+    pub fn state(&self) -> &'static str {
+        let s = self.osr_after;
+        if !s.valid() {
+            "no answer from its OnCE"
+        } else if s.0 & e200::osr::RESET != 0 {
+            "in reset"
+        } else if s.0 & e200::osr::CHKSTOP != 0 {
+            "checkstopped"
+        } else if s.debug() {
+            "halted (debug mode)"
+        } else if s.0 & e200::osr::STOP != 0 {
+            "stopped (STOP)"
+        } else if s.0 & e200::osr::HALT != 0 {
+            "halted (HALT, not debug)"
+        } else if s.0 & e200::osr::WAIT != 0 {
+            "waiting (wait instruction)"
+        } else {
+            "running"
+        }
+    }
+
+    /// Whether the change-of-flow targets moved between the two reads: Some(false) is a tight loop or a core that
+    /// isn't running (the stock idle loop fills the FIFO with one target)
+    pub fn moving(&self) -> Option<bool> {
+        self.fifo.map(|(a, b)| a != b)
+    }
+}
+
+/// One core's [`CoreView`], through its own OnCE (`CORES[cpu]`), handing the JTAG back with the FIFO running again
+pub fn view_core<J: Jtag>(j: J, cpu: usize, gap: std::time::Duration) -> Result<(J, CoreView), Error> {
+    let mut o = Once::attach_core_with(j, false, CORES[cpu], true)?;
+    o.halt_gate = Some(format!("e200 cores never halts a core (core {cpu})"));
+    let osr = o.status()?;
+    let fifo = if osr.0 & e200::osr::RESET != 0 {
+        None
+    } else {
+        let a = crate::e200_watch::pcfifo(&mut o)?;
+        crate::clock::sleep(gap);
+        Some((a, crate::e200_watch::pcfifo(&mut o)?))
+    };
+    let osr_after = o.status()?;
+    let halts = o.halts;
+    Ok((o.release()?, CoreView { cpu, osr, osr_after, fifo, halts }))
+}
+
 pub const SPR_TBL: u32 = 268;
 pub const SPR_TBU: u32 = 269;
 
@@ -40,6 +103,14 @@ pub struct CoreState {
 
 /// Attach to core `cpu`'s OnCE, run `f`, leave a halted core parked (its image back in the CPUSCR) and hand the TAP
 /// back to the JTAGC
+/// [`on_core`] writing nothing to the core's OnCE: no EDBCR0 (as sw_debug), its halts refused, no park (G9535)
+pub fn on_core_ro<J: Jtag, T>(j: J, cpu: usize, f: impl FnOnce(&mut Once<J>) -> Result<T, Error>) -> Result<(J, T), Error> {
+    let mut o = Once::attach_core_with(j, false, CORES[cpu], true)?;
+    o.halt_gate = Some(format!("a read-only view never halts a core (core {cpu})"));
+    let r = f(&mut o)?;
+    Ok((o.release()?, r))
+}
+
 pub fn on_core<J: Jtag, T>(j: J, cpu: usize, f: impl FnOnce(&mut Once<J>) -> Result<T, Error>) -> Result<(J, T), Error> {
     let mut o = Once::attach_core(j, false, CORES[cpu])?;
     let r = f(&mut o)?;
@@ -189,6 +260,31 @@ mod tests {
         let mut d = Dap::new(FakeE200::new_z7());
         d.connect(crate::dap::Port::Jtag).unwrap();
         d
+    }
+
+    /// G9535: `e200 cores`' view of a running Core1 whose DBCR0 has breakpoint enables (which a normal attach
+    /// answers with EDBCR0 EDM, so a hit would halt it): nothing halted, EDM never set, the FIFO read both times
+    #[test]
+    fn view_core_reads_core1_with_nothing_halted_or_written() {
+        let mut j = jtag();
+        {
+            let c1 = j.transport.core1();
+            c1.dbcr0 = crate::e200::dbcr0::USER;
+            c1.pcfifo = [0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80];
+        }
+        let (mut j, v) = view_core(j, 1, std::time::Duration::from_millis(1)).unwrap();
+        assert_eq!(v.state(), "running");
+        assert_eq!(v.halts, 0);
+        let (a, b) = v.fifo.unwrap();
+        assert_eq!(a, b);
+        assert_eq!({ let mut s = a; s.sort(); s }, [0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80]);
+        let c1 = j.transport.core1();
+        assert!(!c1.debug && c1.halts == 0, "Core1 never halted");
+        // EDBCR0 is cleared when the JTAGC takes the TAP back (as on the chip), so count the writes instead
+        assert_eq!(c1.edbcr0_writes, 0, "no EDBCR0 write");
+        // control: the ordinary attach does write EDM to that Core1
+        let (mut j, ()) = on_core(j, 1, |_| Ok(())).unwrap();
+        assert_eq!(j.transport.core1().edbcr0_writes, 1);
     }
 
     #[test]

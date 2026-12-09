@@ -938,7 +938,7 @@ pub fn main(table: &'static [Cmd]) {
 
 /// One command line, its lines through [`emit`]; the exit code. What `dory` runs, and what the page runs.
 /// G9532: the commands `--no-bus` lets run, JTAG and OnCE only by G9521's map (no bus access, no core halt on a z7)
-pub const NO_BUS_OK: &[&str] = &["e200 status", "e200 etpu status", "e200 etpu id", "e200 pcfifo", "e200 profile", "e200 breaks", "e200 nexus reg"];
+pub const NO_BUS_OK: &[&str] = &["e200 status", "e200 cores", "e200 etpu status", "e200 etpu id", "e200 pcfifo", "e200 profile", "e200 breaks", "e200 nexus reg"];
 
 pub fn run(table: &'static [Cmd], args: &[String]) -> i32 {
     let json = args.iter().any(|a| a == "--json");

@@ -7,6 +7,8 @@ slot without an address block of its own). Usage: map_5777c_from_svd.py SVD > ho
 import sys
 import xml.etree.ElementTree as ET
 
+sys.stdout.reconfigure(newline=chr(10))  # LF on Windows too
+
 r = ET.parse(sys.argv[1]).getroot()
 ps = r.find('peripherals')
 byname = {p.findtext('name'): p for p in ps}

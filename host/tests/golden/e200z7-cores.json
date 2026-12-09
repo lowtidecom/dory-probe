@@ -1,0 +1,61 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 cores",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "cores": [
+        {
+          "cpu": 0,
+          "fifo": [
+            "0x00000000",
+            "0x00000000",
+            "0x00000000",
+            "0x00000000",
+            "0x00000000",
+            "0x00000000",
+            "0x00000000",
+            "0x00000000"
+          ],
+          "fifo_first": [
+            "0x00000000",
+            "0x00000000",
+            "0x00000000",
+            "0x00000000",
+            "0x00000000",
+            "0x00000000",
+            "0x00000000",
+            "0x00000000"
+          ],
+          "halts": 0,
+          "moving": false,
+          "osr": "0x201",
+          "osr_before": "0x201",
+          "state": "running"
+        },
+        {
+          "cpu": 1,
+          "fifo": null,
+          "fifo_first": null,
+          "halts": 0,
+          "moving": null,
+          "osr": "0x241",
+          "osr_before": "0x241",
+          "state": "in reset"
+        }
+      ],
+      "cpr": [
+        0,
+        15
+      ],
+      "idcode": "0x1837701d"
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}

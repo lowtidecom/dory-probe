@@ -156,6 +156,8 @@ pub struct FakeE200 {
     pub nexus_accesses: usize,
     /// Halts asked of the running core through OCR[DR]
     pub halts: usize,
+    /// EDBCR0 writes the active core's OnCE took (G9535: a read-only view makes none)
+    pub edbcr0_writes: usize,
     /// IAC writes dropped even while halted (a test's stand-in for the MPC5777C's one unexplained refusal)
     pub iac_refused: bool,
     /// The MPC5777C's C55 flash controller (z7 only): see [`C55`]
@@ -220,6 +222,8 @@ pub struct CoreRegs {
     pub edbcr0: u32,
     pub edbsr0: u32,
     pub halts: usize,
+    /// EDBCR0 writes this core's OnCE took (G9535: a read-only view makes none)
+    pub edbcr0_writes: usize,
     pub pcfifo: [u32; 8],
     pub pcfifo_ptr: usize,
     pub pcfifo_tmp: usize,
@@ -369,6 +373,7 @@ impl FakeE200 {
             rw_err: false,
             nexus_accesses: 0,
             halts: 0,
+            edbcr0_writes: 0,
             iac_refused: false,
             tlb1: BTreeMap::new(),
             // SIU_LOCKSTEP LSE 1: the DEVB's DCF turns lockstep on (session H's P40)
@@ -421,7 +426,7 @@ impl FakeE200 {
     fn swap_core(&mut self) {
         let Some(mut o) = self.core1.take() else { return };
         macro_rules! sw { ($($f:ident),*) => { $(std::mem::swap(&mut self.$f, &mut o.$f);)* } }
-        sw!(ocmd, ocr, dbcr0, dbsr, iac, dac, dbcr2, dvc, debug, err, cpuscr, gpr, sprs, msr, cr, run_pc, edbcr0, edbsr0, halts, pcfifo, pcfifo_ptr, pcfifo_tmp, dbcr3, dbcnt, tlb1, nexus_sel, rw_ctl, rw_addr, rw_out, rw_in, rw_dv, rw_err, nexus_regs, last_ea, last_val);
+        sw!(ocmd, ocr, dbcr0, dbsr, iac, dac, dbcr2, dvc, debug, err, cpuscr, gpr, sprs, msr, cr, run_pc, edbcr0, edbsr0, halts, edbcr0_writes, pcfifo, pcfifo_ptr, pcfifo_tmp, dbcr3, dbcnt, tlb1, nexus_sel, rw_ctl, rw_addr, rw_out, rw_in, rw_dv, rw_err, nexus_regs, last_ea, last_val);
         self.core1 = Some(o);
         self.active ^= 1;
     }
@@ -1883,6 +1888,7 @@ impl FakeE200 {
                     }
                     rs::DBSR => self.dbsr &= !v,
                     rs::EDBCR0 if self.z7 => {
+                        self.edbcr0_writes += 1;
                         self.edbcr0 = v & 0xF000_0000;
                         if self.edbcr0 & e200::edbcr0::EDM == 0 {
                             self.edbsr0 = 0;

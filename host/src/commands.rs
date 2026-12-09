@@ -625,6 +625,7 @@ pub static TABLE: &[Cmd] = &[
         "VLE disassembly around the pc, read over Nexus (the core keeps running), by binutils' objdump",
         e2::dis,
     ),
+    c(&["e200", "cores"], &[], JT, Inspect, "an MPC5777C: both cores' state and PC FIFOs (read twice, 10 ms apart) and INTC's CPR per core, nothing halted or written, so safe on a lockstep Core1 with NCF 42 armed", e2::cores),
     c(&["e200", "pcfifo"], &[], JT, Inspect, "an e200z7: the last eight change-of-flow targets, oldest first, read without stopping the core", e2::pcfifo),
     c(
         &["e200", "count"],

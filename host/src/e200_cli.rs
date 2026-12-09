@@ -146,6 +146,50 @@ fn both(ctx: &mut Ctx, what: &str) -> Result<(), Fail> {
     Ok(())
 }
 
+/// G9535 `e200 cores`: both MPC5777C cores' state and PC FIFOs (read twice, 10 ms apart), and INTC's CPR per core,
+/// with nothing halted or written ([`multi::view_core`]): no clock check either (it stuffs instructions)
+pub fn cores(ctx: &mut Ctx) -> Result<(), Fail> {
+    use dory_probe::e200_multi as multi;
+    if ctx.has("--cpu") {
+        return Err(Fail::usage("e200 cores reads both cores: no --cpu"));
+    }
+    let mut j = engine(ctx)?;
+    let id = e200::idcode(&mut j)?;
+    ctx.put("idcode", hex(id));
+    if id & 0x0FFF_FFFF != 0x0837_701D {
+        return Err(Fail::usage(format!("e200 cores: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    let gap = std::time::Duration::from_millis(10);
+    let (j, c0) = multi::view_core(j, 0, gap)?;
+    let (j, c1) = multi::view_core(j, 1, gap)?;
+    let mut cj = vec![];
+    for c in [&c0, &c1] {
+        let moving = match c.moving() {
+            Some(true) => "branch targets moving",
+            Some(false) => "the same eight targets 10 ms apart (a tight loop, or not running)",
+            None => "PC FIFO not read (in reset)",
+        };
+        ctx.say(format!("core {}: OSR {}, {}; {moving}", c.cpu, c.osr_after, c.state()));
+        if let Some((_, b)) = c.fifo {
+            let newest = b[7];
+            ctx.say(format!("  newest target {} ({}); oldest first: {}", hex(newest), region_by(id, newest), b.iter().map(|&v| hex(v)).collect::<Vec<_>>().join(" ")));
+        }
+        cj.push(json!({"cpu": c.cpu, "osr": format!("{:#05x}", c.osr_after.0), "osr_before": format!("{:#05x}", c.osr.0), "state": c.state(),
+            "moving": c.moving(), "fifo": c.fifo.map(|(_, b)| b.iter().map(|&v| hex(v)).collect::<Vec<_>>()),
+            "fifo_first": c.fifo.map(|(a, _)| a.iter().map(|&v| hex(v)).collect::<Vec<_>>()), "halts": c.halts}));
+    }
+    ctx.put("cores", cj);
+    // INTC CPR_PRC0/1: two words over Core0's Nexus (a bus read), so not under --no-bus
+    if let Some(why) = e200::no_bus() {
+        ctx.say(format!("INTC CPR not read: {why}"));
+        return Ok(());
+    }
+    let (_j, cpr) = multi::on_core_ro(j, 0, |o| o.nexus_read_each(&[dory_probe::e200_intc::BASE + 8, dory_probe::e200_intc::BASE + 0xC]))?;
+    ctx.say(format!("INTC CPR: Core0 {}, Core1 {} (a source must be above its core's CPR to interrupt it)", cpr[0] & 0xF, cpr[1] & 0xF));
+    ctx.put("cpr", json!([cpr[0] & 0xF, cpr[1] & 0xF]));
+    Ok(())
+}
+
 /// Q13: once, when this command raised the TAP-enable pin (JCOMP) from an input and leaves it up. The MPC5777C's
 /// debug freeze holds from then until the pin goes (--tap-release)
 fn freeze_notice(ctx: &mut Ctx) {

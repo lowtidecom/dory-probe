@@ -479,6 +479,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-profile", &["e200", "profile", "--samples", "3", "--gap-ms", "0", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-profile-halt", &["e200", "profile", "--samples", "3", "--halt", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-pcfifo", &["e200", "pcfifo", "--fake", "e200z7", "--khz", "1000"]),
+    ("e200z7-cores", &["e200", "cores", "--fake", "e200z7-c1reset", "--khz", "1000"]),
     ("e200z7-pmc-read", &["e200", "pmc", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-pmc-count", &["e200", "pmc", "--events", "insns,stores,taken,cycles", "--seconds", "0.01", "--word", "0x3000", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-pmc-five-events", &["e200", "pmc", "--events", "insns,stores,taken,cycles,loads", "--fake", "e200z7", "--khz", "1000"]),
@@ -1361,6 +1362,27 @@ fn e200_no_bus_runs_once_commands_and_refuses_the_rest() {
     let z0 = dory(&["e200", "profile", "--samples", "3", "--fake", "e200", "--khz", "1000", "--no-bus"]);
     assert_ne!(z0.code, 0);
     assert!(z0.stderr.contains("a halt: refused under --no-bus"), "{}", z0.stderr);
+}
+
+/// G9535: `e200 cores` on a lockstep Core1 with NCF 42 armed: both cores read running, nothing halted; under
+/// --no-bus it runs without the CPR words; `--cpu` is refused
+#[test]
+fn e200z7_cores_reads_both_without_a_halt() {
+    let o = dory(&["e200", "cores", "--fake", "e200z7-ncf42", "--khz", "1000", "--json"]);
+    assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+    let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+    let c = j["result"]["cores"].as_array().unwrap();
+    assert_eq!(c.len(), 2);
+    for k in c {
+        assert_eq!(k["halts"], 0, "{k}");
+        assert_eq!(k["state"], "running", "{k}");
+        assert_eq!(k["fifo"].as_array().unwrap().len(), 8, "{k}");
+    }
+    assert!(j["result"]["cpr"].is_array(), "{j}");
+    let nb = dory(&["e200", "cores", "--fake", "e200z7-ncf42", "--khz", "1000", "--no-bus"]);
+    assert_eq!(nb.code, 0, "{}{}", nb.stdout, nb.stderr);
+    assert!(nb.stdout.contains("INTC CPR not read"), "{}", nb.stdout);
+    assert_eq!(dory(&["e200", "cores", "--cpu", "1", "--fake", "e200z7", "--khz", "1000"]).code, 2);
 }
 
 /// G9534: the commands with fixed addresses inside run on the strict z7 fake, which panics (exit 101) on an access
