@@ -524,15 +524,26 @@ pub fn wait(ctx: &mut Ctx) -> Result<(), Fail> {
 }
 
 pub fn faults(ctx: &mut Ctx) -> Result<(), Fail> {
-    halted(ctx, |ctx, o| {
-        let f = dbg::faults(o)?;
-        ctx.say(format!("pc {:#010x} ({}), msr {:#010x}", f.pc, dbg::region(f.pc), f.msr));
+    let (mut o, id) = connect(ctx)?;
+    let was = ensure_halted(&mut o)?;
+    let r = (|| -> Result<(), Fail> {
+        let f = dbg::faults(&mut o)?;
+        // the PC's region by the part file (G9531: the MPC5606BK's map named MPC5777C flash "somewhere unmapped")
+        ctx.say(format!("pc {:#010x} ({}), msr {:#010x}", f.pc, region_by(id, f.pc), f.msr));
         ctx.say(format!("srr0 {:#010x} srr1 {:#010x}  csrr0 {:#010x} csrr1 {:#010x}", f.srr0, f.srr1, f.csrr0, f.csrr1));
         ctx.say(format!("esr {:#010x} [{}]  dear {:#010x}  mcsr {:#010x}  ivpr {:#010x}", f.esr, f.esr_bits.join(" "), f.dear, f.mcsr, f.ivpr));
-        ctx.say(format!("RGM_FES {:#06x} RGM_DES {:#06x}: {}", f.rgm_fes, f.rgm_des, if f.resets.is_empty() { "no flags".to_string() } else { f.resets.join(", ") }));
+        let why = if f.resets.is_empty() { "no flags".to_string() } else { f.resets.join(", ") };
+        match (f.siu_rsr, f.rgm_fes, f.rgm_des) {
+            (Some(v), _, _) => ctx.say(format!("SIU_RSR {v:#010x}: {}", if f.resets.is_empty() { "no reset source flagged".to_string() } else { format!("last reset {why}") })),
+            (None, Some(fes), Some(des)) => ctx.say(format!("RGM_FES {fes:#06x} RGM_DES {des:#06x}: {why}")),
+            _ => {}
+        }
         ctx.put("faults", &f);
         Ok(())
-    })
+    })();
+    let d = done_with(ctx, o, was);
+    r?;
+    d
 }
 
 /// A PC's region by the part file the IDCODE picks

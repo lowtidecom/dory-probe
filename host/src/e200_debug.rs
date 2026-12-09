@@ -284,6 +284,8 @@ pub fn wait<J: Jtag>(o: &mut Once<J>, timeout: Duration) -> Result<Option<Stop>,
 
 /// MPC560xB reset generation module (RM chapter 9): RGM_FES at 0xC3FE_4000, RGM_DES at +2, read as one word
 pub const RGM_FES: u32 = 0xC3FE_4000;
+/// MPC5777C SIU_RSR (MPC5777CRM Rev. 8 §8.2.2): the last reset's sources; this part has no RGM
+pub const SIU_RSR_5777: u32 = 0xC3F9_000C;
 /// Flag names in bit order, from CodeWarrior's MPC5606B.h (the RM rev 2 figures lost most names in the PDF)
 const FES: [(u32, &str); 10] = [
     (0x8000, "F_EXR (external reset)"),
@@ -325,10 +327,14 @@ pub struct Faults {
     pub mcsr: u32,
     #[serde(serialize_with = "crate::hex::u32")]
     pub ivpr: u32,
-    #[serde(serialize_with = "crate::hex::u32")]
-    pub rgm_fes: u32,
-    #[serde(serialize_with = "crate::hex::u32")]
-    pub rgm_des: u32,
+    /// The MPC560xB's RGM_FES/RGM_DES; None on the MPC5777C, which has no RGM (G9531)
+    #[serde(serialize_with = "crate::hex::opt_u32", skip_serializing_if = "Option::is_none")]
+    pub rgm_fes: Option<u32>,
+    #[serde(serialize_with = "crate::hex::opt_u32", skip_serializing_if = "Option::is_none")]
+    pub rgm_des: Option<u32>,
+    /// The MPC5777C's SIU_RSR (RM §8.2.2), its record of the last reset, where the MPC560xB has RGM (G9531)
+    #[serde(serialize_with = "crate::hex::opt_u32", skip_serializing_if = "Option::is_none")]
+    pub siu_rsr: Option<u32>,
     pub resets: Vec<&'static str>,
     pub esr_bits: Vec<&'static str>,
 }
@@ -349,8 +355,14 @@ pub const ESR: [(u32, &str); 8] = [
 /// why (ESR, MCSR, DEAR), where the vectors are (IVPR), and RGM's reset flags
 pub fn faults<J: Jtag>(o: &mut Once<J>) -> Result<Faults, Error> {
     let e = o.need_halt()?;
-    let r = o.read32_mem(RGM_FES)?;
-    let (fes, des) = (r >> 16, r & 0xFFFF);
+    // the MPC5777C (a z7) has no RGM at 0xC3FE_4000: its last reset is SIU_RSR, read over Nexus (physical, whatever
+    // the MMU holds); reading RGM there gave a false "no flags" (G9531)
+    let (fes, des, rsr) = if o.has_edbsr() {
+        (None, None, Some(o.nexus_read_words(SIU_RSR_5777, 1, crate::e200_nexus::Size::Word)?[0]))
+    } else {
+        let r = o.read32_mem(RGM_FES)?;
+        (Some(r >> 16), Some(r & 0xFFFF), None)
+    };
     let esr = o.read_spr(spr::ESR)?;
     Ok(Faults {
         pc: e.pc,
@@ -365,7 +377,12 @@ pub fn faults<J: Jtag>(o: &mut Once<J>) -> Result<Faults, Error> {
         ivpr: o.read_spr(spr::IVPR)?,
         rgm_fes: fes,
         rgm_des: des,
-        resets: reset_flags(fes, des),
+        siu_rsr: rsr,
+        resets: match (rsr, fes, des) {
+            (Some(v), _, _) => crate::e200_safety::rsr_sources(v),
+            (None, Some(f), Some(d)) => reset_flags(f, d),
+            _ => vec![],
+        },
         esr_bits: ESR.iter().filter(|(b, _)| esr & b != 0).map(|(_, n)| *n).collect(),
     })
 }

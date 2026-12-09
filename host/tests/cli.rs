@@ -1326,6 +1326,23 @@ fn e200z7_sdm_ecc_read_is_named_and_warned() {
     assert!(!far.stdout.contains("G9526"), "{}", far.stdout);
 }
 
+/// G9531: `faults` on the MPC5777C reads SIU_RSR, not the MPC560xB's RGM (none at 0xC3FE_4000 here, a false "no
+/// flags"), and names the PC's region by the part file; the z0 keeps RGM
+#[test]
+fn e200z7_faults_reads_siu_rsr_not_rgm() {
+    let o = dory(&["e200", "faults", "--fake", "e200z7-intreset", "--khz", "1000", "--json"]);
+    assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+    let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+    let f = &j["result"]["faults"];
+    assert!(f["rgm_fes"].is_null() && f["rgm_des"].is_null() && f["siu_rsr"].is_string(), "{f}");
+    let z0 = dory(&["e200", "faults", "--fake", "e200", "--khz", "1000", "--json"]);
+    let j0: Value = serde_json::from_str(z0.stdout.trim()).unwrap();
+    let f0 = &j0["result"]["faults"];
+    assert!(f0["siu_rsr"].is_null() && f0["rgm_des"] == "0x00008000", "{f0}");
+    let t = dory(&["e200", "faults", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(t.stdout.contains("SIU_RSR 0x") && !t.stdout.contains("RGM_FES") && !t.stdout.contains("J17"), "{}", t.stdout);
+}
+
 /// `safety --watch --until-ncf N` (G8870): an NCF that never latches runs the watch out and says so, JSON null; one set
 /// from the start is noted (it waits for a clear and a set); without --watch it's refused. The ECC words are in the report
 #[test]
