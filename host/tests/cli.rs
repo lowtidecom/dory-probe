@@ -578,6 +578,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-pcfifo", &["e200", "pcfifo", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-cores", &["e200", "cores", "--fake", "e200z7-c1reset", "--khz", "1000"]),
     ("e200z7-safety-armed", &["e200", "safety", "--armed", "--fake", "e200z7-ncf42", "--khz", "1000"]),
+    ("e200z7-peek-reserved", &["e200", "peek", "0xfffc0000", "8", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-pmc-read", &["e200", "pmc", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-pmc-count", &["e200", "pmc", "--events", "insns,stores,taken,cycles", "--seconds", "0.01", "--word", "0x3000", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-pmc-five-events", &["e200", "pmc", "--events", "insns,stores,taken,cycles,loads", "--fake", "e200z7", "--khz", "1000"]),
@@ -1460,6 +1461,32 @@ fn e200_no_bus_runs_once_commands_and_refuses_the_rest() {
     let z0 = dory(&["e200", "profile", "--samples", "3", "--fake", "e200", "--khz", "1000", "--no-bus"]);
     assert_ne!(z0.code, 0);
     assert!(z0.stderr.contains("a halt for each sample (no PC FIFO on this core): refused under --no-bus"), "{}", z0.stderr);
+}
+
+/// G9566: a multi-word read on the MPC5777C goes around the SVD's reserved offsets (H's P461: FlexCAN_A +0x0C machine-checks
+/// the halted core), with a note; `--raw` reads them; a `--view` stuffed load over one is refused (the fake panics on a core
+/// load there, so no panic means none was made)
+#[test]
+fn e200z7_reads_go_around_reserved_offsets() {
+    let o = dory(&["e200", "peek", "0xfffc0000", "8", "--fake", "e200z7", "--khz", "1000", "--json"]);
+    assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+    let j: serde_json::Value = serde_json::from_str(&o.stdout).unwrap();
+    let d = &j["result"];
+    assert_eq!(d["reserved"], serde_json::json!(["0xfffc000c"]), "{}", o.stdout);
+    assert!(d["words"][3].is_null() && d["words"][0] == "0x5980000f" && d["words"][4] == "0x00000000", "{}", o.stdout);
+    let o = dory(&["e200", "read", "0xfffc0008", "12", "--fake", "e200z7", "--khz", "1000"]);
+    assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+    let all = format!("{}{}", o.stdout, o.stderr);
+    assert!(all.contains("read around 1 reserved word") && all.contains("0xfffc000c (FLEXCAN_A)"), "{all}");
+    // --raw does read it: the fake's Nexus bus-errors there, as the bus would
+    let o = dory(&["e200", "peek", "0xfffc0000", "8", "--raw", "--fake", "e200z7", "--khz", "1000"]);
+    assert_ne!(o.code, 0);
+    assert!(o.stderr.contains("0xfffc000c") && !o.stderr.contains("panicked"), "{}", o.stderr);
+    let o = dory(&["e200", "peek", "0xfffc0000", "8", "--view", "bypass", "--fake", "e200z7", "--khz", "1000", "--json"]);
+    assert_ne!(o.code, 0);
+    assert!(o.stdout.contains("G9566") && !o.stderr.contains("panicked"), "{}{}", o.stdout, o.stderr);
+    let o = dory(&["e200", "peek", "0xfffc0000", "3", "--view", "bypass", "--fake", "e200z7", "--khz", "1000"]);
+    assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
 }
 
 /// G9564: the CSE is never read on the MPC5777C: `intc`/`periph --survey` with a model that has it leave it out by

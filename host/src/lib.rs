@@ -41,6 +41,7 @@ pub mod fake_c90;
 pub mod fake_core;
 pub mod fake_e200;
 pub mod fake_map_5777c;
+pub mod regs_5777c;
 pub mod fake_f4flash;
 pub mod fake_f4periph;
 pub mod fake_gpio;

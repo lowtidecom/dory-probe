@@ -1416,6 +1416,14 @@ fn peek_view(ctx: &mut Ctx, a: u32, n: usize, view: &str) -> Result<(), Fail> {
         r?;
         return d;
     }
+    // G9566: a stuffed load from a reserved word can machine-check the core; these views read one block, so refuse
+    if !ctx.flag("--raw") {
+        let skipped: Vec<String> = holes_for(&o, a & !3, n, false).iter().enumerate().filter_map(|(i, h)| h.map(|b| format!("{:#010x} ({b})", (a & !3) + 4 * i as u32))).collect();
+        if !skipped.is_empty() {
+            let _ = finish(ctx, o);
+            return Err(Fail::new("refused_by_policy", format!("peek --view {view}: the range holds reserved words (no register in the SVD; a halted core's load from one can machine-check it, P461, G9566): {}; read around them, or --raw", skipped.join(" "))));
+        }
+    }
     let was = ensure_halted(&mut o)?;
     let session = o.ocr_session();
     let (ocr, how) = match view {
@@ -1438,20 +1446,65 @@ fn peek_view(ctx: &mut Ctx, a: u32, n: usize, view: &str) -> Result<(), Fail> {
     d
 }
 
+/// G9566: on the MPC5777C, which of `n` words from `a` are reserved offsets (no register in the SVD), unless `raw`
+fn holes_for(o: &O, a: u32, n: usize, raw: bool) -> Vec<Option<&'static str>> {
+    if raw || !o.has_edbsr() {
+        vec![None; n]
+    } else {
+        e200::reserved_words_5777c(a, n)
+    }
+}
+
+/// G9566: `n` words from `a`, each run of documented words read as one block, the reserved ones left out (None),
+/// with a note naming them. `nexus`: over the Nexus, else the halted core
+fn words_around(ctx: &mut Ctx, o: &mut O, a: u32, n: usize, nexus: bool, raw: bool) -> Result<Vec<Option<u32>>, Fail> {
+    let holes = holes_for(o, a, n, raw);
+    let mut out = vec![None; n];
+    let mut k = 0;
+    while k < n {
+        if holes[k].is_some() {
+            k += 1;
+            continue;
+        }
+        let e = (k..n).find(|i| holes[*i].is_some()).unwrap_or(n);
+        let at = a + 4 * k as u32;
+        let w = if nexus { o.nexus_read_words(at, e - k, crate::e200_nexus::Size::Word)? } else { o.read_words(at, e - k)? };
+        for (i, x) in w.into_iter().enumerate() {
+            out[k + i] = Some(x);
+        }
+        k = e;
+    }
+    let skipped: Vec<String> = holes.iter().enumerate().filter_map(|(i, h)| h.map(|b| format!("{:#010x} ({b})", a + 4 * i as u32))).collect();
+    if !skipped.is_empty() {
+        ctx.note(format!(
+            "read around {} reserved word{} (no register there in the SVD; a halted core's load from one can machine-check it, P461): {}; --raw reads them anyway",
+            skipped.len(),
+            if skipped.len() == 1 { "" } else { "s" },
+            skipped.join(" ")
+        ));
+        ctx.put("reserved", skipped.iter().map(|s| s.split(' ').next().unwrap_or_default().to_string()).collect::<Vec<_>>());
+    }
+    Ok(out)
+}
+
 pub fn peek(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let n = ctx.num_or("WORDS", 1) as usize;
     if let Some(v) = ctx.get("--view").map(str::to_string) {
         return peek_view(ctx, a, n, &v);
     }
+    let raw = ctx.flag("--raw");
     for_read(ctx, true, |ctx, o, nexus| {
         warn_sdm(ctx, o, a & !3, 4 * n);
-        let w = if nexus { o.nexus_read_words(a & !3, n, crate::e200_nexus::Size::Word)? } else { o.read_words(a & !3, n)? };
+        let w = words_around(ctx, o, a & !3, n, nexus, raw)?;
         for (i, x) in w.iter().enumerate() {
-            ctx.say(format!("{:#010x}: {x:#010x}", (a & !3) + 4 * i as u32));
+            ctx.say(match x {
+                Some(x) => format!("{:#010x}: {x:#010x}", (a & !3) + 4 * i as u32),
+                None => format!("{:#010x}: (reserved, not read)", (a & !3) + 4 * i as u32),
+            });
         }
         ctx.put("addr", hex(a & !3));
-        ctx.put("words", w.iter().map(|x| hex(*x)).collect::<Vec<_>>());
+        ctx.put("words", w.iter().map(|x| x.map(hex)).collect::<Vec<_>>());
         Ok(())
     })
 }
@@ -1478,15 +1531,25 @@ pub fn poke(ctx: &mut Ctx) -> Result<(), Fail> {
 pub fn read(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let n = ctx.num("BYTES").unwrap() as usize;
+    let raw = ctx.flag("--raw");
     let aligned = a & 3 == 0 && n.is_multiple_of(4);
     for_read(ctx, aligned, |ctx, o, nexus| {
         warn_sdm(ctx, o, a, n);
         let t = Instant::now();
-        let b = if nexus {
-            let size = if a & 7 == 0 && n.is_multiple_of(8) { crate::e200_nexus::Size::Double } else { crate::e200_nexus::Size::Word };
-            o.nexus_read_words(a, n / 4, size)?.iter().flat_map(|x| x.to_be_bytes()).collect()
+        // G9566: whole reserved words in the range aren't read (zeros in the output, named in a note), unless --raw
+        let (w0, nw) = (a & !3, (((a + n as u32 + 3) & !3) - (a & !3)) as usize / 4);
+        let holes = holes_for(o, w0, nw, raw);
+        let b: Vec<u8> = if holes.iter().all(Option::is_none) {
+            if nexus {
+                let size = if a & 7 == 0 && n.is_multiple_of(8) { crate::e200_nexus::Size::Double } else { crate::e200_nexus::Size::Word };
+                o.nexus_read_words(a, n / 4, size)?.iter().flat_map(|x| x.to_be_bytes()).collect()
+            } else {
+                o.read_bytes(a, n)?
+            }
         } else {
-            o.read_bytes(a, n)?
+            let w = words_around(ctx, o, w0, nw, nexus, raw)?;
+            let all: Vec<u8> = w.iter().flat_map(|x| x.unwrap_or(0).to_be_bytes()).collect();
+            all[(a - w0) as usize..(a - w0) as usize + n].to_vec()
         };
         let secs = t.elapsed().as_secs_f64();
         ctx.put("addr", hex(a));
@@ -2983,7 +3046,20 @@ impl dory_probe::gdb_rsp::Target for GdbCores {
             return self.on(1, |o| nexus_bytes(o, addr, len));
         }
         // a core left running (non-stop) is read over its Nexus, never halted for it
-        self.on(t, |o| if o.halted() { o.read_bytes(addr, len) } else { nexus_bytes(o, addr, len) })
+        self.on(t, |o| {
+            if !o.halted() {
+                return nexus_bytes(o, addr, len);
+            }
+            // G9566: the halted core's load from a reserved word can machine-check it (P461), so GDB gets an error
+            // for a range that holds one (an `x` that stays inside the registers reads)
+            if o.has_edbsr() {
+                let h = e200::reserved_5777c(addr, len as u32);
+                if let Some((a, b)) = h.first() {
+                    return Err(crate::dap::Error::Refused(format!("{a:#010x}-{b:#010x} is reserved (no register there in the SVD; a halted core's load from one can machine-check it, P461, G9566)")));
+                }
+            }
+            o.read_bytes(addr, len)
+        })
     }
 
     fn non_stop(&self) -> Result<(), String> {

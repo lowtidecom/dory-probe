@@ -13276,6 +13276,12 @@
               "type": "one of nexus|bypass|cached|mmu"
             },
             {
+              "help": "an MPC5777C: read reserved offsets too (no register there in the SVD; a halted core's load from one can machine-check it, P461)",
+              "how": "flag",
+              "name": "--raw",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -13490,6 +13496,12 @@
               "how": "opt",
               "name": "--out",
               "type": "file"
+            },
+            {
+              "help": "an MPC5777C: read reserved offsets too (no register there in the SVD; a halted core's load from one can machine-check it, P461)",
+              "how": "flag",
+              "name": "--raw",
+              "type": "text"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",

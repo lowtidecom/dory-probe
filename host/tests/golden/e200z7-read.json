@@ -14,6 +14,9 @@
       "hex": "5777e01000000000",
       "idcode": "0x1837701d",
       "nexus": true,
+      "reserved": [
+        "0xc3f90008"
+      ],
       "was_running": true
     },
     "tck_khz": 1000,

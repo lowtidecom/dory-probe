@@ -831,6 +831,18 @@ impl FakeE200 {
         }
     }
 
+    /// A load the core itself makes (an instruction run in debug): on the z7, one from a reserved offset of a
+    /// peripheral block machine-checks it as H's P461 saw at FlexCAN_A +0x0C (G9566); in tests a stop
+    fn core_load(&mut self, a: u32, n: u32) -> Option<u32> {
+        if self.z7 && !crate::e200::reserved_5777c(a, n).is_empty() {
+            if strict_fake() {
+                panic!("G9566: a core load at {a:#010x}, a reserved offset (no register in the SVD): the chip machine-checks (P461)");
+            }
+            return None;
+        }
+        self.load(a, n)
+    }
+
     fn load(&mut self, a: u32, n: u32) -> Option<u32> {
         if self.z7 {
             if !on_map_5777c(a, n, "read") || self.halted_5777c(a, "read").is_some() || cse_5777c(a, "read") {
@@ -876,6 +888,11 @@ impl FakeE200 {
             // reports 0; the rest of FlexCAN isn't in the fake
             if [0xFFFC_0000u32, 0xFFFC_4000, 0xC3E6_0000, 0xC3E6_4000].iter().any(|b| (b + 0xAE0..b + 0xB00).contains(&a)) {
                 return (n == 4 && a.is_multiple_of(4)).then_some(if a & 0xFFF == 0xAE0 { 0x800C_0080 } else { 0 });
+            }
+            // the rest of FlexCAN_A: its documented registers as after reset (MCR 0x5980_000F: MDIS, FRZ, HALT, NOTRDY...,
+            // the rest 0), its reserved offsets a bus error over Nexus (a core load there machine-checks, `core_load`: G9566)
+            if (0xFFFC_0000..0xFFFC_0B00).contains(&a) {
+                return (n == 4 && a.is_multiple_of(4) && crate::e200::reserved_5777c(a, 4).is_empty()).then_some(if a == 0xFFFC_0000 { 0x5980_000F } else { 0 });
             }
             // XBIC, PCU and SSCM as the DEVB read them on stock (SP30/SP30b 2026-12-07); the PCU's and SSCM's gaps bus-error
             if (0xFFF0_8000..0xFFF0_8010).contains(&a) {
@@ -1145,7 +1162,7 @@ impl FakeE200 {
                 let ea = if ffra { wbbr } else { self.gpr[ra] }.wrapping_add(d);
                 match insn >> 8 & 0xFF {
                     0x02 => {
-                        let v = self.load(ea, 4)?;
+                        let v = self.core_load(ea, 4)?;
                         self.last_ea = Some((ea, false));
                         self.last_val = Some((v, 4));
                         self.gpr[rd] = v;
@@ -1284,7 +1301,7 @@ impl FakeE200 {
                     self.last_val = r.map(|_| (v & if n == 4 { u32::MAX } else { (1 << (8 * n)) - 1 }, n));
                     r
                 } else {
-                    let v = self.load(ea, n)?;
+                    let v = self.core_load(ea, n)?;
                     self.last_ea = Some((ea, false));
                     self.last_val = Some((v, n));
                     self.gpr[rd] = v;

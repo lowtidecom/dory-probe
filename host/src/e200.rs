@@ -633,6 +633,47 @@ pub fn set_no_bus(why: Option<String>) {
 /// SVD's is the map). G4: never read or written (G9564)
 pub const CSE_5777: (u32, u32) = (0xFFF1_4000, 0xFFF1_8000);
 
+/// G9566: the reserved byte ranges in `addr..addr + len` on the MPC5777C: inside one of the SVD's peripheral address
+/// blocks with no documented register there (`regs_5777c.rs`). A halted core's load from one can machine-check it (H's
+/// P461: FlexCAN_A +0x0C on 3 of 3 boots), so the core-path reads go around them
+pub fn reserved_5777c(addr: u32, len: u32) -> Vec<(u32, u32)> {
+    let (lo, hi) = (addr as u64, addr as u64 + len as u64);
+    let mut out = vec![];
+    for (b0, b1, _, regs) in crate::regs_5777c::REGS_5777C {
+        let (b0, b1) = (*b0 as u64, *b1 as u64);
+        if b1 <= lo || b0 >= hi {
+            continue;
+        }
+        let mut at = lo.max(b0);
+        let end = hi.min(b1);
+        for (r0, r1) in regs.iter().map(|(a, b)| (*a as u64, *b as u64)) {
+            if r1 <= at || r0 >= end {
+                continue;
+            }
+            if r0 > at {
+                out.push((at as u32, r0 as u32));
+            }
+            at = at.max(r1);
+        }
+        if at < end {
+            out.push((at as u32, end as u32));
+        }
+    }
+    out
+}
+
+/// For `n` words from `addr` (word aligned): true where the whole word is reserved ([`reserved_5777c`]), and the
+/// block it's in. A word with any documented byte is read as a word
+pub fn reserved_words_5777c(addr: u32, n: usize) -> Vec<Option<&'static str>> {
+    let holes = reserved_5777c(addr, 4 * n as u32);
+    (0..n)
+        .map(|k| {
+            let w = addr.wrapping_add(4 * k as u32) as u64;
+            holes.iter().any(|(a, b)| *a as u64 <= w && w + 4 <= *b as u64).then(|| crate::regs_5777c::REGS_5777C.iter().find(|r| (r.0 as u64) <= w && w < r.1 as u64).map(|r| r.2).unwrap_or("?"))
+        })
+        .collect()
+}
+
 pub fn no_bus() -> Option<String> {
     NO_BUS.with(|n| n.borrow().clone())
 }
@@ -1874,6 +1915,17 @@ pub fn call_stub<J: Jtag>(o: &mut Once<J>, img: &crate::stub::Image, name: &str,
 
 #[cfg(test)]
 mod tests {
+    /// G9566: the reserved ranges come from the SVD's register offsets; H's P461 hole is FlexCAN_A +0x0C-0x10
+    #[test]
+    fn reserved_5777c_is_the_svd_holes() {
+        assert_eq!(reserved_5777c(0xFFFC_0000, 0x20), vec![(0xFFFC_000C, 0xFFFC_0010)]);
+        assert!(reserved_5777c(0xFFFC_0000, 0x0C).is_empty(), "MCR, CTRL1, TIMER are registers");
+        assert!(reserved_5777c(0xFFFC_0010, 0x2C).is_empty());
+        assert_eq!(reserved_5777c(0xFFFC_000E, 4), vec![(0xFFFC_000E, 0xFFFC_0010)], "a part word");
+        assert!(reserved_5777c(0x4000_0000, 0x1000).is_empty(), "SRAM isn't in a peripheral block");
+        assert_eq!(reserved_words_5777c(0xFFFC_0004, 4), vec![None, None, Some("FLEXCAN_A"), None]);
+    }
+
     /// G8872, DV35/DV33 on the board: DAC_OFST is DBSR bits 28:30 (CRM Table 12-13); VLES (bit 27, 0x10) beside it is not part of it
     #[test]
     fn dac_offset_reads_bits_60_to_62() {
@@ -1980,19 +2032,29 @@ mod tests {
 
     /// G8060: a one-word write to a z7 peripheral is one e_stw, with no load of the word after it. The fake's PIT has
     /// MCR at 0xC3FF_0000 and a hole at 0xC3FF_0004, as the board: the doubleword path's padding read faults there
-    /// (control), the word path doesn't, and the write reads back.
+    /// (control, below: since G9566 the fake machine-checks a core load from a reserved word), the word path doesn't,
+    /// and the write reads back.
     #[test]
     fn z7_writes_a_peripheral_word_without_touching_the_next() {
         let mut d = Dap::new(FakeE200::new_z7());
         d.connect(crate::dap::Port::Jtag).unwrap();
         let mut o = Once::attach(d, true).unwrap();
         o.halt().unwrap();
-        assert!(o.write_words_64(0xC3FF_0000, &[1]).is_err());
         o.write_words(0xC3FF_0000, &[1]).unwrap();
         assert_eq!(o.read_words(0xC3FF_0000, 1).unwrap(), [1]);
         o.write_words(0xC3FF_00F0, &[0xFFFF_FFFF, 0, 1]).unwrap();
         assert_eq!(o.read_words(0xC3FF_00F0, 3).unwrap(), [0xFFFF_FFFF, 0, 1]);
-        assert!(o.read_words(0xC3FF_0004, 1).is_err());
+    }
+
+    /// the control: the doubleword path's padding load at PIT +0x04, a reserved word (G8060, G9566)
+    #[test]
+    #[should_panic(expected = "G9566: a core load at 0xc3ff0004")]
+    fn z7_doubleword_write_to_a_peripheral_loads_the_reserved_word_after() {
+        let mut d = Dap::new(FakeE200::new_z7());
+        d.connect(crate::dap::Port::Jtag).unwrap();
+        let mut o = Once::attach(d, true).unwrap();
+        o.halt().unwrap();
+        let _ = o.write_words_64(0xC3FF_0000, &[1]);
     }
 
     fn once() -> Once<Dap<FakeE200>> {

@@ -12,10 +12,13 @@
       "addr": "0xc3f90004",
       "idcode": "0x1837701d",
       "nexus": true,
+      "reserved": [
+        "0xc3f90008"
+      ],
       "was_running": true,
       "words": [
         "0x5777e010",
-        "0x00000000"
+        null
       ]
     },
     "tck_khz": 1000,

@@ -1077,6 +1077,24 @@ mod tests {
         assert!(matches!(o.write32_mem(0xFFF1_4000, 0), Err(Error::Refused(_))));
     }
 
+    /// G9566: the z7 fake machine-checks a halted core's load from FlexCAN_A +0x0C as P461 saw (a stop in tests), and
+    /// reads the documented words either side of it
+    #[test]
+    fn the_z7_fake_core_reads_flexcan_registers() {
+        let mut o = z7();
+        o.halt().unwrap();
+        assert_eq!(o.read_words(0xFFFC_0000, 3).unwrap(), vec![0x5980_000F, 0, 0]);
+        assert_eq!(o.read_words(0xFFFC_0010, 2).unwrap(), vec![0, 0]);
+    }
+
+    #[test]
+    #[should_panic(expected = "G9566: a core load at 0xfffc000c")]
+    fn the_z7_fake_core_load_from_the_flexcan_hole_machine_checks() {
+        let mut o = z7();
+        o.halt().unwrap();
+        let _ = o.read_words(0xFFFC_0008, 2);
+    }
+
     #[test]
     #[should_panic(expected = "G9564: a read at 0xfff14004 in the CSE")]
     fn the_z7_fake_stops_on_a_cse_access_around_the_gate() {
