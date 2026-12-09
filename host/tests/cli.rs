@@ -1888,6 +1888,14 @@ fn e200z7_periph_at_reset_compares_after_a_reset_at_the_vector() {
     }
 }
 
+/// The fake's core runs the BAM map's instructions at 0xfffffffc without the PC overflowing (an add that panicked
+/// in a debug build when `reset --halt` landed at the vector)
+#[test]
+fn e200z7_reset_halt_at_the_vector_sets_the_bam_map() {
+    let o = dory(&["e200", "reset", "--halt", "--fake", "e200z7-vector", "--khz", "1000"]);
+    assert!(o.code == 0 && o.stdout.contains("pc 0xfffffffc") && o.stdout.contains("MMU: the BAM's map") && !o.stderr.contains("panicked"), "{}{}", o.stdout, o.stderr);
+}
+
 /// G9837: a poke to FCCU NCFK or NCF_Sn gets a note pointing at `safety --clear-ncf`; another FCCU word doesn't
 #[test]
 fn e200z7_poke_to_fccu_ncf_words_points_at_clear_ncf() {

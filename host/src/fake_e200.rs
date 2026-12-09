@@ -1148,16 +1148,16 @@ impl FakeE200 {
         if !matches!(hw >> 12, 1 | 3 | 5 | 7) {
             return match hw {
                 0x0004 => Some((self.sprs.get(&e200::spr::LR).copied().unwrap_or(0), 0, false)),
-                0x4400 => Some((pc + 2, 0, false)),
+                0x4400 => Some((pc.wrapping_add(2), 0, false)),
                 h if h >> 8 == 0x01 => {
                     let (rx, ry) = (Self::reg16(h & 0xF), Self::reg16(h >> 4 & 0xF));
                     self.gpr[rx] = self.gpr[ry];
-                    Some((pc + 2, self.gpr[rx], false))
+                    Some((pc.wrapping_add(2), self.gpr[rx], false))
                 }
                 h if h >> 8 == 0x04 => {
                     let (rx, ry) = (Self::reg16(h & 0xF), Self::reg16(h >> 4 & 0xF));
                     self.gpr[rx] = self.gpr[rx].wrapping_add(self.gpr[ry]);
-                    Some((pc + 2, self.gpr[rx], false))
+                    Some((pc.wrapping_add(2), self.gpr[rx], false))
                 }
                 _ => None,
             };
@@ -1176,7 +1176,7 @@ impl FakeE200 {
                         self.last_val = Some((v, 4));
                         self.gpr[rd] = v;
                         self.gpr[ra] = ea;
-                        Some((pc + 4, v, false))
+                        Some((pc.wrapping_add(4), v, false))
                     }
                     0x06 => {
                         let v = self.gpr[rd];
@@ -1186,7 +1186,7 @@ impl FakeE200 {
                         self.last_ea = Some((ea, true));
                         self.last_val = Some((v, 4));
                         self.gpr[ra] = ea;
-                        Some((pc + 4, v, false))
+                        Some((pc.wrapping_add(4), v, false))
                     }
                     0x09 => {
                         // e_stmw rS,D8(rA): rS..r31 to consecutive words (rA not updated); on the z7 an aligned pair
@@ -1212,7 +1212,7 @@ impl FakeE200 {
                             k += 1;
                         }
                         self.last_ea = Some((ea, true));
-                        Some((pc + 4, 0, false))
+                        Some((pc.wrapping_add(4), 0, false))
                     }
                     _ => None,
                 }
@@ -1224,7 +1224,7 @@ impl FakeE200 {
                 if insn >> 11 & 1 != 0 {
                     self.set_cr0(v);
                 }
-                Some((pc + 4, v, false))
+                Some((pc.wrapping_add(4), v, false))
             }
             6 if insn >> 12 & 0xF == 0xC => {
                 // e_andi[.]: rS in bits 6-10, rA in 11-15
@@ -1233,7 +1233,7 @@ impl FakeE200 {
                 if insn >> 11 & 1 != 0 {
                     self.set_cr0(v);
                 }
-                Some((pc + 4, v, false))
+                Some((pc.wrapping_add(4), v, false))
             }
             29 if insn & 1 == 1 => {
                 // e_rlwinm rA,rS,SH,MB,ME
@@ -1241,21 +1241,21 @@ impl FakeE200 {
                 let mask = if mb <= me { (u32::MAX >> mb) & (u32::MAX << (31 - me)) } else { (u32::MAX >> mb) | (u32::MAX << (31 - me)) };
                 let v = self.gpr[rd].rotate_left(sh) & mask;
                 self.gpr[ra] = v;
-                Some((pc + 4, v, false))
+                Some((pc.wrapping_add(4), v, false))
             }
             28 if insn >> 15 & 1 == 0 => {
                 // e_li rD, LI20
                 let li = (insn >> 11 & 0xF) << 16 | (insn >> 16 & 0x1F) << 11 | (insn & 0x7FF);
                 let v = ((li << 12) as i32 >> 12) as u32;
                 self.gpr[rd] = v;
-                Some((pc + 4, v, false))
+                Some((pc.wrapping_add(4), v, false))
             }
             28 if insn >> 11 & 0x1F == 0x1C || insn >> 11 & 0x1F == 0x18 => {
                 // e_lis rD,UI16 / e_or2i rD,UI16 (I16L form: UI16 in bits 11-15 and 21-31)
                 let ui = (insn >> 16 & 0x1F) << 11 | (insn & 0x7FF);
                 let v = if insn >> 11 & 0x1F == 0x1C { ui << 16 } else { self.gpr[rd] | ui };
                 self.gpr[rd] = v;
-                Some((pc + 4, v, false))
+                Some((pc.wrapping_add(4), v, false))
             }
             28 if insn >> 11 & 0x1F == 0x13 => {
                 // e_cmp16i rA, SI
@@ -1263,7 +1263,7 @@ impl FakeE200 {
                 let a = self.gpr[ra] as i32;
                 let f = if a < si { 8 } else if a > si { 4 } else { 2 };
                 self.cr = (self.cr & 0x0FFF_FFFF) | f << 28;
-                Some((pc + 4, 0, false))
+                Some((pc.wrapping_add(4), 0, false))
             }
             30 if insn >> 25 & 1 == 1 => {
                 // e_bc BO32, BI32, BD15 (the CTR forms aren't used)
@@ -1275,12 +1275,12 @@ impl FakeE200 {
                     1 => bit,
                     _ => return None,
                 };
-                Some((if take { pc.wrapping_add(off) } else { pc + 4 }, 0, false))
+                Some((if take { pc.wrapping_add(off) } else { pc.wrapping_add(4) }, 0, false))
             }
             30 if insn & 1 == 1 && insn >> 25 & 1 == 0 => {
                 // e_bl
                 let off = (((insn & 0x01FF_FFFE) << 7) as i32 >> 7) as u32;
-                self.sprs.insert(e200::spr::LR, pc + 4);
+                self.sprs.insert(e200::spr::LR, pc.wrapping_add(4));
                 Some((pc.wrapping_add(off), 0, false))
             }
             30 if insn & 1 == 0 && insn & 0x01FF_FFFE != 0 => {
@@ -1292,7 +1292,7 @@ impl FakeE200 {
                 let imm = (insn & 0xFF) << (8 * (insn >> 8 & 3));
                 let src = if ffra { wbbr } else { self.gpr[rd] };
                 self.gpr[ra] = src | imm;
-                Some((pc + 4, self.gpr[ra], false))
+                Some((pc.wrapping_add(4), self.gpr[ra], false))
             }
             20 | 21 | 22 | 23 | 12 | 13 => {
                 let d = insn as u16 as i16 as i32 as u32;
@@ -1305,7 +1305,7 @@ impl FakeE200 {
                 };
                 if matches!(prim, 21 | 23 | 13) {
                     let v = self.gpr[rd];
-                    let r = self.store(ea, n, v).then_some((pc + 4, v, false));
+                    let r = self.store(ea, n, v).then_some((pc.wrapping_add(4), v, false));
                     self.last_ea = r.map(|_| (ea, true));
                     self.last_val = r.map(|_| (v & if n == 4 { u32::MAX } else { (1 << (8 * n)) - 1 }, n));
                     r
@@ -1314,7 +1314,7 @@ impl FakeE200 {
                     self.last_ea = Some((ea, false));
                     self.last_val = Some((v, n));
                     self.gpr[rd] = v;
-                    Some((pc + 4, v, false))
+                    Some((pc.wrapping_add(4), v, false))
                 }
             }
             31 => {
@@ -1323,21 +1323,21 @@ impl FakeE200 {
                     339 => {
                         let v = self.sprs.get(&sprn).copied().unwrap_or(0);
                         self.gpr[rd] = v;
-                        Some((pc + 4, v, false))
+                        Some((pc.wrapping_add(4), v, false))
                     }
                     467 => {
                         self.sprs.insert(sprn, self.gpr[rd]);
-                        Some((pc + 4, self.gpr[rd], false))
+                        Some((pc.wrapping_add(4), self.gpr[rd], false))
                     }
                     // mfpmr, mtpmr (z7 only): the PMRs kept beside the SPRs, at PMR_KEY + n
                     334 if self.z7 => {
                         let v = self.sprs.get(&(PMR_KEY + sprn)).copied().unwrap_or(0);
                         self.gpr[rd] = v;
-                        Some((pc + 4, v, false))
+                        Some((pc.wrapping_add(4), v, false))
                     }
                     462 if self.z7 => {
                         self.sprs.insert(PMR_KEY + sprn, self.gpr[rd]);
-                        Some((pc + 4, self.gpr[rd], false))
+                        Some((pc.wrapping_add(4), self.gpr[rd], false))
                     }
                     // tlbwe and tlbre on TLB1, entry MAS0[ESEL]
                     978 | 946 => {
@@ -1353,23 +1353,23 @@ impl FakeE200 {
                                 self.sprs.insert(*r, x);
                             }
                         }
-                        Some((pc + 4, 0, false))
+                        Some((pc.wrapping_add(4), 0, false))
                     }
                     83 => {
                         self.gpr[rd] = self.msr;
-                        Some((pc + 4, self.msr, false))
+                        Some((pc.wrapping_add(4), self.msr, false))
                     }
                     146 => {
                         self.msr = self.gpr[rd];
-                        Some((pc + 4, self.msr, false))
+                        Some((pc.wrapping_add(4), self.msr, false))
                     }
                     19 => {
                         self.gpr[rd] = self.cr;
-                        Some((pc + 4, self.cr, false))
+                        Some((pc.wrapping_add(4), self.cr, false))
                     }
                     144 => {
                         self.cr = self.gpr[rd];
-                        Some((pc + 4, self.cr, false))
+                        Some((pc.wrapping_add(4), self.cr, false))
                     }
                     28 | 124 | 316 | 444 | 476 => {
                         // and, nor, xor, or, nand (rS in bits 6-10, rA 11-15, rB 16-20)
@@ -1385,7 +1385,7 @@ impl FakeE200 {
                         if insn & 1 != 0 {
                             self.set_cr0(v);
                         }
-                        Some((pc + 4, v, false))
+                        Some((pc.wrapping_add(4), v, false))
                     }
                     _ => None,
                 }
