@@ -96,7 +96,7 @@ pub struct Session {
 pub const SESSION_TAP: (u8, [u32; 2]) = (0b11, [115_200, 115_200]);
 
 /// Commands a session doesn't run: they'd start a session of their own
-const NOT_IN_A_SESSION: &[&str] = &["serve", "mcp"];
+const NOT_IN_A_SESSION: &[&str] = &["serve", "mcp", "batch"];
 
 /// Commands after which the clock the session kept is forgotten: the target's own clock may have changed
 fn changes_clock(name: &str) -> bool {
@@ -293,7 +293,8 @@ usage: {}", e.message, cmd.usage_line()));
         }
         // a Ctrl-C, or the client's cancel, stops this request (interrupt.rs)
         let _armed = crate::interrupt::arm();
-        let bench = self.bench.take().expect("one request at a time");
+        let mut bench = self.bench.take().expect("one request at a time");
+        bench.command_starts();
         let mut ctx = Ctx::new(cmd, !lines, parsed.as_ref().cloned().unwrap_or_default(), bench);
         ctx.level = self.probe_level.map(Level::name);
         ctx.events = self.events.clone();
@@ -552,6 +553,108 @@ pub fn cmd_serve(ctx: &mut Ctx) -> Result<(), Fail> {
     std::process::exit(0)
 }
 
+/// `dory batch`: command lines run one after another in one session (G9572), so the probe is opened, the clock
+/// found and an MPC5777C's JCOMP raised once for all of them, not once a command (NCF 9, about 1 rise in 37, G9569)
+#[cfg(not(target_family = "wasm"))]
+pub fn cmd_batch(ctx: &mut Ctx) -> Result<(), Fail> {
+    let (probe, fake, max, core) = session_args(ctx)?;
+    let path = ctx.req("FILE").to_string();
+    let text = if path == "-" {
+        let mut s = String::new();
+        std::io::Read::read_to_string(&mut std::io::stdin(), &mut s).map_err(io)?;
+        s
+    } else {
+        String::from_utf8(ctx.read_file(&path)?).map_err(|e| Fail::file(&path, e))?
+    };
+    let each: Vec<String> = ctx.get("--each").map(|e| e.split_whitespace().map(str::to_string).collect()).unwrap_or_default();
+    let (keep_going, echo) = (ctx.flag("--keep-going"), ctx.flag("--echo"));
+    let mut s = Session::open(crate::commands::TABLE, probe.as_deref(), fake.as_deref(), max, core)?;
+    // straight out, not through cli::emit: inside a request that goes to the sink, which sends it here again
+    s.events = Some(std::rc::Rc::new(|e: Value| {
+        if e["kind"] == "line" {
+            let l = e["text"].as_str().unwrap_or("");
+            if e["stderr"] == true {
+                eprintln!("{l}");
+            } else {
+                write_line_text(l);
+            }
+        }
+    }));
+    let mut failed: Option<(usize, String, Value)> = None;
+    let mut ran = 0;
+    // --json: each command's answer in the result's `answers`, nothing printed as it goes
+    let mut answers = vec![];
+    for (n, line) in text.lines().enumerate().map(|(i, l)| (i + 1, l.trim())) {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let words: Vec<String> = line.split_whitespace().map(str::to_string).collect();
+        let words = if words[0] == "dory" { words[1..].to_vec() } else { words };
+        if echo && !ctx.json {
+            write_line_text(&format!("$ {}", words.join(" ")));
+        }
+        if words.first().is_some_and(|w| w == "sleep") {
+            let secs: f64 = words.get(1).and_then(|w| w.parse().ok()).filter(|s: &f64| (0.0..=3600.0).contains(s)).ok_or_else(|| Fail::usage(format!("{path}:{n}: sleep SECONDS (0 to 3600)")))?;
+            std::thread::sleep(std::time::Duration::from_secs_f64(secs));
+            continue;
+        }
+        let Some(k) = (1..=words.len()).rev().find(|k| cli::find(s.table, &words[..*k]).is_some_and(|c| c.path.len() == *k)) else {
+            return Err(Fail::usage(format!("{path}:{n}: {}: not a command", words[0])));
+        };
+        let mut args: Vec<String> = words[k..].to_vec();
+        // --each's options, unless the line gives its own
+        let mut i = 0;
+        while i < each.len() {
+            let has_value = each.get(i + 1).is_some_and(|v| !v.starts_with("--"));
+            if !args.contains(&each[i]) {
+                args.push(each[i].clone());
+                if has_value {
+                    args.push(each[i + 1].clone());
+                }
+            }
+            i += if has_value { 2 } else { 1 };
+        }
+        let v = s.run_with(&words[..k].join(" "), &json!(args), !ctx.json);
+        ran += 1;
+        let bad = if ctx.json { v["ok"] != true } else { v["exit"] != 0 };
+        if ctx.json {
+            answers.push(json!({"line": n, "answer": v.clone()}));
+        }
+        if bad && failed.is_none() {
+            failed = Some((n, words[..k].join(" "), v["error"].clone()));
+            if !keep_going {
+                break;
+            }
+        }
+    }
+    s.end();
+    // the bench let go here: with --tap-release on any line, the pin too (unless the last command left a core halted)
+    drop(s);
+    ctx.put("commands", ran);
+    if ctx.json {
+        ctx.put("answers", answers);
+    }
+    match failed {
+        None => Ok(()),
+        Some((n, c, e)) => {
+            let kind = e["kind"].as_str().and_then(|k| cli::KINDS.iter().find(|x| **x == k)).copied().unwrap_or("target_fault");
+            Err(Fail::new(kind, format!("{path}:{n}: {c} failed{}", if keep_going { " (the rest ran: --keep-going)" } else { "; the rest not run" })))
+        }
+    }
+}
+
+#[cfg(target_family = "wasm")]
+pub fn cmd_batch(_ctx: &mut Ctx) -> Result<(), Fail> {
+    Err(Fail::new("unsupported", "batch: a command line's, not the page's"))
+}
+
+fn write_line_text(l: &str) {
+    let out = std::io::stdout();
+    let mut out = out.lock();
+    let _ = writeln!(out, "{l}");
+    let _ = out.flush();
+}
+
 /// One line on stdout, flushed (an answer, an event, a notification)
 pub fn write_line(v: &Value) {
     let out = std::io::stdout();
@@ -639,6 +742,19 @@ mod tests {
         assert!(Session::argv(poke, &json!({"value": 1})).is_err(), "ADDR left out before VALUE");
         let watch = cli::find(t, &["watch".into()]).unwrap();
         assert_eq!(Session::argv(watch, &json!({"addr": ["0x1", "0x2"], "every_us": 500})).unwrap(), vec!["0x1", "0x2", "--every-us", "500"]);
+    }
+
+    /// G9572: whether the pin stays up at the end is the last command's call: a halt then a go leaves nothing kept,
+    /// so a batch's --tap-release lets it go
+    #[test]
+    fn a_go_after_a_halt_drops_the_keep() {
+        let mut s = Session::open(crate::commands::TABLE, None, Some("e200z7"), Level::Full, None).unwrap();
+        let tap = json!(["--tap-enable", "GP8", "--khz", "1000"]);
+        assert_eq!(s.run("e200 halt", &tap)["ok"], true);
+        assert!(s.bench.as_ref().unwrap().tap_enable_keep, "a core left halted keeps the pin up");
+        assert_eq!(s.run("e200 go", &json!(["--tap-enable", "GP8", "--khz", "1000", "--tap-release"]))["ok"], true);
+        let b = s.bench.as_ref().unwrap();
+        assert!(!b.tap_enable_keep && b.tap_release && b.tap_enable_on, "released when the session's bench goes");
     }
 
     #[test]

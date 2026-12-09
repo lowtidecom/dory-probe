@@ -109,6 +109,93 @@
         {
           "args": [
             {
+              "help": "command lines, one a line, as after `dory` (- for stdin; # comments; `sleep SECONDS`)",
+              "how": "pos",
+              "name": "FILE",
+              "type": "file"
+            },
+            {
+              "help": "the session goes no higher, whatever the probe allows (full)",
+              "how": "opt",
+              "name": "--max-level",
+              "type": "one of inspect|pintest|debug|full"
+            },
+            {
+              "help": "the core the tools talk to (cortex-m; e200 on --fake e200)",
+              "how": "opt",
+              "name": "--core",
+              "type": "one of cortex-m|e200"
+            },
+            {
+              "help": "options added to every line that doesn't give its own, e.g. \"--tap-enable GP8 --khz 6000\"",
+              "how": "opt",
+              "name": "--each",
+              "type": "text"
+            },
+            {
+              "help": "run the rest after a line fails (the exit code is still the first failure's)",
+              "how": "flag",
+              "name": "--keep-going",
+              "type": "text"
+            },
+            {
+              "help": "print each line, as `$ line`, before its output",
+              "how": "flag",
+              "name": "--echo",
+              "type": "text"
+            },
+            {
+              "help": "the probe (dory list); needed when more than one is attached",
+              "how": "opt",
+              "name": "--probe",
+              "type": "text"
+            },
+            {
+              "help": "a simulated probe and target (src/fake_bench.rs)",
+              "how": "opt",
+              "name": "--fake",
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+            },
+            {
+              "help": "the part file to use, when the target doesn't pick one (dory parts list)",
+              "how": "opt",
+              "name": "--part",
+              "type": "text"
+            },
+            {
+              "help": "part files that add to the built-in set or replace one of it",
+              "how": "opt",
+              "name": "--parts",
+              "type": "file"
+            },
+            {
+              "help": "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects, and left driven after (G7399)",
+              "how": "opt",
+              "name": "--tap-enable",
+              "type": "text"
+            },
+            {
+              "help": "with --tap-enable: let the pin go at the end, an input again so the board's pull decides (each rise of an MPC5777C's JCOMP sets NCF 9 about 1 time in 37, G9569)",
+              "how": "flag",
+              "name": "--tap-release",
+              "type": "text"
+            },
+            {
+              "help": "one JSON object on stdout: the result shape of docs/148 §148.2",
+              "how": "flag",
+              "name": "--json",
+              "type": "text"
+            }
+          ],
+          "command": "batch",
+          "level": "-",
+          "level_note": "",
+          "no_bus": false,
+          "summary": "command lines run in one session, so the probe and an MPC5777C's JCOMP are raised once for all of them (NCF 9 about 1 rise in 37); after a halt JCOMP up holds the debug freeze for the rest of the batch, so put --tap-release on a line (the pin goes at the end) to let FRZ timers count again"
+        },
+        {
+          "args": [
+            {
               "help": "the session goes no higher, whatever the probe allows (full)",
               "how": "opt",
               "name": "--max-level",

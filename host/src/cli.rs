@@ -350,14 +350,14 @@ pub struct Bench {
     /// `--tap-enable`: the Dory pin wired to the target's TAP enable and the level that enables it
     pub tap_enable: Option<(u8, bool)>,
     /// the pin is being driven now
-    tap_enable_on: bool,
+    pub tap_enable_on: bool,
     /// `--tap-release`: let the pin go when the bench is dropped (the command's or the session's end). Without it the
     /// pin stays driven: on the MPC5777C each JCOMP rise sets NCF 9 (G7399, ncf9.md run 12: 0 in 1400 processes kept
     /// against 5 in 1400 released; NB55, G9569: 24 in 900 rises from low, 0 in 150 rounds kept, so about 1 in 37)
     pub tap_release: bool,
     /// the command leaves a core halted: the pin stays driven past the end, since letting a z7's JCOMP go frees the
     /// core (a reset-vector halt ran the stock image a second later, 3 of 3, session H 2026-12-05)
-    tap_enable_keep: bool,
+    pub tap_enable_keep: bool,
     /// a `--tap-enable` that didn't parse: the first command that would touch the wire fails with it
     tap_enable_bad: Option<String>,
     /// The Dory's op table (INFO's ops byte) has been checked against this host's: once a bench
@@ -502,6 +502,11 @@ impl Bench {
         self.tap_enable_on = true;
         self.tap_rose = before != Some(if high { 2 } else { 1 });
         self.tap_rose_ncf9 = self.tap_rose;
+    }
+
+    /// A session's next request: whether the pin stays up at the end is that command's to say again (G9572)
+    pub fn command_starts(&mut self) {
+        self.tap_enable_keep = false;
     }
 
     /// Leave the `--tap-enable` pin driven when the command ends (a core left halted); true if there is one

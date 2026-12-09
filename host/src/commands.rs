@@ -99,6 +99,21 @@ pub static TABLE: &[Cmd] = &[
         "a session on JSON lines (stdin, stdout, or a WebSocket with --ws) that holds the probe open: one request a line, one answer a line",
         crate::serve::cmd_serve,
     ),
+    c(
+        &["batch"],
+        &[
+            pos("FILE", File, "command lines, one a line, as after `dory` (- for stdin; # comments; `sleep SECONDS`)"),
+            SESSION[0],
+            SESSION[1],
+            opt("--each", Text, "WORDS", "options added to every line that doesn't give its own, e.g. \"--tap-enable GP8 --khz 6000\""),
+            flag("--keep-going", "run the rest after a line fails (the exit code is still the first failure's)"),
+            flag("--echo", "print each line, as `$ line`, before its output"),
+        ],
+        &[PROBE],
+        None,
+        "command lines run in one session, so the probe and an MPC5777C's JCOMP are raised once for all of them (NCF 9 about 1 rise in 37); after a halt JCOMP up holds the debug freeze for the rest of the batch, so put --tap-release on a line (the pin goes at the end) to let FRZ timers count again",
+        crate::serve::cmd_batch,
+    ),
     c(&["mcp"], &SESSION, &[PROBE], None, "an MCP server on stdio over the same session: about a dozen tools by intent, those the level allows", crate::mcp::cmd_mcp),
     // ---- the probe
     c(&["list"], &[], &[PROBE], None, "the CMSIS-DAP probes attached, and any Pico in BOOTSEL", crate::base_cli::cmd_list),

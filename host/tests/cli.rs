@@ -24,6 +24,15 @@ fn write_fixtures() -> PathBuf {
     std::fs::create_dir_all(&d).unwrap();
     let w = |n: &str, b: &[u8]| std::fs::write(d.join(n), b).unwrap();
     w("t8.bsd", include_bytes!("data/dory_t8.bsd"));
+    w("batch.txt", b"# G9572
+e200 status
+dory e200 halt
+e200 go --tap-release
+");
+    w("batch-fail.txt", b"e200 status
+e200 peek 0xfffc0000 8 --view bypass
+e200 status
+");
     w("t8-qfn24.toml", include_bytes!("data/dory_t8-qfn24.toml"));
     // a Cortex-M image: SP, then the reset vector (Thumb), then a word
     let img: Vec<u8> = [0x2000_1000u32, 0x2000_0009, 0xE7FE_E7FE].iter().flat_map(|v| v.to_le_bytes()).collect();
@@ -578,6 +587,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-pcfifo", &["e200", "pcfifo", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-cores", &["e200", "cores", "--fake", "e200z7-c1reset", "--khz", "1000"]),
     ("e200z7-safety-armed", &["e200", "safety", "--armed", "--fake", "e200z7-ncf42", "--khz", "1000"]),
+    ("batch-e200z7", &["batch", "batch.txt", "--fake", "e200z7", "--each", "--khz 1000"]),
     ("e200z7-safety-ncf9", &["e200", "safety", "--fake", "e200z7-ncf9", "--khz", "1000"]),
     ("e200z7-peek-reserved", &["e200", "peek", "0xfffc0000", "8", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-pmc-read", &["e200", "pmc", "--fake", "e200z7", "--khz", "1000"]),
@@ -1488,6 +1498,25 @@ fn e200z7_reads_go_around_reserved_offsets() {
     assert!(o.stdout.contains("G9566") && !o.stderr.contains("panicked"), "{}{}", o.stdout, o.stderr);
     let o = dory(&["e200", "peek", "0xfffc0000", "3", "--view", "bypass", "--fake", "e200z7", "--khz", "1000"]);
     assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+}
+
+/// G9572: `dory batch` raises JCOMP once for every line (the freeze note once, the NCF 9 warning once), stops at the
+/// first failed line with its exit code unless --keep-going, and says which line
+#[test]
+fn batch_raises_jcomp_once_and_stops_at_a_failure() {
+    let o = dory(&["batch", "batch.txt", "--fake", "e200z7-ncf9", "--each", "--tap-enable GP8 --khz 1000", "--echo"]);
+    assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+    let all = format!("{}{}", o.stdout, o.stderr);
+    assert_eq!(all.matches("JCOMP is up from here on").count(), 1, "{all}");
+    assert_eq!(all.matches("NCF 9 (SPURIOUS_DEBUG_SSCM_ACTIVATION) is enabled").count(), 1, "{all}");
+    assert_eq!(all.matches("$ e200 ").count(), 3, "{all}");
+    let o = dory(&["batch", "batch-fail.txt", "--fake", "e200z7", "--each", "--khz 1000"]);
+    assert_eq!(o.code, 1, "{}{}", o.stdout, o.stderr);
+    assert!(o.stderr.contains("batch-fail.txt:2: e200 peek failed; the rest not run"), "{}", o.stderr);
+    assert_eq!(o.stdout.matches("IDCODE").count(), 1, "line 3 not run: {}", o.stdout);
+    let o = dory(&["batch", "batch-fail.txt", "--keep-going", "--fake", "e200z7", "--each", "--khz 1000"]);
+    assert_eq!(o.code, 1);
+    assert_eq!(o.stdout.matches("IDCODE").count(), 2, "line 3 ran: {}", o.stdout);
 }
 
 /// G9571: on a part whose FCCU reacts to NCF 9, the command that raises JCOMP warns (it may have just set it), and
