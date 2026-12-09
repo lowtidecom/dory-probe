@@ -427,6 +427,7 @@ The table only gets one line per command, so here's how each one works and what 
 
 ## MPC5777C Guide
 
+The short version, what works and what a halt costs: [docs/mpc5777c-summary.md](docs/mpc5777c-summary.md).
 Moved to [docs/mpc5777c.md](docs/mpc5777c.md): every MPC5777C command with an example from the DEVB, the board
 rules (`--tap-enable GP8`, never halt Core1, TCK after a SYSDIV change) and the known limits.
 
