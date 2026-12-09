@@ -405,7 +405,7 @@ pub static TABLE: &[Cmd] = &[
     c(&["bs", "diff"], &[need("--bsdl", File, "MEASURED.bsd", "the measured one"), need("--ref", File, "REF.bsd", "the reference"), flag("--all", "every port difference, not the first 12")], NOPROBE, None, "a measured BSDL against a reference, by cell and by port (no probe)", bs::bs_diff),
     // ---- an e200 over JTAG and the OnCE
     c(&["e200", "doctor"], &[opt("--khz", Num, "N", "TCK for the checks (1000)")], &[PROBE], Inspect, "the JTAGC, the OnCE hand-over, the core, SRAM, and the speed sweep", e2::doctor),
-    c(&["e200", "id"], &[], JT, Inspect, "the JTAGC IDCODE, OnCE JTAG ID, SIUL MIDR and PFCR0", e2::id),
+    c(&["e200", "id"], &[], JT, Inspect, "the JTAGC IDCODE, OnCE JTAG ID, the MIDR and the flash configuration (SIUL MIDR1/2 and PFCR0; the MPC5777C's SIU_MIDR and PFCR1)", e2::id),
     c(&["e200", "status"], &[BOTH, TB], JT, Inspect, "the OSR, and the CPUSCR if halted", e2::status),
     c(&["e200", "halt"], &[BOTH, TB], JT, Inspect, "halt the core", e2::halt),
     c(&["e200", "go"], &[BOTH], JT, Inspect, "resume the core", e2::go),

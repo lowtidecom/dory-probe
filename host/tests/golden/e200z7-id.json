@@ -12,18 +12,16 @@
       "idcode": "0x1837701d",
       "known_part": "MPC5777C (2x e200z759n3)",
       "midr": {
-        "data_flash": false,
-        "flash_kb": 0,
-        "major_mask": 0,
-        "midr1": "0x00000000",
-        "midr2": "0x00000000",
+        "major_mask": 1,
+        "mask": "3N45H",
+        "midr": "0x5777e010",
         "minor_mask": 0,
-        "package": "reserved package code",
-        "part": "MPC0000?00"
+        "package": "516-pin",
+        "part": "MPC5777"
       },
       "once_jtag_id": "0x07c4601d",
       "osr": "0x201",
-      "pfcr0": "0x18c780ed",
+      "pfcr1": "0x00000000",
       "was_running": false
     },
     "tck_khz": 1000,

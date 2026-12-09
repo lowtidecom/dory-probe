@@ -1288,7 +1288,11 @@ fn e200z7_id_reads_without_a_halt() {
     assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
     let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
     assert_eq!(j["result"]["was_running"], false, "{j}");
-    assert_eq!(j["result"]["pfcr0"], "0x18c780ed", "{j}");
+    // G9529: the MPC5777C's one SIU_MIDR and PFLASH_PFCR1, not the MPC560xB's MIDR2 and PFCR0
+    assert_eq!(j["result"]["midr"]["part"], "MPC5777", "{j}");
+    assert_eq!(j["result"]["midr"]["package"], "516-pin", "{j}");
+    assert_eq!(j["result"]["midr"]["mask"], "3N45H", "{j}");
+    assert!(j["result"]["pfcr0"].is_null() && j["result"]["pfcr1"] == "0x00000000", "{j}");
     let z0 = dory(&["e200", "id", "--fake", "e200", "--khz", "1000", "--json"]);
     let j0: Value = serde_json::from_str(z0.stdout.trim()).unwrap();
     assert_eq!(j0["result"]["was_running"], true, "{j0}");

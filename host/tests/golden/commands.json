@@ -6426,7 +6426,7 @@
           "command": "e200 id",
           "level": "inspect",
           "level_note": "",
-          "summary": "the JTAGC IDCODE, OnCE JTAG ID, SIUL MIDR and PFCR0"
+          "summary": "the JTAGC IDCODE, OnCE JTAG ID, the MIDR and the flash configuration (SIUL MIDR1/2 and PFCR0; the MPC5777C's SIU_MIDR and PFCR1)"
         },
         {
           "args": [

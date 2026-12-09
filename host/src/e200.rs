@@ -1655,6 +1655,48 @@ pub struct Midr {
     pub data_flash: bool,
 }
 
+/// MPC5777C identification (MPC5777CRM Rev. 8 §8.2.1, p. 236): one SIU_MIDR at SIU + 4, no MIDR2 (G9529; Dory read
+/// the MPC560xB's MIDR2 and PFCR0 there before, which this part doesn't have)
+pub const SIU_MIDR_5777: u32 = 0xC3F9_0004;
+/// MPC5777C PFLASH_PFCR1 (RM §25.5.1, p. 881): the flash port 0 configuration, where the MPC560xB has PFCR0
+pub const PFLASH_PFCR1_5777: u32 = 0xFFF6_8000;
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Midr5777 {
+    #[serde(serialize_with = "crate::hex::u32")]
+    pub midr: u32,
+    /// "MPC5777": PARTNUM[0:15] (the C is the IDCODE's, not the MIDR's)
+    pub part: String,
+    pub package: &'static str,
+    pub major_mask: u32,
+    pub minor_mask: u32,
+    /// the mask set the RM's note names for MAJOR/MINOR: 1N45H, 2N45H or 3N45H
+    pub mask: Option<&'static str>,
+}
+
+pub fn decode_midr_5777(midr: u32) -> Midr5777 {
+    let (major, minor) = (midr >> 4 & 0xF, midr & 0xF);
+    Midr5777 {
+        midr,
+        part: format!("MPC{:04X}", midr >> 16),
+        // PKG, bits 16-19 (bit 0 the MSB)
+        package: match midr >> 12 & 0xF {
+            0b0110 => "416-pin",
+            0b1110 => "516-pin",
+            0b1100 => "552-pin",
+            _ => "reserved package code",
+        },
+        major_mask: major,
+        minor_mask: minor,
+        mask: match (major, minor) {
+            (0, 1) => Some("1N45H"),
+            (0, 2) => Some("2N45H"),
+            (1, 0) => Some("3N45H"),
+            _ => None,
+        },
+    }
+}
+
 pub fn decode_midr(midr1: u32, midr2: u32) -> Midr {
     let pn = midr1 >> 16;
     let letter = (midr2 >> 8 & 0xFF) as u8;
@@ -2112,6 +2154,16 @@ mod tests {
         assert_eq!(o.j.transport.swt_cr & SWT_CR_WEN, 0);
         // already off: left alone
         assert_eq!(swt_off(&mut o).unwrap(), 0x8000_010A);
+    }
+
+    #[test]
+    fn midr_5777_decodes_the_devb_word() {
+        // the DEVB's SIU_MIDR (ID50, 2026-12-09): MPC5777, PKG 1110 (516-pin), mask major 1 minor 0, 3N45H
+        let m = decode_midr_5777(0x5777_E010);
+        assert_eq!((m.part.as_str(), m.package, m.major_mask, m.minor_mask, m.mask), ("MPC5777", "516-pin", 1, 0, Some("3N45H")));
+        assert_eq!(decode_midr_5777(0x5777_6002).mask, Some("2N45H"));
+        assert_eq!(decode_midr_5777(0x5777_C000).package, "552-pin");
+        assert_eq!(decode_midr_5777(0x5777_0055).mask, None);
     }
 
     #[test]

@@ -831,6 +831,10 @@ impl FakeE200 {
             if self.mpu_refused.iter().any(|&(lo, hi)| (lo..hi).contains(&a)) {
                 return None;
             }
+            // SIU_MIDR as the DEVB reads it (ID50, G9529): MPC5777, 516-pin, mask 3N45H
+            if a == 0xC3F9_0004 && n == 4 {
+                return Some(0x5777_E010);
+            }
             if let Some(v) = self.c55_load(a, n) {
                 return v;
             }

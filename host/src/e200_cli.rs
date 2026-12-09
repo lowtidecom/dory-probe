@@ -955,17 +955,32 @@ pub fn id(ctx: &mut Ctx) -> Result<(), Fail> {
     let (mut o, idcode) = connect(ctx)?;
     let core_id = o.read32(e200::rs::JTAG_ID)?;
     let osr = o.status()?;
-    // the e200z759n3 (MPC5777C) reads the three words over Nexus with the core running: halting it latched the
-    // debug freeze for the FRZ timers and the eTPU (TR1, G9523); the z0 has no Nexus read/write access, so halts
-    let nexus = o.has_edbsr();
-    let was = if nexus { false } else { ensure_halted(&mut o)? };
-    let r = (|| -> Result<_, Error> {
-        if nexus {
-            let w = o.nexus_read_each(&[e200::SIUL_MIDR1, e200::SIUL_MIDR2, e200::PFLASH_PFCR0])?;
-            return Ok((w[0], w[1], w[2]));
-        }
-        Ok((o.read32_mem(e200::SIUL_MIDR1)?, o.read32_mem(e200::SIUL_MIDR2)?, o.read32_mem(e200::PFLASH_PFCR0)?))
-    })();
+    let known = dory_probe::jtag::known_part(idcode);
+    ctx.say(format!(
+        "JTAGC IDCODE {idcode:#010x} (PRN {}, design centre {:#x}, part {:#x}, manufacturer {:#x}){}",
+        idcode >> 28,
+        idcode >> 22 & 0x3F,
+        idcode >> 12 & 0x3FF,
+        idcode >> 1 & 0x7FF,
+        known.as_deref().map(|n| format!(": {n}")).unwrap_or_default()
+    ));
+    ctx.say(format!("OnCE JTAG ID {core_id:#010x}, OSR {osr}"));
+    ctx.put("known_part", &known);
+    ctx.put("once_jtag_id", hex(core_id));
+    ctx.put("osr", format!("{:#05x}", osr.0));
+    // the MPC5777C: one SIU_MIDR and PFLASH_PFCR1, read over Nexus with the core running (halting latched the debug
+    // freeze, TR1, G9523); it has no MIDR2 or PFCR0 where the MPC560xB has them (G9529)
+    if known.as_deref().is_some_and(|n| n.contains("MPC5777C")) && o.has_edbsr() {
+        let w = o.nexus_read_each(&[e200::SIU_MIDR_5777, e200::PFLASH_PFCR1_5777])?;
+        let m = e200::decode_midr_5777(w[0]);
+        ctx.say(format!("SIU MIDR {:#010x}: {}, {} package, mask {} (major {} minor {})", w[0], m.part, m.package, m.mask.unwrap_or("not named in the RM"), m.major_mask, m.minor_mask));
+        ctx.say(format!("PFLASH PFCR1 {:#010x}", w[1]));
+        ctx.put("midr", &m);
+        ctx.put("pfcr1", hex(w[1]));
+        return done_with(ctx, o, false);
+    }
+    let was = ensure_halted(&mut o)?;
+    let r = (|| -> Result<_, Error> { Ok((o.read32_mem(e200::SIUL_MIDR1)?, o.read32_mem(e200::SIUL_MIDR2)?, o.read32_mem(e200::PFLASH_PFCR0)?)) })();
     let (m1, m2, pfcr0) = match r {
         Ok(v) => v,
         Err(e) => {
@@ -974,22 +989,8 @@ pub fn id(ctx: &mut Ctx) -> Result<(), Fail> {
         }
     };
     let m = e200::decode_midr(m1, m2);
-    ctx.say(format!(
-        "JTAGC IDCODE {idcode:#010x} (PRN {}, design centre {:#x}, part {:#x}, manufacturer {:#x}){}",
-        idcode >> 28,
-        idcode >> 22 & 0x3F,
-        idcode >> 12 & 0x3FF,
-        idcode >> 1 & 0x7FF,
-        dory_probe::jtag::known_part(idcode).map(|n| format!(": {n}")).unwrap_or_default()
-    ));
-    ctx.say(format!("OnCE JTAG ID {core_id:#010x}, OSR {osr}"));
-    // the same two words at the same address; the MPC5777C's RM calls the block SIU, the MPC560xB's SIUL
-    let siu = if dory_probe::jtag::known_part(idcode).is_some_and(|n| n.contains("MPC5777C")) { "SIU" } else { "SIUL" };
-    ctx.say(format!("{siu} MIDR1 {m1:#010x} MIDR2 {m2:#010x}: {}, {}, {} KB flash{}, major mask {} minor mask {}", m.part, m.package, m.flash_kb, if m.data_flash { " + data flash" } else { "" }, m.major_mask, m.minor_mask));
+    ctx.say(format!("SIUL MIDR1 {m1:#010x} MIDR2 {m2:#010x}: {}, {}, {} KB flash{}, major mask {} minor mask {}", m.part, m.package, m.flash_kb, if m.data_flash { " + data flash" } else { "" }, m.major_mask, m.minor_mask));
     ctx.say(format!("PFLASH PFCR0 {pfcr0:#010x}"));
-    ctx.put("known_part", dory_probe::jtag::known_part(idcode));
-    ctx.put("once_jtag_id", hex(core_id));
-    ctx.put("osr", format!("{:#05x}", osr.0));
     ctx.put("midr", &m);
     ctx.put("pfcr0", hex(pfcr0));
     done_with(ctx, o, was)

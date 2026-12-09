@@ -11,7 +11,7 @@
     "result": {
       "addr": "0xc3f90004",
       "bytes": 8,
-      "hex": "0000000000000000",
+      "hex": "5777e01000000000",
       "idcode": "0x1837701d",
       "nexus": true,
       "was_running": true
