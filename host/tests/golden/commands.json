@@ -13387,6 +13387,12 @@
               "type": "number"
             },
             {
+              "help": "an MPC5777C: write reserved offsets too (no register there in the SVD; a core access to one can machine-check it, P461)",
+              "how": "flag",
+              "name": "--raw",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -13607,6 +13613,12 @@
               "how": "need",
               "name": "--at",
               "type": "address"
+            },
+            {
+              "help": "an MPC5777C: write reserved offsets too (no register there in the SVD; a core access to one can machine-check it, P461)",
+              "how": "flag",
+              "name": "--raw",
+              "type": "text"
             },
             {
               "help": "the probe (dory list); needed when more than one is attached",

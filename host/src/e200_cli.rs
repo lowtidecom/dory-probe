@@ -1509,10 +1509,25 @@ pub fn peek(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
+/// G9568: on the MPC5777C, refuse a write range that holds a reserved word (no register in the SVD) unless --raw: the
+/// write is the core's store, and its read-back the core's load, which can machine-check it there (P461)
+fn refuse_holes(ctx: &Ctx, o: &O, what: &str, a: u32, n: usize) -> Result<(), Fail> {
+    let skipped: Vec<String> = holes_for(o, a, n, ctx.flag("--raw")).iter().enumerate().filter_map(|(i, h)| h.map(|b| format!("{:#010x} ({b})", a + 4 * i as u32))).collect();
+    if skipped.is_empty() {
+        return Ok(());
+    }
+    let more = if skipped.len() > 4 { format!(" and {} more", skipped.len() - 4) } else { String::new() };
+    Err(Fail::new(
+        "refused_by_policy",
+        format!("{what}: {} is reserved (no register there in the SVD; a core access to one can machine-check it, P461, G9568){more}; --raw writes it anyway", skipped[..skipped.len().min(4)].join(" ")),
+    ))
+}
+
 pub fn poke(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let vals = ctx.nums("VALUE");
     halted(ctx, |ctx, o| {
+        refuse_holes(ctx, o, "poke", a & !3, vals.len())?;
         o.write_words(a, &vals)?;
         zero_padded(ctx, o);
         let back = o.read_words(a, vals.len())?;
@@ -1739,6 +1754,7 @@ pub fn load(ctx: &mut Ctx) -> Result<(), Fail> {
     let bytes = ctx.read_file(&path)?;
     let words = be_words(&bytes);
     halted(ctx, |ctx, o| {
+        refuse_holes(ctx, o, "load", at & !3, words.len())?;
         let t = Instant::now();
         o.write_words(at, &words)?;
         let ws = t.elapsed().as_secs_f64();
@@ -4008,7 +4024,9 @@ pub fn etpu_regs(ctx: &mut Ctx) -> Result<(), Fail> {
         let (st, dc0) = st;
         let tb_after = o.read_words(tb, 2)?;
         // the frame: given, or the enabled channel whose slot AID + 20 holds the nonce
-        let cncr: Vec<u32> = o.read_words(cncr0, 32 * 4)?.chunks(4).map(|c| c[0]).collect();
+        // each CnCR on its own: +0xC of every channel's 16 bytes is reserved, and a halted core's load from a
+        // reserved word can machine-check it (P461, G9568)
+        let cncr: Vec<u32> = (0..32u32).map(|c| o.read_words(cncr0 + 0x10 * c, 1).map(|w| w[0])).collect::<Result<_, _>>()?;
         let cpba = match given {
             Some(c) => c,
             None => {
@@ -4918,8 +4936,8 @@ pub fn etpu_profile(ctx: &mut Ctx) -> Result<(), Fail> {
         err: Option<String>,
     }
     let cncr = |o: &mut Once<&mut J>, a: u32| -> Result<Vec<u32>, String> {
-        let w = o.nexus_read_words(a, 128, Size::Word).map_err(|e| e.to_string())?;
-        Ok(w.iter().step_by(4).copied().collect())
+        // each CnCR on its own: +0xC of every channel is reserved (G9568)
+        o.nexus_read_each(&(0..32u32).map(|c| a + 0x10 * c).collect::<Vec<_>>()).map_err(|e| e.to_string())
     };
     let t = Instant::now();
     let (_, (st, osr, burst_note, probe)) = on_core(&mut j, 0, |o| {

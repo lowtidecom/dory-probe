@@ -934,9 +934,9 @@ pub static TABLE: &[Cmd] = &[
         "read words: halting the core for it, except a running e200z7, read over Nexus",
         e2::peek,
     ),
-    c(&["e200", "poke"], &[pos("ADDR", Addr, "the first word"), pos_many("VALUE", Num, "words")], JT, Debug, "write words, read back", e2::poke),
+    c(&["e200", "poke"], &[pos("ADDR", Addr, "the first word"), pos_many("VALUE", Num, "words"), flag("--raw", "an MPC5777C: write reserved offsets too (no register there in the SVD; a core access to one can machine-check it, P461)")], JT, Debug, "write words, read back", e2::poke),
     c(&["e200", "read"], &[pos("ADDR", Addr, "the first byte"), pos("BYTES", Num, "how many"), opt("--out", File, "", "to a file"), flag("--raw", "an MPC5777C: read reserved offsets too (no register there in the SVD; a halted core's load from one can machine-check it, P461)")], JT, Inspect, "read bytes: halting the core for it, except a running e200z7, read over Nexus (whole words)", e2::read),
-    c(&["e200", "load"], &[pos("FILE", File, "big-endian words"), need("--at", Addr, "ADDR", "where")], JT, Debug, "write a file into RAM and read it back", e2::load),
+    c(&["e200", "load"], &[pos("FILE", File, "big-endian words"), need("--at", Addr, "ADDR", "where"), flag("--raw", "an MPC5777C: write reserved offsets too (no register there in the SVD; a core access to one can machine-check it, P461)")], JT, Debug, "write a file into RAM and read it back", e2::load),
     c(
         &["e200", "run-ram"],
         &[

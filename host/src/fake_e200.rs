@@ -834,7 +834,7 @@ impl FakeE200 {
     /// A load the core itself makes (an instruction run in debug): on the z7, one from a reserved offset of a
     /// peripheral block machine-checks it as H's P461 saw at FlexCAN_A +0x0C (G9566); in tests a stop
     fn core_load(&mut self, a: u32, n: u32) -> Option<u32> {
-        if self.z7 && !crate::e200::reserved_5777c(a, n).is_empty() {
+        if self.z7 && crate::e200::reserved_5777c(a, n).iter().map(|(x, y)| y - x).sum::<u32>() == n {
             if strict_fake() {
                 panic!("G9566: a core load at {a:#010x}, a reserved offset (no register in the SVD): the chip machine-checks (P461)");
             }
@@ -845,7 +845,7 @@ impl FakeE200 {
 
     fn load(&mut self, a: u32, n: u32) -> Option<u32> {
         if self.z7 {
-            if !on_map_5777c(a, n, "read") || self.halted_5777c(a, "read").is_some() || cse_5777c(a, "read") {
+            if !on_map_5777c(a, n, "read") || self.halted_5777c(a, "read").is_some() || cse_5777c(a, "read") || reserved_access(a, n, "read") {
                 return None;
             }
             if self.mpu_refused.iter().any(|&(lo, hi)| (lo..hi).contains(&a)) {
@@ -987,7 +987,7 @@ impl FakeE200 {
 
     fn store(&mut self, a: u32, n: u32, v: u32) -> bool {
         if self.z7 {
-            if !on_map_5777c(a, n, "write") || self.halted_5777c(a, "write").is_some() || cse_5777c(a, "write") {
+            if !on_map_5777c(a, n, "write") || self.halted_5777c(a, "write").is_some() || cse_5777c(a, "write") || reserved_access(a, n, "write") {
                 return false;
             }
             if let Some(ok) = self.c55_store(a, n, v) {
@@ -2352,6 +2352,24 @@ const MEMORY_5777C: &[(u32, u32, &str)] = &[
     (0xC3FC_8000, 0xC3FD_8000, "eTPU_A/B parameter RAM, its mirror and code RAM"),
     (0xFFE0_8000, 0xFFE1_4000, "eTPU_C parameter RAM, its mirror and code RAM"),
 ];
+
+/// G9568: an access, any path, to a reserved word of a peripheral block (no register there in the SVD): a bus error
+/// (Nexus) or a machine check (the core, `core_load`); in tests a stop, so every command is held to the registers
+/// (whole: every byte accessed is reserved. A word read of a 16-bit register with a reserved half next to it, SSCM
+/// STATUS or a SIU PCR pair, is how Dory reads those, with no 16-bit path, and the board has answered it many times)
+fn reserved_access(a: u32, n: u32, what: &str) -> bool {
+    if crate::e200::reserved_5777c(a, n).iter().map(|(x, y)| y - x).sum::<u32>() < n {
+        return false;
+    }
+    // what Dory reads there on purpose over Nexus (this path; a core load stops earlier, in `core_load`)
+    if crate::e200::NEXUS_RESERVED_OK_5777C.iter().any(|&(lo, hi)| lo <= a && a + n <= hi) {
+        return false;
+    }
+    if strict_fake() {
+        panic!("G9568: a {what} at {a:#010x}, a reserved offset (no register in the SVD): Dory should go around it");
+    }
+    true
+}
 
 /// G9564: the CSE slot is G4: Dory refuses it before the probe, so reaching the fake there means a path around
 /// the gate. In tests a stop; otherwise a bus error

@@ -189,7 +189,7 @@ protocols_files = [\"irq.toml\"]
 \"A\" = { fields = [\"FCCU.NCF_S1.B10\"] }
 \"B\" = { fields = [\"FCCU.NCF_S1.B0\"] }
 \"C\" = { fields = [\"FCCU.CFG.B13\"] }
-\"D\" = { fields = [\"PCU.GAP.E\"] }
+\"D\" = { fields = [\"DSPI_A.TCR.E\"] }
 \"E\" = { fields = [\"INTC.IACKR_PRC0.INTVEC\"] }
 ");
     w("intc-hw/svd/nxp/MPC5777C.svd", b"<peripheral>
@@ -230,12 +230,12 @@ protocols_files = [\"irq.toml\"]
 </registers>
 </peripheral>
 <peripheral>
-<name>PCU</name>
-<baseAddress>0xFFF50000</baseAddress>
+<name>DSPI_A</name>
+<baseAddress>0xFFF90000</baseAddress>
 <registers>
 <register>
-<name>GAP</name>
-<addressOffset>0x4</addressOffset>
+<name>TCR</name>
+<addressOffset>0x8</addressOffset>
 <size>32</size>
 <resetValue>0x00000000</resetValue>
 <fields>
@@ -1478,15 +1478,26 @@ fn e200z7_reads_go_around_reserved_offsets() {
     assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
     let all = format!("{}{}", o.stdout, o.stderr);
     assert!(all.contains("read around 1 reserved word") && all.contains("0xfffc000c (FLEXCAN_A)"), "{all}");
-    // --raw does read it: the fake's Nexus bus-errors there, as the bus would
+    // --raw does read it: the strict fake stops on the access (G9568), which shows it was made
     let o = dory(&["e200", "peek", "0xfffc0000", "8", "--raw", "--fake", "e200z7", "--khz", "1000"]);
     assert_ne!(o.code, 0);
-    assert!(o.stderr.contains("0xfffc000c") && !o.stderr.contains("panicked"), "{}", o.stderr);
+    assert!(o.stderr.contains("G9568: a read at 0xfffc000c"), "{}", o.stderr);
     let o = dory(&["e200", "peek", "0xfffc0000", "8", "--view", "bypass", "--fake", "e200z7", "--khz", "1000", "--json"]);
     assert_ne!(o.code, 0);
     assert!(o.stdout.contains("G9566") && !o.stderr.contains("panicked"), "{}{}", o.stdout, o.stderr);
     let o = dory(&["e200", "peek", "0xfffc0000", "3", "--view", "bypass", "--fake", "e200z7", "--khz", "1000"]);
     assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+}
+
+/// G9568: `poke` and `load` refuse a range with a reserved word in it unless --raw (a core store there can machine-check
+/// the part, P461); the strict fake panics on any whole-reserved-word access, so no panic means none was made
+#[test]
+fn e200z7_writes_refuse_reserved_offsets() {
+    for args in [&["e200", "poke", "0xfffc0008", "0", "0"][..], &["e200", "load", "e200-12.bin", "--at", "0xfffc0004"]] {
+        let o = dory(&[args, &["--fake", "e200z7", "--khz", "1000", "--json"]].concat());
+        assert_ne!(o.code, 0, "{args:?}");
+        assert!(o.stdout.contains("G9568") && o.stdout.contains("0xfffc000c (FLEXCAN_A)") && !o.stderr.contains("panicked"), "{args:?}: {}{}", o.stdout, o.stderr);
+    }
 }
 
 /// G9564: the CSE is never read on the MPC5777C: `intc`/`periph --survey` with a model that has it leave it out by

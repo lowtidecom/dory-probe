@@ -662,6 +662,11 @@ pub fn reserved_5777c(addr: u32, len: u32) -> Vec<(u32, u32)> {
     out
 }
 
+/// G9568: the reserved words Dory reads on purpose, over Nexus only (never the core): `etpu profile`'s 6-word burst a
+/// block (CPSSR_A, CPSSR_B, two reserved, CSSR_A, CSSR_B; ETPU_C has no engine B, so its B words are reserved too),
+/// run on the board since G8364 (PL1, 3 boots on stock and P210, nothing halted)
+pub const NEXUS_RESERVED_OK_5777C: &[(u32, u32)] = &[(0xC3FC_0288, 0xC3FC_0290), (0xFFE0_0284, 0xFFE0_0290), (0xFFE0_0294, 0xFFE0_0298)];
+
 /// For `n` words from `addr` (word aligned): true where the whole word is reserved ([`reserved_5777c`]), and the
 /// block it's in. A word with any documented byte is read as a word
 pub fn reserved_words_5777c(addr: u32, n: usize) -> Vec<Option<&'static str>> {

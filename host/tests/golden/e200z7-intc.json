@@ -589,7 +589,7 @@
         {
           "enables": [
             [
-              "PCU.GAP.E",
+              "DSPI_A.TCR.E",
               null
             ]
           ],
