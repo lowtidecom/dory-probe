@@ -1571,6 +1571,24 @@ e200 etpu go --engine c
     assert_eq!(o.stderr.matches(w).count(), 1, "{}", o.stderr);
 }
 
+/// G9671: in the fake, Core0's Nexus comes back after an eTPU command in the same session (the OCMD load starts a
+/// Nexus access at its select), as on silicon: NB61's batch, and `etpu status` then `params`, with and without the pin
+#[test]
+fn core0_nexus_after_an_etpu_command() {
+    std::fs::write(fixtures().join("batch-g9671.txt"), "e200 etpu status --engine c --tcr --count 2 --every 0
+e200 etpu halt --engine c
+e200 etpu status --engine c --tcr --count 2 --every 0
+e200 etpu go --engine c
+e200 etpu params 0 --engine c
+e200 etpu status --engine c --tcr --count 2 --every 0
+").unwrap();
+    for each in ["--khz 1000", "--tap-enable GP8 --khz 1000"] {
+        let o = dory(&["batch", "batch-g9671.txt", "--fake", "e200z7", "--each", each]);
+        assert_eq!(o.code, 0, "{each}: {}{}", o.stdout, o.stderr);
+        assert_eq!(o.stdout.matches("moved between").count(), 3, "{each}: {}", o.stdout);
+    }
+}
+
 /// G9665: `etpu params --map` names the frame by the map's function number, and the globals, with no header
 #[test]
 fn etpu_params_names_from_the_map() {

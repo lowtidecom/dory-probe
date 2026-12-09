@@ -2011,6 +2011,9 @@ impl FakeE200 {
                             f.pcfifo_tmp = f.pcfifo_ptr;
                         }
                         f.ocmd = v as u16 & 0x3FF;
+                        // an OCMD load starts a Nexus register access over at its select (G9671): a DR update
+                        // left from a Pause-DR hand-off (to an eTPU or other Nexus client) isn't half an access
+                        f.nexus_sel = None;
                     });
                 } else {
                     self.jtagc_ir = v & 0x1F;

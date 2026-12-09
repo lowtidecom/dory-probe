@@ -2545,7 +2545,7 @@ fn angle_mode_warning(ctx: &mut Ctx) -> Result<(), Fail> {
         return Ok(());
     }
     ctx.warn(format!(
-        "this map's image runs {} (angle mode): while the engine is halted it serves no tooth, so CRANK loses sync and doesn't get it back on go by itself. NB59 on AN4907's rig (G9662): eng_pos_state 3 before a halt under a second, 1 two seconds after go (CRANK error TIMEOUT|STALL), 2 at five seconds. TCR1 keeps counting at full rate through the halt; TCR2, the angle clock, all but stops with no teeth and restarts from 0 after go (NB61, G9670)",
+        "this map's image runs {} (angle mode): while the engine is halted it serves no tooth, so CRANK loses sync and doesn't get it back on go by itself. NB59 on AN4907's rig (G9662): eng_pos_state 3 before a halt under a second, 1 two seconds after go (CRANK error TIMEOUT|STALL), 2 at five seconds. TCR1 keeps counting through the halt (NB61, G9670), so time-based channels see the halt as lost time: a match due in it is served late, after go. TCR2 through a halt is untested (on that rig its teeth come from the halted engine)",
         angle.join(" and ")
     ));
     Ok(())
@@ -2652,8 +2652,8 @@ pub fn etpu_status(ctx: &mut Ctx) -> Result<(), Fail> {
 
 /// G9669: an engine's TCR1/TCR2 from the host-visible TB1R/TB2R, over Core0's Nexus, nothing halted. Offsets from the
 /// pinned SVD (hw/svd f374af8: ETPU_AB TB1R_ENG1 +0x24, TB2R_ENG1 +0x28, TB1R_ENG2 +0x44, TB2R_ENG2 +0x48; ETPU_C
-/// +0x24/+0x28). The RM Rev. 8 Table 37-5 text extract shows them a word later (+0x2C/+0x30): the table extraction
-/// slide, not the part (and `etpu regs` reads them there too). The time bases are 24 bits. SIU_HLT1 first: a halted
+/// +0x24/+0x28), as RM Rev. 8 has them (Table 37-5, PDF page 1515; §37.8.2). A text extract of that table shows them a
+/// row later (+0x2C/+0x30): the extraction slide, not the manual (and `etpu regs` reads them there too). The time bases are 24 bits. SIU_HLT1 first: a halted
 /// eTPU block bus-errors a read
 fn etpu_tcr_read(o: &mut O, k: &str, count: usize, every: std::time::Duration) -> Result<Vec<(f64, u32, u32)>, Fail> {
     use dory_probe::e200_nexus::Size;

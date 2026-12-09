@@ -58,8 +58,9 @@ set NCF 9. The catch is the freeze, held for the rest of the batch after any hal
 
 Angle-mode eTPU code. Halting an engine that runs CRANK or CAM costs the engine its sync, and `go` doesn't bring it
 back. On the AN4907 rig CRANK was in full sync before a halt of under a second, dropped to SEEK two seconds after
-`go` (TIMEOUT and STALL set), and was only at PRE_FULL_SYNC five seconds on. Whether TCR1/TCR2 keep counting through
-the halt I haven't measured. With a `--map` that has CRANK or CAM in it, Dory says this once. Also note that `etpu
+`go` (TIMEOUT and STALL set), and was only at PRE_FULL_SYNC five seconds on. TCR1 keeps counting through the halt at
+its normal rate (NB61), so the time-based channels see the halt as lost time: a match that came due during it gets
+served late, after `go`. TCR2 is untested, as on that rig the crank teeth come from the halted engine itself. With a `--map` that has CRANK or CAM in it, Dory says this once. Also note that `etpu
 regs` writes a nonce into the serviced channel's frame to find it, so it isn't read-only.
 
 ## What it won't do, and why
@@ -87,6 +88,6 @@ and holds each output to the lines in `smoke.expect`. A mismatch names the comma
 The numbers and claims above, by GAPS/DORY-NEXT row: MIDR and PFCR1 G9529; `cores` G9535; `boot` G9661, `--dis`
 G9663; safety names G9570, `--armed` and stock's FCCU G9563, G9565; reads moving the eTPU G9406, G9410, G9415,
 G9416, no bus-priority knob G9418; freeze TR1, G8376; NCF 9 G9569, G9573, G9574, rate G9660, warning G9571;
-`batch` G9572 (NB56); rise log G9575, G9668; angle-mode halts G9662 (NB59), G9664; `params --map` G9665; the `etpu regs` nonce is
+`batch` G9572 (NB56); rise log G9575, G9668; angle-mode halts G9662 (NB59), G9664, G9670 (NB61); `params --map` G9665; the `etpu regs` nonce is
 in its help; SIU_HLT1 and the eTPU G9525, G9539; NCF 20 G9526; reserved offsets G9566, G9568; CSE G9564;
 REACM2 G9537; `--no-bus` G9521, G9532, G9560; smoke check G9666.
