@@ -129,6 +129,7 @@ impl<J: Jtag> Once<J> {
     /// With [`Size::Double`] `n` is even, and words come in address order.
     pub fn nexus_read_words(&mut self, addr: u32, n: usize, size: Size) -> Result<Vec<u32>, Error> {
         self.bus_ok("nexus_read_words")?;
+        self.g4_ok(addr, 4 * n as u64, "nexus_read_words")?;
         let w = size.words();
         if !addr.is_multiple_of(4 * w as u32) || !n.is_multiple_of(w) {
             return Err(err(format!("{addr:#010x}, {n} words: not aligned to the access size")));
@@ -192,6 +193,9 @@ impl<J: Jtag> Once<J> {
     /// round trips, 4.4 ms for seven words on the DEVB). A word whose RWCS didn't have DV yet is read again alone
     pub fn nexus_read_each(&mut self, addrs: &[u32]) -> Result<Vec<u32>, Error> {
         self.bus_ok("nexus_read_each")?;
+        for a in addrs {
+            self.g4_ok(*a, 4, "nexus_read_each")?;
+        }
         if addrs.iter().any(|a| a & 3 != 0) {
             return Err(err("a word read that isn't word aligned"));
         }
@@ -256,6 +260,7 @@ impl<J: Jtag> Once<J> {
     /// reinterpreted: where a byte or halfword sits in RWD is what SW37 measures (G9167). `write`: RWD's value, raw
     pub fn nexus_sub_raw(&mut self, addr: u32, bytes: u32, write: Option<u32>) -> Result<u32, Error> {
         self.bus_ok("nexus_sub_raw")?;
+        self.g4_ok(addr, bytes as u64, "nexus_sub_raw")?;
         let sz = match bytes {
             1 => 0,
             2 => 1 << 27,
@@ -284,6 +289,7 @@ impl<J: Jtag> Once<J> {
     /// after its data: DV still set means the write hadn't finished, and the rest go one at a time.
     pub fn nexus_write_words(&mut self, addr: u32, words: &[u32], size: Size) -> Result<(), Error> {
         self.bus_ok("nexus_write_words")?;
+        self.g4_ok(addr, 4 * words.len() as u64, "nexus_write_words")?;
         let w = size.words();
         if !addr.is_multiple_of(4 * w as u32) || !words.len().is_multiple_of(w) {
             return Err(err(format!("{addr:#010x}, {} words: not aligned to the access size", words.len())));
@@ -605,6 +611,11 @@ impl<J: Jtag> Once<J> {
     pub fn nexus_sample_engine(&mut self, blocks: &[(u32, usize)], count: u32, gap_us: u32) -> Option<Result<Samples, Error>> {
         if let Err(e) = self.bus_ok("nexus_sample_engine") {
             return Some(Err(e));
+        }
+        for (a, n) in blocks {
+            if let Err(e) = self.g4_ok(*a, 4 * *n as u64, "nexus_sample_engine") {
+                return Some(Err(e));
+            }
         }
         self.j.bulk(&[])?.ok()?;
         Some(sample_engine(self, blocks, count, gap_us))
@@ -1044,6 +1055,35 @@ mod tests {
     fn the_z7_fake_stops_on_a_560xb_address() {
         let mut o = z7();
         let _ = o.nexus_read_words(crate::e200_debug::RGM_FES, 1, Size::Word);
+    }
+
+    /// G9564: a CSE access is refused in the Once layer before any scan, every entry point; a raw RWA/RWCS access
+    /// around them reaches the fake, which stops (the backstop for paths that skip the entry points)
+    #[test]
+    fn the_cse_is_refused_before_the_probe() {
+        let mut o = z7();
+        for r in [
+            o.nexus_read_words(0xFFF1_4004, 1, Size::Word).map(|_| ()),
+            o.nexus_read_words(0xFFF1_3FFC, 2, Size::Word).map(|_| ()),
+            o.nexus_read_each(&[0xC3F9_0004, 0xFFF1_7FFC]).map(|_| ()),
+            o.nexus_write_words(0xFFF1_4000, &[0], Size::Word),
+            o.nexus_sub_raw(0xFFF1_4010, 1, None).map(|_| ()),
+        ] {
+            assert!(matches!(&r, Err(Error::Refused(m)) if m.contains("G9564")), "{r:?}");
+        }
+        o.nexus_read_words(0xFFF1_3FFC, 1, Size::Word).map(|_| ()).or_else(|e| if matches!(e, Error::Refused(_)) { Err(e) } else { Ok(()) }).expect("control: the word before the CSE isn't refused");
+        o.halt().unwrap();
+        assert!(matches!(o.read_words(0xFFF1_4000, 1), Err(Error::Refused(_))));
+        assert!(matches!(o.write32_mem(0xFFF1_4000, 0), Err(Error::Refused(_))));
+    }
+
+    #[test]
+    #[should_panic(expected = "G9564: a read at 0xfff14004 in the CSE")]
+    fn the_z7_fake_stops_on_a_cse_access_around_the_gate() {
+        let mut o = z7();
+        o.nexus_write(reg::RWA, 0xFFF1_4004).unwrap();
+        let _ = o.nexus_write(reg::RWCS, rwcs::AC | rwcs::SZ_WORD | 1 << rwcs::CNT_SHIFT);
+        let _ = o.nexus_read(reg::RWD);
     }
 
     /// G9539: the z7 fake stops on a read of a block its SIU_HLT1 bit halts, here REACM2 under ETPUC (it has no bit of

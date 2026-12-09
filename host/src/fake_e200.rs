@@ -833,7 +833,7 @@ impl FakeE200 {
 
     fn load(&mut self, a: u32, n: u32) -> Option<u32> {
         if self.z7 {
-            if !on_map_5777c(a, n, "read") || self.halted_5777c(a, "read").is_some() {
+            if !on_map_5777c(a, n, "read") || self.halted_5777c(a, "read").is_some() || cse_5777c(a, "read") {
                 return None;
             }
             if self.mpu_refused.iter().any(|&(lo, hi)| (lo..hi).contains(&a)) {
@@ -970,7 +970,7 @@ impl FakeE200 {
 
     fn store(&mut self, a: u32, n: u32, v: u32) -> bool {
         if self.z7 {
-            if !on_map_5777c(a, n, "write") || self.halted_5777c(a, "write").is_some() {
+            if !on_map_5777c(a, n, "write") || self.halted_5777c(a, "write").is_some() || cse_5777c(a, "write") {
                 return false;
             }
             if let Some(ok) = self.c55_store(a, n, v) {
@@ -2335,6 +2335,19 @@ const MEMORY_5777C: &[(u32, u32, &str)] = &[
     (0xC3FC_8000, 0xC3FD_8000, "eTPU_A/B parameter RAM, its mirror and code RAM"),
     (0xFFE0_8000, 0xFFE1_4000, "eTPU_C parameter RAM, its mirror and code RAM"),
 ];
+
+/// G9564: the CSE slot is G4: Dory refuses it before the probe, so reaching the fake there means a path around
+/// the gate. In tests a stop; otherwise a bus error
+fn cse_5777c(a: u32, what: &str) -> bool {
+    let (lo, hi) = crate::e200::CSE_5777;
+    if !(lo..hi).contains(&a) {
+        return false;
+    }
+    if strict_fake() {
+        panic!("G9564: a {what} at {a:#010x} in the CSE, which Dory never touches (G4)");
+    }
+    true
+}
 
 /// In tests (cfg(test), or DORY_FAKE_STRICT as tests/cli.rs sets it) the z7 fake stops where the chip would only
 /// bus-error or machine-check, so a test sees Dory going there (G9534, G9539)

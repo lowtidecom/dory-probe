@@ -74,7 +74,13 @@ pub struct Model {
     pub name_gates: BTreeSet<String>,
     /// the blocks in `halt_gate` from [`RM_CLOCK_GATES`]: no SIU_HLTn field of their own, and no gate in the model
     pub rm_gates: BTreeSet<String>,
+    /// blocks taken out of the model because Dory never touches them on this part ([`NEVER_5777C`]), with why
+    pub never: BTreeMap<String, String>,
 }
+
+/// Blocks Dory never reads or writes on the MPC5777C, whatever the model lists (G4): taken out of the model at load,
+/// so `intc`, `periph` and `audit` leave them out by name. The Once layer refuses the CSE slot too (G9564)
+pub const NEVER_5777C: &[(&str, &str)] = &[("CSE", "the crypto engine, G4: never read or written (G9564)")];
 
 /// Blocks with no SIU_HLTn field of their own that run on another block's clock, so that block's bit halts them too:
 /// (block, gate, where the RM says so). Used only where the model gives the block no gate (G9537)
@@ -303,6 +309,17 @@ pub fn load(hw: &Path, part: &str) -> Result<Model, String> {
             // (counted where it decides a read: `name_gates` is what the audit and the survey report)
             m.halt_gate.insert(b.clone(), f.clone());
             m.name_gates.insert(b);
+        }
+    }
+    if device.eq_ignore_ascii_case("MPC5777C") {
+        for (b, why) in NEVER_5777C {
+            if m.regs.keys().any(|k| block_of(k) == *b) {
+                m.regs.retain(|k, _| block_of(k) != *b);
+                m.rules.retain(|r| block_of(&r.key) != *b);
+                m.halt_gate.remove(*b);
+                m.name_gates.remove(*b);
+                m.never.insert(b.to_string(), why.to_string());
+            }
         }
     }
     // a block with no SIU_HLTn field of its own is halted by the bit of the block whose clock it runs on (the RM's)
@@ -854,6 +871,112 @@ mod tests {
         assert_eq!(t("R.Z==0 || R.A==0"), None);
         assert_eq!(t("stored:R.C==R.C"), Some(true));
         assert_eq!(t("R.C==0x4"), Some(true));
+    }
+}
+
+/// G9564: the fake's halt map (scripts/map_5777c_from_svd.py, from dulse's model) and Dory's own gates resolve each
+/// block the same way. A toy model is built from the generated table: each `transition` and `requires` gate given
+/// as the model gives it, the `name` and `rm` ones not given at all, plus a CSE with a gate of its own. `load` has to
+/// find every gate, from the same source, and leave the CSE out
+#[cfg(test)]
+mod halt_map_agrees {
+    use super::*;
+    use crate::fake_map_5777c::{HALTS_5777C, HALT_SOURCES_5777C};
+
+    #[test]
+    fn load_resolves_every_generated_gate_the_same_way() {
+        let siu = 0xC3F9_0000u32;
+        // each gate field's word and bit, from the block's own HALTS entry (same order as its gate list)
+        let mut fields: BTreeMap<String, (u32, u32)> = BTreeMap::new();
+        for (b, gs, _) in HALT_SOURCES_5777C {
+            let (_, _, conds, _) = HALTS_5777C.iter().find(|h| h.3 == *b).unwrap_or_else(|| panic!("{b}: in the sources, not the map"));
+            assert_eq!(conds.len(), gs.len(), "{b}");
+            for (g, (w, m)) in gs.iter().zip(conds.iter()) {
+                let old = fields.insert(g.to_string(), (*w, *m));
+                assert!(old.is_none() || old == Some((*w, *m)), "{g}: two places");
+            }
+        }
+        fields.entry("SIU.HLT1.CSE".into()).or_insert((0xC3F9_09A4, 1 << 28));
+        let reg = |name: &str, off: u32, fs: &[(String, u32)]| {
+            let f: String = fs.iter().map(|(n, b)| format!("<field>
+<name>{n}</name>
+<bitOffset>{b}</bitOffset>
+<bitWidth>1</bitWidth>
+</field>
+")).collect();
+            format!("<register>
+<name>{name}</name>
+<addressOffset>{off:#x}</addressOffset>
+<size>32</size>
+<resetValue>0x00000000</resetValue>
+<fields>
+{f}</fields>
+</register>
+")
+        };
+        let mut svd = String::new();
+        let mut siu_regs = String::new();
+        for (w, r) in [(0xC3F9_09A4u32, "HLT1"), (0xC3F9_09BC, "HLT2")] {
+            let fs: Vec<(String, u32)> = fields.iter().filter(|(_, (a, _))| *a == w).map(|(g, (_, m))| (g.rsplit('.').next().unwrap().to_string(), m.trailing_zeros())).collect();
+            siu_regs += &reg(r, w - siu, &fs);
+        }
+        svd += &format!("<peripheral>
+<name>SIU</name>
+<baseAddress>{siu:#x}</baseAddress>
+<registers>
+{siu_regs}</registers>
+</peripheral>
+");
+        let mut blocks: Vec<(&str, u32)> = HALT_SOURCES_5777C.iter().map(|(b, _, _)| (*b, HALTS_5777C.iter().find(|h| h.3 == *b).unwrap().0)).collect();
+        blocks.push(("CSE", crate::e200::CSE_5777.0));
+        for (b, base) in &blocks {
+            svd += &format!("<peripheral>
+<name>{b}</name>
+<baseAddress>{base:#x}</baseAddress>
+<registers>
+{}</registers>
+</peripheral>
+", reg("R", 0, &[("F".into(), 0)]));
+        }
+        let mut proto = String::from("[field_constraints]
+\"CSE.R.F\" = { requires = \"SIU.HLT1.CSE==0\" }
+");
+        for (b, gs, s) in HALT_SOURCES_5777C {
+            match *s {
+                "requires" => proto += &format!("\"{b}.R.F\" = {{ requires = \"{}==0\" }}
+", gs[0]),
+                "transition" | "name" | "rm" => {}
+                x => panic!("{b}: source {x}"),
+            }
+        }
+        for (b, gs, s) in HALT_SOURCES_5777C {
+            if *s == "transition" {
+                proto += &format!("[peripherals.{b}]
+transitions = [{{ to = \"Halted\", on = \"write {}\" }}]
+", gs.iter().map(|g| format!("{g}=1")).collect::<Vec<_>>().join(" && "));
+            }
+        }
+        let d = std::env::temp_dir().join(format!("dory-g9564-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("svd/nxp")).unwrap();
+        std::fs::write(d.join("mpc5777c.protocols.toml"), "device = \"MPC5777C\"
+protocols_files = [\"m.toml\"]
+").unwrap();
+        std::fs::write(d.join("m.toml"), proto).unwrap();
+        std::fs::write(d.join("svd/nxp/MPC5777C.svd"), svd).unwrap();
+        let m = load(&d, "mpc5777c");
+        let _ = std::fs::remove_dir_all(&d);
+        let m = m.unwrap();
+        for (b, gs, s) in HALT_SOURCES_5777C {
+            assert_eq!(m.halt_gate.get(*b).map(String::as_str), Some(gs.join(" && ").as_str()), "{b} ({s})");
+            assert_eq!(m.name_gates.contains(*b), *s == "name", "{b}: name gate");
+            assert_eq!(m.rm_gates.contains(*b), *s == "rm", "{b}: rm gate");
+        }
+        assert_eq!(m.halt_gate.len(), HALT_SOURCES_5777C.len(), "Dory gates a block the map doesn't");
+        // the never-touched blocks: out of Dory's model, and out of the fake's map
+        for (b, _) in NEVER_5777C {
+            assert!(m.never.contains_key(*b) && !m.regs.keys().any(|k| block_of(k) == *b) && !m.halt_gate.contains_key(*b), "{b}");
+            assert!(!HALTS_5777C.iter().any(|h| h.3 == *b), "{b} in the fake's map");
+        }
     }
 }
 

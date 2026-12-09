@@ -4503,6 +4503,15 @@ fn hlt1_now(j: &mut J) -> Result<u32, Fail> {
     Ok(h)
 }
 
+/// "; left out ...: CSE" for a model that had blocks taken out (`e200_audit::NEVER_5777C`, G9564), else nothing
+fn left_out(m: &dory_probe::e200_audit::Model) -> String {
+    if m.never.is_empty() {
+        String::new()
+    } else {
+        format!("; left out, never read on this part (G4, G9564): {}", m.never.keys().cloned().collect::<Vec<_>>().join(" "))
+    }
+}
+
 pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
     use dory_probe::e200_etpu_params as ep;
     use dory_probe::e200_multi::on_core;
@@ -5363,12 +5372,18 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
             return Err(Fail::usage(format!("periph: --skip {b}: no such block in the SVD")));
         }
         regs.extend(m.regs.keys().filter(|k| !skip.contains(&au::block_of(k).to_ascii_uppercase()) && !SURVEY_LEFT_OUT.contains(&au::block_of(k))).cloned());
+        for (b, why) in &m.never {
+            ctx.say(format!("{b}: left out, {why}"));
+        }
         for b in SURVEY_LEFT_OUT.iter().filter(|b| m.regs.keys().any(|k| au::block_of(k) == **b)) {
             ctx.say(format!("{b}: left out, the password block (SV43 read PASS_CIN0 and got a bus error); `periph {b}` reads it by name"));
         }
     }
     for n in names.split(',').map(str::trim).filter(|n| !n.is_empty()) {
         let u = n.to_ascii_uppercase();
+        if let Some(why) = m.never.get(au::block_of(&u)) {
+            return Err(Fail::new("refused_by_policy", format!("periph: {n}: {} is left out on this part, {why}", au::block_of(&u))));
+        }
         let hit: Vec<String> = m.regs.keys().filter(|k| k.to_ascii_uppercase() == u || au::block_of(k).to_ascii_uppercase() == u).cloned().collect();
         if hit.is_empty() {
             let blocks: BTreeSet<&str> = m.regs.keys().map(|k| au::block_of(k)).filter(|b| b.to_ascii_uppercase().contains(u.split('.').next().unwrap_or(""))).collect();
@@ -5761,12 +5776,13 @@ pub fn audit(ctx: &mut Ctx) -> Result<(), Fail> {
         k("Unreadable")
     ));
     ctx.say(format!(
-        "read {} words over Nexus ({} bus errors), the core {}; {:.1} s{}",
+        "read {} words over Nexus ({} bus errors), the core {}; {:.1} s{}{}",
         rep.words_read,
         rep.words_failed,
         if core_halted { "halted" } else { "running" },
         secs,
-        if rep.halted_blocks.is_empty() { String::new() } else { format!("; not read, halted by their SIU_HLTn bit: {}", rep.halted_blocks.join(" ")) }
+        if rep.halted_blocks.is_empty() { String::new() } else { format!("; not read, halted by their SIU_HLTn bit: {}", rep.halted_blocks.join(" ")) },
+        left_out(&m)
     ));
     if !rep.failed_blocks.is_empty() {
         ctx.say(format!("bus errors by block: {}", rep.failed_blocks.iter().map(|(b, n)| format!("{b} {n}")).collect::<Vec<_>>().join(", ")));
@@ -5954,8 +5970,9 @@ pub fn intc(ctx: &mut Ctx) -> Result<(), Fail> {
         }
         let n_failed = failed.iter().filter(|a| !(ic::BASE..ic::BASE + 0x240).contains(*a)).count();
         ctx.say(format!(
-            "enables: {} words read{}{}{}{}",
+            "enables: {} words read{}{}{}{}{}",
             n_enable_words - n_failed,
+            model.as_ref().map(|(m, _)| left_out(m)).unwrap_or_default(),
             if halted_blocks.is_empty() { String::new() } else { format!("; not read, halted by their SIU_HLTn bit: {}", halted_blocks.iter().cloned().collect::<Vec<_>>().join(" ")) },
             if fb.is_empty() { String::new() } else { format!("; bus errors: {}", fb.iter().map(|(b, n)| format!("{b} {n}")).collect::<Vec<_>>().join(", ")) },
             if refused.is_empty() { String::new() } else { format!("; not read, a read has side effects: {}", refused.iter().cloned().collect::<Vec<_>>().join(" ")) },

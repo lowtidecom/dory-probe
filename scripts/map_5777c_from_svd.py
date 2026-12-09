@@ -65,6 +65,7 @@ for reg in byname['SIU'].iter('register'):
         for f in reg.iter('field'):
             fields[f"SIU.{reg.findtext('name')}.{f.findtext('name')}"] = (a, 1 << int(f.findtext('bitOffset')))
 gates = {}
+gsrc = {}
 for t in tables:
     for per, v in t.get('peripherals', {}).items():
         for tr in (v.get('transitions', []) if isinstance(v, dict) else []):
@@ -73,16 +74,26 @@ for t in tables:
                 fs = [x.strip() for x in on[6:].split('&&')]
                 if all(x.endswith('=1') and x[:-2] in fields for x in fs):
                     gates[per] = [x[:-2] for x in fs]
+                    gsrc[per] = 'transition'
 for txt in texts:
     for m in re.finditer(r'"([A-Z0-9_]+)\.[A-Z0-9_.]+" = \{[^}\n]*requires = "(SIU\.HLT[12]\.[A-Z0-9]+)==0"', txt):
-        if m.group(2) in fields:
-            gates.setdefault(m.group(1), [m.group(2)])
+        if m.group(2) in fields and m.group(1) not in gates:
+            gates[m.group(1)] = [m.group(2)]
+            gsrc[m.group(1)] = 'requires'
 for name in byname:
     if name not in gates:
         for f in fields:
             if f.rsplit('.', 1)[1].lower() == name.lower() and name != 'SIU':
                 gates[name] = [f]
-gates.setdefault('REACM2', ['SIU.HLT1.ETPUC'])
+                gsrc[name] = 'name'
+if 'REACM2' not in gates:
+    gates['REACM2'] = ['SIU.HLT1.ETPUC']
+    gsrc['REACM2'] = 'rm'
+# never touched on this part (Dory's e200_audit::NEVER_5777C): out of the map, the fake stops on the CSE anyway
+NEVER = ['CSE']
+for b in NEVER:
+    gates.pop(b, None)
+    gsrc.pop(b, None)
 extra = {'ETPU_AB': [(0xC3FC8000, 0xC3FD8000)], 'ETPU_C': [(0xFFE08000, 0xFFE14000)]}
 print()
 print("/// (start, end, the SIU_HLTn words and bits that, all set, halt it, the block): from dulse's model (G9539)")
@@ -98,4 +109,15 @@ for name in sorted(gates):
     conds = ', '.join(f'(0x{fields[g][0]:08X}, 0x{fields[g][1]:08X})' for g in gates[name])
     for lo, hi in rs:
         print(f'    (0x{lo:08X}, 0x{hi:08X}, &[{conds}], "{name}"),')
+print('];')
+
+print()
+print('/// (block, its gate fields, where the gate came from: a Halted `transition` or a `requires` rule in the model, an')
+print("/// SIU_HLTn field with the block's `name`, or the `rm` table): the same order Dory's e200_audit::load resolves")
+print('/// them in, and a test holds the two to each other (G9564)')
+print("pub const HALT_SOURCES_5777C: &[(&str, &[&str], &str)] = &[")
+for name in sorted(gates):
+    if name in byname:
+        gs = ', '.join(f'"{g}"' for g in gates[name])
+        print(f'    ("{name}", &[{gs}], "{gsrc[name]}"),')
 print('];')

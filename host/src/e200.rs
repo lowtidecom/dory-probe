@@ -628,6 +628,11 @@ pub fn set_no_bus(why: Option<String>) {
     NO_BUS.with(|n| *n.borrow_mut() = why);
 }
 
+/// The MPC5777C's CSE: its 16 KB bridge slot (the pinned SVD's CSE at 0xFFF1_4000; the RM's Table 2-1 text extract
+/// slides the module column a row and shows MPU_1 there, but INTC at 0xFFF4_8000 reads right on the board, so the
+/// SVD's is the map). G4: never read or written (G9564)
+pub const CSE_5777: (u32, u32) = (0xFFF1_4000, 0xFFF1_8000);
+
 pub fn no_bus() -> Option<String> {
     NO_BUS.with(|n| n.borrow().clone())
 }
@@ -890,6 +895,16 @@ impl<J: Jtag> Once<J> {
             self.resume()?;
         }
         r
+    }
+
+    /// G9564: Err (Refused) for an access that touches the MPC5777C's CSE slot ([`CSE_5777`]), on a core with
+    /// EDBSR (the e200z759n3: the MPC5777C's). The CSE is G4, never read or written by Dory, whatever the command
+    pub fn g4_ok(&self, addr: u32, bytes: u64, what: &str) -> Result<(), Error> {
+        let (lo, hi) = CSE_5777;
+        if self.has_edbsr() && (addr as u64) < hi as u64 && addr as u64 + bytes.max(1) > lo as u64 {
+            return Err(Error::Refused(format!("{what} at {addr:#010x}: Dory never reads or writes the CSE ({lo:#010x}-{:#010x}) on an MPC5777C (G4, G9564)", hi - 1)));
+        }
+        Ok(())
     }
 
     /// Err (Refused) when [`NO_BUS`] is set: `what` is the access asked for. Under DORY_FAKE_STRICT (tests/cli.rs)
@@ -1208,6 +1223,7 @@ impl<J: Jtag> Once<J> {
     /// (unmapped, or SRAM whose ECC was never written) comes back as the exception error.
     pub fn read_words(&mut self, addr: u32, n: usize) -> Result<Vec<u32>, Error> {
         self.bus_ok("read_words")?;
+        self.g4_ok(addr, 4 * n as u64, "read_words")?;
         if n >= crate::e200_fast::MIN_WORDS {
             if let Some(r) = crate::e200_fast::read_words(self, addr, n) {
                 return r;
@@ -1219,6 +1235,7 @@ impl<J: Jtag> Once<J> {
     /// [`Once::read_words`] one instruction at a time through CMSIS-DAP, whatever the probe
     pub fn read_words_slow(&mut self, addr: u32, n: usize) -> Result<Vec<u32>, Error> {
         self.bus_ok("read_words_slow")?;
+        self.g4_ok(addr, 4 * n as u64, "read_words_slow")?;
         if addr & 3 != 0 {
             return Err(err(format!("{addr:#010x} isn't word aligned")));
         }
@@ -1250,6 +1267,7 @@ impl<J: Jtag> Once<J> {
 
     pub fn read32_mem(&mut self, addr: u32) -> Result<u32, Error> {
         self.bus_ok("read32_mem")?;
+        self.g4_ok(addr, 4, "read32_mem")?;
         Ok(self.read_words(addr, 1)?[0])
     }
 
@@ -1257,6 +1275,7 @@ impl<J: Jtag> Once<J> {
     /// checked through the OSR the next scan captures
     pub fn write_words(&mut self, addr: u32, words: &[u32]) -> Result<(), Error> {
         self.bus_ok("write_words")?;
+        self.g4_ok(addr, 4 * words.len() as u64, "write_words")?;
         if self.has_edbsr() {
             // peripherals one word at a time: padding to a doubleword reads and rewrites the word next door, which
             // on PIT_MCR is a hole that machine-checks (G8060)
@@ -1273,6 +1292,7 @@ impl<J: Jtag> Once<J> {
     /// [`Once::write_words`] one word at a time through CMSIS-DAP
     pub fn write_words_slow(&mut self, addr: u32, words: &[u32]) -> Result<(), Error> {
         self.bus_ok("write_words_slow")?;
+        self.g4_ok(addr, 4 * words.len() as u64, "write_words_slow")?;
         if addr & 3 != 0 {
             return Err(err(format!("{addr:#010x} isn't word aligned")));
         }
@@ -1316,6 +1336,7 @@ impl<J: Jtag> Once<J> {
 
     pub fn write_words_64(&mut self, addr: u32, words: &[u32]) -> Result<(), Error> {
         self.bus_ok("write_words_64")?;
+        self.g4_ok(addr, 4 * words.len() as u64, "write_words_64")?;
         if addr & 3 != 0 {
             return Err(err(format!("{addr:#010x} isn't word aligned")));
         }
@@ -1404,12 +1425,14 @@ impl<J: Jtag> Once<J> {
 
     pub fn write32_mem(&mut self, addr: u32, v: u32) -> Result<(), Error> {
         self.bus_ok("write32_mem")?;
+        self.g4_ok(addr, 4, "write32_mem")?;
         self.write_words(addr, &[v])
     }
 
     /// Bytes from any address: the aligned words around them, read with e_lwz (big-endian, the core's order)
     pub fn read_bytes(&mut self, addr: u32, len: usize) -> Result<Vec<u8>, Error> {
         self.bus_ok("read_bytes")?;
+        self.g4_ok(addr, len as u64, "read_bytes")?;
         let start = addr & !3;
         let end = (addr as u64 + len as u64 + 3) & !3;
         let n = ((end - start as u64) / 4) as usize;

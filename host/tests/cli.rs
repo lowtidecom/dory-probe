@@ -117,6 +117,25 @@ transitions = [{ to = \"Halted\", on = \"write SIU.HLT1.DSPIA=1\" }]
 </registers>
 </peripheral>
 <peripheral>
+<name>CSE</name>
+<baseAddress>0xFFF14000</baseAddress>
+<registers>
+<register>
+<name>SR</name>
+<addressOffset>0x4</addressOffset>
+<size>32</size>
+<resetValue>0x00000000</resetValue>
+<fields>
+<field>
+<name>BSY</name>
+<bitOffset>0</bitOffset>
+<bitWidth>1</bitWidth>
+</field>
+</fields>
+</register>
+</registers>
+</peripheral>
+<peripheral>
 <name>REACM2</name>
 <baseAddress>0xFFE04000</baseAddress>
 <registers>
@@ -1441,6 +1460,26 @@ fn e200_no_bus_runs_once_commands_and_refuses_the_rest() {
     let z0 = dory(&["e200", "profile", "--samples", "3", "--fake", "e200", "--khz", "1000", "--no-bus"]);
     assert_ne!(z0.code, 0);
     assert!(z0.stderr.contains("a halt for each sample (no PC FIFO on this core): refused under --no-bus"), "{}", z0.stderr);
+}
+
+/// G9564: the CSE is never read on the MPC5777C: `intc`/`periph --survey` with a model that has it leave it out by
+/// name, `periph CSE...` and a plain `peek` there are refused, and nothing panics (no access reached the fake)
+#[test]
+fn e200z7_cse_is_never_read() {
+    for (args, want) in [
+        (&["e200", "intc", "--model", "halt-hw"][..], "left out, never read on this part (G4, G9564): CSE"),
+        (&["e200", "periph", "--survey", "--model", "halt-hw"], "CSE: left out, the crypto engine, G4"),
+    ] {
+        let o = dory(&[args, &["--fake", "e200z7", "--khz", "1000"]].concat());
+        assert_eq!(o.code, 0, "{args:?}: {}{}", o.stdout, o.stderr);
+        assert!(o.stdout.contains(want), "{args:?}: {}", o.stdout);
+    }
+    for args in [&["e200", "periph", "CSE.SR", "--model", "halt-hw"][..], &["e200", "peek", "0xfff14004"]] {
+        let o = dory(&[args, &["--fake", "e200z7", "--khz", "1000", "--json"]].concat());
+        assert_ne!(o.code, 0, "{args:?}");
+        assert!(!o.stderr.contains("panicked"), "{}", o.stderr);
+        assert!(o.stdout.contains("G9564"), "{args:?}: {}", o.stdout);
+    }
 }
 
 /// G9563: `safety --armed` is one read with no writes, so the flags that write or poll are refused with it
