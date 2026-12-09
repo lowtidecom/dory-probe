@@ -226,7 +226,7 @@ pub mod groups {
     /// A probe by serial, or a fake bench
     pub const PROBE: &[Arg] = &[
         opt("--probe", Ty::Text, "SERIAL", "the probe (dory list); needed when more than one is attached"),
-        opt("--fake", Ty::Choice(&["f4", "f4-rst", "f4-live", "f4-bus", "f407", "e200", "e200z7", "e200z7-c1reset", "e200z7-sick", "e200z7-ncf42", "e200z7-vector", "e200z7-intreset", "e200z7-etpuoff", "e200z7-sdmecc", "e200z7-mpu", "e200z7-mpu-all", "bs-t8", "not-arm"]), "BENCH", "a simulated probe and target (src/fake_bench.rs)"),
+        opt("--fake", Ty::Choice(&["f4", "f4-rst", "f4-live", "f4-bus", "f407", "e200", "e200z7", "e200z7-c1reset", "e200z7-sick", "e200z7-ncf42", "e200z7-ncf9", "e200z7-vector", "e200z7-intreset", "e200z7-etpuoff", "e200z7-sdmecc", "e200z7-mpu", "e200z7-mpu-all", "bs-t8", "not-arm"]), "BENCH", "a simulated probe and target (src/fake_bench.rs)"),
         opt("--part", Ty::Text, "NAME", "the part file to use, when the target doesn't pick one (dory parts list)"),
         opt("--parts", Ty::File, "DIR", "part files that add to the built-in set or replace one of it"),
         opt("--tap-enable", Ty::Text, "GPn[=high|low]", "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects, and left driven after (G7399)"),
@@ -367,6 +367,8 @@ pub struct Bench {
     /// this bench raised the TAP-enable pin from an input (PINDRIVE's 'mode before'; true too with firmware that
     /// doesn't say): on an MPC5777C that's JCOMP going up, the debug freeze starting (Q13). Taken by the notice
     pub tap_rose: bool,
+    /// the same, kept for the NCF 9 check at the OnCE attach (G9571); `freeze_notice` takes `tap_rose`
+    pub tap_rose_ncf9: bool,
 }
 
 /// The tap a session keeps on: its ports and bauds, and the host buffer every TAP record lands in
@@ -416,7 +418,7 @@ impl Drop for Bench {
 impl Bench {
     pub fn new(serial: Option<&str>, fake: Option<&str>) -> Bench {
         let t = fake.and_then(dory_probe::fake_bench::bench).map(|t| dory_probe::fake_link::Shared(std::rc::Rc::new(std::cell::RefCell::new(t))));
-        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, flushes: 0, settled: false, tap: None, held: None, tap_enable: None, tap_enable_on: false, tap_release: false, tap_enable_keep: false, tap_enable_bad: None, ops_checked: false, ncf42_warned: false, tap_rose: false }
+        Bench { serial: serial.map(str::to_string), fake_name: fake.map(str::to_string), fake: t, opened: None, keep: false, dap_kept: None, link_kept: None, clocks: BTreeMap::new(), clock_checks: 0, flushes: 0, settled: false, tap: None, held: None, tap_enable: None, tap_enable_on: false, tap_release: false, tap_enable_keep: false, tap_enable_bad: None, ops_checked: false, ncf42_warned: false, tap_rose: false, tap_rose_ncf9: false }
     }
 
     /// A bench that keeps what it opens, for a session
@@ -499,6 +501,7 @@ impl Bench {
     fn raised(&mut self, before: Option<u8>, high: bool) {
         self.tap_enable_on = true;
         self.tap_rose = before != Some(if high { 2 } else { 1 });
+        self.tap_rose_ncf9 = self.tap_rose;
     }
 
     /// Leave the `--tap-enable` pin driven when the command ends (a core left halted); true if there is one

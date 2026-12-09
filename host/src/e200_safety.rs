@@ -155,6 +155,32 @@ fn reactions(r: &Raw, n: u32) -> Vec<String> {
     re
 }
 
+/// G9571: a warning when NCF 9 (SPURIOUS_DEBUG_SSCM_ACTIVATION) is enabled, naming what it would do. Dory's own
+/// JCOMP rises from low set it about 1 time in 37 (NB55, G9569), so on such a part a Dory command can trip it
+pub fn ncf9_warning(r: &Raw) -> Option<String> {
+    (bit(&r.ncf_e, 9) == Some(true)).then(|| {
+        format!(
+            "NCF 9 (SPURIOUS_DEBUG_SSCM_ACTIVATION) is enabled ({}): each rise of JCOMP from low sets it about 1 time in 37 (G9569), so a Dory command can trip it; `dory batch` or `dory serve` raise the pin once for many commands",
+            reactions(r, 9).join(", ")
+        )
+    })
+}
+
+/// G9571: just the words [`ncf9_warning`] needs, NCF 9's enable and reaction (5 Nexus reads, all in word 0)
+pub fn read_ncf9<J: Jtag>(o: &mut Once<J>, f: u32) -> Raw {
+    let mut r = Raw::default();
+    let mut e = vec![];
+    r.ncf_e[0] = rd(o, f + fccu::NCF_E0, &mut e);
+    if r.ncf_e[0].is_some_and(|v| v & 1 << 9 != 0) {
+        r.ncf_toe[0] = rd(o, f + fccu::NCF_TOE0, &mut e);
+        r.irq_alarm_en[0] = rd(o, f + fccu::IRQ_ALARM_EN0, &mut e);
+        r.nmi_en[0] = rd(o, f + fccu::NMI_EN0, &mut e);
+        r.ncfs_cfg[0] = rd(o, f + fccu::NCFS_CFG0, &mut e);
+    }
+    r.errors = e;
+    r
+}
+
 /// FCCU words only `safety --armed` reads (MPC5777CRM Rev. 8 §62.10, offsets from the pinned SVD)
 pub mod fccu_cfg {
     pub const CFG: u32 = 0x08;
@@ -275,6 +301,10 @@ pub fn armed_report(a: &Armed, s: &Safety) -> (Vec<String>, Value) {
         armed.push(json!({"ncf": n, "name": name(n), "reaction": re, "recovery": rec, "eout_sig_en": bit(&a.eout_sig_en, n)}));
     }
     l.insert(l.len() - armed.len(), format!("NCFs enabled: {} ({off} not)", armed.len()));
+    let ncf9 = ncf9_warning(&a.r);
+    if let Some(w) = &ncf9 {
+        l.push(format!("  warning: {w}"));
+    }
     let irc = 16.0e6;
     let mut cmus = vec![];
     for n in 0..a.r.cmu_csr.len() {
@@ -310,7 +340,7 @@ pub fn armed_report(a: &Armed, s: &Safety) -> (Vec<String>, Value) {
     let v = json!({
         "lockstep": a.r.lockstep.map(|v| v & 1 != 0), "fccu_cfg": h(a.cfg), "fccu_cfg_text": cfg, "trans_lock": h(a.trans_lock), "permnt_lock": h(a.permnt_lock),
         "ncf_to": a.r.ncf_to, "cfg_to": a.cfg_to, "cfg_to_ien": a.irq_en.map(|v| v & 1), "ncfs_enabled": armed, "ncfs_not_enabled": off,
-        "cmu": cmus, "erm_cr": a.r.erm_cr.iter().map(|w| h(*w)).collect::<Vec<_>>(), "ecceir": a.ecceir.map(|v| format!("{v:#010x}")), "errors": a.r.errors,
+        "cmu": cmus, "erm_cr": a.r.erm_cr.iter().map(|w| h(*w)).collect::<Vec<_>>(), "ecceir": a.ecceir.map(|v| format!("{v:#010x}")), "errors": a.r.errors, "ncf9_warning": ncf9,
     });
     (l, v)
 }
@@ -467,6 +497,10 @@ pub fn report_with(r: &Raw, s: &Safety, facts: Option<&std::collections::BTreeMa
     if !enabled.is_empty() {
         l.push(format!("  enabled: {}", enabled.iter().map(|e| format!("{} {}", e["ncf"], e["name"].as_str().unwrap_or(""))).collect::<Vec<_>>().join(", ")));
     }
+    let ncf9 = ncf9_warning(r);
+    if let Some(w) = &ncf9 {
+        l.push(format!("  warning: {w}"));
+    }
     // ERM
     let mut erm = vec![];
     for (ch, ear, syn) in &r.erm_ear {
@@ -516,6 +550,7 @@ pub fn report_with(r: &Raw, s: &Safety, facts: Option<&std::collections::BTreeMa
     }
     let hx = |v: Option<u32>| v.map(|v| format!("{v:#010x}"));
     let v = json!({
+        "ncf9_warning": ncf9,
         "lockstep": ls,
         "lockstep_checker": checker.iter().map(|(n, x)| (name(*n), json!(x))).collect::<serde_json::Map<_, _>>(),
         "siu_rsr": hx(r.rsr), "reset_sources": rsr_why,

@@ -67,7 +67,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -130,7 +130,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -181,7 +181,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -250,7 +250,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -355,7 +355,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -406,7 +406,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -481,7 +481,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -532,7 +532,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -583,7 +583,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -664,7 +664,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -715,7 +715,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -766,7 +766,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -817,7 +817,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -868,7 +868,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -931,7 +931,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -994,7 +994,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1075,7 +1075,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1186,7 +1186,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1267,7 +1267,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1354,7 +1354,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1480,7 +1480,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1561,7 +1561,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1708,7 +1708,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1789,7 +1789,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1864,7 +1864,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1921,7 +1921,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -1996,7 +1996,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2059,7 +2059,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2122,7 +2122,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2197,7 +2197,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2260,7 +2260,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2323,7 +2323,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2392,7 +2392,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2467,7 +2467,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2548,7 +2548,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2653,7 +2653,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2734,7 +2734,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2815,7 +2815,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2902,7 +2902,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -2983,7 +2983,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3064,7 +3064,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3145,7 +3145,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3250,7 +3250,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3337,7 +3337,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3388,7 +3388,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3523,7 +3523,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3622,7 +3622,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3721,7 +3721,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3850,7 +3850,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -3955,7 +3955,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4042,7 +4042,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4105,7 +4105,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4222,7 +4222,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4366,7 +4366,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4441,7 +4441,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4510,7 +4510,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4627,7 +4627,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4732,7 +4732,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -4915,7 +4915,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5062,7 +5062,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5257,7 +5257,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5398,7 +5398,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5473,7 +5473,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5554,7 +5554,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5647,7 +5647,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5740,7 +5740,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5833,7 +5833,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -5944,7 +5944,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -6049,7 +6049,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -6142,7 +6142,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -6241,7 +6241,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -6382,7 +6382,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -6433,7 +6433,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -6538,7 +6538,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -6643,7 +6643,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -6742,7 +6742,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -6859,7 +6859,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -6952,7 +6952,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -7051,7 +7051,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -7156,7 +7156,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -7255,7 +7255,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -7384,7 +7384,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -7483,7 +7483,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -7606,7 +7606,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -7705,7 +7705,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -7798,7 +7798,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -7897,7 +7897,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -7996,7 +7996,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -8089,7 +8089,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -8206,7 +8206,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -8317,7 +8317,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -8440,7 +8440,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -8551,7 +8551,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -8650,7 +8650,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -8755,7 +8755,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -8866,7 +8866,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -8965,7 +8965,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -9106,7 +9106,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -9277,7 +9277,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -9382,7 +9382,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -9505,7 +9505,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -9616,7 +9616,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -9715,7 +9715,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -9826,7 +9826,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -9949,7 +9949,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -10042,7 +10042,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -10135,7 +10135,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -10288,7 +10288,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -10399,7 +10399,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -10528,7 +10528,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -10645,7 +10645,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -10762,7 +10762,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -10867,7 +10867,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -10996,7 +10996,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -11125,7 +11125,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -11248,7 +11248,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -11341,7 +11341,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -11440,7 +11440,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -11545,7 +11545,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -11662,7 +11662,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -11767,7 +11767,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -11914,7 +11914,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -12025,7 +12025,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -12136,7 +12136,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -12265,7 +12265,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -12412,7 +12412,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -12553,7 +12553,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -12682,7 +12682,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -12823,7 +12823,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -12940,7 +12940,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -13057,7 +13057,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -13174,7 +13174,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -13291,7 +13291,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -13402,7 +13402,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -13519,7 +13519,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -13630,7 +13630,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -13771,7 +13771,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -13888,7 +13888,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",
@@ -14035,7 +14035,7 @@
               "help": "a simulated probe and target (src/fake_bench.rs)",
               "how": "opt",
               "name": "--fake",
-              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
+              "type": "one of f4|f4-rst|f4-live|f4-bus|f407|e200|e200z7|e200z7-c1reset|e200z7-sick|e200z7-ncf42|e200z7-ncf9|e200z7-vector|e200z7-intreset|e200z7-etpuoff|e200z7-sdmecc|e200z7-mpu|e200z7-mpu-all|bs-t8|not-arm"
             },
             {
               "help": "the part file to use, when the target doesn't pick one (dory parts list)",

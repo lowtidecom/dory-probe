@@ -578,6 +578,7 @@ const CASES: &[(&str, &[&str])] = &[
     ("e200z7-pcfifo", &["e200", "pcfifo", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-cores", &["e200", "cores", "--fake", "e200z7-c1reset", "--khz", "1000"]),
     ("e200z7-safety-armed", &["e200", "safety", "--armed", "--fake", "e200z7-ncf42", "--khz", "1000"]),
+    ("e200z7-safety-ncf9", &["e200", "safety", "--fake", "e200z7-ncf9", "--khz", "1000"]),
     ("e200z7-peek-reserved", &["e200", "peek", "0xfffc0000", "8", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-pmc-read", &["e200", "pmc", "--fake", "e200z7", "--khz", "1000"]),
     ("e200z7-pmc-count", &["e200", "pmc", "--events", "insns,stores,taken,cycles", "--seconds", "0.01", "--word", "0x3000", "--fake", "e200z7", "--khz", "1000"]),
@@ -1487,6 +1488,23 @@ fn e200z7_reads_go_around_reserved_offsets() {
     assert!(o.stdout.contains("G9566") && !o.stderr.contains("panicked"), "{}{}", o.stdout, o.stderr);
     let o = dory(&["e200", "peek", "0xfffc0000", "3", "--view", "bypass", "--fake", "e200z7", "--khz", "1000"]);
     assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+}
+
+/// G9571: on a part whose FCCU reacts to NCF 9, the command that raises JCOMP warns (it may have just set it), and
+/// `safety` says so; not on stock's configuration, not without a rise, and nothing read under --no-bus
+#[test]
+fn e200z7_warns_when_ncf9_has_a_reaction() {
+    let warned = |args: &[&str]| {
+        let o = dory(args);
+        assert_eq!(o.code, 0, "{args:?}: {}{}", o.stdout, o.stderr);
+        format!("{}{}", o.stdout, o.stderr).contains("NCF 9 (SPURIOUS_DEBUG_SSCM_ACTIVATION) is enabled (FAULT at once, a reset in FAULT (NCFS_CFG0 field 2))")
+    };
+    assert!(warned(&["e200", "status", "--fake", "e200z7-ncf9", "--tap-enable", "GP8", "--khz", "1000"]));
+    assert!(!warned(&["e200", "status", "--fake", "e200z7-ncf9", "--khz", "1000"]), "no rise, no read");
+    assert!(!warned(&["e200", "status", "--fake", "e200z7", "--tap-enable", "GP8", "--khz", "1000"]), "NCF 9 not enabled");
+    assert!(!warned(&["e200", "status", "--no-bus", "--fake", "e200z7-ncf9", "--tap-enable", "GP8", "--khz", "1000"]), "--no-bus reads nothing");
+    assert!(warned(&["e200", "safety", "--fake", "e200z7-ncf9", "--khz", "1000"]));
+    assert!(warned(&["e200", "safety", "--armed", "--fake", "e200z7-ncf9", "--khz", "1000"]));
 }
 
 /// G9568: `poke` and `load` refuse a range with a reserved word in it unless --raw (a core store there can machine-check

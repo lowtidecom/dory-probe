@@ -96,6 +96,7 @@
         "fccu_cfg": "0x00000000",
         "fccu_cfg_text": "EOUT inactive (high-Z); mode Dual-Rail, PS 0, SM slow, prescaler 0",
         "lockstep": true,
+        "ncf9_warning": null,
         "ncf_to": 4000,
         "ncfs_enabled": [
           {

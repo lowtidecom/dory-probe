@@ -50,6 +50,7 @@ fn connect_with(ctx: &mut Ctx, check: bool) -> Result<(O, u32), Fail> {
     if aux == e200::IR_ACCESS_AUX_ONCE_1 && !o.halted() {
         ncf42_arm(ctx, &mut o)?;
     }
+    ncf9_check(ctx, &mut o);
     let mode = ctx.khz(dory_probe::tck::JTAG_DEFAULT);
     if let (true, false, Some(k)) = (mode.is_auto(), ctx.flag("--rescan"), ctx.bench.kept_clock("e200")) {
         // a session picked it already: no check, so no halt of a running core (dory serve)
@@ -188,6 +189,20 @@ pub fn cores(ctx: &mut Ctx) -> Result<(), Fail> {
     ctx.say(format!("INTC CPR: Core0 {}, Core1 {} (a source must be above its core's CPR to interrupt it)", cpr[0] & 0xF, cpr[1] & 0xF));
     ctx.put("cpr", json!([cpr[0] & 0xF, cpr[1] & 0xF]));
     Ok(())
+}
+
+/// G9571: when this command raised JCOMP from low (so it may just have set NCF 9, about 1 rise in 37, G9569), read
+/// whether the part's FCCU reacts to NCF 9 and warn if it does: 1 Nexus read, 5 if enabled; not under --no-bus. The
+/// read can only come after the rise (nothing answers before JCOMP is up)
+fn ncf9_check(ctx: &mut Ctx, o: &mut O) {
+    if !std::mem::take(&mut ctx.bench.tap_rose_ncf9) || !o.has_edbsr() || e200::no_bus().is_some() {
+        return;
+    }
+    // the MPC5777C's FCCU (the only part with EDBSR, the z7)
+    let r = dory_probe::e200_safety::read_ncf9(o, 0xC3F8_0000);
+    if let Some(w) = dory_probe::e200_safety::ncf9_warning(&r) {
+        ctx.warn(w);
+    }
 }
 
 /// Q13: once, when this command raised the TAP-enable pin (JCOMP) from an input and leaves it up. The MPC5777C's

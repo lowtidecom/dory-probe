@@ -258,6 +258,7 @@
           "RCCU_0": false,
           "RCCU_1": false
         },
+        "ncf9_warning": null,
         "pmc": {
           "esr_td": "0x00000000",
           "temp_events": []

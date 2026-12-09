@@ -1,0 +1,548 @@
+{
+  "exit": 0,
+  "json": {
+    "command": "e200 safety",
+    "elapsed_ms": 0,
+    "findings": [],
+    "level": null,
+    "ok": true,
+    "part": null,
+    "probe": "FAKE0001",
+    "result": {
+      "cmu": [
+        {
+          "cmu": 0,
+          "csr": "0x00000000",
+          "events": [],
+          "isr": "0x00000000",
+          "isr_flags": [],
+          "monitoring": false
+        },
+        {
+          "cmu": 1,
+          "csr": "0x00000000",
+          "events": [],
+          "isr": "0x00000000",
+          "isr_flags": [],
+          "monitoring": false
+        },
+        {
+          "cmu": 2,
+          "csr": "0x00000000",
+          "events": [],
+          "isr": "0x00000000",
+          "isr_flags": [],
+          "monitoring": false
+        },
+        {
+          "cmu": 3,
+          "csr": "0x00000000",
+          "events": [],
+          "isr": "0x00000000",
+          "isr_flags": [],
+          "monitoring": false
+        },
+        {
+          "cmu": 4,
+          "csr": "0x00000000",
+          "events": [],
+          "isr": "0x00000000",
+          "isr_flags": [],
+          "monitoring": false
+        },
+        {
+          "cmu": 5,
+          "csr": "0x00000000",
+          "events": [],
+          "isr": "0x00000000",
+          "isr_flags": [],
+          "monitoring": false
+        },
+        {
+          "cmu": 6,
+          "csr": "0x00000000",
+          "events": [],
+          "isr": "0x00000000",
+          "isr_flags": [],
+          "monitoring": false
+        },
+        {
+          "cmu": 7,
+          "csr": "0x00000000",
+          "events": [],
+          "isr": "0x00000000",
+          "isr_flags": [],
+          "monitoring": false
+        },
+        {
+          "cmu": 8,
+          "csr": "0x00000000",
+          "events": [],
+          "isr": "0x00000000",
+          "isr_flags": [],
+          "monitoring": false
+        }
+      ],
+      "erm": {
+        "cr": [
+          "0x00000000",
+          "0x00000000",
+          "0x00000000"
+        ],
+        "flagged": [],
+        "sr": [
+          "0x00000000",
+          "0x00000000",
+          "0x00000000"
+        ]
+      },
+      "errors": [],
+      "fccu": {
+        "ctrl_op10": "0x000000ca",
+        "ctrl_op3": "0x000000c3",
+        "enabled": [
+          {
+            "name": "SPURIOUS_DEBUG_SSCM_ACTIVATION",
+            "ncf": 9
+          }
+        ],
+        "irq_alarm_en": [
+          "0x00000000",
+          "0x00000000"
+        ],
+        "irq_stat": "0x00000000",
+        "n2af": "0x00000000",
+        "ncf_e": [
+          "0x00000200",
+          "0x00000000"
+        ],
+        "ncf_s": [
+          "0x00000000",
+          "0x00000c00"
+        ],
+        "ncf_to": 65535,
+        "ncf_toe": [
+          "0x00000000",
+          "0x00000000"
+        ],
+        "ncfs_cfg": [
+          "0x00080000",
+          "0x00000000",
+          "0x00000000"
+        ],
+        "nmi_en": [
+          "0x00000000",
+          "0x00000000"
+        ],
+        "set": [
+          {
+            "dory_sets": "a debug halt of Core1 in lockstep (G7398); on stock it's also set after every reset while Core1 is held in reset, so it says nothing there",
+            "enabled": false,
+            "ledger": null,
+            "name": "LOCKSTEP_MODE",
+            "ncf": 42,
+            "reaction": "none (not enabled)"
+          },
+          {
+            "dory_sets": null,
+            "enabled": false,
+            "ledger": null,
+            "name": "ERROR_IN",
+            "ncf": 43,
+            "reaction": "none (not enabled)"
+          }
+        ],
+        "stat": "0x00000000",
+        "state": "NORMAL"
+      },
+      "idcode": "0x1837701d",
+      "lockstep": true,
+      "lockstep_checker": {
+        "RCCU_0": false,
+        "RCCU_1": false
+      },
+      "ncf9_warning": "NCF 9 (SPURIOUS_DEBUG_SSCM_ACTIVATION) is enabled (FAULT at once, a reset in FAULT (NCFS_CFG0 field 2)): each rise of JCOMP from low sets it about 1 time in 37 (G9569), so a Dory command can trip it; `dory batch` or `dory serve` raise the pin once for many commands",
+      "pmc": {
+        "esr_td": "0x00000000",
+        "temp_events": []
+      },
+      "reset_config": {
+        "ABR": 0,
+        "BOOTCFG": 0,
+        "WKPCFG": 0,
+        "XOSC": 0,
+        "XOSCHIGH": 0
+      },
+      "reset_sources": [],
+      "siu_rsr": "0x00000000",
+      "status": [
+        {
+          "addr": "0xc3ff4000",
+          "block": "STCU2",
+          "name": "RUN",
+          "value": null
+        },
+        {
+          "addr": "0xc3ff4004",
+          "block": "STCU2",
+          "name": "RUNSW",
+          "value": null
+        },
+        {
+          "addr": "0xc3ff4018",
+          "block": "STCU2",
+          "name": "INT_FLG",
+          "value": null
+        },
+        {
+          "addr": "0xc3ff4024",
+          "block": "STCU2",
+          "name": "ERR_STAT",
+          "value": null
+        },
+        {
+          "addr": "0xc3ff4028",
+          "block": "STCU2",
+          "name": "ERR_FM",
+          "value": null
+        },
+        {
+          "addr": "0xc3ff402c",
+          "block": "STCU2",
+          "name": "LBS",
+          "value": null
+        },
+        {
+          "addr": "0xc3ff4030",
+          "block": "STCU2",
+          "name": "LBE",
+          "value": null
+        },
+        {
+          "addr": "0xc3ff4034",
+          "block": "STCU2",
+          "name": "LBSSW",
+          "value": null
+        },
+        {
+          "addr": "0xc3ff4038",
+          "block": "STCU2",
+          "name": "LBESW",
+          "value": null
+        },
+        {
+          "addr": "0xfff08000",
+          "block": "XBIC",
+          "name": "MCR",
+          "value": "0xffff0000"
+        },
+        {
+          "addr": "0xfff08008",
+          "block": "XBIC",
+          "name": "ESR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xfff0800c",
+          "block": "XBIC",
+          "name": "EAR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xfff50000",
+          "block": "PCU",
+          "name": "CESR",
+          "value": "0x03000000"
+        },
+        {
+          "addr": "0xfff50010",
+          "block": "PCU",
+          "name": "EAR0",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xfff50014",
+          "block": "PCU",
+          "name": "EDR0",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xfff50020",
+          "block": "PCU",
+          "name": "EAR1",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xfff50024",
+          "block": "PCU",
+          "name": "EDR1",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xfff50030",
+          "block": "PCU",
+          "name": "IR0",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xfff50034",
+          "block": "PCU",
+          "name": "IR1",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xffff8000",
+          "block": "SSCM",
+          "name": "STATUS",
+          "value": "0x0e700020"
+        },
+        {
+          "addr": "0xffff8004",
+          "block": "SSCM",
+          "name": "ERROR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xc3fbc0d0",
+          "block": "PMC",
+          "name": "REE",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xc3fbc090",
+          "block": "PMC",
+          "name": "REE_TD",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xc3fbc094",
+          "block": "PMC",
+          "name": "RES_TD",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xc3fbc0b8",
+          "block": "PMC",
+          "name": "FIR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xc3fbc0b4",
+          "block": "PMC",
+          "name": "SELF_TEST",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xc3fbc0bc",
+          "block": "PMC",
+          "name": "LVD_HVD_IE",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xfffc0ae0",
+          "block": "FLEXCAN_A",
+          "name": "MECR",
+          "value": "0x800c0080"
+        },
+        {
+          "addr": "0xfffc0afc",
+          "block": "FLEXCAN_A",
+          "name": "ERRSR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xfffc0af0",
+          "block": "FLEXCAN_A",
+          "name": "RERRAR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xfffc0af4",
+          "block": "FLEXCAN_A",
+          "name": "RERRDR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xfffc0af8",
+          "block": "FLEXCAN_A",
+          "name": "RERRSYNR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xfffc4ae0",
+          "block": "FLEXCAN_B",
+          "name": "MECR",
+          "value": "0x800c0080"
+        },
+        {
+          "addr": "0xfffc4afc",
+          "block": "FLEXCAN_B",
+          "name": "ERRSR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xfffc4af0",
+          "block": "FLEXCAN_B",
+          "name": "RERRAR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xfffc4af4",
+          "block": "FLEXCAN_B",
+          "name": "RERRDR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xfffc4af8",
+          "block": "FLEXCAN_B",
+          "name": "RERRSYNR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xc3e60ae0",
+          "block": "FLEXCAN_C",
+          "name": "MECR",
+          "value": "0x800c0080"
+        },
+        {
+          "addr": "0xc3e60afc",
+          "block": "FLEXCAN_C",
+          "name": "ERRSR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xc3e60af0",
+          "block": "FLEXCAN_C",
+          "name": "RERRAR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xc3e60af4",
+          "block": "FLEXCAN_C",
+          "name": "RERRDR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xc3e60af8",
+          "block": "FLEXCAN_C",
+          "name": "RERRSYNR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xc3e64ae0",
+          "block": "FLEXCAN_D",
+          "name": "MECR",
+          "value": "0x800c0080"
+        },
+        {
+          "addr": "0xc3e64afc",
+          "block": "FLEXCAN_D",
+          "name": "ERRSR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xc3e64af0",
+          "block": "FLEXCAN_D",
+          "name": "RERRAR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xc3e64af4",
+          "block": "FLEXCAN_D",
+          "name": "RERRDR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xc3e64af8",
+          "block": "FLEXCAN_D",
+          "name": "RERRSYNR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xc3fc0100",
+          "block": "ETPU_AB",
+          "name": "MECR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xc3fc0120",
+          "block": "ETPU_AB",
+          "name": "MESR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xffe00100",
+          "block": "ETPU_C",
+          "name": "MECR",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xffe00120",
+          "block": "ETPU_C",
+          "name": "MESR",
+          "value": "0x00000000"
+        }
+      ],
+      "status_gates": [
+        {
+          "addr": "0xc3f909bc",
+          "block": "STCU2",
+          "gated": true,
+          "mask": "0x00002000",
+          "name": "SIU_HLT2",
+          "value": "0x8000e333"
+        },
+        {
+          "addr": "0xc3f909a4",
+          "block": "FLEXCAN_A",
+          "gated": false,
+          "mask": "0x00001000",
+          "name": "SIU_HLT1",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xc3f909a4",
+          "block": "FLEXCAN_B",
+          "gated": false,
+          "mask": "0x00002000",
+          "name": "SIU_HLT1",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xc3f909a4",
+          "block": "FLEXCAN_C",
+          "gated": false,
+          "mask": "0x00004000",
+          "name": "SIU_HLT1",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xc3f909a4",
+          "block": "FLEXCAN_D",
+          "gated": false,
+          "mask": "0x00008000",
+          "name": "SIU_HLT1",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xc3f909a4",
+          "block": "ETPU_AB",
+          "gated": false,
+          "mask": "0x04000000",
+          "name": "SIU_HLT1",
+          "value": "0x00000000"
+        },
+        {
+          "addr": "0xc3f909a4",
+          "block": "ETPU_C",
+          "gated": false,
+          "mask": "0x08000000",
+          "name": "SIU_HLT1",
+          "value": "0x00000000"
+        }
+      ]
+    },
+    "tck_khz": 1000,
+    "warnings": []
+  }
+}
