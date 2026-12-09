@@ -134,6 +134,10 @@ pub fn bench(name: &str) -> Option<Box<dyn Transport>> {
             f.max_request = 1040;
             f.run_limit = 10_000_000;
             f.etpu_off = true;
+            // stock's SIU_HLT1, which is why the eTPU is off there: ETPUA and ETPUC among others (DEVB, EC50, G9525)
+            for (i, b) in 0x5F38_FF80u32.to_be_bytes().into_iter().enumerate() {
+                f.siu.insert(0xC3F9_09A4 + i as u32, b);
+            }
             Box::new(Named(f))
         }
         "not-arm" => {

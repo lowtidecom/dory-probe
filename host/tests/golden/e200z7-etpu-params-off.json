@@ -6,7 +6,7 @@
     "error": {
       "hint": null,
       "kind": "target_fault",
-      "message": "params: a read at 0xc3fc0410 failed (transport: Nexus read at 0xc3fc0410: bus error (RWCS 0x10000006)): the eTPU off (its stock state), or an MPU table"
+      "message": "params: eTPU halted by SIU_HLT1 (0x5f38ff80, ETPUA set; stock sets it): a read at 0xc3fc0410 bus-errors (transport: Nexus read at 0xc3fc0410: bus error (RWCS 0x10000006)) until the bit is clear, e.g. from `e200 reset --halt` before stock runs"
     },
     "findings": [],
     "level": null,

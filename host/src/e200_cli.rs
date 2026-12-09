@@ -4400,6 +4400,9 @@ pub fn etpu_set(ctx: &mut Ctx) -> Result<(), Fail> {
     Ok(())
 }
 
+/// SIU_HLT1: halt requests to the modules (MPC5777CRM Rev. 8 §8.2.38)
+const SIU_HLT1: u32 = 0xC3F9_09A4;
+
 pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
     use dory_probe::e200_etpu_params as ep;
     use dory_probe::e200_multi::on_core;
@@ -4450,7 +4453,15 @@ pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
     if id & 0x0FFF_FFFF != 0x0837_701D {
         return Err(Fail::usage(format!("params: an MPC5777C (IDCODE {id:#010x} isn't one)")));
     }
-    let word = |o: &mut Once<&mut J>, a: u32, n: usize| o.nexus_read_words(a, n, Size::Word).map_err(|err| Fail::new("target_fault", format!("params: a read at {a:#010x} failed ({err}): the eTPU off (its stock state), or an MPU table")));
+    // ETPUA halts eTPU A/B, ETPUC eTPU C and the Reaction Module (MPC5777CRM Rev. 8 §8.2.38); stock sets both, so on
+    // stock every read here bus-errors (EC50, G9525): say so rather than leave a bare bus error
+    let (hbit, hname) = if k == "c" { (0x0800_0000u32, "ETPUC") } else { (0x0400_0000, "ETPUA") };
+    let word = |o: &mut Once<&mut J>, a: u32, n: usize| {
+        o.nexus_read_words(a, n, Size::Word).map_err(|err| match o.nexus_read_words(SIU_HLT1, 1, Size::Word).map(|w| w[0]) {
+            Ok(h) if h & hbit != 0 => Fail::new("target_fault", format!("params: eTPU halted by SIU_HLT1 ({h:#010x}, {hname} set; stock sets it): a read at {a:#010x} bus-errors ({err}) until the bit is clear, e.g. from `e200 reset --halt` before stock runs")),
+            _ => Fail::new("target_fault", format!("params: a read at {a:#010x} failed ({err}): the eTPU off (MDIS), or an MPU table")),
+        })
+    };
     let t0 = Instant::now();
     let (_, r) = on_core(&mut j, 0, |o| {
         let r = (|| -> Result<_, Fail> {

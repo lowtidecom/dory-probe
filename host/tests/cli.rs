@@ -1294,6 +1294,16 @@ fn e200z7_id_reads_without_a_halt() {
     assert_eq!(j0["result"]["was_running"], true, "{j0}");
 }
 
+/// G9525 (EC50): on stock SIU_HLT1 halts both eTPUs, so `etpu params` says that rather than a bare bus error
+#[test]
+fn e200z7_etpu_params_names_the_hlt1_halt() {
+    for (eng, bit) in [("a", "ETPUA"), ("c", "ETPUC")] {
+        let o = dory(&["e200", "etpu", "params", "1", "--engine", eng, "--fake", "e200z7-etpuoff", "--khz", "1000"]);
+        assert_eq!(o.code, 1, "{}{}", o.stdout, o.stderr);
+        assert!(o.stderr.contains(&format!("eTPU halted by SIU_HLT1 (0x5f38ff80, {bit} set")), "{}", o.stderr);
+    }
+}
+
 /// `safety --watch --until-ncf N` (G8870): an NCF that never latches runs the watch out and says so, JSON null; one set
 /// from the start is noted (it waits for a clear and a set); without --watch it's refused. The ECC words are in the report
 #[test]
