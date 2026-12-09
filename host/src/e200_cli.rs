@@ -1445,7 +1445,7 @@ fn peek_view(ctx: &mut Ctx, a: u32, n: usize, view: &str) -> Result<(), Fail> {
         if !skipped.is_empty() {
             let _ = finish(ctx, o);
             let what = if holes.iter().flatten().all(|b| is_rxfir(b)) {
-                "FlexCAN RXFIR (a host read machine-checks while its ECC RAM word is unwritten since power-on, P514, G9831)"
+                "FlexCAN RAM-backed words (a host read machine-checks while the ECC RAM word is unwritten since power-on, P514, G9831, G9845)"
             } else {
                 "reserved words (no register in the SVD; a halted core's load from one can machine-check it, P461, G9566)"
             };
@@ -1483,21 +1483,26 @@ fn holes_for(o: &O, a: u32, n: usize, raw: bool) -> Vec<Option<&'static str>> {
     }
     let mut h = e200::reserved_words_5777c(a, n);
     for (k, x) in h.iter_mut().enumerate() {
-        if let Some((_, b, "RXFIR", _)) = e200::flexcan_no_read_5777c(a.wrapping_add(4 * k as u32), 4) {
-            *x = Some(match b {
-                "FLEXCAN_A" => "FLEXCAN_A RXFIR",
-                "FLEXCAN_B" => "FLEXCAN_B RXFIR",
-                "FLEXCAN_C" => "FLEXCAN_C RXFIR",
-                _ => "FLEXCAN_D RXFIR",
+        if let Some((_, b, w, _)) = e200::flexcan_no_read_5777c(a.wrapping_add(4 * k as u32), 4).filter(|x| e200::flexcan_ram_part(x.2)) {
+            *x = Some(match (b, w == "RXFIR") {
+                ("FLEXCAN_A", true) => "FLEXCAN_A RXFIR",
+                ("FLEXCAN_B", true) => "FLEXCAN_B RXFIR",
+                ("FLEXCAN_C", true) => "FLEXCAN_C RXFIR",
+                (_, true) => "FLEXCAN_D RXFIR",
+                ("FLEXCAN_A", false) => "FLEXCAN_A RAM",
+                ("FLEXCAN_B", false) => "FLEXCAN_B RAM",
+                ("FLEXCAN_C", false) => "FLEXCAN_C RAM",
+                _ => "FLEXCAN_D RAM",
             });
         }
     }
     h
 }
 
-/// A [`holes_for`] word (its label, or a line naming it) that's FlexCAN RXFIR (G9831), not a reserved offset
+/// A [`holes_for`] word (its label, or a line naming it) that's one of FlexCAN's RAM-backed words, RXFIR among them
+/// (G9831, G9845), not a reserved offset
 fn is_rxfir(label: &str) -> bool {
-    label.contains(" RXFIR")
+    label.contains(" RXFIR") || label.contains(" RAM")
 }
 
 /// G9566: `n` words from `a`, each run of documented words read as one block, the reserved ones left out (None),
@@ -1533,10 +1538,10 @@ fn words_around(ctx: &mut Ctx, o: &mut O, a: u32, n: usize, nexus: bool, raw: bo
     let rx: Vec<String> = holes.iter().enumerate().filter_map(|(i, h)| h.filter(|b| is_rxfir(b)).map(|b| format!("{:#010x} ({b})", a + 4 * i as u32))).collect();
     if !rx.is_empty() {
         ctx.note(format!(
-            "read around {}: FlexCAN RXFIR, whose host read machine-checks while its ECC RAM word is unwritten since power-on (P514, G9831); --raw reads it anyway",
+            "read around {}: FlexCAN RAM-backed words (RXFIR, the masks, MBs, RXIMRs), whose host read machine-checks while the ECC RAM word is unwritten since power-on (P514, G9831, G9845); --raw reads them anyway",
             rx.join(" ")
         ));
-        ctx.put("rxfir", rx.iter().map(|s| s.split(' ').next().unwrap_or_default().to_string()).collect::<Vec<_>>());
+        ctx.put("flexcan_ram", rx.iter().map(|s| s.split(' ').next().unwrap_or_default().to_string()).collect::<Vec<_>>());
     }
     Ok(out)
 }
@@ -1555,6 +1560,7 @@ pub fn peek(ctx: &mut Ctx) -> Result<(), Fail> {
             ctx.say(match x {
                 Some(x) => format!("{:#010x}: {x:#010x}", (a & !3) + 4 * i as u32),
                 None if e200::flexcan_no_read_5777c((a & !3) + 4 * i as u32, 4).is_some_and(|x| x.2 == "RXFIR") => format!("{:#010x}: (FlexCAN RXFIR, not read: G9831)", (a & !3) + 4 * i as u32),
+                None if e200::flexcan_no_read_5777c((a & !3) + 4 * i as u32, 4).is_some_and(|x| e200::flexcan_ram_part(x.2)) => format!("{:#010x}: (FlexCAN RAM, not read: G9845)", (a & !3) + 4 * i as u32),
                 None => format!("{:#010x}: (reserved, not read)", (a & !3) + 4 * i as u32),
             });
         }
@@ -1573,7 +1579,7 @@ fn refuse_holes(ctx: &Ctx, o: &O, what: &str, a: u32, n: usize) -> Result<(), Fa
     }
     let more = if skipped.len() > 4 { format!(" and {} more", skipped.len() - 4) } else { String::new() };
     let why = if skipped.iter().all(|s| is_rxfir(s)) {
-        "FlexCAN RXFIR, read-only, and the write's read-back would read it (a host read machine-checks while its ECC RAM word is unwritten, P514, G9831)"
+        "FlexCAN RAM-backed, and the write's read-back would read it (a host read machine-checks while the ECC RAM word is unwritten, P514, G9831, G9845)"
     } else {
         "reserved (no register there in the SVD; a core access to one can machine-check it, P461, G9568)"
     };
@@ -5692,9 +5698,10 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
             let near = blocks.iter().take(12).copied().collect::<Vec<_>>().join(", ");
             return Err(Fail::usage(format!("periph: no block or register {n} in the SVD{}", if near.is_empty() { String::new() } else { format!(" (blocks with that in the name: {near})") })));
         }
-        // G9831: RXFIR asked for by its own name is read, with a warning; in a block or a survey it's left out
+        // G9831, G9845: a FlexCAN RAM-backed register asked for by its own name is read, with a warning; in a block or a
+        // survey it's left out
         for q in hit.iter().filter(|q| q.eq_ignore_ascii_case(&u) && m.no_read.contains_key(*q)) {
-            ctx.warn(format!("{q} read because you named it: a host read of FlexCAN RXFIR machine-checks the part while its ECC RAM word is unwritten since power-on (P514, G9831)"));
+            ctx.warn(format!("{q} read because you named it: {}", m.no_read[q.as_str()]));
             asked_rxfir.insert(q.clone());
         }
         regs.extend(hit);
@@ -5988,7 +5995,12 @@ fn periph_survey(ctx: &mut Ctx, m: &dory_probe::e200_audit::Model, mut j: J, blo
                     extra.push(format!("{} absent in the model", gone.len()));
                 }
                 for q in &kept {
-                    extra.push(format!("{} not read (its host read can machine-check, G9831)", q.split_once('.').map_or(q.as_str(), |x| x.1)));
+                    if kept.len() <= 4 {
+                        extra.push(format!("{} not read (its host read can machine-check, G9831)", q.split_once('.').map_or(q.as_str(), |x| x.1)));
+                    }
+                }
+                if kept.len() > 4 {
+                    extra.push(format!("{} FlexCAN RAM-backed registers not read (a host read can machine-check, G9831, G9845)", kept.len()));
                 }
                 let extra = if extra.is_empty() { String::new() } else { format!("; {}", extra.join(", ")) };
                 ctx.say(format!("{b:<12} {read:>3} read, {at_reset:>3} at reset, {:>3} not{shown}{extra}", differ.len()));

@@ -1081,7 +1081,13 @@ mod tests {
         ] {
             assert!(matches!(&r, Err(Error::Refused(m)) if m.contains("G9830") || m.contains("G9831")), "{r:?}");
         }
-        assert_eq!(o.nexus_read_words(0xFFFC_0048, 1, Size::Word).unwrap(), vec![0], "control: RXFGMASK reads");
+        assert_eq!(o.nexus_read_words(0xFFFC_0044, 1, Size::Word).unwrap(), vec![0], "control: CRCR reads");
+        // G9845: the rest of FlexCAN's RAM-backed words (masks, MBs, RXIMRs) the same
+        for a in [0xFFFC_0010, 0xFFFC_0018, 0xFFFC_0048, 0xFFFC_4080, 0xC3E6_047C, 0xC3E6_4880, 0xFFFC_097C] {
+            let r = o.nexus_read_words(a, 1, Size::Word);
+            assert!(matches!(&r, Err(Error::Refused(m)) if m.contains("G9845")), "{a:#x}: {r:?}");
+        }
+        assert!(o.nexus_read_words(0xFFFC_001C, 1, Size::Word).is_ok(), "control: ECR, after the masks, reads");
         use crate::e200::flexcan_no_read_5777c as nr;
         assert!(nr(0xFFFC_0A7C, 4).is_none() && nr(0xFFFC_0AE0, 4).is_none() && nr(0xFFFC_0050, 4).is_none());
         assert_eq!(nr(0xFFFC_0ADC, 4).map(|x| x.1), Some("FLEXCAN_A"));
@@ -1133,7 +1139,7 @@ mod tests {
         let mut o = z7();
         o.halt().unwrap();
         assert_eq!(o.read_words(0xFFFC_0000, 3).unwrap(), vec![0x5980_000F, 0, 0]);
-        assert_eq!(o.read_words(0xFFFC_0010, 2).unwrap(), vec![0, 0]);
+        assert_eq!(o.read_words(0xFFFC_001C, 2).unwrap(), vec![0, 0]);
     }
 
     #[test]

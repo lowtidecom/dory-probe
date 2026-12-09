@@ -10,6 +10,11 @@
     "probe": "FAKE0001",
     "result": {
       "addr": "0xfffc0000",
+      "flexcan_ram": [
+        "0xfffc0010",
+        "0xfffc0014",
+        "0xfffc0018"
+      ],
       "idcode": "0x1837701d",
       "nexus": true,
       "reserved": [
@@ -21,9 +26,9 @@
         "0x00000000",
         "0x00000000",
         null,
-        "0x00000000",
-        "0x00000000",
-        "0x00000000",
+        null,
+        null,
+        null,
         "0x00000000"
       ]
     },

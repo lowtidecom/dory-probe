@@ -848,9 +848,9 @@ impl FakeE200 {
             // G9831: FlexCAN RXFIR's ECC RAM word as at power-on (nothing in the fake writes it): a host read fails ECC,
             // a bus error here (the core's load a machine check, P514). Dory reads it only on --raw or by name in
             // `periph`, so in tests a read without that stops
-            if let Some((r, b, "RXFIR", _)) = crate::e200::flexcan_no_read_5777c(a, n as u64) {
+            if let Some((r, b, w, _)) = crate::e200::flexcan_no_read_5777c(a, n as u64).filter(|x| crate::e200::flexcan_ram_part(x.2)) {
                 if strict_fake() && !crate::e200::raw_reads() {
-                    panic!("G9831: a read at {a:#010x}, {b} RXFIR ({r:#010x}): its ECC RAM word unwritten since power-on, the chip machine-checks (P514)");
+                    panic!("G9831: a read at {a:#010x}, {b} {w} ({r:#010x}): its ECC RAM word unwritten since power-on, the chip machine-checks (P514, G9845)");
                 }
                 return None;
             }

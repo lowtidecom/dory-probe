@@ -697,18 +697,33 @@ pub fn reserved_words_5777c(addr: u32, n: usize) -> Vec<Option<&'static str>> {
 /// FlexCAN A to D's bases on the MPC5777C
 pub const FLEXCAN_5777C: &[(u32, &str)] = &[(0xFFFC_0000, "FLEXCAN_A"), (0xFFFC_4000, "FLEXCAN_B"), (0xC3E6_0000, "FLEXCAN_C"), (0xC3E6_4000, "FLEXCAN_D")];
 
-/// G9830, G9831: the two parts of each FlexCAN a plain host read can machine-check, (offset, length, what, why):
-/// - RXFIR (+0x4C): read-only, kept in FlexCAN's ECC RAM, and while nothing has written its word since power-on a read
-///   fails ECC (H's P514, FlexCAN_B, 21 of 21; P510 on A). Software can't tell from outside whether it was written;
+/// G9830, G9831, G9845: the parts of each FlexCAN a plain host read can machine-check, (offset, length, what, why):
+/// - the words kept in FlexCAN's ECC RAM: RXFIR (+0x4C), the masks (RXMGMASK, RX14MASK, RX15MASK at +0x10-0x1B,
+///   RXFGMASK at +0x48), the message buffers (+0x80-0x47F) and the RXIMRs (+0x880-0x97F). While nothing has written a
+///   word since power-on a read of it fails ECC (H's P514 on RXFIR, FlexCAN_B, 21 of 21; P511 froze B on RXMGMASK;
+///   M's model has the RAM-backed set). A pin reset keeps the RAM, so whether a word faults depends on what ran since
+///   power-on, which Dory can't see;
 /// - the RXFIR RAM window (+0xA80-0xADF), meant for CTRL2.WRMFRZ's Freeze-mode RAM access: a plain read of +0xA80 or
 ///   +0xAA8 machine-checked with nothing set up, a write didn't (P512). It's in the SVD's hole, so `peek`, `read` and
 ///   `periph` went around it already (G9566).
 ///
 /// The Once layer refuses a read of either on every path unless the command's --raw ([`set_raw_reads`])
 pub const FLEXCAN_NO_READ: &[(u32, u32, &str, &str)] = &[
+    (0x10, 0xC, "RAM-backed masks (RXMGMASK, RX14MASK, RX15MASK)", FLEXCAN_RAM_WHY),
+    (0x48, 4, "RXFGMASK (RAM-backed)", FLEXCAN_RAM_WHY),
     (0x4C, 4, "RXFIR", "a host read of it machine-checks while its ECC RAM word is unwritten since power-on (P514, G9831)"),
+    (0x80, 0x400, "message buffers (RAM)", FLEXCAN_RAM_WHY),
+    (0x880, 0x100, "RXIMRs (RAM)", FLEXCAN_RAM_WHY),
     (0xA80, 0x60, "RXFIR RAM window (+0xA80-0xADF)", "a plain read there machine-checks (P512, G9830)"),
 ];
+
+/// Why FlexCAN's RAM-backed words aren't read (G9845)
+pub const FLEXCAN_RAM_WHY: &str = "kept in FlexCAN's ECC RAM, and a host read of a word unwritten since power-on machine-checks (G9831, G9845)";
+
+/// Whether a [`FLEXCAN_NO_READ`] part (its `what`) is one of the RAM-backed words, not the window
+pub fn flexcan_ram_part(what: &str) -> bool {
+    !what.starts_with("RXFIR RAM window")
+}
 
 thread_local! {
     static RAW_READS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };

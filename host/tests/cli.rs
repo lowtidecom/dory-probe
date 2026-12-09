@@ -1578,7 +1578,9 @@ fn e200z7_reads_go_around_reserved_offsets() {
     let j: serde_json::Value = serde_json::from_str(&o.stdout).unwrap();
     let d = &j["result"];
     assert_eq!(d["reserved"], serde_json::json!(["0xfffc000c"]), "{}", o.stdout);
-    assert!(d["words"][3].is_null() && d["words"][0] == "0x5980000f" && d["words"][4] == "0x00000000", "{}", o.stdout);
+    // and the RAM-backed masks after it (G9845)
+    assert_eq!(d["flexcan_ram"], serde_json::json!(["0xfffc0010", "0xfffc0014", "0xfffc0018"]), "{}", o.stdout);
+    assert!(d["words"][3].is_null() && d["words"][0] == "0x5980000f" && d["words"][4].is_null() && d["words"][7] == "0x00000000", "{}", o.stdout);
     let o = dory(&["e200", "read", "0xfffc0008", "12", "--fake", "e200z7", "--khz", "1000"]);
     assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
     let all = format!("{}{}", o.stdout, o.stderr);
@@ -1782,11 +1784,14 @@ fn e200z7_flexcan_rxfir_and_its_window_are_not_read() {
     let o = dory(&["e200", "peek", "0xfffc0044", "3", "--fake", "e200z7", "--khz", "1000", "--json"]);
     assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
     let j: serde_json::Value = serde_json::from_str(&o.stdout).unwrap();
-    assert_eq!(j["result"]["rxfir"], serde_json::json!(["0xfffc004c"]), "{}", o.stdout);
-    assert!(j["result"]["words"][2].is_null() && j["result"]["words"][1] == "0x00000000", "{}", o.stdout);
+    assert_eq!(j["result"]["flexcan_ram"], serde_json::json!(["0xfffc0048", "0xfffc004c"]), "{}", o.stdout);
+    assert!(j["result"]["words"][2].is_null() && j["result"]["words"][1].is_null() && j["result"]["words"][0] == "0x00000000", "{}", o.stdout);
     let o = dory(&["e200", "peek", "0xfffc0048", "2", "--fake", "e200z7", "--khz", "1000"]);
     let all = format!("{}{}", o.stdout, o.stderr);
-    assert!(o.code == 0 && all.contains("0xfffc004c: (FlexCAN RXFIR, not read: G9831)") && all.contains("read around 0xfffc004c (FLEXCAN_A RXFIR)"), "{all}");
+    assert!(o.code == 0 && all.contains("0xfffc004c: (FlexCAN RXFIR, not read: G9831)") && all.contains("0xfffc0048: (FlexCAN RAM, not read: G9845)") && all.contains("read around 0xfffc0048 (FLEXCAN_A RAM) 0xfffc004c (FLEXCAN_A RXFIR)"), "{all}");
+    // G9845: an MB range gone around whole
+    let o = dory(&["e200", "read", "0xfffc0080", "16", "--fake", "e200z7", "--khz", "1000"]);
+    assert!(o.code == 0 && format!("{}{}", o.stdout, o.stderr).contains("0xfffc008c (FLEXCAN_A RAM)"), "{}{}", o.stdout, o.stderr);
     for (args, g) in [
         (&["e200", "nexus", "read", "0xfffc0aa8", "4"][..], "G9830"),
         (&["e200", "peek", "0xfffc4a80", "--view", "nexus"], "G9830"),
@@ -1795,6 +1800,9 @@ fn e200z7_flexcan_rxfir_and_its_window_are_not_read() {
         (&["e200", "peek", "0xc3e6004c", "--view", "nexus"], "G9831"),
         (&["e200", "peek", "0xfffc004c", "--view", "bypass"], "G9831"),
         (&["e200", "poke", "0xfffc004c", "0"], "G9831"),
+        (&["e200", "nexus", "read", "0xc3e64880", "4"], "G9845"),
+        (&["e200", "sample", "0xc3e60080", "--count", "1"], "G9845"),
+        (&["e200", "poke", "0xfffc0010", "0"], "G9845"),
     ] {
         let o = dory(&[args, &["--fake", "e200z7", "--khz", "1000", "--json"]].concat());
         assert!(o.code != 0 && o.stdout.contains(g) && !o.stderr.contains("panicked"), "{args:?}: {}{}", o.stdout, o.stderr);
@@ -1803,13 +1811,16 @@ fn e200z7_flexcan_rxfir_and_its_window_are_not_read() {
     let o = dory(&["e200", "peek", "0xfffc404c", "--raw", "--fake", "e200z7", "--khz", "1000"]);
     assert!(o.code != 0 && !o.stderr.contains("panicked") && !o.stderr.contains("G9831"), "{}{}", o.stdout, o.stderr);
     let t = dory(&["e200", "periph", "flexcan_a", "--model", "can-hw", "--fake", "e200z7", "--khz", "1000"]);
-    assert!(t.code == 0 && t.stdout.contains("FLEXCAN_A.RXFIR              0xfffc004c  not read: FLEXCAN_A RXFIR: a host read") && t.stdout.contains("`periph FLEXCAN_A.RXFIR` reads it by name") && t.stdout.contains("FLEXCAN_A.RXFGMASK           0xfffc0048  0x00000000"), "{}{}", t.stdout, t.stderr);
+    assert!(t.code == 0 && t.stdout.contains("FLEXCAN_A.RXFIR              0xfffc004c  not read: FLEXCAN_A RXFIR: a host read") && t.stdout.contains("`periph FLEXCAN_A.RXFIR` reads it by name") && t.stdout.contains("FLEXCAN_A.RXFGMASK           0xfffc0048  not read: FLEXCAN_A RXFGMASK (RAM-backed): kept in FlexCAN's ECC RAM") && t.stdout.contains("FLEXCAN_A.MCR                0xfffc0000  0x5980000f"), "{}{}", t.stdout, t.stderr);
     let t = dory(&["e200", "periph", "--survey", "--model", "can-hw", "--fake", "e200z7", "--khz", "1000"]);
     assert!(t.code == 0 && t.stdout.contains("RXFIR not read (its host read can machine-check, G9831)") && !t.stderr.contains("panicked"), "{}{}", t.stdout, t.stderr);
     // by name: read, with a warning (the fake's word is unwritten, so the read errors, and nothing stops)
     let t = dory(&["e200", "periph", "flexcan_a.rxfir", "--model", "can-hw", "--fake", "e200z7", "--khz", "1000"]);
     let all = format!("{}{}", t.stdout, t.stderr);
     assert!(all.contains("FLEXCAN_A.RXFIR read because you named it") && !all.contains("panicked") && !t.stdout.contains("not read: FLEXCAN_A RXFIR"), "{all}");
+    let t = dory(&["e200", "periph", "flexcan_a.rxfgmask", "--model", "can-hw", "--fake", "e200z7", "--khz", "1000"]);
+    let all = format!("{}{}", t.stdout, t.stderr);
+    assert!(all.contains("FLEXCAN_A.RXFGMASK read because you named it: FLEXCAN_A RXFGMASK (RAM-backed)") && !all.contains("panicked"), "{all}");
 }
 
 /// G9568: `poke` and `load` refuse a range with a reserved word in it unless --raw (a core store there can machine-check
