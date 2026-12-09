@@ -1848,7 +1848,7 @@ fn e200z7_periph_at_reset_compares_after_a_reset_at_the_vector() {
     let o = at("e200z7", "expect-ok.json");
     let j: serde_json::Value = serde_json::from_str(&o.stdout).unwrap_or_else(|e| panic!("{e}: {}{}", o.stdout, o.stderr));
     let b = &j["result"]["blocks"][0];
-    assert!(o.code != 0 && b["refused"] == true && b.get("read").is_none() && o.stdout.contains("didn't stop at the vector") && !o.stderr.contains("panicked"), "{}{}", o.stdout, o.stderr);
+    assert!(o.code != 0 && b["refused"] == true && b.get("read").is_none() && b["missed_resets"].as_array().map(|v| v.len()) == Some(2) && o.stdout.contains("didn't stop at the vector") && !o.stderr.contains("panicked"), "{}{}", o.stdout, o.stderr);
     for args in [&["e200", "periph", "--survey", "--at-reset"][..], &["e200", "periph", "--survey", "--expect", "expect-ok.json"], &["e200", "periph", "flexcan_a", "--at-reset", "--expect", "expect-ok.json"]] {
         let o = dory(&[args, &["--model", "can-hw", "--fake", "e200z7-vector", "--khz", "1000"]].concat());
         assert!(o.code != 0 && format!("{}{}", o.stdout, o.stderr).contains("--at-reset and --expect FILE go together"), "{args:?}: {}{}", o.stdout, o.stderr);

@@ -5874,6 +5874,9 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
 const RSR_PIN_ONLY: u32 = 1 << 30;
 const RSR_SOURCES: u32 = 1 << 31 | 1 << 30 | 1 << 22 | 1 << 20 | 1 << 19 | 1 << 18 | 1 << 17 | 1 << 16 | 1;
 const AT_RESET_BLOCKS: usize = 10;
+/// Resets into debug a block gets before it's refused: one that lands past the vector reads nothing, so another try
+/// costs only time (the bench has seen the halt land in the image, 3 of 9)
+const AT_RESET_TRIES: usize = 3;
 
 /// One expected value from `--expect` (M's table, G9842): the register compares when `read & mask == value`
 struct Expect {
@@ -5897,6 +5900,10 @@ fn expect_file(path: &str) -> Result<std::collections::BTreeMap<String, Expect>,
     Ok(out)
 }
 
+fn misses_json(m: &[(u32, Option<u32>)]) -> Vec<serde_json::Value> {
+    m.iter().map(|(pc, rsr)| json!({"pc": hex(*pc), "siu_rsr": rsr.map(hex)})).collect()
+}
+
 /// What one at-reset block saw: the halt (PC, SIU_RSR), NCF_S after the reset and after the reads, the words read
 struct AtReset {
     pc: u32,
@@ -5907,6 +5914,8 @@ struct AtReset {
     err: Option<(String, String)>,
     off: bool,
     refused: bool,
+    /// (PC, SIU_RSR) of each reset that didn't land at the vector after a pin reset alone, before the one used
+    misses: Vec<(u32, Option<u32>)>,
 }
 
 /// `periph --survey --at-reset --expect FILE` (G9841, N list 11): each block read straight after its own reset into
@@ -5972,9 +5981,16 @@ fn periph_survey_at_reset(ctx: &mut Ctx, m: &dory_probe::e200_audit::Model, mut 
         let mdis = mdis.map(|_| rs[0].clone());
         let words: Vec<(String, Vec<u32>)> = rs.iter().map(|q| ((*q).clone(), m.words_for(&BTreeSet::from([(*q).clone()])).0.into_iter().collect())).collect();
         let (j2, r) = on_core(j, 0, |o| {
-            let e = o.reset_halt(hold)?;
-            let raw0 = sf::read(o, &s)?;
-            let mut r = AtReset { pc: e.pc, rsr: raw0.rsr, ncf0: raw0.ncf_s, ncf1: [None, None], got: BTreeMap::new(), err: None, off: false, refused: false };
+            let mut misses = vec![];
+            let (e, raw0) = loop {
+                let e = o.reset_halt(hold)?;
+                let raw0 = sf::read(o, &s)?;
+                if e.pc == 0xFFFF_FFFC && raw0.rsr.map(|v| v & RSR_SOURCES) == Some(RSR_PIN_ONLY) || misses.len() + 1 == AT_RESET_TRIES {
+                    break (e, raw0);
+                }
+                misses.push((e.pc, raw0.rsr));
+            };
+            let mut r = AtReset { pc: e.pc, rsr: raw0.rsr, ncf0: raw0.ncf_s, ncf1: [None, None], got: BTreeMap::new(), err: None, off: false, refused: false, misses };
             if e.pc != 0xFFFF_FFFC || raw0.rsr.map(|v| v & RSR_SOURCES) != Some(RSR_PIN_ONLY) {
                 r.refused = true;
                 return Ok(r);
@@ -6006,8 +6022,8 @@ fn periph_survey_at_reset(ctx: &mut Ctx, m: &dory_probe::e200_audit::Model, mut 
         done += 1;
         let rsr = r.rsr.map(|v| format!("{v:#010x}")).unwrap_or_else(|| "not read".into());
         if r.refused {
-            ctx.say(format!("{b:<12} refused: the reset into debug stopped at {:#010x}, SIU_RSR {}; the reset state needs PC 0xfffffffc and a pin reset alone (ERS), so the BAM or the image may have run: nothing read", r.pc, rsr_words(r.rsr)));
-            out.push(json!({"block": b, "refused": true, "pc": hex(r.pc), "siu_rsr": rsr}));
+            ctx.say(format!("{b:<12} refused: {AT_RESET_TRIES} resets into debug, the last stopped at {:#010x}, SIU_RSR {}; the reset state needs PC 0xfffffffc and a pin reset alone (ERS), so the BAM or the image may have run: nothing read", r.pc, rsr_words(r.rsr)));
+            out.push(json!({"block": b, "refused": true, "pc": hex(r.pc), "siu_rsr": rsr, "missed_resets": misses_json(&r.misses)}));
             stopped = Some(format!("{b}: the reset into debug didn't stop at the vector after a pin reset alone"));
             refused_at = true;
             break;
@@ -6058,9 +6074,12 @@ fn periph_survey_at_reset(ctx: &mut Ctx, m: &dory_probe::e200_audit::Model, mut 
                 stopped = Some(format!("{b}: NCF_S not read, so a new NCF can't be ruled out"));
             }
         }
+        if !r.misses.is_empty() {
+            extra.push(format!("{} reset{} past the vector first ({})", r.misses.len(), if r.misses.len() == 1 { "" } else { "s" }, r.misses.iter().map(|(pc, _)| hex(*pc)).collect::<Vec<_>>().join(" ")));
+        }
         let extra = if extra.is_empty() { String::new() } else { format!("; {}", extra.join(", ")) };
         ctx.say(format!("{b:<12} {read:>3} read, {matched:>3} as expected, {:>3} not{shown}{extra}", miss.len()));
-        out.push(json!({"block": b, "pc": hex(r.pc), "siu_rsr": rsr, "ncf_s_after_reset": r.ncf0.map(|v| v.map(hex)), "ncf_s_after_reads": r.ncf1.map(|v| v.map(hex)), "read": read, "as_expected": matched, "mismatch": miss, "mdis_off": r.off, "bus_error": r.err.as_ref().map(|(q, e)| json!({"register": q, "error": e})), "expected_not_read": rs.len() - read}));
+        out.push(json!({"block": b, "pc": hex(r.pc), "siu_rsr": rsr, "ncf_s_after_reset": r.ncf0.map(|v| v.map(hex)), "ncf_s_after_reads": r.ncf1.map(|v| v.map(hex)), "read": read, "as_expected": matched, "mismatch": miss, "mdis_off": r.off, "bus_error": r.err.as_ref().map(|(q, e)| json!({"register": q, "error": e})), "expected_not_read": rs.len() - read, "missed_resets": misses_json(&r.misses)}));
         if stopped.is_some() {
             break;
         }
