@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
-"""Writes host/src/fake_map_5777c.rs: the MPC5777C's peripheral slots from the pinned SVD (G9534)
+"""Writes host/src/fake_map_5777c.rs: the MPC5777C's peripheral slots from the pinned SVD (G9534), and which SIU_HLTn
+bits halt which address ranges, from dulse's model (G9539)
 
 Each SVD address block is widened to the 16 KB bridge slot it sits in (the eTPU SDM, for one, lives in its engine's
-slot without an address block of its own). Usage: map_5777c_from_svd.py SVD > host/src/fake_map_5777c.rs
+slot without an address block of its own). The halts keep each block's own address blocks (slots are shared), plus
+the eTPU SDM with its engine (RM Table 4-1; EC50: a halted eTPU bus-errors SDM reads too). A block's gate is the
+model's (a Halted transition on `write SIU.HLTn.X=1`, or `requires = "SIU.HLTn.X==0"`), else an SIU_HLTn field with
+the block's name, else the RM's clock domain (REACM2 on the eTPU clock, §38.1), as Dory's own gates are.
+Usage: map_5777c_from_svd.py SVD DULSE_HW > host/src/fake_map_5777c.rs
 """
 import sys
 import xml.etree.ElementTree as ET
@@ -39,4 +44,58 @@ for lo, hi, names in runs:
     if len(n) > 70:
         n = n[:67] + '...'
     print(f'    (0x{lo:08X}, 0x{hi:08X}), // {n}')
+print('];')
+
+# ---- the halts (G9539)
+import os
+import re
+import tomllib
+
+hw = sys.argv[2]
+proto = tomllib.load(open(os.path.join(hw, 'mpc5777c.protocols.toml'), 'rb'))
+texts = [open(os.path.join(hw, 'mpc5777c.protocols.toml'), encoding='utf-8').read()]
+tables = [proto]
+for f in proto.get('protocols_files', []):
+    tables.append(tomllib.load(open(os.path.join(hw, f), 'rb')))
+    texts.append(open(os.path.join(hw, f), encoding='utf-8').read())
+fields = {}
+for reg in byname['SIU'].iter('register'):
+    if reg.findtext('name') in ('HLT1', 'HLT2'):
+        a = int(byname['SIU'].findtext('baseAddress'), 0) + int(reg.findtext('addressOffset'), 0)
+        for f in reg.iter('field'):
+            fields[f"SIU.{reg.findtext('name')}.{f.findtext('name')}"] = (a, 1 << int(f.findtext('bitOffset')))
+gates = {}
+for t in tables:
+    for per, v in t.get('peripherals', {}).items():
+        for tr in (v.get('transitions', []) if isinstance(v, dict) else []):
+            on = tr.get('on', '')
+            if tr.get('to', '').endswith('Halted') and on.startswith('write '):
+                fs = [x.strip() for x in on[6:].split('&&')]
+                if all(x.endswith('=1') and x[:-2] in fields for x in fs):
+                    gates[per] = [x[:-2] for x in fs]
+for txt in texts:
+    for m in re.finditer(r'"([A-Z0-9_]+)\.[A-Z0-9_.]+" = \{[^}\n]*requires = "(SIU\.HLT[12]\.[A-Z0-9]+)==0"', txt):
+        if m.group(2) in fields:
+            gates.setdefault(m.group(1), [m.group(2)])
+for name in byname:
+    if name not in gates:
+        for f in fields:
+            if f.rsplit('.', 1)[1].lower() == name.lower() and name != 'SIU':
+                gates[name] = [f]
+gates.setdefault('REACM2', ['SIU.HLT1.ETPUC'])
+extra = {'ETPU_AB': [(0xC3FC8000, 0xC3FD8000)], 'ETPU_C': [(0xFFE08000, 0xFFE14000)]}
+print()
+print("/// (start, end, the SIU_HLTn words and bits that, all set, halt it, the block): from dulse's model (G9539)")
+print('pub const HALTS_5777C: &[(u32, u32, &[(u32, u32)], &str)] = &[')
+for name in sorted(gates):
+    p = byname.get(name)
+    if p is None:
+        continue
+    base = int(p.findtext('baseAddress'), 0)
+    src = byname[p.get('derivedFrom')] if p.get('derivedFrom') and p.find('addressBlock') is None else p
+    rs = [(base + int(ab.findtext('offset'), 0), base + int(ab.findtext('offset'), 0) + int(ab.findtext('size'), 0)) for ab in src.findall('addressBlock')]
+    rs += extra.get(name, [])
+    conds = ', '.join(f'(0x{fields[g][0]:08X}, 0x{fields[g][1]:08X})' for g in gates[name])
+    for lo, hi in rs:
+        print(f'    (0x{lo:08X}, 0x{hi:08X}, &[{conds}], "{name}"),')
 print('];')

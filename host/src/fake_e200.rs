@@ -833,7 +833,7 @@ impl FakeE200 {
 
     fn load(&mut self, a: u32, n: u32) -> Option<u32> {
         if self.z7 {
-            if !on_map_5777c(a, n, "read") {
+            if !on_map_5777c(a, n, "read") || self.halted_5777c(a, "read").is_some() {
                 return None;
             }
             if self.mpu_refused.iter().any(|&(lo, hi)| (lo..hi).contains(&a)) {
@@ -970,7 +970,7 @@ impl FakeE200 {
 
     fn store(&mut self, a: u32, n: u32, v: u32) -> bool {
         if self.z7 {
-            if !on_map_5777c(a, n, "write") {
+            if !on_map_5777c(a, n, "write") || self.halted_5777c(a, "write").is_some() {
                 return false;
             }
             if let Some(ok) = self.c55_store(a, n, v) {
@@ -2320,7 +2320,7 @@ fn on_map_5777c(a: u32, n: u32, what: &str) -> bool {
         (lo as u64..hi).contains(&(a as u64)) && a as u64 + n as u64 <= hi
     };
     let on = crate::fake_map_5777c::SLOTS_5777C.iter().any(|&(lo, hi)| hit(lo, hi)) || MEMORY_5777C.iter().any(|&(lo, hi, _)| hit(lo, hi));
-    if !on && (cfg!(test) || std::env::var_os("DORY_FAKE_STRICT").is_some()) {
+    if !on && strict_fake() {
         panic!("G9534: a {what} of {n} bytes at {a:#010x}, outside the MPC5777C's map (the SVD's slots and RM Table 4-1's memories): an MPC560xB address on the z7 path?");
     }
     on
@@ -2335,3 +2335,23 @@ const MEMORY_5777C: &[(u32, u32, &str)] = &[
     (0xC3FC_8000, 0xC3FD_8000, "eTPU_A/B parameter RAM, its mirror and code RAM"),
     (0xFFE0_8000, 0xFFE1_4000, "eTPU_C parameter RAM, its mirror and code RAM"),
 ];
+
+/// In tests (cfg(test), or DORY_FAKE_STRICT as tests/cli.rs sets it) the z7 fake stops where the chip would only
+/// bus-error or machine-check, so a test sees Dory going there (G9534, G9539)
+fn strict_fake() -> bool {
+    cfg!(test) || std::env::var_os("DORY_FAKE_STRICT").is_some()
+}
+
+impl FakeE200 {
+    /// G9539: the block at `a` when its SIU_HLTn bits (dulse's model, fake_map_5777c.rs) are all set: the chip
+    /// bus-errors a Nexus access there and machine-checks a core one (G7605, G8530). Dory skips halted blocks, so in
+    /// tests the fake stops on one
+    fn halted_5777c(&self, a: u32, what: &str) -> Option<&'static str> {
+        let word = |w: u32| (0..4).fold(0u32, |v, i| v << 8 | *self.siu.get(&(w + i)).unwrap_or(&0) as u32);
+        let b = crate::fake_map_5777c::HALTS_5777C.iter().find(|(lo, hi, c, _)| (*lo..*hi).contains(&a) && c.iter().all(|&(w, m)| word(w) & m != 0)).map(|x| x.3)?;
+        if strict_fake() {
+            panic!("G9539: a {what} at {a:#010x} in {b}, which its SIU_HLTn bit halts: Dory should skip a halted block");
+        }
+        Some(b)
+    }
+}

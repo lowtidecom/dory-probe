@@ -687,12 +687,13 @@ pub const TOP_ETPU: [u32; 3] = [0xC3FC_0290, 0xC3FC_0280, 0xC3FC_0068];
 /// `e200 top`'s sample loop on the probe: one script, `samples` passes, each Core0's FIFO and OSR, the three eTPU
 /// words over Core0's Nexus, then the TAP handed back to the JTAGC and given to Core1's OnCE (ACCESS_AUX_ONCE_1) for
 /// its FIFO and OSR, and back to `o`'s own OnCE. Nothing halts either core. None: no engine on this probe.
-pub fn top_engine<J: Jtag>(o: &mut Once<J>, samples: u32, gap_us: u32) -> Option<Result<Vec<TopPass>, Error>> {
+/// `etpu`: read eTPU A's words too; false when SIU_HLT1 halts it (G9539), and then each pass's `etpu` is None
+pub fn top_engine<J: Jtag>(o: &mut Once<J>, samples: u32, gap_us: u32, etpu: bool) -> Option<Result<Vec<TopPass>, Error>> {
     o.j.bulk(&[])?.ok()?;
-    Some(top_engine_run(o, samples, gap_us))
+    Some(top_engine_run(o, samples, gap_us, etpu))
 }
 
-fn top_engine_run<J: Jtag>(o: &mut Once<J>, samples: u32, gap_us: u32) -> Result<Vec<TopPass>, Error> {
+fn top_engine_run<J: Jtag>(o: &mut Once<J>, samples: u32, gap_us: u32, with_etpu: bool) -> Result<Vec<TopPass>, Error> {
     use crate::e200::{Osr, IR_ACCESS_AUX_ONCE_1, JTAGC_IR_LEN};
     use crate::e200_fast::{cmd_bytes, commands, wanted, Stream, SCRIPT_ROOM};
     use crate::e200_nexus::rwcs;
@@ -709,7 +710,10 @@ fn top_engine_run<J: Jtag>(o: &mut Once<J>, samples: u32, gap_us: u32) -> Result
     };
     let mut st = Stream::default();
     fifo(&mut st);
-    crate::e200_nexus::sample_into(&mut st, &TOP_ETPU.map(|a| (a, 1)));
+    if with_etpu {
+        crate::e200_nexus::sample_into(&mut st, &TOP_ETPU.map(|a| (a, 1)));
+    }
+    let ne = if with_etpu { 192 } else { 0 };
     st.ir(OCMD_READ | rs::NONE, false);
     st.pause_dr();
     st.ir_len(IR_ACCESS_AUX_ONCE_1, JTAGC_IR_LEN, true);
@@ -741,8 +745,8 @@ fn top_engine_run<J: Jtag>(o: &mut Once<J>, samples: u32, gap_us: u32) -> Result
         for (c, r) in cmds.iter().zip(pass) {
             b.extend(wanted(c, r)?);
         }
-        // 256 + 9 Core0, 3 x 64 Nexus, 5 JTAGC, 256 + 9 Core1, 5 JTAGC
-        if b.len() != 265 + 192 + 5 + 265 + 5 {
+        // 256 + 9 Core0, 3 x 64 Nexus (none with the eTPU halted), 5 JTAGC, 256 + 9 Core1, 5 JTAGC
+        if b.len() != 265 + ne + 5 + 265 + 5 {
             return Err(Error::Transport(format!("a top pass gave {} bits", b.len())));
         }
         let take = |b: &[bool]| -> ([u32; 8], Osr) {
@@ -753,8 +757,8 @@ fn top_engine_run<J: Jtag>(o: &mut Once<J>, samples: u32, gap_us: u32) -> Result
             (f, Osr(value(&b[256..265]) as u16))
         };
         let (f0, s0) = take(&b[..265]);
-        let mut etpu = Some(Ok([0u32; 3]));
-        for (k, (w, a)) in b[265..457].chunks(64).zip(TOP_ETPU).enumerate() {
+        let mut etpu = with_etpu.then_some(Ok([0u32; 3]));
+        for (k, (w, a)) in b[265..265 + ne].chunks(64).zip(TOP_ETPU).enumerate() {
             let cs = value(&w[..32]) as u32;
             if let Some(Ok(v)) = &mut etpu {
                 if cs & rwcs::ERR != 0 {
@@ -766,12 +770,12 @@ fn top_engine_run<J: Jtag>(o: &mut Once<J>, samples: u32, gap_us: u32) -> Result
                 }
             }
         }
-        for (at, who) in [(457, "Core1's"), (727, "Core0's")] {
+        for (at, who) in [(265 + ne, "Core1's"), (535 + ne, "Core0's")] {
             if value(&b[at..at + 5]) as u32 & 0b11 != 0b01 {
                 return Err(Error::Transport(format!("the JTAGC's IR capture was wrong handing the TAP to {who} OnCE in a top pass")));
             }
         }
-        let (f1, s1) = take(&b[462..727]);
+        let (f1, s1) = take(&b[270 + ne..535 + ne]);
         o.last_osr = s0;
         out.push(TopPass { fifo: [f0, f1], osr: [s0, s1], etpu });
     }

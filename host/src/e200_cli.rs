@@ -4052,11 +4052,17 @@ pub fn top(ctx: &mut Ctx) -> Result<(), Fail> {
     let mut idle: Vec<u32> = vec![];
     let t = Instant::now();
     let mut reads = 0;
+    // G9539: eTPU A's words only when SIU_HLT1.ETPUA is clear (stock sets it): a halted eTPU bus-errors a read
+    let h = hlt1_now(&mut j)?;
+    let with_etpu = h & etpu_hlt_bit("a").0 == 0;
+    if !with_etpu {
+        etpu_err = Some(format!("halted by SIU_HLT1 ({h:#010x}, ETPUA set)"));
+    }
     // the probe's own loop (as `profile`'s, G8364): both FIFOs and the eTPU words in one script pass each
     let mut looped: Option<String> = None;
     if !ctx.flag("--host-loop") {
         let gap_us = gap.as_micros().min(u32::MAX as u128) as u32;
-        match on_core(&mut j, 0, |o| Ok(watch::top_engine(o, n as u32, gap_us))) {
+        match on_core(&mut j, 0, |o| Ok(watch::top_engine(o, n as u32, gap_us, with_etpu))) {
             Ok((_, Some(Ok(passes)))) => {
                 for p in &passes {
                     for cpu in 0..2 {
@@ -4095,7 +4101,7 @@ pub fn top(ctx: &mut Ctx) -> Result<(), Fail> {
         let (_, (f0, d0, e)) = on_core(&mut j, 0, |o| {
             let f = watch::pcfifo(o)?;
             let d = (o.last_osr.debug(), o.last_osr.0 & e200::osr::RESET != 0);
-            let e = (|| -> Result<(u32, u32, u32), Error> { Ok((word(o, CSSR)?, word(o, CPSSR)?, word(o, IDLER)?)) })();
+            let e = with_etpu.then(|| (|| -> Result<(u32, u32, u32), Error> { Ok((word(o, CSSR)?, word(o, CPSSR)?, word(o, IDLER)?)) })());
             Ok((f[7], d, e))
         })?;
         if d0.1 {
@@ -4105,7 +4111,8 @@ pub fn top(ctx: &mut Ctx) -> Result<(), Fail> {
             halted[0] += d0.0 as usize;
         }
         match e {
-            Ok((ss, ps, idl)) => {
+            None => {}
+            Some(Ok((ss, ps, idl))) => {
                 let k = if ss == 0 { "idle".to_string() } else { (0..32).filter(|b| ss >> b & 1 != 0).map(|b| format!("ch{b}")).collect::<Vec<_>>().join("+") };
                 *serviced.entry(k).or_insert(0) += 1;
                 for b in (0..32).filter(|b| ps >> b & 1 != 0) {
@@ -4113,7 +4120,7 @@ pub fn top(ctx: &mut Ctx) -> Result<(), Fail> {
                 }
                 idle.push(idl);
             }
-            Err(m) => etpu_err = etpu_err.or(Some(m.to_string())),
+            Some(Err(m)) => etpu_err = etpu_err.or(Some(m.to_string())),
         }
         if c1_err.is_none() {
             match on_core(&mut j, 1, |o| Ok((watch::pcfifo(o)?[7], o.last_osr.debug(), o.last_osr.0 & e200::osr::RESET != 0))) {
@@ -4476,6 +4483,22 @@ pub fn etpu_set(ctx: &mut Ctx) -> Result<(), Fail> {
 /// SIU_HLT1: halt requests to the modules (MPC5777CRM Rev. 8 §8.2.38)
 const SIU_HLT1: u32 = 0xC3F9_09A4;
 
+/// The SIU_HLT1 bit that halts an `ETPU_PROFILE` engine: ETPUA for A and B, ETPUC for C (and REACM2, RM §38.1)
+fn etpu_hlt_bit(engine: &str) -> (u32, &'static str) {
+    if engine == "c" {
+        (0x0800_0000, "ETPUC")
+    } else {
+        (0x0400_0000, "ETPUA")
+    }
+}
+
+/// G9539: SIU_HLT1 over Core0's Nexus, read before any eTPU word. A halted eTPU bus-errors a Nexus read (EC50) and
+/// machine-checks a core load (G7605), so where its bit is set Dory doesn't read it at all
+fn hlt1_now(j: &mut J) -> Result<u32, Fail> {
+    let (_, h) = dory_probe::e200_multi::on_core(j, 0, |o| o.nexus_read_words(SIU_HLT1, 1, dory_probe::e200_nexus::Size::Word).map(|w| w[0]))?;
+    Ok(h)
+}
+
 pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
     use dory_probe::e200_etpu_params as ep;
     use dory_probe::e200_multi::on_core;
@@ -4528,7 +4551,11 @@ pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
     }
     // ETPUA halts eTPU A/B, ETPUC eTPU C and the Reaction Module (MPC5777CRM Rev. 8 §8.2.38); stock sets both, so on
     // stock every read here bus-errors (EC50, G9525): say so rather than leave a bare bus error
-    let (hbit, hname) = if k == "c" { (0x0800_0000u32, "ETPUC") } else { (0x0400_0000, "ETPUA") };
+    let (hbit, hname) = etpu_hlt_bit(&k);
+    let h = hlt1_now(&mut j)?;
+    if h & hbit != 0 {
+        return Err(Fail::new("target_fault", format!("params: eTPU halted by SIU_HLT1 ({h:#010x}, {hname} set; stock sets it): not read, as a read there bus-errors until the bit is clear (G9539), e.g. from `e200 reset --halt` before stock runs")));
+    }
     let word = |o: &mut Once<&mut J>, a: u32, n: usize| {
         o.nexus_read_words(a, n, Size::Word).map_err(|err| match o.nexus_read_words(SIU_HLT1, 1, Size::Word).map(|w| w[0]) {
             Ok(h) if h & hbit != 0 => Fail::new("target_fault", format!("params: eTPU halted by SIU_HLT1 ({h:#010x}, {hname} set; stock sets it): a read at {a:#010x} bus-errors ({err}) until the bit is clear, e.g. from `e200 reset --halt` before stock runs")),
@@ -4771,6 +4798,25 @@ pub fn etpu_profile(ctx: &mut Ctx) -> Result<(), Fail> {
     ctx.put("idcode", hex(id));
     if id & 0x0FFF_FFFF != 0x0837_701D {
         return Err(Fail::usage(format!("etpu profile: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+    }
+    // G9539: an engine its SIU_HLT1 bit halts isn't read at all (stock halts all three)
+    let h = hlt1_now(&mut j)?;
+    let mut halted = vec![];
+    engines.retain(|e| {
+        let (b, nm) = etpu_hlt_bit(e.0);
+        let off = h & b != 0;
+        if off {
+            halted.push((e.1, nm));
+        }
+        !off
+    });
+    if !halted.is_empty() {
+        ctx.put("halted", halted.iter().map(|(e, nm)| (e.to_string(), format!("SIU.HLT1.{nm}"))).collect::<BTreeMap<_, _>>());
+        let m = format!("not read, halted by SIU_HLT1 ({h:#010x}): {}", halted.iter().map(|(e, nm)| format!("{e} ({nm})")).collect::<Vec<_>>().join(", "));
+        if engines.is_empty() {
+            return Err(Fail::new("target_fault", format!("etpu profile: every engine asked for is {m}; stock sets them, and a read there bus-errors until the bit is clear (G9539)")));
+        }
+        ctx.note(m);
     }
     struct Eng {
         cncr0: Result<Vec<u32>, String>,

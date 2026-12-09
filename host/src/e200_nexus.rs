@@ -1046,6 +1046,19 @@ mod tests {
         let _ = o.nexus_read_words(crate::e200_debug::RGM_FES, 1, Size::Word);
     }
 
+    /// G9539: the z7 fake stops on a read of a block its SIU_HLT1 bit halts, here REACM2 under ETPUC (it has no bit of
+    /// its own, RM §38.1); the same read with the bit clear is fine (the control)
+    #[test]
+    #[should_panic(expected = "G9539: a read at 0xffe04000 in REACM2")]
+    fn the_z7_fake_stops_on_a_halted_block() {
+        let mut o = z7();
+        o.nexus_write_words(0xC3F9_09A4, &[0], Size::Word).unwrap();
+        // control: with ETPUC clear the same read gets the fake's plain answer (no REACM2 registers: a bus error), no stop
+        let _ = o.nexus_read_words(0xFFE0_4000, 1, Size::Word);
+        o.nexus_write_words(0xC3F9_09A4, &[0x0800_0000], Size::Word).unwrap();
+        let _ = o.nexus_read_words(0xFFE0_4000, 1, Size::Word);
+    }
+
     #[test]
     fn nexus_reads_a_peripheral_byte_swapped_back() {
         let mut o = z7();

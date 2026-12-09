@@ -6,7 +6,7 @@
     "error": {
       "hint": null,
       "kind": "target_fault",
-      "message": "no engine's CSSR could be read: each read bus-errors as a halted or disabled block does (RWCS 0x1000_0006), so the eTPU looks switched off (MDIS, or no clock)"
+      "message": "etpu profile: every engine asked for is not read, halted by SIU_HLT1 (0x5f38ff80): eTPU_A (ETPUA), eTPU_C (ETPUC); stock sets them, and a read there bus-errors until the bit is clear (G9539)"
     },
     "findings": [],
     "level": null,
@@ -14,9 +14,9 @@
     "part": null,
     "probe": "FAKE0001",
     "result": {
-      "errors": {
-        "eTPU_A": "transport: Nexus read at 0xc3fc0290: bus error (RWCS 0x10000006)",
-        "eTPU_C": "transport: Nexus read at 0xffe00290: bus error (RWCS 0x10000006)"
+      "halted": {
+        "eTPU_A": "SIU.HLT1.ETPUA",
+        "eTPU_C": "SIU.HLT1.ETPUC"
       },
       "idcode": "0x1837701d"
     },
