@@ -9304,6 +9304,18 @@
         {
           "args": [
             {
+              "help": "decode N instructions at the start (1-64) by the objdump `e200 dis` uses (G9663); without one, the raw words and the `e200 dis` line to run where there is one",
+              "how": "opt",
+              "name": "--dis",
+              "type": "number"
+            },
+            {
+              "help": "a powerpc objdump (default: DORY_OBJDUMP, then powerpc-linux-gnu-objdump etc on PATH, then WSL's)",
+              "how": "opt",
+              "name": "--objdump",
+              "type": "text"
+            },
+            {
               "help": "the probe (dory list); needed when more than one is attached",
               "how": "opt",
               "name": "--probe",
@@ -11743,6 +11755,12 @@
         {
           "args": [
             {
+              "help": "ETEC's .map for the image on the engine: microPCs named FUNCTION.THREAD+OFFSET, with the .lst's microinstruction text (G9662); check the map is the running image's",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
               "help": "eTPU_A (a, the default), eTPU_B or eTPU_C",
               "how": "opt",
               "name": "--engine",
@@ -11843,7 +11861,7 @@
           "level": "debug",
           "level_note": "",
           "no_bus": false,
-          "summary": "halt an MPC5777C eTPU engine (DC DBE + DBR) at the end of its microcycle; the halt lasts while the TAP enable does (a session)"
+          "summary": "halt an MPC5777C eTPU engine (DC DBE + DBR) at the end of its microcycle; the halt lasts while the TAP enable does (a session). On an engine running CRANK or CAM the halt loses the engine's sync, and go doesn't bring it back (NB59, G9664)"
         },
         {
           "args": [
@@ -11972,7 +11990,7 @@
           "level": "debug",
           "level_note": "",
           "no_bus": false,
-          "summary": "single-step an MPC5777C eTPU engine (halted first if running): the microPC, DS and CFSR after each microcycle"
+          "summary": "single-step an MPC5777C eTPU engine (halted first if running): the microPC, DS and CFSR after each microcycle. On an engine running CRANK or CAM the halt loses the engine's sync, and go doesn't bring it back (NB59, G9664)"
         },
         {
           "args": [
@@ -12254,7 +12272,7 @@
           "level": "debug",
           "level_note": "",
           "no_bus": false,
-          "summary": "an MPC5777C eTPU instruction or data breakpoint (NDEDI BWC/BWA/BWD), DC DBE on so it halts; the engine halts before the word runs (or the SPRAM access happens). A data breakpoint needs --wait and is cleared at the end"
+          "summary": "an MPC5777C eTPU instruction or data breakpoint (NDEDI BWC/BWA/BWD), DC DBE on so it halts; the engine halts before the word runs (or the SPRAM access happens). A data breakpoint needs --wait and is cleared at the end. On an engine running CRANK or CAM the halt loses the engine's sync, and go doesn't bring it back (NB59, G9664)"
         },
         {
           "args": [
@@ -12628,6 +12646,12 @@
               "type": "file"
             },
             {
+              "help": "ETEC's .map for the image: the function numbers, each channel frame's fields and the globals, with their sizes and signs (G9665); names upper case, as the headers'. Check the map is the running image's",
+              "how": "opt",
+              "name": "--map",
+              "type": "file"
+            },
+            {
               "help": "FN=N[/LEN]:NAME@OFF[/BITS][,...]: a function's number and parameter offsets without a header (CRANK=5:TOOTH_TIME@1,TEETH@4); sizes by alignment as for --names unless /BITS (8, 16, 24, 32) says; /LEN the frame's length in bytes",
               "how": "many",
               "name": "--param",
@@ -12752,7 +12776,7 @@
           "level": "inspect",
           "level_note": "",
           "no_bus": false,
-          "summary": "an MPC5777C eTPU channel's parameter frame, read from SDM over Core0's Nexus with nothing halted (not the engine, not the core): its CnCR's CPBA and function, then the frame, named from --names; raw words without"
+          "summary": "an MPC5777C eTPU channel's parameter frame, read from SDM over Core0's Nexus with nothing halted (not the engine, not the core): its CnCR's CPBA and function, then the frame, named from --names or --map; raw words without"
         },
         {
           "args": [

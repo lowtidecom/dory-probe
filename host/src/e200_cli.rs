@@ -2532,6 +2532,25 @@ fn etpu_map(ctx: &Ctx) -> Result<Option<std::rc::Rc<dory_probe::etpu_map::Map>>,
     Ok(Some(m))
 }
 
+/// G9664 (NB59, G9662): halting an engine that runs an angle-mode function loses the engine's sync. Said once a
+/// process (a batch or serve session), when --map shows CRANK or CAM in the image; without --map it's in the help and
+/// docs/mpc5777c.md only, no guess at what the engine runs
+fn angle_mode_warning(ctx: &mut Ctx) -> Result<(), Fail> {
+    thread_local! {
+        static SAID: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    let Some(m) = etpu_map(ctx)? else { return Ok(()) };
+    let angle: Vec<&str> = m.funcs.values().map(String::as_str).filter(|f| matches!(*f, "CRANK" | "CAM")).collect();
+    if angle.is_empty() || SAID.with(|s| s.replace(true)) {
+        return Ok(());
+    }
+    ctx.warn(format!(
+        "this map's image runs {} (angle mode): while the engine is halted it serves no tooth, so CRANK loses sync and doesn't get it back on go by itself. NB59 on AN4907's rig (G9662): eng_pos_state 3 before a halt under a second, 1 two seconds after go (CRANK error TIMEOUT|STALL), 2 at five seconds. Whether TCR1/TCR2 count through the halt wasn't measured",
+        angle.join(" and ")
+    ));
+    Ok(())
+}
+
 /// `  SPARK.INIT+0x8: alu p = p+0x8` after a microPC, with --map; "" without, or where the map has nothing
 fn mpc_name(ctx: &Ctx, mpc: u32) -> String {
     match etpu_map(ctx) {
@@ -2618,6 +2637,7 @@ pub fn etpu_status(ctx: &mut Ctx) -> Result<(), Fail> {
 
 pub fn etpu_halt(ctx: &mut Ctx) -> Result<(), Fail> {
     let e = etpu_pick(ctx)?;
+    angle_mode_warning(ctx)?;
     let secs = ctx.float_or("--seconds", 1.0);
     attached(ctx, |ctx, o, id| {
         etpu_check(id)?;
@@ -2637,6 +2657,7 @@ pub fn etpu_step(ctx: &mut Ctx) -> Result<(), Fail> {
     let n = ctx.num_or("N", 1) as usize;
     let secs = ctx.float_or("--seconds", 1.0);
     let resume = ctx.flag("--go");
+    angle_mode_warning(ctx)?;
     attached(ctx, |ctx, o, id| {
         etpu_check(id)?;
         let (first, trail, s, after) = etpu_on(o, e, |o| {
@@ -2836,6 +2857,9 @@ pub fn etpu_break(ctx: &mut Ctx) -> Result<(), Fail> {
     let wait = ctx.get("--wait").map(|v| v.parse::<f64>().expect("checked by the parser"));
     if [clear, mpc.is_some(), data.is_some()].iter().filter(|&&b| b).count() != 1 {
         return Err(Fail::usage("break: MPC (a byte address, e.g. 0x80c for word 0x203), --data ADDR or --clear, one of them"));
+    }
+    if !clear {
+        angle_mode_warning(ctx)?;
     }
     if let Some(d) = data {
         // a data breakpoint lasts only while the command waits for it: cleared at the end, hit or not
@@ -4703,6 +4727,10 @@ pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
             return Err(Fail::usage(format!("--names {p}: no FS_ETPU_<FN>_FUNCTION_NUMBER or parameter offsets in it")));
         }
     }
+    if let Some(m) = etpu_map(ctx)? {
+        // G9665: ETEC's .map names the frame and globals itself, signed fields included
+        f.add_map(&m);
+    }
     for q in ctx.all("--param").iter().map(|s| s.to_string()).collect::<Vec<_>>() {
         f.add_inline(&q).map_err(Fail::usage)?;
     }
@@ -4715,7 +4743,7 @@ pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
     let want_globals = ctx.flag("--globals");
     let watch: Vec<String> = ctx.get("--watch").map(|w| w.split(',').map(|n| n.trim().to_ascii_uppercase()).filter(|n| !n.is_empty()).collect()).unwrap_or_default();
     if (want_globals || !watch.is_empty()) && f.names.is_empty() && f.globals.is_empty() {
-        return Err(Fail::usage("params: --globals and --watch name parameters: give the headers with --names"));
+        return Err(Fail::usage("params: --globals and --watch name parameters: give the headers with --names, or ETEC's .map with --map"));
     }
     let glen = f.globals.iter().map(|p| p.offset - p.offset % 4 + 4).max().unwrap_or(0);
     {
@@ -4842,9 +4870,13 @@ pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
         let mut lines = vec![];
         for p in &ps {
             let v = ep::value(&frames[0], p);
-            let vs = v.map(|v| format!("{v:#0w$x} ({v})", w = (p.bits / 4 + 2) as usize)).unwrap_or_else(|| "past the frame".into());
+            let vs = v.map(|v| p.show(v)).unwrap_or_else(|| "past the frame".into());
             lines.push((p.offset, format!("  {:<32} +{:#04x} {:2}  {vs}", p.name, p.offset, p.bits)));
-            out.push(json!({"name": p.name, "offset": p.offset, "bits": p.bits, "value": v}));
+            let mut pj = json!({"name": p.name, "offset": p.offset, "bits": p.bits, "value": v});
+            if p.signed {
+                pj["signed"] = json!(true);
+            }
+            out.push(pj);
         }
         let mut raw = vec![];
         for (i, w) in frames[0].chunks(4).enumerate() {
@@ -4869,8 +4901,12 @@ pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
         let mut gs = vec![];
         for p in &f.globals {
             let v = ep::value(&gl, p);
-            ctx.say(format!("  {:<40} +{:#04x} {:2}  {}", p.name, p.offset, p.bits, v.map(|v| format!("{v:#0w$x} ({v})", w = (p.bits / 4 + 2) as usize)).unwrap_or_default()));
-            gs.push(json!({"name": p.name, "offset": p.offset, "bits": p.bits, "value": v}));
+            ctx.say(format!("  {:<40} +{:#04x} {:2}  {}", p.name, p.offset, p.bits, v.map(|v| p.show(v)).unwrap_or_default()));
+            let mut pj = json!({"name": p.name, "offset": p.offset, "bits": p.bits, "value": v});
+            if p.signed {
+                pj["signed"] = json!(true);
+            }
+            gs.push(pj);
         }
         ctx.put("globals", gs);
     }
@@ -6524,6 +6560,9 @@ pub fn boot(ctx: &mut Ctx) -> Result<(), Fail> {
     use dory_probe::e200_multi::on_core;
     use dory_probe::e200_nexus::Size;
     let s = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.safety.clone()).ok_or_else(|| Fail::new("unsupported", "no [safety] in the mpc5777c part file"))?;
+    // G9663: --dis N decodes N instructions at the start by `e200 dis`'s objdump; up to 4 bytes each
+    let dis_n = ctx.num("--dis").map(|n| n.clamp(1, 64) as usize);
+    let nwords = dis_n.unwrap_or(2).max(2);
     let mut j = engine(ctx)?;
     let id = e200::idcode(&mut j)?;
     ctx.put("idcode", hex(id));
@@ -6538,7 +6577,7 @@ pub fn boot(ctx: &mut Ctx) -> Result<(), Fail> {
             let w = o.nexus_read_words(a, 2, Size::Word)?;
             let rchw = w[0] >> 16;
             if first.is_none() && rchw & 0xFF == 0x5A {
-                first = Some((a, rchw, w[1], o.nexus_read_words(w[1] & !3, 2, Size::Word)?));
+                first = Some((a, rchw, w[1], o.nexus_read_words(w[1] & !3, nwords, Size::Word)?));
             }
             places.push((a, rchw, w[1]));
         }
@@ -6574,8 +6613,39 @@ pub fn boot(ctx: &mut Ctx) -> Result<(), Fail> {
     match first {
         Some((a, rchw, start, w)) => {
             let vle = rchw >> 8 & 1 != 0;
-            ctx.say(format!("the image at {a:#010x} starts at {start:#010x} as {}: {:08x} {:08x} (raw; no disassembler here)", if vle { "VLE" } else { "Book E" }, w[0], w[1]));
-            ctx.put("start", json!({"at": hex(start), "vle": vle, "words": [hex(w[0]), hex(w[1])]}));
+            let isa = if vle { "VLE" } else { "Book E" };
+            match dis_n {
+                None => ctx.say(format!("the image at {a:#010x} starts at {start:#010x} as {isa}: {:08x} {:08x} (raw; --dis N decodes)", w[0], w[1])),
+                Some(n) => {
+                    // `e200 dis` again, by the same objdump, so the user can run it by itself
+                    let again = format!("dory e200 dis {start:#010x} --count {n}{}", if vle { "" } else { " --booke" });
+                    let found = crate::vle_dis::find(ctx.get("--objdump"));
+                    // the words were read from start & !3: a VLE start can be halfword aligned
+                    let bytes: Vec<u8> = w.iter().flat_map(|x| x.to_be_bytes()).skip((start & 3) as usize).collect();
+                    match found.map(|cmd| (crate::vle_dis::run(&cmd, start, &bytes, !vle), cmd)) {
+                        Some((Ok(v), cmd)) => {
+                            ctx.say(format!("the image at {a:#010x} starts at {start:#010x} as {isa}; by {}:", cmd.join(" ")));
+                            let v: Vec<_> = v.into_iter().take(n).collect();
+                            for i in &v {
+                                let b: String = i.bytes.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ");
+                                ctx.say(format!("   {:#010x}  {b:<12} {}", i.addr, i.text));
+                            }
+                            ctx.put("insns", v.iter().map(|i| json!({"addr": hex(i.addr), "bytes": i.bytes.iter().map(|b| format!("{b:02x}")).collect::<String>(), "text": i.text})).collect::<Vec<_>>());
+                            ctx.put("objdump", cmd.join(" "));
+                        }
+                        r => {
+                            let why = match r {
+                                Some((Err(e), _)) => e,
+                                _ => "no powerpc objdump on this host (binutils-powerpc-linux-gnu, or --objdump PATH / DORY_OBJDUMP)".into(),
+                            };
+                            ctx.say(format!("the image at {a:#010x} starts at {start:#010x} as {isa}: {} (raw: {why})", w.iter().map(|x| format!("{x:08x}")).collect::<Vec<_>>().join(" ")));
+                            ctx.say(format!("to decode them where there is one: {again} --objdump PATH, with this command's --probe, --tap-enable and --khz"));
+                        }
+                    }
+                    ctx.put("dis_again", again);
+                }
+            }
+            ctx.put("start", json!({"at": hex(start), "vle": vle, "words": w.iter().map(|x| hex(*x)).collect::<Vec<_>>()}));
         }
         None => {
             ctx.say("no valid RCHW at any of the five: the BAM's next move depends on the life cycle (SSCM_LCSTAT, which Dory doesn't read)");

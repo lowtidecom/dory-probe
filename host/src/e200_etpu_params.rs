@@ -12,6 +12,22 @@ pub struct Param {
     pub name: String,
     pub offset: u32,
     pub bits: u32,
+    /// G9665: two's complement (ETEC's sint*/fract*, from --map); the headers don't say, so false from them
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub signed: bool,
+}
+
+impl Param {
+    /// The value as the eTPU means it: sign-extended when signed
+    pub fn show(&self, v: u32) -> String {
+        if self.signed && self.bits < 32 && v >> (self.bits - 1) & 1 == 1 {
+            format!("{v:#0w$x} ({})", v as i64 - (1i64 << self.bits), w = (self.bits / 4 + 2) as usize)
+        } else if self.signed && self.bits == 32 {
+            format!("{v:#010x} ({})", v as i32)
+        } else {
+            format!("{v:#0w$x} ({v})", w = (self.bits / 4 + 2) as usize)
+        }
+    }
 }
 
 #[derive(Debug, Default, Clone)]
@@ -95,7 +111,7 @@ impl Funcs {
         for (id, n, global) in &defs {
             let Some(p) = id.strip_prefix("FS_ETPU_").and_then(|r| r.strip_suffix("_OFFSET")) else { continue };
             if *global || p.ends_with("_GLOBAL") {
-                self.globals.push(Param { name: p.to_string(), offset: *n, bits: 0 });
+                self.globals.push(Param { name: p.to_string(), offset: *n, bits: 0, signed: false });
             }
         }
         let all: Vec<u32> = self.globals.iter().map(|p| p.offset).collect();
@@ -106,11 +122,39 @@ impl Funcs {
         self.globals.dedup();
         for (f, ps) in offs {
             let all: Vec<u32> = ps.iter().map(|p| p.1).collect();
-            let mut v: Vec<Param> = ps.iter().map(|(name, o)| Param { name: name.clone(), offset: *o, bits: bits_at(*o, &all) }).collect();
+            let mut v: Vec<Param> = ps.iter().map(|(name, o)| Param { name: name.clone(), offset: *o, bits: bits_at(*o, &all), signed: false }).collect();
             v.sort_by_key(|p| (p.offset, p.name.clone()));
             v.dedup();
             self.params.insert(f, v);
         }
+    }
+
+    /// G9665: ETEC's .map instead of the headers: the function numbers, each channel frame's fields and size, and
+    /// the globals, named upper case as the headers' are (eng_pos_state --> ENG_POS_STATE). Fields bigger than a
+    /// word (arrays, structs past 4 bytes) are left out; a pointer or struct of 3 or 4 bytes is read as a number
+    pub fn add_map(&mut self, m: &crate::etpu_map::Map) {
+        for (n, f) in &m.funcs {
+            self.names.insert(*n, f.clone());
+        }
+        for (f, sz) in &m.frames {
+            self.num_parms.insert(f.clone(), *sz);
+        }
+        for v in &m.vars {
+            if !(1..=4).contains(&v.size) {
+                continue;
+            }
+            let p = Param { name: v.name.to_ascii_uppercase(), offset: v.offset, bits: 8 * v.size, signed: v.signed() };
+            match &v.func {
+                Some(f) => self.params.entry(f.clone()).or_default().push(p),
+                None => self.globals.push(p),
+            }
+        }
+        for ps in self.params.values_mut() {
+            ps.sort_by_key(|p| (p.offset, p.name.clone()));
+            ps.dedup();
+        }
+        self.globals.sort_by_key(|p| (p.offset, p.name.clone()));
+        self.globals.dedup();
     }
 
     /// The frame's length to read for `f`: NUM_PARMS, else past the last parameter, rounded up to words; 64 bytes
@@ -238,7 +282,7 @@ impl Funcs {
         let all: Vec<u32> = self.globals.iter().map(|g| g.offset).chain(new.iter().map(|n| n.1)).collect();
         for (name, off, bits) in new {
             self.globals.retain(|g| g.name != name);
-            self.globals.push(Param { bits: bits.unwrap_or_else(|| bits_at(off, &all)), name, offset: off });
+            self.globals.push(Param { bits: bits.unwrap_or_else(|| bits_at(off, &all)), name, offset: off, signed: false });
         }
         self.globals.sort_by_key(|p| (p.offset, p.name.clone()));
         Ok(())
@@ -279,6 +323,16 @@ pub fn bytes(words: &[u32]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
+
+    /// G9665: a signed field (ETEC's sint24, from --map) shows its sign; an unsigned one doesn't
+    #[test]
+    fn signed_values_show_their_sign() {
+        let p = |bits, signed| Param { name: "X".into(), offset: 1, bits, signed };
+        assert_eq!(p(24, true).show(0x00FF_FFFE), "0xfffffe (-2)");
+        assert_eq!(p(24, false).show(0x00FF_FFFE), "0xfffffe (16777214)");
+        assert_eq!(p(8, true).show(0x7F), "0x7f (127)");
+        assert_eq!(p(32, true).show(0xFFFF_FFFF), "0xffffffff (-1)");
+    }
     #[test]
     fn inline_param_reads_as_a_header() {
         let mut f = super::Funcs::default();
@@ -332,8 +386,8 @@ mod tests {
         );
         // the global and a non-offset define (INIT 7) aren't parameters
         assert!(!ps.iter().any(|p| p.name.contains("SYNC") || p.name == "INIT"));
-        assert_eq!(f.params["CAM"], vec![Param { name: "EDGE_TIME".into(), offset: 1, bits: 24 }]);
-        assert_eq!(f.params["CAM_X"], vec![Param { name: "EDGE_TIME".into(), offset: 9, bits: 24 }]);
+        assert_eq!(f.params["CAM"], vec![Param { name: "EDGE_TIME".into(), offset: 1, bits: 24, signed: false }]);
+        assert_eq!(f.params["CAM_X"], vec![Param { name: "EDGE_TIME".into(), offset: 9, bits: 24, signed: false }]);
         assert_eq!(f.frame_len(Some("CRANK")), 0x60);
         assert_eq!(f.frame_len(Some("CAM_X")), 12);
         assert_eq!(f.frame_len(None), 64);
@@ -342,7 +396,7 @@ mod tests {
     #[test]
     fn values_come_out_of_the_big_endian_frame() {
         let fr = bytes(&[0x12AB_CDEF, 0x3C00_0102, 0xDEAD_BEEF]);
-        let p = |o, b| Param { name: String::new(), offset: o, bits: b };
+        let p = |o, b| Param { name: String::new(), offset: o, bits: b, signed: false };
         assert_eq!(value(&fr, &p(0, 8)), Some(0x12));
         assert_eq!(value(&fr, &p(1, 24)), Some(0xAB_CDEF));
         assert_eq!(value(&fr, &p(4, 8)), Some(0x3C));
@@ -354,7 +408,7 @@ mod tests {
 
     #[test]
     fn a_set_goes_through_pse_for_24_bits_and_sub_word_for_bytes() {
-        let p = |o, b| Param { name: "P".into(), offset: o, bits: b };
+        let p = |o, b| Param { name: "P".into(), offset: o, bits: b, signed: false };
         let at = |addr, rwd, mask, bytes| Ok(SetAt { addr, rwd, mask, bytes });
         assert_eq!(set_target(0xC3FC_8200, &p(1, 24), 0x12_3456), at(0xC3FC_C200, 0x12_3456, 0x00FF_FFFF, 4));
         assert_eq!(set_target(0xC3FC_8200, &p(0x34, 32), 0xDEAD_BEEF), at(0xC3FC_8234, 0xDEAD_BEEF, 0xFFFF_FFFF, 4));

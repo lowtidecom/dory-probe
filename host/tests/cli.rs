@@ -28,6 +28,26 @@ fn write_fixtures() -> PathBuf {
                     0x0010    0x0040,   16        obj\etpuc_spark.eao
 etpu_thread         0x0010    0x0040,   16            INIT
 ");
+    // G9664/G9665: an image with CRANK (function 0, as the fake's ch0 CnCR reads), its globals and frame
+    w("etpu-crank.map", br"etpu_func_00        0x0000    0x0040,   64        CRANK (..\src\etpuc_crank.c)
+                    0x0010    0x0040,   16        obj\etpuc_crank.eao
+etpu_thread         0x0010    0x0040,   16            INIT
+.data (SDM)
+
+                    Origin    Size      Scope             Name
+uint8               0x0000    0x0001                          eng_pos_state
+uint24              0x0001    0x0003                          eng_cycle_tcr2_ticks
+
+SDM Segment Summary
+
+Channel Frame Address Space Segments (one per eTPU Function / Class)
+
+                    Origin    Size      Scope             Name
+                    0x0000    0x0028                          CRANK (.chanframe_CRANK)
+uint24              0x0001    0x0003                              blank_time
+sint24              0x0021    0x0003                              tcr2_adjustment
+uint8               0x0024    0x0001                              error
+");
     std::fs::create_dir_all(d.join("lst")).unwrap();
     w("lst/etpuc_spark.lst", b"0014: 0x00287419   alu    p = p+0x8;;
 ");
@@ -1527,6 +1547,53 @@ fn etpu_map_names_the_micropc() {
     let o = dory(&["e200", "etpu", "break", "--at", "SPARK.INIT", "--engine", "c", "--fake", "e200z7", "--khz", "1000"]);
     assert_eq!(o.code, 2);
     assert!(o.stderr.contains("needs --map FILE"), "{}", o.stderr);
+}
+
+/// G9664: halting, stepping or breaking with a map whose image runs CRANK or CAM warns once that the engine loses
+/// sync (NB59); a map without them, or no map, says nothing
+#[test]
+fn an_angle_mode_halt_warns_once() {
+    let w = "loses sync and doesn't get it back on go by itself";
+    let o = dory(&["e200", "etpu", "halt", "--engine", "c", "--map", "etpu-crank.map", "--fake", "e200z7", "--khz", "1000"]);
+    assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+    assert!(o.stderr.contains("this map's image runs CRANK (angle mode)") && o.stderr.contains(w) && o.stderr.contains("NB59"), "{}", o.stderr);
+    for a in [&["e200", "etpu", "step", "1", "--engine", "c", "--map", "etpu.map"][..], &["e200", "etpu", "step", "1", "--engine", "c"][..]] {
+        let o = dory(&[a, &["--fake", "e200z7", "--khz", "1000"]].concat());
+        assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+        assert!(!o.stderr.contains(w), "{a:?}: {}", o.stderr);
+    }
+    std::fs::write(fixtures().join("batch-g9664.txt"), "e200 etpu halt --engine c --map etpu-crank.map
+e200 etpu step 1 --engine c --map etpu-crank.map
+e200 etpu go --engine c
+").unwrap();
+    let o = dory(&["batch", "batch-g9664.txt", "--fake", "e200z7", "--each", "--khz 1000"]);
+    assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+    assert_eq!(o.stderr.matches(w).count(), 1, "{}", o.stderr);
+}
+
+/// G9665: `etpu params --map` names the frame by the map's function number, and the globals, with no header
+#[test]
+fn etpu_params_names_from_the_map() {
+    let o = dory(&["e200", "etpu", "params", "0", "--engine", "c", "--map", "etpu-crank.map", "--globals", "--fake", "e200z7", "--khz", "1000", "--json"]);
+    assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+    let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+    let r = &j["result"];
+    assert_eq!(r["function"], "CRANK", "{r}");
+    let names: Vec<&str> = r["params"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
+    assert_eq!(names, ["BLANK_TIME", "TCR2_ADJUSTMENT", "ERROR"], "{r}");
+    assert_eq!(r["params"][1]["signed"], true, "{r}");
+    assert_eq!(r["params"][0].get("signed"), None, "unsigned isn't said: {r}");
+    let g: Vec<&str> = r["globals"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
+    assert_eq!(g, ["ENG_POS_STATE", "ENG_CYCLE_TCR2_TICKS"], "{r}");
+}
+
+/// G9663: `boot --dis N` with no objdump gives the raw words and the `e200 dis` line to run where there is one
+#[test]
+fn boot_dis_without_an_objdump_says_how() {
+    let o = dory(&["e200", "boot", "--dis", "3", "--objdump", "no-such-objdump", "--fake", "e200z7", "--khz", "1000"]);
+    assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+    assert!(o.stdout.contains("starts at 0x00020008 as VLE: 78000000 ffffffff ffffffff (raw: "), "{}", o.stdout);
+    assert!(o.stdout.contains("dory e200 dis 0x00020008 --count 3 --objdump PATH, with this command's --probe, --tap-enable and --khz"), "{}", o.stdout);
 }
 
 /// G9575: with DORY_RISE_LOG, each process that raises the pin from low appends one line, with NCF 9 as the

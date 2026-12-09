@@ -568,7 +568,10 @@ pub static TABLE: &[Cmd] = &[
     ),
     c(
         &["e200", "boot"],
-        &[],
+        &[
+            opt("--dis", Num, "N", "decode N instructions at the start (1-64) by the objdump `e200 dis` uses (G9663); without one, the raw words and the `e200 dis` line to run where there is one"),
+            opt("--objdump", Text, "PATH", "a powerpc objdump (default: DORY_OBJDUMP, then powerpc-linux-gnu-objdump etc on PATH, then WSL's)"),
+        ],
         JT,
         Inspect,
         "an MPC5777C: how it booted, read over Core0's Nexus with the core running: SIU_RSR's reset sources and BOOTCFG, the five RCHW places in the BAM's search order (valid, flags, start address) and the words at the taken one's start (G9661). SSCM_LCSTAT is never read",
@@ -790,10 +793,10 @@ pub static TABLE: &[Cmd] = &[
     )),
     c(
         &["e200", "etpu", "halt"],
-        &[opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C"), opt("--seconds", Float, "", "how long to wait for DS DBS (1)")],
+        &[opt("--map", File, "FILE", "ETEC's .map for the image on the engine: microPCs named FUNCTION.THREAD+OFFSET, with the .lst's microinstruction text (G9662); check the map is the running image's"), opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C"), opt("--seconds", Float, "", "how long to wait for DS DBS (1)")],
         JT,
         Debug,
-        "halt an MPC5777C eTPU engine (DC DBE + DBR) at the end of its microcycle; the halt lasts while the TAP enable does (a session)",
+        "halt an MPC5777C eTPU engine (DC DBE + DBR) at the end of its microcycle; the halt lasts while the TAP enable does (a session). On an engine running CRANK or CAM the halt loses the engine's sync, and go doesn't bring it back (NB59, G9664)",
         e2::etpu_halt,
     ),
     c(
@@ -801,7 +804,7 @@ pub static TABLE: &[Cmd] = &[
         &[opt("--map", File, "FILE", "ETEC's .map for the image on the engine: microPCs named FUNCTION.THREAD+OFFSET, with the .lst's microinstruction text (G9662); check the map is the running image's"), opt("--lst", File, "DIR", "with --map: ETEC's lst folder (default: the map's own lst folder, if there is one)"), pos_opt("N", Num, "microcycles (1)"), opt("--engine", Choice(&["a", "b", "c"]), "", "eTPU_A (a, the default), eTPU_B or eTPU_C"), opt("--seconds", Float, "", "how long to wait for each halt (1)"), flag("--go", "resume at the end (DBE off)")],
         JT,
         Debug,
-        "single-step an MPC5777C eTPU engine (halted first if running): the microPC, DS and CFSR after each microcycle",
+        "single-step an MPC5777C eTPU engine (halted first if running): the microPC, DS and CFSR after each microcycle. On an engine running CRANK or CAM the halt loses the engine's sync, and go doesn't bring it back (NB59, G9664)",
         e2::etpu_step,
     ),
     c(
@@ -827,7 +830,7 @@ pub static TABLE: &[Cmd] = &[
         ],
         JT,
         Debug,
-        "an MPC5777C eTPU instruction or data breakpoint (NDEDI BWC/BWA/BWD), DC DBE on so it halts; the engine halts before the word runs (or the SPRAM access happens). A data breakpoint needs --wait and is cleared at the end",
+        "an MPC5777C eTPU instruction or data breakpoint (NDEDI BWC/BWA/BWD), DC DBE on so it halts; the engine halts before the word runs (or the SPRAM access happens). A data breakpoint needs --wait and is cleared at the end. On an engine running CRANK or CAM the halt loses the engine's sync, and go doesn't bring it back (NB59, G9664)",
         e2::etpu_break,
     ),
     c(
@@ -867,6 +870,7 @@ pub static TABLE: &[Cmd] = &[
             pos("CH", Num, "the channel, 0-31"),
             opt("--engine", Text, "a|b|c", "which engine (a)"),
             many("--names", File, "", "NXP's etpu_<fn>_auto.h headers: the function numbers and each parameter's offset (FS_ETPU_<FN>_<NAME>_OFFSET)"),
+            opt("--map", File, "FILE", "ETEC's .map for the image: the function numbers, each channel frame's fields and the globals, with their sizes and signs (G9665); names upper case, as the headers'. Check the map is the running image's"),
             many("--param", Text, "SPEC", "FN=N[/LEN]:NAME@OFF[/BITS][,...]: a function's number and parameter offsets without a header (CRANK=5:TOOTH_TIME@1,TEETH@4); sizes by alignment as for --names unless /BITS (8, 16, 24, 32) says; /LEN the frame's length in bytes"),
             many("--global", Text, "SPEC", "NAME@OFF[/BITS][,...]: globals at SDM + offset without a header, sized as for --param"),
             opt("--count", Num, "N", "reads of the frame (1): with more, the parameters that changed and how often"),
@@ -876,7 +880,7 @@ pub static TABLE: &[Cmd] = &[
         ],
         JT,
         Inspect,
-        "an MPC5777C eTPU channel's parameter frame, read from SDM over Core0's Nexus with nothing halted (not the engine, not the core): its CnCR's CPBA and function, then the frame, named from --names; raw words without",
+        "an MPC5777C eTPU channel's parameter frame, read from SDM over Core0's Nexus with nothing halted (not the engine, not the core): its CnCR's CPBA and function, then the frame, named from --names or --map; raw words without",
         e2::etpu_params,
     ),
     c(
