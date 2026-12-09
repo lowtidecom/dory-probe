@@ -1208,6 +1208,20 @@ pub fn nexus_reg(ctx: &mut Ctx) -> Result<(), Fail> {
     })
 }
 
+/// An MPC5777C read that reaches eTPU SDM (either module's 6 KB, or its sign-extended mirror 16 KB up): a word whose
+/// ECC is bad, as never-written SDM is after power-on (P297: 1425 of ETPU_AB's 1536 words on the DEVB), bus-errors
+/// the read and raises FCCU NCF 20 PER_UCE, which a clear won't take while MESR still has DNCERR (EC50b, G9526)
+fn warn_sdm(ctx: &mut Ctx, o: &O, a: u32, n: usize) {
+    let end = a as u64 + n.max(1) as u64;
+    let hit = [crate::e200_etpu::SDM_AB, crate::e200_etpu::SDM_C]
+        .iter()
+        .flat_map(|&s| [s, s + 0x4000])
+        .any(|s| (a as u64) < s as u64 + 0x1800 && end > s as u64);
+    if hit && o.has_edbsr() {
+        ctx.warn("eTPU SDM: a word never written since power-on can have bad ECC; reading one bus-errors and sets MESR DNCERR and FCCU NCF 20 PER_UCE, which stays set until MESR is cleared (w1c 0x8000) and then the NCF (`e200 safety --clear-ncf 20`), or a power cycle (EC50b, G9526)");
+    }
+}
+
 pub fn nexus_read(ctx: &mut Ctx) -> Result<(), Fail> {
     let a = ctx.num("ADDR").unwrap();
     let n = ctx.num("BYTES").unwrap() as usize;
@@ -1216,6 +1230,7 @@ pub fn nexus_read(ctx: &mut Ctx) -> Result<(), Fail> {
         return Err(Fail::usage("ADDR and BYTES: whole words"));
     }
     attached(ctx, |ctx, o, _| {
+        warn_sdm(ctx, o, a, n);
         let running = !o.status()?.debug();
         let t = Instant::now();
         let w = o.nexus_read_words(a, n / 4, size)?;
@@ -1370,6 +1385,7 @@ pub fn peek(ctx: &mut Ctx) -> Result<(), Fail> {
         return peek_view(ctx, a, n, &v);
     }
     for_read(ctx, true, |ctx, o, nexus| {
+        warn_sdm(ctx, o, a & !3, 4 * n);
         let w = if nexus { o.nexus_read_words(a & !3, n, crate::e200_nexus::Size::Word)? } else { o.read_words(a & !3, n)? };
         for (i, x) in w.iter().enumerate() {
             ctx.say(format!("{:#010x}: {x:#010x}", (a & !3) + 4 * i as u32));
@@ -1404,6 +1420,7 @@ pub fn read(ctx: &mut Ctx) -> Result<(), Fail> {
     let n = ctx.num("BYTES").unwrap() as usize;
     let aligned = a & 3 == 0 && n.is_multiple_of(4);
     for_read(ctx, aligned, |ctx, o, nexus| {
+        warn_sdm(ctx, o, a, n);
         let t = Instant::now();
         let b = if nexus {
             let size = if a & 7 == 0 && n.is_multiple_of(8) { crate::e200_nexus::Size::Double } else { crate::e200_nexus::Size::Word };
@@ -4459,7 +4476,11 @@ pub fn etpu_params(ctx: &mut Ctx) -> Result<(), Fail> {
     let word = |o: &mut Once<&mut J>, a: u32, n: usize| {
         o.nexus_read_words(a, n, Size::Word).map_err(|err| match o.nexus_read_words(SIU_HLT1, 1, Size::Word).map(|w| w[0]) {
             Ok(h) if h & hbit != 0 => Fail::new("target_fault", format!("params: eTPU halted by SIU_HLT1 ({h:#010x}, {hname} set; stock sets it): a read at {a:#010x} bus-errors ({err}) until the bit is clear, e.g. from `e200 reset --halt` before stock runs")),
-            _ => Fail::new("target_fault", format!("params: a read at {a:#010x} failed ({err}): the eTPU off (MDIS), or an MPU table")),
+            _ => match o.nexus_read_words(sdm - 0x8000 + 0x120, 1, Size::Word).map(|w| w[0]) {
+                // MESR DNCERR: an uncorrectable SDM word, so FCCU NCF 20 is set now (EC50b, G9526)
+                Ok(m) if m & 0x8000 != 0 => Fail::new("target_fault", format!("params: a read at {a:#010x} failed ({err}) and MESR is {m:#010x}, DNCERR: an SDM word with bad ECC (never written since power-on?); FCCU NCF 20 PER_UCE is set now, and stays set until MESR is cleared (w1c 0x8000) and then `e200 safety --clear-ncf 20` (EC50b, G9526)")),
+                _ => Fail::new("target_fault", format!("params: a read at {a:#010x} failed ({err}): the eTPU off (MDIS), or an MPU table")),
+            },
         })
     };
     let t0 = Instant::now();

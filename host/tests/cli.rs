@@ -1304,6 +1304,24 @@ fn e200z7_etpu_params_names_the_hlt1_halt() {
     }
 }
 
+/// G9526 (EC50b): a read of an ECC-bad SDM word bus-errors and raises NCF 20: `etpu params` names MESR DNCERR when
+/// its read fails that way, and the plain reads warn before they touch SDM
+#[test]
+fn e200z7_sdm_ecc_read_is_named_and_warned() {
+    let o = dory(&["e200", "etpu", "params", "2", "--fake", "e200z7-sdmecc", "--khz", "1000"]);
+    assert_eq!(o.code, 1, "{}{}", o.stdout, o.stderr);
+    assert!(o.stderr.contains("MESR is 0x00008000, DNCERR") && o.stderr.contains("NCF 20"), "{}", o.stderr);
+    let ok = dory(&["e200", "etpu", "params", "1", "--fake", "e200z7-sdmecc", "--khz", "1000"]);
+    assert_eq!(ok.code, 0, "{}{}", ok.stdout, ok.stderr);
+    for args in [&["e200", "nexus", "read", "0xc3fc8280", "4"][..], &["e200", "peek", "0xffe08000"], &["e200", "read", "0xc3fcc000", "8"]] {
+        let r = dory(&[args, &["--fake", "e200z7-sdmecc", "--khz", "1000", "--json"]].concat());
+        let j: Value = serde_json::from_str(r.stdout.trim()).unwrap();
+        assert!(j["warnings"].to_string().contains("G9526"), "{args:?}: {j}");
+    }
+    let far = dory(&["e200", "nexus", "read", "0x40000000", "4", "--fake", "e200z7-sdmecc", "--khz", "1000", "--json"]);
+    assert!(!far.stdout.contains("G9526"), "{}", far.stdout);
+}
+
 /// `safety --watch --until-ncf N` (G8870): an NCF that never latches runs the watch out and says so, JSON null; one set
 /// from the start is noted (it waits for a clear and a set); without --watch it's refused. The ECC words are in the report
 #[test]

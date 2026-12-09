@@ -22,6 +22,7 @@ pub const BENCHES: &[(&str, &str)] = &[
     ("f407", "the f4 as an STM32F407: DEV_ID 0x413, 1 MB of flash"),
     ("e200", "an MPC5606BK: the JTAGC and the e200z0h's OnCE"),
     ("e200z7", "an MPC5777C's Core0 as the e200 fake sees it: the e200z759n3's OnCE (EDBCR0, 64-bit SRAM ECC) with Nexus 3 read/write access"),
+    ("e200z7-sdmecc", "the e200z7 fake with ETPU_AB SDM 0x280-0x2FF ECC-bad, as never-written SDM is after power-on (P297): a read bus-errors and sets MESR DNCERR (EC50b)"),
     ("e200z7-sick", "the e200z7 fake halted on a too-slow core clock (SIU_SYSDIV /16): stuffed instructions never complete until a pin reset"),
     ("e200z7-c1reset", "the e200z7 fake with Core1 held in reset, as the MPC5777C-DEVB's stock image leaves it (OSR 0x241)"),
     ("e200z7-ncf42", "the e200z7 fake with the FCCU's NCF 42 armed as session H's P46 leaves it (NCF_E1, NCF_TOE1, IRQ_ALARM_EN1 0x400): a Core1 halt is refused (G7398)"),
@@ -60,6 +61,14 @@ pub fn bench(name: &str) -> Option<Box<dyn Transport>> {
             f.jtag_id = Some(0x07C4_601D);
             f.max_request = 1040;
             f.run_limit = 10_000_000;
+            Box::new(Named(f))
+        }
+        "e200z7-sdmecc" => {
+            let mut f = crate::fake_e200::FakeE200::new_z7();
+            f.jtag_id = Some(0x07C4_601D);
+            f.max_request = 1040;
+            f.run_limit = 10_000_000;
+            f.sdm_bad.push(0xC3FC_8280..0xC3FC_8300);
             Box::new(Named(f))
         }
         "e200z7-sick" => {

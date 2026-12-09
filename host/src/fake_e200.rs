@@ -186,6 +186,11 @@ pub struct FakeE200 {
     pub sick: bool,
     /// the eTPU switched off, as the DEVB's stock image leaves it: every read of its host registers bus-errors
     pub etpu_off: bool,
+    /// SDM words (bus addresses) whose ECC is bad, as never-written SDM is after power-on (P297): a read bus-errors
+    /// and sets the module's MESR DNCERR, which reads back until a w1c (EC50b, G9526)
+    pub sdm_bad: Vec<std::ops::Range<u32>>,
+    /// MESR of eTPU_A/B and eTPU_C
+    pub etpu_mesr: [u32; 2],
     /// Address ranges an image's MPU table leaves out: a Nexus access there bus-errors, as the debugger has Core0's
     /// rights (G8082; MP25: devb_crc's table, W9341)
     pub mpu_refused: Vec<(u32, u32)>,
@@ -398,6 +403,8 @@ impl FakeE200 {
             core1_held: false,
             sick: false,
             etpu_off: false,
+            sdm_bad: vec![],
+            etpu_mesr: [0; 2],
             mpu_refused: vec![],
             active: 0,
             par: false,
@@ -488,6 +495,10 @@ impl FakeE200 {
             if self.etpu_off || n != 4 || !a.is_multiple_of(4) {
                 return Some(None);
             }
+            if self.sdm_bad.iter().any(|r| r.contains(&a)) {
+                self.etpu_mesr[(a >= 0xFFE0_0000) as usize] |= 0x8000;
+                return Some(None);
+            }
             if let Some(&w) = self.etpu_sdm.get(&a) {
                 return Some(Some(w));
             }
@@ -520,6 +531,7 @@ impl FakeE200 {
                 [2, 2, 4, 0][(self.etpu_cssr_reads - 1) % 4]
             }
             0x280 if ab => 4,
+            0x120 => self.etpu_mesr[!ab as usize],
             0x410 if ab => 0x3001_0040,
             0x420 if ab => 0x3000_0050,
             // eTPU_C ch2: INJ (CFS 4), CPBA 0x94, as on the DEVB with P271's image (G9201)
