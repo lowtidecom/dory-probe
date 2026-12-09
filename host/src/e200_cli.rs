@@ -5672,6 +5672,10 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
     if !skip.is_empty() && !survey {
         return Err(Fail::usage("periph: --skip goes with --survey"));
     }
+    let at_reset = ctx.flag("--at-reset");
+    if at_reset != ctx.get("--expect").is_some() || at_reset && !survey {
+        return Err(Fail::usage("periph: --at-reset and --expect FILE go together, with --survey"));
+    }
     let mut regs: BTreeSet<String> = BTreeSet::new();
     let mut asked_rxfir: BTreeSet<String> = BTreeSet::new();
     if survey {
@@ -5716,6 +5720,15 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
         return Err(Fail::usage("periph: NAMES, e.g. SIU.HLT2 or STM_A, or --survey"));
     }
     let blocks: BTreeSet<String> = regs.iter().map(|q| au::block_of(q).to_string()).collect();
+    if at_reset {
+        let mut j = engine(ctx)?;
+        let id = e200::idcode(&mut j)?;
+        ctx.put("idcode", hex(id));
+        if id & 0x0FFF_FFFF != 0x0837_701D {
+            return Err(Fail::usage(format!("periph: an MPC5777C (IDCODE {id:#010x} isn't one)")));
+        }
+        return periph_survey_at_reset(ctx, &m, j, &blocks);
+    }
     // --hold SIU.HLTn.X (G9401, the coordinator's G6 terms): one block field, never a core's or the NPC's, never with
     // REACM2 (it machine-checks under the eTPU's halt, G7605/G7606), not with --survey
     let hold: Option<(String, u32, u32)> = match ctx.get("--hold") {
@@ -5857,6 +5870,228 @@ pub fn periph(ctx: &mut Ctx) -> Result<(), Fail> {
     Ok(())
 }
 
+/// SIU_RSR after a pin reset: ERS and nothing else (RM §8.2.2; PORS would mean power-on, the rest an internal reset)
+const RSR_PIN_ONLY: u32 = 1 << 30;
+const RSR_SOURCES: u32 = 1 << 31 | 1 << 30 | 1 << 22 | 1 << 20 | 1 << 19 | 1 << 18 | 1 << 17 | 1 << 16 | 1;
+const AT_RESET_BLOCKS: usize = 10;
+
+/// One expected value from `--expect` (M's table, G9842): the register compares when `read & mask == value`
+struct Expect {
+    value: u64,
+    mask: u64,
+    from: String,
+}
+
+fn expect_file(path: &str) -> Result<std::collections::BTreeMap<String, Expect>, Fail> {
+    let text = std::fs::read_to_string(path).map_err(|e| Fail::usage(format!("periph: --expect {path}: {e}")))?;
+    let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| Fail::usage(format!("periph: --expect {path}: {e}")))?;
+    let regs = v["registers"].as_object().ok_or_else(|| Fail::usage(format!("periph: --expect {path}: no \"registers\" object")))?;
+    let num = |x: &serde_json::Value, k: &str, q: &str| -> Result<u64, Fail> {
+        let s = x[k].as_str().ok_or_else(|| Fail::usage(format!("periph: --expect: {q} has no \"{k}\"")))?;
+        u64::from_str_radix(s.trim_start_matches("0x"), 16).map_err(|_| Fail::usage(format!("periph: --expect: {q} {k} {s} isn't hex")))
+    };
+    let mut out = std::collections::BTreeMap::new();
+    for (q, x) in regs {
+        out.insert(q.to_ascii_uppercase(), Expect { value: num(x, "value", q)?, mask: num(x, "mask", q)?, from: x["from"].as_str().unwrap_or_default().to_string() });
+    }
+    Ok(out)
+}
+
+/// What one at-reset block saw: the halt (PC, SIU_RSR), NCF_S after the reset and after the reads, the words read
+struct AtReset {
+    pc: u32,
+    rsr: Option<u32>,
+    ncf0: [Option<u32>; 2],
+    ncf1: [Option<u32>; 2],
+    got: std::collections::BTreeMap<u32, u32>,
+    err: Option<(String, String)>,
+    off: bool,
+    refused: bool,
+}
+
+/// `periph --survey --at-reset --expect FILE` (G9841, N list 11): each block read straight after its own reset into
+/// debug, and compared with the expected reset values in FILE (M's table, `read & mask == value`). The coordinator's
+/// terms: a fresh reset before each block, refused unless it stopped at the reset vector (PC 0xFFFFFFFC) with SIU_RSR
+/// saying a pin reset and nothing else, since a reset that let the BAM or the image run first isn't the reset state;
+/// FCCU NCF_S read after each reset and after each block; the whole batch stops at the first new NCF or bus error;
+/// at most 10 blocks a run unless --max-blocks; the board reset to run its image at the end. Reads over Nexus only, no
+/// MMU set up, nothing written but the FCCU's status operations
+fn periph_survey_at_reset(ctx: &mut Ctx, m: &dory_probe::e200_audit::Model, mut j: J, blocks: &std::collections::BTreeSet<String>) -> Result<(), Fail> {
+    use dory_probe::e200_audit as au;
+    use dory_probe::e200_multi::on_core;
+    use dory_probe::e200_safety as sf;
+    use std::collections::{BTreeMap, BTreeSet};
+    let path = ctx.get("--expect").unwrap_or_default().to_string();
+    // M's names are upper case and the SVD's aren't always (SEMA4.Gate00): each to the SVD's spelling, where it has one
+    let svd: BTreeMap<String, &String> = m.regs.keys().map(|k| (k.to_ascii_uppercase(), k)).collect();
+    let want: BTreeMap<String, Expect> = expect_file(&path)?.into_iter().map(|(q, x)| (svd.get(&q).map_or(q, |k| (*k).clone()), x)).collect();
+    let s = dory_probe::parts::active().get("mpc5777c").and_then(|p| p.file.safety.clone()).ok_or_else(|| Fail::new("unsupported", "no [safety] in the mpc5777c part file"))?;
+    // the expected registers Dory doesn't know or won't read, said once
+    let unknown: Vec<&String> = want.keys().filter(|q| !m.regs.contains_key(*q) && !m.never.contains_key(au::block_of(q)) && !m.never.contains_key(*q)).collect();
+    let dory_skip = |q: &str| -> Option<&'static str> {
+        if m.never.contains_key(au::block_of(q)) || m.never.contains_key(q) {
+            Some("never read (G4)")
+        } else if m.absent.contains(q) {
+            Some("absent in the model")
+        } else if m.read_effects.contains(q) {
+            Some("a read has a side effect")
+        } else if m.no_read.contains_key(q) {
+            Some("FlexCAN RAM-backed, not read (G9831, G9845)")
+        } else {
+            None
+        }
+    };
+    let skipped: BTreeMap<&String, &str> = want.keys().filter_map(|q| dory_skip(q).map(|w| (q, w))).collect();
+    ctx.say(format!("--expect {path}: {} registers, {} not in the SVD, {} Dory doesn't read", want.len(), unknown.len(), skipped.len()));
+    let have: BTreeSet<&str> = want.keys().filter(|q| m.regs.contains_key(*q) && !skipped.contains_key(q)).map(|q| au::block_of(q)).collect();
+    let all: Vec<&String> = blocks.iter().filter(|b| have.contains(b.as_str())).collect();
+    let from = ctx.get("--from").map(|x| x.trim().to_ascii_uppercase());
+    let max = ctx.get("--max-blocks").map(|x| x.parse::<usize>()).transpose().map_err(|_| Fail::usage("periph: --max-blocks N"))?.unwrap_or(AT_RESET_BLOCKS);
+    if max == 0 {
+        return Err(Fail::usage("periph: --max-blocks is at least 1"));
+    }
+    let start = match &from {
+        Some(f) => all.iter().position(|b| b.to_ascii_uppercase() >= *f).ok_or_else(|| Fail::usage(format!("periph: --from {f}: no block at or after it with an expected value")))?,
+        None => 0,
+    };
+    let chunk: Vec<&String> = all[start..].iter().take(max).copied().collect();
+    let next = all.get(start + chunk.len()).map(|b| b.to_string());
+    let hold = Duration::from_millis(20);
+    let mut refused_at = false;
+    let (mut out, mut stopped, mut first_ncf): (Vec<serde_json::Value>, Option<String>, Option<[Option<u32>; 2]>) = (vec![], None, None);
+    let (mut n_read, mut n_match, mut n_miss, mut done) = (0usize, 0usize, 0usize, 0usize);
+    for b in &chunk {
+        let b = b.to_string();
+        let mut rs: Vec<&String> = want.keys().filter(|q| au::block_of(q) == b.as_str() && m.regs.contains_key(*q) && !skipped.contains_key(q)).collect();
+        rs.sort_by_key(|q| (m.regs[*q].addr, (*q).clone()));
+        let mdis = rs.iter().position(|q| m.regs[*q].fields.contains_key("MDIS"));
+        if let Some(i) = mdis {
+            let q = rs.remove(i);
+            rs.insert(0, q);
+        }
+        let mdis = mdis.map(|_| rs[0].clone());
+        let words: Vec<(String, Vec<u32>)> = rs.iter().map(|q| ((*q).clone(), m.words_for(&BTreeSet::from([(*q).clone()])).0.into_iter().collect())).collect();
+        let (j2, r) = on_core(j, 0, |o| {
+            let e = o.reset_halt(hold)?;
+            let raw0 = sf::read(o, &s)?;
+            let mut r = AtReset { pc: e.pc, rsr: raw0.rsr, ncf0: raw0.ncf_s, ncf1: [None, None], got: BTreeMap::new(), err: None, off: false, refused: false };
+            if e.pc != 0xFFFF_FFFC || raw0.rsr.map(|v| v & RSR_SOURCES) != Some(RSR_PIN_ONLY) {
+                r.refused = true;
+                return Ok(r);
+            }
+            'regs: for (q, ws) in &words {
+                for w in ws {
+                    if r.got.contains_key(w) {
+                        continue;
+                    }
+                    match o.nexus_read_words(*w, 1, dory_probe::e200_nexus::Size::Word) {
+                        Ok(v) => {
+                            r.got.insert(*w, v[0]);
+                        }
+                        Err(e) => {
+                            r.err = Some((q.clone(), e.to_string().trim_start_matches("transport: ").to_string()));
+                            break 'regs;
+                        }
+                    }
+                }
+                if Some(q) == mdis.as_ref() && m.field_value(&format!("{q}.MDIS"), &r.got) == Some(1) {
+                    r.off = true;
+                    break;
+                }
+            }
+            r.ncf1 = sf::read(o, &s)?.ncf_s;
+            Ok(r)
+        })?;
+        j = j2;
+        done += 1;
+        let rsr = r.rsr.map(|v| format!("{v:#010x}")).unwrap_or_else(|| "not read".into());
+        if r.refused {
+            ctx.say(format!("{b:<12} refused: the reset into debug stopped at {:#010x}, SIU_RSR {}; the reset state needs PC 0xfffffffc and a pin reset alone (ERS), so the BAM or the image may have run: nothing read", r.pc, rsr_words(r.rsr)));
+            out.push(json!({"block": b, "refused": true, "pc": hex(r.pc), "siu_rsr": rsr}));
+            stopped = Some(format!("{b}: the reset into debug didn't stop at the vector after a pin reset alone"));
+            refused_at = true;
+            break;
+        }
+        // NCFs: none new over the block's reads, and none after its reset that the batch's first reset didn't have
+        let base = *first_ncf.get_or_insert(r.ncf0);
+        let rose = |a: [Option<u32>; 2], z: [Option<u32>; 2]| -> Option<Vec<u32>> {
+            let mut n = vec![];
+            for i in 0..2 {
+                let (Some(x), Some(y)) = (a[i], z[i]) else { return None };
+                n.extend((0..32).filter(|k| y & !x & 1 << k != 0).map(|k| 32 * i as u32 + k));
+            }
+            Some(n)
+        };
+        let over_reads = rose(r.ncf0, r.ncf1);
+        let over_resets = rose(base, r.ncf0);
+        let (mut matched, mut miss) = (0usize, vec![]);
+        for q in &rs {
+            let Some(v) = m.reg_value(q, &r.got) else { continue };
+            let x = &want[*q];
+            if v & x.mask == x.value & x.mask {
+                matched += 1;
+            } else {
+                miss.push(json!({"name": q, "addr": hex(m.regs[*q].addr), "read": format!("{v:#x}"), "expect": format!("{:#x}", x.value), "mask": format!("{:#x}", x.mask), "differs": format!("{:#x}", (v ^ x.value) & x.mask), "from": x.from}));
+            }
+        }
+        let read = matched + miss.len();
+        (n_read, n_match, n_miss) = (n_read + read, n_match + matched, n_miss + miss.len());
+        let names: Vec<&str> = miss.iter().filter_map(|d| d["name"].as_str()).map(|n| n.split_once('.').map_or(n, |x| x.1)).collect();
+        let shown = if names.is_empty() { String::new() } else { format!(": {}{}", names.iter().take(6).copied().collect::<Vec<_>>().join(" "), if names.len() > 6 { format!(" +{}", names.len() - 6) } else { String::new() }) };
+        let mut extra = vec![];
+        if r.off {
+            extra.push(format!("{} MDIS 1, the rest not read", mdis.as_deref().map_or("", |q| q.split_once('.').map_or(q, |x| x.1))));
+        }
+        if let Some((q, e)) = &r.err {
+            extra.push(format!("BUS ERROR at {q} ({e})"));
+            stopped = Some(format!("{b}: a bus error at {q}"));
+        }
+        match (&over_reads, &over_resets) {
+            (Some(a), Some(z)) if a.is_empty() && z.is_empty() => {}
+            (Some(a), Some(z)) => {
+                let all: Vec<String> = a.iter().chain(z).map(|n| n.to_string()).collect();
+                extra.push(format!("NEW NCF {} ({})", all.join(" "), if a.is_empty() { "after the reset" } else { "over the reads" }));
+                stopped = Some(format!("{b}: NCF {} new", all.join(" ")));
+            }
+            _ => {
+                extra.push("NCF_S not read".into());
+                stopped = Some(format!("{b}: NCF_S not read, so a new NCF can't be ruled out"));
+            }
+        }
+        let extra = if extra.is_empty() { String::new() } else { format!("; {}", extra.join(", ")) };
+        ctx.say(format!("{b:<12} {read:>3} read, {matched:>3} as expected, {:>3} not{shown}{extra}", miss.len()));
+        out.push(json!({"block": b, "pc": hex(r.pc), "siu_rsr": rsr, "ncf_s_after_reset": r.ncf0.map(|v| v.map(hex)), "ncf_s_after_reads": r.ncf1.map(|v| v.map(hex)), "read": read, "as_expected": matched, "mismatch": miss, "mdis_off": r.off, "bus_error": r.err.as_ref().map(|(q, e)| json!({"register": q, "error": e})), "expected_not_read": rs.len() - read}));
+        if stopped.is_some() {
+            break;
+        }
+    }
+    // the board back on its image, as the batch's terms say
+    let (_j, osr) = on_core(j, 0, |o| {
+        o.reset_run(hold)?;
+        crate::clock::sleep(hold);
+        o.status()
+    })?;
+    ctx.say(format!("{done} blocks; {n_read} registers read, {n_match} as expected, {n_miss} not; reset to run the image at the end (OSR {osr})"));
+    ctx.put("expect", path);
+    ctx.put("not_in_svd", unknown);
+    ctx.put("dory_skips", skipped.iter().map(|(q, w)| ((*q).clone(), json!(w))).collect::<serde_json::Map<_, _>>());
+    ctx.put("blocks", out);
+    ctx.put("stopped", stopped.clone());
+    ctx.put("next", if stopped.is_none() { next.clone() } else { None });
+    match stopped {
+        Some(why) => {
+            ctx.warn(format!("the batch stopped: {why}"));
+            Err(Fail::new(if refused_at { "refused_by_policy" } else { "target_fault" }, format!("periph: --at-reset: stopped, {why}")))
+        }
+        None => {
+            if let Some(n) = &next {
+                ctx.say(format!("next chunk: --from {n}"));
+            }
+            Ok(())
+        }
+    }
+}
+
 /// Blocks --survey leaves out unless named: PASS is the password and life-cycle block (no passwords touched)
 const SURVEY_LEFT_OUT: &[&str] = &["PASS"];
 
@@ -5917,7 +6152,7 @@ fn periph_survey(ctx: &mut Ctx, m: &dory_probe::e200_audit::Model, mut j: J, blo
     let stopped0 = say_check(ctx, "at the start", &pcs, osr, &base);
     checks.push(json!({"at": "start", "pcs": pcs.iter().map(|p| hex(*p)).collect::<Vec<_>>(), "osr": format!("{:#05x}", osr.0), "stopped": stopped0}));
     if stopped0 {
-        return Err(Fail::new("refused", "periph: --survey: Core0 isn't running the image at the start, so there's nothing to check the reads against"));
+        return Err(Fail::new("refused_by_policy", "periph: --survey: Core0 isn't running the image at the start, so there's nothing to check the reads against"));
     }
     let mut out = vec![];
     let (mut n_read, mut n_diff, mut n_err, mut done) = (0usize, 0usize, 0usize, 0usize);

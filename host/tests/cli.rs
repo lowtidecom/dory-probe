@@ -115,6 +115,11 @@ e200 status
     w("audit-hw/mpc5777c.protocols.toml", b"device = \"MPC5777C\"\nprotocols_files = [\"rules.toml\"]\n");
     w("audit-hw/rules.toml", b"[field_constraints]\n\"MODY.CR.EN\" = { never = true, when_value = 1, cite = \"G9218 fixture\" }\n\"CRC.CFG1.POLYG\" = { never = true, when_value = 3, cite = \"ERR007116\" }\n\"CRC.ST.K\" = { only = [1, 2], fix = \"K 1 or 2\" }\n\"CRC.CFG1.INV\" = { requires = \"CFG1.POLYG==1\" }\n[peripherals.MODZ]\ntransitions = [{ from = \"Running\", to = \"Halted\", on = \"write SIU.HLT1.MODY=1 && SIU.HLT1.MODW=1\" }]\n[peripherals.MODV]\ntransitions = [{ from = \"Running\", to = \"Halted\", on = \"write SIU.HLT1.MODY=1 && SIU.HLT1.MODU=1\" }]\n");
     w("audit-hw/svd/nxp/MPC5777C.svd", b"<peripheral>\n<name>CRC</name>\n<baseAddress>0xC3F800B4</baseAddress>\n<registers>\n<register>\n<name>CFG1</name>\n<addressOffset>0x0</addressOffset>\n<size>32</size>\n<resetValue>0x00000000</resetValue>\n<fields>\n<field>\n<name>POLYG</name>\n<bitOffset>2</bitOffset>\n<bitWidth>2</bitWidth>\n</field>\n<field>\n<name>INV</name>\n<bitOffset>5</bitOffset>\n<bitWidth>1</bitWidth>\n</field>\n</fields>\n</register>\n<register>\n<name>ST</name>\n<addressOffset>0x6</addressOffset>\n<size>16</size>\n<resetValue>0x0003</resetValue>\n<fields>\n<field>\n<name>K</name>\n<bitOffset>0</bitOffset>\n<bitWidth>4</bitWidth>\n</field>\n</fields>\n</register>\n</registers>\n</peripheral>\n<peripheral>\n<name>MODX</name>\n<baseAddress>0xC3F800B4</baseAddress>\n<registers>\n<register>\n<name>MCR</name>\n<addressOffset>0x0</addressOffset>\n<size>32</size>\n<resetValue>0x00000000</resetValue>\n<fields>\n<field>\n<name>MDIS</name>\n<bitOffset>0</bitOffset>\n<bitWidth>1</bitWidth>\n</field>\n</fields>\n</register>\n<register>\n<name>DATA</name>\n<addressOffset>0x4</addressOffset>\n<size>32</size>\n<resetValue>0x00000000</resetValue>\n</register>\n</registers>\n</peripheral>\n<peripheral>\n<name>SIU</name>\n<baseAddress>0xC3F909BC</baseAddress>\n<registers>\n<register>\n<name>HLT1</name>\n<addressOffset>0x0</addressOffset>\n<size>32</size>\n<resetValue>0x00000000</resetValue>\n<fields>\n<field>\n<name>MODY</name>\n<bitOffset>0</bitOffset>\n<bitWidth>1</bitWidth>\n</field>\n<field>\n<name>MODW</name>\n<bitOffset>1</bitOffset>\n<bitWidth>1</bitWidth>\n</field>\n<field>\n<name>MODU</name>\n<bitOffset>2</bitOffset>\n<bitWidth>1</bitWidth>\n</field>\n</fields>\n</register>\n</registers>\n</peripheral>\n<peripheral>\n<name>MODY</name>\n<baseAddress>0xC3F800B4</baseAddress>\n<registers>\n<register>\n<name>CR</name>\n<addressOffset>0x0</addressOffset>\n<size>32</size>\n<resetValue>0x00000000</resetValue>\n<fields>\n<field>\n<name>EN</name>\n<bitOffset>0</bitOffset>\n<bitWidth>1</bitWidth>\n</field>\n</fields>\n</register>\n</registers>\n</peripheral>\n<peripheral>\n<name>MODZ</name>\n<baseAddress>0xC3F800B4</baseAddress>\n<registers>\n<register>\n<name>CR</name>\n<addressOffset>0x0</addressOffset>\n<size>32</size>\n<resetValue>0x00000000</resetValue>\n</register>\n</registers>\n</peripheral>\n<peripheral>\n<name>MODV</name>\n<baseAddress>0xC3F800B4</baseAddress>\n<registers>\n<register>\n<name>CR</name>\n<addressOffset>0x0</addressOffset>\n<size>32</size>\n<resetValue>0x00000000</resetValue>\n</register>\n</registers>\n</peripheral>\n");
+    // `periph --survey --at-reset --expect` files (G9841): FLEXCAN_A.MCR as the fake has it, then one bit off; with a
+    // register Dory doesn't read, one it never reads (G4) and one not in the SVD
+    let ex = |mcr: &str| format!(r#"{{"source":"tests/cli.rs","registers":{{"FLEXCAN_A.MCR":{{"value":"{mcr}","mask":"0xFFFFFFFF","from":"SVD"}},"FLEXCAN_A.RXFIR":{{"value":"0x0","mask":"0xFFFFFFFF","from":"SVD"}},"TDM.TDRSR":{{"value":"0x0","mask":"0x1","from":"SVD"}},"NOPE.X":{{"value":"0x0","mask":"0x1","from":"SVD"}}}}}}"#);
+    w("expect-ok.json", ex("0x5980000F").as_bytes());
+    w("expect-off.json", ex("0x5980000E").as_bytes());
     // a dulse hw folder with FlexCAN_A's MCR, RXFGMASK and RXFIR, for `periph` leaving RXFIR unread (G9831)
     std::fs::create_dir_all(d.join("can-hw/svd/nxp")).unwrap();
     w("can-hw/mpc5777c.protocols.toml", b"device = \"MPC5777C\"
@@ -1821,6 +1826,33 @@ fn e200z7_flexcan_rxfir_and_its_window_are_not_read() {
     let t = dory(&["e200", "periph", "flexcan_a.rxfgmask", "--model", "can-hw", "--fake", "e200z7", "--khz", "1000"]);
     let all = format!("{}{}", t.stdout, t.stderr);
     assert!(all.contains("FLEXCAN_A.RXFGMASK read because you named it: FLEXCAN_A RXFGMASK (RAM-backed)") && !all.contains("panicked"), "{all}");
+}
+
+/// G9841: `periph --survey --at-reset --expect`: each block after its own reset into debug, compared with the file;
+/// refused when the reset didn't stop at the vector after a pin reset alone (the BAM or the image ran first)
+#[test]
+fn e200z7_periph_at_reset_compares_after_a_reset_at_the_vector() {
+    let at = |fake: &str, f: &str| dory(&["e200", "periph", "--survey", "--at-reset", "--expect", f, "--model", "can-hw", "--fake", fake, "--khz", "1000", "--json"]);
+    let o = at("e200z7-vector", "expect-ok.json");
+    assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+    let j: serde_json::Value = serde_json::from_str(&o.stdout).unwrap();
+    let r = &j["result"];
+    let b = &r["blocks"][0];
+    assert!(b["block"] == "FLEXCAN_A" && b["as_expected"] == 1 && b["pc"] == "0xfffffffc" && b["siu_rsr"] == "0x40000000" && r["blocks"].as_array().unwrap().len() == 1, "{}", o.stdout);
+    assert!(r["not_in_svd"] == serde_json::json!(["NOPE.X"]) && r["dory_skips"]["FLEXCAN_A.RXFIR"].as_str().unwrap().contains("G9845") && r["dory_skips"]["TDM.TDRSR"] == "never read (G4)" && r["stopped"].is_null(), "{}", o.stdout);
+    let o = at("e200z7-vector", "expect-off.json");
+    let j: serde_json::Value = serde_json::from_str(&o.stdout).unwrap();
+    let mm = &j["result"]["blocks"][0]["mismatch"][0];
+    assert!(o.code == 0 && mm["name"] == "FLEXCAN_A.MCR" && mm["read"] == "0x5980000f" && mm["differs"] == "0x1" && mm["from"] == "SVD", "{}", o.stdout);
+    // the plain fake's reset into debug lands in the image (the BAM ran): refused, nothing read, and the image run again
+    let o = at("e200z7", "expect-ok.json");
+    let j: serde_json::Value = serde_json::from_str(&o.stdout).unwrap_or_else(|e| panic!("{e}: {}{}", o.stdout, o.stderr));
+    let b = &j["result"]["blocks"][0];
+    assert!(o.code != 0 && b["refused"] == true && b.get("read").is_none() && o.stdout.contains("didn't stop at the vector") && !o.stderr.contains("panicked"), "{}{}", o.stdout, o.stderr);
+    for args in [&["e200", "periph", "--survey", "--at-reset"][..], &["e200", "periph", "--survey", "--expect", "expect-ok.json"], &["e200", "periph", "flexcan_a", "--at-reset", "--expect", "expect-ok.json"]] {
+        let o = dory(&[args, &["--model", "can-hw", "--fake", "e200z7-vector", "--khz", "1000"]].concat());
+        assert!(o.code != 0 && format!("{}{}", o.stdout, o.stderr).contains("--at-reset and --expect FILE go together"), "{args:?}: {}{}", o.stdout, o.stderr);
+    }
 }
 
 /// G9568: `poke` and `load` refuse a range with a reserved word in it unless --raw (a core store there can machine-check

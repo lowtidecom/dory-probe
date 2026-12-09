@@ -2058,6 +2058,12 @@ impl FakeE200 {
     }
 
     fn set_reset(&mut self, asserted: bool) {
+        // a pin reset leaves SIU_RSR with ERS alone (RM §8.2.2); an internal one writes its own after this
+        if self.z7 && asserted && !self.in_reset {
+            for (i, b) in (1u32 << 30).to_be_bytes().into_iter().enumerate() {
+                self.siu.insert(SIU_RSR + i as u32, b);
+            }
+        }
         if asserted != self.in_reset && self.core1.is_some() {
             // RESET_B resets both cores (the fake's Core1 isn't held in reset after it: it spins where it was)
             self.swap_core();

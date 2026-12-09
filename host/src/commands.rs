@@ -559,6 +559,8 @@ pub static TABLE: &[Cmd] = &[
             opt("--skip", Text, "BLOCK,..", "--survey: leave these blocks out"),
             opt("--from", Text, "BLOCK", "--survey: start at this block (the blocks go in name order; the last line says where the next chunk starts)"),
             opt("--max-blocks", Num, "N", "--survey: at most N blocks this run"),
+            flag("--at-reset", "--survey with --expect: each block read straight after its own reset into debug, refused unless the core stopped at the reset vector with SIU_RSR saying a pin reset alone; FCCU NCF_S read after each reset and each block, the batch stopped at the first new NCF or bus error, 10 blocks a run unless --max-blocks, the image run again at the end (G9841)"),
+            opt("--expect", File, "FILE", "--at-reset: the expected reset values, JSON {\"registers\": {\"BLOCK.REG\": {\"value\", \"mask\", \"from\"}}}; a register compares when read & mask == value"),
             opt("--hold", Text, "SIU.HLTn.X", "set this one SIU_HLT1/HLT2 field for the read and wait on SIU_HLTACKn, then clear it and wait again, HLT and HLTACK read back (G9401); a write, never a core's bit or the NPC's, never with REACM2; no ack in 50 reads clears the request and stops"),
         ],
         JT,
