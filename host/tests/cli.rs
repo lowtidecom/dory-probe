@@ -1280,6 +1280,20 @@ fn e200_etpu_params_watch_and_globals_on_the_fake() {
     assert_eq!(bad.code, 2, "{}", bad.stdout);
 }
 
+/// G9523: `e200 id` on the e200z7 reads MIDR1/2 and PFCR0 over Nexus with the core left running (a halt latched the
+/// debug freeze, TR1); the z0 still halts for them
+#[test]
+fn e200z7_id_reads_without_a_halt() {
+    let o = dory(&["e200", "id", "--fake", "e200z7", "--khz", "1000", "--json"]);
+    assert_eq!(o.code, 0, "{}{}", o.stdout, o.stderr);
+    let j: Value = serde_json::from_str(o.stdout.trim()).unwrap();
+    assert_eq!(j["result"]["was_running"], false, "{j}");
+    assert_eq!(j["result"]["pfcr0"], "0x18c780ed", "{j}");
+    let z0 = dory(&["e200", "id", "--fake", "e200", "--khz", "1000", "--json"]);
+    let j0: Value = serde_json::from_str(z0.stdout.trim()).unwrap();
+    assert_eq!(j0["result"]["was_running"], true, "{j0}");
+}
+
 /// `safety --watch --until-ncf N` (G8870): an NCF that never latches runs the watch out and says so, JSON null; one set
 /// from the start is noted (it waits for a clear and a set); without --watch it's refused. The ECC words are in the report
 #[test]

@@ -955,8 +955,17 @@ pub fn id(ctx: &mut Ctx) -> Result<(), Fail> {
     let (mut o, idcode) = connect(ctx)?;
     let core_id = o.read32(e200::rs::JTAG_ID)?;
     let osr = o.status()?;
-    let was = ensure_halted(&mut o)?;
-    let r = (|| -> Result<_, Error> { Ok((o.read32_mem(e200::SIUL_MIDR1)?, o.read32_mem(e200::SIUL_MIDR2)?, o.read32_mem(e200::PFLASH_PFCR0)?)) })();
+    // the e200z759n3 (MPC5777C) reads the three words over Nexus with the core running: halting it latched the
+    // debug freeze for the FRZ timers and the eTPU (TR1, G9523); the z0 has no Nexus read/write access, so halts
+    let nexus = o.has_edbsr();
+    let was = if nexus { false } else { ensure_halted(&mut o)? };
+    let r = (|| -> Result<_, Error> {
+        if nexus {
+            let w = o.nexus_read_each(&[e200::SIUL_MIDR1, e200::SIUL_MIDR2, e200::PFLASH_PFCR0])?;
+            return Ok((w[0], w[1], w[2]));
+        }
+        Ok((o.read32_mem(e200::SIUL_MIDR1)?, o.read32_mem(e200::SIUL_MIDR2)?, o.read32_mem(e200::PFLASH_PFCR0)?))
+    })();
     let (m1, m2, pfcr0) = match r {
         Ok(v) => v,
         Err(e) => {

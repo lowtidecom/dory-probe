@@ -24,7 +24,7 @@
       "once_jtag_id": "0x07c4601d",
       "osr": "0x201",
       "pfcr0": "0x18c780ed",
-      "was_running": true
+      "was_running": false
     },
     "tck_khz": 1000,
     "warnings": []
