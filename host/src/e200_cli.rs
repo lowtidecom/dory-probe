@@ -2545,7 +2545,7 @@ fn angle_mode_warning(ctx: &mut Ctx) -> Result<(), Fail> {
         return Ok(());
     }
     ctx.warn(format!(
-        "this map's image runs {} (angle mode): while the engine is halted it serves no tooth, so CRANK loses sync and doesn't get it back on go by itself. NB59 on AN4907's rig (G9662): eng_pos_state 3 before a halt under a second, 1 two seconds after go (CRANK error TIMEOUT|STALL), 2 at five seconds. Whether TCR1/TCR2 count through the halt wasn't measured",
+        "this map's image runs {} (angle mode): while the engine is halted it serves no tooth, so CRANK loses sync and doesn't get it back on go by itself. NB59 on AN4907's rig (G9662): eng_pos_state 3 before a halt under a second, 1 two seconds after go (CRANK error TIMEOUT|STALL), 2 at five seconds. TCR1 keeps counting at full rate through the halt; TCR2, the angle clock, all but stops with no teeth and restarts from 0 after go (NB61, G9670)",
         angle.join(" and ")
     ));
     Ok(())
