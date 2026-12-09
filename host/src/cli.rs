@@ -230,7 +230,7 @@ pub mod groups {
         opt("--part", Ty::Text, "NAME", "the part file to use, when the target doesn't pick one (dory parts list)"),
         opt("--parts", Ty::File, "DIR", "part files that add to the built-in set or replace one of it"),
         opt("--tap-enable", Ty::Text, "GPn[=high|low]", "a Dory pin wired to the target's TAP enable (an MPC5777C's JCOMP), held at its level (high) from before the probe connects, and left driven after (G7399)"),
-        flag("--tap-release", "with --tap-enable: let the pin go at the end, an input again so the board's pull decides (each rise of an MPC5777C's JCOMP sets NCF 9 about 1 time in 280)"),
+        flag("--tap-release", "with --tap-enable: let the pin go at the end, an input again so the board's pull decides (each rise of an MPC5777C's JCOMP sets NCF 9 about 1 time in 37, G9569)"),
     ];
     /// The clock, found by `auto`
     pub const CLOCK: &[Arg] = &[
@@ -352,8 +352,8 @@ pub struct Bench {
     /// the pin is being driven now
     tap_enable_on: bool,
     /// `--tap-release`: let the pin go when the bench is dropped (the command's or the session's end). Without it the
-    /// pin stays driven: on the MPC5777C each JCOMP rise sets NCF 9 about 1 time in 280 (G7399, ncf9.md run 12: 0 in
-    /// 1400 processes kept against 5 in 1400 released)
+    /// pin stays driven: on the MPC5777C each JCOMP rise sets NCF 9 (G7399, ncf9.md run 12: 0 in 1400 processes kept
+    /// against 5 in 1400 released; NB55, G9569: 24 in 900 rises from low, 0 in 150 rounds kept, so about 1 in 37)
     pub tap_release: bool,
     /// the command leaves a core halted: the pin stays driven past the end, since letting a z7's JCOMP go frees the
     /// core (a reset-vector halt ran the stock image a second later, 3 of 3, session H 2026-12-05)

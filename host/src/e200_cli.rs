@@ -196,7 +196,7 @@ fn freeze_notice(ctx: &mut Ctx) {
     if !std::mem::take(&mut ctx.bench.tap_rose) || ctx.bench.tap_release {
         return;
     }
-    ctx.note("(JCOMP is up from here on. On the MPC5777C, once a core has halted (reset --halt counts), that holds the debug freeze through any go: SWT_A, PIT, STM, eMIOS channels with FREN and the other FRZ peripherals stay stopped until it goes (TR1); --tap-release lets it go at the end, which sets NCF 9 about 1 rise in 280)");
+    ctx.note("(JCOMP is up from here on. On the MPC5777C, once a core has halted (reset --halt counts), that holds the debug freeze through any go: SWT_A, PIT, STM, eMIOS channels with FREN and the other FRZ peripherals stay stopped until it goes (TR1); --tap-release lets it go at the end, which sets NCF 9 about 1 rise in 37, G9569)");
     ctx.put("freeze_started", true);
 }
 

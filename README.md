@@ -71,7 +71,7 @@ level it needs (the lock of dulse-design docs/148, `dory lock status`) and the f
 - `--tap-enable GPn[=high|low]` names a free Dory pin wired to the target's TAP enable, such as an MPC5777C's JCOMP,
   which holds every TAP in reset while it is low. Dory drives it (high unless `=low`) before it connects and leaves
   it driven when the command or the `serve` session ends, since on the MPC5777C each rise of JCOMP sets FCCU NCF 9
-  about 1 time in 280 (G7399; bench/mpc5777c/ncf9.md). `--tap-release` lets it go at the end instead, as an input,
+  about 1 time in 37 (G9569; G7399 had 1 in 280, bench/mpc5777c/ncf9.md). `--tap-release` lets it go at the end instead, as an input,
   so the board's pull decides; never while a command leaves a core halted. `dory scan` names the parts that need
   one when nothing answers.
   **NOTE:** on the MPC5777C, JCOMP up also holds the chip's debug freeze, so every module with FRZ set (PIT,
