@@ -24,6 +24,8 @@ steps=("$@")
 failed=()
 
 step_host() {
+  # the generated 5777C tables against the SVD (G9567): prints SKIP and the path when there's no dulse checkout
+  python3 "$here/scripts/check_generated_5777c.py" || return 1
   cd "$here/host" || return 1
   cargo test || return 1
   cargo clippy --all-targets -- -D warnings
