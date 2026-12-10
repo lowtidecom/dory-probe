@@ -14170,7 +14170,7 @@
               "type": "address"
             },
             {
-              "help": "halt there",
+              "help": "halt there. Without it, an e200z7's EDM stays on while JCOMP is held, even between commands, and drops on --tap-release: until then an se_illegal or a 0x0000 halfword halts the core instead of taking IVOR6 (G9872). Code run right at the start can still see EDM on (1 of 3 boots)",
               "how": "opt",
               "name": "--stop",
               "type": "address"

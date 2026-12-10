@@ -984,7 +984,7 @@ pub static TABLE: &[Cmd] = &[
             pos("FILE", File, "big-endian words"),
             need("--at", Addr, "ADDR", "where"),
             opt("--entry", Addr, "ADDR", "where it starts (--at)"),
-            opt("--stop", Addr, "ADDR", "halt there"),
+            opt("--stop", Addr, "ADDR", "halt there. Without it, an e200z7's EDM stays on while JCOMP is held, even between commands, and drops on --tap-release: until then an se_illegal or a 0x0000 halfword halts the core instead of taking IVOR6 (G9872). Code run right at the start can still see EDM on (1 of 3 boots)"),
             opt("--seconds", Float, "", "with --stop: how long to wait (2)"),
             flag("--swt-off", "the software watchdog off first"),
             flag("--keep-mmu", "an e200z7: leave the MMU as it is (by default the BAM's map is written first, RM Table 51-2)"),

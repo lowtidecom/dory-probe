@@ -838,8 +838,11 @@ impl<J: Jtag> Once<J> {
             return Err(err(format!("OnCE status {s} hasn't its fixed 0b001: the OnCE TAP didn't answer")));
         }
         o.once_id = o.read32(rs::JTAG_ID)?;
-        // The e200z759n3's EDBCR0 is reset whenever the JTAGC takes the TAP back (each dory command's end): the
-        // breakpoint enables in DBCR0 survive, EDM doesn't, so set it again while there are any (bench 2026-12-04).
+        // The e200z759n3's EDBCR0 (and EDM) stays set while JCOMP is held, even between commands, and drops when
+        // JCOMP is released (--tap-release); DBCR0's enables survive both. So set EDM again while there are any.
+        // While it's on, an se_illegal (a 0x0000 halfword, zeroed RAM) halts the core instead of taking IVOR6
+        // (dulse-bench G10057 held, G10059 released; G9872). Right at a released command's end it can still be on
+        // briefly: code that ran first read it set on 1 of 3 boots (G10059).
         // Not when the software owns them (sw_debug): EDM would send its DAC hits to us instead of a machine check
         if o.has_edbsr() && !o.sw_debug && o.read32(rs::DBCR0)? & dbcr0::USER != 0 {
             o.write32(rs::EDBCR0, edbcr0::EDM | edbcr0::DNH_EN)?;
