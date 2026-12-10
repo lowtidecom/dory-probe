@@ -425,6 +425,8 @@ table until `dulsec debug pins` writes SIUL lists, then it moves into the dulse 
 2026-11-30, Q4); Dulse-written stubs wait for VLE codegen (V6-V8) and PowerPC relocations in stubimg.rs.
 docs/147 Q6 (decided 2026-11-30): dory-probe gets its own small board file for the pin checks, which `dulsec`
 writes from `[pinscan]`; `trk-pins.csv` is that shape already.
+Session F's full write-up (bench numbers, the BSDL match, every pad against the schematic, G6785-G6799, what
+Dulse-written stubs need) is outbox/2026-11-29-mpc-f-bscan.md.
 
 ## Cortex-M, 2026-11-29/30 (branch f429-arm-next)
 
