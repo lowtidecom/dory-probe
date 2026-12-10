@@ -1,0 +1,1 @@
+{"command":"e200 nexus read","elapsed_ms":175,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"addr":"0x40040010","bytes":8,"core_running":true,"idcode":"0x1837701d","redone":0,"words":["0x0000c9a9","0x0000cda9"]},"tck_khz":5000,"warnings":[]}

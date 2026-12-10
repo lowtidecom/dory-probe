@@ -1,0 +1,7 @@
+eDMA_A at 0xfff44000: CR 0x0000e480 [EMLM], ES 0x00000000 (no error)
+  ERQ 3
+  EEI 0,3
+  ch0  0x400011b4 4 32-bit -> 0xfff80010 0 32-bit, NBYTES_MLOFFNO 4, CITER 512 / BITER 512, SLAST -2048, CSR DREQ INTMAJOR
+  ch3  0xfff80036 0 16-bit -> 0x400019b4 2 16-bit, NBYTES_MLOFFNO 2, CITER 512 / BITER 512, DLAST -1024, CSR INTMAJOR [ERQ]
+eDMA_B at 0xfff54000: CR 0x0000e400 [], ES 0x00000000 (no error)
+  no channel in use (every TCD zero, no request, interrupt or error bit)

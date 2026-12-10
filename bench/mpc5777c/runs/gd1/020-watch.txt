@@ -1,0 +1,4 @@
+$ dory e200 nexus watch 0x40010208 --write --seconds 2 --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+no store in 0x40010208..=0x4001020b in 2 s (187 polls of DC1)
+dory e200 nexus watch: no hit in 2 s
+(rc 3)

@@ -1,0 +1,1 @@
+dory: gdbserver on 127.0.0.1:3342, 2 cores as threads 1 and 2 (target remote :3342)

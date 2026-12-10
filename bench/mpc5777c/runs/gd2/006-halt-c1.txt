@@ -1,0 +1,4 @@
+$ dory e200 halt --cpu 1 --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+pc 0x400101aa  ir 0x18638001  msr 0x00000000  ctl 0x00000002  wbbr 0x0006b1cf 0x00000000
+halting Core1 in lockstep sets NCF 42 (G7398); no reaction is armed, so it only latches in NCF_S1
+(rc 0)

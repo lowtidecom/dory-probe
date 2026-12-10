@@ -1,0 +1,31 @@
+20.0 s: Core0 3737 reads (0 halted, 0 in reset), Core1 3737 reads (0 halted, 0 in reset); nothing halted for them
+8 distinct targets (4 Core0, 4 Core1) and 29 stepped start-up PCs, in 3 of the ELF's 26 functions; 0 outside every function
+walk: 27 of 28 functions reached (ended by exhaustion); 1 not reached (the walk counts 28 functions, the ELF's symbol table 26)
+reachable by the walk, never seen to run (22):
+  0x40000274 __exception
+  0x40001000 __dulse_ivpr
+  0x40001010 IVOR1_40001010
+  0x40001020 IVOR2_40001020
+  0x40001030 IVOR3_40001030
+  0x40001040 IVOR4_40001040
+  0x40001050 IVOR5_40001050
+  0x40001060 IVOR6_40001060
+  0x40001070 IVOR7_40001070
+  0x40001080 IVOR8_40001080
+  0x40001090 IVOR9_40001090
+  0x400010a0 IVOR10_400010a0
+  0x400010b0 IVOR11_400010b0
+  0x400010c0 IVOR12_400010c0
+  0x400010d0 IVOR13_400010d0
+  0x400010e0 IVOR14_400010e0
+  0x400010f0 IVOR15_400010f0
+  0x40001100 IVOR32_40001100
+  0x40001110 IVOR33_40001110
+  0x40001120 IVOR34_40001120
+  0x40001130 IVOR35_40001130
+  0x40001140 core1_40001140
+ran, but the walk says it can't be reached (0):
+ran:
+  0x40000004 __reset: Core0 0, Core1 0, stepped
+  0x40000304 main: Core0 5165, Core1 0
+  0x4000043c core1: Core0 0, Core1 5165

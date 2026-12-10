@@ -1,0 +1,7 @@
+eDMA_A at 0xfff44000: CR 0x0000e400 [], ES 0x00000508 (no error since the last clear; the fields still read [NCE] channel 5)
+  ch0  0x4007f010 4 32-bit -> 0x4007f110 4 32-bit, NBYTES_MLNO 4, CITER 4 (link ch1) / BITER 4 (link ch1), major link ch1, CSR MAJORELINK
+  ch1  0x4007f050 4 32-bit -> 0x4007f190 4 32-bit, NBYTES_MLNO 4, CITER 4 / BITER 8, CSR 0
+  ch2  0x4007f030 4 32-bit -> 0x4007f290 4 32-bit, NBYTES_MLNO 16, CITER 1 / BITER 1, CSR 0
+  ch3  0x4007f010 4 32-bit -> 0x800fe618 4 32-bit, NBYTES_MLNO 16, CITER 1 / BITER 1, next TCD at 0x4007f408, CSR ESG
+  ch4  0x4007f004 4 32-bit -> 0x4007f204 4 32-bit, NBYTES_MLNO 4, CITER 3 (link ch5) / BITER 4 ELINK MISMATCH, CSR 0
+  ch5  0x4007f008 4 32-bit -> 0x4007f318 4 32-bit, NBYTES_MLNO 1073758216 (EMLM is off; with it on: 8 MLOFF +16 on dst), CITER 2 / BITER 3, CSR 0

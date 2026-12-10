@@ -1,0 +1,5 @@
+0x00800400, given; VLE by powerpc-linux-gnu-objdump:
+=> 0x00800400  7c 00 01 46  wrteei 0
+   0x00800404  70 60 00 00  e_li r3,0
+   0x00800408  7c 74 53 a6  mttcr r3
+   0x0080040c  70 60 02 01  e_li r3,513

@@ -1,0 +1,5 @@
+0x0081ab42, the pc (halted); VLE by powerpc-linux-gnu-objdump:
+=> 0x0081ab42  18 27 a8 00  e_cmpi cr1,r7,0
+   0x0081ab46  7a 16 ff e8  e_beq cr1,0x81ab2e
+   0x0081ab4a  78 00 00 0a  e_b 0x81ab54
+   0x0081ab4e  48 33        se_li r3,3

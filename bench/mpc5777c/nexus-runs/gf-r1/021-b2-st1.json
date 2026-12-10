@@ -1,0 +1,1 @@
+{"command":"e200 status","elapsed_ms":168,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"halted":false,"idcode":"0x1837701d","osr":"0x201"},"tck_khz":6000,"warnings":[]}

@@ -1,0 +1,17 @@
+The target is set to big endian.
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0x0081ab42 in ?? ()
+=> 0x0081ab42  e_cmpi cr1,r7,0
+   0x0081ab46  e_beq cr1,0x81ab2e
+   0x0081ab4a  e_b 0x81ab54
+   0x0081ab4e  se_li r3,3
+   0x0081ab50  e_b 0x81ab68
+   0x0081ab54  e_bl 0x81a38c
+   0x0081ab58  se_lbz r7,0(r31)
+   0x0081ab5a  e_addi r7,r7,-1
+   0x0081ab5e  se_extzb r7
+   0x0081ab60  se_stb r7,0(r31)
+   0x0081ab62  e_bl 0x81a364
+   0x0081ab66  se_li r3,0
+[Inferior 1 (Remote target) detached]

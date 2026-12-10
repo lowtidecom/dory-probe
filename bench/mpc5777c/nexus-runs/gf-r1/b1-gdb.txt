@@ -1,0 +1,3 @@
+The target is set to big endian.
+./gf1.gdb:5: Error in sourced command file:
+Remote communication error.  Target disconnected: error while reading: Connection reset by peer.

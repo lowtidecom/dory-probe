@@ -1,0 +1,2 @@
+2000 steps recorded to nexus-runs/c1r2/b1-trace.json: 2000 steps (12.7 ms a step)
+(the part was reset and left running)

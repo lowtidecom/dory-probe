@@ -1,0 +1,7 @@
+$ dory e200 etpu cbi off --dbe
+DC 0x00006000 --> 0x00000000: CBI off
+eTPU_A (NDEDI ENGINE1): running
+DC 0x00000000 
+DS 0x00000000 
+(microPC and CFSR read 0 unless halted)
+(rc 0)

@@ -1,0 +1,7 @@
+$ dory e200 etpu status --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+DID 0x4822401d
+eTPU_A (NDEDI ENGINE1): running
+DC 0x00000000 
+DS 0x00000010 STP
+(microPC and CFSR read 0 unless halted)
+(rc 0)

@@ -1,0 +1,54 @@
+b1-A       halt PIT CVAL0  FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b1-A       halt STM CNT    FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b1-A       halt SWT_A CO   FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b1-A       halt PIT CVAL0  FRZ 0  running    7991709/s (3844812)  halted    7908334/s (9312748)  ratio 0.990
+b1-A       halt STM CNT    FRZ 0  running    7928313/s (3847728)  halted    7949459/s (9383239)  ratio 1.003
+b1-A       halt SWT_A CO   FRZ 0  running   15955073/s (10844479)  halted   15847423/s (18749589)  ratio 0.993
+b1-B       halt PIT CVAL0  FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b1-B       halt STM CNT    FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b1-B       halt SWT_A CO   FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b1-B       halt PIT CVAL0  FRZ 0  running    7902862/s (3846363)  halted    7929068/s (9379269)  ratio 1.003
+b1-B       halt STM CNT    FRZ 0  running    8000976/s (3840560)  halted    7907089/s (9305108)  ratio 0.988
+b1-B       halt SWT_A CO   FRZ 0  running   15882892/s (10899479)  halted   15863506/s (18769169)  ratio 0.999
+b1-C       halt --cpu 1 PIT CVAL0  FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b1-C       halt --cpu 1 STM CNT    FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b1-C       halt --cpu 1 SWT_A CO   FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b1-C       halt --cpu 1 PIT CVAL0  FRZ 0  running    7855713/s (3784179)  halted    7931566/s (9370186)  ratio 1.010
+b1-C       halt --cpu 1 STM CNT    FRZ 0  running    7905707/s (3858761)  halted    7928671/s (9370360)  ratio 1.003
+b1-C       halt --cpu 1 SWT_A CO   FRZ 0  running   15872349/s (10821599)  halted   15829796/s (18749499)  ratio 0.997
+b2-A       halt PIT CVAL0  FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b2-A       halt STM CNT    FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b2-A       halt SWT_A CO   FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b2-A       halt PIT CVAL0  FRZ 0  running    7906743/s (3854028)  halted    7932947/s (9375683)  ratio 1.003
+b2-A       halt STM CNT    FRZ 0  running    7824004/s (3754847)  halted    7935162/s (9375547)  ratio 1.014
+b2-A       halt SWT_A CO   FRZ 0  running   15907716/s (10850669)  halted   15860929/s (18763949)  ratio 0.997
+b2-B       halt PIT CVAL0  FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b2-B       halt STM CNT    FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b2-B       halt SWT_A CO   FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b2-B       halt PIT CVAL0  FRZ 0  running    7905085/s (3842569)  halted    7935031/s (9378769)  ratio 1.004
+b2-B       halt STM CNT    FRZ 0  running    7934609/s (3856003)  halted    7903136/s (9379545)  ratio 0.996
+b2-B       halt SWT_A CO   FRZ 0  running   15803617/s (10751129)  halted   15855824/s (18768329)  ratio 1.003
+b2-C       halt --cpu 1 PIT CVAL0  FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b2-C       halt --cpu 1 STM CNT    FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b2-C       halt --cpu 1 SWT_A CO   FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b2-C       halt --cpu 1 PIT CVAL0  FRZ 0  running    7975824/s (3833553)  halted    7890330/s (9273952)  ratio 0.989
+b2-C       halt --cpu 1 STM CNT    FRZ 0  running    7908929/s (3850372)  halted    7933581/s (9364669)  ratio 1.003
+b2-C       halt --cpu 1 SWT_A CO   FRZ 0  running   15894138/s (10814779)  halted   15872491/s (18774789)  ratio 0.999
+b3-A       halt PIT CVAL0  FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b3-A       halt STM CNT    FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b3-A       halt SWT_A CO   FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b3-A       halt PIT CVAL0  FRZ 0  running    7818214/s (3781717)  halted    7931080/s (9372210)  ratio 1.014
+b3-A       halt STM CNT    FRZ 0  running    7924107/s (3853034)  halted    7899916/s (9295422)  ratio 0.997
+b3-A       halt SWT_A CO   FRZ 0  running   15875451/s (10881549)  halted   15865529/s (18772769)  ratio 0.999
+b3-B       halt PIT CVAL0  FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b3-B       halt STM CNT    FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b3-B       halt SWT_A CO   FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b3-B       halt PIT CVAL0  FRZ 0  running    7852849/s (3785634)  halted    7928624/s (9377321)  ratio 1.010
+b3-B       halt STM CNT    FRZ 0  running    7903480/s (3847408)  halted    7933915/s (9380575)  ratio 1.004
+b3-B       halt SWT_A CO   FRZ 0  running   15825775/s (10772719)  halted   15846965/s (18757449)  ratio 1.001
+b3-C       halt --cpu 1 PIT CVAL0  FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b3-C       halt --cpu 1 STM CNT    FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b3-C       halt --cpu 1 SWT_A CO   FRZ 1  running          0/s (0)  halted          0/s (0)  ratio nan
+b3-C       halt --cpu 1 PIT CVAL0  FRZ 0  running    7910463/s (3854457)  halted    7932894/s (9372093)  ratio 1.003
+b3-C       halt --cpu 1 STM CNT    FRZ 0  running    7811140/s (3779487)  halted    7932016/s (9365795)  ratio 1.015
+b3-C       halt --cpu 1 SWT_A CO   FRZ 0  running   15898609/s (10841209)  halted   15889103/s (18755299)  ratio 0.999

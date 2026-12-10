@@ -1,0 +1,106 @@
+b1-start NCF_S1 0x00000c00 ncf42 1 | COUNT STEPS0 STEPS1 DONE: 0x00015e27 0x0000af2e 0x0000af47 0x00000000 --> 0x0001f48f 0x0000fa74 0x0000fa8c 0x00000000
+b1-clear NCF 42: cleared
+b1-pre NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x0004a150 0x000250c6 0x000250d8 0x00000000 --> 0x0005378d 0x00029bf6 0x00029c0c 0x00000000
+b1 gdb rc=0
+b1 server rc=0 {"ok":true,"cores":2,"core1":"read-only","err":null}
+b1   * 1    Thread 1 (Core0)            0x40000372 in ?? ()
+b1     2    Thread 2 (Core1, read-only) 0x40000484 in ?? ()
+b1   ==ncf connectlockstep: on (SIU_LOCKSTEP LSE 1)
+b1   ==t1[Switching to thread 1 (Thread 1)]
+b1   ==t2[Switching to thread 2 (Thread 2)]
+b1   r0             <unavailable>
+b1   r1             <unavailable>
+b1   lr             <unavailable>
+b1   ==watch STEPS0 on Core0[Switching to thread 1 (Thread 1)]
+b1   Hardware watchpoint 1: *(unsigned int *)0x40040004
+b1   
+b1   Thread 1 hit Hardware watchpoint 1: *(unsigned int *)0x40040004
+b1   
+b1   ==STEPS1 while Core0 halted0x40040000:	0x0005c47b	0x0002d734	0x0002ef00	0x00000000
+b1   0x40040000:	0x00063493	0x0002d734	0x00036023	0x00000000
+b1   [Switching to thread 2 (Thread 2)]
+b1   ==ncf haltedlockstep: on (SIU_LOCKSTEP LSE 1)
+b1   ==t1 stepi[Switching to thread 1 (Thread 1)]
+b1   ==t2 refused[Switching to thread 2 (Thread 2)]
+b1   warning: Remote failure reply: E.read-only: this session never halts Core1 (a Core1 halt in lockstep sets NCF 42, G7398); start it with --allow-ncf42 for one that halts
+b1   
+b1   Thread 2 stopped.
+b1   NOT REFUSED: stepi
+b1   refused: set var $r3 = 1: Could not write register "r3"; remote failure reply 'read-only: this session never halts Core1 (a Core1 halt in lockstep sets NCF 42, G7398); start it with --allow-ncf42 for one that halts'
+b1   refused: set var *(unsigned int *)0x40040010 = 1: Cannot access memory at address 0x40040010
+b1   ==statuscore 0: OSR 0x209 [MCLK DEBUG] pc 0x400003ca
+b1   core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x40000460
+b1   ==ncf endlockstep: on (SIU_LOCKSTEP LSE 1)
+b1   ==detach[Inferior 1 (Remote target) detached]
+b1-after NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x000770ed 0x00032eb6 0x00044282 0x00000000 --> 0x00080707 0x000379d8 0x00048da1 0x00000000
+b2-start NCF_S1 0x00000c00 ncf42 1 | COUNT STEPS0 STEPS1 DONE: 0x00015c35 0x0000ae42 0x0000ae4f 0x00000000 --> 0x0001f1b5 0x0000f90d 0x0000f925 0x00000000
+b2-clear NCF 42: cleared
+b2-pre NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x00049376 0x000249d6 0x000249e2 0x00000000 --> 0x0005287a 0x00029474 0x0002948b 0x00000000
+b2 gdb rc=0
+b2 server rc=0 {"ok":true,"cores":2,"core1":"read-only","err":null}
+b2   * 1    Thread 1 (Core0)            0x40000350 in ?? ()
+b2     2    Thread 2 (Core1, read-only) 0x40000460 in ?? ()
+b2   ==ncf connectlockstep: on (SIU_LOCKSTEP LSE 1)
+b2   ==t1[Switching to thread 1 (Thread 1)]
+b2   ==t2[Switching to thread 2 (Thread 2)]
+b2   r0             <unavailable>
+b2   r1             <unavailable>
+b2   lr             <unavailable>
+b2   ==watch STEPS0 on Core0[Switching to thread 1 (Thread 1)]
+b2   Hardware watchpoint 1: *(unsigned int *)0x40040004
+b2   
+b2   Thread 1 hit Hardware watchpoint 1: *(unsigned int *)0x40040004
+b2   
+b2   ==STEPS1 while Core0 halted0x40040000:	0x00060935	0x0002e5e1	0x000324fd	0x00000000
+b2   0x40040000:	0x0006793b	0x0002e5e1	0x0003958c	0x00000000
+b2   [Switching to thread 2 (Thread 2)]
+b2   ==ncf haltedlockstep: on (SIU_LOCKSTEP LSE 1)
+b2   ==t1 stepi[Switching to thread 1 (Thread 1)]
+b2   ==t2 refused[Switching to thread 2 (Thread 2)]
+b2   warning: Remote failure reply: E.read-only: this session never halts Core1 (a Core1 halt in lockstep sets NCF 42, G7398); start it with --allow-ncf42 for one that halts
+b2   
+b2   Thread 2 stopped.
+b2   NOT REFUSED: stepi
+b2   refused: set var $r3 = 1: Could not write register "r3"; remote failure reply 'read-only: this session never halts Core1 (a Core1 halt in lockstep sets NCF 42, G7398); start it with --allow-ncf42 for one that halts'
+b2   refused: set var *(unsigned int *)0x40040010 = 1: Cannot access memory at address 0x40040010
+b2   ==statuscore 0: OSR 0x209 [MCLK DEBUG] pc 0x400003ca
+b2   core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x40000460
+b2   ==ncf endlockstep: on (SIU_LOCKSTEP LSE 1)
+b2   ==detach[Inferior 1 (Remote target) detached]
+b2-after NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x0007b09b 0x00033c21 0x00047503 0x00000000 --> 0x000845e8 0x000386a7 0x0004bf84 0x00000000
+b3-start NCF_S1 0x00000c00 ncf42 1 | COUNT STEPS0 STEPS1 DONE: 0x000160cb 0x0000b08a 0x0000b09b 0x00000000 --> 0x0001f76b 0x0000fbdf 0x0000fbfb 0x00000000
+b3-clear NCF 42: cleared
+b3-pre NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x00049db3 0x00024ef6 0x00024f05 0x00000000 --> 0x00053296 0x00029965 0x0002997e 0x00000000
+b3 gdb rc=0
+b3 server rc=0 {"ok":true,"cores":2,"core1":"read-only","err":null}
+b3   * 1    Thread 1 (Core0)            0x400003c6 in ?? ()
+b3     2    Thread 2 (Core1, read-only) 0x40000496 in ?? ()
+b3   ==ncf connectlockstep: on (SIU_LOCKSTEP LSE 1)
+b3   ==t1[Switching to thread 1 (Thread 1)]
+b3   ==t2[Switching to thread 2 (Thread 2)]
+b3   r0             <unavailable>
+b3   r1             <unavailable>
+b3   lr             <unavailable>
+b3   ==watch STEPS0 on Core0[Switching to thread 1 (Thread 1)]
+b3   Hardware watchpoint 1: *(unsigned int *)0x40040004
+b3   
+b3   Thread 1 hit Hardware watchpoint 1: *(unsigned int *)0x40040004
+b3   
+b3   ==STEPS1 while Core0 halted0x40040000:	0x0005ea34	0x0002d4d6	0x00031715	0x00000000
+b3   0x40040000:	0x00065a28	0x0002d4d6	0x00038830	0x00000000
+b3   [Switching to thread 2 (Thread 2)]
+b3   ==ncf haltedlockstep: on (SIU_LOCKSTEP LSE 1)
+b3   ==t1 stepi[Switching to thread 1 (Thread 1)]
+b3   ==t2 refused[Switching to thread 2 (Thread 2)]
+b3   warning: Remote failure reply: E.read-only: this session never halts Core1 (a Core1 halt in lockstep sets NCF 42, G7398); start it with --allow-ncf42 for one that halts
+b3   
+b3   Thread 2 stopped.
+b3   NOT REFUSED: stepi
+b3   refused: set var $r3 = 1: Could not write register "r3"; remote failure reply 'read-only: this session never halts Core1 (a Core1 halt in lockstep sets NCF 42, G7398); start it with --allow-ncf42 for one that halts'
+b3   refused: set var *(unsigned int *)0x40040010 = 1: Cannot access memory at address 0x40040010
+b3   ==statuscore 0: OSR 0x209 [MCLK DEBUG] pc 0x400003ca
+b3   core 1: OSR 0x201 [MCLK], read-only (never halted here), last branch target 0x40000460
+b3   ==ncf endlockstep: on (SIU_LOCKSTEP LSE 1)
+b3   ==detach[Inferior 1 (Remote target) detached]
+b3-after NCF_S1 0x00000800 ncf42 0 | COUNT STEPS0 STEPS1 DONE: 0x00079327 0x000329e5 0x0004698b 0x00000000 --> 0x00082944 0x0003750a 0x0004b4b5 0x00000000
+     15 (rc 0)

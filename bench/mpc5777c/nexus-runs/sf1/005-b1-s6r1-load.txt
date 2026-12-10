@@ -1,0 +1,3 @@
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+4864 bytes at 0x40000000, read back (0.67 s)
+running from 0x40000000

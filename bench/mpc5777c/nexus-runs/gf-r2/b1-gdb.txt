@@ -1,0 +1,9 @@
+The target is set to big endian.
+warning: No executable has been specified and target does not support
+determining executable automatically.  Try using the "file" command.
+0x0081ab36 in ?? ()
+Loading section .text, size 0x1338 lma 0x800008
+Start address 0x00800008, load size 4920
+./gf1.gdb:6: Error in sourced command file:
+Could not write register "pc"; remote failure reply '01'
+[Inferior 1 (Remote target) detached]

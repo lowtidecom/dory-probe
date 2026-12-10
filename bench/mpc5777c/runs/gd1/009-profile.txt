@@ -1,0 +1,7 @@
+$ dory e200 profile --samples 200 --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+200 PC FIFO reads in 0.87 s, the core never halted; 193 the same as the read before
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e    198   99.0%  Large
+  0x00811ab0      1    0.5%  Large
+  0x0081a914      1    0.5%  Large
+(rc 0)

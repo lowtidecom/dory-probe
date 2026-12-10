@@ -1,0 +1,317 @@
+$ dory e200 reset
+reset, running (OSR 0x000 [])
+(rc 0)
+
+$ dory e200 doctor
+1. chain      ok    1 TAP, IR 5 bits, 0x1837701d
+2. part       ok    mpc5777c (MPC5777C (2x e200z759n3)), by its IDCODE
+3. capture-ir ok    0b00001: as the 0N13E silicon (RM rev 2 says 0b10101)
+4. idcode     ok    0x1837701D or 0x0837701D (MPC5777C (2x e200z759n3)) expected: 1 MHz 0/20 wrong (last 0x1837701d), 4 MHz 0/20 wrong (last 0x1837701d), 8 MHz 0/20 wrong (last 0x1837701d)
+5. once       ok    OnCE JTAG ID 0x07c4601d (0x07C4601D expected), OSR 0x201 [MCLK], nRESET high
+6. pc         ok    0x0081ab2e, Large the core was running (halted for this, resumed after)
+7. registers  warn  no SWT, reset, flash or PFCR checks for MPC5777C (2x e200z759n3): the doctor reads the MPC560xB's registers only
+8. fast-path  ok    engine reads match: 42755 B/s against 6772 B/s one word at a time
+9. tck        ok    highest clean 12.50 MHz over 2 repeats; 18.75 MHz failed (nexus-read: 1 of 256 words wrong (word 1: 0x01800400, expected 0x00800400)); chose --khz 6000 (5.36 MHz, half or less) (--khz auto would use it; this run stays at 6000 kHz)
+(rc 0)
+
+$ dory e200 status
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+(rc 0)
+
+$ dory e200 id
+JTAGC IDCODE 0x1837701d (PRN 1, design centre 0x20, part 0x377, manufacturer 0xe): MPC5777C (2x e200z759n3)
+OnCE JTAG ID 0x07c4601d, OSR 0x201 [MCLK]
+SIUL MIDR1 0x5777e010 MIDR2 0x01000000: MPC5777?00, reserved package code, 0 KB flash, major mask 1 minor mask 0
+PFLASH PFCR0 0x00000000
+(the core was running: halted for this and resumed)
+(rc 0)
+
+$ dory e200 safety
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+(rc 0)
+
+$ dory e200 safety --ncf-table fccu_ncf-64a9b99f.toml
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 42 LOCKSTEP_MODE                    set; reaction: none (not enabled)
+         seen: set after every reset while Core1 is held in reset (lockstep on, LSE 1) and back at once after a clear; a clear sticks once Core1 runs; a debug halt of Core1 sets it again until the next reset; clears: unsafe (P41, P42, P43, P46, G7398)
+         note: the RM's 'Indication of disabled Checker Core or RCCUs', named here from that description. A reset or NMI reaction on it fires on every Core1 debug halt
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+         seen: always set on the MPC5777C-DEVB: the board asserts the EIN pin; back at once after a clear; clears: unsafe (P40, P41)
+         note: a board fact, not the part's
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+(rc 0)
+
+$ dory e200 profile --samples 2000 --gap-ms 0
+2000 PC FIFO reads in 0.50 s, looped on the probe, the core never halted; 1995 the same as the read before
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x0081ab2e   1998   99.9%  Large
+  0x00813396      1    0.1%  Large
+  0x0081a2d2      1    0.1%  Large
+(rc 0)
+
+$ dory e200 top --samples 100
+100 samples in 1.09 s, nothing halted for them
+Core0 (latest branch target):
+  0x0081ab2e     99   99.0%  Large
+  0x0081a914      1    1.0%  Large
+Core1: held in reset (OSR RESET) in 100 reads; its PC FIFO is left from before, so those aren't counted
+eTPU engine A: not read (transport: Nexus read at 0xc3fc0290: bus error (RWCS 0x10000006))
+(rc 0)
+
+$ dory e200 pcfifo
+the last eight branch targets, oldest first (the core running, not stopped for this):
+  0x0081ab2e  Large
+  0x0081ab2e  Large
+  0x0081ab2e  Large
+  0x0081ab2e  Large
+  0x0081ab2e  Large
+  0x0081ab2e  Large
+  0x0081ab2e  Large
+  0x0081ab2e  Large
+(rc 0)
+
+$ dory e200 dis --count 8
+0x0081ab2e, the newest PC FIFO target (running, not stopped for this); VLE by powerpc-linux-gnu-objdump:
+=> 0x0081ab2e  50 ed 80 30  e_lwz r7,-32720(r13)
+   0x0081ab32  7a 12 00 0e  e_beq 0x81ab40
+   0x0081ab36  06 67        se_sub r7,r6
+   0x0081ab38  7c 9d 38 40  cmplw cr1,r29,r7
+   0x0081ab3c  7a 14 00 12  e_blt cr1,0x81ab4e
+   0x0081ab40  80 7f        se_lbz r7,0(r31)
+   0x0081ab42  18 27 a8 00  e_cmpi cr1,r7,0
+   0x0081ab46  7a 16 ff e8  e_beq cr1,0x81ab2e
+(rc 0)
+
+$ dory e200 count --insns --seconds 1
+   0.251 s       2373981  (read with the core running)
+   0.503 s       4752068  (read with the core running)
+   0.754 s       7129862  (read with the core running)
+9470635 events in 1.004 s (9437554 a second), the core halted only to set up and to read the end
+(rc 0)
+
+$ dory e200 pmc --events cycles,insns,loads,stores --seconds 1
+    50021404  cycles (49858076 a second)
+     9469203  insns (9438285 a second)
+     2365895  loads (2358170 a second)
+        8376  stores (8349 a second)
+in 1.003 s, the core halted only to set up and to read the end; the registers put back
+(rc 0)
+
+$ dory e200 clocks
+SIU_SYSDIV 0x04003110, SIU_PCSIFR 0x00000007, PLL0CR 0x00000300, PLL0DV 0x2004200a, PLL1CR 0x00000300, PLL1DV 0x0005000a, PLL1FD 0x40000000: the core runs on PLL0 (the 40 MHz crystal x 10 / 2 / 4)
+measured (STM over 1.00 s, 2 core clocks a count): 49.98 MHz
+from the registers, the crystal taken as 40.00 MHz: 50.00 MHz
+crystal: measured 39.99 MHz, agrees with the 40.00 MHz taken
+(rc 0)
+
+$ dory e200 edma
+eDMA_A at 0xfff44000: CR 0x0000e480 [EMLM], ES 0x00000000 (no error)
+  ERQ 3
+  EEI 0,3
+  ch0  0x400011b4 4 32-bit -> 0xfff80010 0 32-bit, NBYTES_MLOFFNO 4, CITER 512 / BITER 512, SLAST -2048, CSR DREQ INTMAJOR
+  ch3  0xfff80036 0 16-bit -> 0x400019b4 2 16-bit, NBYTES_MLOFFNO 2, CITER 512 / BITER 512, DLAST -1024, CSR INTMAJOR [ERQ]
+eDMA_B at 0xfff54000: CR 0x0000e400 [], ES 0x00000000 (no error)
+  no channel in use (every TCD zero, no request, interrupt or error bit)
+(rc 0)
+
+$ dory e200 pins 193,445,EMIOS14
+pad  name       PCR     PA OBE IBE ODE pull       GPDO GPDI
+193  EMIOS14    0x0003 0  0   0   0   up         0    0
+445  ETPUC4     0x0003 0  0   0   0   up         0    0
+193  EMIOS14    0x0003 0  0   0   0   up         0    0
+IMUX0 0x00000000  IMUX1 0x00000000  IMUX2 0x00000000  IMUX3 0x00000000  IMUX4 0x00000000  IMUX5 0x00000000  IMUX7 0x00000000  IMUX10 0x00000000  IMUX12 0x00000000
+(rc 0)
+
+$ dory e200 peek 0x00800000 4
+0x00800000: 0x015a0000
+0x00800004: 0x00800400
+0x00800008: 0xffffffff
+0x0080000c: 0xffffffff
+(the core running: read over Nexus)
+(rc 0)
+
+$ dory e200 nexus read 0x40000000 16
+0x40000000: 0x00811800
+0x40000004: 0x00811800
+0x40000008: 0x00811800
+0x4000000c: 0x00811800
+(the core running)
+(rc 0)
+
+$ dory e200 etpu status
+DID 0x4822401d
+eTPU_A (NDEDI ENGINE1): running
+DC 0x00000000 
+DS 0x00000010 STP
+(microPC and CFSR read 0 unless halted)
+(rc 0)
+
+$ dory e200 etpu profile --engine c --samples 100
+the probe's sample loop failed (transport: Nexus read at 0xffe00280: bus error (RWCS 0x1000001a)); the host loop instead
+0xffe00000: the 6-word burst failed (transport: Nexus read at 0xffe00280: bus error (RWCS 0x1000001a)); single reads from here
+0 samples per engine in 0.06 s over Core0's Nexus, looped on the host, nothing halted (Core0 OSR 0x201 [MCLK] after)
+eTPU_C: not read after 0 samples (transport: Nexus read at 0xffe00290: bus error (RWCS 0x10000006))
+eTPU_C: CnCR not read (transport: Nexus read at 0xffe00400: bus error (RWCS 0x10000202)): no function names
+dory e200 etpu profile: no engine's CSSR could be read: each read bus-errors as a halted or disabled block does (RWCS 0x1000_0006), so the eTPU looks switched off (MDIS, or no clock)
+(rc 1)
+
+$ dory flash verify large-0x800000-0x823000.bin 0x00800000
+part mpc5777c (IDCODE 0x1837701d)
+143360 bytes at 0x00800000 are the file's (1.2 s, over Nexus)
+(rc 0)
+
+$ dory flash plan devb_crc-c1.bin 0x00840000
+part mpc5777c (IDCODE 0x1837701d)
+mpc5777c: 4928 bytes at 0x00840000
+  0x00840000  256 KB  program   Large 1 (616 doublewords to program)
+nothing written; to write it: dory flash devb_crc-c1.bin 0x00840000
+(rc 0)
+
+$ dory flash devb_crc-c1.bin 0x00840000 --reset-after
+part mpc5777c (IDCODE 0x1837701d)
+core halted at reset, SWT off (SWT_CR 0xff00010a)
+mpc5777c: 4928 bytes at 0x00840000 in 0.2 s
+  0x00840000  256 KB  program   Large 1
+  read 0.05 s, erase 0.00 s, program 0.14 s (4928 bytes, 39 quad pages), read back 0.05 s (9856 bytes read in all)
+  verified (the image read back, and an erased block whole)
+reset, running (OSR 0x000 [])
+(rc 0)
+
+$ dory flash verify devb_crc-c1.bin 0x00840000
+part mpc5777c (IDCODE 0x1837701d)
+4928 bytes at 0x00840000 are the file's (0.0 s, over Nexus)
+(rc 0)
+
+$ dory flash erase 0x00840000 --reset-after
+part mpc5777c (IDCODE 0x1837701d)
+core halted at reset, SWT off (SWT_CR 0xff00010a)
+erased Large 1 0x00840000 in 3.12 s, reads blank (MCR 0x00000600)
+reset, running (OSR 0x000 [])
+(rc 0)
+
+$ dory flash verify large-0x800000-0x823000.bin 0x00800000
+part mpc5777c (IDCODE 0x1837701d)
+143360 bytes at 0x00800000 are the file's (1.2 s, over Nexus)
+(rc 0)
+
+$ dory e200 reset --halt
+reset into debug mode
+pc 0xfffffffc  ir 0x4bfff054  msr 0x00000000  ctl 0x00000000  wbbr 0x00000000 0x00000000
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+(rc 0)
+
+$ dory e200 poke 0x4007f000 0x11223344 0x55667788 0xcafef00d
+0x4007f000: 0x11223344
+0x4007f004: 0x55667788
+0x4007f008: 0xcafef00d
+(rc 0)
+
+$ dory e200 peek 0x4007f000 3
+0x4007f000: 0x11223344
+0x4007f004: 0x55667788
+0x4007f008: 0xcafef00d
+(rc 0)
+
+$ dory e200 stub --image stub_devb_img.json rsr sysdiv stm:1000
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+MPC5777C on MPC5777C-DEVB: 428 bytes at 0x40010000 (938 ms)
+  rsr -> 0x40008080 (1073774720) in 8 ms
+  sysdiv -> 0x00000010 (16) in 7 ms
+  stm:1000 -> 0x0000ea91 (60049) in 15 ms
+(rc 0)
+
+$ dory e200 reset --halt
+reset into debug mode
+pc 0xfffffffc  ir 0x4bfff054  msr 0x00000000  ctl 0x00000000  wbbr 0x00000000 0x00000000
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+(rc 0)
+
+$ dory e200 run-ram devb_dual_long.bin --at 0x40000000 --swt-off
+SWT off (SWT_CR 0xff00010a)
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+4864 bytes at 0x40000000, read back (0.64 s)
+running from 0x40000000
+(rc 0)
+
+$ dory e200 status --both
+core 0: OSR 0x201 [MCLK]
+core 1: OSR 0x201 [MCLK]
+(rc 0)
+
+$ dory e200 safety --clear-ncf 42
+NCF 42: cleared
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+(rc 0)
+
+$ dory e200 profile --cpu 1 --samples 500
+500 PC FIFO reads in 1.13 s, looped on the probe, the core never halted; 7 the same as the read before
+the latest branch target at each read (where the core last branched to, not the PC):
+  0x40000496    310   62.0%  SRAM
+  0x40000460    162   32.4%  SRAM
+  0x40000484     28    5.6%  SRAM
+(rc 0)
+
+$ dory e200 nexus read 0x40040000 16 --cpu 1
+0x40040000: 0x0003d554
+0x40040004: 0x0001eac2
+0x40040008: 0x0001eacf
+0x4004000c: 0x00000000
+(the core running)
+(rc 0)
+
+$ dory e200 top --samples 100
+100 samples in 1.02 s, nothing halted for them
+Core0 (latest branch target):
+  0x4000035a     58   58.0%  SRAM
+  0x40000324     33   33.0%  SRAM
+  0x40000348      9    9.0%  SRAM
+Core1 (latest branch target):
+  0x40000496     62   62.0%  SRAM
+  0x40000460     34   34.0%  SRAM
+  0x40000484      4    4.0%  SRAM
+eTPU engine A (CSSR, the channel in service; its microPC can't be read while it runs):
+  idle          100  100.0%
+  IDLER 0x00df6bf6 --> 0x011bf961
+(rc 0)
+
+$ dory e200 safety
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: NORMAL, IRQ_STAT 0x00000000, NCF_TO 65535
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 12 WDRS_DBRC0, 14 SWTRS0
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
+(rc 0)
+
+$ dory e200 reset
+reset, running (OSR 0x000 [])
+(rc 0)
+
+$ dory e200 status
+IDCODE 0x1837701d  OSR 0x201 [MCLK]
+(rc 0)
+
+     38 (rc 0)
+      1 (rc 1)

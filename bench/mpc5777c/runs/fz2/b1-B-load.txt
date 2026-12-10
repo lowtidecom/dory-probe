@@ -1,0 +1,4 @@
+SWT off (SWT_CR 0xff00010a)
+MMU: the BAM's map in TLB1 entries 0-4 (flash, EBI and SRAM VLE; SRAM and the bridges cache inhibited)
+544 bytes at 0x40010000, read back (0.08 s)
+running from 0x40010000

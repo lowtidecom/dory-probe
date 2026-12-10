@@ -1,0 +1,1 @@
+TCK check failed (transport: write at 0x40000000: e_ori r30 didn't complete (OSR 0x201 [MCLK])); going on at 1000 kHz unchecked. A slow core clock does this (SIU_SYSDIV /16): `e200 reset` recovers

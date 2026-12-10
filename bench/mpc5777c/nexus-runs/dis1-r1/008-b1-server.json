@@ -1,0 +1,1 @@
+{"command":"e200 gdbserver","elapsed_ms":355,"findings":[],"level":null,"ok":true,"part":null,"probe":"1C3EB85637B5D9F5","result":{"core1":"held in reset","cores":1,"idcode":"0x1837701d","peer":"127.0.0.1:40844","port":3343},"tck_khz":5000,"warnings":[]}

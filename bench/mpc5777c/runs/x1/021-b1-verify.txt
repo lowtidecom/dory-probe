@@ -1,0 +1,1 @@
+143360 bytes at 0x00800000 are the file's (1.2 s, over Nexus)

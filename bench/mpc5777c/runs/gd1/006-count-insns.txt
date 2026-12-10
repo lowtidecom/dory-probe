@@ -1,0 +1,6 @@
+$ dory e200 count --insns --seconds 1 --probe 1C3EB85637B5D9F5 --tap-enable GP8 --khz 6000
+   0.251 s       2376281  (read with the core running)
+   0.503 s       4756711  (read with the core running)
+   0.754 s       7137938  (read with the core running)
+9474707 events in 1.004 s (9436715 a second), the core halted only to set up and to read the end
+(rc 0)

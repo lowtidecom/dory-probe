@@ -1,0 +1,9 @@
+lockstep: on (SIU_LOCKSTEP LSE 1)
+SIU_RSR 0x40008080: last reset ERS (external pin)
+FCCU: FAULT, IRQ_STAT 0x00000002, NCF_TO 4000
+  NCF 42 LOCKSTEP_MODE                    set; reaction: ALARM, then FAULT after NCF_TO, the alarm interrupt
+  NCF 43 ERROR_IN                         set; reaction: none (not enabled)
+  enabled: 6 STCU_UF, 10 RCCU_0, 11 RCCU_1, 12 WDRS_DBRC0, 14 SWTRS0, 42 LOCKSTEP_MODE
+ERM: no channel flagged (CR 0x00000000 0x00000000 0x00000000)
+PMC ESR_TD 0x00000000: no temperature event
+CMU_0-8: all off, no events
